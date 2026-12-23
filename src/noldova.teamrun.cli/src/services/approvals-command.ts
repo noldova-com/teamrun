@@ -23,7 +23,8 @@ export class ApprovalsCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const listed = await this.readAsync(values.readText(Resources.chatIdValue), [], signal);
-    const approvals = values.isSet(Resources.pendingValue) ? listed.filter(t => t.status === ApprovalStatus.Pending) : listed;
+    const approvals = (values.isSet(Resources.pendingValue) ? listed.filter(t => t.status === ApprovalStatus.Pending) : listed)
+      .map(t => t.withoutTypedText());
     return new CliCommandResult(approvals.map(t => t.toJson()), Resources.formatList(approvals.map(t => Resources.formatApproval(t))));
   }
 

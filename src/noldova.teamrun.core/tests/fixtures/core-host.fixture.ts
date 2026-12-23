@@ -17,6 +17,8 @@ import {
   BackgroundTasksService,
   AttachmentStore,
   ChatEngine,
+  ChatScratchService,
+  ScratchRulesService,
   ChatsService,
   DatabaseContext,
   DraftsService,
@@ -29,6 +31,8 @@ import {
   ProvidersService,
   ProviderKindRegistry,
   ProviderKindsService,
+  PersonFlagsService,
+  BranchPushesService,
   ReadingPositionsService,
   RequestDispatcher,
   Resources,
@@ -63,11 +67,13 @@ import { FakeCheckpoints } from "./fake-checkpoints.fixture.js";
 import { FakeProviderAdapter } from "./fake-provider-adapter.fixture.js";
 import { FakeAppDescriptions } from "./fake-app-descriptions.fixture.js";
 import { FakeRememberedAppGrants } from "./fake-remembered-app-grants.fixture.js";
+import { FakeScratchTrash } from "./fake-scratch-trash.fixture.js";
 import { FakeSharedMcpSecrets } from "./fake-shared-mcp-secrets.fixture.js";
 import { FakeSharedMcpAccounts } from "./fake-shared-mcp-accounts.fixture.js";
 import { FakeSharedMcpSignIn } from "./fake-shared-mcp-sign-in.fixture.js";
 import { FakeToolUpdateChecks } from "./fake-tool-update-checks.fixture.js";
 import { HeldFolderStat } from "./held-folder-stat.fixture.js";
+import { HeldPictureReads } from "./held-picture-reads.fixture.js";
 import { RecordingEventListener } from "./recording-event-listener.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
@@ -85,7 +91,9 @@ export class CoreHost implements AsyncDisposable {
   public readonly checkpoints: FakeCheckpoints = new FakeCheckpoints();
   public readonly folderStat: HeldFolderStat = new HeldFolderStat();
   public readonly timer: ManualTimer = new ManualTimer();
-  public readonly folders: FolderProbe = new FolderProbe(this.folderStat.statAsync, new FolderCheckTimings(1_000, 500), this.timer);
+  public readonly pictureReads: HeldPictureReads = new HeldPictureReads();
+  public readonly folders: FolderProbe = new FolderProbe(this.folderStat.statAsync, new FolderCheckTimings(1_000, 500), this.timer, undefined, undefined,
+    (path, within) => this.pictureReads.readAsync(path, within));
   public readonly attachments: AttachmentStore;
   public readonly drafts: DraftsService;
   public readonly projects: ProjectsService;
@@ -102,6 +110,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly engine: ChatEngine;
   public readonly dispatcher: RequestDispatcher;
   public readonly readingPositions: ReadingPositionsService;
+  public readonly personFlags: PersonFlagsService;
   public readonly environment: Record<string, string> = {};
   public readonly secrets: FakeSharedMcpSecrets = new FakeSharedMcpSecrets();
   public readonly signIns: FakeSharedMcpSignIn = new FakeSharedMcpSignIn();
@@ -111,6 +120,9 @@ export class CoreHost implements AsyncDisposable {
   public readonly rememberedGrants: FakeRememberedAppGrants = new FakeRememberedAppGrants();
   public readonly appDescriptions: FakeAppDescriptions = new FakeAppDescriptions();
   public readonly computerUseGrants: ComputerUseGrantsService;
+  public readonly trash: FakeScratchTrash;
+  public readonly scratch: ChatScratchService;
+  public readonly scratchRules: ScratchRulesService;
   public allowsSends: boolean = true;
   public allowsCommands: boolean = true;
   public readonly commandCards: Approval[] = [];
@@ -150,6 +162,7 @@ export class CoreHost implements AsyncDisposable {
     this.sharedServers = new SharedMcpServersService(this.context, this.providers, this.teammates, this.registry, () => Promise.resolve(this.environment),
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);
+    this.personFlags = new PersonFlagsService(this.context, this.events);
     this.windows = new WindowsService(this.events, this.chats, 50);
     this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);
@@ -158,18 +171,22 @@ export class CoreHost implements AsyncDisposable {
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
       this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,
       readMemoryFollowsTeammate);
+    this.trash = new FakeScratchTrash(this.directory.path);
+    this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
+    this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
-      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization);
+      this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
+      new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,
     readCommand?: () => Promise<TeammateCommand | null>, tools: ITurnToolSessions | null = null, runsCommands: boolean = true, readTitleModel?: () => string,
-    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean): Promise<CoreHost> {
+    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string): Promise<CoreHost> {
     const directory = new TemporaryDataDirectory();
     try {
       const log = new RecordingLog();
-      const context = await TestDatabase.openAsync(directory.path, log);
+      const context = await TestDatabase.openAsync(directory.path, log, location);
       const now = new Date().toISOString();
       const mine = new Organization(Resources.defaultOrganizationId, Resources.defaultOrganizationName, null, 0, now, now, [], [], []);
       await context.database.connection.executeAsync(new SqlQuery(Resources.insertOrganization, [mine.id, JSON.stringify(mine.toJson()), now, now]));
@@ -180,6 +197,11 @@ export class CoreHost implements AsyncDisposable {
       directory[Symbol.dispose]();
       throw error;
     }
+  }
+
+  public static createInMemoryAsync(): Promise<CoreHost> {
+    return CoreHost.createAsync(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      TestDatabase.IN_MEMORY);
   }
 
   public async openProjectAsync(name: string = "alpha"): Promise<Project> {

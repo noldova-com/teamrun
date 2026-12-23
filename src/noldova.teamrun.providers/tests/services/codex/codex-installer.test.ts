@@ -33,9 +33,10 @@ import { DownloadProgress } from "../../fixtures/download-progress.fixture.js";
 import { FakeTar } from "../../fixtures/fake-tar.fixture.js";
 import { FoundAfterInstallCase } from "../../fixtures/found-after-install-case.fixture.js";
 import { InstallCancelCase } from "../../fixtures/install-cancel-case.fixture.js";
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
-import { NoticingAppServerProgram } from "../../fixtures/noticing-app-server-program.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
+import { RecordingAppServerProgram } from "../../fixtures/recording-app-server-program.fixture.js";
 import { ReleaseBody } from "../../fixtures/release-body.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { UnpackFailureCase } from "../../fixtures/unpack-failure-case.fixture.js";
@@ -71,23 +72,24 @@ export class CodexInstallerTests {
   };
 
   @TestMethod
-  public startsTheAppServerDownloadAfterAnInstallAndWhenItChecksTheLatestVersionAndReadsItsNoticeEachTime(): Promise<void> {
+  public startsTheAppServerDownloadAfterAnInstallAndOnlyWhenItChecksTheLatestVersion(): Promise<void> {
     return CodexInstallerTests.withReleases(async (server, directory) => {
       CodexInstallerTests.publish(server, "/c", "0.164.0", "linux");
-      const program = new NoticingAppServerProgram();
+      const program = new RecordingAppServerProgram();
       const installer = CodexInstallerTests.installer([server.url("/c")], directory, "linux", undefined, 60_000, undefined, undefined, undefined, undefined,
         undefined, undefined, undefined, program);
-      const before = await installer.readVersions(true);
+      await installer.readVersions(true);
+      const before = program.started.length;
 
       await installer.install(() => undefined, new AbortController().signal);
-      const installed = program.reads.length;
-      const listed = await installer.readVersions(false);
+      const installed = program.started.length;
+      await installer.readVersions(false);
+      const listed = program.started.length;
       const checked = await installer.readVersions(true);
 
-      Assert.isNull(before.notice);
-      Assert.areEqual(1, installed);
-      Assert.areEqual(`${NoticingAppServerProgram.NOTICE}|${NoticingAppServerProgram.NOTICE}`, `${listed.notice}|${checked.notice}`);
-      Assert.areEqual([`${process.execPath} downloads`, `${process.execPath} reads`, `${process.execPath} downloads`].join(","), program.reads.join(","));
+      Assert.areEqual("0 1 1", `${before} ${installed} ${listed}`);
+      Assert.isNull(checked.notice);
+      Assert.areEqual(`${process.execPath},${process.execPath}`, program.started.join(","));
       Assert.isTrue(program.environments.every(t => t === process.env));
     });
   }
@@ -100,12 +102,16 @@ export class CodexInstallerTests {
       const progress: DownloadProgress[] = [];
       Assert.isNull(installer.unavailable);
       Assert.isNull(installer.missingTool);
+      Assert.isTrue(installer.updatesWhenUnused);
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", CodexInstallerTests.versions(await installer.readVersions(true)));
+      const chosen: string[] = [];
 
-      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal);
+      const path = await installer.install((received, total) => progress.push(new DownloadProgress(received, total)), new AbortController().signal, () => undefined,
+        t => chosen.push(t));
 
+      Assert.areEqual("0.164.0", chosen.join(","));
       const root = directory.resolve("home", "packages", "standalone");
       const release = join(root, "releases", "0.164.0-x86_64-unknown-linux-musl");
       const last = progress.at(-1);
@@ -355,27 +361,17 @@ export class CodexInstallerTests {
   }
 
   @TestMethod
-  public failsAsItselfWithoutNamingTheStandaloneFolderWhenALeftStagingFolderCantBeRemoved(): Promise<void> {
-    if (process.platform === "win32" || process.getuid?.() === 0)
+  public installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
       return Promise.resolve();
     return CodexInstallerTests.withReleases(async (server, directory) => {
       CodexInstallerTests.publish(server, "/c", "0.164.0", "linux");
-      const releases = directory.resolve("home", "packages", "standalone", "releases");
-      mkdirSync(join(releases, ".teamrun-staging-left", "bin"), { recursive: true });
-      chmodSync(join(releases, ".teamrun-staging-left"), 0o555);
-      const installer = CodexInstallerTests.installer([server.url("/c")], directory);
-      let failure: Error;
-      try {
-        failure = await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), Error);
-      }
-      finally {
-        chmodSync(join(releases, ".teamrun-staging-left"), 0o755);
-      }
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve("home", "packages", "standalone", "releases"));
 
-      Assert.areEqual(process.platform === "darwin" ? "ENOTEMPTY" : "EACCES", CodexInstallerTests.codeOf(failure));
-      Assert.areNotEqual(Resources.formatCodexFolderNotWritable(directory.resolve("home", "packages", "standalone")), failure.message);
-      Assert.areEqual(".teamrun-staging-left", readdirSync(releases).join(","));
-      Assert.areEqual(String.empty, CodexInstallerTests.paths(server));
+      const path = await CodexInstallerTests.installer([server.url("/c")], directory).install(() => undefined, new AbortController().signal);
+
+      Assert.areEqual(process.execPath, path);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

@@ -24,7 +24,7 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 
 | Command | What it does |
 |---|---|
-| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. |
+| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, whether a reply is running, and the provider, model, effort, speed, context window and mode a teammate's next reply there uses where they aren't its own. `in this chat` marks one chosen for that chat only. Each teammate's own settings stand once at the end. |
 | `new-chat [<projectId>] [--title <title>]` | Starts a chat in a project, or a chat without a project in an empty folder of its own. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
@@ -33,6 +33,12 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 | `list-messages <chatId> [--before <sequence>] [--limit <count>]` | Lists a chat's latest messages, 20 by default, or those before a message number. Your own messages are by `User`; a message a teammate sent from another chat names the teammate and that chat. |
 | `rewind <chatId> <messageId> [--restore-files]` | Removes a message and every message after it, and says whether the teammate's session goes on from there or the next reply starts a new one. With `--restore-files`, it also puts back the files the removed replies changed, where it can, and says why when it can't. |
 | `list-approvals <chatId> [--pending]` | Lists a chat's approvals and questions, or with `--pending` only those still waiting for an answer. |
+
+## Flags for you
+
+In a teammate's running reply, `flag-for-person <line…>` puts one line in front of you, for something to decide or look at that can wait, and prints the flag's id.
+`--answer <text>` suggests the answer, which **Answer** puts into your message box.
+`remove-flag <flagId>` removes one of the teammate's own flags.
 
 ## Sending a message
 
@@ -66,7 +72,8 @@ See [Approving](../src/pages/approving.md).
 | `add-provider <kind> <label>` | Adds a provider with a new profile folder, and prints its id. You sign it in from TeamRun's window. Some kinds take one provider at most. |
 | `remove-provider <providerId>` | Removes a provider and leaves its profile folder as it is. A default teammate that used it has no provider until you choose one. |
 | `list-models <providerId>` | Lists a provider's models: id, name, efforts, and which is its default. |
-| `list-teammates` | Lists the teammates, each with its provider, signed-in account, model and effort, chats, whether it is answering now, and its usage. |
+| `own-settings` | In a teammate's running reply, prints the provider, model, effort, speed and mode it runs with. |
+| `list-teammates` | Lists the teammates, each with its provider, signed-in account, model, effort, speed and mode, the chats where other ones are chosen, chats, whether it is answering now, and its usage. |
 | `live-check --provider <id> [--prompt <text>]` | Runs one reply of a provider from start to end, at its default model, and prints it. By default the prompt asks for the word PONG. |
 
 `live-check` runs in a chat of its own that it deletes after.

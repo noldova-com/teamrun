@@ -93,6 +93,25 @@ export class ChatTests {
   }
 
   @TestMethod
+  public keepsTheFolderTeamRunKeepsForItThroughEveryCopyAndJsonApartFromTheFolderItWorksInUntilItMovesIntoAProject(): void {
+    const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "E:/site" }).withOwnFolder("D:/data/chats/conv-1").withPlanFirst(true);
+    const copies = [own.withTitle("Renamed", "t4"), own.withFolder("F:/company"), own.withAttachedFolder("E:/site", "t4"), own.withAttachedFolder(null, "t4"),
+      own.withExtraFolders(["E:/api"], "t4"), own.withSessionReset(true, "t4"), own.withForkedSession(null, "t4"), own.withResponder(new ChatResponder("bob")),
+      own.withResponder(null), own.withoutOrganizationChat(), own.withPlace(null, "t4"), own.asEdited(), own.withChosenTitle("Chosen", "t4"),
+      own.withGitHubAccountAnswer("ada", true, "t4"), own.withPlanApproved("bob"), own.withPlanApproved(null).withPlanReopened(null), own.withPlanFirst(false),
+      Chat.fromJson(own.toJson())];
+
+    Assert.areEqual("E:/site", own.folder);
+    Assert.areEqual("D:/data/chats/conv-1", own.toJson()["ownFolder"]);
+    Assert.areEqual(JSON.stringify(copies.map(() => "D:/data/chats/conv-1")), JSON.stringify(copies.map(t => t.ownFolder)));
+    Assert.isNull(own.withProjectId("prj-2", "t5").ownFolder);
+    Assert.isNull(Chat.fromJson(ChatTests.json).ownFolder);
+    Assert.isFalse(Object.hasOwn(Chat.fromJson(ChatTests.json).toJson(), "ownFolder"));
+    Assert.throws(() => own.withOwnFolder(" "), ArgumentException);
+    Assert.areEqual("$.ownFolder", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, ownFolder: " " }), JsonException).path);
+  }
+
+  @TestMethod
   public keepsAnAttachedFolderThroughEveryCopyAndJsonUntilItIsDetachedOrTheChatMovesIntoAProject(): void {
     const own = Chat.fromJson({ ...ChatTests.json, projectId: null, folder: "D:/data/chats/conv-1" });
     const attached = own.withAttachedFolder("E:/site", "t3").withPlanFirst(true);
@@ -154,6 +173,27 @@ export class ChatTests {
     Assert.areEqual("side-account|work-account", `${changed.allowedGitHubAccounts.join(",")}|${changed.refusedGitHubAccounts.join(",")}`);
     Assert.throws(() => chat.withGitHubAccountAnswer(" ", true, "t3"), ArgumentException);
     Assert.areEqual("$.refusedGitHubAccounts", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, refusedGitHubAccounts: "x" }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsTheDefaultTeammatesSettingsWhileAnotherAnswersThroughEveryCopyAndJsonUntilTheyAreChosenAgain(): void {
+    const chat = Chat.fromJson(ChatTests.json).withResponder(null);
+    const low = new ChatResponder(null, new RequestedSettings("claude", null, null, null, "plan"), "prv-1");
+    const high = new ChatResponder(null, new RequestedSettings("claude", null, null, null, "bypass"), "prv-1");
+    const modeOf = (t: Chat): string | null => t.defaultSettings?.requested?.mode ?? null;
+    const kept = chat.withResponder(high).withResponder(low).withResponder(new ChatResponder("bob")).withPlanFirst(true);
+    const copies = [kept, Chat.fromJson(kept.toJson()), kept.withResponder(new ChatResponder("eve")), kept.withResponder(null), kept.withTitle("Renamed", "t5"),
+      kept.withFolder("E:/site"), kept.withAttachedFolder("E:/site", "t5"), kept.withExtraFolders(["E:/api"], "t5"), kept.withSessionReset(true, "t5"),
+      kept.withForkedSession(null, "t5"), kept.asEdited(), kept.withChosenTitle("Chosen", "t5"), kept.withPlanApproved("bob"),
+      kept.withPlanApproved(null).withPlanReopened(null), kept.withPlanFirst(false), kept.withProjectId("prj-2", "t5"), kept.withoutOrganizationChat(),
+      kept.withPlace(null, "t5"), kept.withGitHubAccountAnswer("work-account", true, "t5")];
+    const chosen = kept.withResponder(high);
+
+    Assert.isNull(chat.withResponder(new ChatResponder("bob")).defaultSettings);
+    Assert.areEqual(copies.map(() => "plan").join(","), copies.map(modeOf).join(","));
+    Assert.areEqual("bypass", modeOf(chosen));
+    Assert.isFalse(Object.hasOwn(chosen.toJson(), "defaultResponder"));
+    Assert.areEqual("$.defaultResponder", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, defaultResponder: "x" }), JsonException).path);
   }
 
   @TestMethod

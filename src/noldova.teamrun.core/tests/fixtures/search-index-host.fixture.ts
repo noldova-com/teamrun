@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
-import { DatabaseContext, Resources } from "@noldova/teamrun.core";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { type DatabaseContext, Resources } from "@noldova/teamrun.core";
 
+import { StoredText } from "./stored-text.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
+import { TestDatabase } from "./test-database.fixture.js";
 
 export class SearchIndexHost implements AsyncDisposable {
   private static readonly TIME: string = "2026-11-01T00:00:00.000Z";
@@ -26,7 +28,7 @@ export class SearchIndexHost implements AsyncDisposable {
 
   public static async createAsync(): Promise<SearchIndexHost> {
     const directory = new TemporaryDataDirectory();
-    const host = new SearchIndexHost(directory, await DatabaseContext.openAsync(directory.path));
+    const host = new SearchIndexHost(directory, await TestDatabase.openFlushedAsync(directory.path));
     await host.connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c1', NULL, '{}', ?, ?)",
       [SearchIndexHost.TIME, SearchIndexHost.TIME]));
     return host;
@@ -37,13 +39,22 @@ export class SearchIndexHost implements AsyncDisposable {
   }
 
   public async saveAsync(sequence: number, text: string): Promise<void> {
-    await this.connection.executeAsync(new SqlQuery(
-      "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
-      [`m${sequence}`, sequence, SearchIndexHost.jsonOf(text), SearchIndexHost.TIME, SearchIndexHost.TIME]));
+    await this.connection.executeAsync(SearchIndexHost.insertOf(sequence, text));
+    await StoredText.indexAsync(this.connection, `m${sequence}`);
+  }
+
+  public async saveAllAsync(count: number, textOf: (sequence: number) => string): Promise<void> {
+    await this.connection.runInTransactionAsync(async (t: SqlTransaction): Promise<void> => {
+      for (let sequence = 1; sequence <= count; sequence++) {
+        await t.executeAsync(SearchIndexHost.insertOf(sequence, textOf(sequence)));
+        await StoredText.indexAsync(t, `m${sequence}`);
+      }
+    });
   }
 
   public async changeAsync(sequence: number, text: string): Promise<void> {
     await this.connection.executeAsync(new SqlQuery("UPDATE messages SET json = ? WHERE id = ?", [SearchIndexHost.jsonOf(text), `m${sequence}`]));
+    await StoredText.indexAsync(this.connection, `m${sequence}`);
   }
 
   public async deleteAsync(sequence: number): Promise<void> {
@@ -69,6 +80,11 @@ export class SearchIndexHost implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await this.context[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
+  }
+
+  private static insertOf(sequence: number, text: string): SqlQuery {
+    return new SqlQuery("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, 'c1', ?, 'Completed', ?, ?, ?)",
+      [`m${sequence}`, sequence, SearchIndexHost.jsonOf(text), SearchIndexHost.TIME, SearchIndexHost.TIME]);
   }
 
   private static jsonOf(text: string): string {

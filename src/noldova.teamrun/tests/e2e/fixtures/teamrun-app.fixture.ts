@@ -16,7 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import { WindowsElevation } from "@noldova/desktop.runtime";
-import type { Size } from "electron";
+import type { Size, WebContents } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
 import type { IDesktopBridge } from "../interfaces/i-desktop-bridge.ts";
@@ -27,7 +27,10 @@ import type { IWindowBounds } from "../interfaces/i-window-bounds.ts";
 import { BoundedCommand } from "./bounded-command.ts";
 import { CodexDouble } from "./codex-double.ts";
 import { CodexShim } from "./codex-shim.ts";
+import { CrashDump } from "./crash-dump.ts";
+import type { HolderListing } from "./holder-listing.ts";
 import { LaunchedApps } from "./launched-apps.ts";
+import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessControl } from "./process-control.ts";
 import { ProcessStatus } from "./process-status.ts";
@@ -40,19 +43,26 @@ declare global {
   interface Window {
     readonly desktop: IDesktopBridge;
   }
+
+  var pageViewHistory: string[] | undefined;
 }
 
 export class TeamRunApp {
+  public static readonly RUNTIME_TIMEOUT: number = 30_000;
   private static readonly POLL_INTERVALS: readonly number[] = [50, 100, 250];
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
   private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
+  private static readonly LAST_TEXT_SETTING: string = "teamrun.showLastTextOnly";
+  private static readonly LAST_TEXT_SWITCH: RegExp = /^Shows one answer under each name/u;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
   private static readonly APP_ROOT: string = path.join(TeamRunApp.ROOT, "app");
   private static readonly MAIN: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.electron", "main.js");
   private static readonly CLI: string = path.join(TeamRunApp.APP_ROOT, "node_modules", "@noldova", "desktop.cli", "services", "cli-entry.js");
   private static readonly DOUBLE: string = path.join(import.meta.dirname, "codex-double.ts");
   private static readonly REGISTRY_DOUBLE: string = path.join(import.meta.dirname, "acp-registry-double.ts");
+  private static readonly CRASH_RECORDER: string = path.join(import.meta.dirname, "crash-recorder.ts");
+  private static readonly CRASH_FOLDER_VARIABLE: string = "TEAMRUN_CRASH_FOLDER";
   private static readonly REGISTRY_LOG_VARIABLE: string = "TEAMRUN_ACP_REGISTRY_DOUBLE_LOG";
   private static readonly REFUSED_PREFIX: string = "refused ";
   private static readonly WORK_PREFIX: string = "tre-";
@@ -64,7 +74,10 @@ export class TeamRunApp {
   private static readonly STOP_AND_QUIT: string = "Stop the work and quit";
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
+  private static readonly OUTPUT_TIMEOUT: number = 200;
+  private static readonly LONE_RUNTIME: number = 1;
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
+  private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
   private static readonly PID_SUFFIX: string = ".pid";
   private static readonly REMOVE_RETRIES: number = 5;
@@ -97,6 +110,8 @@ export class TeamRunApp {
   private static readonly UNREAD_LOG_CODES: readonly string[] = ["ENOENT", "EISDIR"];
   private static readonly PROCESSES_BUFFER: number = 64 * 1024 * 1024;
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
+  private static readonly PAGE_ADDRESS: string = "^http://127\\.0\\.0\\.1:\\d+/pages/";
+  private static readonly PAGE_STOP: string = "setTimeout(() => { for (;;) {} }); true";
 
   public readonly work: string;
   public readonly home: string;
@@ -108,15 +123,22 @@ export class TeamRunApp {
   private readonly output: string[] = [];
   private readonly console: string[] = [];
   private readonly isTraced: boolean;
+  private readonly runtimeLimit: number;
   private hasExited: boolean = false;
   private isTracing: boolean = false;
   private application: ElectronApplication | null = null;
   private child: ChildProcess | null = null;
   private window: Page | null = null;
   private reached: readonly string[] = [];
+  private fault: string | null = null;
+  private recorded: readonly string[] = [];
+  private isRecordingPageViews: boolean = false;
+  private left: readonly string[] = [];
+  private ended: HolderListing | null = null;
 
-  public constructor(isTraced: boolean = false) {
+  public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT) {
     this.isTraced = isTraced;
+    this.runtimeLimit = runtimeLimit;
     this.work = TeamRunApp.makeWork(process.platform === "win32" ? tmpdir() : "/tmp", work => TeamRunApp.prepareWork(process.platform, work));
     this.home = path.join(this.work, "home");
     this.data = path.join(this.work, "data");
@@ -151,6 +173,22 @@ export class TeamRunApp {
 
   public get liveRegistryRequests(): readonly string[] {
     return this.reached;
+  }
+
+  public get leftPrograms(): readonly string[] {
+    return this.left;
+  }
+
+  public get closeFault(): string | null {
+    return this.fault;
+  }
+
+  public get crashes(): readonly string[] {
+    return this.recorded;
+  }
+
+  private get crashFolder(): string {
+    return path.join(this.work, "crashes");
   }
 
   public get dataFolder(): string {
@@ -231,6 +269,19 @@ export class TeamRunApp {
     } else
       await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
     await expect(item).toHaveAttribute("aria-selected", "true");
+  }
+
+  public static async showEveryTextAsync(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Search settings", exact: true }).fill(TeamRunApp.LAST_TEXT_SETTING);
+    const setting = page.getByRole("checkbox", { name: TeamRunApp.LAST_TEXT_SWITCH });
+    await expect(setting).toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    await setting.click();
+    await expect(setting).not.toBeChecked({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
+    const settings = page.getByRole("tab", { name: "Settings", exact: true });
+    await settings.hover();
+    await settings.getByRole("button", { name: "Close Settings", exact: true }).click();
+    await expect(settings).toHaveCount(0);
   }
 
   public static homeVariablesOf(platform: NodeJS.Platform, home: string): Readonly<Record<string, string>> {
@@ -392,12 +443,12 @@ export class TeamRunApp {
   }
 
   public async startAsync(variables: Readonly<Record<string, string>> = {}, preloads: readonly string[] = [], switches: readonly string[] = []): Promise<Page> {
-    const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog }, this.home, this.bin,
-      this.codexLog);
+    const environment = TeamRunApp.environmentOf(process.platform, process.env, { ...variables, [TeamRunApp.REGISTRY_LOG_VARIABLE]: this.registryLog,
+      [TeamRunApp.CRASH_FOLDER_VARIABLE]: this.crashFolder }, this.home, this.bin, this.codexLog);
     const application = await _electron.launch({
       executablePath: TeamRunApp.electron,
-      args: [...[...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN, `--data-dir=${this.data}`, `--device-dir=${this.device}`,
-        ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
+      args: [...[TeamRunApp.CRASH_RECORDER, ...preloads, TeamRunApp.REGISTRY_DOUBLE].flatMap(t => ["-r", t]), TeamRunApp.MAIN,
+        `--data-dir=${this.data}`, `--device-dir=${this.device}`, ...TeamRunApp.LAUNCH_ARGUMENTS, ...process.platform === "linux" ? [TeamRunApp.LINUX_PASSWORD_STORE] : [],
         ...process.platform === "darwin" ? [TeamRunApp.MAC_MOCK_KEYCHAIN] : [], ...switches],
       cwd: TeamRunApp.APP_ROOT,
       env: environment
@@ -416,12 +467,14 @@ export class TeamRunApp {
         LaunchedApps.remove(pid);
       if (this.child === child)
         this.hasExited = true;
+      void TeamRunApp.letGoAsync(child);
     });
     if (this.isTraced) {
       await application.context().tracing.start({ screenshots: true, snapshots: true });
       this.isTracing = true;
     }
     const window = await application.firstWindow();
+    await PointerPlace.watchAsync(window);
     window.on("pageerror", t => this.failures.push(`renderer: ${t.message}`));
     window.on("console", t => this.console.push(`${t.type()}: ${t.text()}`));
     this.window = window;
@@ -463,12 +516,25 @@ export class TeamRunApp {
     const found = providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ });
     await found.click({ timeout: 60_000 });
     await expect(found).toBeHidden({ timeout: 60_000 });
-    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+    await TeamRunApp.continueAsync(providers);
     const teammate = providers.getByRole("form", { name: "Your first teammate" });
     await teammate.getByRole("button", { name: "Start chatting", exact: true }).click();
     await expect(teammate).toBeHidden();
     await expect(page.getByRole("button", { name: "Add files", exact: true })).toBeEnabled({ timeout: 60_000 });
     return page;
+  }
+
+  public static async continueAsync(providers: Locator): Promise<void> {
+    await TeamRunApp.untilSignedInAsync(providers);
+    await providers.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 60_000 });
+  }
+
+  public static async untilSignedInAsync(providers: Locator): Promise<void> {
+    await expect(providers.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 0 });
+  }
+
+  public static async untilSearchedAsync(providers: Locator): Promise<void> {
+    await expect(providers.locator(".nol-teamrun-searched")).toBeAttached({ timeout: 0 });
   }
 
   public async nameLocalSitesAsync(origins: string): Promise<void> {
@@ -544,9 +610,72 @@ export class TeamRunApp {
     }
   }
 
+  public openFolder(folder: string): string {
+    const opened = this.run(["teamrun", "open-folder", folder, "--json"]);
+    const id = /"id":"([0-9a-f-]{36})"/u.exec(opened)?.[1];
+    if (Object.isUndefined(id))
+      throw new Error(`Opening the folder named no project: ${opened}`);
+    return id;
+  }
+
+  public readPagesAsync(script: string): Promise<readonly string[]> {
+    return this.inPagesAsync(script);
+  }
+
+  public async stopPagesAsync(): Promise<void> {
+    await this.inPagesAsync(TeamRunApp.PAGE_STOP);
+  }
+
+  public async releasePagesAsync(): Promise<void> {
+    await this.inPagesAsync(null);
+  }
+
+  public async recordPageViewsAsync(): Promise<void> {
+    const since = Date.now();
+    await this.electronApp.evaluate(({ app, webContents }, asked) => {
+      const history: string[] = [];
+      globalThis.pageViewHistory = history;
+      const kindOf = (address: string): string => new RegExp(asked.pattern, "u").test(address) ? "page"
+        : address === "" || address === "about:blank" ? "blank" : "other";
+      const watch = (contents: WebContents, how: string): void => {
+        const note = (line: string): void => {
+          history.push(`${String(Date.now() - asked.since).padStart(7)} ms main: contents ${String(contents.id)} ${line}`);
+        };
+        note(`${how}, type=${contents.getType()}`);
+        contents.on("will-attach-webview", () => note("asks for a web view"));
+        contents.on("did-attach-webview", (_, guest) => note(`attached web view contents ${String(guest.id)}`));
+        contents.on("did-start-loading", () => note("started loading"));
+        contents.on("did-navigate", (_, address) => note(`went to a ${kindOf(address)} address`));
+        contents.on("did-finish-load", () => note(`loaded a ${kindOf(contents.getURL())} address`));
+        contents.on("did-fail-load", (_, code, description, __, isMainFrame) =>
+          note(`failed to load, ${String(code)} ${description}, main frame=${String(isMainFrame)}`));
+        contents.on("render-process-gone", (_, details) => note(`lost its renderer, ${details.reason}`));
+        contents.on("destroyed", () => note("destroyed"));
+      };
+      for (const contents of webContents.getAllWebContents())
+        watch(contents, "was there");
+      app.on("web-contents-created", (_, contents) => watch(contents, "made"));
+    }, { since, pattern: TeamRunApp.PAGE_ADDRESS });
+    await this.page.evaluate(start => {
+      const history: string[] = [];
+      globalThis.pageViewHistory = history;
+      const count = (selector: string): string => String(document.querySelectorAll(selector).length);
+      let seen = "";
+      new MutationObserver(() => {
+        const views = [...document.querySelectorAll("webview")];
+        const covers = [...document.querySelectorAll(".nol-teamrun-page-state-heading")].map(t => (t.textContent ?? "").trim());
+        const now = `page documents=${count("nol-teamrun-page-document")} view places=${count(".nol-teamrun-page-view")} web views=${String(views.length)} `
+          + `shown=${String(views.filter(t => t.getBoundingClientRect().width > 0).length)} covers=[${covers.join("|")}]`;
+        if (now !== seen)
+          history.push(`${String(Date.now() - start).padStart(7)} ms window: ${now}`);
+        seen = now;
+      }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    }, since);
+    this.isRecordingPageViews = true;
+  }
+
   public run(args: readonly string[]): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, TeamRunApp.QUIT_TIMEOUT);
-    return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
+    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT);
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -599,9 +728,7 @@ export class TeamRunApp {
     await testInfo.attach(`${name}.txt`, { body: tree, contentType: "text/plain" });
     if (testInfo.errors.length === 0)
       return;
-    const chats = this.run(["teamrun", "list-chats", "--json"]);
-    const messages = [...chats.matchAll(/"id":"([0-9a-f-]{36})"/g)].flatMap(t => t.slice(1)).map(t => this.run(["teamrun", "list-messages", t, "--json"]));
-    process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\nchats:\n${chats}\nmessages:\n${messages.join("\n")}\n`);
+    process.stdout.write(`${name}:\n${tree}\nconsole:\n${this.console.join("\n")}\n${this.readStoredMessages()}\n`);
   }
 
   public async attachAsync(testInfo: TestInfo, failed: boolean): Promise<void> {
@@ -618,12 +745,25 @@ export class TeamRunApp {
       await testInfo.attach(`window-${index}.txt`, { body: `${window.url()}\n${tree}`, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`window ${index}, ${window.url()}:\n${tree}\n`);
+      if (!failed)
+        continue;
+      const composer = await TeamRunApp.withinAsync(TeamRunApp.readComposersAsync(window), TeamRunApp.SNAPSHOT_TIMEOUT,
+        `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach(`composers-${index}.txt`, { body: composer, contentType: "text/plain" });
+      process.stdout.write(`composers of window ${index}:\n${composer}\n`);
     }
     if (!Object.isNull(application)) {
       const views = await TeamRunApp.withinAsync(TeamRunApp.readWebViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT, `reading them took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
       await testInfo.attach("web-views.txt", { body: views, contentType: "text/plain" });
       if (failed)
         process.stdout.write(`web views:\n${views}\n`);
+    }
+    if (!Object.isNull(application) && this.isRecordingPageViews) {
+      const history = await TeamRunApp.withinAsync(this.readPageViewsAsync(application), TeamRunApp.SNAPSHOT_TIMEOUT,
+        `reading it took over ${TeamRunApp.SNAPSHOT_TIMEOUT} ms`);
+      await testInfo.attach("page-views.txt", { body: history, contentType: "text/plain" });
+      if (failed)
+        process.stdout.write(`page views:\n${history}\n`);
     }
     await testInfo.attach("main-output.txt", { body: this.output.join(""), contentType: "text/plain" });
     await testInfo.attach("console.txt", { body: this.console.join("\n"), contentType: "text/plain" });
@@ -634,6 +774,56 @@ export class TeamRunApp {
       if (failed)
         process.stdout.write(`${path.basename(file)}:\n${body.toString("utf8")}\n`);
     }
+    if (failed && !Object.isNull(application)) {
+      const stored = this.readStoredMessages();
+      await testInfo.attach("messages.txt", { body: stored, contentType: "text/plain" });
+      process.stdout.write(`messages:\n${stored}\n`);
+    }
+  }
+
+  public readStoredMessages(): string {
+    const until = Date.now() + TeamRunApp.STORED_TIMEOUT;
+    const chats = this.readWithin(["teamrun", "list-chats", "--json"], until);
+    const messages = [...chats.matchAll(/"id":"([0-9a-f-]{36})"/g)].flatMap(t => t.slice(1))
+      .map(t => `${t}: ${this.readWithin(["teamrun", "list-messages", t, "--json"], until)}`);
+    return [`chats: ${chats}`, ...messages].join("\n");
+  }
+
+  private readWithin(args: readonly string[], until: number): string {
+    const left = until - Date.now();
+    if (left <= 0)
+      return `not read, as reading the stored messages took over ${TeamRunApp.STORED_TIMEOUT} ms`;
+    try {
+      return this.runFor(args, left);
+    }
+    catch (error) {
+      return String(error);
+    }
+  }
+
+  private runFor(args: readonly string[], limit: number): string {
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, limit);
+    return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
+  }
+
+  public static readComposersAsync(window: Page): Promise<string> {
+    return window.evaluate(() => [...document.querySelectorAll("nol-teamrun-composer")].map(composer => {
+      const box = composer.querySelector(".nol-teamrun-composer-text");
+      const send = composer.querySelector(".nol-teamrun-composer-send");
+      const deliver = composer.querySelector(".nol-teamrun-composer-deliver .nol-split-text-button-main");
+      const active = document.activeElement;
+      return JSON.stringify({
+        text: box instanceof HTMLTextAreaElement ? box.value : null,
+        selection: box instanceof HTMLTextAreaElement ? [box.selectionStart, box.selectionEnd] : null,
+        isReadOnly: box instanceof HTMLTextAreaElement ? box.readOnly : null,
+        isListOpen: box?.getAttribute("aria-expanded") ?? null,
+        isSendDisabled: send instanceof HTMLButtonElement ? send.disabled : null,
+        isDeliverDisabled: deliver instanceof HTMLButtonElement ? deliver.getAttribute("aria-disabled") === "true" : null,
+        sendHolds: composer.querySelector(".nol-teamrun-composer-card")?.getAttribute("data-send-holds") ?? null,
+        loading: composer.querySelector(".nol-teamrun-composer-loading")?.textContent ?? null,
+        focus: active === null ? null : `${active.tagName.toLowerCase()}.${[...active.classList].join(".")}`
+      });
+    }).join("\n")).catch((error: unknown) => String(error));
   }
 
   public static readLogs(files: readonly string[]): readonly (readonly [string, Buffer])[] {
@@ -664,13 +854,37 @@ export class TeamRunApp {
   public async closeAsync(failed: boolean): Promise<void> {
     try {
       await this.endAppAsync();
+      await this.endRuntimeAsync();
       if (failed)
         this.stopStartedPrograms();
     }
     finally {
       this.reached = TeamRunApp.liveRequestsOf(this.registryLog);
+      this.recorded = CrashDump.describeAll(this.crashFolder);
       this.removeHeldWork();
     }
+  }
+
+  public async attachCrashesAsync(testInfo: TestInfo): Promise<void> {
+    if (this.recorded.length === 0)
+      return;
+    const body = this.recorded.join("\n\n");
+    await testInfo.attach("crashes.txt", { body, contentType: "text/plain" });
+    process.stdout.write(`crashes of the app's processes:\n${body}\n`);
+  }
+
+  public static async letGoAsync(child: ChildProcess): Promise<void> {
+    await TeamRunApp.withinAsync(new Promise<void>(resolve => child.once("close", () => resolve())), TeamRunApp.OUTPUT_TIMEOUT, undefined);
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  }
+
+  public static faultOf(code: number | null, signal: NodeJS.Signals | null): string | null {
+    if (code === 0)
+      return null;
+    if (!Object.isNull(signal))
+      return `the app was ended by ${signal}`;
+    return Object.isNull(code) ? "the app was still running after its window closed" : `the app exited with code 0x${(code >>> 0).toString(16)}`;
   }
 
   public static liveRequestsOf(log: string): readonly string[] {
@@ -702,7 +916,7 @@ export class TeamRunApp {
       TeamRunApp.removeWork(this.work);
       return;
     }
-    const ended = WindowsProcesses.holdersOf(this.work, true);
+    const ended = this.ended ?? WindowsProcesses.holdersOf(this.work, true);
     if (ended.lines.length > 0)
       process.stdout.write(`What still named the work folder ${WindowsProcesses.HOLDERS_WAIT_SECONDS} s after the app ended, and what it started: ${ended.lines.join(", ")}\n`);
     if (!Object.isNull(ended.failure))
@@ -715,6 +929,21 @@ export class TeamRunApp {
       const named = Object.isNull(holders.failure) ? holders.lines.join(", ") || "none" : `unknown, since listing them failed: ${holders.failure}`;
       throw new Error(`${error instanceof Error ? error.message : String(error)}; the processes that still name the folder: ${named}`, { cause: error });
     }
+  }
+
+  private async endRuntimeAsync(): Promise<void> {
+    if (process.platform === "win32") {
+      this.ended = WindowsProcesses.endUnlessRuntimeWorks(this.work);
+      if (!Object.isNull(this.ended))
+        return;
+    }
+    if (await expect.poll(() => this.runtimeProcesses().length, TeamRunApp.pollOf(this.runtimeLimit)).toBeLessThanOrEqual(TeamRunApp.LONE_RUNTIME).then(() => true, () => false))
+      return;
+    const running = this.runtimeProcesses();
+    if (running.length <= TeamRunApp.LONE_RUNTIME)
+      return;
+    TeamRunApp.stopAlive(running);
+    this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
   private static cliEnvironment(): NodeJS.ProcessEnv {
@@ -748,6 +977,22 @@ export class TeamRunApp {
     return [...guests.flat(), ...contents].join("\n");
   }
 
+  private async readPageViewsAsync(application: ElectronApplication): Promise<string> {
+    const main = await application.evaluate(() => globalThis.pageViewHistory ?? ["the main process kept no history"])
+      .catch((error: unknown) => [`the main process's history not read: ${String(error)}`]);
+    const window = Object.isNull(this.window) ? ["the window is gone"]
+      : await this.window.evaluate(() => globalThis.pageViewHistory ?? ["the window kept no history"])
+        .catch((error: unknown) => [`the window's history not read: ${String(error)}`]);
+    return [...main, ...window].sort().join("\n");
+  }
+
+  private inPagesAsync(script: string | null): Promise<readonly string[]> {
+    return this.electronApp.evaluate(({ webContents }, asked) => Promise.all(webContents.getAllWebContents()
+      .filter(t => new RegExp(asked.pattern, "u").test(t.getURL()) && !t.isLoading())
+      .map(async t => String(asked.script === null ? await t.debugger.sendCommand("Runtime.terminateExecution") : await t.executeJavaScript(asked.script)))),
+    { pattern: TeamRunApp.PAGE_ADDRESS, script });
+  }
+
   private static async withinAsync<T>(promise: Promise<T>, limit: number, fallback: T): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -762,14 +1007,17 @@ export class TeamRunApp {
 
   private async endAppAsync(): Promise<void> {
     const application = this.application;
-    if (Object.isNull(application) || this.hasExited)
+    if (Object.isNull(application))
       return;
-    const closed = await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
+    const closed = this.hasExited || await TeamRunApp.withinAsync(application.close().then(() => true, () => false), TeamRunApp.CLOSE_TIMEOUT, false);
     const pid = this.child?.pid;
     if (!closed && !this.hasExited && !Object.isUndefined(pid)) {
       ProcessControl.stopGroup(pid);
+      await this.waitForExitAsync();
+      return;
     }
-    await this.waitForExitAsync();
+    const code = await this.waitForExitAsync();
+    this.fault = TeamRunApp.faultOf(code, this.child?.signalCode ?? null);
   }
 
   private isRuntime(status: ProcessStatus): boolean {
@@ -795,13 +1043,14 @@ export class TeamRunApp {
 
 export const test = base.extend<ITeamRunFixtures>({
   isAppTraced: [false, { option: true }],
+  runtimeLimit: [TeamRunApp.RUNTIME_TIMEOUT, { option: true }],
   startedTest: [async ({}, use, testInfo) => {
     StartedTests.begin(`${testInfo.titlePath.join(" › ")}, line ${testInfo.line}`);
     await use();
     StartedTests.end();
   }, { auto: true }],
-  app: async ({ isAppTraced }, use, testInfo) => {
-    const app = new TeamRunApp(isAppTraced);
+  app: async ({ isAppTraced, runtimeLimit }, use, testInfo) => {
+    const app = new TeamRunApp(isAppTraced, runtimeLimit);
     try {
       await use(app);
     }
@@ -812,9 +1061,16 @@ export const test = base.extend<ITeamRunFixtures>({
         await app.attachAsync(testInfo, failed);
       }
       finally {
-        await app.closeAsync(failed);
+        try {
+          await app.closeAsync(failed);
+        }
+        finally {
+          await app.attachCrashesAsync(testInfo);
+        }
       }
     }
+    expect(app.closeFault, "what was wrong with the app's exit when the test closed it").toBeNull();
     expect(app.liveRegistryRequests, "the requests the run made to the live ACP registry's host, which the ACP registry double refused").toEqual([]);
+    expect(app.leftPrograms, `the runtime and its programs that still ran ${runtimeLimit} ms after the app ended, which the fixture then ended`).toEqual([]);
   }
 });

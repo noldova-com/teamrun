@@ -14,17 +14,31 @@ import { VirtualListSource } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
+import { EarlierPageRead } from "./earlier-page-read";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: Map<number, Message> = new Map();
-  private readonly reader: (start: number, end: number) => Promise<readonly Message[]>;
+  private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
+  private readonly kept: (messages: readonly Message[]) => void;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
+  private earlierRead: EarlierPageRead | null = null;
+  private wantedStart: number = 0;
+  private wantedEnd: number = 0;
+  private readonly stays: AbortSignal = new AbortController().signal;
+  private wantedAbort: AbortSignal = this.stays;
+  private landedStart: number = 0;
+  private landedEnd: number = 0;
+  private asked: number = -1;
+  private readonly views: Set<() => readonly number[]> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
+  private laterRead: Promise<void> | null = null;
 
-  public constructor(page: MessagePage, reader: (start: number, end: number) => Promise<readonly Message[]>) {
+  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
+    kept: (messages: readonly Message[]) => void = () => undefined) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
+    this.kept = kept;
     this.hold(page);
   }
 
@@ -43,28 +57,111 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.rows.get(sequence) ?? null;
   }
 
+  public keepAround(drawn: () => readonly number[]): () => void {
+    this.views.add(drawn);
+    return () => void this.views.delete(drawn);
+  }
+
+  public ask(sequence: number): void {
+    this.asked = sequence;
+  }
+
+  public isAskedIn(start: number, end: number): boolean {
+    return this.asked >= start && this.asked < end;
+  }
+
+  public distanceOf(sequence: number): number {
+    return this.wantedAbort.aborted ? ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd)
+      : ConversationHistorySource.distance(sequence, this.wantedStart, this.wantedEnd);
+  }
+
   public holdsNewest(): boolean {
     return !Object.isNull(this.slice(Math.max(0, this.length() - Resources.messagePageSize), this.length()));
   }
 
-  public override async readAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = this.slice(start, end) ?? await this.readAndHoldAsync(start, end);
-    this.forget(start, end);
-    return messages;
+  public override knownAt(index: number): Message | undefined {
+    const held = this.rows.get(index);
+    if (!Object.isUndefined(held))
+      this.reach(index - index % Resources.messagePageSize);
+    return held;
+  }
+
+  public override async readAsync(start: number, end: number, abort: AbortSignal = new AbortController().signal): Promise<readonly Message[]> {
+    this.wantedStart = start;
+    this.wantedEnd = end;
+    this.wantedAbort = abort;
+    const held = this.slice(start, end);
+    if (!Object.isNull(held)) {
+      this.land(start, end, abort);
+      return held;
+    }
+
+    const rows = new Map(this.held.filter(t => t.sequence >= start && t.sequence < end).map((t): [number, Message] => [t.sequence, t]));
+    const read: Message[] = [];
+    try {
+      await this.readMissingAsync(start, end, rows, read, abort);
+    }
+    catch (error) {
+      this.tellKept(read);
+      throw error;
+    }
+    this.land(start, end, abort);
+    this.tellKept(read);
+    read.forEach(t => rows.set(t.sequence, t));
+    return [...rows].toSorted(([a], [b]) => a - b).map(([, t]) => t);
+  }
+
+  public async readEarlierAsync(start: number, before: number, left: AbortSignal): Promise<void> {
+    while (!Object.isNull(this.earlierRead) && Object.isNull(this.heldAt(before - 1))) {
+      this.earlierRead.join(before, left);
+      await this.earlierRead.ended;
+    }
+    if (left.aborted || !Object.isNull(this.heldAt(before - 1)))
+      return;
+
+    const read = new EarlierPageRead(this.firstMissing(start, before), before);
+    read.join(before, left);
+    this.earlierRead = read;
+    try {
+      await this.readPageBeforeAsync(read);
+    }
+    finally {
+      this.earlierRead = null;
+      read.end();
+    }
   }
 
   public override keyOf(item: Message): string {
     return item.id;
   }
 
-  public upsert(message: Message): void {
+  public upsert(changed: Message): void {
     const count = this.length();
+    const message = changed.withSequence(this.find(changed.id)?.sequence ?? changed.sequence);
+    const isNew = !this.rows.has(message.sequence);
     this.rows.set(message.sequence, message);
     this.revisionSignal.update(t => t + 1);
     if (message.sequence >= count)
       this.reportInserted(count, message.sequence - count + 1);
     else
       this.reportUpdated(message.sequence, 1);
+    if (isNew)
+      this.forget(this.landedStart, this.landedEnd);
+  }
+
+  public place(messages: readonly Message[]): void {
+    const count = this.length();
+    const start = Math.min(count, ...messages.map(t => t.sequence));
+    const added = start + messages.length - count;
+    const isShift = added > 0 && messages.slice(added).every((t, index) => (this.heldAt(start + index)?.id ?? t.id) === t.id);
+    for (const message of messages)
+      this.rows.set(message.sequence, message);
+    this.revisionSignal.update(t => t + 1);
+    if (added > 0)
+      this.reportInserted(isShift ? start : count, added);
+    if (!isShift)
+      this.reportUpdated(start, messages.length);
+    this.forget(this.landedStart, this.landedEnd);
   }
 
   public refresh(page: MessagePage): void {
@@ -100,6 +197,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       this.rows.set(message.sequence, message);
   }
 
+  private firstMissing(start: number, before: number): number {
+    let first = before - 1;
+    while (first > start && Object.isNull(this.heldAt(first - 1)))
+      first--;
+    return first;
+  }
+
   private slice(start: number, end: number): readonly Message[] | null {
     const messages: Message[] = [];
     for (let sequence = start; sequence < end; sequence++) {
@@ -111,8 +215,49 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return messages;
   }
 
-  private async readAndHoldAsync(start: number, end: number): Promise<readonly Message[]> {
-    const messages = await this.reader(start, end);
+  private async readMissingAsync(start: number, end: number, rows: ReadonlyMap<number, Message>, read: Message[], abort: AbortSignal): Promise<void> {
+    for (let first = start; first < end; first++) {
+      if (rows.has(first))
+        continue;
+      let last = first + 1;
+      while (last < end && !rows.has(last))
+        last++;
+      read.push(...this.holdRead(await this.reader(first, last, abort, true), first, last));
+      first = last;
+    }
+  }
+
+  private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {
+    const { start, before } = read;
+    const messages = await this.reader(start, before, read.abort, false);
+    const first = Math.min(before - 1, Math.max(start, before - messages.length));
+    this.holdRead(messages, first, before);
+    this.forget(first, before);
+    this.tellKept(messages);
+  }
+
+  private reach(start: number): void {
+    const end = Math.min(start + Resources.messagePageSize, this.length());
+    this.wantedStart = start;
+    this.wantedEnd = end;
+    this.wantedAbort = this.stays;
+    this.landedStart = start;
+    this.landedEnd = end;
+  }
+
+  private land(start: number, end: number, abort: AbortSignal): void {
+    if (!abort.aborted) {
+      this.landedStart = start;
+      this.landedEnd = end;
+    }
+    this.forget(this.landedStart, this.landedEnd);
+  }
+
+  private tellKept(messages: readonly Message[]): void {
+    this.kept(messages.filter(t => !Object.isNull(this.heldAt(t.sequence))));
+  }
+
+  private holdRead(messages: readonly Message[], start: number, end: number): readonly Message[] {
     if (messages.length !== end - start || messages.some((t, index) => t.sequence !== start + index))
       throw new HistoryReadException(start, end);
     const heldBefore = this.rows.size;
@@ -133,8 +278,49 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (this.rows.size <= Resources.historyHeldRows)
       return;
     const newest = this.length() - Resources.messagePageSize;
+    const drawn = [...this.views].flatMap(t => t());
     for (const sequence of [...this.rows.keys()])
-      if (sequence < newest && (sequence < start - Resources.historyHeldRows || sequence >= end + Resources.historyHeldRows))
+      if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
+        && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows
+        && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows))
         this.rows.delete(sequence);
+  }
+
+  private static distance(sequence: number, start: number, end: number): number {
+    return Math.max(0, start - sequence, sequence - end + 1);
+  }
+
+  public async readLaterAsync(after: number, end: number, left: AbortSignal): Promise<void> {
+    while (!Object.isNull(this.laterRead))
+      await this.laterRead.catch(() => undefined);
+    const last = Math.min(end, this.length());
+    if (left.aborted || after >= last || !Object.isNull(this.heldAt(after)))
+      return;
+    let stop = after + 1;
+    while (stop < last && Object.isNull(this.heldAt(stop)))
+      stop++;
+    const read = this.readPageAfterAsync(after, stop, left);
+    this.laterRead = read;
+    try {
+      await read;
+    }
+    finally {
+      this.laterRead = null;
+    }
+  }
+
+  private async readPageAfterAsync(start: number, end: number, left: AbortSignal): Promise<void> {
+    for (let stop = end; stop > start;) {
+      const messages = await this.reader(start, stop, left, false);
+      const read = messages.filter(t => t.sequence >= start && t.sequence < stop);
+      const first = read[0]?.sequence;
+      if (Object.isUndefined(first))
+        return;
+      this.holdRead(read, first, first + read.length);
+      this.forget(first, first + read.length);
+      this.tellKept(read);
+      stop = first;
+    }
   }
 }

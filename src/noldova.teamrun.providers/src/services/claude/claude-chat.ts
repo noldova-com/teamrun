@@ -8,17 +8,20 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage, SDKPartialAssistantMessage, SDKResultMessage, SDKSystemMessage, SDKUserMessage,
-  SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, PermissionMode, PermissionResult, PostToolUseHookInput, SDKAssistantMessage, SDKMessage, SDKPartialAssistantMessage,
+  SDKResultMessage, SDKSystemMessage, SDKUserMessage, SlashCommand, StopHookInput } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
-  TurnWake, type WakeTurn } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, type McpEndpoint, NodeTimer, ReminderReport, Resources as CoreResources, SemanticVersion, TimeoutException,
+  TurnDetail, type TurnReminder, type TurnTools, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, InstructionKey, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
+import type { IClaudeMessageStateFrame } from "../../interfaces/i-claude-message-state-frame.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
+import { ClaudeMessageState } from "../../models/claude-message-state.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
+import type { ClaudeLaunch } from "../../models/claude-launch.js";
 import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
@@ -33,12 +36,17 @@ import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudePrompt } from "./claude-prompt.js";
+import { ClaudeReminders } from "./claude-reminders.js";
+import { ClaudeSteering } from "./claude-steering.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
+import { ClaudeToolServer } from "./claude-tool-server.js";
 import { ClaudeTurn } from "./claude-turn.js";
+import { ClaudeWakeRun } from "./claude-wake-run.js";
 
 export class ClaudeChat {
-  public readonly key: string;
+  public readonly launch: ClaudeLaunch;
+  public readonly stepLimit: number | null;
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
@@ -52,20 +60,28 @@ export class ClaudeChat {
   private readonly wakeGrace: number;
   private readonly onClosed: (chat: ClaudeChat) => void;
   private readonly live: Set<string> = new Set();
+  private readonly steering: ClaudeSteering;
   private query: IClaudeQuery | null = null;
+  private hasDetached: boolean = false;
   private pumping: boolean = false;
   private pumped: Promise<void> = Promise.resolve();
   private pending: ClaudePendingRun | null = null;
   private replying: ClaudeTurn | null = null;
   private applied: ClaudeTurn | null = null;
   private waking: boolean = false;
-  private waker: { turn: ClaudeTurn; wake: WakeTurn } | null = null;
+  private waker: ClaudeWakeRun | null = null;
   private rateLimit: Extract<SDKMessage, { type: "rate_limit_event" }> | null = null;
   private ended: EndedClaudeTask[] = [];
   private notified: boolean = false;
   private stamped: boolean = false;
+  private tellsStates: boolean = false;
+  private routed: number = 0;
+  private routing: Promise<void> = Promise.resolve();
   private early: SDKMessage[] = [];
   private idleReported: boolean = false;
+  private hasRunEnded: boolean = false;
+  private hasStopped: boolean = false;
+  private running: boolean = false;
   private discarding: boolean = false;
   private init: SDKSystemMessage | null = null;
   private commands: readonly string[] | null = null;
@@ -80,14 +96,16 @@ export class ClaudeChat {
   private deniesUnowned: boolean = false;
   private admitted: boolean = false;
   private toolGate: PromiseWithResolvers<void> = Promise.withResolvers();
+  private renewing: WakeTurn | null = null;
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
-  private leaveTo: PermissionMode | null = null;
+  private placedIn: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
   private readonly requestTimeout: number;
-  private readonly token: string | null;
+  private token: string | null;
+  private servers: Record<string, McpServerConfig> = {};
   private readonly diagnostics: ClaudeDiagnostics;
-  private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null;
+  private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null;
   private readonly refreshMasks: () => Promise<void>;
   private readonly reach: LaunchReach | undefined;
   private readonly silence: Deadline;
@@ -95,20 +113,29 @@ export class ClaudeChat {
   private readonly unstarted: Deadline;
   private readonly timer: ITimer;
   private compaction: Deadline | null = null;
+  private reminding: Deadline | null = null;
+  private readonly reminders: ClaudeReminders = new ClaudeReminders();
+  public readonly openedAt: number;
+  private readyAt: number;
+  private readonly resumedId: string | null;
   private compactsWhenIdle: boolean = false;
   private compactable: ITurnListener | null = null;
   private compactBy: number = 0;
   private stopping: Promise<void> | null = null;
+  private givenUp: PromiseWithResolvers<void> = Promise.withResolvers();
   private stoppedAgents: Promise<void> = Promise.resolve();
   private compacting: Promise<void> = Promise.resolve();
 
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+  public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
-    ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
-    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach) {
-    this.key = key;
+    ownServersStarted: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
+    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach,
+    stepLimit: number | null = null, resumedId: string | null = null) {
+    this.launch = launch;
+    this.resumedId = resumedId;
+    this.stepLimit = stepLimit;
     this.refreshMasks = refreshMasks;
     this.reach = reach;
     this.requestTimeout = requestTimeout;
@@ -123,14 +150,21 @@ export class ClaudeChat {
     this.plan = plan;
     this.subAgents = subAgents;
     this.silence = new Deadline(timer, silenceLimit, () => void this.stop());
-    this.idle = new Deadline(timer, idleLimit, () => this.close());
+    this.idle = new Deadline(timer, idleLimit, () => this.endIdle());
+    this.openedAt = timer.now();
+    this.readyAt = this.openedAt;
     this.unstarted = new Deadline(timer, wakeGrace, () => this.endUnstartedWake(Resources.claudeWakeUnanswered));
     this.timer = timer;
+    this.steering = new ClaudeSteering(t => this.send(t), timer, requestTimeout);
     tasks.watch(() => this.silence.extend());
   }
 
   public get sessionId(): string | null {
     return this.currentSessionId;
+  }
+
+  public get heldSessionId(): string | null {
+    return this.currentSessionId ?? this.resumedId;
   }
 
   public get isClosed(): boolean {
@@ -151,8 +185,37 @@ export class ClaudeChat {
     return Object.isNull(this.token) ? Object.isNullOrUndefined(tools?.endpoint) : tools?.adopt(this.token) === true;
   }
 
+  public async renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean> {
+    const query = this.query;
+    const token = this.token;
+    const endpoint = tools.endpoint;
+    if (this.refused || Object.isNull(query) || Object.isNull(token) || Object.isNull(endpoint))
+      return false;
+    const renewed = endpoint.renew(token);
+    if (Object.isNull(renewed))
+      return false;
+    const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed), signal);
+    if (isPassed)
+      this.token = renewed;
+    endpoint.revoke(isPassed ? token : renewed);
+    return isPassed;
+  }
+
+  public revokeToken(endpoint: McpEndpoint): void {
+    if (!Object.isNull(this.token))
+      endpoint.revoke(this.token);
+  }
+
   public get isPlanning(): boolean {
     return this.mode === Resources.planPermissionMode;
+  }
+
+  public get workingMode(): string | null {
+    return this.mode;
+  }
+
+  private get hasUnansweredSwitch(): boolean {
+    return this.mayBeIn.length > 1;
   }
 
   public get isLeavingPlan(): boolean {
@@ -164,7 +227,7 @@ export class ClaudeChat {
   }
 
   public get isRunningTasks(): boolean {
-    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0;
+    return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0 || this.hasDetached;
   }
 
   public get isRetired(): boolean {
@@ -173,6 +236,10 @@ export class ClaudeChat {
 
   public get isBusy(): boolean {
     return !Object.isNull(this.pending);
+  }
+
+  private get isWakeOpen(): boolean {
+    return this.waking && this.waker?.turn.isInterrupted === false;
   }
 
   private get isTaken(): boolean {
@@ -185,13 +252,11 @@ export class ClaudeChat {
 
   public attach(query: IClaudeQuery, mode: PermissionMode): void {
     this.query = query;
-    this.mode = mode;
-    this.mayBeIn = [mode];
+    this.place(mode);
     this.rateLimit = null;
   }
 
   public async setPermissionMode(mode: PermissionMode): Promise<void> {
-    this.leaveTo = mode;
     this.leaving = this.switchTo(mode);
     try {
       await this.leaving;
@@ -199,7 +264,6 @@ export class ClaudeChat {
     finally {
       this.leaving = null;
     }
-    this.leaveTo = null;
   }
 
   public async leavePlan(mode: PermissionMode): Promise<string> {
@@ -208,37 +272,51 @@ export class ClaudeChat {
   }
 
   public async leaveReturnedPlan(mode: PermissionMode): Promise<string | null> {
-    return this.isPlanning && mode !== Resources.planPermissionMode ? await this.leavePlan(mode) : null;
+    if (this.placedIn === Resources.planPermissionMode && mode !== Resources.planPermissionMode)
+      return await this.leavePlan(mode);
+    if (this.isPlanning) {
+      this.mode = null;
+      this.mayBeIn = [Resources.defaultPermissionMode];
+    }
+    return null;
   }
 
   public async returnToPlan(): Promise<void> {
     await Promise.allSettled([this.leaving]);
-    this.leaveTo = this.mode ?? this.leaveTo;
     await this.switchTo(Resources.planPermissionMode);
     const listener = this.listener;
-    if (this.isPlanning && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
+    if (this.placedIn === Resources.planPermissionMode && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
       listener.onPlanReturned();
   }
 
-  public async ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null> {
+  public async planAgainAsync(turn: ClaudeTurn): Promise<void> {
+    this.mode = null;
+    try {
+      await this.returnToPlan();
+    }
+    catch (error) {
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
+    }
+  }
+
+  public async ensureMode(mode: PermissionMode, listener: ITurnListener, signal: AbortSignal | null = null): Promise<string | null> {
     const narrower = this.mayBeIn.every(t => t === mode || t === Resources.planPermissionMode);
-    this.leaveTo = mode;
     try {
       if (this.mode !== mode)
-        await this.switchTo(mode);
-      this.leaveTo = null;
+        await (Object.isNull(signal) ? this.switchTo(mode) : this.unlessGivenUp(this.switchTo(mode)));
       return null;
     }
     catch (error) {
       const reason = this.diagnostics.describe(error);
-      if (!narrower)
+      if (!narrower || signal?.aborted === true)
         return reason;
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudePlanModeStayed(reason), null, null));
       return null;
     }
   }
 
-  public async prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<boolean> {
+  public async prepare(environment: Readonly<Record<string, string>>, listener: ITurnListener,
+    signal: AbortSignal = new AbortController().signal): Promise<boolean> {
     this.reserved = true;
     this.clearGrace();
     this.keepOpen();
@@ -248,11 +326,25 @@ export class ClaudeChat {
     if (Object.isNull(query))
       return false;
     try {
-      await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
+      await this.unlessAborted(this.changeSender(query, environment, listener, signal));
       return true;
     }
     catch {
       return false;
+    }
+  }
+
+  public async finishWakeAsync(signal: AbortSignal): Promise<void> {
+    this.reserved = true;
+    const aborted = Promise.withResolvers<void>();
+    const end = (): void => aborted.resolve();
+    signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      while (this.waking && !this.closed && !signal.aborted)
+        await Promise.race([this.toolGate.promise, aborted.promise]);
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, end);
     }
   }
 
@@ -282,8 +374,14 @@ export class ClaudeChat {
       this.closeWhenIdle();
   }
 
-  public async setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void> {
-    await this.applySender(query, environment, listener);
+  public async setSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener,
+    signal: AbortSignal = new AbortController().signal): Promise<void> {
+    await this.unlessAborted(this.applySender(query, environment, listener, signal));
+  }
+
+  public async setServersAsync(query: IClaudeQuery, servers: Record<string, McpServerConfig>): Promise<Readonly<Record<string, string>> | null> {
+    this.servers = servers;
+    return (await this.unlessGivenUp(query.setMcpServers(servers)))?.errors ?? null;
   }
 
   public async run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void> {
@@ -303,27 +401,33 @@ export class ClaudeChat {
       this.pumped = this.pump(query);
     }
     if (!Object.isNull(this.init))
-      await turn.handle(this.init, query);
+      await this.unlessGivenUp(turn.handle(this.init, query));
     if (this.closed)
       await this.settleAsync(Resources.claudeNoResult);
-    else if (this.waking && turn.isInterrupted)
+    else if (turn.isInterrupted) {
       await this.settleAsync(null);
+      this.closeWhenIdle();
+    }
     else if (this.waking)
       pending.held = message;
     else {
       this.listener = turn.turnListener;
       this.applied = turn;
       this.rateLimit = null;
-      this.send(message);
-      if (turn.isInterrupted)
-        this.stopPending(pending);
+      pending.ranAfterWrite = this.running ? false : null;
+      this.sendPending(pending, message);
     }
     if (await done.promise)
       await turn.finishAsync();
   }
 
-  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
     reason: string | null = null): Promise<PermissionResult> {
+    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason));
+  }
+
+  private async askAsync(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId: string | undefined,
+    reason: string | null): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -352,7 +456,7 @@ export class ClaudeChat {
       for (;;) {
         if (this.closed || signal.aborted)
           return false;
-        if (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking))
+        if (Object.isNull(this.renewing) && (subAgent || this.admitted || (!Object.isNull(this.pending) && !this.waking)))
           return true;
         if (this.deniesUnowned || !await Promise.race([this.toolGate.promise.then(() => true), limit]))
           return false;
@@ -368,19 +472,39 @@ export class ClaudeChat {
     const pending = this.pending;
     if (pending?.turn !== turn)
       return;
+    if (!this.waking)
+      this.steering.stop();
     if (!Object.isNull(pending.held))
       this.settleHeld(pending);
-    else if (this.replying === turn || (Object.isNull(this.replying) && !this.waking && this.applied === turn))
+    else if (pending.isGoing)
       this.stopPending(pending);
   }
 
-  public stop(): Promise<void> {
-    this.stopping ??= this.end();
+  public abortStopped(turn: ClaudeTurn): void {
+    if (this.pending?.turn === turn && this.isWakeOpen)
+      return;
+    this.abort.abort();
+  }
+
+  public giveUpUnsent(): void {
+    const given = this.givenUp;
+    this.givenUp = Promise.withResolvers();
+    given.resolve();
+    if (!this.isWakeOpen)
+      this.abandon();
+  }
+
+  private abandon(): void {
+    this.stopping ??= this.abortAsync();
+  }
+
+  public stop(reason: string | null = null): Promise<void> {
+    this.stopping ??= this.end(reason);
     return this.stopping;
   }
 
-  private async end(): Promise<void> {
-    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics));
+  private async end(reason: string | null): Promise<void> {
+    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics, reason));
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([this.query?.interrupt(), new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
@@ -400,6 +524,7 @@ export class ClaudeChat {
     if (this.closed)
       return;
     this.closed = true;
+    this.steering.close();
     this.changeToolGate();
     this.dropEnded();
     this.clearGrace();
@@ -423,8 +548,11 @@ export class ClaudeChat {
   private async pump(query: IClaudeQuery): Promise<void> {
     let failure: string | null = null;
     try {
-      for await (const message of query)
-        await this.route(message, query);
+      for await (const message of query) {
+        this.routed += 1;
+        this.routing = this.route(message, query);
+        await this.routing;
+      }
       await this.compacting;
     }
     catch (error) {
@@ -446,9 +574,13 @@ export class ClaudeChat {
     }
   }
 
-  private async route(message: SDKMessage, query: IClaudeQuery): Promise<void> {
+  private async route(message: SDKMessage | IClaudeMessageStateFrame, query: IClaudeQuery): Promise<void> {
     await this.compacting;
     this.silence.extend();
+    if (message.type === Resources.claudeMessageStateType) {
+      await this.followMessageAsync(ClaudeMessageState.of(message), query);
+      return;
+    }
     if (message.type === Resources.systemMessageType) {
       await this.routeSystem(message, query);
       this.closeWhenIdle();
@@ -465,6 +597,8 @@ export class ClaudeChat {
     if (message.type !== Resources.streamEventType && message.type !== Resources.assistantMessageType && message.type !== Resources.userMessageType
       && message.type !== Resources.resultMessageType)
       return;
+    if (message.type === Resources.resultMessageType)
+      this.hasRunEnded = true;
     this.clearGrace();
     const parent = message.type === Resources.resultMessageType ? null : message.parent_tool_use_id;
     if (!Object.isNull(parent)) {
@@ -478,36 +612,88 @@ export class ClaudeChat {
     }
     this.discarding = false;
     this.unstarted.stop();
+    if (message.type !== Resources.resultMessageType)
+      this.steering.noteFrame(message);
+    if (message.type === Resources.userMessageType && ClaudeTurn.isDetached(message.tool_use_result))
+      this.hasDetached = true;
     if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking && !Object.isNull(this.pending)) {
       this.early.push(message);
       return;
     }
     const wasWaking = this.waking;
     const bound = this.bind(message.type === Resources.userMessageType ? [] : ClaudeChat.stampsOf(message));
+    if (!Object.isNull(bound) && message.type === Resources.resultMessageType)
+      bound.isStopSent = true;
     if (wasWaking && !this.waking)
       await this.endTurnlessWakeAsync();
+    if (this.waking && !Object.isNull(this.pending))
+      this.pending.isOwnTurn = false;
+    if (this.waking && !wasWaking && !Object.isNull(this.pending) && message.type === Resources.resultMessageType && ClaudeChat.isEmpty(message)) {
+      await this.skipOwnTurnAsync(message, query);
+      return;
+    }
     if (this.waking && !wasWaking)
-      await this.startWake(query);
+      await this.startWake(query, message.type === Resources.resultMessageType);
     else if (!Object.isNull(bound) && this.applied !== bound.turn)
       await this.resume(query, bound);
+    else
+      this.sendStop();
+    if (message.type !== Resources.resultMessageType && !Object.isNull(this.pending))
+      this.pending.noteWork();
     const turn = this.replying ?? this.waker?.turn ?? null;
     const rateLimit = this.rateLimit;
     this.rateLimit = null;
     if (!Object.isNull(turn) && !Object.isNull(rateLimit))
       await turn.handle(rateLimit, query);
+    if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message))
+      return;
+    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType)
+      this.steering.follow(turn.turnListener, query);
     if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType)
       this.dropEnded();
-    await this.handOutAsync(turn, message, query);
+    const refusal = message.type === Resources.resultMessageType && !Object.isNull(this.pending) && this.pending.turn === turn
+      ? this.refusalOf(this.pending, message) : null;
+    if (Object.isNull(refusal))
+      await this.handOutAsync(turn, message, query);
+    else
+      await this.settleAsync(refusal);
     if (message.type !== Resources.resultMessageType)
       return;
     this.currentSessionId = message.session_id;
+    if (!Object.isNull(turn))
+      this.hasStopped = turn.isInterrupted;
     this.compactable = this.compactsWhenIdle && turn?.compactsWhenIdle === true ? turn.turnListener : null;
     this.compactBy = this.timer.now() + Resources.idleCompactionDelay;
     if (this.waking)
       await this.endWakeAsync(null);
-    else if (!Object.isNull(turn))
+    else if (!Object.isNull(turn) && this.pending?.turn === turn)
       await this.settleAsync(null);
     await this.afterTurnAsync(query);
+  }
+
+  private static isEmpty(result: SDKResultMessage): boolean {
+    return result.subtype === Resources.successSubtype && result.result.length === 0;
+  }
+
+  private async skipOwnTurnAsync(result: SDKResultMessage, query: IClaudeQuery): Promise<void> {
+    this.currentSessionId = result.session_id;
+    this.early = [];
+    this.notified = false;
+    this.dropEnded();
+    await this.afterTurnAsync(query);
+  }
+
+  private async continueAsync(turn: ClaudeTurn, message: SDKResultMessage): Promise<boolean> {
+    const next = await this.steering.nextTurnAsync();
+    if (Object.isNull(next) || turn.isInterrupted || !Object.isNull(turn.outcome))
+      return false;
+    await turn.continueAsync(message);
+    this.currentSessionId = message.session_id;
+    if (this.pending?.turn === turn)
+      this.pending.continueWith(next, message);
+    else if (this.waker?.turn === turn)
+      this.waker.continueWith(next, message);
+    return true;
   }
 
   private async handOutAsync(turn: ClaudeTurn | null, message: SDKMessage, query: IClaudeQuery): Promise<void> {
@@ -523,6 +709,7 @@ export class ClaudeChat {
     this.waking = false;
     this.deniesUnowned = false;
     this.admitted = false;
+    this.renewing = null;
     this.changeToolGate();
     this.rateLimit = null;
     const pending = this.pending;
@@ -531,11 +718,16 @@ export class ClaudeChat {
       pending.held = null;
       await this.release(query, pending, held);
     }
+    else
+      this.restartStop();
     this.closeWhenIdle();
   }
 
   private async routeSystem(message: Extract<SDKMessage, { type: "system" }>, query: IClaudeQuery): Promise<void> {
+    if (message.subtype === Resources.statusSubtype && !Object.isUndefined(message.permissionMode))
+      this.noteMode(message.permissionMode);
     if (message.subtype === Resources.taskStartedSubtype) {
+      this.steering.noteReported(message.tool_use_id);
       if (await this.subAgents.handleStartedAsync(message, query))
         return;
       const listener = this.waking && Object.isNull(this.waker) ? null : this.listener;
@@ -556,18 +748,29 @@ export class ClaudeChat {
       if (this.subAgents.endOwnedTask(message.task_id))
         return;
       const subAgent = await this.subAgents.handleNotificationAsync(message);
+      const call = this.tasks.callOf(message.task_id);
       const wake = Object.isNull(subAgent) ? await this.tasks.handleNotificationAsync(message) : new TurnWake(message.task_id, subAgent);
+      if (!Object.isNull(call))
+        await (this.waking ? this.waker?.turn : this.pending?.turn)?.endMovedAsync(call);
       this.ended.push(new EndedClaudeTask(wake, message));
       this.notified = true;
+      if (this.pending?.hadWork === false)
+        this.pending.followsTask = true;
       return;
     }
     if (message.subtype === Resources.sessionStateChangedSubtype) {
       this.idleReported = message.state === Resources.idleSessionState;
-      if (this.idleReported)
+      this.running = message.state === Resources.runningSessionState;
+      this.hasRunEnded = this.hasRunEnded && !this.running || this.idleReported;
+      if (this.idleReported) {
+        this.hasDetached = false;
         await this.endOpenWakeAsync(Resources.claudeWakeWentIdle, query);
+        if (this.waking && Object.isNull(this.waker))
+          await this.afterTurnAsync(query);
+      }
       else
         this.unstarted.stop();
-      await this.followAsync(message.state);
+      await this.followAsync(message.state, query);
       return;
     }
     if (message.subtype === Resources.backgroundTasksChangedSubtype) {
@@ -581,29 +784,146 @@ export class ClaudeChat {
       return;
     }
     if (message.subtype === Resources.initSubtype) {
+      if (Object.isNull(this.init))
+        this.readyAt = this.timer.now();
       this.init = message;
       if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeStampingVersion)) >= 0)
         this.stamped = true;
+      if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeMessageStatesVersion)) >= 0)
+        this.tellsStates = true;
+      this.steering.noteVersion(message.claude_code_version);
+      this.reminders.noteVersion(message.claude_code_version);
       this.commands = message.slash_commands.map(t => ClaudeChat.nameOf(t)).flatMap(t => [t, ...this.aliases.get(t) ?? []]);
       this.currentSessionId = message.session_id;
+      this.sendStop();
     }
     await (this.waking ? this.waker?.turn : this.pending?.turn)?.handle(message, query);
   }
 
-  private async followAsync(state: string): Promise<void> {
+  private async followAsync(state: string, query: IClaudeQuery): Promise<void> {
     const pending = this.pending;
-    if (Object.isNull(pending) || !Object.isNull(pending.held))
+    if (Object.isNull(pending) || !Object.isNull(pending.held) || (state === Resources.idleSessionState && pending.awaitsRun))
       return;
-    if (state === Resources.runningSessionState)
-      pending.taken = true;
-    else if (state === Resources.idleSessionState && pending.taken) {
-      await pending.turn.endWithAsync(Resources.claudeAnsweredInOwnTurn);
-      await this.settleAsync(null);
+    if (state === Resources.runningSessionState) {
+      pending.noteRun(this.ended.length > 0);
+      this.sendStop();
+    }
+    else if (state === Resources.idleSessionState && pending.isDropped)
+      await this.settleAsync(Resources.claudeMessageDropped);
+    else if (state === Resources.idleSessionState && (this.replying === pending.turn || pending.isOwnTurn))
+      await this.settleAsync(Resources.claudeNoResult);
+    else if (state === Resources.idleSessionState && pending.isTaken)
+      await this.settleInOwnTurnAsync(pending);
+    else if (state === Resources.idleSessionState) {
+      this.restartStop();
+      void this.closeStepAsync(this.checkTakenAsync(pending, query));
     }
   }
 
-  private async startWake(query: IClaudeQuery): Promise<void> {
-    await this.openStartedWake(query);
+  private async followMessageAsync(state: ClaudeMessageState | null, query: IClaudeQuery): Promise<void> {
+    this.tellsStates = true;
+    this.steering.noteState(state);
+    await this.followWakeMessageAsync(state, query);
+    const pending = this.pending;
+    if (Object.isNull(pending) || pending.uuid !== state?.uuid)
+      return;
+    const awaitedRun = pending.awaitsRun;
+    pending.isReceived = !state.isDropped;
+    pending.awaitsRun = state.isStarted && this.hasRunEnded;
+    if (state.isCompleted && awaitedRun && this.idleReported) {
+      await this.followAsync(Resources.idleSessionState, query);
+      this.closeWhenIdle();
+      return;
+    }
+    if (state.isStarted) {
+      pending.isTaken = true;
+      pending.ended = null;
+      pending.isOwnTurn = !this.waking && Object.isNull(this.replying);
+      this.sendStop();
+    }
+    if (!state.isDropped)
+      return;
+    pending.isDropped = true;
+    if (pending.isTaken && !awaitedRun)
+      return;
+    await this.settleAsync(Resources.claudeMessageDropped);
+    this.closeWhenIdle();
+  }
+
+  private async followWakeMessageAsync(state: ClaudeMessageState | null, query: IClaudeQuery): Promise<void> {
+    const waker = this.waker;
+    if (Object.isNull(waker) || Object.isNull(waker.ended) || waker.uuid !== state?.uuid)
+      return;
+    if (state.isStarted)
+      waker.ended = null;
+    else if (state.isDropped)
+      await this.endOpenWakeAsync(null, query);
+  }
+
+  private async checkTakenAsync(pending: ClaudePendingRun, query: IClaudeQuery): Promise<void> {
+    await pending.written.promise;
+    await ClaudeChat.answeredAsync(query);
+    await this.routedAsync();
+    if (this.pending !== pending || this.closed || !this.idleReported || pending.isReceived)
+      return;
+    if (!this.tellsStates && (pending.hadWork || (pending.ranAfterWrite === true && !pending.followsTask)))
+      await this.settleInOwnTurnAsync(pending);
+    else
+      await this.settleAsync(this.tellsStates ? Resources.claudeMessageNotTaken : Resources.claudeMessageUnclear);
+    this.closeWhenIdle();
+  }
+
+  private refusalOf(pending: ClaudePendingRun, result: SDKResultMessage): string | null {
+    if (result.subtype !== Resources.successSubtype)
+      return null;
+    if (pending.isDropped)
+      return Resources.claudeMessageDropped;
+    return !this.tellsStates && !pending.isTaken && !pending.hadWork && (pending.ranAfterWrite === false || pending.followsTask) && result.result.length === 0
+      ? Resources.claudeMessageUnclear : null;
+  }
+
+  private async settleInOwnTurnAsync(pending: ClaudePendingRun): Promise<void> {
+    if (pending.isEnding)
+      return;
+    pending.isEnding = true;
+    try {
+      await pending.turn.endWithAsync(Resources.claudeAnsweredInOwnTurn);
+    }
+    catch (error) {
+      pending.turn.fail(this.diagnostics.describe(error));
+    }
+    if (this.pending === pending)
+      await this.settleAsync(null);
+  }
+
+  private runsPending(pending: ClaudePendingRun): boolean {
+    return pending.isSent && (pending.isOwnTurn || (this.replying === pending.turn && (this.stamped || this.tellsStates)) || this.infersPending(pending));
+  }
+
+  private infersPending(pending: ClaudePendingRun): boolean {
+    return (!Object.isNull(this.init) || this.replying === pending.turn) && !this.tellsStates && !this.waking && this.applied === pending.turn
+      && (!this.running || (pending.ranAfterWrite === true && !pending.followsTask));
+  }
+
+  private async routedAsync(): Promise<void> {
+    for (;;) {
+      const routed = this.routed;
+      await Promise.allSettled([this.routing]);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (routed === this.routed)
+        return;
+    }
+  }
+
+  private static async answeredAsync(query: IClaudeQuery): Promise<void> {
+    try {
+      await query.getSettings();
+    }
+    catch { }
+  }
+
+  private async startWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
+    await this.openStartedWake(query, hasEnded);
     this.deniesUnowned = !this.admitted;
     this.changeToolGate();
   }
@@ -624,21 +944,24 @@ export class ClaudeChat {
     gate.resolve();
   }
 
-  private async openStartedWake(query: IClaudeQuery): Promise<void> {
-    if (!Object.isNull(this.pending) && Object.isNull(this.pending.held))
-      this.pending.taken = true;
-    const cause = (this.ended.length === 1 ? this.ended.at(0)?.wake : undefined) ?? new TurnWake(null, null);
-    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true);
+  private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
+    const cause = ClaudeChat.causeOf(this.ended);
+    const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
+      cause.endedTaskIds, this.hasStopped);
+    const isCutFirst = reason.precedesReply && reason.followsStop;
+    if (isCutFirst)
+      this.interruptOwnTurn(hasEnded);
     if (!Object.isNull(this.stopping))
       this.dropEnded();
     const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();
-    if (Object.isNull(wake) || !Object.isNull(this.stopping)) {
+    if (isCutFirst || Object.isNull(wake) || !Object.isNull(this.stopping)) {
       if (!Object.isNull(wake))
         await this.endUnsentWakeAsync(wake);
-      this.interruptQuery();
+      if (!isCutFirst)
+        this.interruptOwnTurn(hasEnded);
       return;
     }
     const stop = await LaunchReach.stopNoteAsync(this.reach, wake, this.diagnostics);
@@ -646,8 +969,19 @@ export class ClaudeChat {
       await this.endExceededWakeAsync(wake, stop);
       return;
     }
-    if (!await this.openWakeAsync(wake, query))
+    if (!await this.openWakeAsync(wake, query, hasEnded) && !hasEnded)
       this.endUnstartedWake(null);
+  }
+
+  private interruptOwnTurn(hasEnded: boolean): void {
+    if (!hasEnded)
+      this.interruptQuery();
+  }
+
+  private static causeOf(ended: readonly EndedClaudeTask[]): TurnWake {
+    const [first, ...others] = ended;
+    return !Object.isUndefined(first) && others.length === 0 ? first.wake
+      : new TurnWake(null, null, false, null, false, false, ended.map(t => t.notification.task_id));
   }
 
   private dropEnded(): void {
@@ -657,10 +991,9 @@ export class ClaudeChat {
 
   private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
-    const only = ended.length === 1 ? ended.at(0)?.wake : undefined;
     let wake: WakeTurn | null;
     try {
-      wake = await this.listener?.onWakeAsync(only ?? new TurnWake(null, null)) ?? null;
+      wake = await this.listener?.onWakeAsync(ClaudeChat.causeOf(ended)) ?? null;
     }
     catch (error) {
       this.failEndedWake(error);
@@ -686,7 +1019,7 @@ export class ClaudeChat {
     this.waking = true;
     let edits = CoreResources.noInstructionEdits;
     try {
-      if (!await this.openWakeAsync(wake, query, async () => { edits = await wake.instructionEditsNowAsync(); })) {
+      if (!await this.openWakeAsync(wake, query, false, async () => { edits = await wake.instructionEditsNowAsync(); })) {
         await this.closeStepAsync(this.endWakeAsync(null));
         this.waking = false;
         this.denyUnadmitted();
@@ -712,20 +1045,17 @@ export class ClaudeChat {
     this.closeWhenIdle();
   }
 
-  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery, prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
+  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery, hasEnded: boolean,
+    prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
-    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked));
+    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked), hasEnded);
     if (!await this.refreshedAsync(turn))
       return false;
-    const token = this.token;
-    if (!Object.isNull(token))
-      await wake.onToolsAsync(async t => {
-        if (!t.adopt(token))
-          await this.refuseAsync(wake);
-      });
+    if (!Object.isNull(this.token))
+      await this.renewForWakeAsync(wake);
     await turn.deliverNotesAsync();
-    const kept = wake.planFirst ? planning || await this.planWake(turn, wake) : await this.switchWake(turn, wake, asked);
+    const kept = wake.planFirst ? planning || await this.planWake(turn) : await this.switchWake(turn, wake, asked);
     if (!kept)
       return false;
     await this.applySender(query, wake.environment, wake);
@@ -736,6 +1066,27 @@ export class ClaudeChat {
       return false;
     this.admit();
     return true;
+  }
+
+  private async renewForWakeAsync(wake: WakeTurn): Promise<void> {
+    this.renewing = wake;
+    await wake.onToolsAsync(async t => {
+      try {
+        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
+          await this.refuseAsync(wake);
+      }
+      finally {
+        this.settleRenewal(wake);
+      }
+    });
+    wake.onFollowed(() => this.settleRenewal(wake));
+  }
+
+  private settleRenewal(wake: WakeTurn): void {
+    if (this.renewing !== wake)
+      return;
+    this.renewing = null;
+    this.changeToolGate();
   }
 
   private isOpenWake(turn: ClaudeTurn): boolean {
@@ -760,6 +1111,7 @@ export class ClaudeChat {
     const timeout = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
       this.mode = null;
+      this.placedIn = null;
       this.mayBeIn = [...this.mayBeIn, mode];
       timeout.reject(new TimeoutException(Resources.formatClaudeModeSwitchTimedOut(ClaudeModes.nameOf(mode), this.requestTimeout)));
     }, this.requestTimeout);
@@ -769,6 +1121,20 @@ export class ClaudeChat {
     finally {
       clearTimeout(timer);
     }
+    this.place(mode);
+  }
+
+  private place(mode: PermissionMode): void {
+    this.mode = mode;
+    this.placedIn = mode;
+    this.mayBeIn = [mode];
+  }
+
+  private noteMode(mode: PermissionMode): void {
+    if (this.hasUnansweredSwitch) {
+      this.mayBeIn = [...this.mayBeIn, mode];
+      return;
+    }
     this.mode = mode;
     this.mayBeIn = [mode];
   }
@@ -777,26 +1143,25 @@ export class ClaudeChat {
     const refusal = await this.ensureMode(mode, wake);
     if (Object.isNull(refusal))
       return true;
-    await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
+    await this.abandonTurnAsync(turn, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(mode), refusal));
     return false;
   }
 
-  private async planWake(turn: ClaudeTurn, wake: WakeTurn): Promise<boolean> {
+  private async planWake(turn: ClaudeTurn): Promise<boolean> {
     try {
       await this.returnToPlan();
       return true;
     }
     catch (error) {
-      await this.abandonWakeAsync(turn, wake, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)));
+      await this.abandonTurnAsync(turn, Resources.formatClaudePlanModeRefused(this.diagnostics.describe(error)));
       return false;
     }
   }
 
-  private async abandonWakeAsync(turn: ClaudeTurn, wake: WakeTurn, note: string): Promise<void> {
+  private async abandonTurnAsync(turn: ClaudeTurn, note: string): Promise<void> {
     turn.markInterrupted();
-    if (Object.isNull(this.stopping))
-      this.stopping = this.abortAsync();
-    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    this.abandon();
+    await turn.turnListener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
   }
 
   private async abortAsync(): Promise<void> {
@@ -807,6 +1172,30 @@ export class ClaudeChat {
     this.close();
   }
 
+  private async passToolsAsync(query: IClaudeQuery, server: McpServerConfig, signal: AbortSignal): Promise<boolean> {
+    const name = ProtocolResources.mcpServerName;
+    const waited = new AbortController();
+    const limit = this.timer.delayAsync(this.requestTimeout, AbortSignal.any([signal, waited.signal])).then(() => {
+      throw new TimeoutException(Resources.formatClaudeServersTimedOut(this.requestTimeout));
+    }, () => null);
+    try {
+      const errors = await Promise.race([this.setServersAsync(query, { ...this.servers, [name]: server }), limit]);
+      if (Object.isNull(errors) || this.closed)
+        return false;
+      const error = errors[name];
+      if (!Object.isUndefined(error))
+        this.diagnostics.write(Resources.formatClaudeServerNotSet(name, error));
+      return Object.isUndefined(error);
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeServerNotSet(name, this.diagnostics.describe(error)));
+      return false;
+    }
+    finally {
+      waited.abort();
+    }
+  }
+
   private async refuseAsync(wake: WakeTurn): Promise<void> {
     this.refused = true;
     this.diagnostics.write(Resources.formatClaudeWakeTokenRefused(this.currentSessionId));
@@ -814,19 +1203,37 @@ export class ClaudeChat {
   }
 
   private async release(query: IClaudeQuery, pending: ClaudePendingRun, message: SDKUserMessage): Promise<void> {
+    pending.isReleasing = true;
     this.listener = pending.turn.turnListener;
     this.applied = pending.turn;
-    await this.applySender(query, pending.environment, pending.turn.turnListener);
+    await this.unlessAborted(this.applySender(query, pending.environment, pending.turn.turnListener, pending.turn.stopSignal));
     this.rateLimit = null;
-    if (!this.closed)
-      this.send(message);
+    if (pending.turn.isInterrupted)
+      await this.settleAsync(null);
+    else if (!this.closed)
+      this.sendPending(pending, message);
+  }
+
+  private async unlessGivenUp<T>(step: Promise<T>): Promise<T | null> {
+    return await Promise.race([step, this.givenUp.promise.then(() => null)]);
+  }
+
+  private async unlessAborted(step: Promise<void>): Promise<void> {
+    const aborted = Promise.withResolvers<void>();
+    const end = (): void => aborted.resolve();
+    this.abort.signal.addEventListener(Resources.abortEvent, end, { once: true });
+    try {
+      await this.unlessGivenUp(Promise.race([step, aborted.promise]));
+    }
+    finally {
+      this.abort.signal.removeEventListener(Resources.abortEvent, end);
+    }
   }
 
   private async resume(query: IClaudeQuery, pending: ClaudePendingRun): Promise<void> {
     this.applied = pending.turn;
     this.listener = pending.turn.turnListener;
-    if (pending.turn.isInterrupted)
-      this.stopPending(pending);
+    this.sendStop();
     await this.applySender(query, pending.environment, pending.turn.turnListener);
   }
 
@@ -834,29 +1241,60 @@ export class ClaudeChat {
     return Object.fromEntries(Object.entries(environment).filter(([name]) => !this.isServed || name !== ProtocolResources.senderTokenVariable));
   }
 
-  private async checkedSenderOf(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<Record<string, string>> {
+  private async checkedSenderOf(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener,
+    signal: AbortSignal): Promise<Record<string, string> | null> {
     const sender = this.senderOf(environment);
-    if (!Object.hasOwn(sender, ProtocolResources.senderTokenVariable) || Object.isNull(this.ownServersStarted) || await this.ownServersStarted(query, this.init?.mcp_servers.map(t => t.name) ?? []))
+    if (!Object.hasOwn(sender, ProtocolResources.senderTokenVariable) || Object.isNull(this.ownServersStarted))
+      return sender;
+    const started = await this.ownServersStarted(query, this.init?.mcp_servers.map(t => t.name) ?? [], signal);
+    if (signal.aborted)
+      return null;
+    if (started)
       return sender;
     await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeSenderLeftOut, null, null));
     return { ...sender, [ProtocolResources.senderTokenVariable]: String.empty };
   }
 
-  private async applySender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener): Promise<void> {
+  private async changeSender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener, signal: AbortSignal): Promise<void> {
+    const sender = await this.checkedSenderOf(query, environment, listener, signal);
+    if (!Object.isNull(sender))
+      await query.applyFlagSettings({ env: sender });
+  }
+
+  private async applySender(query: IClaudeQuery, environment: Readonly<Record<string, string>>, listener: ITurnListener,
+    signal: AbortSignal = new AbortController().signal): Promise<void> {
     try {
-      await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
+      await this.changeSender(query, environment, listener, signal);
     }
     catch (error) {
+      if (this.abort.signal.aborted || signal.aborted)
+        return;
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeSenderRefused(this.diagnostics.describe(error)), null, null));
     }
   }
 
   private stopPending(pending: ClaudePendingRun): void {
-    this.interruptQuery();
+    if (this.runsPending(pending)) {
+      pending.isStopSent = true;
+      this.interruptQuery();
+    }
     pending.interrupted();
   }
 
+  private restartStop(): void {
+    const pending = this.pending;
+    if (!Object.isNull(pending) && pending.isGoing && pending.turn.isInterrupted)
+      pending.interrupted();
+  }
+
+  private sendStop(): void {
+    const pending = this.pending;
+    if (!Object.isNull(pending) && pending.turn.isInterrupted && !pending.isStopSent && this.runsPending(pending))
+      this.stopPending(pending);
+  }
+
   private interruptQuery(): void {
+    this.hasDetached = false;
     void this.query?.interrupt().catch(() => undefined);
   }
 
@@ -865,9 +1303,13 @@ export class ClaudeChat {
     if (Object.isNull(waker))
       return;
     this.waker = null;
+    this.steering.release(waker.wake);
     this.admitted = false;
+    this.renewing = null;
     this.rateLimit = null;
-    if (!Object.isNull(failure))
+    if (!Object.isNull(waker.ended))
+      waker.turn.settleResult(waker.ended);
+    else if (!Object.isNull(failure))
       waker.turn.fail(failure);
     try {
       await waker.turn.finishAsync();
@@ -899,13 +1341,15 @@ export class ClaudeChat {
     if (stamps.length > 0) {
       const bound = !Object.isNull(pending) && stamps.includes(pending.uuid) ? pending : null;
       this.stamped = true;
+      if (!Object.isNull(bound))
+        bound.isTaken = true;
       this.replying = bound?.turn ?? null;
       this.waking = Object.isNull(bound);
       return bound;
     }
     if (!Object.isNull(this.replying) || this.waking)
       return null;
-    const bound = this.stamped ? null : pending;
+    const bound = this.stamped || (this.tellsStates && pending?.isTaken !== true) ? null : pending;
     this.waking = Object.isNull(bound);
     this.replying = bound?.turn ?? null;
     return bound;
@@ -916,7 +1360,12 @@ export class ClaudeChat {
     if (Object.isNull(pending))
       return;
     this.pending = null;
-    if (!Object.isNull(failure))
+    this.steering.release(pending.turn.turnListener);
+    if (this.replying === pending.turn)
+      this.replying = null;
+    if (!Object.isNull(pending.ended))
+      pending.turn.settleResult(pending.ended);
+    else if (!Object.isNull(failure))
       pending.turn.fail(failure);
     try {
       await pending.turn.finishAsync();
@@ -974,6 +1423,55 @@ export class ClaudeChat {
     this.idle.stop();
     this.compaction?.stop();
     this.compaction = null;
+    this.reminding?.stop();
+    this.reminding = null;
+  }
+
+  private endIdle(): void {
+    const left = this.reminders.openFor(this.timer.now());
+    if (left <= 0) {
+      this.close();
+      return;
+    }
+    this.reminding = new Deadline(this.timer, left, () => this.endIdle());
+    this.reminding.start();
+  }
+
+  public waitForReminder(sessionId: string, reminder: TurnReminder, listener: ITurnListener): void {
+    const query = this.query;
+    if (Object.isNull(query))
+      return;
+    this.currentSessionId = sessionId;
+    this.reminders.expect(reminder);
+    this.listener = listener;
+    this.pumping = true;
+    this.pumped = this.pump(query);
+    this.closeWhenIdle();
+  }
+
+  public async noteReminderToolAsync(input: PostToolUseHookInput): Promise<void> {
+    await this.keepRemindersAsync(input.session_id, false,
+      () => this.reminders.noteTool(input.tool_name, input.tool_input, input.tool_response, this.timer.now()));
+  }
+
+  public async noteRemindersAsync(input: StopHookInput): Promise<void> {
+    const crons = input.session_crons;
+    if (!Object.isUndefined(crons))
+      await this.keepRemindersAsync(input.session_id, true, () => {
+        this.reminders.read(crons, this.timer.now());
+        return true;
+      });
+  }
+
+  private async keepRemindersAsync(sessionId: string, isWhole: boolean, note: () => boolean): Promise<void> {
+    try {
+      if (note())
+        await this.listener?.onRemindersAsync?.(new ReminderReport(sessionId, this.openedAt, this.timer.now(), this.reminders.waiting,
+          this.readyAt, isWhole, this.reminders.takeRemoved()));
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeRemindersNotKept(sessionId, this.diagnostics.describe(error)));
+    }
   }
 
   private waitToCompact(): void {
@@ -1005,7 +1503,7 @@ export class ClaudeChat {
     const taken = this.closed || this.reserved || !Object.isNull(this.pending);
     if (Object.isNull(wake)) {
       if (!taken)
-        this.close();
+        this.endIdle();
       return;
     }
     if (taken) {
@@ -1014,7 +1512,7 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
-    const turn = this.beginWake(wake, null);
+    const turn = this.beginWake(wake, null, false);
     if (!await this.refreshedAsync(turn) || !this.isOpenWake(turn)) {
       await this.closeStepAsync(this.endWakeAsync(null));
       this.waking = false;
@@ -1046,8 +1544,15 @@ export class ClaudeChat {
     const waker = this.waker;
     if (Object.isNull(waker))
       return false;
+    if (!Object.isNull(waker.ended)) {
+      this.unstarted.stop();
+      await this.closeStepAsync(this.endWakeAsync(null));
+      return true;
+    }
     this.waker = null;
+    this.steering.release(waker.wake);
     this.admitted = false;
+    this.renewing = null;
     this.unstarted.stop();
     try {
       await waker.turn.endUnsentAsync(note);
@@ -1066,6 +1571,14 @@ export class ClaudeChat {
     this.input.push(message);
   }
 
+  private sendPending(pending: ClaudePendingRun, message: SDKUserMessage): void {
+    this.idleReported = false;
+    pending.isSent = true;
+    pending.turn.markSent();
+    pending.followsTask = this.ended.length > 0;
+    this.input.push(message, () => pending.markWritten());
+  }
+
   private async endExceededWakeAsync(wake: WakeTurn, note: string): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeWakeExceedsLaunch(this.currentSessionId));
     this.retired = true;
@@ -1078,6 +1591,7 @@ export class ClaudeChat {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, undefined, undefined, undefined, undefined, null, null, undefined, undefined, null,
       null, this.diagnostics);
+    turn.markSent();
     try {
       await turn.endUnsentAsync(note);
     }
@@ -1086,24 +1600,30 @@ export class ClaudeChat {
     }
   }
 
-  private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null): ClaudeTurn {
+  private beginWake(wake: WakeTurn, leave: (() => Promise<string | null>) | null, hasEnded: boolean): ClaudeTurn {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
-      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
-    this.waker = { turn, wake };
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics, this.stepLimit, t => this.planAgainAsync(t),
+      () => this.workingMode);
+    turn.markSent();
+    const waker = new ClaudeWakeRun(turn, wake, hasEnded);
+    this.waker = waker;
     this.admitted = false;
     this.listener = wake;
     this.applied = turn;
     wake.onInterrupt(() => {
       turn.markInterrupted();
-      const current = this.waker?.turn === turn;
+      this.restartStop();
+      const current = this.waker === waker;
+      if (current)
+        this.steering.stop();
       if (current && !this.admitted)
         this.denyUnadmitted();
       if (current && this.unstarted.isRunning)
         this.endUnstartedWake(null);
       else if (current && this.idleReported)
         void this.closeStepAsync(this.endOpenWakeAsync(null, this.query));
-      else if (current)
+      else if (current && !waker.isTurnOver)
         this.interruptQuery();
     });
     return turn;

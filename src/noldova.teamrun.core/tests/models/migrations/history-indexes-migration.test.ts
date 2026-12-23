@@ -9,11 +9,10 @@
 import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { HistoryIndexesMigration, MigrationCatalog, Resources } from "@noldova/teamrun.core";
+import { HistoryIndexesMigration, MessageFactsMigration, MigrationCatalog, Resources } from "@noldova/teamrun.core";
 
 import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
-import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class HistoryIndexesMigrationTests {
@@ -46,11 +45,12 @@ export class HistoryIndexesMigrationTests {
       before = await HistoryIndexesMigrationTests.listIndexesAsync(connection);
     }
 
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await LegacyDatabaseContext.openAsync(directory.path,
+      MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof MessageFactsMigration)));
 
     const added = (await HistoryIndexesMigrationTests.listIndexesAsync(current.database.connection)).filter(t => !before.includes(t));
-    Assert.areEqual(["IX_approvals_id_unsent", "IX_approvals_status_pending", "IX_chatWakes_chatId", "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open",
-      "IX_messages_chatId_sequence_runningSubAgents", "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_updatedAt"].join(), added.join());
+    Assert.areEqual(["IX_approvals_id_unsent", "IX_approvals_status_pending", "IX_branchPushes_host_path_branch", "IX_chatWakes_chatId", "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open",
+      "IX_messages_chatId_sequence_runningSubAgents", "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_updatedAt", "IX_pullRequestPushes_pushId"].join(), added.join());
   }
 
   private static async listIndexesAsync(connection: SqlConnection): Promise<readonly string[]> {

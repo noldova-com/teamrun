@@ -45,6 +45,31 @@
   white-space: nowrap;
 }
 
+.byline {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  height: max(1lh, var(--nol-avatar-byline));
+  overflow: hidden;
+}
+
+.byline::before {
+  height: 100%;
+  content: "";
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 2em;
+  height: 1lh;
+  margin-inline-start: var(--nol-space-2);
+  overflow: hidden;
+}
+
 .name {
   min-width: 0;
   overflow: hidden;
@@ -58,13 +83,15 @@
   opacity: 0.5;
 }
 
-.avatar,
-.time {
+.avatar {
   flex-shrink: 0;
 }
 
 .time {
+  flex-shrink: 0;
+  margin-inline-start: var(--nol-space-2);
   color: var(--nol-text-muted);
+  white-space: nowrap;
 }
 
 :host(.authored) .header {
@@ -72,29 +99,31 @@
     calc((var(--nol-code-header-height) + var(--nol-icon-button-target)) / 2 + var(--nol-space-2));
 }
 
-:host(.authored) .progress,
-:host(.authored) .time + .chevron {
-  margin-inline-start: auto;
-}
-
 .glyph,
-.progress,
 .chevron {
   flex-shrink: 0;
   color: var(--nol-text-muted);
+}
+
+.progress {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-2);
-  padding: calc(0.875rem - var(--nol-border-width)) 0.875rem 0.875rem;
+  padding: calc(0.875rem * var(--nol-type-scale) - var(--nol-border-width)) calc(0.875rem * var(--nol-type-scale)) calc(0.875rem * var(--nol-type-scale));
   border-top: var(--nol-border-width) solid var(--nol-card-border);
 }
 
 .actions {
   display: flex;
-  padding: calc(var(--nol-space-2) - var(--nol-border-width)) 0.875rem var(--nol-space-2);
+  padding: calc(var(--nol-space-2) - var(--nol-border-width)) calc(0.875rem * var(--nol-type-scale)) var(--nol-space-2);
   border-top: var(--nol-border-width) solid var(--nol-card-border);
 }
 
@@ -104,4 +133,28 @@
 
 :host(.selected) .body {
   background-color: var(--nol-panel);
+}
+
+:host(:not(.authored)) {
+  border: 0;
+  background-color: var(--nol-raised);
+
+  @media (forced-colors: active) {
+    outline: var(--nol-border-width) solid CanvasText;
+    outline-offset: calc(-1 * var(--nol-border-width));
+  }
+}
+
+:host(:not(.authored)) .header {
+  background: none;
+}
+
+:host(:not(.authored)) .body {
+  padding: var(--nol-space-1) var(--nol-space-3) var(--nol-space-3);
+  border: 0;
+}
+
+:host(:not(.authored)) .actions {
+  padding: 0 var(--nol-space-3) var(--nol-space-2);
+  border: 0;
 }

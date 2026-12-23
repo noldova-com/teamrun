@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { DetailKind } from "../enums/detail-kind.js";
 import { Resources } from "../resources.js";
+import { JsonDepth } from "../services/json-depth.js";
 import { ContentClip } from "./content-clip.js";
 
 export class MessageDetail {
@@ -23,9 +24,10 @@ export class MessageDetail {
   public readonly parentSequence: number | null;
   public readonly clips: readonly ContentClip[];
   public readonly cuts: readonly ContentClip[];
+  public readonly endedAt: string | null;
 
   public constructor(sequence: number, kind: DetailKind, text: string, payload: JsonValue, createdAt: string, parentSequence: number | null = null,
-    clips: readonly ContentClip[] = [], cuts: readonly ContentClip[] = []) {
+    clips: readonly ContentClip[] = [], cuts: readonly ContentClip[] = [], endedAt: string | null = null) {
     if (!Number.isInteger(sequence) || sequence < 0)
       throw new ArgumentOutOfRangeException(Resources.sequenceField, sequence);
     if (!Object.isNull(parentSequence) && (!Number.isInteger(parentSequence) || parentSequence < 0 || parentSequence >= sequence))
@@ -33,15 +35,18 @@ export class MessageDetail {
     if (!Object.isNull(parentSequence) && kind === DetailKind.Text)
       throw new ArgumentException(Resources.nestedTextDetail, Resources.parentSequenceField);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
+    if (!Object.isNull(endedAt))
+      ArgumentException.throwIfNullOrWhitespace(endedAt, Resources.endedAtField);
 
     this.sequence = sequence;
     this.kind = kind;
     this.text = text;
-    this.payload = payload;
+    this.payload = JsonDepth.limit(payload, Resources.payloadMaximumDepth);
     this.createdAt = createdAt;
     this.parentSequence = parentSequence;
     this.clips = [...clips];
     this.cuts = [...cuts];
+    this.endedAt = endedAt;
   }
 
   public get isNested(): boolean {
@@ -50,6 +55,10 @@ export class MessageDetail {
 
   public get isPartial(): boolean {
     return this.clips.length > 0 || this.cuts.length > 0;
+  }
+
+  public get isUnreadable(): boolean {
+    return this.kind === DetailKind.Note && MessageDetail.isJsonObject(this.payload) && Object.isString(this.payload[Resources.storedJsonField]);
   }
 
   public static repeatsCommand(title: string, command: string): boolean {
@@ -77,7 +86,8 @@ export class MessageDetail {
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.parentSequenceField) ? reader.readNullableInteger(Resources.parentSequenceField) : null,
       reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
-      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : []);
+      reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : [],
+      reader.readOptionalString(Resources.endedAtField) ?? null);
   }
 
   public toJson(): JsonObject {
@@ -89,7 +99,8 @@ export class MessageDetail {
       [Resources.createdAtField]: this.createdAt,
       ...(Object.isNull(this.parentSequence) ? {} : { [Resources.parentSequenceField]: this.parentSequence }),
       ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
-      ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) })
+      ...(this.cuts.length === 0 ? {} : { [Resources.cutsField]: this.cuts.map(t => t.toJson()) }),
+      ...(Object.isNull(this.endedAt) ? {} : { [Resources.endedAtField]: this.endedAt })
     };
   }
 

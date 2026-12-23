@@ -6,13 +6,52 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AuthStatus } from "@noldova/teamrun.protocol";
-import { ClaudeSignInReader } from "@noldova/teamrun.providers";
+import { ClaudeSignInReader, Resources } from "@noldova/teamrun.providers";
+
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class ClaudeSignInReaderTests {
   private static readonly reader: ClaudeSignInReader = new ClaudeSignInReader();
+
+  @TestMethod
+  @TestData(null, false)
+  @TestData("{}", false)
+  @TestData("{\"env\":{},\"model\":\"opus\"}", false)
+  @TestData("{\"env\":{\"CLAUDE_CODE_USE_BEDROCK\":\"1\"}}", true)
+  @TestData("{\"apiKeyHelper\":\"./key.sh\"}", true)
+  @TestData("{ broken", true)
+  public async readsWhetherAProjectsOwnSettingsMayBringTheAccess(settings: string | null, expected: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const read: boolean[] = [];
+
+    for (const file of ["settings.json", "settings.local.json"]) {
+      const folder = directory.resolve(file);
+      mkdirSync(join(folder, ".claude"), { recursive: true });
+      if (!Object.isNull(settings))
+        writeFileSync(join(folder, ".claude", file), settings);
+      read.push(await ClaudeSignInReaderTests.reader.folderMaySignInAsync(folder));
+    }
+
+    Assert.areEqual(`${expected},${expected}`, read.join(","));
+  }
+
+  @TestMethod
+  public async leavesTheAccessOpenWhenAProjectsSettingsCantBeReadOrAreTooLarge(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const [unreadable, large] = [directory.resolve("unreadable"), directory.resolve("large")];
+    mkdirSync(join(unreadable, ".claude", "settings.json"), { recursive: true });
+    mkdirSync(join(large, ".claude"), { recursive: true });
+    writeFileSync(join(large, ".claude", "settings.json"), `{}${" ".repeat(Resources.maximumConfigurationBytes)}`);
+
+    Assert.isTrue(await ClaudeSignInReaderTests.reader.folderMaySignInAsync(unreadable));
+    Assert.isTrue(await ClaudeSignInReaderTests.reader.folderMaySignInAsync(large));
+  }
 
   @TestMethod
   public readsEveryStatusShape(): void {

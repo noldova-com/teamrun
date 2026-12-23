@@ -10,6 +10,8 @@ import { type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
+  BackgroundTask,
+  BackgroundTaskStatus,
   Chat,
   ChatListParams,
   DetailKind,
@@ -24,11 +26,13 @@ import {
   Teammate
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+import { page } from "vitest/browser";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -60,6 +64,9 @@ describe("the approving page's docs shots of a reply that left agents working in
       new MessageDetail(2, DetailKind.Text,
         "Two agents are on it: one reads the session writers in Core, the other the ones in the providers. I'll post what they find as soon as both are back.",
         null, at(60))], 60)];
+  const building = [asked("Build the installers and tell me when they're ready."),
+    reply([new MessageDetail(0, DetailKind.Text, "The build runs in the background. I'll check the installers when it's done.", null, at(20))], 20)];
+  const build = new BackgroundTask("t1", "c1", "r1", "builder", "npm run build", BackgroundTaskStatus.Running, null, at(15), null, "");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
   let shown: WritableSignal<boolean>;
@@ -72,13 +79,13 @@ describe("the approving page's docs shots of a reply that left agents working in
     return shownReply()?.querySelector(selector)?.textContent?.trim() ?? null;
   };
 
-  const create = (messages: readonly Message[]): void => {
+  const create = (messages: readonly Message[], tasks: readonly BackgroundTask[] = [], width: string = "426px"): void => {
     DocsShot.showColumn();
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? chats.map(u => u.toJson()) : [])
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
-      .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
+      .answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks))
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
     ChatDetails.register(context);
@@ -92,7 +99,7 @@ describe("the approving page's docs shots of a reply that left agents working in
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Release notes");
-    element().style.width = "426px";
+    element().style.width = width;
     element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
@@ -116,17 +123,37 @@ describe("the approving page's docs shots of a reply that left agents working in
     AppearanceFixture.reset();
   });
 
-  it("shows a finished reply whose header says 1 agent running, with its footer under it, in light and dark", async () => {
-    create(running);
+  it("shows a finished reply whose name row says Working for and 1 agent running after its buttons, under the question, in light and dark", async () => {
+    create(running, [], "640px");
     const framed = await openAsync();
     await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 agent running"), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-background-running", DocsShot.rowOf(framed), true);
+    const rect = (selector: string): DOMRect => Required.of(framed.querySelector(selector)).getBoundingClientRect();
+    expect(rect(".stats-button").right).toBeLessThanOrEqual(rect(".cancel").left);
+    expect(shownIn(".name-work .name-text")).toBe("Working for 15m 0s");
+    await DocsShot.takeAsync("approving-background-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
   });
 
-  it("shows a finished reply with the line that its background work went on for 8m 25s after it, above its footer, in light and dark", async () => {
+  it("shows a finished reply with only text whose name row says Working for and 1 task running at its end, with no Stop, under the question, in light and dark", async () => {
+    create(building, [build], "640px");
+    const framed = await openAsync();
+    await Wait.until(() => expect(shownIn(".nol-teamrun-running-tasks")).toBe("1 task running"), MarkdownWait.coldImport);
+    expect(shownIn(".name-work .name-text")).toBe("Working for 15m 0s");
+    expect(framed.querySelector(".cancel")).toBeNull();
+    await DocsShot.takeAsync("approving-task-running", Required.of(DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows")), true);
+  });
+
+  it("shows a finished reply with how long its background work went on after it in its stats, in light and dark", async () => {
+    await page.viewport(2600, 1700);
     create(ended);
     const framed = await openAsync();
-    await Wait.until(() => expect(shownIn(".background-ended-note")).toBe("The background work went on for 8m 25s after this reply."), MarkdownWait.coldImport);
-    await DocsShot.takeAsync("approving-background-ended", DocsShot.rowOf(framed), true);
+    await Wait.until(() => expect(shownIn(".stats-button")).not.toBeNull(), MarkdownWait.coldImport);
+    Required.of(framed.querySelector<HTMLElement>(".stats-button")).click();
+    const stats = await Wait.until(() => Required.of(document.querySelector<HTMLElement>(".cdk-overlay-container nol-teamrun-reply-stats")));
+    expect([...stats.querySelectorAll(".stats-row")].map(t => t.textContent.trim())).toContainEqual(expect.stringMatching(/Time in background\s*8m 25s/u));
+    const pane = Required.of(stats.closest<HTMLElement>(".cdk-overlay-pane"));
+    pane.style.zoom = "2";
+    expect(pane.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(pane.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+    await DocsShot.takeAsync("approving-background-ended", pane, true);
   });
 });

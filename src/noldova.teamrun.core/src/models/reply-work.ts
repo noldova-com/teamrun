@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { Message, Provenance, Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
+import type { MovedMessages } from "./moved-messages.js";
 import { ReplyProvenance } from "./reply-provenance.js";
 import type { WakeTurn } from "./wake-turn.js";
 
@@ -20,13 +21,15 @@ export class ReplyWork {
   private readonly joined: Message[] = [];
   private readonly stood: Message[] = [];
   private readonly sending: Message[] = [];
+  private readonly taken: Message[] = [];
   private depth: number;
   private count: number;
   private chosen: Provider | null;
+  private current: Message;
+  private order: number;
+  private asked: Message;
 
-  public readonly message: Message;
   public readonly instructions: string | null;
-  public readonly trigger: Message;
   public readonly run: ActiveRun;
   public readonly wake: WakeTurn | null;
   public readonly chain: string;
@@ -34,16 +37,30 @@ export class ReplyWork {
 
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number,
     wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null, turns: number = hop + 1) {
-    this.message = message;
+    this.current = message;
     this.chosen = provider;
     this.instructions = instructions;
-    this.trigger = trigger;
+    this.asked = trigger;
     this.depth = hop;
     this.count = turns;
+    this.order = message.sequence;
     this.wake = wake;
     this.chain = chain ?? message.id;
     this.continued = continued;
     this.run = new ActiveRun(message.id);
+  }
+
+  public withAwaited(): ReplyWork {
+    return new ReplyWork(this.message.withAwaited(), this.provider, this.instructions, this.trigger, this.hop, this.wake, this.chain, this.continued,
+      this.turns);
+  }
+
+  public get message(): Message {
+    return this.current;
+  }
+
+  public get trigger(): Message {
+    return this.asked;
   }
 
   public get provider(): Provider | null {
@@ -56,6 +73,10 @@ export class ReplyWork {
 
   public get turns(): number {
     return this.count;
+  }
+
+  public get place(): number {
+    return this.order;
   }
 
   public get provenance(): Provenance {
@@ -72,6 +93,10 @@ export class ReplyWork {
 
   public get sentBy(): readonly Message[] {
     return this.sending;
+  }
+
+  public get takenIn(): readonly Message[] {
+    return this.taken;
   }
 
   public get isStarted(): boolean {
@@ -104,6 +129,13 @@ export class ReplyWork {
     this.count = Math.max(this.count, turns);
   }
 
+  public takeIn(urgent: ReplyWork): void {
+    this.taken.push(urgent.trigger);
+    this.sending.push(...urgent.sentBy);
+    this.depth = Math.max(this.depth, urgent.hop);
+    this.count = Math.max(this.count, urgent.turns);
+  }
+
   public recordSend(teammateIds: readonly string[]): void {
     for (const id of teammateIds)
       this.sent.add(id);
@@ -113,8 +145,24 @@ export class ReplyWork {
     this.chosen = provider;
   }
 
+  public moveToPlace(place: number): void {
+    this.order = place;
+  }
+
+  public renumber(moved: MovedMessages): void {
+    if (moved.chatId !== this.current.chatId)
+      return;
+    this.current = moved.placed(this.current);
+    this.asked = moved.placed(this.asked);
+    this.order = moved.placeOf(this.order);
+  }
+
   public start(): void {
     this.started = true;
+  }
+
+  public beginTurn(startedAt: string): void {
+    this.current = this.current.withStart(startedAt);
   }
 
   public end(): void {

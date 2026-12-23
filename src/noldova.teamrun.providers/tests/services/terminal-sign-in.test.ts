@@ -61,7 +61,7 @@ export class TerminalSignInTests {
     await using fx = new FxTestHost();
     await using opencode = new OpencodeTestHost();
     await using muse = new MuseTestHost();
-    using pi = new PiTestHost();
+    await using pi = new PiTestHost();
     using directory = new TemporaryDirectory();
     const copyOf = (launcher: string): ProcessCommand => new ProcessCommand(join(TerminalSignInTests.folder(directory, launcher, `${launcher}.cmd`), "node"), []);
 

@@ -16,22 +16,28 @@ export class ReplyGroups {
   private readonly heldAt: (sequence: number) => Message | null;
   private readonly revision: Signal<unknown>;
   private readonly isHidden: (message: Message) => boolean;
-  private readonly isPlain: (message: Message) => boolean;
+  private readonly keepsName: (before: Message, message: Message) => boolean;
   private readonly isQuiet: (message: Message) => boolean;
   private readonly linked: Map<string, boolean> = new Map();
   private seen: unknown = null;
 
   public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
-    isPlain: (message: Message) => boolean, isQuiet: (message: Message) => boolean) {
+    keepsName: (before: Message, message: Message) => boolean, isQuiet: (message: Message) => boolean) {
     this.heldAt = heldAt;
     this.revision = revision;
     this.isHidden = isHidden;
-    this.isPlain = isPlain;
+    this.keepsName = keepsName;
     this.isQuiet = isQuiet;
   }
 
   public continues(message: Message): boolean {
-    return this.isPlain(message) && this.isLinked(message);
+    const before = this.isLinked(message) ? this.shownBefore(message.sequence, null) : null;
+    return !Object.isNull(before) && !this.keepsName(before, message);
+  }
+
+  public earlierOf(message: Message): Message | null {
+    this.revision();
+    return this.continues(message) ? this.shownBefore(message.sequence, null) : null;
   }
 
   public followersOf(message: Message): readonly Message[] {
@@ -42,17 +48,13 @@ export class ReplyGroups {
     return followers;
   }
 
-  public workersAfter(message: Message): readonly Message[] {
-    const followers = this.followersOf(message);
-    const workers: Message[] = [];
-    for (const shown of [message, ...followers]) {
-      if (shown !== message)
-        workers.push(shown);
-      for (let at = shown.sequence + 1, row = this.heldAt(at); !Object.isNull(row) && this.isHidden(row); row = this.heldAt(++at))
-        if (this.isQuiet(row))
-          workers.push(row);
-    }
-    return workers;
+  public quietAfter(message: Message): readonly Message[] {
+    this.revision();
+    const quiet: Message[] = [];
+    for (let at = message.sequence + 1, row = this.heldAt(at); !Object.isNull(row) && this.isHidden(row); row = this.heldAt(++at))
+      if (this.isQuiet(row))
+        quiet.push(row);
+    return quiet;
   }
 
   public headOf(message: Message): Message {

@@ -13,10 +13,12 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { AskedMessage } from "../../../../src/app/models/asked-message";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
+import { WakeEnding } from "../../../../src/app/models/wake-ending";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
@@ -177,12 +179,48 @@ describe("WakeLineComponent", () => {
       Resources.formatTaskWakeLabel(ProtocolResources.wakeCommandTask, "npm test", null), Resources.wakeTaskLostLabel, [Resources.wakeCommandLostText]]);
   });
 
+  it("shows a reminder that started no reply with its time, the reason and its own words", async () => {
+    const due = new Date(SampleData.userMessage.createdAt).setHours(13, 3);
+    const reminder = new WakeTask(ProtocolResources.wakeReminderTask, new Date(due).toISOString(), "its provider is turned off", "Check the **runs**.");
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeNotStartedEnd, reminder));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Check the runs."]), MarkdownWait.coldImport);
+
+    expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label")]).toEqual([
+      "Reminder for 1:03 PM · Not started: its provider is turned off", Resources.wakeReminderLabel]);
+  });
+
   it("shows a finished command's last lines in its own look", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed")));
     await part.toggleAsync();
 
-    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-command-text")])
+    expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-command .nol-tool-call-output").map(t => t.trim())])
       .toEqual([Resources.wakeCommandOutputLabel, ["All passed"]]);
+  });
+
+  it("counts the tasks one wake brings and the failed ones, and opens to a closed row for each that opens what it left, kept when the row is drawn again", async () => {
+    const tasks = [new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exited with code 0", "All passed"),
+      new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", "ended as completed", "Found three files."),
+      new WakeTask(ProtocolResources.wakeCommandTask, "npm run build", "exited with code 1", null)];
+    const labels = tasks.map(t => Resources.formatTaskWakeLabel(t.kind, t.name, t.ending));
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, null, [], 1, tasks), SampleData.userMessage, false, new MessageControlState());
+    const rows = (): readonly (string | null)[] => [...part.root.querySelectorAll(".wake-task-row")].map(t => t.getAttribute("aria-expanded"));
+    const closed = [part.text(".wake-toggle"), part.root.querySelector(".wake-replies")];
+    await part.toggleAsync();
+    const opened = [PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-task-text"), rows(), part.texts(".wake-task-body").length];
+    PartReads.one(part.root, ".wake-task:nth-child(1) .wake-task-row").click();
+    PartReads.one(part.root, ".wake-task:nth-child(2) .wake-task-row").click();
+    await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Found three files."]), MarkdownWait.coldImport);
+    const both = [rows(), part.texts(".wake-command .nol-tool-call-output").map(t => t.trim()),
+      [...part.root.querySelectorAll(".wake-task-body")].map(t => t.getAttribute("aria-label"))];
+    PartReads.one(part.root, ".wake-task:nth-child(2) .wake-task-row").click();
+    await Wait.until(() => expect(rows()).toEqual(["true", "false", null]));
+    part = await part.createdAgainAsync();
+
+    expect(closed).toEqual(["3 background tasks ended · 1 failed", null]);
+    expect(opened).toEqual([Resources.wakeTasksLabel, labels, ["false", "false", null], 0]);
+    expect(both).toEqual([["true", "true", null], ["All passed"], labels.slice(0, 2)]);
+    expect(rows()).toEqual(["true", "false", null]);
   });
 
   it("shows a plain label with nothing to open for an old task's wake, and the notes its message carries", async () => {
@@ -218,17 +256,18 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect(part.root.querySelector(".wake-replies strong")).not.toBeNull(), MarkdownWait.coldImport);
 
     expect([PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), part.texts(".wake-replies strong"),
-      part.texts(".wake-command-text")]).toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
+      part.texts(".wake-command .nol-tool-call-output").map(t => t.trim())])
+        .toEqual([Resources.wakeSubAgentResultLabel, ["Found three files."], ["three"], []]);
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`turns its chat link toward the text colour on hover with no underline, as a send line's place does (${mode})`, async () => {
+    it(`turns its chat's name to the link colour on hover with no underline, as a send line's place does (${mode})`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
       await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
       const chat = PartReads.one(part.root, ".wake-chat");
       const probe = part.root.appendChild(document.createElement("span"));
-      probe.style.color = "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      probe.style.color = "var(--nol-link)";
       const expected = getComputedStyle(probe).color;
       probe.remove();
       const resting = getComputedStyle(chat).color;
@@ -271,10 +310,9 @@ describe("WakeLineComponent", () => {
       await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Done with the review.", "Tests pass."]), MarkdownWait.coldImport);
       const [first, second] = [...part.root.querySelectorAll(".wake-reply-heading")].map(t => t.getBoundingClientRect());
       const text = PartReads.one(part.root, ".wake-reply-text").getBoundingClientRect();
-      const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
-      const below = AppearanceFixture.measureLook("space-2") - AppearanceFixture.measureLook("space-1");
+      const line = PartReads.one(part.root, ".wake-line").getBoundingClientRect();
 
-      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - region.top, below);
+      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - line.bottom, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels((second?.top ?? Number.NaN) - text.bottom, AppearanceFixture.measureLook("space-2"));
     });
 
@@ -404,6 +442,16 @@ describe("WakeLineComponent", () => {
       part.store.messageControlsOf("c1", SampleData.userMessage.id)?.wakeChoice()]).toEqual(["true", ["Done with the review."], true]);
   });
 
+  it("keeps a line open that is created again before the click that opened it is drawn", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await part.holdHistoryAsync();
+    PartReads.one(part.root, ".wake-toggle").click();
+
+    part = await part.createdAgainAsync();
+
+    expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.texts(".wake-reply-text")]).toEqual(["true", ["Done with the review."]]);
+  });
+
   it("opens with Messages from other chats set to Open, follows the setting, and keeps a choice made by hand while its chat is open", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     ChatDetails.register(part.context);
@@ -443,6 +491,14 @@ describe("WakeLineComponent", () => {
 
     expect([part.texts(".wake-reply-heading"), part.texts(".wake-reply-text")])
       .toEqual([[Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null)], []]);
+  });
+
+  it("says in the heading why a reply didn't finish", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Cancelled, null, new WakeEnding(null, "s1", null, [new AskedMessage("Fix it", true)]))], null, null));
+    await part.toggleAsync();
+
+    await Wait.until(() => expect(part.texts(".wake-reply-text li")).toEqual(["Fix it (not read)"]), MarkdownWait.coldImport);
+    expect(part.texts(".wake-reply-heading")).toEqual(["Bob · Stopped by you"]);
   });
 
   it("shows no notes under a teammate's message, only under a person's", async () => {

@@ -42,7 +42,20 @@ export class PackageCoverage {
     return existsSync(directory) ? realpathSync(directory) : directory;
   }
 
+  public async checkReportsAsync(coverageDirectory: string, projects: readonly ICoverageProject[], output: Writable): Promise<void> {
+    await this.analyzeAsync(coverageDirectory, projects, output);
+  }
+
   public async measureAsync(coverageDirectory: string, projects: readonly ICoverageProject[], output: Writable, leftOut: ReadonlySet<string> = new Set()): Promise<ICoverageCount> {
+    const testing = await import("@noldova/context.testing");
+    const analyzed = await this.analyzeAsync(coverageDirectory, projects, output);
+    const result = new testing.CoverageResult(analyzed.fileCoverages.filter(t => !leftOut.has(`${t.projectName}/${t.relativePath}`)));
+    output.write(new testing.CoverageReportWriter().formatLines(result, this.skipsCoveredDetails).map(t => `${t}\n`).join(""));
+    const total = result.executableFileCoverages.length;
+    return { unit: PackageCoverage.UNIT, covered: total - result.incompleteFileCoverages.length, total };
+  }
+
+  private async analyzeAsync(coverageDirectory: string, projects: readonly ICoverageProject[], output: Writable): Promise<CoverageResult> {
     const testing = await import("@noldova/context.testing");
     const analyzer = new testing.CoverageAnalyzer();
     const covered = projects.map(t => new testing.CoverageProject(t.name, PackageCoverage.locateReal(t.productionDirectory), t.sourceDirectory));
@@ -58,10 +71,7 @@ export class PackageCoverage {
         await this.awaitWholeReportsAsync(coverageDirectory, deadline, error, output);
       }
     }
-    const result = new testing.CoverageResult(analyzed.fileCoverages.filter(t => !leftOut.has(`${t.projectName}/${t.relativePath}`)));
-    output.write(new testing.CoverageReportWriter().formatLines(result, this.skipsCoveredDetails).map(t => `${t}\n`).join(""));
-    const total = result.executableFileCoverages.length;
-    return { unit: PackageCoverage.UNIT, covered: total - result.incompleteFileCoverages.length, total };
+    return analyzed;
   }
 
   private async awaitWholeReportsAsync(coverageDirectory: string, deadline: number, error: Error, output: Writable): Promise<void> {

@@ -25,8 +25,8 @@ export class RuntimeToolSessionsTests {
     const tools = new RuntimeToolSessions(context, approved, "http://127.0.0.1:1/mcp");
     approved.push("teamrun_other");
 
-    const first = tools.open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
-    const second = tools.open("c2/default", "c2", "/chats/c2", null, "Codex", () => undefined);
+    const first = tools.open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
+    const second = tools.open("c2/default", "c2", null, "/chats/c2", null, "Codex", () => undefined);
     first.end();
     second.end();
 
@@ -44,7 +44,7 @@ export class RuntimeToolSessionsTests {
   public async opensTheChatsPageThroughTheWindowsWhenABrowserToolFindsItClosed(): Promise<void> {
     const windows = new PageWindows();
     const session = new RuntimeToolSessions(RuntimeToolSessionsTests.contextOf(["browser.viewClosed"]), [], null, windows)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answer = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
     session.end();
@@ -56,7 +56,7 @@ export class RuntimeToolSessionsTests {
   @TestMethod
   public async answersTheClosedPageWhenThereAreNoWindowsToOpenIt(): Promise<void> {
     const session = new RuntimeToolSessions(RuntimeToolSessionsTests.contextOf(["browser.viewClosed"]), [])
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answer = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
     session.end();

@@ -69,7 +69,7 @@ export class OrganizationCardComponent {
   protected readonly fields: Signal<ReadonlySet<OrganizationCardField>> = computed(() => this.layout.layout().fieldsOf(this.teammate().id));
   protected readonly showsWork: Signal<boolean> = computed(() => Resources.organizationWorkFields.some(t => this.fields().has(t)));
   protected readonly usage: Signal<OrganizationCardUsage | null> = computed(() => {
-    const plan = this.store.planUsageOfProvider(this.teammate().providerId);
+    const plan = this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model);
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))
       if (!Object.isNull(meter.percent))
         return new OrganizationCardUsage(meter, (Resources.wholePercent - meter.percent) / Resources.wholePercent);
@@ -84,8 +84,8 @@ export class OrganizationCardComponent {
     const teammateId = this.teammate().id;
     const [first, ...others] = this.statuses.activitiesOf(teammateId)();
     if (Object.isUndefined(first))
-      return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.statusOf(teammateId)() === TeammateStatus.Stopped
-        ? Resources.teammateStatusLabels[TeammateStatus.Stopped] : Resources.organizationNothingRunning, null);
+      return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.stopTextOf(teammateId) ?? Resources.organizationNothingRunning,
+        null);
     const status = first.status === MessageStatus.AwaitingApproval || this.statuses.statusOf(teammateId)() === TeammateStatus.WaitingForYou
       ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
     return new OrganizationCardNow(null, status, this.store.conversation(first.chatId)?.title ?? Resources.organizationNowReplying,

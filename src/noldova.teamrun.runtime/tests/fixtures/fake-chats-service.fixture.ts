@@ -43,6 +43,10 @@ export class FakeChatsService implements IChatsService {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 
+  public listTeammateSettingsAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
   public addMemberAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
@@ -52,6 +56,10 @@ export class FakeChatsService implements IChatsService {
   }
 
   public setMemberSessionAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeChatsService.UNUSED));
+  }
+
+  public restoreMemberSessionAsync(): Promise<never> {
     return Promise.reject(new Error(FakeChatsService.UNUSED));
   }
 

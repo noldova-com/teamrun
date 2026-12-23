@@ -14,4 +14,10 @@ describe("WakeTask", () => {
 
     expect([made.kind, made.name, made.ending, made.text]).toEqual(["review", "PR 12", "merged", "Ready"]);
   });
+
+  it("failed when it exited with an error, couldn't run or ended as failed, and not when it completed, was stopped or has no ending", () => {
+    const endings = ["exited with code 1", "couldn't run: spawn npm ENOENT", "ended as failed", "exited with code 0", "ended as completed", "was ended by SIGTERM", null];
+
+    expect(endings.map(t => new WakeTask("command", "Build", t, null).hasFailed)).toEqual([true, true, true, false, false, false, false]);
+  });
 });

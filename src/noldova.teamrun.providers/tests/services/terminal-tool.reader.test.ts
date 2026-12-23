@@ -50,6 +50,21 @@ export class TerminalToolReaderTests {
   }
 
   @TestMethod
+  public namesTheCallAStepServedWithItsKeysAlwaysHidden(): void {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const shown = [TerminalToolReader.servedFieldsOf("terminal_run", run), TerminalToolReader.servedFieldsOf("terminal_write", { terminal_id: "t1", keys: "y\r" }),
+      TerminalToolReader.servedFieldsOf("terminal_write", { terminal_id: "t1", keys: "hunter2\r", explanation: "Sends hunter2" }),
+      TerminalToolReader.servedFieldsOf("terminal_write", { keys: "hunter2" })];
+
+    Assert.areEqual(JSON.stringify([
+      { servedTool: "terminal_run", servedInput: run },
+      { servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" } },
+      { servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••", explanation: "Hidden, because it repeats the typed text." } },
+      { servedTool: "terminal_write" }
+    ]), JSON.stringify(shown));
+  }
+
+  @TestMethod
   public readsARunningCallWithNoTerminalTitleYet(): void {
     const detail = TerminalToolReader.read("terminal_run", { terminal_id: "t1", command: "npm test" }, null, { toolUseId: "u1" }, "item-1", "agent-1");
 
@@ -137,6 +152,7 @@ export class TerminalToolReaderTests {
   @TestMethod
   public masksAWritesKeysWhileItRunsAndWhenTheTerminalRefusedItForASecretAndShowsThemOnceAnotherResultComes(): void {
     const refusal = "Refused (terminal.awaitingSecret): Terminal t1 waits for a password or another secret. Only the person types it; ask them to.";
+    const waits = "The keys weren't sent: the terminal waits for a password or another secret, which only the person types.";
     const masked = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "hunter2\r" }, new TerminalToolResult(null, refusal, true), {}, "s");
     const running = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "hunter2\r" }, null, {}, "r");
     const other = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "ls\r" },
@@ -144,10 +160,29 @@ export class TerminalToolReaderTests {
 
     Assert.areEqual(JSON.stringify([
       [`$ ${CoreResources.maskedSecret}\n`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
-      [`$ ${CoreResources.maskedSecret}\n${refusal}`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
-      ["$ ls\\r\nUnavailable (terminal.lineInUse): Terminal t1 is busy.", { tool: "terminal_write", command: "ls\\r" }]
+      [`$ ${CoreResources.maskedSecret}\n${waits}`, { tool: "terminal_write", command: CoreResources.maskedSecret }],
+      ["$ ls\\r\nThe call failed, so the keys may not have been sent.", { tool: "terminal_write", command: "ls\\r" }]
     ]), JSON.stringify([running, masked, other].map(t => TerminalToolReaderTests.stepOf(t))));
     Assert.isFalse(JSON.stringify([running.text, running.payload, masked.text, masked.payload]).includes("hunter2"));
+  }
+
+  @TestMethod
+  @TestData("Unavailable (terminal.lineInUse): Terminal t1 has text on its line, or the person just typed in it, so the keys would join their line and "
+    + "nothing was sent. Read it with terminal_read, and write once its line is empty.", "The keys weren't sent: the terminal's line wasn't empty.")
+  @TestData("Refused (terminal.ended): Terminal t1 has ended.\n", "The keys weren't sent: the terminal has ended.")
+  @TestData("NotFound (terminal.notFound): No terminal t1 that this session opened or that the person shared with it. terminal_list lists them.",
+    "The keys weren't sent: there's no such terminal.")
+  @TestData("Refused (terminal.stale): Terminal t1 changed after the person allowed the action, so nothing was sent.",
+    "The keys weren't sent: the terminal changed after the person allowed the call.")
+  @TestData("Refused (terminal.ended): Terminal t1 has ended. Input: hunter2", "The call failed, so the keys may not have been sent.")
+  @TestData("hunter2 Refused (terminal.ended): Terminal t1 has ended.", "The call failed, so the keys may not have been sent.")
+  @TestData("Refused (terminal.invalidInput): hunter2", "The call failed, so the keys may not have been sent.")
+  public saysWhyKeysWerentSentOnlyForAReasonOfTerminalsMatchedWhole(text: string, expected: string): void {
+    const step = TerminalToolReader.read("terminal_write", { terminal_id: "t1", keys: "y" }, new TerminalToolResult(null, text, true), {}, "w");
+
+    Assert.areEqual(expected, TerminalToolReader.writeFailureOf(text, false));
+    Assert.areEqual("The keys weren't sent: the call was denied.", TerminalToolReader.writeFailureOf(text, true));
+    Assert.areEqual(`$ y\n${expected}`, step.text);
   }
 
   @TestMethod

@@ -5,6 +5,241 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.35
+
+*December 22, 2026*
+
+A smaller database, a view of all open work, and local models that plan, use your files and your shared tools.
+
+- **About half the disk space.**
+  TeamRun now keeps long outputs and file changes compressed, and the same text only once.
+  Old chats shrink in the background after the update, and every message reads as before.
+  The first start needs free space once for a copy of the database made before the update: about 1.1 times its size on Windows and Linux, and almost none on a Mac.
+- **Scratch folders you can see and clean.**
+  A chat's folder menu says how much its teammates keep in their scratch folder, and **Show contents…** lists it, biggest first.
+  What you no longer need goes to the Trash; nothing is deleted for good.
+  **Settings › Scratch folders** lists every chat's folder with its size, and cleanup rules there can clean old or large ones, once a day if you like.
+  The rules are off until you choose them.
+- **The Work view.**
+  The Changes view is now **Work**: it lists open pull requests by teammate, for one chat or for all, with their checks, review and changed lines.
+  Where GitHub gives your account its event streams, a push, a review or a finished check shows within seconds.
+- **Questions from other chats.**
+  Above the message box, a chat also lists what its teammates flagged for you elsewhere; a click opens it there.
+  A chat's tab shows a blue dot while something waits for you that can wait.
+- **Steer and move on.**
+  A message you steer to Claude Code reaches it while it uses a tool.
+  **Move to background** now works for a running command of Codex and Grok too, and the teammate gets a turn when the command ends.
+- **Local models go further.**
+  They plan first when you ask for it, show their steps as a checklist, open the files you attach and use your shared MCP servers.
+- **Plans you can read before you approve.**
+  A plan that waits for your yes shows as formatted text in its own card, with **Approve plan** and **Keep planning**.
+  **Show all** on a long card opens it to at most 24 lines, with its buttons still in view.
+- **A teammate hears when its message goes unanswered.**
+  When a reply to its message in another chat fails or is stopped, the sender gets a turn that says why.
+- **Ads and trackers blocked in the browser.**
+  It's on by default.
+  A shield in the address field shows how many requests were blocked on the page and turns blocking off for a site.
+- **Sent means sent.**
+  A message sent while a chat still opens goes once the chat is ready; if it can't go, it's back in the message box and a notice says why.
+- **Smaller fixes.**
+  A chat's folder menu always shows its main folder first, with its full path.
+  An opened step stays in place when the reply's next step joins its row, and a narrow chat shows the whole time a reply is working.
+  A web page that sets no background stands on white in dark mode.
+  Claude Code uses a changed saved value from the next message on, and a background command that ended says why.
+  The first message after a restart no longer fails when the restart stopped background commands of Claude Code.
+  A moved file is one row among a reply's changed files, and copied messages no longer hold the names of icons.
+  On some Windows computers the first message after a start no longer waits half a minute for the models.
+
+## 0.0.34
+
+*December 22, 2026*
+
+Every reply's answer stays in view, permission requests are quicker to answer, and a teammate keeps the model you picked.
+
+- **Every answer stays in view.**
+  **Show only a reply's last text** is now on by default, unless you turned it off, and every finished reply under one name keeps its last text.
+  Only its steps and earlier texts fold under the name row.
+  To see every text in its place, turn it off under Settings › TeamRun › Chat details.
+- **Clearer names and times.**
+  Replies that other chats woke stay under one name while their background tasks run, with one count of the running tasks.
+  A name row says "Working for" until all its work ends, and a line of another teammate's work says whose it is, such as **Lead worked for 40s**.
+- **Permission requests in a manager's chat.**
+  A teammate's waiting command shows on up to four lines, so you can allow most commands without opening the card.
+  Requests you answered fold into one quiet line.
+- **A picked model stays.**
+  A teammate set to Opus 5.5 stays on Opus 5.5 when an update brings a newer Opus; only Default model follows the newest.
+  **Edit teammate** names each chat that keeps its own model, effort, speed or permission mode.
+- **Steps per reply.**
+  Settings › TeamRun › Replies sets how many steps one Claude reply may take, or **Unlimited**.
+  It starts at 400, and a reply that reaches it says so.
+- **Open pull requests beside each teammate.**
+  A number shows how many pull requests a teammate has open and whether a check fails; point at it to see each one.
+- **Calmer animations.**
+  The pulsing dots and the spinner take less work from your computer while teammates work.
+- **Smaller fixes.**
+  An Enter pressed while TeamRun reads the models now sends the message.
+  Rewind and Copy of a message you steer into a running reply stand under its box, not over its text.
+  Attaching a folder no longer waits for another chat's reply there, and a command with many spaces no longer holds up every chat.
+
+## 0.0.33
+
+*December 20, 2026*
+
+A calmer chat: short answers stay in place, Stop agents really stops, and background work comes back in one turn.
+
+- **Short answers stay in place.**
+  While a reply works and has written nothing yet, its row is already as tall as the first line of its text, so the end of the chat no longer jumps when a short answer arrives or when the reply ends.
+- **Stop agents stops every reply.**
+  Ctrl+Shift+Period and the command now end every running reply in every chat, also one that waits for a permission, an answer or its turn.
+  Until you choose **Resume**, only a message you send starts a reply; work that ended meanwhile waits above the message box, marked **Waits for Resume**.
+- **Finished background work in one turn.**
+  When several background commands and sub-agents end while a teammate is busy, it gets them all in one turn, and the chat shows them in one line that counts the failed ones.
+- **Lines say when they still work.**
+  A line of messages from other chats says "working for" until all its replies end, and the name row counts only what is folded under it.
+- **Fewer stale notices.**
+  A reply no longer shows **Couldn't send a message** when a later step sent to the same chat, and an idle chat that compacts no longer wakes the teammate that talked to it.
+- **Local models go further.**
+  A Local models reply goes on past 24 steps, offers the thinking levels its server names, and names a chat in time even with a slow thinking model.
+- **Antigravity gets extra folders.**
+  Antigravity teammates now get a chat's extra folders.
+  Its tools can still read and write outside them without asking, so removing a folder doesn't reliably take access away.
+
+## 0.0.32
+
+*December 20, 2026*
+
+A chat that's easier to read: one answer under each name, steps that say what they did, and lines that open the same way everywhere.
+
+- **One answer under a name.**
+  With **Show only a reply's last text** on, everything under one name shows its last text alone.
+  The rest folds under the name row, such as "Worked for 21s · 8 background commands", and opening it shows the reply as it happened, with its texts and steps in their places.
+- **Steps say what they did.**
+  A single step shows its own title, such as "Run the tests", instead of "Ran 1 command", and opens straight to its input and output.
+  A step you open stays open, and one you close stays closed.
+- **Running work keeps its place.**
+  The green dot looks the same everywhere, and the count of running work, such as **1 task running**, stays at the end of its row and opens the panel that lists it.
+- **Lines open the same way.**
+  The output of a background command, a sub-agent's answer and a step share one look, and you can click a line's words, not only its arrow.
+- **The files card is easier to read.**
+  The lines added and removed stand in columns, and a picture or a moved file says only **Added** or **Moved**.
+- **Screenshots at their real size.**
+  A screenshot from a high-resolution display no longer shows twice as large.
+- **Antigravity's models and limits.**
+  Its models are listed as soon as you sign in, and its row shows the five-hour and weekly limits.
+  A used-up limit now says so, with its reset time.
+- **A new key for Stop agents.**
+  It's now **Ctrl+Shift+Period** on every system, so showing hidden files in Finder no longer takes TeamRun's tools away from your agents.
+- **Messages to a busy Claude Code teammate.**
+  One sent while it handles a background command no longer shows as failed when Claude Code has it.
+- **Scrolling stays where you put it.**
+  A jump in a long chat ends at its message and shows it sooner, and what you read stays in place while older messages load.
+- **A request you open stays open.**
+  A teammate's request that you open in its manager's chat no longer closes by itself when you scroll away or leave the chat.
+
+## 0.0.31
+
+*December 18, 2026*
+
+A calmer chat: one line for work that isn't for you, one name for replies in a row, and lighter cards.
+
+- **One line for work between your messages.**
+  Messages from other chats, the replies to them and background commands fold into one line, such as "3 messages from Carol, Dan · 2 sent · worked for 21s · 11:36–11:39 AM".
+  While a reply works in it, the line says what it does and has its **Stop**.
+  A reply leaves the line only when it has something for you, such as a last text, a question, an error, a page or a picture.
+  Opening the line lists every message and command in it, and each opens to its steps.
+- **One name for replies in a row.**
+  A teammate's replies in a row stand under one name, with one time, one "Worked for" and one **Stop** for all of them.
+  **Copy** and **Show stats** are beside that time and take all of the replies.
+- **Each request or error said once.**
+  A reply's time follows the teammate's name, and the name row no longer repeats what the card or the red error under it says.
+- **Lighter cards.**
+  A page is one line with its title as a link, a reply's pictures sit side by side when they fit, and a plan opens by itself while it waits for your approval.
+- **The message box says who you're writing to.**
+  The picker follows the teammates you mention, and you can open each one's model and permissions.
+  While a reply runs, the send button says what it does: **Steer**, **Queue** or **Stop and send**.
+- **Waiting messages look like messages.**
+  A message waiting its turn shows as yours, above the message box, with **Waiting** under it.
+- **Fewer settings.**
+  **Why a reply started** and the two settings for grouping messages from and to other chats are gone.
+  Such messages now always fold into the line.
+- **The history stays where you read.**
+  A fast scroll up no longer makes the messages in view jump when earlier ones load, and messages already loaded show at once while the ones around them are read.
+
+## 0.0.30
+
+*December 16, 2026*
+
+A smaller database, a message box that takes text at once, and a Stop that keeps your message.
+
+- **A smaller database.**
+  TeamRun no longer keeps a second copy of every message.
+  After the update it removes the copies it already had in the background, then gives the space back to your disk.
+  With a very large database this can take hours: a 13.7 GB test database took about two hours and ended at 7.2 GB.
+  You can keep working meanwhile, and close TeamRun at any time: it carries on at the next start.
+- **Type as soon as a chat opens.**
+  The message box takes text at once, also while a long chat still loads.
+  What you typed stays when you close a tab, leave a chat or a save fails, and two windows can change the same unsent message.
+- **Answer a waiting teammate from its manager's chat.**
+  Under the line saying a teammate waits for you, each of its requests has a row with **Allow**, **Review** or **Answer**.
+  The tray menu also starts with the replies that wait for you, and opens their chat.
+- **Stop keeps your message.**
+  A message whose reply you stop before the teammate got it is no longer counted as sent, so the next reply brings it.
+  Stop now stops only the replies that run, and teammates waiting for their turn keep their place.
+  If a Claude Code reply hasn't ended 8 seconds after Stop, TeamRun closes Claude Code, which also ends the background tasks it was running.
+  It doesn't do that while Claude Code works on another reply that you haven't stopped.
+- **Your messages go first.**
+  A message you write while a teammate replies is answered right after that reply, before waiting messages from other chats and finished background work.
+- **Less typed text in the history.**
+  Keys a teammate types into a terminal, a page or an app are stored hidden when TeamRun recognizes the call.
+  A new request to type keeps its text only while it waits.
+  Requests stored before this version stay as they are, and a call that leaves out a required field can still keep its text.
+  Turning a mode down, or turning **Plan first** on, closes the permission requests the new mode refuses.
+- **A chat keeps its pull requests.**
+  The pull requests of the branches its teammates pushed stay in the Explorer and the Changes view after the clone moves to another branch.
+- **Clearer steps and cards.**
+  Steps say what they do, such as "Listed the chats" or "Sending a message to Bob", and a request's card shows every input the tool gets.
+  A teammate can suggest the answer to its flag, and **Answer** puts it into the message box.
+- **Text size grows the whole chat.**
+  **Message text size** now also grows steps, names, cards, buttons and the message box.
+- **Long chats stay quick.**
+  Messages show sooner after a fast scroll, and a long reply with its steps open updates faster.
+  Long Codex chats go on past 16 MB of history, and a busy chat keeps its tools after 12 hours.
+
+The first start after the update takes longer, because TeamRun first makes a checked copy of your database.
+Please leave TeamRun open until its window shows.
+
+## 0.0.29
+
+*December 15, 2026*
+
+Long chats that scroll at once, a flag for what can wait, and a calmer chat when teammates write to each other.
+
+- **Long chats scroll at once.**
+  Drag the scrollbar far through a long chat, and the messages there show in a fraction of a second.
+  TeamRun also stays quick while many long replies run, since it saves only the step that changed.
+- **For you, no rush.**
+  A teammate can put one line in front of you for something that can wait, while it works on.
+  A blue dot marks the chat, and the line shows above the message box with **Answer** and **Done**.
+- **Names start only who is addressed.**
+  When a teammate writes to another chat, only the teammates named at the start of the message or of a line answer there.
+  A name in the middle of a sentence no longer pulls a teammate into the chat.
+- **A calmer chat between teammates.**
+  Messages a teammate sends to other chats in a row fold into one line, and each shows once.
+  Replies in a row under one name share one footer, with one **Copy** and one **Show stats**.
+  Steps, notes and times are a lighter gray than the text written for you.
+- **More texts to edit.**
+  **Settings › Instructions** now also lists the wake, handover and compaction texts, and the other texts TeamRun adds for a teammate.
+- **No message lost, and no freeze.**
+  A message sent while a reply runs stays in the queue until it's in the chat, also with a full disk.
+  Two cases in which TeamRun stopped answering until a restart are fixed, and a step with a very deep input no longer locks its chat.
+- **From a reply to its running tasks.**
+  Choose the count in a reply's header, such as `1 task running`, to open Background tasks at that reply's tasks.
+- **Staging one line in the Git view.**
+  A line staged alone lands where the file has it, and a file deep in the tree keeps its counts inside its row.
+
+The first start after the update takes longer, because TeamRun first makes a checked copy of your database.
+Please leave TeamRun open until its window shows.
+
 ## 0.0.28
 
 *December 14, 2026*

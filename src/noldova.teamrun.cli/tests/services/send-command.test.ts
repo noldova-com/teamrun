@@ -320,6 +320,21 @@ export class SendCommandTests {
   }
 
   @TestMethod
+  public async keepsTheSettingsATeammateGivesUnlessItsMessageAddressesATeammate(): Promise<void> {
+    const sentAsync = async (...text: string[]): Promise<MessageSendParams> => {
+      const context = SendCommandTests.answering(await RecordingCliContext.activateAsync({ TEAMRUN_SENDER_TOKEN: "token" }));
+      await context.runAsync("teamrun.send", { chatId: "c1", text, kind: "codex" });
+      return SendCommandTests.sent(context);
+    };
+
+    const named = await sentAsync("I", "read", "what", "@alice", "wrote");
+    const addressed = await sentAsync("@alice", "look");
+
+    Assert.areEqual("t1 codex", `${named.mentionedTeammateIds.join(",")} ${named.requested?.kind}`);
+    Assert.areEqual("t1 true", `${addressed.mentionedTeammateIds.join(",")} ${Object.isNull(addressed.requested)}`);
+  }
+
+  @TestMethod
   public async sendsATeammatesMessageThatNamesNoOneForTheTargetChatsChosenTeammate(): Promise<void> {
     const context = SendCommandTests.answering(await RecordingCliContext.activateAsync({ TEAMRUN_SENDER_TOKEN: "token" }));
 

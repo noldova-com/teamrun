@@ -16,17 +16,18 @@ import {
   Harness,
   Message,
   MessageAuthor,
-  MessageDetail,
   MessageStatus,
   MethodName,
   Teammate
 } from "@noldova/teamrun.protocol";
-import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+import { ClipboardWriter } from "@noldova/ui.components.angular";
+import { AppearanceFixture, ClipboardWriterFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
@@ -36,7 +37,7 @@ import { ClockService } from "../../src/app/services/clock.service";
 import { PagesClock } from "../../src/app/services/pages/pages-clock";
 import { Resources } from "../../src/resources";
 
-describe("the messages page's docs shot of a reply's next reply joined below its footer", () => {
+describe("the messages page's docs shot of two replies joined over one footer", () => {
   const start = Date.parse(SampleData.timestamp);
   const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
   const chats = [new Chat("c1", "p1", "Release notes", at(0), at(0))];
@@ -47,7 +48,7 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     [SampleData.detail(0, DetailKind.Text, "47 pages pass. The changelog link on the install page fails: it points to a page that moved.")],
     SampleData.provenance, at(0), at(0), at(9), [], "builder", "Builder");
   const joined = new Message("r2", "c1", 2, MessageAuthor.Provider, "q0", MessageStatus.Completed,
-    [new MessageDetail(0, DetailKind.Note, "Claude Code didn't answer this: its reply went to the message that was waiting.", null, at(12))],
+    [SampleData.detail(0, DetailKind.Text, "I pointed the link to the new page. All 48 pages pass now.")],
     SampleData.provenance, at(12), at(12), at(13), [], "builder", "Builder");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -90,7 +91,7 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     AppearanceFixture.reset();
   });
 
-  it("shows the reply's footer and, a block gap below its Copy and Show stats, the next reply joined in its message, in light and dark", async () => {
+  it("shows two replies under one name row, whose Copy beside the time takes both texts, with nothing under the second, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
@@ -98,12 +99,19 @@ describe("the messages page's docs shot of a reply's next reply joined below its
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => {
       fixture.detectChanges();
-      expect(shownReply("r1")?.querySelector(".nol-message-copy")).not.toBeNull();
-      expect(shownReply("r2")?.querySelector("nol-message.nol-message-continuation")).not.toBeNull();
+      expect(["r1", "r2"].map(t => shownReply(t)?.querySelectorAll(".nol-message-copy").length)).toEqual([1, 0]);
+      expect(["in-work-line", "follows-text"].map(t => shownReply("r2")?.classList.contains(t))).toEqual([false, true]);
     }, MarkdownWait.coldImport);
     const framed = shownReply("r2") ?? element();
     const rows = DocsShot.rowOf(framed).closest<HTMLElement>(".nol-virtual-list-rows");
     expect(rows, "the list rows the docs shot frames").not.toBeNull();
     await DocsShot.takeAsync("messages-footer-joined", rows ?? framed, true);
+    const writer = TestBed.inject(ClipboardWriter);
+    if (!(writer instanceof ClipboardWriterFixture))
+      throw new Error("The clipboard is not the fixture's.");
+    Required.of(shownReply("r1")?.querySelector<HTMLElement>(".nol-message-copy")).click();
+    await Wait.until(() => expect(writer.texts).toHaveLength(1));
+    expect(writer.texts).toEqual(["47 pages pass. The changelog link on the install page fails: it points to a page that moved.\n\n"
+      + "I pointed the link to the new page. All 48 pages pass now."]);
   });
 });

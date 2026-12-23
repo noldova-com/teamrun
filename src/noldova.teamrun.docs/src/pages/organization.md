@@ -66,11 +66,13 @@ Each teammate's card shows its name, its role if it has one, and what's happenin
 |---|---|
 | **Working** | One of its replies is running. Its dot fades in and out. |
 | **Waiting for you** | It waits for your approval or your answer to a question. |
+| **For you, no rush** | It has something for you to decide or look at that can wait. A blue dot marks it, and fades in and out while the teammate works. |
 | **Idle** | Nothing is running. |
-| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. |
-| **Stopped** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. |
+| **Can't work** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. A red ring marks it, and the card says what to fix. |
+| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. A red ring marks it, with when the limit ends if the provider says so. |
 
-A reply that failed doesn't make a teammate Stopped: it goes back to Idle.
+A reply that failed doesn't change that: the teammate goes back to Idle.
+What a teammate flags for you is on [Write to your teammates](messages.md#flags-for-you).
 
 ### Choose what cards show
 
@@ -95,7 +97,7 @@ To choose for one card only, open that card's own menu (its tune button) and tic
 A card's own choice wins over the header's; **Use what every card shows** goes back, and **Clear every card's own choice**, in the header's menu, does it for every card.
 TeamRun keeps the fields you chose across a restart.
 
-![Ray's card working in Organization · DEV9, with its last message as plain text, No Git repository, and 20 files · NOTE.md, 1080.md, +18](/screenshots/organization-card-fields.png)
+![Ray's card working in Organization · Ray, with its last message as plain text, No Git repository, and its line of 20 files, cut at the card's edge](/screenshots/organization-card-fields.png)
 
 ![The Cards show menu open, with Every card shows and its fields](/screenshots/organization-cards-show.png)
 
@@ -116,6 +118,8 @@ Point at a card, or reach it with Tab, to see its details:
 When you send a message, you can watch it travel along the lines of the tree: a dotted flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
 Teammates' messages to each other show the same way.
 A line takes the colour of the unit the message comes from, or else of the one it goes to.
+
+![A message on its way from you to Builder and Tester: small dots along the lines of the tree, down to each card](/screenshots/organization-message-moving.png)
 
 If you'd rather the tree stayed still, turn off **Show messages moving in the organization** in [Settings](settings.md#organization).
 It also stays still while your system asks for reduced motion.

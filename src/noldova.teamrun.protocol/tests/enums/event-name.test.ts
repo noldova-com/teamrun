@@ -33,6 +33,9 @@ export class EventNameTests {
     Assert.areEqual("ChatRewound", EventName.ChatRewound);
     Assert.areEqual("ChatDeleted", EventName.ChatDeleted);
     Assert.areEqual("PullRequestCreated", EventName.PullRequestCreated);
+    Assert.areEqual("PullRequestReleased", EventName.PullRequestReleased);
+    Assert.areEqual("BranchPushed", EventName.BranchPushed);
+    Assert.areEqual("TeammatePullRequestsChanged", EventName.TeammatePullRequestsChanged);
     Assert.areEqual("BackgroundTaskUpdated", EventName.BackgroundTaskUpdated);
     Assert.areEqual("BackgroundTaskOutput", EventName.BackgroundTaskOutput);
     Assert.areEqual("ProjectsLayoutUpdated", EventName.ProjectsLayoutUpdated);
@@ -41,6 +44,7 @@ export class EventNameTests {
     Assert.areEqual("ComposerDefaultUpdated", EventName.ComposerDefaultUpdated);
     Assert.areEqual("BackgroundTasksCleared", EventName.BackgroundTasksCleared);
     Assert.areEqual("PlansCleared", EventName.PlansCleared);
+    Assert.areEqual("MessagesMoved", EventName.MessagesMoved);
     Assert.areEqual("PanelRequested", EventName.PanelRequested);
     Assert.areEqual("WindowReloadRequested", EventName.WindowReloadRequested);
     Assert.areEqual("WaitingMessagesChanged", EventName.WaitingMessagesChanged);
@@ -50,6 +54,7 @@ export class EventNameTests {
     Assert.areEqual("OrganizationLayoutUpdated", EventName.OrganizationLayoutUpdated);
     Assert.areEqual("MessageSending", EventName.MessageSending);
     Assert.areEqual("MessageSendAbandoned", EventName.MessageSendAbandoned);
+    Assert.areEqual("PersonFlagsChanged", EventName.PersonFlagsChanged);
   }
 
   @TestMethod

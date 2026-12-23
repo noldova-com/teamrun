@@ -9,9 +9,10 @@
 import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
-  MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+  MessagePageParams, MessageStatus, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -20,6 +21,7 @@ import { MentionLine } from "../../models/mention-line.js";
 import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { InstructionEditStore } from "../instructions/instruction-edit-store.js";
+import type { PersonFlagStore } from "../person-flags/person-flag-store.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
 import { HandoverPrompt } from "../sustain/handover-prompt.js";
@@ -32,12 +34,15 @@ export class ParticipantContext {
   private readonly teammates: ITeammatesService;
   private readonly chats: IChatsService;
   private readonly instructions: InstructionEditStore | null;
+  private readonly flags: PersonFlagStore | null;
 
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions: InstructionEditStore | null = null) {
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions: InstructionEditStore | null = null,
+    flags: PersonFlagStore | null = null) {
     this.messages = messages;
     this.teammates = teammates;
     this.chats = chats;
     this.instructions = instructions;
+    this.flags = flags;
   }
 
   private editsAsync(): Promise<ReadonlyMap<string, string>> {
@@ -51,7 +56,8 @@ export class ParticipantContext {
     const lines = new Map<number, string>();
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
-    const steered = new Map<string, number[]>();
+    const took = new Map<string, boolean>();
+    const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
     let before = reply.sequence;
     let omitted = false;
@@ -72,9 +78,13 @@ export class ParticipantContext {
           const askedAt = ParticipantContext.askedAtOf(note);
           done = Object.isNull(askedAt);
           endedLate = true;
-          if (!Object.isNull(askedAt))
-            late = new MessagePage((await this.messages.listEndedAfterAsync(reply.chatId, covered.through + 1, askedAt)).filter(t => t.id !== note.id),
-              false, false, page.count);
+          if (!Object.isNull(askedAt)) {
+            const before: number = covered.through + 1;
+            const ended = (await this.messages.listEndedAfterAsync(reply.chatId, before, askedAt)).filter(t => t.id !== note.id);
+            const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, before, askedAt))
+              .filter(t => Object.isNull(t.startedAt) || t.startedAt > askedAt);
+            late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
+          }
           break;
         }
         if (ParticipantContext.isResetOf(message, reply.teammateId)) {
@@ -94,23 +104,29 @@ export class ParticipantContext {
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
           && !Object.isNull(message.startedAt)) {
-          for (const sequence of steered.get(message.id) ?? [])
-            lines.delete(sequence);
           lateRead = true;
-          const ended = await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt);
-          late = new MessagePage(ended, false, false, page.count);
+          const isUnread = (t: Message): boolean => !ParticipantContext.isPreviousReply(t, reply, nativeSessionId, forked);
+          const ended = (await this.messages.listEndedAfterAsync(reply.chatId, message.sequence, message.startedAt)).filter(isUnread);
+          const unread = (await this.messages.listRepliesEndedAfterAsync(reply.chatId, reply.teammateId, message.sequence, message.startedAt)).filter(isUnread);
+          late = new MessagePage(await this.withAskedAsync(ended, unread, sent), false, false, page.count);
           break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
-        if (!Object.isNull(into))
-          steered.set(into, [...steered.get(into) ?? [], message.sequence]);
+        if (!Object.isNull(into) && !Object.isNull(nativeSessionId)) {
+          const isTaken = took.get(into) ?? await this.hasTakenAsync(into, reply, nativeSessionId, forked);
+          took.set(into, isTaken);
+          if (isTaken)
+            continue;
+        }
         if (message.author === MessageAuthor.Provider && !Object.isNull(message.inReplyTo)) {
-          if (message.teammateId === reply.teammateId)
+          if (ParticipantContext.waitsFor(message, reply.teammateId))
+            waits.add(message.inReplyTo);
+          else if (message.teammateId === reply.teammateId)
             answered.add(message.inReplyTo);
           else
             ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
         }
-        if (message.id === sent.id)
+        if (message.id === sent.id || (message.author === MessageAuthor.User && waits.has(message.id)))
           continue;
         const text = this.textOf(message, teammates);
         if (text.length === 0)
@@ -139,7 +155,7 @@ export class ParticipantContext {
       else
         before = earliest.sequence;
     }
-    const text = this.askedTextOf(sent, reply, teammates);
+    const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
     if (Object.isNull(reply.teammateId) && lines.size === 0)
       return asked;
@@ -154,6 +170,10 @@ export class ParticipantContext {
     return [...opening, ...closes].join(Resources.transcriptSeparator);
   }
 
+  public async createUrgentAsync(message: Message): Promise<string> {
+    return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
+  }
+
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);
@@ -161,7 +181,7 @@ export class ParticipantContext {
     const edits = await this.editsAsync();
     const titles = await this.titlesAsync([...chat, sent]);
     const all = this.turnsOf(reply, sent.id, chat, teammates, titles, edits);
-    const text = this.askedTextOf(sent, reply, teammates);
+    const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const asked = this.prefixOf(sent, titles, [], false, true) + text;
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
@@ -321,13 +341,33 @@ export class ParticipantContext {
     return Object.isString(role) ? Resources.formatOrganizationRolePrompt(role, text) : text;
   }
 
+  private async flagsPromptAsync(sent: Message, reply: Message, edits: ReadonlyMap<string, string>): Promise<string> {
+    if (Object.isNull(this.flags) || sent.author !== MessageAuthor.User || !Object.isNull(sent.sender) || !Object.isNull(ParticipantContext.commandOf(sent)))
+      return String.empty;
+    return await this.flags.promptOfAsync(reply.chatId, reply.teammateId, edits);
+  }
+
   private static promptOf(message: Message): string | null {
     const prompt = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.promptField)).find(t => Object.isString(t));
     return Object.isString(prompt) ? prompt : null;
   }
 
-  public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message, before: number = Resources.maximumReplySequence,
+    transaction?: SqlTransaction): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply, transaction);
+    return (await messages.listAsync(new MessageListParams(reply.chatId, opener.sequence, [DetailKind.Note]), transaction))
+      .some(t => t.sequence < before && ParticipantContext.isResetOf(t, reply.teammateId));
+  }
+
+  public static async isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
+    const opener = await ParticipantContext.sessionOpenerOfAsync(messages, reply);
+    return opener.id !== reply.id && await ParticipantContext.isResetSinceAsync(messages, opener);
+  }
+
+  private static async sessionOpenerOfAsync(messages: IMessagesService, reply: Message, transaction?: SqlTransaction): Promise<Message> {
+    const isWake = reply.details.some(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === Resources.wakeSource);
+    const source = isWake && !Object.isNull(reply.inReplyTo) ? await messages.findAsync(reply.inReplyTo, transaction) : null;
+    return Object.isNull(source) ? reply : ParticipantContext.sessionOpenerOfAsync(messages, source, transaction);
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {
@@ -336,7 +376,7 @@ export class ParticipantContext {
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }
 
-  private static steeredIntoOf(message: Message): string | null {
+  public static steeredIntoOf(message: Message): string | null {
     const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
     return Object.isString(into) ? into : null;
   }
@@ -349,7 +389,30 @@ export class ParticipantContext {
     const end = continued ?? reply;
     const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < reply.sequence);
     const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
-    return chat.slice(reset + 1).filter(t => t.sequence < end.sequence);
+    const waits = new Set(chat.filter(t => ParticipantContext.waitsFor(t, reply.teammateId)).map(t => t.inReplyTo));
+    return chat.slice(reset + 1).filter(t => t.sequence < end.sequence && (t.author !== MessageAuthor.User || !waits.has(t.id)));
+  }
+
+  private async withAskedAsync(ended: readonly Message[], unread: readonly Message[], sent: Message): Promise<readonly Message[]> {
+    const read = new Set([sent.id, ...ended.map(t => t.id)]);
+    const added: Message[] = [];
+    for (const { inReplyTo } of unread) {
+      const asked = Object.isNull(inReplyTo) || read.has(inReplyTo) ? null : await this.messages.findAsync(inReplyTo);
+      if (asked?.author !== MessageAuthor.User)
+        continue;
+      read.add(asked.id);
+      added.push(asked);
+    }
+    return [...ended, ...added].toSorted((t, u) => t.sequence - u.sequence);
+  }
+
+  private async hasTakenAsync(replyId: string, reply: Message, sessionId: string, forked: boolean): Promise<boolean> {
+    const into = await this.messages.findAsync(replyId);
+    return !Object.isNull(into) && ParticipantContext.isPreviousReply(into, reply, sessionId, forked);
+  }
+
+  private static waitsFor(message: Message, teammateId: string | null): boolean {
+    return message.author === MessageAuthor.Provider && message.teammateId === teammateId && message.status === MessageStatus.Pending;
   }
 
   private async teammatesAsync(): Promise<ReadonlyMap<string, Teammate>> {

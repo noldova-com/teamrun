@@ -79,7 +79,11 @@ export class TeammatesViewComponent {
         });
     });
     const resynced: WritableSignal<number> = signal(0);
-    inject(DestroyRef).onDestroy(EngineResync.on(this.context, () => resynced.update(u => u + 1)));
+    const unwatchResync = EngineResync.on(this.context, () => resynced.update(u => u + 1));
+    inject(DestroyRef).onDestroy(() => {
+      unwatchResync();
+      this.catalogReads.release();
+    });
     effect(() => {
       resynced();
       const providers = this.store.providers();
@@ -106,7 +110,7 @@ export class TeammatesViewComponent {
   }
 
   protected usedUpOf(teammate: Teammate): string | null {
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId));
+    return this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
   }
 
   protected summary(teammate: Teammate): string {

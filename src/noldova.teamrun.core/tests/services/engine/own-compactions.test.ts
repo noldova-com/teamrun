@@ -6,17 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
-  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ChatMemberParams,
-  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail,
-  MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
+  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams, ChatMemberParams,
+  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail, MessageIdParams,
+  MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -209,6 +211,56 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async showsACompactReplyAsRunningWhileItsSummaryIsWrittenSoTheChatsStopEndsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await held.reached.promise;
+    const during = await host.messages.findAsync(reply.id);
+
+    const stopping = host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    const stopped = await stopping;
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Running, during?.status);
+    Assert.areEqual(`${reply.id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.areEqual(0, compactions.length);
+  }
+
+  @TestMethod
+  public async keepsThePersonsOwnEditsAtARewindPastACompactReplyStoppedWhileItsSummaryWasWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = chat.folder;
+    Assert.isNotNull(folder);
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.writeFiles = { "notes.md": "first\n" };
+    const first = await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await host.engine.waitForIdle();
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await held.reached.promise;
+    await host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    await host.engine.waitForIdle();
+    writeFileSync(join(folder, "own.md"), "mine\n");
+
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
+
+    Assert.isNull(scope.wholeFolderReason);
+    Assert.areEqual("false mine\n", `${existsSync(join(folder, "notes.md"))} ${readFileSync(join(folder, "own.md"), "utf8")}`);
+  }
+
+  @TestMethod
   public async compactsASessionPastItsThresholdAfterATurnItsToolStartedItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -292,6 +344,33 @@ export class OwnCompactionsTests {
     Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
     Assert.areEqual(0, compactions.length);
     Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async showsAReplyThatWaitsForTheCompactionAsRunningSoTheChatsStopEndsItAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, held.reached.promise]);
+    host.adapter.usage = null;
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice and next?", alice)).replies;
+    Assert.isDefined(reply);
+    while (OwnCompactionsTests.dueAt(host, Resources.ownCompactionWaitLimit) === 0)
+      await host.timer.delayed;
+    const during = await host.messages.findAsync(reply.id);
+
+    const stopped = await host.engine.stopRunningAsync(new MessageIdsParams([reply.id]));
+    held.released.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Running, during?.status);
+    Assert.areEqual(`${reply.id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
   }
 
   @TestMethod
@@ -713,6 +792,74 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async keepsTheSessionATeammateOpenedAfterAResetWhenALateBackgroundTasksReplyIsPastTheThreshold(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    delete host.adapter.compactSessionAsync;
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice start the server", alice);
+    const listener = host.adapter.lastListener;
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
+
+    const [old, opened] = await OwnCompactionsTests.sessionsAsync(host, chat.id);
+    await OwnCompactionsTests.endLateTaskAsync(host, listener, old ?? null);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice go on", alice);
+
+    Assert.isDefined(opened);
+    Assert.areEqual(opened, member?.nativeSessionId);
+    Assert.areEqual([old, opened, old, opened].join(","), (await OwnCompactionsTests.sessionsAsync(host, chat.id)).join(","));
+    Assert.areEqual(opened, Listed.at(host.adapter.requests, -1).resumeNativeSessionId);
+    Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async keepsTheDefaultTeammatesSessionOpenedAfterAResetWhenALateBackgroundTasksReplyIsPastTheThreshold(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    delete host.adapter.compactSessionAsync;
+    const chat = await host.createChatAsync();
+    await OwnCompactionsTests.askDefaultAsync(host, chat.id, "start the server");
+    const listener = host.adapter.lastListener;
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
+    await OwnCompactionsTests.askDefaultAsync(host, chat.id, "plan the migration");
+
+    const [old, opened] = await OwnCompactionsTests.sessionsAsync(host, chat.id);
+    await OwnCompactionsTests.endLateTaskAsync(host, listener, old ?? null);
+    const found = await host.chats.findAsync(chat.id);
+    await OwnCompactionsTests.askDefaultAsync(host, chat.id, "go on");
+
+    Assert.isNotNull(found);
+    Assert.isFalse(found.sessionReset);
+    Assert.isDefined(opened);
+    Assert.areEqual([old, opened, old, opened].join(","), (await OwnCompactionsTests.sessionsAsync(host, chat.id)).join(","));
+    Assert.areEqual(opened, Listed.at(host.adapter.requests, -1).resumeNativeSessionId);
+    Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async compactsNothingInAToolsOwnSessionAfterAReplyPastTheThresholdThatStillRanWhenItsContextWasReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+
+    await OwnCompactionsTests.resetWhileAReplyPastTheThresholdRunsAsync(host);
+
+    Assert.areEqual(0, compactions.length);
+  }
+
+  @TestMethod
+  public async startsNoSessionFromASummaryAfterAReplyPastTheThresholdThatStillRanWhenItsContextWasReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.works(AbilitySource.Outside));
+    host.adapter.compactsOwnSessionAt = (windowTokens: number): boolean => windowTokens > 100_000;
+    delete host.adapter.compactSessionAsync;
+
+    await OwnCompactionsTests.resetWhileAReplyPastTheThresholdRunsAsync(host);
+  }
+
+  @TestMethod
   public async postsTheNoteOfAReplacedSessionWhoseTeammateLeftTheChatWhileItsSummaryWasWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -775,6 +922,40 @@ export class OwnCompactionsTests {
     Assert.areEqual(Resources.formatOwnCompaction(null), answer?.details.at(-1)?.text);
   }
 
+  private static async resetWhileAReplyPastTheThresholdRunsAsync(host: CoreHost): Promise<void> {
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    for (const teammate of [alice, null]) {
+      const chat = await host.createChatAsync();
+      const askAsync = (text: string): Promise<void> => Object.isNull(teammate)
+        ? OwnCompactionsTests.askDefaultAsync(host, chat.id, text)
+        : OwnCompactionsTests.askAsync(host, chat.id, `@Alice ${text}`, teammate);
+      const reached = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      host.adapter.holdTurn = async request => {
+        if (request.isolated)
+          return;
+        reached.resolve();
+        await released.promise;
+      };
+      host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+      const asked = askAsync("write the release notes");
+      await reached.promise;
+      await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, teammate?.id ?? null));
+      released.resolve();
+      await asked;
+      host.adapter.usage = null;
+
+      await askAsync("plan the migration");
+
+      const next = Listed.at(host.adapter.requests.filter(t => !t.isolated), -1);
+      Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+      Assert.isNull(next.resumeNativeSessionId);
+      Assert.isTrue(next.prompt.includes("plan the migration"), next.prompt);
+      Assert.isFalse(next.prompt.includes("write the release notes"), next.prompt);
+      Assert.isFalse(next.prompt.includes(Resources.formatOwnCompactionSummary(String.empty)), next.prompt);
+    }
+  }
+
   private static holdSummaries(host: CoreHost): HeldSummaries {
     const ask = host.adapter.askIsolated;
     if (Object.isUndefined(ask))
@@ -821,6 +1002,25 @@ export class OwnCompactionsTests {
 
   private static async askAsync(host: CoreHost, chatId: string, text: string, teammate: Teammate): Promise<void> {
     await host.engine.sendAsync(new MessageSendParams(chatId, text, null, null, [], [teammate.id]));
+    await host.engine.waitForIdle();
+  }
+
+  private static async askDefaultAsync(host: CoreHost, chatId: string, text: string): Promise<void> {
+    const requested = new RequestedSettings(host.adapter.descriptor.id, null, null);
+    await host.engine.sendAsync(new MessageSendParams(chatId, text, requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+  }
+
+  private static async sessionsAsync(host: CoreHost, chatId: string): Promise<readonly string[]> {
+    return (await OwnCompactionsTests.chatAsync(host, chatId)).filter(t => t.author === MessageAuthor.Provider).map(t => t.provenance?.nativeSessionId ?? "none");
+  }
+
+  private static async endLateTaskAsync(host: CoreHost, listener: ITurnListener | null, session: string | null): Promise<void> {
+    Assert.isNotNull(listener);
+    const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm run dev", false, null, false, true));
+    Assert.isNotNull(wake);
+    await wake.onUsageAsync(new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null)));
+    wake.end(new TurnResult(TurnOutcome.Completed, session, new ObservedSettings("fake", null, null, null), null, "turn-woken"));
     await host.engine.waitForIdle();
   }
 

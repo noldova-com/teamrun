@@ -13,11 +13,14 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   MessageDelivery,
   MessageSendParams,
+  SteerHold,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
-  WaitingMessagesPayload
+  WaitingMessagesPayload,
+  WaitingNotice,
+  WaitingNoticeKind
 } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -45,6 +48,18 @@ export class WaitingMessageTests {
 
     Assert.areEqual("StopAndSend|No provider.|waiting-1", [now.delivery, now.failure, now.id].join("|"));
     Assert.areEqual("Queue|null|Then the docs|2026-11-02T20:00:00.000Z", [edited.delivery, String(edited.failure), edited.message.text, edited.createdAt].join("|"));
+  }
+
+  @TestMethod
+  public tellsWhyItStillWaitsThroughJsonAndKeepsNoReasonOnceItChanges(): void {
+    const plain = WaitingMessage.fromJson(WaitingMessageTests.json);
+    const held = plain.withHold(SteerHold.Question);
+
+    Assert.areEqual(JSON.stringify({ ...WaitingMessageTests.json, hold: "Question" }), JSON.stringify(held.toJson()));
+    Assert.areEqual("Tool", WaitingMessage.fromJson({ ...WaitingMessageTests.json, hold: "Tool" }).hold);
+    Assert.areEqual(JSON.stringify(WaitingMessageTests.json), JSON.stringify(held.withHold(null).toJson()));
+    Assert.areEqual("null,null,null", [plain, held.withDelivery(MessageDelivery.Queue), held.withFailure("No provider.")].map(t => String(t.hold)).join());
+    Assert.throws(() => WaitingMessage.fromJson({ ...WaitingMessageTests.json, hold: "Later" }), JsonException);
   }
 
   @TestMethod
@@ -105,6 +120,18 @@ export class WaitingMessageTests {
     Assert.areEqual(0, new WaitingMessagesPayload("chat-2", []).messages.length);
     Assert.throws(() => new WaitingMessagesPayload(" ", []), ArgumentException);
     Assert.areEqual("messages", Assert.throws(() => new WaitingMessagesPayload("chat-1", [value, other]), ArgumentException).parameterName);
+  }
+
+  @TestMethod
+  public carriesTheNoticesThatWaitForResumeAndKeepsThemInALaterPart(): void {
+    const notices = [new WaitingNotice("wake-1", WaitingNoticeKind.Command, "Run the tests"), new WaitingNotice("wake-2", WaitingNoticeKind.Chat, null)];
+    const payload = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", [], false, notices).toJson());
+
+    Assert.areEqual("wake-1 Command Run the tests,wake-2 Chat null", payload.after(null).notices.map(t => `${t.id} ${t.kind} ${t.name}`).join(","));
+    Assert.isFalse(Object.hasOwn(new WaitingMessagesPayload("chat-1", []).toJson(), "notices"));
+    Assert.areEqual("$.notices.0.kind", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [],
+      notices: [{ id: "wake-1", kind: "Other", name: null }] }), JsonException).path);
+    Assert.throws(() => new WaitingNotice(" ", WaitingNoticeKind.SubAgent, null), ArgumentException);
   }
 
   @TestMethod

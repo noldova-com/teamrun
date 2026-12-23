@@ -13,6 +13,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { FakeProgram } from "./fake-program.fixture.js";
+
 type Json = { [key: string]: unknown };
 
 export class FakePi {
@@ -27,9 +29,11 @@ export class FakePi {
       scope: "user", origin: "top-level" } },
     { name: "fix-tests", source: "prompt", sourceInfo: { path: "/home/user/project/.pi/prompts/fix-tests.md", source: "local", scope: "project", origin: "top-level" } },
     { name: "bookmark", source: "extension", sourceInfo: { path: "/home/user/.pi/agent/extensions/bookmark.ts", source: "local", scope: "user", origin: "top-level" } }];
-  private readonly scenario: string = process.env["TEAMRUN_FAKE_PI_TURN"] ?? "text";
-  private readonly log: string | undefined = process.env["TEAMRUN_FAKE_PI_LOG"];
-  private readonly sessions: string = process.env["TEAMRUN_FAKE_PI_SESSIONS"] ?? process.cwd();
+  private readonly program: FakeProgram;
+  private readonly environment: NodeJS.ProcessEnv;
+  private readonly scenario: string;
+  private readonly log: string | undefined;
+  private readonly sessions: string;
   private model: Json = FakePi.STARTING_MODEL;
   private available: readonly Json[] = FakePi.MODELS;
   private thinkingLevel: string = "medium";
@@ -40,31 +44,40 @@ export class FakePi {
   private compacting: ((error: string) => void) | null = null;
   private buffer: string = "";
 
+  public constructor(program: FakeProgram) {
+    this.program = program;
+    this.environment = program.environment;
+    this.scenario = this.environment["TEAMRUN_FAKE_PI_TURN"] ?? "text";
+    this.log = this.environment["TEAMRUN_FAKE_PI_LOG"];
+    this.sessions = this.environment["TEAMRUN_FAKE_PI_SESSIONS"] ?? program.directory;
+  }
+
   public run(): void {
-    const args = process.argv.slice(2);
+    const args = this.program.arguments;
     if (args.includes("--version")) {
-      if (process.env["TEAMRUN_FAKE_PI_VERSION"] === "hang") {
-        setInterval(() => undefined, 60_000);
+      if (this.environment["TEAMRUN_FAKE_PI_VERSION"] === "hang") {
+        this.program.stay();
         return;
       }
-      process.stdout.write(`${process.env["TEAMRUN_FAKE_PI_VERSION"] ?? "1.4.0"}\n`);
+      this.program.write(`${this.environment["TEAMRUN_FAKE_PI_VERSION"] ?? "1.4.0"}\n`);
+      this.program.exit(0);
       return;
     }
     if (args[0] === "auth") {
       const key = this.keyOf(args[3] ?? "");
-      this.record({ argv: args, agentDir: process.env["PI_CODING_AGENT_DIR"] ?? null, ...Object.isNull(key) ? {} : { key } });
-      const answer = process.env["TEAMRUN_FAKE_PI_AUTH"] ?? "ready";
+      this.record({ argv: args, agentDir: this.environment["PI_CODING_AGENT_DIR"] ?? null, ...Object.isNull(key) ? {} : { key } });
+      const answer = this.environment["TEAMRUN_FAKE_PI_AUTH"] ?? "ready";
       if (answer === "hang") {
-        setInterval(() => undefined, 60_000);
+        this.program.stay();
         return;
       }
-      process.stdout.write(`${JSON.stringify({ status: answer })}\n`);
-      process.exitCode = answer === "ready" ? 0 : answer === "not_ready" ? 1 : 2;
+      this.program.write(`${JSON.stringify({ status: answer })}\n`);
+      this.program.exit(answer === "ready" ? 0 : answer === "not_ready" ? 1 : 2);
       return;
     }
-    this.record({ argv: args, cwd: process.cwd(), agentDir: process.env["PI_CODING_AGENT_DIR"] ?? null, mode: process.env["TEAMRUN_PI_MODE"] ?? null,
-      extra: process.env["TEAMRUN_FAKE_PI_EXTRA"] ?? null, toolsUrl: process.env["TEAMRUN_PI_TOOLS_URL"] ?? null,
-      toolsToken: process.env["TEAMRUN_PI_TOOLS_TOKEN"] ?? null, sharedServers: process.env["TEAMRUN_PI_SHARED_SERVERS"] ?? null,
+    this.record({ argv: args, cwd: this.program.directory, agentDir: this.environment["PI_CODING_AGENT_DIR"] ?? null, mode: this.environment["TEAMRUN_PI_MODE"] ?? null,
+      extra: this.environment["TEAMRUN_FAKE_PI_EXTRA"] ?? null, toolsUrl: this.environment["TEAMRUN_PI_TOOLS_URL"] ?? null,
+      toolsToken: this.environment["TEAMRUN_PI_TOOLS_TOKEN"] ?? null, sharedServers: this.environment["TEAMRUN_PI_SHARED_SERVERS"] ?? null,
       ...Object.keys(this.auth()).length === 0 ? {} : { credentials: Object.keys(this.auth()) } });
     const session = args.indexOf("--session");
     this.sessionFile = args.includes("--no-session") ? null : session >= 0 ? args[session + 1] ?? String.empty : this.newSession([]);
@@ -74,24 +87,24 @@ export class FakePi {
     this.model = this.available.find(t => t["provider"] === settings["defaultProvider"] && t["id"] === settings["defaultModel"]) ?? this.model;
     if (Object.isString(settings["defaultThinkingLevel"]))
       this.thinkingLevel = settings["defaultThinkingLevel"];
-    if (process.env["TEAMRUN_FAKE_PI_DEFAULT"] === "none")
+    if (this.environment["TEAMRUN_FAKE_PI_DEFAULT"] === "none")
       this.model = {};
-    if (process.env["TEAMRUN_FAKE_PI_DEFAULT"] === "unknown")
+    if (this.environment["TEAMRUN_FAKE_PI_DEFAULT"] === "unknown")
       this.model = { id: "unknown", provider: "unknown", api: "unknown" };
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk: string) => this.receive(chunk));
-    process.stdin.on("end", () => {
-      if (process.env["TEAMRUN_FAKE_PI_STAY"] === "1")
-        setInterval(() => undefined, 60_000);
+    this.program.input.setEncoding("utf8");
+    this.program.input.on("data", (chunk: string) => this.receive(chunk));
+    this.program.input.on("end", () => {
+      if (this.environment["TEAMRUN_FAKE_PI_STAY"] === "1")
+        this.program.stay();
       else
-        process.exit(0);
+        this.program.exit(0);
     });
   }
 
   private receive(chunk: string): void {
     this.buffer += chunk;
     let index = this.buffer.indexOf("\n");
-    while (index >= 0) {
+    while (index >= 0 && !this.program.hasExited) {
       const line = this.buffer.slice(0, index);
       this.buffer = this.buffer.slice(index + 1);
       this.handle(JSON.parse(line) as Json);
@@ -113,25 +126,29 @@ export class FakePi {
           this.write({ type: "agent_settled", aborted: false });
         return;
       case "get_available_models":
-        answer({ models: process.env["TEAMRUN_FAKE_PI_MODELS"] === "none" ? [] : FakePi.MODELS });
+        answer({ models: this.environment["TEAMRUN_FAKE_PI_MODELS"] === "none" ? [] : FakePi.MODELS });
         return;
       case "get_commands":
-        answer({ commands: process.env["TEAMRUN_FAKE_PI_COMMANDS"] === "none" ? [] : FakePi.COMMANDS });
+        answer({ commands: this.environment["TEAMRUN_FAKE_PI_COMMANDS"] === "none" ? [] : FakePi.COMMANDS });
         return;
       case "get_state":
         if (this.scenario === "no-state") {
           refuse("Not ready");
           return;
         }
-        if (process.env["TEAMRUN_FAKE_PI_STATE"] === "exit")
-          process.exit(3);
-        if (process.env["TEAMRUN_FAKE_PI_STATE"] === "hold" && !existsSync(join(this.sessions, "state-held.txt"))) {
-          writeFileSync(join(this.sessions, "state-held.txt"), String(process.pid));
+        if (this.environment["TEAMRUN_FAKE_PI_STATE"] === "exit") {
+          this.program.exit(3);
+          return;
+        }
+        if (this.environment["TEAMRUN_FAKE_PI_STATE"] === "hold" && !existsSync(join(this.sessions, "state-held.txt"))) {
+          writeFileSync(join(this.sessions, "state-held.txt"), String(this.program.processId));
           const released = setInterval(() => {
-            if (!existsSync(join(this.sessions, "state-released.txt")))
+            const isReleased = existsSync(join(this.sessions, "state-released.txt"));
+            if (!isReleased && !this.program.hasExited)
               return;
             clearInterval(released);
-            this.answerState(answer);
+            if (isReleased)
+              this.answerState(answer);
           }, 10);
           return;
         }
@@ -211,6 +228,10 @@ export class FakePi {
           refuse("No turn is running");
           return;
         }
+        if (command["message"] === "Answer never") {
+          this.program.exit(0);
+          return;
+        }
         answer();
         this.holding = false;
         this.reply(command);
@@ -234,7 +255,7 @@ export class FakePi {
       return;
     }
     if (!Object.isNull(this.sessionFile) && this.scenario !== "handled")
-      writeFileSync(this.sessionFile, JSON.stringify([...this.entries(), `entry-${String(this.entries().length + 1)}`]));
+      writeFileSync(resolve(this.program.directory, this.sessionFile), JSON.stringify([...this.entries(), `entry-${String(this.entries().length + 1)}`]));
     answer({ disposition: this.scenario === "handled" ? "handled" : "started" });
     if (this.scenario === "handled")
       return;
@@ -248,18 +269,21 @@ export class FakePi {
         this.holding = true;
         return;
       case "flood":
-        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+        this.program.write("x".repeat(16 * 1024 * 1024 + 1));
         this.holding = true;
         return;
       case "exit":
-        process.stderr.write("Pi crashed");
-        process.stdout.write("", () => process.exit(3));
+        this.program.writeError("Pi crashed");
+        this.program.exit(3);
         return;
       case "approval":
       case "approval-held":
       case "approved-tool":
         this.ask();
         return;
+      case "deep":
+        this.program.write(`{"type":"tool_execution_start","toolCallId":"deep","toolName":"deep","args":${"{\"a\":".repeat(99)}{}${"}".repeat(99)}}\n`);
+        break;
       case "extras":
         this.extras();
         break;
@@ -277,7 +301,7 @@ export class FakePi {
 
   private answerState(answer: (data?: unknown) => void): void {
     answer({ ...Object.keys(this.model).length === 0 ? {} : { model: this.model, thinkingLevel: this.thinkingLevel },
-      sessionId: `session-${String(process.pid)}`, ...Object.isNull(this.sessionFile) ? {} : { sessionFile: this.sessionFile } });
+      sessionId: `session-${String(this.program.processId)}`, ...Object.isNull(this.sessionFile) ? {} : { sessionFile: this.sessionFile } });
   }
 
   private reply(command: Json): void {
@@ -314,9 +338,9 @@ export class FakePi {
   }
 
   private extras(): void {
-    process.stdout.write("not json\n\n");
+    this.program.write("not json\n\n");
     this.write({ type: "response", command: "parse", success: false, error: "Failed to parse command" });
-    process.stdout.write(`${JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "one two" } })}\r\n`);
+    this.program.write(`${JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "one two" } })}\r\n`);
     this.write({ type: "extension_ui_request", id: "ui-2", method: "select", title: "Pick", options: ["A", "B"] });
     this.write({ type: "extension_ui_request", id: "ui-3", method: "notify", message: "Heads up" });
     this.write({ type: "extension_ui_request", id: "ui-4", method: "setStatus", statusKey: "x", statusText: "y" });
@@ -335,11 +359,12 @@ export class FakePi {
   }
 
   private entries(): string[] {
-    return !Object.isNull(this.sessionFile) && existsSync(this.sessionFile) ? JSON.parse(readFileSync(this.sessionFile, "utf8")) as string[] : [];
+    const file = Object.isNull(this.sessionFile) ? null : resolve(this.program.directory, this.sessionFile);
+    return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as string[] : [];
   }
 
   private auth(): Json {
-    const folder = process.env["PI_CODING_AGENT_DIR"];
+    const folder = this.environment["PI_CODING_AGENT_DIR"];
     const file = Object.isUndefined(folder) ? null : join(folder, "auth.json");
     return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
   }
@@ -349,9 +374,11 @@ export class FakePi {
     const key = entry?.["key"];
     if (!Object.isString(key) || !key.startsWith("!"))
       return null;
+    if (!this.program.hasOwnProcess)
+      throw new Error("A fake Pi inside the tests' process would block the server of the key it asks for. Use PiTestHost.withProcesses.");
     try {
       const shell = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : undefined;
-      return execSync(key.slice(1), { encoding: "utf8", shell, stdio: ["ignore", "pipe", "ignore"] }).trim();
+      return execSync(key.slice(1), { encoding: "utf8", shell, cwd: this.program.directory, env: this.environment, stdio: ["ignore", "pipe", "ignore"] }).trim();
     }
     catch {
       return null;
@@ -359,7 +386,7 @@ export class FakePi {
   }
 
   private settings(): Json {
-    const folder = process.env["PI_CODING_AGENT_DIR"];
+    const folder = this.environment["PI_CODING_AGENT_DIR"];
     const file = Object.isUndefined(folder) ? null : join(folder, "settings.json");
     try {
       return !Object.isNull(file) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as Json : {};
@@ -376,7 +403,7 @@ export class FakePi {
   }
 
   private write(record: Json): void {
-    process.stdout.write(`${JSON.stringify(record)}\n`);
+    this.program.write(`${JSON.stringify(record)}\n`);
   }
 
   private record(entry: Json): void {
@@ -386,4 +413,4 @@ export class FakePi {
 }
 
 if (resolve(process.argv[1] ?? String.empty) === fileURLToPath(import.meta.url))
-  new FakePi().run();
+  new FakePi(FakeProgram.ofProcess()).run();

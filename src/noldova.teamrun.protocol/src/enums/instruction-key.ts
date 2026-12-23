@@ -15,6 +15,7 @@ export enum InstructionKey {
   SendTools = "SendTools",
   Organization = "Organization",
   Background = "Background",
+  Flags = "Flags",
   Pages = "Pages",
   PagesLimit = "PagesLimit",
   FromOther = "FromOther",
@@ -26,6 +27,7 @@ export enum InstructionKey {
   CommandMessages = "CommandMessages",
   CommandSend = "CommandSend",
   CommandSendInput = "CommandSendInput",
+  CommandFlags = "CommandFlags",
   CommandFromOther = "CommandFromOther",
   CommandFromDefault = "CommandFromDefault",
   CommandTitles = "CommandTitles",
@@ -43,6 +45,7 @@ export enum InstructionKey {
   SubAgentsAcp = "SubAgentsAcp",
   SubAgentsCopilot = "SubAgentsCopilot",
   CodexWake = "CodexWake",
+  CodexMove = "CodexMove",
   ClaudeTaskEnded = "ClaudeTaskEnded",
   RolePrompt = "RolePrompt",
   RoleNone = "RoleNone",
@@ -107,5 +110,6 @@ export enum InstructionKey {
   ExplorerDenied = "ExplorerDenied",
   SubAgentLimit = "SubAgentLimit",
   CommandsUnavailable = "CommandsUnavailable",
-  CommandLimit = "CommandLimit"
+  CommandLimit = "CommandLimit",
+  OpenFlags = "OpenFlags"
 }

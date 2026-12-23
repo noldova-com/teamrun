@@ -19,6 +19,7 @@ Every other problem shows as a notification:
 | A message wasn't sent | TeamRun refused a message, and says why. | **Open chat**, and when a provider is the reason, **Enable provider** while it is disabled and **Manage providers**. |
 | A reply failed | A reply failed while its chat wasn't on screen. It is titled by the teammate and shows the reply's last error. | **Open chat**. |
 | Something didn't load | A part of the window failed to load, such as the providers, the list of projects, chats and teammates, or a chat. | **Try again**, and **Open chat** for a chat. |
+| A provider couldn't be updated | TeamRun tried to install a provider's new version by itself, and says why it failed. The version you had stays in use, and TeamRun tries again later. | It opens the Providers tab. |
 | "Couldn't …" | Another action failed, such as "Couldn't rename the chat" or "Couldn't sign in to Work", with the reason. | **Open chat** when it acted on a chat. It stays until you dismiss it. |
 
 A notification goes by itself once the problem is over: for example, once you send in that chat, open the chat, or the load works.
@@ -31,12 +32,14 @@ Nothing is sent anywhere; see [Privacy and network](privacy.md).
 ## Problems with any provider
 
 **The provider isn't signed in, or its sign-in expired.**
-Sign in again from the provider's row in **Manage providers**.
+The message box says so, keeps your message and doesn't send it to a provider that can't answer without a sign-in.
+When a sign-in turns out to be missing only after sending, the reply says it once.
+Choose **Providers** in either place and sign in from the provider's row, then send the message.
 See [Providers](providers.md).
 
 **The model isn't offered.**
 When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply says so.
-Choose **Choose a model** in the reply, or open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
+Open the teammate or the composer's model menu, choose **Refresh models**, and pick a model.
 Claude Code and Codex say this in their own words.
 
 **"Not in catalog".**
@@ -52,6 +55,10 @@ Cursor can't compact its context, and the reply says so.
 The reply stops with "Stopped: … reached its usage limit" and when it resets, if the provider says.
 To keep work going on another account or provider, see [When usage runs out](sustain.md).
 
+**Claude Code stopped after a number of steps.**
+The reply reached **Steps per reply** in [Settings](settings.md#replies), 400 by default.
+Send a message, such as "Go on", to continue it, or raise the setting, or choose **Unlimited**.
+
 **A teammate stopped messaging other chats.**
 A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
 
@@ -62,6 +69,20 @@ Before 0.0.24, TeamRun kept a copy of a whole message each time it changed, so a
 From 0.0.24 it keeps only the latest copy, and the first start after the update deletes the older ones.
 The file then shrinks in the background, once the window has opened, and the space goes back to the disk.
 **Show in folder**, in Settings › TeamRun › **Data folder**, shows the file; see [Settings](settings.md#data).
+
+From 0.0.35 it also keeps long file changes, command output and tool results compressed, and the same text only once.
+Older chats are stored that way in the background, a little at a time, while you work, and every message reads as before.
+With less than 100 MB free on the disk, this waits, and the next start with more room carries on.
+On Windows and Linux, deleting chats gives their space back meanwhile.
+On a Mac, the smaller database and deleted chats free little space while Noldova Desktop keeps its copy from before the update.
+That space comes back once a later version changes the database again: Noldova Desktop then makes a new copy, checks it and removes the old one.
+To make room before that, delete or move other files.
+
+**TeamRun didn't start: there wasn't enough disk space.**
+Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.
+On a Mac the copy usually takes almost no space at first, and grows to about the database's size while TeamRun stores older chats compactly.
+Without that space nothing is changed, and the message in TeamRun's place says how much space the disk needs and how much it has.
+Free that much, then quit Noldova Desktop and open it again.
 
 **TeamRun pauses for a few seconds after the update.**
 When more than half of the file is space the update freed, and what's left is at most 2 GB, TeamRun rewrites the file once; chats, replies and the rest of Noldova Desktop wait until it's done.
@@ -99,7 +120,8 @@ On a Linux desktop without a keyring, outside sessions stay off.
 See [Outside agents](outside-sessions.md).
 
 **A page stopped responding.**
-TeamRun stops it; choose **Reload** in its toolbar.
+TeamRun covers it until it answers again.
+To start it again at once, choose **Reload**.
 The rest of TeamRun is fine.
 
 ## Claude Code and Codex
@@ -151,9 +173,8 @@ Try again; a turn on another model fails saying the same.
 ## Antigravity
 
 **Antigravity's models aren't listed.**
-Antigravity names its models only in a signed-in session, so they appear after its first reply.
-Until then it uses its own default.
-Choose **Refresh models** after the first reply.
+Antigravity names its models only when it is signed in, so sign in first.
+Then choose **Refresh models**, which lists them or says why it can't.
 
 **A reply says to sign in to Google for Antigravity.**
 The Antigravity CLI isn't signed in, or its sign-in has expired.

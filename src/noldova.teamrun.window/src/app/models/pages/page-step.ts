@@ -28,13 +28,19 @@ export class PageStep {
   public static of(payload: JsonValue, text: string, result: string | null): PageStep | null {
     const fields = PageStep.objectOf(payload);
     const tool = fields?.[ChatPagesResources.toolField];
-    const name = Object.isString(tool) ? ChatPagesResources.toolNameEnd.exec(tool)?.[1] ?? String.empty : String.empty;
-    const labels = ChatPagesResources.stepLabels.get(name);
+    const name = Object.isString(tool) ? ChatPagesResources.toolName.exec(tool)?.[1] ?? String.empty : String.empty;
+    const server = fields?.[ChatPagesResources.serverField];
+    const labels = Object.isString(server) && server !== ChatPagesResources.teamRunServer ? undefined : ChatPagesResources.stepLabels.get(name);
     if (Object.isUndefined(labels) || Object.isNull(fields))
       return null;
     const input = PageStep.objectOf(fields[ChatPagesResources.inputField] ?? fields[ChatPagesResources.argumentsField] ?? null);
     const firstLine = text.indexOf(ChatPagesResources.lineSeparator);
     return new PageStep(name, input, result ?? PageStep.acpResultOf(fields) ?? (firstLine < 0 ? String.empty : text.slice(firstLine + 1)), labels);
+  }
+
+  public static shows(payload: JsonValue, text: string, result: string | null): boolean {
+    const step = PageStep.of(payload, text, result);
+    return !Object.isNull(step) && ChatPagesResources.shownTools.includes(step.tool);
   }
 
   public get page(): Page | null {

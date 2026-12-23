@@ -14,11 +14,8 @@ import { ApprovalKind } from "@noldova/teamrun.protocol";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
-import { ProcessCommand } from "../../models/process-command.js";
-import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
-import type { LocalSources } from "./local-sources.js";
 
 export class LocalTools {
   public static readonly readFile: string = "read_file";
@@ -26,7 +23,12 @@ export class LocalTools {
   public static readonly writeFile: string = "write_file";
   public static readonly editFile: string = "edit_file";
   public static readonly runCommand: string = "run_command";
+  public static readonly readCommand: string = "read_command";
+  public static readonly stopCommand: string = "stop_command";
   public static readonly commandField: string = "command";
+  public static readonly backgroundField: string = "background";
+  public static readonly waitField: string = "wait_seconds";
+  public static readonly commandIdField: string = "command_id";
   public static readonly pathField: string = "path";
   private static readonly contentField: string = "content";
   private static readonly offsetField: string = "offset";
@@ -37,7 +39,6 @@ export class LocalTools {
   private static readonly readLimit: number = 2000;
   private static readonly listLimit: number = 1000;
   private static readonly chunkSize: number = 65536;
-  private static readonly maxOutput: number = 20000;
 
   public static definitions(readOnly: boolean, platform: string): readonly LocalChatTool[] {
     const path: JsonObject = { type: "string", description: "A path relative to the project's folder, or absolute." };
@@ -55,8 +56,12 @@ export class LocalTools {
       LocalTools.tool(LocalTools.editFile, "Replaces one exact, unique piece of text in a file with new text.",
         { path, old_text: text, new_text: text }, [LocalTools.pathField, LocalTools.oldTextField, LocalTools.newTextField]),
       LocalTools.tool(LocalTools.runCommand, platform === LocalResources.windowsPlatform
-        ? "Runs a PowerShell command in the project's folder and returns its output."
-        : "Runs a shell command in the project's folder and returns its output.", { command: text }, [LocalTools.commandField])];
+        ? LocalTools.describeRun("PowerShell") : LocalTools.describeRun("shell"), { command: text, background: { type: "boolean" }, wait_seconds: integer },
+      [LocalTools.commandField]),
+      LocalTools.tool(LocalTools.readCommand,
+        "Returns what a background command wrote since you last read it, and whether it still runs. Give wait_seconds, up to 600, to wait for its end.",
+        { command_id: text, wait_seconds: integer }, [LocalTools.commandIdField]),
+      LocalTools.tool(LocalTools.stopCommand, "Stops a background command.", { command_id: text }, [LocalTools.commandIdField])];
   }
 
   public static kindOf(name: string): ApprovalKind | null {
@@ -72,8 +77,11 @@ export class LocalTools {
     return ![folder, ...others].some(t => LocalTools.isInside(t, path));
   }
 
-  public static async runAsync(name: string, input: JsonReader, folder: string, signal: AbortSignal, sources: LocalSources,
-    environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
+  public static runsCommands(name: string): boolean {
+    return name === LocalTools.runCommand || name === LocalTools.readCommand || name === LocalTools.stopCommand;
+  }
+
+  public static run(name: string, input: JsonReader, folder: string): LocalToolResult {
     try {
       switch (name) {
         case LocalTools.listFiles:
@@ -82,10 +90,8 @@ export class LocalTools {
           return LocalTools.read(input, LocalTools.pathOf(input, folder));
         case LocalTools.writeFile:
           return LocalTools.write(LocalTools.pathOf(input, folder), input.readString(LocalTools.contentField));
-        case LocalTools.editFile:
-          return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
         default:
-          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal, sources, environment);
+          return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
       }
     }
     catch (error) {
@@ -144,42 +150,6 @@ export class LocalTools {
     return LocalToolResult.ok(`Edited ${path}.`);
   }
 
-  private static commandAsync(command: string, folder: string, signal: AbortSignal, sources: LocalSources,
-    environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
-    signal.throwIfAborted();
-    const limit = AbortSignal.timeout(sources.commandTimeout);
-    const ending = AbortSignal.any([signal, limit]);
-    return new Promise(done => {
-      const shell = sources.platform === LocalResources.windowsPlatform
-        ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", command])
-        : new ProcessCommand(LocalResources.posixShell, ["-c", command]);
-      const child = sources.starter.start(shell, environment, folder);
-      child.stdin.end();
-      const stop = (): void => {
-        child.kill();
-      };
-      ending.addEventListener(Resources.abortEvent, stop, { once: true });
-      const finish = (result: LocalToolResult): void => {
-        ending.removeEventListener(Resources.abortEvent, stop);
-        done(result);
-      };
-      let output = String.empty;
-      child.stdout.on("data", (chunk: Buffer) => {
-        output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
-      });
-      child.stderr.on("data", (chunk: Buffer) => {
-        output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
-      });
-      child.once(Resources.errorEvent, (error: Error) => {
-        finish(LocalToolResult.failed(error.message));
-      });
-      child.once(Resources.closeEvent, (code: number | null) => {
-        const stopped = limit.aborted ? `\n${LocalResources.formatCommandStopped(sources.commandTimeout)}` : String.empty;
-        finish(new LocalToolResult(`${output.trimEnd()}${stopped}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
-      });
-    });
-  }
-
   private static pathOf(input: JsonReader, folder: string): string {
     const path = input.hasField(LocalTools.pathField) ? input.readString(LocalTools.pathField) : LocalTools.projectFolder;
     return isAbsolute(path) ? path : resolve(folder, path);
@@ -192,6 +162,11 @@ export class LocalTools {
   private static contains(folder: string, path: string): boolean {
     const step = relative(folder, path);
     return !isAbsolute(step) && step.split(sep)[0] !== "..";
+  }
+
+  private static describeRun(shell: string): string {
+    return `Runs a ${shell} command in the project's folder and returns its output. After 120 seconds, or wait_seconds up to 600, it goes on in the background. `
+      + "Set background for one that keeps running, such as a server.";
   }
 
   private static tool(name: string, description: string, properties: JsonObject, required: readonly string[]): LocalChatTool {

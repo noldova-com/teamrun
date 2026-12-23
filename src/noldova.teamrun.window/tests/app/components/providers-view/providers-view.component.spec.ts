@@ -24,6 +24,7 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  LimitPool,
   MethodName,
   PanelName,
   PanelRequestedPayload,
@@ -80,6 +81,7 @@ import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
 import { BarColours } from "../../../fixtures/bar-colours.fixture";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -516,7 +518,7 @@ describe("ProvidersViewComponent", () => {
     expect([texts(".nol-teamrun-limit-label", row("Work")), texts(".nol-teamrun-meter-text", row("Work"))])
       .toEqual([["5h", "Opus week"], ["58% left", "95% left"]]);
     expect(await tooltipOf(button(".nol-teamrun-account", row("Work"))))
-      .toBe(["Account not reported", "Credits: 12.5 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
+      .toBe(["Account not reported", "Credits: 12 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
   });
 
   it("marks a window's meter and figure as a warning from 75% and critical from 90%, in place of a separate line, and only that window's", async () => {
@@ -719,8 +721,8 @@ describe("ProvidersViewComponent", () => {
 
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
     expect(texts(".nol-teamrun-searched")).toEqual(["Searched just now"]);
-    expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters).kinds))
-      .toEqual([["codex"], ["claude"], ["grok"]]);
+    expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters))
+      .map(t => `${String(t.kinds)} ${t.checksSignIns}`)).toEqual(["codex false", "claude false", "grok false", "codex true", "claude true", "grok true"]);
     expect(context.count(MethodName.ProviderToolList)).toBe(1);
     expect(element().querySelector(".nol-teamrun-found-providers .nol-teamrun-provider-groups")?.getAttribute("aria-label")).toBe("Found on this computer");
     expect(headings(".nol-teamrun-found-providers")).toEqual(["Codex 1", "Grok CLI 1"]);
@@ -762,7 +764,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(texts(".nol-teamrun-searched")).toEqual(["Searched just now"]);
-    expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.ProviderToolList)]).toEqual([6, 2]);
+    expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.ProviderToolList)]).toEqual([12, 2]);
   });
 
   it("fills in each kind's found providers as its search ends, while the others still search", async () => {
@@ -780,6 +782,60 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
+  it("shows the folders it finds at once, each with Add and no account or state, and adds one while the sign-in checks wait, then says what they found", async () => {
+    const waiting = [new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown),
+      new DiscoveredProfile("grok", spare.profileDir, spare.label, false, AuthStatus.Unknown)];
+    const checks = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProviderProfileDiscover, u => ProviderProfileDiscoverParams.fromJson(u).checksSignIns
+      ? checks.promise
+      : new ProviderProfileDiscovery(waiting).toJson()));
+
+    expect(texts(".nol-teamrun-searching")).toEqual(["Searching…"]);
+    expect([lab, spare].map(t => [texts(".nol-teamrun-found-account", foundRow(t)), texts(".nol-teamrun-found-state", foundRow(t)),
+      foundRow(t).querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")]))
+      .toEqual([[[""], [""], "Not checked"], [[""], [""], "Not checked"]]);
+    context.answer(MethodName.ProviderCreate, () => {
+      const provider = new Provider("n1", "codex", "codex-lab", lab.profileDir, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      providers.push(provider);
+      return provider.toJson();
+    });
+    button(".nol-teamrun-add-found", foundRow(lab)).click();
+    await settle();
+
+    expect(texts(".nol-teamrun-found-item .nol-teamrun-item-name")).toEqual(["grok-spare"]);
+    expect(texts(".nol-teamrun-your-providers .nol-teamrun-item-name")).toContain("codex-lab");
+    expect(texts(".nol-teamrun-searching")).toEqual(["Searching…"]);
+    checks.resolve(new ProviderProfileDiscovery([spare]).toJson());
+    await settle();
+
+    expect(texts(".nol-teamrun-found-state", foundRow(spare))).toEqual([Resources.providerStatusLabels[AuthStatus.LoggedOut]]);
+    expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
+  });
+
+  it("keeps what it knows of a folder while a later search checks it again, and lists a new one without an account until its check fails", async () => {
+    const added = new DiscoveredProfile("codex", "D:\\profiles\\codex-new", "codex-new", false, AuthStatus.Unknown);
+    const unchecked = new DiscoveredProfile("codex", lab.profileDir, lab.label, false, AuthStatus.Unknown);
+    const checks = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+
+    context.answer(MethodName.ProviderProfileDiscover, async u => {
+      if (!ProviderProfileDiscoverParams.fromJson(u).checksSignIns)
+        return new ProviderProfileDiscovery([unchecked, added]).toJson();
+      await checks.promise;
+      throw new Error("The checks stopped.");
+    });
+    button(".nol-teamrun-search-again").click();
+    await settle();
+
+    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], [""]]);
+    checks.resolve(null);
+    await settle();
+
+    expect([lab, added].map(t => texts(".nol-teamrun-found-account", foundRow(t)))).toEqual([["lab@example.com"], [ProtocolResources.accountNotReported]]);
+    expect(texts(".nol-teamrun-found-state", foundRow(added))).toEqual([Resources.checksWhenAdded]);
+    expect(texts(".nol-teamrun-error-text")).toEqual(["The checks stopped."]);
+  });
+
   it("searches only once the provider kinds load, for each kind they list, and says it hasn't searched, with no spinner, while they fail to load", async () => {
     await createWithoutProviders();
 
@@ -793,7 +849,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(context.requests.filter(t => t.method === "teamrun.providerProfileDiscover").map(t => ProviderProfileDiscoverParams.fromJson(t.parameters).kinds))
-      .toEqual([["codex"], ["grok"]]);
+      .toEqual([["codex"], ["grok"], ["codex"], ["grok"]]);
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
@@ -1870,6 +1926,25 @@ describe("ProvidersViewComponent", () => {
     expect(context.count(MethodName.ProviderCheck)).toBe(0);
   });
 
+  it("says an added provider isn't signed in once its terminal sign-in is cancelled, and signs in the same way from its Sign in", async () => {
+    await withTerminalKinds();
+    expect(await store.addProvider("claude", "Studio", null, () => undefined, false)).toBe(true);
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await settle();
+    context.answer(MethodName.ProviderCheck, () => store.providers().filter(t => t.label === "Studio")
+      .map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()).at(0) ?? null);
+
+    await cancelSignIn(row("Studio"));
+    await Wait.until(() => expect(statusOf("Studio")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
+    await settle();
+    await startSignIn(row("Studio"));
+    await Wait.until(() => expect(terminals.launches).toHaveLength(2));
+
+    const [first, second] = terminals.launches.map(t => t.request);
+    expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    expect([second?.folder, second?.title, second?.opensTab]).toEqual([first?.folder, first?.title, first?.opensTab]);
+  });
+
   it("adds Claude Code in a new folder and opens its sign-in terminal there, in a Terminals tab unless the form shows it", async () => {
     await withTerminalKinds();
 
@@ -2790,6 +2865,18 @@ describe("ProvidersViewComponent", () => {
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
   });
 
+  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+    const at = new Date(2026, 11, 22, 10, 30).toISOString();
+    await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Updating once nothing uses it"], ["Cancel"]]);
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
+    await settle();
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
+  });
+
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {
     const updatable = (state: ProviderKindInstallState, reason: string | null = null, received: number = 0, total: number = 0,
       next: string | null = "1.4.0"): ProviderKindInstallation => new ProviderKindInstallation("antigravity", state, reason, received, total, "1.3.0", next);
@@ -3406,6 +3493,46 @@ describe("ProvidersViewComponent", () => {
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
 
+    it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
+      async () => {
+        const pools = [new LimitPool("first", "First", "first-"), new LimitPool("other", "Other", "")];
+        const pooled = ProviderKind.fromJson({ ...SampleData.codex.toJson(), limitPools: pools.map(t => t.toJson()) });
+        const resetsAt = "2026-10-22T13:20:00.000Z";
+        await create(t => t.answer(MethodName.ProviderKindList, () => [pooled.toJson()]));
+        for (const { id } of pools) {
+          const used = id === "first" ? 100 : 20;
+          context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+            .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
+            used === 100, used === 100 ? resetsAt : null).toJson());
+        }
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const within = (selector: string): HTMLElement => part(row("Work"), selector);
+        await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
+        const warning = within(".nol-teamrun-account-warning");
+
+        element().style.width = `calc(44rem + ${inset}px)`;
+        await settle();
+        expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
+
+        element().style.width = `calc(26rem + ${inset}px)`;
+        await settle();
+        const name = box(within(".nol-teamrun-item-name"));
+        const plan = box(within(".nol-teamrun-plan-tag"));
+        const menu = box(within(".nol-teamrun-actions-slot"));
+        const account = within(".nol-teamrun-account");
+        const limits = box(within(".nol-teamrun-limits-cell"));
+        AppearanceFixture.expectPixels(plan.left - name.right, space(2));
+        for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
+          expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
+        for (const line of [box(warning), box(account), limits])
+          AppearanceFixture.expectPixels(line.left, name.left);
+        AppearanceFixture.expectPixels(box(warning).right, menu.left);
+        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
+        expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
+          account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
+        expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
     it("keeps the Limits column's longest figures, a reset within a day in the 12-hour format, on one line from a wide pane to a narrow one", async () => {
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: new FakeClock(new Date(2026, 11, 22, 22, 0).getTime()) }] });
       await create(t => {
@@ -3604,7 +3731,7 @@ describe("ProvidersViewComponent", () => {
         }
       });
 
-    it("draws a signing-in row's dot in the accent colour, pulsing every 1.4s unless motion is reduced, and its login command a half rem after its note",
+    it("draws a signing-in row's dot in the accent colour, pulsing with the kit's pulse unless its tab is hidden or motion is reduced, and its login command a half rem after its note",
       async () => {
         await withTerminalKinds();
         element().style.width = "60rem";
@@ -3616,7 +3743,8 @@ describe("ProvidersViewComponent", () => {
         const command = part(row("Desk"), ".nol-teamrun-account-command");
 
         expect([style(dot).animationName, style(dot).animationDuration, style(dot).animationIterationCount])
-          .toEqual([expect.stringMatching(/(^|_)nol-teamrun-status-pulse$/u), "1.4s", "infinite"]);
+          .toEqual(["nol-motion-pulse", "1.6s", "infinite"]);
+        expect(ConcealedTab.motionsOf(fixture, () => dot)).toEqual([1, 0, 1]);
         AppearanceFixture.expectPixels(box(command).left - box(note).right, space(2));
         expect(Math.abs(box(command).bottom - box(note).bottom)).toBeLessThanOrEqual(1);
         expect(style(command).fontSize).toBe(style(note).fontSize);
@@ -3928,7 +4056,7 @@ describe("ProvidersViewComponent", () => {
       expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(found.getBoundingClientRect().bottom - 0.5);
       expect(Math.abs(button(".nol-teamrun-continue").getBoundingClientRect().right - banner.getBoundingClientRect().right)).toBeLessThanOrEqual(0.5);
       expect(button(".nol-teamrun-skip").getBoundingClientRect().right).toBeLessThanOrEqual(button(".nol-teamrun-continue").getBoundingClientRect().left);
-      expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.FirstLaunchFinish)]).toEqual([store.kinds().length, 0]);
+      expect([context.count(MethodName.ProviderProfileDiscover), context.count(MethodName.FirstLaunchFinish)]).toEqual([store.kinds().length * 2, 0]);
     });
 
     it("shows Add provider and the first provider found without scrolling, above the tool update note, in a view of the size a first run's window gives it",

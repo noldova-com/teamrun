@@ -7,7 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
   AuthStatus,
   ContentClip,
@@ -41,17 +41,23 @@ import { ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@no
 import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture";
+import { RecordedToolSteps } from "../../fixtures/recorded-tool-steps.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
 import { SendSteps } from "../../fixtures/send-steps.fixture";
+import { ShownSteps } from "../../fixtures/shown-steps.fixture";
 import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
+import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
+import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
+import { WakeEnding } from "../../../src/app/models/wake-ending";
 import { Resources } from "../../../src/resources";
 import { ChatDetails } from "../../../src/app/services/chat-details";
 import { FormatterService } from "../../../src/app/services/formatter.service";
@@ -91,11 +97,17 @@ describe("FormatterService", () => {
       { name: "Bob", status: MessageStatus.Completed, text: null },
       { name: 7, status: MessageStatus.Completed, text: "Done." },
       { name: "Carol", status: "Asleep", text: "Done." },
+      { name: "Erin", status: MessageStatus.Failed, text: null, ending: "failed: It broke", reason: "It broke" },
+      { name: "Finn", status: MessageStatus.Cancelled, text: null, ending: "was stopped by Ann", stop: "s1", stoppedBy: "Ann", asked: "Fix it", unread: true },
+      { name: "Gina", status: MessageStatus.Interrupted, text: null, ending: "was interrupted" },
       "Dave"
     ]));
 
     expect(read?.chatId).toBe("c2");
-    expect(read?.replies.map(t => [t.name, t.status, t.text])).toEqual([["Bob", MessageStatus.Completed, null]]);
+    expect(read?.replies.map(t => [t.name, t.status, t.text, t.ending])).toEqual([["Bob", MessageStatus.Completed, null, null],
+      ["Erin", MessageStatus.Failed, null, new WakeEnding("It broke")],
+      ["Finn", MessageStatus.Cancelled, null, new WakeEnding(null, "s1", "Ann", [new AskedMessage("Fix it", true)])],
+      ["Gina", MessageStatus.Interrupted, null, new WakeEnding(null)]]);
     expect(FormatterService.wakeReceivedOf(received("Bob"))).toBeNull();
   });
 
@@ -164,6 +176,19 @@ describe("FormatterService", () => {
     expect([read(wake({ kind: "subAgent", name: 7 })), read(wake({ name: "Search" }))]).toEqual([null, null]);
   });
 
+  it("reads the tasks one wake brings in their order, leaving out one without a kind or name, and as no wake when none has both", () => {
+    const read = (tasks: JsonValue): readonly unknown[] | null => {
+      const received = FormatterService.wakeReceivedOf(new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
+        [detail(0, DetailKind.Text, "Both ended.", { source: "chatWake", wakeId: "w1", wakeTasks: tasks })], null, SampleData.timestamp, null, SampleData.timestamp));
+      return Object.isNull(received) ? null : [received.task, received.isChatReply(), ...received.tasks.map(u => `${u.kind}:${u.name}:${u.ending}:${u.text}`)];
+    };
+
+    expect(read([{ kind: "command", name: "Run the tests", ending: "exited with code 1", text: "1 failed" }, { kind: "command" }, "Build",
+      { kind: "subAgent", name: "Search", ending: "completed", text: null }]))
+      .toEqual([null, false, "command:Run the tests:exited with code 1:1 failed", "subAgent:Search:completed:null"]);
+    expect([read([]), read([{ name: "Search" }])]).toEqual([null, null]);
+  });
+
   it("sorts steps into commands, edits, reads, searches, thoughts and other steps, the order a summary counts them in", () => {
     expect(Object.values(StepCategory)).toEqual(["Command", "Edit", "Read", "Search", "Thought", "Other"]);
   });
@@ -176,6 +201,50 @@ describe("FormatterService", () => {
       detail(1, DetailKind.Plan, "Tidy the cache", new ReplyPlan([], null, "# Tidy the cache\n\n1. Drop stale entries.").toJson())]);
 
     expect(formatter().segments(message).map(t => `${t.kind}:${t.key}`)).toEqual(shown);
+  });
+
+  it("says a web call that moved to the background still runs while its reply does, then only that it moved", () => {
+    const moved = (status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Note, "Search the web", { toolUseId: "t1", tool: "WebSearch" }),
+        detail(1, DetailKind.Note, "Still running", { toolUseId: "t1", isError: false, detached: true }), detail(2, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.note)).toEqual([Resources.stepDetachedNote, Resources.stepDetachedNote]);
+    expect([moved(MessageStatus.Running), moved(MessageStatus.Completed)].map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a command that moved to the background ended once its result says so, while its reply still runs", () => {
+    const message = reply([detail(0, DetailKind.Command, "npm test", { toolUseId: "t1", tool: "Bash", command: "npm test" }),
+      detail(1, DetailKind.Note, "Moved", { toolUseId: "t1", isError: false, detached: false }), detail(2, DetailKind.Text, "42")], MessageStatus.Running);
+
+    const call = Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+
+    expect([call.note, call.status]).toEqual([Resources.stepDetachedNote, ToolCallStatus.Succeeded]);
+  });
+
+  it.each(["terminal_run", "terminal_write"])("says a %s step that moved to the background runs until its task ends or its reply does", tool => {
+    const callOf = (detached: boolean, status: MessageStatus): ToolCall => {
+      const message = reply([detail(0, DetailKind.Command, "$ npm test", { toolUseId: "t1", tool, command: "npm test", status: "completed", detached }),
+        detail(1, DetailKind.Text, "42")], status);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    };
+    const calls = [callOf(true, MessageStatus.Running), callOf(false, MessageStatus.Running), callOf(true, MessageStatus.Completed)];
+
+    expect(calls.map(t => t.note)).toEqual(calls.map(() => Resources.stepDetachedNote));
+    expect(calls.map(t => t.status)).toEqual([ToolCallStatus.Running, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
+  });
+
+  it("says a sub-agent moved to the background, before the mode it was capped at", () => {
+    const noteOf = (mode: string | null, isMoved: boolean): string | null | undefined => {
+      const agent = new SubAgent("t1", "Explore", "Explore the parser", null, SubAgentStatus.Running, true).toJson() as Record<string, unknown>;
+      const message = reply([detail(0, DetailKind.SubAgent, "Explore the parser", { ...agent, ...mode === null ? {} : { mode } } as never),
+        detail(1, DetailKind.Note, "Launched", { toolUseId: "t1", isError: false, ...isMoved ? { detached: true } : {} })], MessageStatus.Running);
+      return Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]).note;
+    };
+
+    expect([noteOf(null, true), noteOf("Default", true), noteOf("Default", false)])
+      .toEqual([Resources.stepDetachedNote, `${Resources.stepDetachedNote}${Resources.titleSeparator}Default`, "Default"]);
   });
 
   it("sorts a reply's steps into runs once for each version of the reply, giving a call in an earlier run its answer", () => {
@@ -481,10 +550,10 @@ describe("FormatterService", () => {
     expect(formatter().title(detail(9, DetailKind.Reasoning, "First line\nsecond line."))).toBe("First line");
   });
 
-  it("names added, edited and deleted files apart, a moved or unknown kind among the edited, and labels each file by its kind", () => {
+  it("names added, edited and deleted files apart, moved ones too, an unknown kind among the edited, and labels each file by its kind", () => {
     expect([[], ["add", "add"], ["update"], ["delete", "move", "add", "update"], ["delete"]].map(t => formatter().fileChangeParts(t)))
-      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 2 files", "deleted 1 file"], ["deleted 1 file"]]);
-    expect(["add", "delete", "update", "move", "rename"].map(t => formatter().fileChangeLabel(t))).toEqual(["Added", "Deleted", "Edited", "Edited", "Edited"]);
+      .toEqual([[], ["added 2 files"], ["edited 1 file"], ["added 1 file", "edited 1 file", "moved 1 file", "deleted 1 file"], ["deleted 1 file"]]);
+    expect(["add", "delete", "update", "move", "rename"].map(t => formatter().fileChangeLabel(t))).toEqual(["Added", "Deleted", "Edited", "Moved", "Edited"]);
   });
 
   it("counts the distinct files that the replies' changes read as added, edited or deleted, like the Changes panel", () => {
@@ -500,9 +569,17 @@ describe("FormatterService", () => {
 
     expect(formatter().activitySummary(activity)).toBe("Ran 1 command, added 1 file, edited 1 file");
     expect(formatter().activitySummary(activity, ["add", "update", "move", "delete", "delete"].map((t, i) => new FileChangeSummary(`${i}.ts`, t, 0, 0, false))))
-      .toBe("Ran 1 command, added 1 file, edited 2 files, deleted 2 files");
+      .toBe("Ran 1 command, added 1 file, edited 1 file, moved 1 file, deleted 2 files");
     expect(formatter().activitySummary(activity.slice(3))).toBe("Ran 1 command");
   });
+
+  it.each(["edit move", "move edit", "edit edit move", "edit move edit", "move edit edit", "edit move move", "move edit move", "move move edit"])(
+    "counts a file as moved on the steps' line for the changes %s", order => {
+      const steps = order.split(" ").map((t, index) => detail(index, DetailKind.FileChange, "Edit",
+        { changes: [{ path: "a.ts", kind: t === "move" ? { type: "update", move_path: "b.ts" } : "update", diff: "+a" }] }));
+
+      expect(formatter().activitySummary(formatter().activity(reply(steps)))).toBe("Moved 1 file");
+    });
 
   it("turns each step into the kit's tool call, with its kind, its status and its output, or no output to load when it has none", () => {
     const message = reply([
@@ -581,6 +658,26 @@ describe("FormatterService", () => {
 
     expect([formatter().stepOf(failed, null).title, call.title, call.input?.code, call.output, call.status])
       .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
+  });
+
+  it("says under a step's input or output, wherever it was, that a part nested too deeply to keep, and nothing for any other step", () => {
+    let deep: JsonValue = {};
+    for (let level = 1; level < 70; level++)
+      deep = { a: deep };
+    const note = "Part of this step is nested too deeply to keep, so TeamRun left it out.";
+    const shownOf = (payload: JsonValue, result: JsonValue = null, kind: DetailKind = DetailKind.Note): (string | null | undefined)[] => {
+      const entry = new ActivityEntry(detail(0, kind, "save\nSaved", payload), Object.isNull(result) ? null : detail(1, DetailKind.Note, "Done", result));
+      const call = formatter().callOf(entry, false, null);
+      return [call.input?.text, call.output, formatter().stepOf(entry, null).body];
+    };
+
+    expect(shownOf({ tool: "save", input: deep })).toEqual([note, "Saved", `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", rawOutput: deep })).toEqual([undefined, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: deep, rawOutput: deep })).toEqual([note, `Saved\n${note}`, `Saved\n${note}`]);
+    expect(shownOf({ tool: "save", input: {} }, { toolUseId: "t1", patch: deep })).toEqual([undefined, `Saved\nDone\n${note}`, `Saved\nDone\n${note}`]);
+    expect(shownOf({ shellCommand: "make", shellLanguage: "bash", input: deep, output: "built" }, null, DetailKind.Command)).toEqual([`make\n${note}`, "built", `make\nbuilt\n${note}`]);
+    expect(shownOf({ tool: "save", input: { a: 1 } })).toEqual([undefined, "Saved", "Saved"]);
+    expect(formatter().callOf(new ActivityEntry(detail(0, DetailKind.Note, "save", { tool: "save", rawOutput: deep }), null), false, null).output).toBe(note);
   });
 
   it("shows only the output when an old command starts with a blank line", () => {
@@ -797,6 +894,19 @@ describe("FormatterService", () => {
     expect(message.details.map(t => formatter().callOf(new ActivityEntry(t, null), false, null).hasOutputControl)).toEqual([false, true, true, false]);
   });
 
+  it("gives a generated image and a screenshot the size stored beside their copies", () => {
+    const size = { shownWidth: 320, shownHeight: 240 };
+    const message = reply([
+      detail(0, DetailKind.Note, "Generated image (completed)", { itemType: "imageGeneration", savedPath: null, storedPath: "/data/images/m4-0.png", imageData: null,
+        mediaType: "image/png", ...size }),
+      detail(1, DetailKind.Note, "mcp__teamrun__browser_screenshot", { servedTool: "browser_screenshot", servedInput: {}, storedPath: "/data/images/m4-1.png", ...size })
+    ]);
+    const [drawn] = message.details;
+
+    expect(Object.isUndefined(drawn) ? null : formatter().generatedImageOf(message, drawn, null)?.size).toEqual(new ImageDimensions(320, 240));
+    expect(formatter().screenshotOf(message, 1)?.size).toEqual(new ImageDimensions(320, 240));
+  });
+
   const browserCall = (index: number, tool: string, fields: JsonObject = {}): readonly [MessageDetail, MessageDetail] => [
     detail(index * 2, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${index}`, servedTool: tool, servedInput: {},
       page: { url: "https://shop.test/cart", title: "Cart" }, ...fields }),
@@ -827,7 +937,7 @@ describe("FormatterService", () => {
   });
 
   it("reads a sent message only from a send step that succeeded, keeping one whose result was cut, and none from a denied, failed or unanswered one", () => {
-    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const sendResult = JSON.stringify(SendSteps.result("c1", [], ["Bob"]).toJson());
     const details = [
       SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(1, 0, sendResult),
       SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Cut" }), SendSteps.answer(3, 2, sendResult.slice(0, 40)),
@@ -842,6 +952,59 @@ describe("FormatterService", () => {
     const sent = statuses.map(t => formatter().sentOf(reply(details, t), formatter().activity(reply(details, t))).map(m => m.text));
 
     expect(sent).toEqual([["Sent", "Cut"], ["Sent", "Cut"], ["Sent", "Cut"]]);
+  });
+
+  it("names a background command's step by its description, and by the tool's words when it has none", () => {
+    const described = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: "  Take the guide's pictures " });
+    const blank = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots", description: " " });
+    const plain = SendSteps.call(0, "teamrun_run_in_background", { command: "npm run shots" });
+    const unserved = SendSteps.call(0, "teamrun_run_in_background", null);
+    const failed = detail(1, DetailKind.Note, "No folder.", { toolUseId: "tu-0", isError: true });
+
+    expect(new ShownSteps(formatter(), MessageStatus.Running, [described]).titles()).toEqual(["Starting in the background: Take the guide's pictures"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, SendSteps.answer(1, 0, "{}")]).titles())
+      .toEqual(["Started in the background: Take the guide's pictures"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Completed, [described, failed]).titles()).toEqual(["Couldn't start in the background: Take the guide's pictures"]);
+    expect([[blank], [plain], [unserved]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles()))
+      .toEqual(["Starting a background command", "Starting a background command", "Starting a background command"]);
+  });
+
+  it("says in words that a step sends a message, sent it or couldn't, whichever tool or provider sends it", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const call = SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check it" });
+    const report = SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Check it" });
+    const failed = detail(1, DetailKind.Note, "No chat c1.", { toolUseId: "tu-0", isError: true });
+    const denied = detail(1, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-0", isError: true, denied: true });
+
+    expect([[call], [report]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Running, t).titles())).toEqual(["Sending a message", "Sending a message"]);
+    expect(new ShownSteps(formatter(), MessageStatus.Cancelled, [call]).titles()).toEqual(["Sending a message"]);
+    expect([[call, SendSteps.answer(1, 0, sendResult)], [SendSteps.codex(0, { chat_id: "c1", text: "Check it" }, sendResult)]]
+      .flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles())).toEqual(["Sent a message to Bob", "Sent a message to Bob"]);
+    expect([[call, failed], [call, denied], [report, failed]].flatMap(t => new ShownSteps(formatter(), MessageStatus.Completed, t).titles()))
+      .toEqual(["Couldn't send a message", "Couldn't send a message", "Couldn't send a message"]);
+  });
+
+  it("keeps a thought's first title once a send after it is a step of its own, while the reply still grows", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const thought = detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
+    const call = SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
+    const titles = [[thought], [thought, call], [thought, call, SendSteps.answer(2, 1, sendResult)]]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).growingTitles());
+
+    expect(titles).toEqual([["Second idea."], ["First idea.", "Sending a message"], ["First idea.", "Sent a message to Bob"]]);
+  });
+
+  it("names a send as the latest step while it is the newest thing, and a step that still runs or came after it otherwise", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const call = SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Sent" });
+    const sent = [call, SendSteps.answer(3, 2, sendResult)];
+    const done = detail(0, DetailKind.Command, "> ls\nsrc", { tool: "Bash" });
+    const open = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" });
+    const later = detail(4, DetailKind.Command, "> pwd", { tool: "Bash" });
+
+    expect([[done, call], [done, ...sent], sent, [done, open, ...sent], [done, ...sent, later], []]
+      .map(t => new ShownSteps(formatter(), MessageStatus.Running, t).latest()))
+      .toEqual([2, 2, 2, 1, 4, null]);
   });
 
   it("leaves a Browser read out of the calls allowed without asking until its result comes, and a read that ended in an error", () => {
@@ -989,6 +1152,60 @@ describe("FormatterService", () => {
         [naming("browser_click", { ref: "e5" })])
     ]).toEqual([[null, "waiting for your answer"], ["waiting for your answer", null], [null, null], [null, null], [null, null], [null],
       [null, "waiting for your answer"]]);
+  });
+
+  it.each(RecordedClicks.providers)("shows the element and page of a click %s made, lists it as allowed without asking, and says when it waits", provider => {
+    const fields = { page: { url: "https://shop.test/cart", title: "Cart" }, element: { role: "button", name: "Pay", isSecret: false },
+      permission: { risk: "Low", decision: "AllowedOnce", isRemembered: false, isAsked: false } };
+    const ended = reply([RecordedClicks.ended(provider, fields)]);
+    const waiting = reply([RecordedClicks.started(provider)], MessageStatus.AwaitingApproval);
+    const asked = [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_click", input: RecordedClicks.input })];
+    const [call] = formatter().callsOf(ended, formatter().activity(ended), null);
+
+    expect([call?.title, formatter().pageOf(ended, 0), formatter().allowedWithoutAsking(ended)])
+      .toEqual(["Clicked \"Pay\" · low risk, allowed", "shop.test/cart", ["clicked \"Pay\""]]);
+    expect(formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null, undefined, asked).map(t => t.note))
+      .toEqual(["waiting for your answer"]);
+  });
+
+  it("notes \"waiting for your answer\" on a step of text typed into a page while its text is still hidden", () => {
+    const served = { servedTool: "browser_type", servedInput: { reference: "e5", text: "••••••••" } };
+    const waiting = reply([detail(0, DetailKind.Note, "browser_type", { tool: "mcp__teamrun__browser_type", toolUseId: "c1", ...served })],
+      MessageStatus.AwaitingApproval);
+    const noteOf = (reference: string): string | null | undefined => formatter().callsOf(waiting, formatter().activity(waiting), null, false, false, null,
+      undefined, [new PermissionPayload("browser", "p1", PermissionRisk.Medium, [], { tool: "browser_type", input: { reference, text: "shoes" } })])[0]?.note;
+
+    expect([noteOf("e5"), noteOf("e6")]).toEqual(["waiting for your answer", null]);
+  });
+
+  it("notes \"waiting for your answer\" on a step of keys sent to a terminal, whose keys it hides, and of a command run in one", () => {
+    const noteOf = (tool: string, servedInput: JsonObject, input: JsonObject): string | null | undefined => {
+      const step = detail(0, DetailKind.Command, "$ a", { tool, toolUseId: "c1", status: "inProgress", servedTool: tool, servedInput });
+      const shown = reply([step], MessageStatus.AwaitingApproval);
+      return formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined,
+        [new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool, input })])[0]?.note;
+    };
+
+    expect([noteOf("terminal_write", { terminal_id: "t1", keys: "••••••••" }, { terminal_id: "t1", keys: "y" }),
+      noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm test" }),
+      noteOf("terminal_run", { terminal_id: "t1", command: "npm test" }, { terminal_id: "t1", command: "npm ci" })])
+      .toEqual(["waiting for your answer", "waiting for your answer", null]);
+  });
+
+  it.each(RecordedToolSteps.providers)("notes \"waiting for your answer\" on the terminal step %s stores only while its own card waits", provider => {
+    const run = { terminal_id: "t1", command: "npm test" };
+    const write = { terminal_id: "t1", keys: "y\r" };
+    const noteOf = (step: string, tool: string, input: JsonObject): string | null | undefined => {
+      const shown = reply(RecordedToolSteps.own(provider, step).map(t =>
+        detail(t.sequence, t.kind, t.text, { ...JsonReader.fromValue(t.payload).toJson(), status: "inProgress" })), MessageStatus.AwaitingApproval);
+      return formatter().callsOf(shown, formatter().activity(shown), null, false, false, null, undefined,
+        [new PermissionPayload("terminal", "t1", PermissionRisk.High, [], { tool, input })])[0]?.note;
+    };
+
+    expect([noteOf("terminal_run", "terminal_run", run), noteOf("terminal_write", "terminal_write", write),
+      noteOf("terminal_run", "terminal_write", write), noteOf("terminal_run", "terminal_run", { ...run, command: "npm ci" }),
+      noteOf("terminal_write", "terminal_write", { ...write, terminal_id: "t2" })])
+      .toEqual(["waiting for your answer", "waiting for your answer", null, null, null]);
   });
 
   it("says each open step of a reply awaiting approval waits for permission, or for an answer when only questions wait, a Claude call, a Codex step or an untracked last step, and keeps the others' states", () => {
@@ -1148,7 +1365,7 @@ describe("FormatterService", () => {
     expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, unstarted])).toBe(Resources.formatWorkedFor("30s"));
   });
 
-  it("says a group works while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked once all have", () => {
+  it("says a group works from its first start while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked for the sum once all have", () => {
     const start = Date.parse(SampleData.timestamp);
     const started = new Date(start + 40_000).toISOString();
     const ended = new Date(start + 50_000).toISOString();
@@ -1162,10 +1379,10 @@ describe("FormatterService", () => {
 
     expect([working, thinking, asking, waiting, done]
       .map(t => formatter().activityLabel(reply([]), start + 60_000, t === asking ? ReplyActivity.Compacting : null, [t])))
-      .toEqual(["Working for 20s", "Thinking… 20s", "Compacting context… 20s", "Waiting for its turn", "Worked for 10s"]);
+      .toEqual(["Working for 1m 0s", "Thinking… 1m 0s", "Compacting context… 1m 0s", "Waiting for its turn", "Worked for 10s"]);
     expect([formatter().liveOf(reply([]), [done, thinking])?.id, formatter().liveOf(reply([]), [done])]).toEqual(["f2", null]);
     expect([formatter().liveOf(reply([]), [working, waiting])?.id, formatter().liveOf(reply([]), [done, waiting])?.id]).toEqual(["f1", "f4"]);
-    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 20s");
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 1m 0s");
   });
 
   it("labels activity with the duration and the step count", () => {
@@ -1173,7 +1390,8 @@ describe("FormatterService", () => {
     const start = Date.parse(SampleData.timestamp);
 
     expect(formatter().activityLabel(running, start + 12_000)).toBe(Resources.formatWorkingFor("12s"));
-    expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("0s"));
+    expect(formatter().activityLabel(reply([]), start)).toBe(Resources.formatWorkedFor("1s"));
+    expect(FormatterService.workedOf(running, start + 12_000)).toBe(12_000);
     expect([MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval, MessageStatus.Completed].map(t => formatter().isActive(reply([], t))))
       .toEqual([true, true, true, false]);
   });
@@ -1187,14 +1405,14 @@ describe("FormatterService", () => {
       .map(t => formatter().canStop(t))).toEqual([true, false, true, false]);
   });
 
-  it("names the replies that run as those Stop stops, those that wait when none runs, and else those with a running sub-agent", () => {
+  it("names the replies that run as those Stop stops, those that wait for an answer when none runs, then those that wait for their turn, and else those with a running sub-agent", () => {
     const running = reply([], MessageStatus.Running);
     const asking = reply([], MessageStatus.AwaitingApproval);
     const waiting = reply([], MessageStatus.Pending);
     const helped = reply([detail(1, DetailKind.SubAgent, "Explore", new SubAgent("ta", null, "Explore", null, SubAgentStatus.Running, true).toJson())]);
 
-    expect([[helped, running, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
-      .toEqual([[running, asking], [waiting], [helped], []]);
+    expect([[helped, running, asking, waiting], [helped, asking, waiting], [helped, waiting], [reply([]), helped], [reply([])]].map(t => formatter().stoppableOf(t)))
+      .toEqual([[running], [asking], [waiting], [helped], []]);
   });
 
   it("finds a last text that counts as empty, or, while the reply runs, could still become one", () => {
@@ -1233,7 +1451,7 @@ describe("FormatterService", () => {
       label([], MessageStatus.AwaitingApproval),
       label([], MessageStatus.Pending, ReplyActivity.Thinking),
       label([], MessageStatus.Completed, ReplyActivity.Thinking)
-    ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 0s"]);
+    ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 1s"]);
   });
 
   it("says a working reply is retrying with its attempt, maximum and reason unless it is stopping, and a reply that isn't working what it did", () => {
@@ -1244,7 +1462,7 @@ describe("FormatterService", () => {
 
     expect([label(MessageStatus.Running, null), label(MessageStatus.Running, ReplyActivity.Compacting), label(MessageStatus.Running, ReplyActivity.Stopping),
       label(MessageStatus.Completed, null)]).toEqual(["Retrying (3 of 10)… HTTP 429: rate limit", "Retrying (3 of 10)… HTTP 429: rate limit", "Stopping…",
-      "Worked for 0s"]);
+      "Worked for 1s"]);
   });
 
   it("says a working reply is saving a checkpoint, timed from its start, or stopping, and a reply that isn't working what it did", () => {
@@ -1259,8 +1477,8 @@ describe("FormatterService", () => {
       label(MessageStatus.AwaitingApproval, ReplyActivity.Stopping)
     ]).toEqual(["Saving a checkpoint… 12s", "Compacting context… 12s", "Stopping…", "Stopping…"]);
     expect(Object.values(ReplyActivity).map(t => [label(MessageStatus.Pending, t), label(MessageStatus.Completed, t), label(MessageStatus.Cancelled, t)]))
-      .toEqual([["Waiting for its turn", "Worked for 0s", "Worked for 0s"], ["Waiting for its turn", "Worked for 0s", "Worked for 0s"],
-        ["Waiting for its turn", "Worked for 0s", "Worked for 0s"], ["Waiting for its turn", "Worked for 0s", "Worked for 0s"]]);
+      .toEqual([["Waiting for its turn", "Worked for 1s", "Worked for 1s"], ["Waiting for its turn", "Worked for 1s", "Worked for 1s"],
+        ["Waiting for its turn", "Worked for 1s", "Worked for 1s"], ["Waiting for its turn", "Worked for 1s", "Worked for 1s"]]);
   });
 
   it("reads a thought's latest line as the first sentence of its last paragraph, without Markdown marks", () => {
@@ -1306,6 +1524,18 @@ describe("FormatterService", () => {
     expect(formatter().activityLabel(waited(MessageStatus.Running, at(30_000), null), sent + 40_000)).toBe("Thinking… 10s");
     expect(formatter().activityLabel(waited(MessageStatus.Completed, at(30_000), at(42_000)), sent + 90_000)).toBe("Worked for 12s");
     expect(formatter().activityLabel(waited(MessageStatus.Cancelled, null, at(30_000)), sent + 90_000)).toBe("Did not start");
+  });
+
+  it("counts the replies that follow one that never started, while they work and once they end", () => {
+    const sent = Date.parse(SampleData.timestamp);
+    const at = (offset: number): string => new Date(sent + offset).toISOString();
+    const waited = (status: MessageStatus, startedAt: string | null, endedAt: string | null): Message =>
+      new Message("m9", "c1", 2, MessageAuthor.Provider, "m1", status, [detail(0, DetailKind.Text, "Said.")], SampleData.provenance, SampleData.timestamp, startedAt, endedAt);
+    const cancelled = waited(MessageStatus.Cancelled, null, at(30_000));
+    const label = (follower: Message): string => formatter().activityLabel(cancelled, sent + 60_000, null, [follower]);
+
+    expect([waited(MessageStatus.Running, at(40_000), null), waited(MessageStatus.Completed, at(40_000), at(45_000)), cancelled].map(t => label(t)))
+      .toEqual(["Working for 20s", "Worked for 5s", "Did not start"]);
   });
 
   it("describes the model and effort a reply ran with, naming a provider's default model as the provider does", () => {
@@ -1503,6 +1733,15 @@ describe("FormatterService", () => {
         .toBe(true);
     });
 
+    it("says under its output that a part of its result was nested too deeply to keep", () => {
+      let patch: JsonValue = {};
+      for (let level = 1; level < 70; level++)
+        patch = { a: patch };
+      const shown = reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Completed)), detail(1, DetailKind.Note, "Found it", { toolUseId: "ta", patch })]);
+
+      expect(callOf(shown).output).toBe("claude-haiku-5\n\nFound it\n\nPart of this step is nested too deeply to keep, so TeamRun left it out.");
+    });
+
     it("ends a reply's background work at the latest of its background agents' runs and their own steps, leaving out a foreground agent's", () => {
       const start = Date.parse(SampleData.timestamp);
       const step = (sequence: number, parent: number | null, seconds: number): MessageDetail =>
@@ -1610,6 +1849,26 @@ describe("FormatterService", () => {
         .toEqual([true, false, false]);
     });
 
+    it("marks a note among its own steps, at any depth, as one that shows no state, and no step of a tool, no result, no wake and no note of the reply", () => {
+      const shown = reply([
+        detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Stopped)),
+        nested(1, DetailKind.Note, "TeamRun stopped it.", null),
+        nested(2, DetailKind.Note, "Read: a.ts", { tool: "Read", toolUseId: "tr" }),
+        nested(3, DetailKind.Note, "It said more.", { toolUseId: "other" }),
+        nested(4, DetailKind.Note, "Searched the web.", { itemType: "webSearch" }),
+        nested(5, DetailKind.Note, "Started when a background task ended.", { source: "wake" }),
+        nested(6, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "tb" }),
+        nested(7, DetailKind.SubAgent, "Read the tests", new SubAgent("tn", null, "Read the tests", null, SubAgentStatus.Stopped, false).toJson()),
+        nested(8, DetailKind.Note, "TeamRun stopped it too.", null, 7),
+        detail(9, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "tc" })
+      ], MessageStatus.Completed);
+      const call = callOf(shown);
+      const inner = Required.of(call.children.find(t => t.id === "7"));
+
+      expect([call, ...call.children, ...inner.children].filter(t => !t.showsState).map(t => t.title)).toEqual(["TeamRun stopped it.", "TeamRun stopped it too."]);
+      expect(call.children.map(t => t.id)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    });
+
     it("nests a sub-agent that one of its own steps starts", () => {
       const shown = reply([
         detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Running)),
@@ -1631,5 +1890,27 @@ describe("FormatterService", () => {
 
     expect([message(MessageAuthor.TeamRun, [note]), message(MessageAuthor.TeamRun, [note, text]), message(MessageAuthor.TeamRun, []), message(MessageAuthor.User, [note])]
       .map(t => FormatterService.teamRunNoteOf(t))).toEqual([note, null, null, null]);
+  });
+
+  it("knows an urgent message, when the running reply read it, and the reply that waited for it", () => {
+    const sent = "2026-07-15T12:00:00.000Z";
+    const read = "2026-07-15T12:00:30.000Z";
+    const message = (author: MessageAuthor, payload: JsonObject | null): Message => new Message("n1", "c1", 0, author, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Stop the run.", payload, read)], author === MessageAuthor.Provider ? SampleData.provenance : null, sent, null, sent);
+
+    expect([null, { urgent: false }, { urgent: true }].map(t => FormatterService.isUrgent(message(MessageAuthor.User, t)))).toEqual([false, false, true]);
+    expect([null, { steeredInto: "r1" }].map(t => FormatterService.steeredAtOf(message(MessageAuthor.User, t)))).toEqual([Date.parse(sent), Date.parse(read)]);
+    expect([message(MessageAuthor.Provider, null), message(MessageAuthor.Provider, { readBy: "r1" }), message(MessageAuthor.User, { readBy: "r1" })]
+      .map(t => t.isReadElsewhere)).toEqual([false, true, false]);
+  });
+
+  it("names the ended task that woke a reply by its description, else its command, else as a background command, and none without a task", () => {
+    const at = SampleData.timestamp;
+    const woken = (payload: JsonObject): Message => new Message("r1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", payload, at)], SampleData.provenance, at, at, at);
+
+    expect([{ source: "wake", taskId: "t1", command: "npm run docs", description: "Build the guide" }, { source: "wake", taskId: "t1", command: "npm run docs" },
+      { source: "wake", taskId: "t1" }, { source: "wake" }].map(t => formatter().endedTaskOf(woken(t))))
+      .toEqual(["Build the guide", "npm run docs", Resources.workBackgroundCommand, null]);
   });
 });

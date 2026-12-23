@@ -9,7 +9,8 @@
 export enum TeammateStatus {
   Working = "Working",
   WaitingForYou = "WaitingForYou",
+  ForYou = "ForYou",
   Idle = "Idle",
-  UsageLimit = "UsageLimit",
-  Stopped = "Stopped"
+  CannotWork = "CannotWork",
+  UsageLimit = "UsageLimit"
 }

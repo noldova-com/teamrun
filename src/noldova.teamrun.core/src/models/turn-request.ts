@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { MessageAttachment, Provider, RequestedSettings, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { SharedMcpSelection } from "./shared-mcp-selection.js";
 import { SharedMcpValues } from "./shared-mcp-values.js";
 import type { TurnMemory } from "./turn-memory.js";
 import type { TurnTools } from "./turn-tools.js";
@@ -40,6 +41,7 @@ export class TurnRequest {
   public readonly delegates: boolean;
   public readonly instructionEdits: ReadonlyMap<string, string>;
   private readonly senderAdopter: (token: string) => boolean;
+  private readonly serverSelector: (signal: AbortSignal) => Promise<SharedMcpSelection>;
 
   public constructor(
     provider: Provider | null,
@@ -65,7 +67,8 @@ export class TurnRequest {
     extraDirectories: readonly string[] = [],
     memory: TurnMemory | null = null,
     delegates: boolean = true,
-    instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits) {
+    instructionEdits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
+    selectServers: (signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none)) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
     if (!Object.isNull(resumeNativeSessionId))
@@ -107,17 +110,36 @@ export class TurnRequest {
     this.memory = memory;
     this.delegates = delegates;
     this.instructionEdits = instructionEdits;
+    this.serverSelector = selectServers;
   }
 
   public adoptSender(token: string): boolean {
     return this.senderAdopter(token);
   }
 
+  public selectServersAsync(signal: AbortSignal = AbortSignal.any([])): Promise<SharedMcpSelection> {
+    return this.serverSelector(signal);
+  }
+
+  public withServers(selection: SharedMcpSelection): TurnRequest {
+    return new TurnRequest(this.provider, this.workingDirectory, this.prompt, this.requested, this.resumeNativeSessionId, this.attachments, this.instructions,
+      this.freshPrompt, this.environment, this.compacts, this.tools, selection.servers, this.resumeAt, this.senderAdopter, selection.values,
+      this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
+      this.delegates, this.instructionEdits, this.serverSelector);
+  }
+
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits);
+      this.instructionEdits, this.serverSelector);
+  }
+
+  public withoutSession(): TurnRequest {
+    return new TurnRequest(this.provider, this.workingDirectory, this.freshPrompt ?? this.prompt, this.requested, null, this.attachments, this.instructions,
+      this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, null, this.senderAdopter, this.sharedValues,
+      this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
+      this.delegates, this.instructionEdits, this.serverSelector);
   }
 
   public withoutImages(): TurnRequest {
@@ -128,6 +150,6 @@ export class TurnRequest {
       this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images, this.instructionEdits),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits);
+      this.instructionEdits, this.serverSelector);
   }
 }

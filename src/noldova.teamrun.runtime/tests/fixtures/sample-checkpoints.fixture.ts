@@ -1,0 +1,54 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { CheckpointsService } from "@noldova/checkpoints/runtime";
+import { CaptureMode, CaptureOutcome, type CaptureRequest, CaptureResult, Checkpoint, CompareOutcome, CompareResult } from "@noldova/checkpoints.protocol";
+import { Guid } from "@noldova/teamrun.core";
+
+export class SampleCheckpoints extends CheckpointsService {
+  public static services(): ReadonlyMap<string, object> {
+    return new Map([["checkpoints.service", new SampleCheckpoints()]]);
+  }
+
+  public captureAsync(request: CaptureRequest): Promise<CaptureResult> {
+    const checkpoint = new Checkpoint(Guid.createVersion7().toString(), new Date(), CaptureMode.EveryFile, request.label, []);
+    return Promise.resolve(new CaptureResult(CaptureOutcome.Captured, checkpoint, null, null));
+  }
+
+  public compareAsync(): Promise<CompareResult> {
+    return Promise.resolve(new CompareResult(CompareOutcome.Compared, []));
+  }
+
+  public deleteFolderAsync(): Promise<never> {
+    throw new Error("An update sample does not use deleteFolderAsync.");
+  }
+
+  public listAsync(): Promise<never> {
+    throw new Error("An update sample does not use listAsync.");
+  }
+
+  public previewRestoreAsync(): Promise<never> {
+    throw new Error("An update sample does not use previewRestoreAsync.");
+  }
+
+  public readAsync(): Promise<never> {
+    throw new Error("An update sample does not use readAsync.");
+  }
+
+  public releaseFolderAsync(): Promise<never> {
+    throw new Error("An update sample does not use releaseFolderAsync.");
+  }
+
+  public restoreAsync(): Promise<never> {
+    throw new Error("An update sample does not use restoreAsync.");
+  }
+
+  public storageAsync(): Promise<never> {
+    throw new Error("An update sample does not use storageAsync.");
+  }
+}

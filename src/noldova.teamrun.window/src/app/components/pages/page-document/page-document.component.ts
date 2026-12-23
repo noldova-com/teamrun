@@ -56,7 +56,8 @@ export class PageDocumentComponent {
   public readonly title: InputSignal<string> = input<string>(String.empty);
 
   protected readonly view: WritableSignal<PageView | null> = signal(null);
-  protected readonly isStopped: WritableSignal<boolean> = signal(false);
+  protected readonly isCrashed: WritableSignal<boolean> = signal(false);
+  protected readonly isSilent: WritableSignal<boolean> = signal(false);
   protected readonly isUnopened: WritableSignal<boolean> = signal(false);
   protected readonly updatedBy: WritableSignal<Page | null> = signal(null);
   protected readonly failure: WritableSignal<string | null> = signal(null);
@@ -77,11 +78,14 @@ export class PageDocumentComponent {
     const edited = shown.version === 1 || shown.editedBy.name === made ? null : shown.editedBy.name;
     return PageDocumentResources.formatAuthors(shown.version, made, edited, this.agoOf(shown.createdAt));
   });
+  protected readonly isStopped: Signal<boolean> = computed(() => this.isCrashed() || this.isSilent());
   protected readonly isCovered: Signal<boolean> = computed(() => this.isStopped() || this.isUnopened());
+  protected readonly isPlaced: Signal<boolean> = computed(() => !this.isCrashed() && !this.isUnopened());
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
-  private readonly placeholder: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("placeholder");
+  private readonly placeholder: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("placeholder");
   private readonly handle: WritableSignal<IWebViewHandle | null> = signal(null);
+  private readonly restarts: WritableSignal<number> = signal(0);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private loading: number = 0;
   private restored: number | null = null;
@@ -107,19 +111,19 @@ export class PageDocumentComponent {
       window.removeEventListener("online", onLine);
       window.removeEventListener("offline", onLine);
     });
-    releases.push(this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageStopped), t => {
-      if (this.pageIdOf(t) === this.instance())
-        this.isStopped.set(true);
-    }));
+    releases.push(this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageStopped), t => this.onSilent(t, true)));
+    releases.push(this.context.onEvent(PageDocumentResources.formatMethod(PageEventName.PageAnswered), t => this.onSilent(t, false)));
     effect(() => {
       const instance = this.instance();
       untracked(() => void this.openOnceAsync(instance));
     });
     afterRenderEffect(onCleanup => {
       const handle = this.handle();
-      if (Object.isNull(handle) || handle.isClosed || this.isCovered())
+      const placeholder = this.placeholder();
+      this.restarts();
+      if (Object.isNull(handle) || handle.isClosed || Object.isUndefined(placeholder) || this.isCovered())
         return;
-      handle.mount(this.placeholder().nativeElement);
+      handle.mount(placeholder.nativeElement);
       handle.show();
       onCleanup(() => {
         if (!handle.isClosed)
@@ -244,6 +248,10 @@ export class PageDocumentComponent {
     const handle = this.handle();
     if (Object.isNull(handle))
       return;
+    if (this.isSilent()) {
+      this.placeholder()?.nativeElement.replaceChildren();
+      this.restarts.update(t => t + 1);
+    }
     const previous = isInPlace && !this.isUnopened() ? this.view() : null;
     const load = ++this.loading;
     let view: PageView;
@@ -259,7 +267,8 @@ export class PageDocumentComponent {
       return;
     this.now.set(Date.now());
     this.view.set(view);
-    this.isStopped.set(false);
+    this.isCrashed.set(false);
+    this.isSilent.set(false);
     this.isUnopened.set(false);
     if (view.version !== view.page.version)
       this.updatedBy.set(null);
@@ -270,7 +279,7 @@ export class PageDocumentComponent {
   private onViewEvent(handle: IWebViewHandle, event: WebViewEvent): void {
     switch (event.kind) {
       case WebViewEventKind.Crashed:
-        this.isStopped.set(true);
+        this.isCrashed.set(true);
         break;
       case WebViewEventKind.Closed:
         this.handle.set(null);
@@ -343,6 +352,11 @@ export class PageDocumentComponent {
       this.updatedBy.set(page);
     }
     void this.loadAsync(null, true);
+  }
+
+  private onSilent(payload: unknown, isSilent: boolean): void {
+    if (this.pageIdOf(payload) === this.instance())
+      this.isSilent.set(isSilent);
   }
 
   private async resyncAsync(): Promise<void> {

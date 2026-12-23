@@ -41,7 +41,7 @@ export class TeamRunCommands {
       new CommandContribution(Resources.openChatPageCommand, Resources.openChatPageTitle, Resources.openChatPageIcon, null,
         () => done(() => TeamRunCommands.showChatPage(store())), () => !Object.isNull(store().shownConversationId())),
       new CommandContribution(Resources.stopReplyCommand, Resources.stopReplyTitle, Resources.stopReplyIcon, Resources.stopReplyKey,
-        () => done(() => TeamRunCommands.stop(store())), () => !Object.isNull(store().runningReply())),
+        () => done(() => TeamRunCommands.stop(store())), () => store().runningRepliesOf(store().screenConversationId()).length > 0),
       new CommandContribution(Resources.previousConversationCommand, Resources.previousConversationTitle, Resources.previousConversationIcon,
         Resources.previousConversationKey, () => done(() => ConversationActions.step(context, store(), -1)), () => store().recentConversations().length > 0),
       new CommandContribution(Resources.nextConversationCommand, Resources.nextConversationTitle, Resources.nextConversationIcon,
@@ -60,6 +60,10 @@ export class TeamRunCommands {
       new CommandContribution(Resources.enableProviderCommand, Resources.enableProviderTitle, Resources.enableProviderIcon, null,
         t => done(() => TeamRunCommands.enableProvider(store(), TeamRunCommands.textOf(t, Resources.providerIdArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.providerIdArgument))),
+      new CommandContribution(Resources.updateProviderCommand, Resources.updateProviderTitle, Resources.updateProviderIcon, null,
+        t => done(() => TeamRunCommands.updateProvider(store(), TeamRunCommands.textOf(t, Resources.providerKindArgument),
+          TeamRunCommands.textOf(t, Resources.providerVersionArgument))),
+        t => !Object.isNull(TeamRunCommands.textOf(t, Resources.providerKindArgument)) && !Object.isNull(TeamRunCommands.textOf(t, Resources.providerVersionArgument))),
       new CommandContribution(Resources.reloadCommand, Resources.reloadTitle, Resources.reloadIcon, null,
         t => done(() => store().reloadIn(TeamRunCommands.textOf(t, Resources.windowIdArgument), TeamRunCommands.textOf(t, Resources.noticeKeyArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.windowIdArgument)) || store().hasFailedLoads())
@@ -94,6 +98,11 @@ export class TeamRunCommands {
       await store.setProviderEnabled(providerId, true);
   }
 
+  private static async updateProvider(store: ChatStoreService, kind: string | null, version: string | null): Promise<void> {
+    if (!Object.isNull(kind) && !Object.isNull(version))
+      await store.updateKind(kind, version);
+  }
+
   private static chatIdOf(commandArguments: JsonValue): string | null {
     return TeamRunCommands.textOf(commandArguments, Resources.chatIdArgument) ?? TeamRunCommands.textOf(commandArguments, Resources.legacyChatIdArgument);
   }
@@ -110,8 +119,8 @@ export class TeamRunCommands {
   }
 
   private static async stop(store: ChatStoreService): Promise<void> {
-    const reply = store.runningReply();
-    if (!Object.isNull(reply))
-      await store.stop(reply.chatId);
+    const conversationId = store.screenConversationId();
+    if (!Object.isNull(conversationId))
+      await store.stopRunning(conversationId);
   }
 }

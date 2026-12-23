@@ -17,6 +17,7 @@ import {
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
+import { SettledProcessTree } from "./settled-process-tree.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class OpencodeTestHost implements AsyncDisposable {
@@ -42,7 +43,7 @@ export class OpencodeTestHost implements AsyncDisposable {
     starter: IProcessStarter = new NodeProcessStarter(this.terminator), npm: NpmFoundInstallation | null = null,
     launchDirectory: string = this.directory.resolve("launch")): OpencodeAdapter {
     const adapter = new OpencodeAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), this.timings, this.timer, undefined, undefined, null, npm, launchDirectory);
+      this.programs.wrap(starter), this.timings, this.timer, new SettledProcessTree(), undefined, null, npm, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }
@@ -54,6 +55,7 @@ export class OpencodeTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await Promise.all(this.adapters.map(t => t.shutdown()));
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

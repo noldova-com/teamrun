@@ -28,7 +28,8 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
   @if (panel() === activityPanel) {
-    <nol-teamrun-activity-block [message]="message()" [entries]="entries()" [rootPath]="rootPath()" [expansion]="expansion()" [changedFiles]="activityFiles()" [compact]="true"
+    <nol-teamrun-activity-block [message]="message()" [entries]="entries()" [rootPath]="rootPath()" [teammates]="teammates()"
+      [expansion]="expansion()" [changedFiles]="activityFiles()" [compact]="true"
       [references]="references()" [beforeExpand]="ensureDetails" (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)" />
   } @else {
     @if (showsTooLargeNote()) {

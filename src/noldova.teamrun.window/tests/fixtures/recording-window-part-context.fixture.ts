@@ -10,7 +10,7 @@ import { computed, type Signal, signal, type Type, type WritableSignal } from "@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { NotificationPost, SettingEntry, SettingOption, SettingScope } from "@noldova/desktop.protocol";
+import { FailureCode, type NotificationPost, type SettingEntry, type SettingOption, type SettingScope } from "@noldova/desktop.protocol";
 import {
   type AccentEdgeReach,
   type AccentEdgeSide,
@@ -60,6 +60,7 @@ import { Resources } from "../../src/resources";
 import { DocumentMark } from "./document-mark.fixture";
 import { FakeWindowSecrets } from "./fake-window-secrets.fixture";
 import { GrownViewDock } from "./grown-view-dock.fixture";
+import { NotedTab } from "./noted-tab.fixture";
 import { OpenedDocument } from "./opened-document.fixture";
 import { PostedNotice } from "./posted-notice.fixture";
 import { RanCommand } from "./ran-command.fixture";
@@ -70,14 +71,14 @@ import { WorkingMark } from "./working-mark.fixture";
 
 export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly productName: string = "TeamRun";
-  public readonly windowKey: string = "main";
+  public windowKey: string = "main";
   public readonly isElevated: boolean = false;
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,
-    Resources.showWakeReasonSetting, Resources.showTokenCountsSetting,
-    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting, Resources.groupOtherChatMessagesSetting,
-    Resources.emptyRepliesSetting, Resources.groupMinutesSetting,
+    Resources.showTokenCountsSetting,
+    Resources.showLastTextOnlySetting, Resources.openFailedStepsSetting, Resources.otherChatMessagesSetting,
+    Resources.emptyRepliesSetting, Resources.groupMinutesSetting, Resources.otherChatFlagsSetting,
     Resources.messageFooterSetting, Resources.followIgnoreFilesSetting];
   public readonly lines: string[] = [];
   public readonly fileAddresses: Map<string, string> = new Map();
@@ -105,6 +106,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly openConversationIds: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly workingMarks: WorkingMark[] = [];
   public readonly waitingMarks: WorkingMark[] = [];
+  public readonly notedTabs: NotedTab[] = [];
   public readonly links: string[] = [];
   public readonly linkGestures: (LinkGesture | undefined)[] = [];
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
@@ -346,6 +348,16 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
+  public markNote(name: string, note: string, instance?: string): () => void {
+    const noted = new NotedTab(name, note, instance);
+    this.notedTabs.push(noted);
+    return () => {
+      const index = this.notedTabs.indexOf(noted);
+      if (index >= 0)
+        this.notedTabs.splice(index, 1);
+    };
+  }
+
   public isAllowed(_name: string): boolean {
     throw new Error("The fixture allows nothing.");
   }
@@ -520,8 +532,8 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     return this.fileAddresses.get(grant) ?? `desktop-file://${grant}/`;
   }
 
-  public requestAsync(_method: string, _parameters: JsonValue): Promise<JsonValue> {
-    return Promise.reject(new Error("The fixture sends no requests."));
+  public requestAsync(_method: string, _parameters: JsonValue, _signal?: AbortSignal): Promise<JsonValue> {
+    return Promise.reject(new RuntimeRequestException(FailureCode.Disconnected, "The fixture sends no requests."));
   }
 
   public onEvent(_event: string, _listener: (payload: JsonValue) => void): () => void {

@@ -105,7 +105,7 @@ describe("OrganizationDetailsComponent", () => {
     data.teammates.push(data.reviewer);
     configure(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
-      { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
+      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(OrganizationViewComponent);
     element().style.width = "100rem";
     element().style.height = "70rem";
@@ -150,6 +150,23 @@ describe("OrganizationDetailsComponent", () => {
       ["Now"], ["Nothing running"]]);
   });
 
+  it("stands each label level with its value, the status with its dot too", async () => {
+    await create();
+
+    const details = await focus("Alice");
+
+    const topOf = (element: HTMLElement): number => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().top;
+    };
+    const label = one("dt", details);
+    const value = one("dd .label", details);
+    expect([label.textContent, value.textContent]).toEqual(["Status", "Idle"]);
+    AppearanceFixture.expectPixels(topOf(value), topOf(label));
+    AppearanceFixture.expectPixels(one("dd", details).getBoundingClientRect().height, label.getBoundingClientRect().height);
+  });
+
   it("names as whom a teammate reports to the nearest leader above it, skipping departments without one, and you when none is", async () => {
     await create();
     const reportsTo = async (name: string): Promise<string[]> => {
@@ -190,6 +207,17 @@ describe("OrganizationDetailsComponent", () => {
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([[], "Offline"]);
   });
 
+  it.each([[null, "100% used \u00B7 Limit"], [20, "100% used \u00B7 Limit"], [100, "100% used \u00B7 5h"]] as const)(
+    "shows a used-up account as used up whatever its windows say: %s%%", async (used, shown) => {
+      const windows = Object.isNull(used) ? [] : [new PlanWindow(PlanWindowName.FiveHour, used, null)];
+      await create(context => context.answer(MethodName.PlanUsageList, () =>
+        [new PlanUsage("codex", "a1", windows, SampleData.timestamp, null, true).toJson()]));
+
+      await focus("Alice");
+
+      expect(fact("Usage")).toBe(shown);
+    });
+
   it("says when a teammate has no model of its own, no usage with a percent, and nothing said yet, and that a stopped one runs nothing", async () => {
     await create(context => context.answer(MethodName.PlanUsageList, () =>
       [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, null, null, null, null, true)], SampleData.timestamp).toJson()]));
@@ -202,9 +230,9 @@ describe("OrganizationDetailsComponent", () => {
     expect([bob, facts(), texts(".act", popover())]).toEqual([
       [new DetailFact("Status", "Idle"), new DetailFact("Reports to", "Code Reviewer"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
         new DetailFact("Works in", "Its own folder"), new DetailFact("Last said", "Nothing yet")],
-      [new DetailFact("Status", "Stopped"), new DetailFact("Reports to", "You"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
+      [new DetailFact("Status", "Can't work"), new DetailFact("Reports to", "You"), new DetailFact("Model", "Default model"), new DetailFact("Usage", "Not reported"),
         new DetailFact("Works in", "Its own folder"), new DetailFact("Last said", "Nothing yet")],
-      ["Stopped"]]);
+      ["Its provider was deleted"]]);
   });
 
   it("says where each teammate's Organization chat works: an attached folder, its project, or its own folder", async () => {

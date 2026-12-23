@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type ILog, type ITimer, type ITurnListener, NodeTimer, TurnDetail } from "@noldova/teamrun.core";
-import { DetailKind } from "@noldova/teamrun.protocol";
+import { DetailKind, JsonDepth } from "@noldova/teamrun.protocol";
 
 import { AppServerException } from "../../exceptions/app-server.exception.js";
 import { AppServerUnavailableException } from "../../exceptions/app-server-unavailable.exception.js";
@@ -228,7 +228,7 @@ export class AppServerClient {
   private receiveLine(line: string): void {
     let reader: JsonReader;
     try {
-      reader = JsonReader.parse(line);
+      reader = JsonDepth.parse(line);
     }
     catch {
       this.droppedLines += 1;

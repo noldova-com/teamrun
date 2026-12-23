@@ -25,7 +25,7 @@ import { PanelName } from "@noldova/teamrun.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ToolCallRecord } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
+import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
 
 import { PageWindows } from "../fixtures/page-windows.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
@@ -82,6 +82,39 @@ export class RuntimeToolSessionTests {
   }
 
   @TestMethod
+  public async answersWithALongLineOfATeamRunToolInOneTextAsTheToolGaveItAndWithShortTextsApart(): Promise<void> {
+    const context = new RegistryToolsContext("teamrun", { write: () => undefined });
+    const tools = new FittedTools(context);
+    const line = JSON.stringify({ html: `<p>${"words ".repeat(100_000)}</p>` });
+    const given = [ToolContent.fromText("Added.", "teamrun:tool"), ToolContent.fromText("It has no place.", "teamrun:tool")];
+    tools.register(RuntimeToolSessionTests.descriptor("teamrun_read_page", "Reads a page."), RecordingTool.answering([ToolContent.fromText(line, "teamrun:tool")]));
+    tools.register(RuntimeToolSessionTests.descriptor("teamrun_create_teammate", "Adds a teammate."), RecordingTool.answering(given));
+    const opened = context.openSession("c1/default", {});
+    const session = new RuntimeToolSession(opened);
+
+    const cut = await opened.callAsync("teamrun_read_page", {});
+    const read = await session.callToolAsync("teamrun_read_page", {}, new AbortController().signal);
+    const added = await session.callToolAsync("teamrun_create_teammate", {}, new AbortController().signal);
+
+    Assert.isTrue(cut.content.length > 1);
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: line }], isError: false }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: "Added." }, { type: "text", text: "It has no place." }], isError: false }), JSON.stringify(added));
+  }
+
+  @TestMethod
+  public async leavesABrowserToolsTextsApartAsTheyWereGivenEvenWhenTheyAreLongTogether(): Promise<void> {
+    const context = new RegistryToolsContext("browser", { write: () => undefined }, ["browser_snapshot"]);
+    const texts = ["a".repeat(200_000), "b".repeat(200_000)];
+    context.register(RuntimeToolSessionTests.descriptor("browser_snapshot", "Reads the page."),
+      RecordingTool.answering(texts.map(t => ToolContent.fromText(t, "https://shop.test"))));
+    const session = new RuntimeToolSession(context.openSession("c1/default", {}));
+
+    const read = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify({ content: texts.map(t => ({ type: "text", text: t })), isError: false }), JSON.stringify(read));
+  }
+
+  @TestMethod
   public async keepsABrowserResultsImageAndTextAndLeavesItsFieldsOutOfItsDescriptionAndAnswer(): Promise<void> {
     const context = RuntimeToolSessionTests.tools();
     RuntimeToolSessionTests.registerFields(context, "browser", "browser_screenshot",
@@ -130,7 +163,7 @@ export class RuntimeToolSessionTests {
       [ToolContent.fromText("The page at https://shop.test/cart.", null), ToolContent.fromImage(RuntimeToolSessionTests.PICTURE, "image/png", null)],
       { page: { url: "https://shop.test/cart", title: "Cart" } });
     const records: ToolCallRecord[] = [];
-    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", call => records.push(call));
+    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", call => records.push(call));
 
     await session.callToolAsync("browser_screenshot", { type: "png" }, new AbortController().signal);
     await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
@@ -168,7 +201,7 @@ export class RuntimeToolSessionTests {
       return new ToolResult([]);
     }), ["browser_click"], { write: () => undefined });
     const records: ToolCallRecord[] = [];
-    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", call => records.push(call));
+    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", call => records.push(call));
 
     await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
     await session.callToolAsync("browser_click", { ref: "e5" }, new AbortController().signal);
@@ -197,7 +230,7 @@ export class RuntimeToolSessionTests {
   @TestMethod
   public async refusesAnotherModulesToolAndEndsItsSession(): Promise<void> {
     const tools = new RuntimeToolSessions(RuntimeToolSessionTests.tools(), ["teamrun_plain"]);
-    const session = tools.open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const session = tools.open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const foreign = await session.callToolAsync("other_tool", {}, new AbortController().signal);
     const lookalike = await session.callToolAsync("terminal_spy", {}, new AbortController().signal);
@@ -220,7 +253,7 @@ export class RuntimeToolSessionTests {
     const called: ToolCall[] = [];
     const context = RuntimeToolSessionTests.tools(called);
     const tools = new RuntimeToolSessions(context, []);
-    const session = tools.open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const session = tools.open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const listed = await session.callToolAsync("terminal_list", {}, new AbortController().signal);
 
@@ -237,7 +270,7 @@ export class RuntimeToolSessionTests {
   @TestMethod
   public async bindsAChatOutsideProjectsToTheProjectlessBrowserWorkspace(): Promise<void> {
     const context = RuntimeToolSessionTests.tools();
-    const session = new RuntimeToolSessions(context, []).open("c2/default", "c2", "/chats/c2", null, "Codex", () => undefined);
+    const session = new RuntimeToolSessions(context, []).open("c2/default", "c2", null, "/chats/c2", null, "Codex", () => undefined);
 
     Assert.areEqual(JSON.stringify([["/chats/c2", "c2", "teamrun-chats", "Codex"]]),
       JSON.stringify(context.sessions.map(t => [t.bindings["git.folder"], t.bindings["page"], t.bindings["profileKey"], t.bindings["agentName"]])));
@@ -248,7 +281,7 @@ export class RuntimeToolSessionTests {
   public async opensTheChatsPageWhenABrowserToolFindsItClosedAndCallsOnceMore(): Promise<void> {
     const windows = new PageWindows();
     const context = RuntimeToolSessionTests.tools([], ["browser.viewClosed"]);
-    const session = new RuntimeToolSessions(context, [], null, windows).open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const session = new RuntimeToolSessions(context, [], null, windows).open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answer = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
 
@@ -262,7 +295,7 @@ export class RuntimeToolSessionTests {
     const windows = new PageWindows();
     const timer = new ManualTimer();
     const session = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], Array<string>(3).fill("browser.viewClosed")), [], null, windows, timer)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     let waited = timer.delayed;
     const answering = session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
@@ -281,7 +314,7 @@ export class RuntimeToolSessionTests {
   public async answersTheClosedPageWhenItDoesntShowWithinTheToolsDeadline(): Promise<void> {
     const timer = new ManualTimer();
     const session = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], Array<string>(40).fill("browser.viewClosed")), [], null, new PageWindows(), timer)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
     const waits = RuntimeToolSessionTests.DEADLINE / Resources.pageShowStep;
 
     let waited = timer.delayed;
@@ -302,7 +335,7 @@ export class RuntimeToolSessionTests {
     const timer = new ManualTimer();
     const withdrawn = new AbortController();
     const session = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], Array<string>(3).fill("browser.viewClosed")), [], null, new PageWindows(), timer)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const waited = timer.delayed;
     const answering = session.callToolAsync("browser_snapshot", {}, withdrawn.signal);
@@ -324,7 +357,7 @@ export class RuntimeToolSessionTests {
       return request(...args);
     };
     const session = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], ["browser.viewClosed"]), [], null, windows)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answer = await session.callToolAsync("browser_snapshot", {}, withdrawn.signal);
 
@@ -337,9 +370,9 @@ export class RuntimeToolSessionTests {
   public async answersTheClosedPageWithWhyItCouldntOpenItOrAsItIsWithNoOpener(): Promise<void> {
     const refused = new Error("The person is typing in TeamRun, so the panel was left as it is; ask again when they stop.");
     const failing = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], ["browser.viewClosed"]), [], null, new PageWindows(refused))
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
     const odd = new RuntimeToolSession(RuntimeToolSessionTests.tools([], ["browser.viewClosed"]).openSession("c1/t1", {}), () => Promise.reject("No window."));
-    const bare = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], ["browser.viewClosed"]), []).open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const bare = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], ["browser.viewClosed"]), []).open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answers = [await failing.callToolAsync("browser_snapshot", {}, new AbortController().signal),
       await odd.callToolAsync("browser_snapshot", {}, new AbortController().signal), await bare.callToolAsync("browser_snapshot", {}, new AbortController().signal)];
@@ -355,7 +388,7 @@ export class RuntimeToolSessionTests {
   public async opensNoPageForAnotherFailureOfABrowserTool(): Promise<void> {
     const windows = new PageWindows();
     const session = new RuntimeToolSessions(RuntimeToolSessionTests.tools([], ["browser.staleReference"]), [], null, windows)
-      .open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+      .open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const answer = await session.callToolAsync("browser_snapshot", {}, new AbortController().signal);
 
@@ -369,7 +402,7 @@ export class RuntimeToolSessionTests {
   public async callsComputerUsesToolsInTheChatsSession(): Promise<void> {
     const context = RuntimeToolSessionTests.tools();
     const tools = new RuntimeToolSessions(context, []);
-    const session = tools.open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const session = tools.open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const listed = await session.callToolAsync("computer_list_apps", {}, new AbortController().signal);
 
@@ -421,7 +454,7 @@ export class RuntimeToolSessionTests {
 
         return new ToolResult([ToolContent.fromText(`${name} ran.`, null)]);
       }), [name], { write: () => undefined });
-    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "/work/project", "p1", "Ada", () => undefined);
+    const session = new RuntimeToolSessions(context, []).open("c1/t1", "c1", "t1", "/work/project", "p1", "Ada", () => undefined);
 
     const commit = session.callToolAsync("git_commit", { message: "Say what the site is" }, new AbortController().signal);
     const push = session.callToolAsync("git_push", {}, new AbortController().signal);

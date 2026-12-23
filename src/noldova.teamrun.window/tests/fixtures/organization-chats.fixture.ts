@@ -23,9 +23,9 @@ export class OrganizationChats {
   public static readonly removed: Chat = OrganizationChats.chatOf("org-offline", "Organization · Offline", "my-organization", "offline");
   public static readonly elsewhere: Chat = OrganizationChats.chatOf("org-elsewhere", "Organization · Bob elsewhere", "other-organization", "bob");
 
-  public static answer(context: FakeWindowPartContext): void {
+  public static answer(context: FakeWindowPartContext, others: readonly Chat[] = []): void {
     context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
-      : [OrganizationChats.bob, OrganizationChats.alice, OrganizationChats.removed, OrganizationChats.elsewhere].map(u => u.toJson()))
+      : [OrganizationChats.bob, OrganizationChats.alice, OrganizationChats.removed, OrganizationChats.elsewhere, ...others].map(u => u.toJson()))
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()]);
   }
 

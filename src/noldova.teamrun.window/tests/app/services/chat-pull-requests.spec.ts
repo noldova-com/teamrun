@@ -7,6 +7,7 @@
  */
 
 
+import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostItem, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
@@ -14,12 +15,14 @@ import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFolder
   EventName } from "@noldova/teamrun.protocol";
 
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
+import type { ChatPullRequestList } from "../../../src/app/models/chat-pull-request-list";
 import { ChatPullRequests } from "../../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
@@ -47,6 +50,8 @@ describe("ChatPullRequests", () => {
   let pullRequests: Map<string, HostItem>;
   let signIn: JsonValue;
 
+  const failureOf = (list: Signal<ChatPullRequestList>): string | null => list().failures.length === 0 ? null : list().failures.map(t => t.text).join("\n");
+
   beforeEach(() => {
     folders = new Map([["c1", [agent]], ["c2", [app]]]);
     written = new Map([["c1", [`${app}/src`, `${app}/docs`, `${site}/pages`]], ["c2", []]]);
@@ -55,7 +60,7 @@ describe("ChatPullRequests", () => {
     pullRequests = new Map([["noldova-com/app:feature", PullRequestSamples.item("app", 7, ReferenceState.Open, 2)],
       ["noldova-com/lib:fix", PullRequestSamples.item("lib", 3, ReferenceState.Merged, 1)]]);
     signIn = signedIn;
-    context = new FakeWindowPartContext()
+    context = PullRequestBatches.serve(new FakeWindowPartContext())
       .answerModule(scanMethod, t => {
         const folder = GitFolderParams.fromJson(t).folder;
         const root = [app, site].find(u => folder === u || folder.startsWith(`${u}/`));
@@ -91,7 +96,7 @@ describe("ChatPullRequests", () => {
     const list = lists.follow("c1");
 
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
-    expect([list().state, list().failure]).toEqual([TeammateSourceState.Shown, null]);
+    expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.Shown, null]);
     expect(list().repositories).toEqual([app, site]);
     expect(context.requests.filter(t => t.method === scanMethod).map(t => GitFolderParams.fromJson(t.parameters).folder))
       .toEqual([agent, `${app}/src`, `${site}/pages`]);
@@ -111,6 +116,80 @@ describe("ChatPullRequests", () => {
     expect(context.requestCount(pullRequestMethod)).toBe(2);
   });
 
+  it("reads only the source that failed again: a branch, a repository's state, a folder, the folders it wrote in or the opened pull requests", async () => {
+    const methods = [writtenMethod, scanMethod, statusMethod, createdMethod, pullRequestMethod];
+    const counts = (): number[] => methods.map(t => context.requestCount(t));
+    const failing = new Set([`${statusMethod} ${site}`, createdMethod, pullRequestMethod, `${scanMethod} ${app}`]);
+    const guard = (key: string, answer: () => JsonValue): JsonValue => {
+      if (failing.has(key))
+        throw PullRequestSamples.failure("offline");
+      return answer();
+    };
+    context.answerModule(statusMethod, t => {
+      const { folder } = GitFolderParams.fromJson(t);
+      return guard(`${statusMethod} ${folder}`, () => new GitStatus(branches.get(folder) ?? null, "a".repeat(40), null, [], false, "f", null,
+        new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson());
+    }).answerModule(createdMethod, () => guard(createdMethod, () => new CreatedPullRequestList(created).toJson()))
+      .answerModule(pullRequestMethod, t => guard(pullRequestMethod, () => {
+        const query = BranchQuery.fromJson(t);
+        return new BranchPullRequest(pullRequests.get(`${query.path}:${query.branch}`) ?? null, []).toJson();
+      }));
+    const list = lists.follow("c1");
+    const retryAsync = async (key: string, reads: readonly number[]): Promise<void> => {
+      const before = counts();
+      list().failures.find(t => t.key.startsWith(key))?.retry?.();
+      await Wait.until(() => expect(counts().map((t, index) => t - (before[index] ?? 0))).toEqual(reads));
+    };
+    const keys = (): string[] => list().failures.map(t => t.key.replace(/:.*/u, ""));
+    await Wait.until(() => expect(keys()).toEqual(["head", "created", "branch"]));
+
+    failing.delete(pullRequestMethod);
+    await retryAsync("branch", [0, 0, 0, 0, 1]);
+    await Wait.until(() => expect([keys(), PullRequestSamples.names(list())]).toEqual([["head", "created"], ["app 7"]]));
+    await retryAsync("created", [0, 0, 0, 1, 0]);
+    failing.delete(`${statusMethod} ${site}`);
+    await retryAsync("head", [0, 0, 1, 0, 0]);
+    await Wait.until(() => expect(keys()).toEqual(["created"]));
+    failing.delete(createdMethod);
+    await retryAsync("created", [0, 0, 0, 1, 1]);
+    await Wait.until(() => expect([keys(), PullRequestSamples.names(list())]).toEqual([[], ["app 7", "lib 3"]]));
+  });
+
+  it("reads a folder or the folders a chat wrote in again alone, and nothing for a chat nobody follows any more", async () => {
+    const failing = new Set([scanMethod, writtenMethod]);
+    context.answerModule(scanMethod, () => {
+      if (failing.has(scanMethod))
+        throw PullRequestSamples.failure("locked");
+      return new GitRepositoryScan(ScanEnd.Repository, [app]).toJson();
+    }).answerModule(writtenMethod, () => {
+      if (failing.has(writtenMethod))
+        throw PullRequestSamples.failure("closed");
+      return new ChatWrittenFolders([]).toJson();
+    });
+    const list = lists.follow("c2");
+    const counts = (): number[] => [writtenMethod, scanMethod, createdMethod].map(t => context.requestCount(t));
+    const retry = (key: string): void => list().failures.find(t => t.key.startsWith(key))?.retry?.();
+    await Wait.until(() => expect(list().failures.map(t => t.key)).toEqual(["written:c2", `folder:${app}`]));
+    expect(counts()).toEqual([1, 1, 1]);
+
+    retry("folder");
+    await Wait.until(() => expect(counts()).toEqual([1, 2, 1]));
+    await Wait.until(() => expect(list().failures.map(t => t.key)).toEqual(["written:c2", `folder:${app}`]));
+    failing.delete(writtenMethod);
+    retry("written");
+    await Wait.until(() => expect(list().failures.map(t => t.key)).toEqual([`folder:${app}`]));
+    expect(counts()).toEqual([2, 2, 1]);
+    const [left] = list().failures;
+    failing.delete(scanMethod);
+    left?.retry?.();
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    expect([counts(), failureOf(list)]).toEqual([[2, 3, 1], null]);
+
+    lists.unfollow("c2");
+    left?.retry?.();
+    expect(counts()).toEqual([2, 3, 1]);
+  });
+
   it("says which module isn't installed, when GitHub is signed out, and when signing in fails, and shows them once signed in", async () => {
     signIn = HostSignIn.signedOut().toJson();
     context.emitModule("git-github.signInChanged", signIn);
@@ -122,18 +201,18 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
 
     context.changeDependency("git-github", false);
-    await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.ModuleMissing,
+    await Wait.until(() => expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.ModuleMissing,
       "The GitHub module isn't installed, so pull requests don't show."]));
     context.changeDependency("git", false);
-    await Wait.until(() => expect(list().failure).toBe("The Git and GitHub modules aren't installed, so pull requests don't show."));
+    await Wait.until(() => expect(failureOf(list)).toBe("The Git and GitHub modules aren't installed, so pull requests don't show."));
     context.changeDependency("git-github", true);
-    await Wait.until(() => expect(list().failure).toBe("The Git module isn't installed, so pull requests don't show."));
+    await Wait.until(() => expect(failureOf(list)).toBe("The Git module isn't installed, so pull requests don't show."));
 
     context.answerModule(signInMethod, () => {
       throw PullRequestSamples.failure("GitHub can't be reached.");
     });
     context.changeDependency("git", true);
-    await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.Failed, "GitHub can't be reached."]));
+    await Wait.until(() => expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.Failed, "GitHub can't be reached."]));
   });
 
   it("reads one more reply's folders when it ends, the whole chat after a rewind, and adds a pull request the chat opens", async () => {
@@ -151,6 +230,9 @@ describe("ChatPullRequests", () => {
 
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c9", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    context.emit(EventName.PullRequestReleased, PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z").toJson());
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c9", "r2"));
     expect(context.requestCount(createdMethod)).toBe(1);
   });
@@ -166,6 +248,59 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
     const listed = lists.follow("c1");
     await Wait.until(() => expect(PullRequestSamples.names(listed())).toEqual(["app 7", "lib 3"]));
+  });
+
+  it("starts from the newest list, replays only what came while it was read, and discards an older one that comes late", async () => {
+    const opened = PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z");
+    const [older, newer] = [new DeferredResponse(), new DeferredResponse()];
+    context.answerModule(createdMethod, () => older.promise);
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(1));
+    context.emit(EventName.PullRequestCreated, opened.toJson());
+    context.answerModule(createdMethod, () => newer.promise);
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(2));
+
+    context.emit(EventName.PullRequestReleased, opened.toJson());
+    newer.resolve(new CreatedPullRequestList([opened]).toJson());
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    older.resolve(new CreatedPullRequestList([opened]).toJson());
+    const other = lists.follow("c1");
+    await Wait.until(() => expect(PullRequestSamples.names(other())).toEqual(["app 7"]));
+    expect(PullRequestSamples.names(list())).toEqual(["app 7"]);
+  });
+
+  it("asks for the sign-in again when reading it failed and someone tries again", async () => {
+    context.answerModule(signInMethod, () => {
+      throw PullRequestSamples.failure("GitHub can't be reached.");
+    });
+    context.changeDependency("git-github", true);
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(list().failures.map(t => t.text)).toEqual(["GitHub can't be reached."]));
+
+    context.answerModule(signInMethod, () => signedIn);
+    list().failures[0]?.retry?.();
+    await Wait.until(() => expect([PullRequestSamples.names(list()), list().failures]).toEqual([["app 7"], []]));
+  });
+
+  it("drops a pull request whose release it missed once it lists them again, and keeps the newest list when an older read fails late", async () => {
+    const opened = PullRequestSamples.created("c2", "lib", 3, "fix", "2026-12-11T09:00:00.000Z");
+    created = [opened];
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+
+    const older = new DeferredResponse();
+    context.answerModule(createdMethod, () => older.promise);
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(context.requestCount(createdMethod)).toBe(2));
+    context.answerModule(createdMethod, () => new CreatedPullRequestList([]).toJson());
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    older.reject(PullRequestSamples.failure("closed"));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
+
+    await Wait.until(() => expect(context.requestCount(writtenMethod)).toBe(4));
+    expect([context.requestCount(createdMethod), failureOf(list)]).toEqual([3, null]);
   });
 
   it("reads a repository again when Git sees it change, and forgets a deleted chat", async () => {
@@ -206,16 +341,16 @@ describe("ChatPullRequests", () => {
       return new BranchPullRequest(pullRequests.get("noldova-com/lib:fix") ?? null, []).toJson();
     });
     const list = lists.follow("c2");
-    await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.Failed, offline]));
+    await Wait.until(() => expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.Failed, offline]));
 
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c2", "lib", 3, "fix").toJson());
-    await Wait.until(() => expect([PullRequestSamples.names(list()), list().failure]).toEqual([["lib 3"], offline]));
+    await Wait.until(() => expect([PullRequestSamples.names(list()), failureOf(list)]).toEqual([["lib 3"], offline]));
 
     context.answerModule(writtenMethod, () => {
       throw PullRequestSamples.failure("closed");
     });
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
-    await Wait.until(() => expect(list().failure).toBe(["Couldn't read the folders this chat wrote in: closed", offline].join("\n")));
+    await Wait.until(() => expect(failureOf(list)).toBe(["Couldn't read the folders this chat wrote in: closed", offline].join("\n")));
     expect(context.lines).toContain("Couldn't read the folders this chat wrote in: closed");
   });
 
@@ -240,7 +375,7 @@ describe("ChatPullRequests", () => {
     const list = lists.follow("c1");
 
     await Wait.until(() => expect([list().repositories, PullRequestSamples.names(list())]).toEqual([[`${site}/pages`], ["lib 3"]]));
-    expect([list().state, list().failure]).toEqual([TeammateSourceState.Shown, [
+    expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.Shown, [
       `Couldn't read the Git repository of ${app}/src: The index is locked.`, `Couldn't read the Git repository of ${app}/docs: The index is locked.`,
       `Couldn't read the branch of ${site}/pages: Git is busy.`, "Couldn't read the pull requests teammates opened: The database is locked."].join("\n")]);
     expect(context.requestCount(scanMethod)).toBe(4);

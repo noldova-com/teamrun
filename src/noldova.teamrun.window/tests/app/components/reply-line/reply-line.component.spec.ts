@@ -90,7 +90,7 @@ describe("ReplyLineComponent", () => {
   });
 
   it.each([
-    { index: 0, outcomes: ["Bob's reply failed."], texts: 0, notes: [] },
+    { index: 0, outcomes: ["Bob · Failed"], texts: 0, notes: [] },
     { index: 1, outcomes: [], texts: 1, notes: ["Woken when a sub-agent or background command of this chat ended."] }
   ])("says once opened whether reply $index failed, and shows the wake's notes only under its last reply", async ({ index, outcomes, texts, notes }) => {
     const received = new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Failed, null), reply], null, null);
@@ -128,6 +128,38 @@ describe("ReplyLineComponent", () => {
       Required.of(chips()[0]).click();
 
       await Wait.until(() => expect(part.context.links).toEqual([pullUrl]));
+    } finally {
+      withdraw();
+    }
+  });
+
+  it("sets an open text's paragraphs, lists and lines with links and icons 1.5 times their size high, a space-2 under its line and between them", async () => {
+    const url = "https://github.com/octocat/hello-world/pull/42";
+    const icon = new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
+    const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
+    const known = new Map([[url, new LinkReference("octocat/hello-world#42", "Pull request", icon, { state: open, title: "Fix it", itemHref: url })]]);
+    const withdraw = GitLinkReferences.provide(new FakeGitLinkReferences(new FakeLinkReferenceSource(known, new Map())));
+    try {
+      part = await ReplyLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Bob", MessageStatus.Completed,
+        `It's done.\n\nIt closes ${url}, as [the page](https://example.com/a) says.\n\n- One item.\n- See ${url} too.`)], null, null), 0,
+      context => ChatDetails.register(context));
+      part.root.style.width = "60rem";
+      const line = PartReads.one(part.root, ".reply-line");
+      const folded = line.getBoundingClientRect().height;
+      await userEvent.click(PartReads.one(part.root, ".sent-toggle"));
+      await Wait.until(() => expect(part.root.querySelectorAll(".sent-text a.nol-link-reference-chip")).toHaveLength(2), MarkdownWait.coldImport);
+      const rows = [...part.root.querySelectorAll<HTMLElement>(".sent-text p, .sent-text li")];
+      const [first, second] = rows.map(t => t.getBoundingClientRect());
+
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(getComputedStyle(row).fontSize).toBe(getComputedStyle(line).fontSize);
+        AppearanceFixture.expectPixels(row.getBoundingClientRect().height, 1.5 * Number.parseFloat(getComputedStyle(row).fontSize));
+      }
+      AppearanceFixture.expectPixels(line.getBoundingClientRect().height, folded);
+      AppearanceFixture.expectPixels(Required.of(first).top - line.getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-2"));
+      AppearanceFixture.expectPixels(Required.of(second).top - Required.of(first).bottom, AppearanceFixture.measureLook("space-2"));
     } finally {
       withdraw();
     }
@@ -251,17 +283,16 @@ describe("ReplyLineComponent", () => {
   it("opens a folded From line its flash starts on, tints it in the accent from that start for 1.6 s, and stops the tint, staying open, once the flash ends", async () => {
     part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     const flash = (): readonly unknown[] => [part.root.classList.contains("nol-teamrun-reply-line-flashing"), part.root.style.getPropertyValue("--nol-teamrun-reply-flash-delay")];
-    const clear = getComputedStyle(part.root).backgroundColor;
     expect(flash()).toEqual([false, ""]);
 
     part.fixture.componentRef.setInput("flashStart", new Date());
     await Wait.until(() => expect(part.text(".sent-text strong")).toBe("the"), MarkdownWait.coldImport);
-    const tint = Required.of(part.root.getAnimations()[0]);
+    const tint = Required.of(part.root.getAnimations({ subtree: true })[0]);
     tint.pause();
     tint.currentTime = 0;
-    const style = getComputedStyle(part.root);
-    expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), flash()[0], style.animationName.endsWith("nol-teamrun-reply-flash"), style.animationDuration,
-      style.backgroundColor === clear]).toEqual(["true", true, true, "1.6s", false]);
+    const style = getComputedStyle(part.root, "::after");
+    expect([PartReads.one(part.root, ".sent-toggle").getAttribute("aria-expanded"), flash()[0], style.animationName.endsWith("nol-teamrun-jump-mark"), style.animationDuration,
+      Number.parseFloat(style.opacity) > 0.9]).toEqual(["true", true, true, "1.6s", true]);
 
     part.fixture.componentRef.setInput("flashStart", new Date(Date.now() - 5_000));
     await Wait.until(() => expect(flash()).toEqual([true, "-1600ms"]));

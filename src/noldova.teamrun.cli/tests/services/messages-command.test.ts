@@ -38,6 +38,103 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
+  @TestData(MessageStatus.Pending, "Waiting for a reply")
+  @TestData(MessageStatus.Cancelled, "Not read")
+  @TestData(MessageStatus.Failed, "Not read")
+  @TestData(MessageStatus.Completed, "Completed")
+  public async saysAMessageWaitsOrWasNotReadWhenItsReplyHasNotStarted(status: MessageStatus, shown: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m2", "c1", 1, status);
+    const reply = new Message(sample.id, sample.chatId, 1, sample.author, "m1", status, [], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const page = new MessagePage([SampleData.user("m1", "c1", 0, "Check the notes"), reply], false, false, 2);
+    context.answer("teamrun.messagePage", () => page.toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual(`#0 User (${shown}): Check the notes\n#1 Provider (${status}): `, result.text);
+  }
+
+  @TestMethod
+  @TestData(MessageStatus.Pending, "Waiting for a reply")
+  @TestData(MessageStatus.Cancelled, "Not read")
+  public async saysAMessageWaitsOrWasNotReadWhenItsReplyIsPastThePage(status: MessageStatus, shown: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m2", "c1", 1, status);
+    const reply = new Message(sample.id, sample.chatId, 1, sample.author, "m1", status, [], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const page = new MessagePage([SampleData.user("m1", "c1", 0, "Check the notes")], false, true, 2);
+    context.answer("teamrun.messagePage", t => (Object.isNull(MessagePageParams.fromJson(t).afterSequence) ? page : new MessagePage([reply], true, false, 2)).toJson());
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", before: 1, limit: 20 });
+
+    Assert.areEqual(`#0 User (${shown}): Check the notes`, result.text);
+    Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
+    const asked = context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t));
+    Assert.areEqual("1:null:20,null:0:50", asked.map(t => `${t.beforeSequence}:${t.afterSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
+  @TestData(MessageStatus.Pending, "Waiting for a reply")
+  @TestData(MessageStatus.Cancelled, "Not read")
+  public async readsOnWhenThePageAfterTheListIsShortUntilItFindsTheReply(status: MessageStatus, shown: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m6", "c1", 5, status);
+    const reply = new Message(sample.id, sample.chatId, 5, sample.author, "m1", status, [], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const others = [1, 2, 3, 4].map(t => SampleData.reply(`m${t + 1}`, "c1", t, MessageStatus.Completed));
+    context.answer("teamrun.messagePage", t => {
+      const { afterSequence } = MessagePageParams.fromJson(t);
+      return (Object.isNull(afterSequence) ? new MessagePage([SampleData.user("m1", "c1", 0, "Check the notes")], false, true, 6)
+        : afterSequence === 0 ? new MessagePage(others, true, true, 6) : new MessagePage([reply], true, false, 6)).toJson();
+    });
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", before: 1, limit: 20 });
+
+    Assert.areEqual(`#0 User (${shown}): Check the notes`, result.text);
+    const asked = context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t));
+    Assert.areEqual("null:20,0:50,4:46", asked.map(t => `${t.afterSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
+  public async leavesOutTheReplyThatWaitedForAnUrgentMessageAndListsAnEarlierMessageInstead(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    const sample = SampleData.reply("m4", "c1", 3, MessageStatus.Completed);
+    const read = new Message(sample.id, sample.chatId, 3, sample.author, "m3", sample.status,
+      [new MessageDetail(0, DetailKind.Note, "The running reply read this message.", { readBy: "m2" }, SampleData.time)], sample.provenance, sample.createdAt, null, sample.endedAt);
+    const messages = [SampleData.user("m1", "c1", 0, "Write the plan"), SampleData.reply("m2", "c1", 1, MessageStatus.Running), SampleData.user("m3", "c1", 2, "Stop"), read];
+    context.answer("teamrun.messagePage", t => {
+      const { beforeSequence, limit } = MessagePageParams.fromJson(t);
+      const earlier = messages.filter(u => Object.isNull(beforeSequence) || u.sequence < beforeSequence);
+      return new MessagePage(earlier.slice(-limit), earlier.length > limit, !Object.isNull(beforeSequence), 4).toJson();
+    });
+
+    const last = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 1 });
+    const all = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
+
+    Assert.areEqual("#2 User (Completed): Stop", last.text);
+    Assert.areEqual("#0 User (Completed): Write the plan\n#1 Provider (Running): \n#2 User (Completed): Stop", all.text);
+    const page = MessagePage.fromJson(last.value);
+    Assert.areEqual("m3 true false", `${page.messages.map(t => t.id).join()} ${page.hasEarlier} ${page.hasLater}`);
+    Assert.areEqual("null:1,3:1,null:20", context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t)).map(t => `${t.beforeSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
+  public async stopsReadingOnAfterFiftyMessages(): Promise<void> {
+    const context = await RecordingCliContext.activateAsync();
+    context.answer("teamrun.messagePage", t => {
+      const { afterSequence, limit } = MessagePageParams.fromJson(t);
+      const first = Object.isNull(afterSequence) ? 0 : afterSequence + 1;
+      const page = first === 0 ? [SampleData.user("m0", "c1", 0, "Check the notes")]
+        : Array.from({ length: Math.min(20, limit) }, (_, u) => SampleData.reply(`m${first + u}`, "c1", first + u, MessageStatus.Completed));
+      return new MessagePage(page, first > 0, true, 200).toJson();
+    });
+
+    const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", before: 1, limit: 20 });
+
+    Assert.areEqual("#0 User (Completed): Check the notes", result.text);
+    const asked = context.payloadsOf("teamrun.messagePage").map(t => MessagePageParams.fromJson(t));
+    Assert.areEqual("null:20,0:50,20:30,40:10", asked.map(t => `${t.afterSequence}:${t.limit}`).join());
+  }
+
+  @TestMethod
   public async showsTheErrorAFailedReplyEndedWithAfterItsText(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
     const details = [SampleData.detail(0, DetailKind.Text, "Reading."), SampleData.detail(1, DetailKind.Command, "> ls"),

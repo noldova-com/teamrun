@@ -14,11 +14,19 @@
   inline-size: 14rem;
 }
 
+.nol-teamrun-instruction-column {
+  width: 34.4%;
+}
+
+.nol-teamrun-instruction-title,
+.nol-teamrun-instruction-status {
+  align-items: baseline;
+  padding-block: calc((var(--nol-button-height) - 1lh) / 2);
+}
+
 .nol-teamrun-instruction-title {
   display: flex;
-  align-items: center;
   gap: var(--nol-space-2);
-  min-height: var(--nol-button-height);
 }
 
 .nol-teamrun-instruction-name {
@@ -37,8 +45,19 @@
   font-variation-settings: "FILL" 1;
 }
 
+.nol-teamrun-instruction-marker,
+.nol-teamrun-instruction-lock {
+  align-self: flex-start;
+  height: 1lh;
+  line-height: 1lh;
+}
+
 .nol-teamrun-instruction-marker {
   color: var(--nol-accent);
+}
+
+.nol-teamrun-instruction-when {
+  color: var(--nol-text-muted);
 }
 
 .nol-teamrun-instruction-in-text {
@@ -48,12 +67,15 @@
   line-height: var(--nol-line-label);
 }
 
-.nol-teamrun-instruction-status {
-  display: inline-flex;
+.nol-teamrun-instruction-status-line {
+  display: flex;
   align-items: center;
   gap: var(--nol-space-1);
-  min-height: var(--nol-button-height);
-  margin-inline-end: var(--nol-space-2);
+}
+
+.nol-teamrun-instruction-status {
+  display: inline-flex;
+  gap: var(--nol-space-1);
   white-space: nowrap;
 }
 
@@ -75,21 +97,6 @@
 
 .nol-teamrun-instruction-actions > * {
   flex: none;
-}
-
-.nol-teamrun-instruction-open > td,
-.nol-teamrun-instruction-detail > td {
-  background-color: var(--nol-selected);
-}
-
-.nol-teamrun-instruction-open > td {
-  border-bottom-color: var(--nol-selected);
-}
-
-.nol-teamrun-instruction-detail > td {
-  max-width: 0;
-  padding-block: var(--nol-space-3);
-  white-space: normal;
 }
 
 .nol-teamrun-instruction-body {

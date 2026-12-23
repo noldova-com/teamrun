@@ -7,10 +7,10 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyPlan } from "@noldova/teamrun.protocol";
+import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyAction, ReplyPlan } from "@noldova/teamrun.protocol";
 import { CodexItemReader, CodexTurn, DeltaStream, InvalidOperationException, Resources, UnsupportedServerRequestException } from "@noldova/teamrun.providers";
 
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -35,6 +35,63 @@ export class CodexTurnTests {
     Assert.areEqual("Read the code:Completed,Fix the bug:InProgress,Run the tests:Pending|Read the code:Completed,Ship it:Pending|",
       plans.map(t => t.steps.map(u => `${u.text}:${u.status}`).join(",")).join("|"));
     Assert.areEqual("Found the cause,null,null", plans.map(t => String(t.explanation)).join(","));
+  }
+
+  @TestMethod
+  public async goesOnInAnotherTurnWhenItIsHeldThroughAnInterruptionAndInterruptsTheNewestOne(): Promise<void> {
+    const turn = CodexTurnTests.createTurn(new RecordingTurnListener());
+    const completed = (id: string, status: string): Promise<void> =>
+      turn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id, status } }));
+    const early = turn.waitForId();
+    turn.begin("u-1");
+
+    const held = turn.hold();
+    await completed("u-1", "interrupted");
+    const between = [await held, turn.isComplete];
+    turn.begin("u-2");
+    const asked = await turn.requestInterrupt();
+    await completed("u-1", "completed");
+    const after = turn.isComplete;
+    await completed("u-2", "interrupted");
+
+    Assert.areEqual(JSON.stringify(["u-1", true, false, "u-2", false]), JSON.stringify([await early, ...between, asked, after]));
+    Assert.areEqual(TurnOutcome.Interrupted, turn.outcome);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsItsHoldAndSettlesAsUsualWhenItIsLetGoOrEndsAnotherWay(isLetGo: boolean): Promise<void> {
+    const turn = CodexTurnTests.createTurn(new RecordingTurnListener());
+    turn.begin("u-1");
+
+    const held = turn.hold();
+    if (isLetGo)
+      turn.letGo();
+    await turn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id: "u-1", status: isLetGo ? "interrupted" : "completed" } }));
+
+    Assert.isFalse(await held);
+    Assert.areEqual(isLetGo ? TurnOutcome.Interrupted : TurnOutcome.Completed, turn.outcome);
+  }
+
+  @TestMethod
+  public async countsEachTokenTotalOnceAndTellsWhileItAsksThePerson(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const seen: boolean[] = [];
+    turn.watchAsks(() => seen.push(turn.isAsking));
+    const counted = (totalTokens: number): Promise<void> =>
+      turn.handleNotificationAsync("thread/tokenUsage/updated", JsonReader.fromValue({ threadId: "t-1", tokenUsage: { total: { totalTokens } } }));
+
+    await counted(12);
+    await counted(12);
+    await counted(24);
+    listener.decisionFailure = new Error("The chat is gone.");
+    await Assert.throwsAsync(() => turn.handleServerRequest("item/commandExecution/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "c", command: "ls" }),
+      new AbortController().signal), Error);
+
+    Assert.areEqual(2, turn.answeredSamples);
+    Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(seen));
   }
 
   @TestMethod
@@ -80,6 +137,23 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  @TestData("unauthorized")
+  @TestData({ responseStreamDisconnected: { httpStatusCode: 401 } })
+  public async saysOnceThatCodexIsNotSignedInAtTheFirstRefusalOfATurnWithoutAKeyAndOffersTheSignIn(info: JsonValue): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const retried = CodexTurnTests.createTurn(listener, "t-1");
+    const completed = CodexTurnTests.createTurn(listener, "t-2");
+    const error = { message: "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header", codexErrorInfo: info };
+
+    await retried.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
+    await completed.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-2", turn: { id: "turn-2", status: "failed", error } }));
+
+    Assert.areEqual(JSON.stringify([[Resources.codexSignInRefused, ReplyAction.SignIn], [Resources.codexSignInRefused, ReplyAction.SignIn]]),
+      JSON.stringify([retried, completed].map(t => t.toResult(false)).map(t => [t.error, t.action])));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async showsOnlyTheKnownKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
     const listener = new RecordingTurnListener();
     const keyed = CodexTurnTests.createTurn(listener, "t-1", "Work key");
@@ -93,7 +167,7 @@ export class CodexTurnTests {
 
     for (const error of errors)
       await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
-    await signedIn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-2", error: { message: "f", codexErrorInfo: "unauthorized" },
+    await signedIn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-2", error: { message: "f", codexErrorInfo: "usageLimitExceeded" },
       willRetry: true }));
 
     Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),
@@ -259,6 +333,7 @@ export class CodexTurnTests {
       "Allow the teamrun MCP server to run tool \"lookup\"? (element, text)", "Allow the teamrun MCP server to run tool \"lookup\"? (url: https://example.com)"]),
       JSON.stringify(listener.asks.map(t => t.summary)));
     Assert.isFalse(listener.asks.some(t => t.summary.includes("ppp")));
+    Assert.isFalse(listener.asks.some(t => t.isSummaryWhole));
   }
 
   @TestMethod
@@ -434,6 +509,57 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionOnlyWithARequestForATeamRunCallThatTypesOrMayType(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const ask = async (server: string, input: JsonValue): Promise<void> => {
+      await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval(server, { tool_params: input }),
+        new AbortController().signal);
+    };
+    const item = { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", status: "inProgress" };
+    const keys = { terminal_id: "t1", keys: "hunter2" };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+    await ask("teamrun", keys);
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
+    await ask("teamrun", keys);
+    await ask("teamrun", { ...keys, extra: 1 });
+    await ask("teamrun", "hunter2");
+    await ask("teamrun", null);
+    await ask("teamrun", { url: "https://example.com" });
+    await ask("other", keys);
+
+    const masked = { summary: "terminal_write", payload: { server: "teamrun", message: "terminal_write", tool: "terminal_write",
+      arguments: { terminal_id: "t1", keys: "••••••••" } } };
+    const unread = { ...masked, payload: { ...masked.payload, arguments: Resources.unreadTypedInput } };
+    const unnamed = { summary: Resources.unnamedTypedCall, payload: { server: "teamrun", message: Resources.unnamedTypedCall, tool: null,
+      arguments: Resources.unreadTypedInput } };
+    Assert.areEqual(JSON.stringify([masked, masked, unread, unnamed, null, null, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+  }
+
+  @TestMethod
+  public async hidesTypedTextWhenTheOneRunningTeamRunToolIsntTheOneTheRequestNames(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const ask = async (tool: string, input: JsonValue): Promise<void> => {
+      const request = CodexTurnTests.toolApproval("teamrun", { tool_params: input }).toJson();
+      await turn.handleServerRequest("mcpServer/elicitation/request", JsonReader.fromValue({ ...request, message: `Allow teamrun to run tool "${tool}"?` }),
+        new AbortController().signal);
+    };
+    const item = { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", status: "inProgress" };
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+
+    await ask("terminal_write", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Send keys", { terminal_id: "t1", keys: "hunter2" });
+    await ask("Send keys", { text: "hunter2" });
+    await ask("terminal_write", { value: "hunter2" });
+    await ask("terminal_read", { terminal_id: "t1", text: "kept" });
+
+    Assert.areEqual(`terminal_write,terminal_write,${Resources.unnamedTypedCall},terminal_write,`, listener.asks.map(t => t.hidden?.summary ?? "").join(","));
+    Assert.isFalse(JSON.stringify(listener.asks.map(t => t.hidden)).includes("hunter2"));
+  }
+
+  @TestMethod
   public async marksTheServersOneRunningToolCallDeniedWhenThePersonDeclinesItsApproval(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("decline", "decline");
@@ -516,6 +642,22 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  @TestData("http://127.0.0.1:8080/v1", null, "The model server at http://127.0.0.1:8080/v1 refused Codex's request. TeamRun sends a model server no key, so choose a server that needs none.")
+  @TestData(null, "corp", "The model provider corp in Codex's config.toml refused the request: unexpected status 401 Unauthorized: No key")
+  public async namesTheServerThatRefusedATurnCodexsSignInDoesntReachAndOffersNoSignIn(server: string | null, provider: string | null,
+    expected: string): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const [retried, completed] = [CodexTurnTests.createTurn(listener, "t-1", null, server, provider), CodexTurnTests.createTurn(listener, "t-2", null, server, provider)];
+    const error = { message: "unexpected status 401 Unauthorized: No key", codexErrorInfo: "unauthorized" };
+
+    await retried.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
+    await completed.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-2", turn: { id: "turn-2", status: "failed", error } }));
+
+    Assert.areEqual(JSON.stringify([[expected, null], [expected, null]]), JSON.stringify([retried, completed].map(t => t.toResult(false)).map(t => [t.error, t.action])));
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
   public async passesOnAFailureReadingAQuestionThatIsntOneOfItsReadFailures(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new FailingQuestionReader(), new DeltaStream(listener, 1));
@@ -526,9 +668,85 @@ export class CodexTurnTests {
     Assert.areEqual(FailingQuestionReader.failure, failure.message);
   }
 
-  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null): CodexTurn {
+  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null, serverAddress: string | null = null,
+    modelProvider: string | null = null): CodexTurn {
     return new CodexTurn(threadId, listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
-      keyLabel);
+      keyLabel, serverAddress, modelProvider);
+  }
+
+  @TestMethod
+  public async namesTheFilesOfAFileChangeRequestFromItsItemUntilTheItemEnds(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const item = { id: "f1", type: "fileChange", status: "inProgress", changes: [{ path: "/w/a.ts", kind: { type: "update", move_path: null }, diff: "-a\n+b" },
+      { path: "/w/b.ts", kind: { type: "update", move_path: "/w/c.ts" } }] };
+    const askAsync = async (): Promise<string> => {
+      await turn.handleServerRequest("item/fileChange/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "f1" }), new AbortController().signal);
+      return JSON.stringify(listener.asks.at(-1)!.payload);
+    };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1", item }));
+    const during = await askAsync();
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1", item: { ...item, status: "completed" } }));
+    const after = await askAsync();
+
+    Assert.areEqual(JSON.stringify({ reason: null, grantRoot: null, changes: [{ path: "/w/a.ts", kind: "update", diff: "-a\n+b" },
+      { path: "/w/b.ts to /w/c.ts", kind: "move", diff: null }] }), during);
+    Assert.areEqual(JSON.stringify({ reason: null, grantRoot: null }), after);
+  }
+
+  @TestMethod
+  public async keepsTheFieldsOfACommandOrFileChangeRequestItHasNoNameForApartFromItsOwn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const signal = new AbortController().signal;
+    const plumbing = { threadId: "t-1", turnId: "u-1", approvalId: "a-1", startedAtMs: 1, availableDecisions: ["accept"] };
+
+    await turn.handleServerRequest("item/commandExecution/requestApproval", JsonReader.fromValue({ ...plumbing, itemId: "c1", command: "npm i", cwd: "/w",
+      reason: null, commandActions: [], additionalPermissions: { network: true }, proposedRule: null, subAgent: "Explore" }), signal);
+    await turn.handleServerRequest("item/fileChange/requestApproval",
+      JsonReader.fromValue({ ...plumbing, itemId: "f1", reason: "apply", risk: "low" }), signal);
+
+    Assert.areEqual(JSON.stringify([
+      { command: "npm i", cwd: "/w", reason: null, otherFields: { additionalPermissions: { network: true }, subAgent: "Explore" } },
+      { reason: "apply", grantRoot: null, otherFields: { risk: "low" } }]), JSON.stringify(listener.asks.map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const signal = new AbortController().signal;
+    const lastOf = async (method: string, params: JsonReader): Promise<boolean> => {
+      await turn.handleServerRequest(method, params, signal);
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const commandOf = (fields: JsonObject): Promise<boolean> =>
+      lastOf("item/commandExecution/requestApproval", JsonReader.fromValue({ threadId: "t-1", turnId: "u-1", itemId: "c1", ...fields }));
+    const changeOf = (fields: JsonObject): Promise<boolean> =>
+      lastOf("item/fileChange/requestApproval", JsonReader.fromValue({ threadId: "t-1", itemId: "f1", ...fields }));
+    const toolOf = (meta: JsonObject): Promise<boolean> => lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("docs", meta));
+    const callOf = (id: string, server: string, tool: string, status: string = "inProgress"): Promise<void> =>
+      turn.handleNotificationAsync(status === "inProgress" ? "item/started" : "item/completed",
+        JsonReader.fromValue({ threadId: "t-1", item: { id, type: "mcpToolCall", server, tool, status } }));
+    const unnamed = await toolOf({ tool_params: {} });
+    await callOf("call-1", "docs", "lookup");
+    await callOf("call-2", "notes", "look");
+
+    const whole = [await commandOf({ command: "npm test" }), await commandOf({ command: "npm test", cwd: null, reason: null, commandActions: [] }),
+      await commandOf({ command: "npm test", cwd: "/w" }), await toolOf({ tool_params: { query: "trail" } }),
+      await toolOf({ tool_params: {}, tool_title: "lookup" })];
+    const short = [await commandOf({}), await commandOf({ command: "npm test", reason: "To check" }),
+      await commandOf({ command: "npm test", additionalPermissions: { network: true } }), await commandOf({ command: "x".repeat(600) }),
+      await changeOf({}), await changeOf({ reason: "apply", grantRoot: "/w" }), await toolOf({}), await toolOf({ tool_params: { query: "q".repeat(300) } }),
+      await toolOf({ tool_params: { query: "trail" }, tool_title: "Search the docs" }), await toolOf({ tool_params: { query: "trail" }, tool_title: 7 }),
+      await lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", { tool_params: { text: "ls" } })), unnamed,
+      await lastOf("mcpServer/elicitation/request", CodexTurnTests.toolApproval("notes", { tool_params: {} })),
+      await lastOf("mcpServer/elicitation/request", JsonReader.fromValue({ ...CodexTurnTests.toolApproval("docs", { tool_params: {} }).toJson(),
+        message: "Allow the docs MCP server to run a tool?" }))];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
   }
 }
 

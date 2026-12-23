@@ -12,7 +12,7 @@ import { WindowException } from "./window.exception";
 export class DraftNotSavedException extends WindowException {
   public override readonly name: string = "DraftNotSavedException";
 
-  public constructor() {
-    super(Resources.draftNotSaved);
+  public constructor(titles: readonly string[], reasons: readonly string[], cause?: unknown) {
+    super(Resources.formatDraftsNotSaved(titles, reasons), cause);
   }
 }

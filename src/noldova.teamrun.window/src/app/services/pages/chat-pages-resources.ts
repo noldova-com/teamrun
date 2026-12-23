@@ -29,8 +29,8 @@ export class ChatPagesResources {
   public static readonly addArtboardTool: string = "teamrun_canvas_add_artboard";
   public static readonly reviseArtboardTool: string = "teamrun_canvas_revise_artboard";
   public static readonly arrangeCanvasTool: string = "teamrun_canvas_arrange";
-  public static readonly toolNameEnd: RegExp =
-    /(?:^|[_.:/])(teamrun_(?:show_page|edit_page|read_page|list_pages|canvas_create|canvas_read|canvas_add_artboard|canvas_revise_artboard|canvas_arrange))$/;
+  public static readonly toolName: RegExp =
+    /^(?:(?:mcp__)?teamrun(?:__|[.:/]))?(teamrun_(?:(?:show|edit|read)_page|list_pages|canvas_(?:create|read|add_artboard|revise_artboard|arrange)))$/;
   public static readonly showStepLabels: { readonly running: string; readonly done: string; readonly failed: string } =
     { running: "Showing a page", done: "Showed a page", failed: "Couldn't show a page" };
   public static readonly stepLabels: ReadonlyMap<string, { readonly running: string; readonly done: string; readonly failed: string }> = new Map([
@@ -44,6 +44,8 @@ export class ChatPagesResources {
     [ChatPagesResources.reviseArtboardTool, { running: "Revising an artboard", done: "Revised an artboard", failed: "Couldn't revise an artboard" }],
     [ChatPagesResources.arrangeCanvasTool, { running: "Arranging the canvas", done: "Arranged the canvas", failed: "Couldn't arrange the canvas" }]
   ]);
+  public static readonly shownTools: readonly string[] = [ChatPagesResources.showPageTool, ChatPagesResources.editPageTool,
+    ChatPagesResources.createCanvasTool, ChatPagesResources.addArtboardTool, ChatPagesResources.reviseArtboardTool, ChatPagesResources.arrangeCanvasTool];
   public static readonly canvasTitledTools: readonly string[] = [ChatPagesResources.createCanvasTool, ChatPagesResources.addArtboardTool,
     ChatPagesResources.reviseArtboardTool];
   public static readonly canvasField: string = "canvas";
@@ -62,6 +64,8 @@ export class ChatPagesResources {
   public static readonly titleField: string = "title";
   public static readonly versionField: string = "version";
   public static readonly toolField: string = "tool";
+  public static readonly serverField: string = "server";
+  public static readonly teamRunServer: string = "teamrun";
   public static readonly inputField: string = "input";
   public static readonly argumentsField: string = "arguments";
   public static readonly lineSeparator: string = "\n";
@@ -134,7 +138,11 @@ export class ChatPagesResources {
   }
 
   public static formatEditing(name: string, version: number): string {
-    return `${name} is editing${ChatPagesResources.separator}${ChatPagesResources.formatVersion(version)}`;
+    return `${ChatPagesResources.formatEditor(name)}${ChatPagesResources.separator}${ChatPagesResources.formatVersion(version)}`;
+  }
+
+  public static formatEditor(name: string): string {
+    return `${name} is editing`;
   }
 
   public static formatStepTitle(label: string, detail: string): string {

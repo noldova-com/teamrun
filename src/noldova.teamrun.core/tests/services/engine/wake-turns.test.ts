@@ -15,7 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ApprovalAsk, ChatEngine, InstructionsService, type ITurnListener, QuestionAsk, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
+import { ApprovalAsk, ChatEngine, InstructionsService, type ITurnListener, QuestionAsk, ReplyEndedException, Resources, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart,
   TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams,
@@ -47,6 +47,7 @@ import {
   type MessageSendResult,
   MessageStatus,
   ObservedSettings,
+  type Provider,
   ProviderEnabledParams,
   QuestionOption,
   ReplyPlan,
@@ -311,7 +312,130 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
-  public async holdsAWakeUpWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
+  @TestData("a waiting message", true, false, true)
+  @TestData("a waiting message", false, false, false)
+  @TestData("a waiting message to another teammate", true, false, false)
+  @TestData("the next reply", true, false, true)
+  @TestData("the next reply", true, true, true)
+  @TestData("the next reply", false, true, false)
+  @TestData("nothing", true, false, false)
+  public async givesATurnAProviderStartsAfterAStopNoReplyWhileAMessageWaitsForTheSameTeammate(next: string, followsStop: boolean, precedesReply: boolean,
+    isRefused: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const bob = await WakeTurnsTests.teammateAsync(host, "Bob");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice watch the files", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const earlier = WakeTurnsTests.listenerOf(host.adapter);
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice run the tests", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running
+      && host.adapter.lastListener !== earlier);
+    const to = next === "a waiting message to another teammate" ? bob : alice;
+    if (next.startsWith("a waiting message"))
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, `@${to.name} what is left?`, null, null, [], [to.id]),
+        MessageDelivery.Queue));
+    const listener = next === "the next reply" && !precedesReply ? earlier : WakeTurnsTests.listenerOf(host.adapter);
+
+    const wake = await listener.onWakeAsync(new TurnWake("task-1", "npm run watch", false, null, precedesReply, false, ["task-1"], followsStop));
+
+    Assert.areEqual(isRefused, Object.isNull(wake));
+    Assert.areEqual(isRefused ? 0 : 1, (await WakeTurnsTests.afterAsync(host, chat.id, own.sequence)).length);
+    wake?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    if (next.startsWith("a waiting message"))
+      await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(next.startsWith("a waiting message") ? 3 : 2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData("a reply", false)
+  @TestData("a reply", true)
+  @TestData("a provider's own turn", false)
+  @TestData("a provider's own turn", true)
+  public async answersATurnAProviderStartsOnceBeforeAWaitingMessageUnlessTheTurnBeforeItWasStopped(before: string, isStopped: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const completed = new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null);
+    const signals: AbortSignal[] = [];
+    let isHeld = before === "a reply" && isStopped;
+    host.adapter.holdTurn = (_, signal) => {
+      if (isHeld)
+        return WakeTurnsTests.untilStopped(signals, signal);
+      signals.push(signal);
+      return Promise.resolve();
+    };
+    const first = Listed.at((await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice watch the files", null, null, [], [alice.id]))).replies, 0);
+    await host.until("the first reply's turn", () => signals.length === 1);
+    if (isHeld)
+      await host.engine.cancelAsync(new MessageIdParams(first.id));
+    await host.engine.waitForIdle();
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    let ended = Listed.at(signals, 0);
+    if (before !== "a reply") {
+      const interrupted = new AbortController();
+      const own = await WakeTurnsTests.wakeAsync(listener, new TurnWake("task-1", "npm start"));
+      own.onInterrupt(t => {
+        interrupted.abort(t);
+        own.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null));
+      });
+      const reply = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, first.sequence), 0);
+      await host.until("the provider's own turn", async () => (await host.messages.findAsync(reply.id))?.status === MessageStatus.Running);
+      if (isStopped)
+        await host.engine.cancelAsync(new MessageIdParams(reply.id));
+      own.end(completed);
+      await host.engine.waitForIdle();
+      ended = interrupted.signal;
+    }
+    isHeld = true;
+    const second = Listed.at((await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice run the tests", null, null, [], [alice.id]))).replies, 0);
+    await host.until("the second reply's turn", () => signals.length === 2);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Alice what is left?", null, null, [], [alice.id]), MessageDelivery.Queue));
+
+    const wake = await listener.onWakeAsync(new TurnWake("task-2", "npm run watch", false, null, false, false, ["task-2"], ReplyEndedException.hasStopped(ended)));
+    await wake?.onDetailAsync(new TurnDetail(DetailKind.Text, "The watch ended.", null, "w-1"));
+    wake?.end(completed);
+    isHeld = false;
+    await host.engine.cancelAsync(new MessageIdParams(second.id));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const after = await WakeTurnsTests.messagesAsync(host, await WakeTurnsTests.afterAsync(host, chat.id, second.sequence));
+
+    Assert.isTrue(ended.aborted);
+    Assert.areEqual(isStopped, Object.isNull(wake));
+    Assert.areEqual([...isStopped ? [] : [MessageAuthor.Provider], MessageAuthor.User, MessageAuthor.Provider].join(","), after.map(t => t.author).join(","));
+    Assert.areEqual(isStopped ? String.empty : "0", after.flatMap((t, index) => t.details.some(d => d.text === "The watch ended.") ? [index] : []).join(","));
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async givesATurnAProviderStartsAfterAStopItsOwnReplyWhileTheStoppedTurnItStartedBeforeStillEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    const completed = new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null);
+
+    const stopped = await WakeTurnsTests.wakeAsync(listener, new TurnWake("task-1", "npm run watch"));
+    const next = await listener.onWakeAsync(new TurnWake("task-2", "npm test", false, null, false, false, ["task-2"], true));
+    stopped.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null));
+    next?.end(completed);
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(Object.isNull(next));
+    Assert.areEqual(JSON.stringify([MessageStatus.Interrupted, MessageStatus.Completed]),
+      JSON.stringify((await WakeTurnsTests.afterAsync(host, chat.id, Listed.at(sent.replies, 0).sequence)).map(t => t.status)));
+  }
+
+  @TestMethod
+  public async holdsAWakeUpThatWaitsItsTurnWhileThePersonsReplyRunsAndShowsItAsTheNextReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
@@ -323,7 +447,7 @@ export class WakeTurnsTests {
     const own = Listed.at(running.replies, 0);
     await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
 
-    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev"));
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server stopped.", null, "w-1"));
     wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     const held = await WakeTurnsTests.afterAsync(host, chat.id, own.sequence);
@@ -342,6 +466,83 @@ export class WakeTurnsTests {
     Assert.areEqual(MessageStatus.Completed, shown.status);
     Assert.areEqual("Started when the background task `npm run dev` ended.|The server stopped.", shown.details.map(t => t.text).join("|"));
     Assert.isTrue(shown.sequence > own.sequence);
+  }
+
+  @TestMethod
+  public async startsAWakeUpThatWaitsItsTurnOnlyOnceTheReplyThatAskedForItHasFinished(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check the logs", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.adapter.requested(1);
+
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true));
+    const followed = Promise.withResolvers<void>();
+    let isFollowed = false;
+    wake.onFollowed(() => {
+      isFollowed = true;
+      followed.resolve();
+    });
+    const heldId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const ahead = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-2", "npm test"));
+    ahead.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    const [aheadId, behindId] = (await WakeTurnsTests.afterAsync(host, chat.id, own.sequence)).map(t => t.id);
+    Assert.isDefined(aheadId);
+    await host.until("the wake that ran ahead", async () => (await host.messages.findAsync(aheadId))?.status === MessageStatus.Completed);
+    const held = await WakeTurnsTests.messageAsync(host, heldId);
+    const during = [held.status, held.startedAt, isFollowed];
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    await followed.promise;
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(heldId, behindId);
+    Assert.areEqual(JSON.stringify([MessageStatus.Pending, null, false]), JSON.stringify(during));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(heldId))?.status);
+  }
+
+  @TestMethod
+  public async showsEachStepOfAWakeUpAsItHappensAndTimesItsWorkWhileAnotherReplyStartedBeforeItRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start the server", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const listener = WakeTurnsTests.listenerOf(host.adapter);
+    host.adapter.holdUntilAbort = true;
+    const running = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check the logs", null, null, [], [alice.id]));
+    const own = Listed.at(running.replies, 0);
+    await host.until("the running reply", async () => (await host.messages.findAsync(own.id))?.status === MessageStatus.Running);
+
+    const wake = await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev"));
+    const id = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, own.sequence), 0).id;
+    const stepsAsync = async (count: number): Promise<string> => {
+      await host.until(`step ${count}`, async () => (await WakeTurnsTests.messageAsync(host, id)).details.length === count + 1);
+      return new Date().toISOString();
+    };
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Command, "cat server.log", null, "w-1"));
+    const first = await stepsAsync(1);
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server stopped.", null, "w-2"));
+    const second = await stepsAsync(2);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the completed wake reply", async () => (await host.messages.findAsync(id))?.status === MessageStatus.Completed);
+    const shown = await WakeTurnsTests.messageAsync(host, id);
+    const next = await WakeTurnsTests.wakeAsync(wake, new TurnWake("item-2", "npm test"));
+    const nextId = Listed.at(await WakeTurnsTests.afterAsync(host, chat.id, shown.sequence), 0).id;
+    next.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the completed second wake reply", async () => (await host.messages.findAsync(nextId))?.status === MessageStatus.Completed);
+    const other = await host.messages.findAsync(own.id);
+    await host.engine.cancelAsync(new MessageIdParams(own.id));
+    await host.engine.waitForIdle();
+
+    const times = [shown.startedAt, shown.details[1]?.createdAt, first, shown.details[2]?.createdAt, second].map(t => Date.parse(t ?? String.empty));
+    Assert.areEqual(MessageStatus.Running, other?.status);
+    Assert.areEqual("cat server.log|The server stopped.", shown.details.slice(1, 3).map(t => t.text).join("|"));
+    Assert.areEqual(JSON.stringify(times.toSorted((t, u) => t - u)), JSON.stringify(times));
+    Assert.isTrue(Date.parse(shown.endedAt ?? String.empty) >= (times.at(-2) ?? Number.NaN));
   }
 
   @TestMethod
@@ -473,6 +674,69 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async givesAWakeThatPlannedFirstTheServersOfItsAccountOnceItsPlanIsApprovedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const home = await host.createProviderAsync("fake", "Home");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null, "ask"), work.id));
+    await host.engine.waitForIdle();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    Assert.isNotNull(turn);
+    const followed = Promise.withResolvers<void>();
+    turn.onFollowed(followed.resolve);
+    await followed.promise;
+    const shown = async (account: Provider): Promise<string> =>
+      (await turn.selectServersAsync(account, new AbortController().signal)).servers.map(t => t.name).join("+");
+
+    const planning = await shown(work);
+    turn.onPlanLeft();
+    await turn.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+    const approved = [await shown(work), await shown(home)];
+    turn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(",search,", [planning, ...approved].join(","));
+  }
+
+  @TestMethod
+  @TestData("ask", "search,")
+  @TestData("read", ",")
+  public async givesAWakeTheServersOfItsAccountAsTheyAreNowUnlessItOnlyReadsAsync(mode: string, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "read"];
+    host.adapter.readOnlyModes = ["read"];
+    host.adapter.sharedServerUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const home = await host.createProviderAsync("fake", "Home");
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null, mode), work.id));
+    await host.engine.waitForIdle();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    Assert.isNotNull(turn);
+    const followed = Promise.withResolvers<void>();
+    turn.onFollowed(followed.resolve);
+    await followed.promise;
+    const shown = async (account: Provider): Promise<string> =>
+      (await turn.selectServersAsync(account, new AbortController().signal)).servers.map(t => t.name).join("+");
+
+    const picked = [await shown(work), await shown(home)];
+    turn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, picked.join(","));
+  }
+
+  @TestMethod
   public async givesAWakeThePersonsEditsAsTheyAreNowRatherThanAsItsReplyStartedWithThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const service = new InstructionsService(host.context, host.events);
@@ -521,6 +785,38 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("search,search,", [launched, before, gone].join(","));
+  }
+
+  @TestMethod
+  public async tellsAWakesReachFromItsLaunchOnceTheServersSavedValueWasReplacedAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    host.adapter.savedSecretsUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const [first, second] = ["0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"].map(t => `teamrun.mcpSecret${t}`);
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["SEARCH_KEY"], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    host.secrets.values.set(first, "dummy-old");
+    host.secrets.values.set(second, "dummy-new");
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "SEARCH_KEY", first));
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string | null | undefined> => (await turn?.reachAsync())?.sharedValues.fingerprintOf("search");
+
+    const launched = host.adapter.requests.at(-1)?.sharedValues.fingerprintOf("search");
+    const before = await shown();
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "SEARCH_KEY", second));
+    const replaced = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(Object.isString(launched));
+    Assert.areEqual(launched, before);
+    Assert.isTrue(Object.isString(replaced) && replaced !== launched);
   }
 
   @TestMethod
@@ -793,6 +1089,163 @@ export class WakeTurnsTests {
     Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName),
       String(reply?.details.findLast(d => d.kind === DetailKind.Note)?.text));
     Assert.areEqual(true, host.log.lines.includes(Resources.formatPlanFirstStopFailed(Listed.at(sent.replies, 0).id, "Error")));
+  }
+
+  @TestMethod
+  @TestData("confirmed")
+  @TestData("refused")
+  @TestData("failed")
+  @TestData("absent")
+  @TestData("readOnly")
+  public async stopsAReplyWhoseProviderDoesntConfirmATurnThatStartedAfterPlanFirstTurnedOnResettingAndClosingItsSession(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    host.adapter.refusedPlans = answer === "refused" || answer === "readOnly" ? ["session-1"] : [];
+    if (answer === "readOnly")
+      host.adapter.modeIds = ["plan", "ask"];
+    host.adapter.planFailure = answer === "failed" ? new Error("The switch timed out") : null;
+    if (answer === "absent")
+      delete host.adapter.plansFirst;
+    const closed: string[] = [];
+    host.adapter.closeSessions = sessions => {
+      closed.push(...sessions);
+      return Promise.resolve();
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    WakeTurnsTests.turnsOnPlanFirstAtLaunch(host, chat.id);
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const stopped = answer !== "confirmed" && answer !== "readOnly";
+    Assert.areEqual(JSON.stringify([stopped ? MessageStatus.Cancelled : MessageStatus.Completed, stopped, stopped ? ["session-1"] : [],
+      stopped ? null : "session-1"]), JSON.stringify([reply?.status,
+      reply?.details.findLast(d => d.kind === DetailKind.Note)?.text === Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName), closed,
+      member?.nativeSessionId]));
+  }
+
+  @TestMethod
+  @TestData("confirmed")
+  @TestData("refused")
+  @TestData("absent")
+  @TestData("planning")
+  @TestData("off")
+  public async stopsAWakeBeforeItsProviderSendsItWhenPlanFirstTurnedOnAfterItsModeWasReadAndItsProviderDoesntConfirmIt(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    const closed: string[] = [];
+    host.adapter.closeSessions = sessions => {
+      closed.push(...sessions);
+      return Promise.resolve();
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    host.adapter.refusedPlans = answer === "confirmed" ? [] : ["session-1"];
+    if (answer === "absent")
+      delete host.adapter.plansFirst;
+    if (answer === "planning")
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    const turn = await WakeTurnsTests.wakeAsync(WakeTurnsTests.listenerOf(host.adapter), new TurnWake(null, null));
+    const followed = Promise.withResolvers<void>();
+    let interrupted = false;
+    turn.onInterrupt(() => { interrupted = true; });
+    turn.onFollowed(followed.resolve);
+    await followed.promise;
+    if (answer !== "off" && answer !== "planning") {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+    }
+    await turn.onStartedAsync(new TurnStart("session-1", true, null));
+    const stopsBeforeItsTurn = interrupted;
+    turn.end(new TurnResult(stopsBeforeItsTurn ? TurnOutcome.Interrupted : TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null),
+      null, null, null, null, null, !stopsBeforeItsTurn));
+    await host.engine.waitForIdle();
+
+    const reply = (await WakeTurnsTests.messagesAsync(host, await WakeTurnsTests.chatAsync(host, chat.id)))
+      .findLast(t => t.author === MessageAuthor.Provider);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const stopped = answer === "refused" || answer === "absent";
+    Assert.areEqual(JSON.stringify([stopped, stopped ? MessageStatus.Cancelled : MessageStatus.Completed, stopped, stopped ? ["session-1"] : [],
+      stopped ? null : "session-1"]), JSON.stringify([stopsBeforeItsTurn, reply?.status,
+      reply?.details.findLast(t => t.kind === DetailKind.Note)?.text === Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName), closed,
+      member?.nativeSessionId]));
+  }
+
+  @TestMethod
+  public async leavesAReplyThePersonStoppedWhileItsStartWasBeingConfirmedItsSessionAndNamesNoOtherReason(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    const closed: string[] = [];
+    host.adapter.closeSessions = sessions => {
+      closed.push(...sessions);
+      return Promise.resolve();
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    WakeTurnsTests.turnsOnPlanFirstAtLaunch(host, chat.id);
+    const asked = Promise.withResolvers<void>();
+    const switching = Promise.withResolvers<readonly string[]>();
+    host.adapter.plansFirst = () => {
+      asked.resolve();
+      return switching.promise;
+    };
+    const stopped = Promise.withResolvers<void>();
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = (request, listener, signal) => {
+      signal.addEventListener("abort", () => stopped.resolve(), { once: true });
+      return runTurn(request, listener, signal);
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    const id = Listed.at(sent.replies, 0).id;
+    await asked.promise;
+    const stopping = host.engine.cancelAsync(new MessageIdParams(id));
+    await stopped.promise;
+    switching.resolve(["session-1"]);
+    await stopping;
+    await host.engine.waitForIdle();
+
+    const reply = await host.messages.findAsync(id);
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, false, [], "session-1"]), JSON.stringify([reply?.status,
+      reply?.details.some(t => t.text === Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName)), closed, member?.nativeSessionId]));
+  }
+
+  @TestMethod
+  @TestData("late")
+  @TestData("at once")
+  public async logsEachStepThatFailsWhileStoppingAReplyWhoseStartIsntConfirmedAndStillStopsItWithItsNote(failure: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    host.adapter.refusedPlans = ["session-1"];
+    host.adapter.closeSessions = (): Promise<void> => {
+      const error = new Error("The session could not be closed");
+      if (failure === "at once")
+        throw error;
+      return Promise.reject(error);
+    };
+    const setMemberSession = host.chats.setMemberSessionAsync.bind(host.chats);
+    host.chats.setMemberSessionAsync = (params, session, resumed, account, transaction) => Object.isNull(session)
+      ? Promise.reject(new Error("The session could not be reset")) : setMemberSession(params, session, resumed, account, transaction);
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    WakeTurnsTests.turnsOnPlanFirstAtLaunch(host, chat.id);
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    const id = Listed.at(sent.replies, 0).id;
+    const reply = await host.messages.findAsync(id);
+    Assert.areEqual(MessageStatus.Cancelled, reply?.status);
+    Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName),
+      String(reply?.details.findLast(d => d.kind === DetailKind.Note)?.text));
+    Assert.areEqual(2, host.log.lines.filter(t => t === Resources.formatPlanFirstStartStopFailed(id, "Error")).length);
   }
 
   @TestMethod
@@ -1188,7 +1641,7 @@ export class WakeTurnsTests {
     const listener = WakeTurnsTests.listenerOf(host.adapter);
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 2)
-        (await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev")))
+        (await WakeTurnsTests.wakeAsync(listener, new TurnWake("item-1", "npm run dev", false, null, false, true)))
           .end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
     };
     const asked = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check it", null, null, [], [alice.id]));
@@ -1496,6 +1949,19 @@ export class WakeTurnsTests {
       ChangeSignal.notify();
       resolve();
     }, { once: true }));
+  }
+
+  private static turnsOnPlanFirstAtLaunch(host: CoreHost, chatId: string): void {
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    let turnedOn = false;
+    host.adapter.runTurn = async (request, listener, signal) => {
+      if (!request.isolated && !turnedOn) {
+        turnedOn = true;
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chatId, true));
+        await host.engine.planFirstAsync(chatId);
+      }
+      return await runTurn(request, listener, signal);
+    };
   }
 
   private static plans(adapter: FakeProviderAdapter): void {

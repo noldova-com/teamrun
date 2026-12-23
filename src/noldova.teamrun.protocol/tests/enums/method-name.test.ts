@@ -58,10 +58,25 @@ export class MethodNameTests {
     Assert.areEqual("ChatFolderCount", MethodName.ChatFolderCount);
     Assert.areEqual("ChatRewind", MethodName.ChatRewind);
     Assert.areEqual("ChatRewindScope", MethodName.ChatRewindScope);
+    Assert.areEqual("ChatScratchList", MethodName.ChatScratchList);
+    Assert.areEqual("ChatScratchRead", MethodName.ChatScratchRead);
+    Assert.areEqual("ChatScratchMeasure", MethodName.ChatScratchMeasure);
+    Assert.areEqual("ChatScratchClean", MethodName.ChatScratchClean);
+    Assert.areEqual("ScratchRulesRead", MethodName.ScratchRulesRead);
+    Assert.areEqual("ScratchRulesSave", MethodName.ScratchRulesSave);
+    Assert.areEqual("ScratchRulesPlan", MethodName.ScratchRulesPlan);
+    Assert.areEqual("ScratchRulesRun", MethodName.ScratchRulesRun);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
     Assert.areEqual("CreatedPullRequestList", MethodName.CreatedPullRequestList);
+    Assert.areEqual("PushedRepositoryList", MethodName.PushedRepositoryList);
+    Assert.areEqual("PullRequestsMatch", MethodName.PullRequestsMatch);
+    Assert.areEqual("TeammatePullRequestList", MethodName.TeammatePullRequestList);
+    Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
+    Assert.areEqual("PersonFlagAdd", MethodName.PersonFlagAdd);
+    Assert.areEqual("PersonFlagRemove", MethodName.PersonFlagRemove);
+    Assert.areEqual("PersonFlagDone", MethodName.PersonFlagDone);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
     Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);
@@ -72,6 +87,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
+    Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);
     Assert.areEqual("MessageCutRead", MethodName.MessageCutRead);
     Assert.areEqual("MessageDetailsPage", MethodName.MessageDetailsPage);
     Assert.areEqual("MessageCancel", MethodName.MessageCancel);
@@ -79,6 +95,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageCommandMove", MethodName.MessageCommandMove);
     Assert.areEqual("ReportCommandMove", MethodName.ReportCommandMove);
     Assert.areEqual("ChatCancel", MethodName.ChatCancel);
+    Assert.areEqual("RunningRepliesStop", MethodName.RunningRepliesStop);
     Assert.areEqual("ApprovalList", MethodName.ApprovalList);
     Assert.areEqual("ApprovalDecide", MethodName.ApprovalDecide);
     Assert.areEqual("BackgroundTaskList", MethodName.BackgroundTaskList);
@@ -148,6 +165,9 @@ export class MethodNameTests {
     Assert.areEqual("OrganizationLayoutRead", MethodName.OrganizationLayoutRead);
     Assert.areEqual("OrganizationLayoutSave", MethodName.OrganizationLayoutSave);
     Assert.areEqual("TeammateWorkRead", MethodName.TeammateWorkRead);
+    Assert.areEqual("TeammateChatSettingsList", MethodName.TeammateChatSettingsList);
+    Assert.areEqual("ChatReplySettingsList", MethodName.ChatReplySettingsList);
+    Assert.areEqual("RunningSettingsRead", MethodName.RunningSettingsRead);
   }
 
   @TestMethod

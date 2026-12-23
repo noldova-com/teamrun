@@ -31,6 +31,7 @@ import { GlobalMockCheck } from "./checks/global-mock-check.ts";
 import { LicenseHeaderCheck } from "./checks/license-header-check.ts";
 import type { ICheck } from "./checks/interfaces/i-check.ts";
 import type { ISelectableCheck } from "./checks/interfaces/i-selectable-check.ts";
+import { MessageReadCheck } from "./checks/message-read-check.ts";
 import { OnPushCheck } from "./checks/on-push-check.ts";
 import { PackageCheck } from "./checks/package-check.ts";
 import { PackageTestCheck } from "./checks/package-test-check.ts";
@@ -38,8 +39,9 @@ import { PreInstallImportCheck } from "./checks/pre-install-import-check.ts";
 import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
-import { TestWaitCheck } from "./checks/test-wait-check.ts";
 import { TypeCheck } from "./checks/type-check.ts";
+import { TypeOnlyPackageCheck } from "./checks/type-only-package-check.ts";
+import { UpdateDataCheck } from "./checks/update-data-check.ts";
 import { VersionFileCheck } from "./checks/version-file-check.ts";
 import { PackageBuild } from "./packages/package-build.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
@@ -52,7 +54,7 @@ import { RunnerTotals } from "./totals/runner-totals.ts";
 
 export class Test {
   private static readonly USAGE: string = "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
-    + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n";
+    + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--shard=<part>/<parts>] [--skip-test-details] [--skip-coverage-details]]\n";
   private static readonly SEPARATE_VARIABLE: string = "NOLDOVA_SEPARATE_TEST";
   private static readonly ANGULAR: string = "angular";
   private static readonly USAGE_EXIT_CODE: number = 2;
@@ -107,7 +109,7 @@ export class Test {
       if (options.repeat > 1)
         this.output.write(`\nRun ${run} of ${options.repeat}\n`);
       const exitCode = options.filters.length === 0
-        ? await this.runChecksAsync(await this.createChecksAsync(flaky, options), null, flaky, this.createReadingStage())
+        ? await this.runWholeAsync(options, flaky)
         : await this.runFilteredAsync(options, flaky);
       if (exitCode !== 0) {
         if (options.repeat > 1)
@@ -135,6 +137,14 @@ export class Test {
       results.push(passed);
     }
     return results;
+  }
+
+  private async runWholeAsync(options: TestOptions, flaky: FlakyRecord | null): Promise<number> {
+    const part = options.packagePart;
+    if (Object.isNull(part) || part.isFirst)
+      return await this.runChecksAsync(await this.createChecksAsync(flaky, options), null, flaky, this.createReadingStage());
+    const build = new PackageBuild(this.root, this.runner, this.environment);
+    return await this.runChecksAsync([[new PackageTestCheck(this.root, build, this.runner, this.environment, flaky, options)]], `Part ${part.label} runs its share of the package tests; part 1 runs the other checks.\n`, null, null);
   }
 
   private createReadingStage(): ChildStage {
@@ -275,6 +285,7 @@ export class Test {
     const { EnumValueCheck } = await import("./checks/enum-value-check.ts");
     const { InterfaceNameCheck } = await import("./checks/interface-name-check.ts");
     const { PagesBoundaryCheck } = await import("./checks/pages-boundary-check.ts");
+    const { TestWaitCheck } = await import("./checks/test-wait-check.ts");
     const { SyntaxTreeReader } = await import("./structure/syntax-tree.reader.ts");
     const syntax = new SyntaxTreeReader(this.root);
     return [
@@ -284,6 +295,7 @@ export class Test {
       new TestWaitCheck(this.root, files),
       new DocsShotCheck(this.root, files),
       new GlobalMockCheck(this.root, files),
+      new MessageReadCheck(this.root, files),
       new FieldOrderCheck(this.root, files),
       new ReadingFilterCheck(async () => await this.createChecksAsync(null, TestOptions.parse([])), async () => await this.createSelectableChecksAsync(null, TestOptions.parse([]))),
       new BucketNameCheck(files, syntax),
@@ -296,7 +308,9 @@ export class Test {
       new DependencyPinCheck(this.root, files),
       new OnPushCheck(this.root, async () => await files.listAsync()),
       new PreInstallImportCheck(this.root),
-      new VersionFileCheck(this.root)
+      new VersionFileCheck(this.root),
+      new TypeOnlyPackageCheck(this.root),
+      new UpdateDataCheck(this.root)
     ];
   }
 }

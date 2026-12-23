@@ -12,7 +12,7 @@ import type { ReadStream } from "node:tty";
 
 import { CliCommandException, CliCommandResult, UsageException } from "@noldova/desktop.cli";
 import {
-  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, type ProviderModel,
+  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, ProviderModel,
   Resources as ProtocolResources, RequestedSettings, SenderEnvironment, Teammate, TeammateMention, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -45,10 +45,11 @@ export class SendCommand extends TeamRunCommand {
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const available = teammates.map(t => new TeammateMention(t.id, t.name));
     const mentioned = (Object.isNull(token) ? MentionResolver.resolve(text, available) : MentionResolver.resolveTeammateText(text, available)).map(t => t.teammateId);
+    const starting = Object.isNull(token) ? mentioned : MentionResolver.resolveAddressed(text, available);
     const responder = values.readOptionalText(Resources.teammateValue);
     const responderId = Object.isNull(responder) ? null : SendCommand.findTeammate(teammates, responder).id;
     const kind = values.readOptionalText(Resources.kindValue);
-    const named = mentioned.length > 0 || !Object.isNull(responderId);
+    const named = starting.length > 0 || !Object.isNull(responderId);
     const fallback = named || !Object.isNull(kind) || !Object.isNull(token) ? null : await this.readDefaultAsync(signal);
     if (!named && Object.isNull(kind) && Object.isNull(token) && Object.isNull(fallback))
       throw new UsageException(Resources.noResponder);
@@ -107,7 +108,7 @@ export class SendCommand extends TeamRunCommand {
     if (Object.isNull(own.speed))
       return null;
     const catalog = await this.client.readModelsAsync(own.kind, providerId, signal);
-    return SendCommand.speedIn(catalog.models.find(t => t.matches(model)), own.speed);
+    return SendCommand.speedIn(ProviderModel.findIn(catalog.models, model), own.speed);
   }
 
   private static speedIn(model: ProviderModel | undefined, speed: string | null): string | null {

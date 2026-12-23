@@ -20,7 +20,7 @@
   align-items: center;
   gap: var(--nol-space-1);
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
@@ -60,7 +60,7 @@
   color: var(--nol-text);
 }
 
-.wake-chat {
+.wake-chats .wake-chat {
   color: var(--nol-link);
 }
 
@@ -70,25 +70,70 @@
 }
 
 .wake-replies {
-  display: flex;
-  flex-direction: column;
   gap: var(--nol-space-1);
   padding-block-end: var(--nol-space-2);
-  color: var(--nol-text);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
+}
+
+.wake-line + .wake-replies.as-step {
+  margin-block-start: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2);
+  padding-block-end: 0;
 }
 
 .wake-reply-heading {
   margin: 0;
-  margin-block-start: calc(var(--nol-space-2) - var(--nol-space-1));
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
 
-.wake-reply-text {
+.wake-reply-heading:not(:first-child) {
+  margin-block-start: calc(var(--nol-space-2) - var(--nol-space-1));
+}
+
+.wake-task-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--nol-pointer-target);
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font: inherit;
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  text-align: start;
+  cursor: pointer;
+}
+
+.wake-task-row.plain {
+  cursor: default;
+}
+
+button.wake-task-row:hover {
+  color: var(--nol-text);
+}
+
+.wake-task-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wake-task-arrow {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: var(--nol-icon-button-target);
+  font-size: var(--nol-icon);
+}
+
+.wake-task-body {
+  padding-block: var(--nol-space-1) var(--nol-space-2);
+}
+
+.wake-reply-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -97,7 +142,6 @@
 .wake-chats {
   display: flex;
   flex-direction: column;
-  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -111,12 +155,7 @@
 }
 
 .wake-chats-note {
-  color: var(--nol-text-muted);
   user-select: text;
-}
-
-.wake-command-text {
-  font-family: var(--nol-font-mono);
 }
 
 .wake-reply-markdown {

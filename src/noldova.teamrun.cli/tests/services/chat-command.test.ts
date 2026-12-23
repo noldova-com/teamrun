@@ -275,6 +275,18 @@ export class ChatCommandTests {
     Assert.areEqual(0, console.listening);
   }
 
+  @TestMethod
+  public async keepsTheWakeAndTheAddressedTeammatesOfEachSendInItsResult(): Promise<void> {
+    const console = new ScriptedConsole(["@Alice go", ""]);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[]], [[]]);
+    context.answer("teamrun.messageSend", () => new MessageSendResult(SampleData.user("m1", "c1", 0, "@Alice go"), [], "w1", ["t1"]).toJson());
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console);
+
+    const sent = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
+    Assert.areEqual("w1 t1", sent.map(t => `${t.wakeId} ${t.addressedTeammateIds?.join(",")}`).join("|"));
+  }
+
   private static answering(context: RecordingCliContext, console: ScriptedConsole, events: readonly (readonly (readonly [string, Message])[])[],
     replies: readonly (readonly string[])[] = [["m2"]], each?: () => void): RecordingCliContext {
     let sends = 0;

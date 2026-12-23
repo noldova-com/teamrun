@@ -17,8 +17,9 @@ export class MessagePageParams {
   public readonly beforeSequence: number | null;
   public readonly afterSequence: number | null;
   public readonly limit: number;
+  public readonly shortensSteps: boolean;
 
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number) {
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Object.isNull(beforeSequence) && (!Number.isInteger(beforeSequence) || beforeSequence < 0))
       throw new ArgumentOutOfRangeException(Resources.beforeSequenceField, beforeSequence);
@@ -33,12 +34,14 @@ export class MessagePageParams {
     this.beforeSequence = beforeSequence;
     this.afterSequence = afterSequence;
     this.limit = limit;
+    this.shortensSteps = shortensSteps;
   }
 
   public static fromJson(value: unknown, path?: string): MessagePageParams {
     const reader = JsonReader.fromValue(value, path);
     return new MessagePageParams(reader.readNonBlankString(Resources.chatIdField), reader.readNullableInteger(Resources.beforeSequenceField),
-      reader.readNullableInteger(Resources.afterSequenceField), reader.readInteger(Resources.limitField));
+      reader.readNullableInteger(Resources.afterSequenceField), reader.readInteger(Resources.limitField),
+      reader.hasField(Resources.shortensStepsField) ? reader.readBoolean(Resources.shortensStepsField) : false);
   }
 
   public toJson(): JsonObject {
@@ -46,7 +49,8 @@ export class MessagePageParams {
       [Resources.chatIdField]: this.chatId,
       [Resources.beforeSequenceField]: this.beforeSequence,
       [Resources.afterSequenceField]: this.afterSequence,
-      [Resources.limitField]: this.limit
+      [Resources.limitField]: this.limit,
+      ...(this.shortensSteps ? { [Resources.shortensStepsField]: true } : {})
     };
   }
 }

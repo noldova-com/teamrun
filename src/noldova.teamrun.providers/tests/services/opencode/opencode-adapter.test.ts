@@ -17,6 +17,7 @@ import { type IProcessStarter, NodeProcessStarter, ProviderAbilityTable, Resourc
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { ArgumentMissingStarter } from "../../fixtures/argument-missing-starter.fixture.js";
 import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
@@ -24,7 +25,6 @@ import { OpencodeTestHost } from "../../fixtures/opencode-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { VerboseMissingStarter } from "../../fixtures/verbose-missing-starter.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
@@ -179,7 +179,7 @@ export class OpencodeAdapterTests {
   public keepsTheSessionsLevelsForEveryModelWhenItsVerboseListCantStart(): Promise<void> {
     return OpencodeAdapterTests.assertLevels({},
       "anthropic/claude-sonnet-4-5:high,low,default:default|opencode/beam-free:high,low,default:default|opencode/big-pickle:high,low,default:default",
-      host => new VerboseMissingStarter(host.terminator, host.directory.resolve("missing-opencode")));
+      host => new ArgumentMissingStarter(host.terminator, "--verbose", host.directory.resolve("missing-opencode")));
   }
 
   @TestMethod
@@ -214,6 +214,7 @@ export class OpencodeAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, turn.outcome);
     Assert.areEqual(Resources.opencodeSignInHint, turn.error);
     Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
+    Assert.isTrue((await adapter.listModels(host.provider)).saysSignedOut);
     Assert.isTrue(Resources.opencodeSignInHint.includes("opencode auth login"));
   }
 

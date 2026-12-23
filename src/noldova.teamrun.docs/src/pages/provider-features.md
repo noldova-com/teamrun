@@ -21,7 +21,7 @@ For OpenCode, fx and Pi, **Install** works by running the tool's own installer i
 ## At a glance
 
 - **Codex and Claude Code:** rewind, compaction, plan and read-only modes, plan usage meters, and carrying on with another account when usage runs out.
-  Codex takes a message into a running reply; Claude Code answers it after.
+  Both take a message into a running reply; Claude Code does while it uses a tool.
 - **Grok:** rewind, compaction, plan and read-only modes, plan usage meters, and messages into a running reply.
 - **GitHub Copilot:** compaction, plan and read-only modes and plan usage meters; no rewind within its session, and it doesn't ask you questions.
 - **Pi:** rewind, compaction, a read-only mode and messages into a running reply; no plan mode.
@@ -43,8 +43,8 @@ The tables below have every ability: read down your provider's column.
 | Compacts on its own | Works | Works | Works | Works | Works | Not checked yet | Works | Works | Works | Not checked yet | Not checked yet |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Not built yet | Works | Can't | Not checked yet |
-| Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
+| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Works | Works | Can't | Not checked yet |
+| Steer a message into a running turn | Works | Works | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
 | Chat title written by the model | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Can't | Can't |
 | Choose a model | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
 | Choose an effort | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Works |
@@ -57,13 +57,13 @@ The tables below have every ability: read down your provider's column.
 | TeamRun's approved tools run without asking | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Works |
 | The provider asks the person questions | Works | Works | Works | Can't | Can't | Can't | Can't | Works | Works | Not checked yet | Works |
 | Plan checklist in the reply | Works | Works | Works | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Works |
-| Tokens and cost of a reply | Works | Works | Works | Works | Works | Can't | Works | Can't | Works | Can't | Works |
-| Plan-limit meters | Works | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Tokens and cost of a reply | Works | Works | Works | Works | Works | Can't | Works | Not built yet | Works | Can't | Works |
+| Plan-limit meters | Works | Works | Works | Works | Can't | Can't | Can't | Works | Can't | Can't | Can't |
 | Rows for the provider's own sub-agents | Works | Works | Works | Works | Can't | Not built yet | Can't | Works | Can't | Can't | Can't |
 | A background sub-agent outlives its turn | Works | Works | Works | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
 | Stop one sub-agent | Can't | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | Follow and stop background commands | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works |
-| Move a running command to the background | Can't | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Move a running command to the background | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
 | TeamRun's explorer sub-agent | Can't | Works | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works | Can't | Not built yet |
 | Generated images in the reply | Works | Can't | Works | Can't | Not checked yet | Works | Can't | Works | Can't | Not checked yet | Works |
 | TeamRun's tools in a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
@@ -94,7 +94,7 @@ Commands you type in the composer starting with `/`.
 
 **Claude Code**
 
-- It can't take a message into a running turn: Claude Code answers such a message only after the reply, in a turn of its own that TeamRun doesn't show.
+- It takes a message into a running turn only while it uses a tool, and only from Claude Code 2.1.286 on; while it writes or asks you, the message waits.
 
 **Codex**
 
@@ -141,9 +141,10 @@ Commands you type in the composer starting with `/`.
 - No rewind yet: the Antigravity CLI can copy a session, but TeamRun doesn't use that yet.
 - It compacts on its own near the model's context limit, and `/compact` compacts at once.
 - No plan checklist: it writes its plan's steps as plain text.
+- Extra folders don't fence it in: TeamRun passes them, but its tools can read and write outside them without asking, so removing a folder from a chat doesn't reliably take access away.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
-- No account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
-- No extra folders yet: the CLI takes them, but TeamRun doesn't pass them yet.
+- The plan, but no account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
+- Two sets of plan limits, one for its Gemini models and one for its Claude and GPT models.
 - One account per computer: the CLI keeps one sign-in in your computer's keychain, shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer.
 
 **Pi**

@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { type ITimer, NodeTimer, TimeoutException } from "@noldova/teamrun.core";
+import { JsonDepth } from "@noldova/teamrun.protocol";
 
 import { MessageFraming } from "../../enums/message-framing.js";
 import { AcpConnectionException } from "../../exceptions/acp-connection.exception.js";
@@ -49,6 +50,8 @@ export class AcpClient {
   private ended: boolean = false;
   private launched: number | null = null;
   private handled: Promise<void> = Promise.resolve();
+  private received: number = 0;
+  private handling: number = 0;
   private broken: boolean = false;
   private exitReported: boolean = false;
 
@@ -102,6 +105,14 @@ export class AcpClient {
 
   public get isStopping(): boolean {
     return this.stopping;
+  }
+
+  public get receivedNotifications(): number {
+    return this.received;
+  }
+
+  public get handlingNotification(): number {
+    return this.handling;
   }
 
   public get processClosed(): Promise<void> {
@@ -228,7 +239,7 @@ export class AcpClient {
 
   private dispatch(text: string): boolean {
     try {
-      this.handle(JsonReader.parse(text));
+      this.handle(JsonDepth.parse(text));
       return true;
     }
     catch (error) {
@@ -277,7 +288,11 @@ export class AcpClient {
           .finally(() => this.reverseRequests.delete(id));
       }
       else {
-        this.enqueue(() => listener?.onNotificationAsync(method, params));
+        const number = ++this.received;
+        this.enqueue(() => {
+          this.handling = number;
+          return listener?.onNotificationAsync(method, params);
+        });
       }
       return;
     }

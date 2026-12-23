@@ -19,6 +19,7 @@ import { ChatCommand } from "./chat-command.js";
 import { ChatsCommand } from "./chats-command.js";
 import { CheckProviderCommand } from "./check-provider-command.js";
 import { DeleteChatCommand } from "./delete-chat-command.js";
+import { FlagForPersonCommand } from "./flag-for-person-command.js";
 import { ForgetProjectCommand } from "./forget-project-command.js";
 import { LiveCheckCommand } from "./live-check-command.js";
 import { MessagesCommand } from "./messages-command.js";
@@ -29,6 +30,8 @@ import { OpenFolderCommand } from "./open-folder-command.js";
 import { ProjectsCommand } from "./projects-command.js";
 import { ReadContentCommand } from "./read-content-command.js";
 import { ReadCutCommand } from "./read-cut-command.js";
+import { OwnSettingsCommand } from "./own-settings-command.js";
+import { RemoveFlagCommand } from "./remove-flag-command.js";
 import { RemoveProviderCommand } from "./remove-provider-command.js";
 import { RenameChatCommand } from "./rename-chat-command.js";
 import { RewindCommand } from "./rewind-command.js";
@@ -37,6 +40,7 @@ import { SearchCommand } from "./search-command.js";
 import { SendCommand } from "./send-command.js";
 import type { TeamRunCommand } from "./teamrun-command.js";
 import { TeammatesCommand } from "./teammates-command.js";
+import { TurnToken } from "./turn-token.js";
 
 export class CliPart implements ICliPart {
   private readonly environment: Readonly<Record<string, string | undefined>>;
@@ -53,6 +57,7 @@ export class CliPart implements ICliPart {
   public async activateAsync(context: ICliPartContext): Promise<void> {
     const client = new RuntimeClient(context);
     const sender = new SendCommand(client, this.environment, this.input);
+    const token = new TurnToken(this.environment);
     const commands: readonly TeamRunCommand[] = [
       new ProjectsCommand(client),
       new OpenFolderCommand(client),
@@ -68,7 +73,7 @@ export class CliPart implements ICliPart {
       new ReadContentCommand(client),
       sender,
       new ChatCommand(client, sender, this.powerShell),
-      new CancelCommand(client),
+      new CancelCommand(client, this.environment),
       new RewindCommand(client),
       new ApprovalsCommand(client),
       new ProvidersCommand(client),
@@ -77,7 +82,10 @@ export class CliPart implements ICliPart {
       new RemoveProviderCommand(client),
       new ModelsCommand(client),
       new LiveCheckCommand(client),
-      new TeammatesCommand(client)
+      new TeammatesCommand(client),
+      new FlagForPersonCommand(client, token),
+      new RemoveFlagCommand(client, token),
+      new OwnSettingsCommand(client, token)
     ];
     for (const command of commands)
       context.registerCommand(command.name, command);

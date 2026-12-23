@@ -67,6 +67,7 @@ import { ProjectsViewComponent } from "../../../../src/app/components/projects-v
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { ProjectsGroup } from "../../../../src/app/enums/projects-group";
 import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
+import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { OrganizationNode } from "../../../../src/app/models/organization.node";
 import { BrowserAvailability } from "../../../../src/app/services/browser-availability";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -94,6 +95,7 @@ import { RowEnd } from "../../../fixtures/row-end.fixture";
 import { RowPair } from "../../../fixtures/row-pair.fixture";
 import { RowTooltip } from "../../../fixtures/row-tooltip.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ProjectsViewComponent", () => {
@@ -661,6 +663,59 @@ describe("ProjectsViewComponent", () => {
     await settle();
     expect(row.querySelector(".nol-teamrun-waiting")).toBeNull();
     expect(row.querySelector(".nol-teamrun-working nol-teamrun-teammate-status")).not.toBeNull();
+  });
+
+  it("marks a conversation with a flag for you with the blue dot, working or not, unless it waits for an answer", async () => {
+    await create(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]));
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?", null, SampleData.conversation.id));
+    await settle();
+    const row = conversationRow(SampleData.conversation.title);
+    const marks = (): (string | null | undefined)[] => [...row.querySelectorAll(".nol-teamrun-waiting, .nol-teamrun-working .dot")].map(t => t.getAttribute("aria-label"));
+    const flagged = marks();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval).toJson());
+    await settle();
+    const waiting = marks();
+
+    expect([flagged, waiting]).toEqual([["For you, no rush, still working: Which branch?"], [Resources.awaitingApprovalLabel]]);
+  });
+
+  it("opens nothing from a blue dot whose last flag ended just before the click", async () => {
+    await create();
+    const row = conversationRow(SampleData.conversation.title);
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
+    await settle();
+
+    const dot = part(row, ".nol-teamrun-flag");
+    SampleFlags.emitIn(context, SampleData.conversation.id);
+    dot.click();
+    await settle();
+
+    expect([opened(), store.focus(), row.querySelector(".nol-teamrun-flag")]).toEqual([[], null, null]);
+  });
+
+  it("opens a flagged chat at the newest flag's message from its blue dot, and from its row's menu for the keyboard", async () => {
+    await create();
+    const row = conversationRow(SampleData.conversation.title);
+    const labels = async (): Promise<string[]> => {
+      part(row, ".nol-teamrun-row-actions").click();
+      await settle();
+      const found = texts("button[nol-menu-item] .nol-menu-item-label", document);
+      await userEvent.keyboard("{Escape}");
+      await settle();
+      return found;
+    };
+    const bare = await labels();
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "bob", "c1", 5));
+    await settle();
+
+    part(row, ".nol-teamrun-flag").click();
+    await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c1", "m-f2", 5)));
+    const clicked = opened();
+    store.focusMessage(null);
+    await choose(row, Resources.showFlagLabel);
+
+    await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c1", "m-f2", 5)));
+    expect([bare.includes(Resources.showFlagLabel), clicked]).toEqual([false, [`${Resources.conversationDocumentName} c1`]]);
   });
 
   it("marks a conversation whose reply waits only for answers with a question mark, and with the raised hand once a permission waits too", async () => {
@@ -3091,6 +3146,27 @@ describe("ProjectsViewComponent", () => {
       expect(levels).toEqual(["1", "2", "2", "2", "2", "3", "3", "3", "2", "3", "1", "2", "3"]);
       expect(chats()).toEqual([scratch.title]);
       expect(/no department/iu.test(element().querySelector(".nol-teamrun-organization-list")?.textContent ?? "")).toBe(false);
+    });
+
+    it("opens the flag's own chat at its message from a teammate's blue dot or its row's menu, not the teammate's chat in the organization, and nothing from another dot", async () => {
+      conversations = [SampleData.conversation, grokChat];
+      await createOrganization();
+      const dotOf = (name: string): HTMLElement => part(teammateRow(name), ".nol-teamrun-twistie");
+      const cursors = (): string[] => [dotOf("Grok"), dotOf("Opus 1")].map(t => getComputedStyle(t).cursor);
+      dotOf("Grok").click();
+      await settle();
+      const unflagged = [opened(), cursors()];
+      SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));
+      await settle();
+
+      dotOf("Grok").click();
+      await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c1", "m-f1", 7)));
+      const clicked = [opened(), cursors()];
+      store.focusMessage(null);
+      await choose(teammateRow("Grok"), Resources.showFlagLabel);
+
+      await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c1", "m-f1", 7)));
+      expect([unflagged, clicked]).toEqual([[[], ["auto", "auto"]], [[`${Resources.conversationDocumentName} c1`], ["pointer", "auto"]]]);
     });
 
     it("lists each placed chat under the teammate or department it is placed under, newest first, a level deeper, and keeps it out of Projects and Chats", async () => {

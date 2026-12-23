@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, SubAgent } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, QuestionAnswer, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
   from "@noldova/teamrun.providers";
 
@@ -219,7 +219,7 @@ export class ClaudeTurnTests {
     Assert.areEqual("claude-opus-5", turn.observed.model);
     Assert.areEqual("claude-opus-5", result.observed.model);
     Assert.areEqual("high", result.observed.effort);
-    Assert.areEqual("2.1.244", result.observed.harnessVersion);
+    Assert.areEqual("2.1.205", result.observed.harnessVersion);
     Assert.areEqual(0, query.accountInfoReads);
     Assert.isFalse(Object.hasOwn(result.observed.toJson(), "identity"));
     Assert.isFalse(JSON.stringify(listener.observations.map(t => t.toJson())).includes("a@b.c"));
@@ -403,6 +403,26 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async saysInPlainWordsThatAReplyReachedItsStepLimitAndOffersToRaiseItButNotOnAStoppedReplyOrAnotherFailure(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turnOf = (): ClaudeTurn => new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, 400);
+    const [reached, stopped, failed] = [turnOf(), turnOf(), turnOf()];
+    const limited = (): FakeClaudeQuery => new FakeClaudeQuery([SdkMessages.init("s-3", "none", null, []),
+      SdkMessages.failure("s-3", "error_max_turns", ["Reached maximum number of turns (400)"])]);
+    stopped.markInterrupted();
+
+    await TurnFeed.consume(reached, limited());
+    await TurnFeed.consume(stopped, limited());
+    await TurnFeed.consume(failed, new FakeClaudeQuery([SdkMessages.init("s-3", "none", null, []), SdkMessages.failure("s-3", "error_during_execution", ["a"])]));
+    const results = [reached, stopped, failed].map(t => t.toResult());
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, Resources.formatStepLimitReached(Resources.claudeDisplayName, 400), ReplyAction.RaiseStepLimit],
+      [TurnOutcome.Interrupted, null, null], [TurnOutcome.Failed, "error_during_execution: a", null]]),
+    JSON.stringify(results.map(t => [t.outcome, t.error, t.action])));
+  }
+
+  @TestMethod
   public async runsOnAnApiKeyWithoutReadingTheAccountOrASessionNote(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
@@ -480,6 +500,20 @@ export class ClaudeTurnTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 0, ["1 of 10", "ended"]]), JSON.stringify([turn.outcome, query.interruptCount,
       listener.retries.map(t => Object.isNull(t) ? "ended" : `${t.attempt} of ${t.maximum}`)]));
+  }
+
+  @TestMethod
+  public async failsAtTheSecondUnauthorizedRetryWithASubscriptionSignInAndOffersTheSignIn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
+      SdkMessages.retry("s-1", 2, 401, "authentication_failed"), SdkMessages.failure("s-1", "error_during_execution", [])]);
+
+    await TurnFeed.consume(turn, query);
+
+    const result = turn.toResult();
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn, 1]),
+      JSON.stringify([result.outcome, result.error, result.action, query.interruptCount]));
   }
 
   @TestMethod
@@ -613,10 +647,12 @@ export class ClaudeTurnTests {
       await turn.decide("ExitPlanMode", { plan: "# Move the cache" }, new AbortController().signal, "tu-1");
       await TurnFeed.consume(turn, query);
 
-      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}`);
+      const plans = listener.details.filter(t => t.kind === DetailKind.Plan).map(t => ReplyPlan.fromJson(t.payload));
+      Assert.isTrue(plans.every(t => t.text === "# Move the cache"));
+      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}:${plans.map(t => t.approved ? "approved" : t.rejected ? "kept" : "asked").join("-")}`);
     }
 
-    Assert.areEqual("true:1:1:1,false:1:0:0", seen.join(","));
+    Assert.areEqual("true:1:1:1:asked-approved,false:1:0:0:asked-approved-kept", seen.join(","));
   }
 
   @TestMethod
@@ -679,6 +715,28 @@ export class ClaudeTurnTests {
 
     Assert.areEqual("Claude Code couldn't leave its plan mode once the plan was approved: it didn't answer within 0.005 s.",
       listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async asksToApproveExitPlanModesPlanAsAPlanAndAsksAboutOneWithoutAPlanAsAnyTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = "allow";
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const plan = "# Move the cache\n\n1. Move it.";
+    const ask = (input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<unknown> =>
+      turn.decide("ExitPlanMode", input, new AbortController().signal, "tu-1", subAgent, null, reason);
+
+    const answered = await ask({ plan, planFilePath: "/plans/a.md" });
+    await ask({ plan, allowedPrompts: ["run tests"] }, "Explorer", "To go on");
+    await ask({ plan: " " });
+
+    const [own, further, blank] = listener.asks;
+    Assert.areEqual(JSON.stringify({ behavior: "allow", updatedInput: { plan, planFilePath: "/plans/a.md" } }), JSON.stringify(answered));
+    Assert.areEqual("Plan ExitPlanMode Move the cache false", [own?.kind, own?.nativeKind, own?.summary, own?.isSummaryWhole].join(" "));
+    Assert.areEqual(JSON.stringify({ plan }), JSON.stringify(own?.payload));
+    Assert.areEqual("allow=Approve plan:Approved,deny=Keep planning:Denied", own?.options.map(t => `${t.id}=${t.label}:${t.outcome}`).join(","));
+    Assert.areEqual(JSON.stringify({ plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }), JSON.stringify(further?.payload));
+    Assert.areEqual(JSON.stringify([ApprovalKind.Tool, { tool: "ExitPlanMode", input: { plan: " " } }]), JSON.stringify([blank?.kind, blank?.payload]));
   }
 
   @TestMethod
@@ -774,14 +832,66 @@ export class ClaudeTurnTests {
     await TurnFeed.consume(ClaudeTurnTests.sharing(listener, secrets), new FakeClaudeQuery([
       SdkMessages.init("s-9", "none", null, []),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("tu-2", "mcp__teamrun__terminal_write",
-        { terminal_id: "t1", keys: "hunter2\r" })], "claude-opus-5"),
+        { terminal_id: "t1", keys: "hunter2\r", explanation: "Sends hunter2" })], "claude-opus-5"),
       sent,
       SdkMessages.success("s-9", "Done.")
     ]));
 
     const write = listener.details.filter(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:0");
     Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`]), JSON.stringify(write.map(t => t.text)));
+    const hidden = { terminal_id: "t1", keys: CoreResources.maskedSecret, explanation: ProtocolResources.hiddenSummary };
+    Assert.areEqual(JSON.stringify([hidden, hidden]), JSON.stringify(write.map(t => UsageValues.fieldOf(t.payload, "servedInput"))));
     Assert.isFalse(JSON.stringify(listener.details.map(t => [t.text, t.payload])).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async keepsTextTypedIntoAPageOnlyInMemoryAndNothingOfAnInputThatIsntTheTools(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__browser_type", { reference: "e1", text: "hunter2", also: 1 })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", "Typed.", false),
+        SdkMessages.toolResult("tu-2", "Bad input: hunter2", true)]),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__browser_type"));
+    const input = { reference: "e1", text: CoreResources.maskedSecret };
+    Assert.areEqual(JSON.stringify([["hunter2", input, "browser_type", input], [null, null, null, null]]), JSON.stringify(typed.map(t =>
+      [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.areEqual(JSON.stringify(["Typed.", "The call failed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async keepsNoTextTypedOnTheComputerNorTheResultOfItsCall(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const text = "hunter&<2>\"'\\é";
+    const click = { action: "click", x: 1, y: 2 };
+    await TurnFeed.consume(ClaudeTurnTests.sharing(listener, new TerminalSecrets()), new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [
+        SdkMessages.toolUse("tu-1", "mcp__teamrun__computer_type", { text, summary: "Types the name" }),
+        SdkMessages.toolUse("tu-2", "mcp__teamrun__computer_batch", { actions: [click, { action: "type", text }], summary: "Fills the form" }),
+        SdkMessages.toolUse("tu-3", "mcp__teamrun__computer_type", { value: text, summary: "Types the name" })], "claude-opus-5"),
+      SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-1", `Typed ${text}`, false),
+        SdkMessages.toolResult("tu-2", "Denied: 1 of 2 actions ran; action 2 (type) failed: The person didn't allow this input. Nothing was sent.", true),
+        SdkMessages.toolResult("tu-3", `Bad input: ${text}`, true)]),
+      SdkMessages.success("s-9", "Done.")
+    ]));
+
+    const typed = listener.details.filter(t => t.text.startsWith("mcp__teamrun__computer"));
+    const type = { text: CoreResources.maskedSecret, summary: "Types the name" };
+    const batch = { actions: [click, { action: "type", text: CoreResources.maskedSecret }], summary: "Fills the form" };
+    Assert.areEqual(JSON.stringify([[null, type, "computer_type", type], [null, batch, "computer_batch", batch], [null, null, "computer_type", null]]),
+      JSON.stringify(typed.map(t => [t.typed, ...["input", "servedTool", "servedInput"].map(field => UsageValues.fieldOf(t.payload, field) ?? null)])));
+    Assert.areEqual(JSON.stringify(["The text was typed.", "The batch stopped: the person didn't allow the input.",
+      "The call failed, so the text may not have been typed."]),
+      JSON.stringify(listener.details.filter(t => Object.isBoolean(UsageValues.fieldOf(t.payload, "isError"))).map(t => t.text)));
+    Assert.isFalse(JSON.stringify(listener.details).includes("hunter"));
   }
 
   @TestMethod
@@ -848,14 +958,42 @@ export class ClaudeTurnTests {
     Assert.areEqual("Command:Run in a terminal:inProgress,Command:Run in Bash:completed",
       run.map(t => `${t.kind}:${String((t.payload as Record<string, unknown>)["title"])}:${String((t.payload as Record<string, unknown>)["status"])}`).join(","));
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", run.at(-1)?.text);
-    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", denied: true, tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null,
-      exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
-    Assert.areEqual("$ y\\r\nDenied by the TeamRun user.", write.at(-1)?.text);
+    Assert.areEqual(JSON.stringify([["terminal_run", { terminal_id: "t1", command: "npm test" }], ["terminal_run", { terminal_id: "t1", command: "npm test" }],
+      ["terminal_write", { terminal_id: "t1", keys: "••••••••" }], ["terminal_write", { terminal_id: "t1", keys: "••••••••" }]]),
+      JSON.stringify([...run, ...write].map(t => JsonReader.fromValue(t.payload).toJson()).map(t => [t["servedTool"], t["servedInput"]])));
+    Assert.areEqual(JSON.stringify({ toolUseId: "tu-2", servedTool: "terminal_write", servedInput: { terminal_id: "t1", keys: "••••••••" }, denied: true,
+      tool: "terminal_write", command: "y\\r", terminalId: "t1", terminalTitle: null, exitCode: null, status: "failed", title: "Sent keys to a terminal" }),
+      JSON.stringify(write.at(-1)?.payload));
+    Assert.areEqual("$ y\\r\nThe keys weren't sent: the call was denied.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
     Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));
     Assert.areEqual(1, listener.details.filter(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-3\"") && t.text === "[]").length);
     Assert.isFalse(listener.details.some(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-1\"") && t.kind === DetailKind.Note));
+  }
+
+  @TestMethod
+  public async showsAToolUseThatNestsTooDeepWithTheRestLeftOutAndAllowsItWithItsWholeInput(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("allow");
+    const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
+    let deep: Record<string, unknown> = {};
+    for (let level = 1; level < 100; level++)
+      deep = { a: deep };
+
+    const decided = await turn.decide("Deep", deep, new AbortController().signal, "tu-1");
+    await TurnFeed.consume(turn, new FakeClaudeQuery([
+      SdkMessages.init("s-1", "none", "high", []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("tu-1", "Deep", deep), SdkMessages.toolUse("tu-2", "Bash", { command: "ls" })],
+        "claude-sonnet-5"),
+      SdkMessages.success("s-1", "All done")
+    ]));
+
+    const note = "Nested more than 64 levels deep, so TeamRun left the rest out.";
+    Assert.isTrue(decided.behavior === "allow" && decided.updatedInput === deep);
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes(note));
+    Assert.isTrue(listener.details.some(t => JSON.stringify(t.payload).includes(note)));
+    Assert.isTrue(listener.details.some(t => t.kind === DetailKind.Command));
   }
 
   @TestMethod
@@ -1104,6 +1242,24 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async sendsAHiddenVersionWithoutTheReasonOnlyWithARequestForACallThatTypes(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    listener.defaultDecision = "allow";
+    const signal = new AbortController().signal;
+    const write = "mcp__teamrun__terminal_write";
+
+    await turn.decide(write, { terminal_id: "t1", keys: "hunter2" }, signal, "toolu_a", "Explore", null, "Sends hunter2");
+    await turn.decide(write, { terminal_id: "t1", keys: 5 }, signal, "toolu_b");
+    await turn.decide("mcp__other__terminal_write", { terminal_id: "t1", keys: "y" }, signal, "toolu_c");
+
+    Assert.isTrue(JSON.stringify(listener.asks[0]?.payload).includes("hunter2"));
+    Assert.areEqual(JSON.stringify([
+      { summary: write, payload: { tool: write, input: { terminal_id: "t1", keys: "••••••••" }, subAgent: "Explore" } },
+      { summary: write, payload: { tool: write, input: Resources.unreadTypedInput } }, null]), JSON.stringify(listener.asks.map(t => t.hidden)));
+  }
+
+  @TestMethod
   public async failsOnTheUsageLimitWithItsResetWhenTheAccountIsRejectedWithoutOverage(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
@@ -1147,5 +1303,33 @@ export class ClaudeTurnTests {
   private static sharing(listener: RecordingTurnListener, secrets: TerminalSecrets): ClaudeTurn {
     return new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, new ClaudeTasks(), Resources.claudeUsageTimeout, new ClaudePlan(),
       new ClaudeSubAgents(), null, null, Resources.claudeDisplayName, secrets);
+  }
+
+  @TestMethod
+  public async recordsForEachKindOfRequestWhetherItsSummaryHoldsAllOfIt(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const signal = new AbortController().signal;
+    const wholeOf = async (tool: string, input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<boolean> => {
+      await turn.decide(tool, input, signal, "tu-1", subAgent, null, reason);
+      return listener.asks.at(-1)!.isSummaryWhole;
+    };
+    const described = { command: "npm test", description: "Runs the tests" };
+    const whole = [await wholeOf("Bash", { command: "npm test" }), await wholeOf("Bash", described),
+      await wholeOf("Bash", { command: "npm test\nnpm run lint" }),
+      await wholeOf("Read", { file_path: "a.ts" }), await wholeOf("mcp__x__list", {}),
+      await wholeOf("WebFetch", { url: "https://example.com/x", prompt: "Sum it up" })];
+    const short = [await wholeOf("Bash", { ...described, timeout: 600000 }), await wholeOf("Bash", { ...described, run_in_background: true }),
+      await wholeOf("Bash", { ...described, dangerouslyDisableSandbox: true }), await wholeOf("Bash", { ...described, shell: "zsh" }),
+      await wholeOf("Bash", { ...described, description: { note: "x" } }), await wholeOf("PowerShell", described), await wholeOf("mcp__x__run", described),
+      await wholeOf("Read", { file_path: "a.ts", description: "Reads it" }),
+      await wholeOf("Bash", { command: "npm test", timeout: 600000 }),
+      await wholeOf("Bash", { command: "npm test" }, "Explore"), await wholeOf("Bash", { command: "npm test" }, null, "It writes files"),
+      await wholeOf("Bash", { command: "x".repeat(600) }), await wholeOf("Edit", { file_path: "a.ts", old_string: "a", new_string: "b" }),
+      await wholeOf("Write", { file_path: "a.ts", content: "a" }), await wholeOf("mcp__x__delete", { a: 1, b: 2, c: 3, d: 4, e: 5 }),
+      await wholeOf("WebSearch", { query: "q".repeat(300) }), await wholeOf("mcp__teamrun__terminal_write", { terminal_id: "t-1", keys: "ls" })];
+
+    Assert.isTrue(whole.every(t => t), JSON.stringify(whole));
+    Assert.isFalse(short.some(t => t), JSON.stringify(short));
   }
 }

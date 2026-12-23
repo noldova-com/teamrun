@@ -11,7 +11,7 @@ import type { Server } from "node:http";
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
-import type { NotificationPost } from "@noldova/desktop.protocol";
+import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
@@ -20,6 +20,7 @@ import type {
   IModuleLog,
   IModuleSecrets,
   IModuleSettings,
+  IModuleTrash,
   IPermissionAnswerer,
   IPermissionDetail,
   IPermissionsContext,
@@ -53,6 +54,9 @@ import type {
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
+  IScratchTrash,
+  ScratchTrashOutcome,
+  IApprovalsService,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -63,6 +67,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IPreparedCommand,
+  IMessagesService,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
@@ -76,16 +81,23 @@ import type {
   ISharedMcpSignIn,
   ITeammatesService,
   ITimer,
+  IProviderUpdateNotices,
   IToolUpdateChecks,
+  IProviderUpdateSettings,
+  ProviderUpdateChoice,
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
   ProviderKindRegistry,
   RememberedAppGrant,
   RequestDispatcher,
+  RunningReply,
   SharedMcpAccess,
   TeammateCommand,
-  ToolCallRecord
+  ToolCallRecord,
+  IPushRemotes,
+  OwedRemovalStore,
+  PushRemote
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
@@ -103,7 +115,10 @@ import type {
   OutsideConnection,
   PageAuthor,
   Provider,
+  ProviderModelList,
+  ServedCall,
   SharedMcpAccount,
+  UrgentDelivery,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
 import type { ExecutableLocator, IProcessStarter, ProcessCommand, ProcessOrigin, StartedProcess } from "@noldova/teamrun.providers";
@@ -344,9 +359,11 @@ export interface IProviderKindRegistryFactory {
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
+    readStepLimit?: () => number | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -488,6 +505,18 @@ export interface IReplyRuns {
   readonly activeRunCount: number;
 
   /**
+   * The replies running now, without the queued ones.
+   */
+  readonly runningReplies: readonly RunningReply[];
+
+  /**
+   * Calls a listener when a reply stops running, or other work that outlives a reply may have changed.
+   * @param listener The listener.
+   * @returns What removes the listener.
+   */
+  onLastingWorkChanged(listener: () => void): () => void;
+
+  /**
    * Waits until no reply runs.
    */
   waitForIdle(): Promise<void>;
@@ -588,6 +617,12 @@ export declare class Resources {
   public static formatSharedMcpRefreshFailed(reason: string): string;
   /** The log line for lasting work that couldn't be read, with why. */
   public static formatLastingWorkUnread(reason: string): string;
+  /** The log line for waiting answers that couldn't be read, with why. */
+  public static formatWaitingAnswersUnread(reason: string): string;
+  /** The running work of a teammate's reply, such as "Alice is replying.". */
+  public static formatReplyWork(teammate: string): string;
+  /** The tray menu's row for a reply that waits for the person, such as "Alice waits for you in Release plan". */
+  public static formatWaitingAnswer(teammate: string, chat: string): string;
   /** The log line for lasting work whose stop failed, with its description and why. */
   public static formatLastingWorkNotStopped(description: string, reason: string): string;
   /** The setting that turns outside sessions on, `teamrun.outsideSessions`. */
@@ -686,6 +721,8 @@ export declare class Resources {
   public static readonly repositoryField: string;
   /** Name of the reference's number field: `number`. */
   public static readonly numberField: string;
+  /** How long reading the address of a pushed clone's remote may take: 30 seconds. */
+  public static readonly pushRemoteTimeout: number;
   /** Why an opened pull request's answer can't be read: it has no text. */
   public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
@@ -834,6 +871,14 @@ export declare class Resources {
   public static readonly checkProviderDescription: string;
   /** A tool's description, for the agent. */
   public static readonly listTeammatesDescription: string;
+  /** The name of the tool that reads the caller's own running settings. */
+  public static readonly ownSettingsTool: string;
+  /** Its title. */
+  public static readonly ownSettingsTitle: string;
+  /** Its description. */
+  public static readonly ownSettingsDescription: string;
+  /** Its refusal once the calling turn has ended. */
+  public static readonly ownSettingsNoRunningTurn: string;
   /** A tool's description, for the agent. */
   public static readonly readContentDescription: string;
   /** A tool's description, for the agent. */
@@ -1034,6 +1079,32 @@ export declare class Resources {
   public static readonly moveCommandChatIdDescription: string;
   /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
   public static readonly moveCommandNoRunningTurn: string;
+  /** The name of the tool that raises a flag for the person. */
+  public static readonly flagTool: string;
+  /** The title of `teamrun_flag_for_person`. */
+  public static readonly flagTitle: string;
+  /** The description of `teamrun_flag_for_person`. */
+  public static readonly flagDescription: string;
+  /** The argument with a flag's line: `line`. */
+  public static readonly lineArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `line`. */
+  public static readonly flagLineDescription: string;
+  /** The argument with a flag's suggested answer: `suggested_answer`. */
+  public static readonly suggestedAnswerArgument: string;
+  /** The description of `teamrun_flag_for_person`'s `suggested_answer`. */
+  public static readonly suggestedAnswerDescription: string;
+  /** The name of the tool that takes a flag back. */
+  public static readonly removeFlagTool: string;
+  /** The title of `teamrun_remove_flag`. */
+  public static readonly removeFlagTitle: string;
+  /** The description of `teamrun_remove_flag`. */
+  public static readonly removeFlagDescription: string;
+  /** The argument with a flag's id: `flag_id`. */
+  public static readonly flagIdArgument: string;
+  /** The description of `teamrun_remove_flag`'s `flag_id`. */
+  public static readonly flagIdDescription: string;
+  /** The refusal of a flag tool from a call whose turn has ended. */
+  public static readonly flagNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -1137,6 +1208,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly wakeWhenDoneArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly urgentArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly contextWindowArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly orderArgument: string;
@@ -1212,6 +1285,12 @@ export declare class Resources {
   public static readonly messageTextDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly wakeWhenDoneDescription: string;
+  /** The field of a send tool's answer that tells the sending teammate in words where its urgent message went. */
+  public static readonly urgentNoteField: string;
+  /** What a send tool's answer says for each place an urgent message can go. */
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>>;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly urgentDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly teammateNameDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1484,6 +1563,11 @@ export declare class Resources {
   public static readonly permissionWithdrawn: string;
   /** A change tool's answer when its method answers nothing: "Done." */
   public static readonly changeDone: string;
+  public static readonly stoppedField: string;
+  public static readonly toolTextBytes: number;
+  public static readonly toolTextPartLength: number;
+  public static readonly toolAnswerBytes: number;
+  public static readonly toolAnswerCut: string;
   public static readonly clientName: string;
   public static readonly clientTitle: string;
   /**
@@ -1549,6 +1633,10 @@ export declare class Resources {
    */
   public static readonly chainTurnLimitSetting: string;
   /**
+   * The setting bounding how many steps one Claude reply takes.
+   */
+  public static readonly replyStepLimitSetting: string;
+  /**
    * The setting naming the model that titles a new chat.
    */
   public static readonly titleModelSetting: string;
@@ -1572,14 +1660,42 @@ export declare class Resources {
   public static readonly replyAwake: string;
   /** The events after which the lasting work is read again: a background task's update, and a deleted chat, whose tasks and wakes go with it. */
   public static readonly lastingWorkEvents: ReadonlySet<string>;
+  /** The events after which what waits for the person's answer is read again: an approval's start or change, and a deleted chat. */
+  public static readonly waitingAnswerEvents: ReadonlySet<string>;
+  /** How the tray's menu counts the commands that run in the background. */
+  public static readonly commandKind: WorkKind;
+  /** How the tray's menu counts sub-agents. */
+  public static readonly subAgentKind: WorkKind;
+  /** How the tray's menu counts replies. */
+  public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of a provider's new version, without the module's id. */
+  public static readonly providerUpdateAvailableNotice: string;
+  /** The notice kind of an update that ended well, without the module's id. */
+  public static readonly providerUpdatedNotice: string;
+  /** The notice kind of an update that failed, without the module's id. */
+  public static readonly providerUpdateFailedNotice: string;
+  /** The window command that shows the Providers page, without the module's id. */
+  public static readonly showProvidersCommand: string;
+  /** The window command that updates a provider, without the module's id. */
+  public static readonly updateProviderCommand: string;
+  public static readonly updateProviderAction: string;
+  public static readonly providerKindArgument: string;
+  public static readonly providerVersionArgument: string;
+  /** The setting that says whether TeamRun updates the providers by itself. */
+  public static readonly providerUpdatesSetting: string;
+  public static formatProviderUpdateAvailable(name: string, version: string): string;
+  public static formatProviderUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
   public static readonly moveWork: string;
+  public static readonly scratchCleanWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -1713,6 +1829,20 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatSessionStopFailed(kind: string): string;
+
+  /**
+   * The log line for a stop of every agent that TeamRun couldn't carry out to its end.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatStopFailed(kind: string): string;
+
+  /**
+   * The log line for a resume of every agent that couldn't let each chat go on.
+   * @param kind The failure's kind: the error's name, and its code when it has one.
+   * @returns The line.
+   */
+  public static formatResumeFailed(kind: string): string;
 
   /**
    * The log line for an error the MCP endpoint's server raised once it listened.
@@ -2105,6 +2235,11 @@ export declare class TeamRunTools {
   /** `teamrun_close_panel`: closes a panel, with the same arguments, risk and deadline as `openPanel`. */
   public static readonly closePanel: IToolDescriptor;
   /**
+   * `teamrun_own_settings`, which reads what the caller's running reply runs with.
+   */
+  public static readonly ownSettings: IToolDescriptor;
+
+  /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
    * read-only, with no arguments, and refused to the default teammate.
    */
@@ -2139,6 +2274,65 @@ export declare class PanelTool implements IToolHandler {
    * `teamrun.unavailable`.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Keeps a tool's answer within what Noldova Desktop takes: 256 KiB for each text and 2 MiB for the whole answer.
+ */
+export declare class FittedTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param tool The tool's own handler.
+   */
+  public constructor(tool: IToolHandler);
+
+  /**
+   * Runs the tool.
+   * @param call The call.
+   * @returns The tool's answer, with each text over 256 KiB in several texts, cut at a line's end where one is near and never inside a
+   * character; neighbouring texts of one origin that are over it together are cut as one text, each on lines of its own; an answer over the
+   * whole limit ends with a text that says the rest was left out.
+   * @throws ToolFailureException The tool's own failure.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+
+  /**
+   * Puts the texts of an answer this class gave together again where it cut them.
+   * @param content The answer's content.
+   * @returns The content with each cut text whole, with nothing added where it was cut, and every other part as it is.
+   */
+  public static join(content: readonly ToolContent[]): readonly ToolContent[];
+}
+
+/**
+ * Registers tools whose answers are kept within Noldova Desktop's limits.
+ */
+export declare class FittedTools implements IPageToolRegistry {
+  /**
+   * Initializes the registry.
+   * @param tools The registry the tools go to.
+   */
+  public constructor(tools: IPageToolRegistry);
+
+  /**
+   * Registers a tool behind a `FittedTool`.
+   * @param descriptor The tool.
+   * @param handler Its own handler.
+   * @returns The registration.
+   */
+  public register(descriptor: IToolDescriptor, handler: IToolHandler): Registration;
+}
+
+/**
+ * What `teamrun_cancel_replies` answers.
+ */
+export declare class StoppedReplies {
+  /**
+   * The short answer for the replies a cancel stopped.
+   * @param result The stopped replies' messages, as `MethodName.ChatCancel` gives them.
+   * @returns `stopped`, with each reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate.
+   */
+  public static answerOf(result: JsonValue): JsonObject;
 }
 
 /**
@@ -2271,9 +2465,17 @@ export declare class TeamRunChange {
    * @param guard The change it refuses; `None` by default.
    * @param defaults The payload fields given when their arguments are left out; none by default.
    * @param asksInOwnChat Whether it asks in the caller's own chat too; true by default.
+   * @param answer Makes the tool's answer from the method's result; the result itself by default.
    */
   public constructor(descriptor: IToolDescriptor, method: MethodName, fields: ReadonlyMap<string, string>, asks?: boolean, guard?: ChangeGuard,
-    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean);
+    defaults?: Readonly<Record<string, JsonValue>>, asksInOwnChat?: boolean, answer?: (result: JsonValue) => JsonValue);
+
+  /**
+   * The text the tool answers with.
+   * @param result The method's result.
+   * @returns The answer as JSON, or `Done.` when the method gives none.
+   */
+  public answerOf(result: JsonValue): string;
 
   /**
    * The method's payload for a call's arguments: the defaults, then the current values, then each argument the call gives.
@@ -2297,18 +2499,24 @@ export declare class TeamRunChanges {
   /**
    * `teamrun_send_message`: sends `text` to `chat_id` as from the calling teammate's turn, without waiting for its replies; it asks nothing.
    * With `wake_when_done`, the turn is woken with a new turn once the replies, and their hand-offs in that chat, have ended.
+   * With `urgent`, the message goes into the reply its teammate is writing, when the provider takes one there.
    */
   public static readonly send: IToolDescriptor;
   /**
    * `teamrun_message_report`: sends `text` to the Organization chat of `teammate_id`, a direct report of the calling teammate, in
    * `organization_id` or the first organization where it reports to the caller, making the chat when there is none; it asks as `send` does,
    * and always wakes the calling turn with a new turn once the replies, and their hand-offs in that chat, have ended, so it takes no `wake_when_done`.
+   * It takes `urgent` as `send` does.
    */
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
   public static readonly resetSession: IToolDescriptor;
   /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
   public static readonly moveCommand: IToolDescriptor;
+  /** `teamrun_flag_for_person`: puts one line in front of the person, for something that can wait, without asking. */
+  public static readonly flag: IToolDescriptor;
+  /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
+  public static readonly removeFlag: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2429,9 +2637,10 @@ export declare class MethodTool implements IToolHandler {
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
+   * @param senders What gives a running turn's sender token, sent with a change that names who made it; `null` by default, for one that doesn't.
    */
   public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
-    placer?: IMethodHandler | null, opener?: IMethodHandler | null);
+    placer?: IMethodHandler | null, opener?: IMethodHandler | null, senders?: ISenderTokens | null);
 
   /**
    * Makes the change for the caller its scope names.
@@ -2502,14 +2711,15 @@ export declare class SendTool implements IToolHandler {
    * Sends text to a chat, as `handleAsync` does, with the permission request naming the given tool.
    * @param call The call.
    * @param chatId The chat.
-   * @param text The text, which may mention teammates as `@<name>`.
+   * @param text The text, which starts the teammates it addresses with `@<name>` at its start or at the start of a line.
    * @param tool The tool name the permission request's action names.
    * @param isWaking Whether the calling turn is woken once the replies end: the call's `wake_when_done` for `teamrun_send_message`, always for
    * `teamrun_message_report`.
+   * @param isUrgent Whether the message goes into the reply its teammate is writing: the call's `urgent`.
    * @returns The send's result.
    * @throws ToolFailureException as `handleAsync` does.
    */
-  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean): Promise<JsonObject>;
+  public sendToAsync(call: ToolCall, chatId: string, text: string, tool: string, isWaking: boolean, isUrgent: boolean): Promise<JsonObject>;
 }
 
 /**
@@ -2605,6 +2815,55 @@ export declare class CommandMoveTool implements IToolHandler {
    * @returns The reply's message, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank `teammate_id` or `chat_id` and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report or a reply with nothing to move.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_flag_for_person` and `teamrun_remove_flag`: raises or takes back a flag for the person, through `MethodName.PersonFlagAdd` or
+ * `MethodName.PersonFlagRemove` with the calling turn's token.
+ */
+export declare class PersonFlagTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param descriptor The tool's descriptor.
+   * @param handler The method's handler.
+   * @param senders The source of the calling turn's token.
+   * @param argument The tool's required argument.
+   * @param field The method's parameter that takes it.
+   * @param optionals The tool's optional arguments, each with the method's parameter that takes it; none by default.
+   */
+  public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens, argument: string, field: string,
+    optionals?: ReadonlyMap<string, string>);
+
+  /**
+   * Calls the method with the arguments.
+   * @param call The call.
+   * @returns The method's answer as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_own_settings`: reads what the calling turn's reply runs with, through `MethodName.RunningSettingsRead`, and asks no one.
+ */
+export declare class OwnSettingsTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.RunningSettingsRead`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Reads the settings.
+   * @param call The call, which takes no arguments.
+   * @returns The provider, model, effort, speed and mode as JSON, without those that aren't set.
+   * @throws ToolFailureException `Refused` when the calling turn has ended.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -2787,6 +3046,14 @@ export declare class InProcessCliContext implements ICliPartContext {
   public requestAsync(method: string, payload: JsonValue, signal: AbortSignal): Promise<JsonValue>;
 }
 
+/** Reads the address of a pushed clone's remote through the Git module. */
+export declare class PushRemotes implements IPushRemotes {
+  /** @param find Finds the Git module's repositories, or gives `null` while the module isn't running. */
+  public constructor(find: () => IGitRepositories | null);
+  public get isReady(): boolean;
+  public readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}
+
 /**
  * Where `CreatedPullRequests` keeps a pull request a teammate opened; Core's chats are one.
  */
@@ -2794,13 +3061,14 @@ export interface ICreatedPullRequestStore {
   /**
    * Keeps the pull request once per chat and page.
    * @param pullRequest The pull request.
+   * @param teammateId The teammate that opened it, or `null` for the default teammate.
    * @returns `true` when it is new, `false` when it was already kept.
    */
-  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest, teammateId: string | null): Promise<boolean>;
 }
 
 /**
- * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat whose session called it, and
+ * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat and teammate whose session called it, and
  * tells the windows about each new one with `PullRequestCreated`.
  */
 export declare class CreatedPullRequests {
@@ -2818,9 +3086,10 @@ export declare class CreatedPullRequests {
    * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
    * the log and never fail the call; one the chat already kept sends no event.
    * @param chatId The chat whose session called the tool.
+   * @param teammateId The teammate whose session called it, or `null` for the default teammate.
    * @param result The tool's answer.
    */
-  public keepAsync(chatId: string, result: ToolResult): Promise<void>;
+  public keepAsync(chatId: string, teammateId: string | null, result: ToolResult): Promise<void>;
 }
 
 /**
@@ -3156,13 +3425,14 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
    * @param chatId The chat whose turn the session serves.
+   * @param teammateId The teammate the turn runs as, or null for the default teammate.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -3244,14 +3514,15 @@ export declare class ChatPagesRemover implements IEventListener {
 
 /**
  * TeamRun's side of the Pages API: a call's chat and teammate come from its scope, `<chatId>/<teammateId>` or `<chatId>/default` for the
- * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; a chat exists while TeamRun finds it.
+ * chat's own teammate, which authors with no id; its name and folder come from the session's bindings; the deleted chats come from `owedRemovals`.
  */
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
    * @param chats The chats.
+   * @param removals The files each delete left to remove.
    */
-  public constructor(chats: IChatLookup);
+  public constructor(chats: IChatLookup, removals: OwedRemovalStore);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3269,7 +3540,16 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public authorOf(call: ToolCall): PageAuthor;
 
   /** @inheritdoc */
+  public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
+  public deletedChatsAsync(): Promise<readonly string[]>;
+
+  /** @inheritdoc */
+  public pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
@@ -3315,7 +3595,9 @@ export declare class EventForwarder implements IEventListener {
  * longer than `Resources.contentClipLength` (protocol) cut to a preview with a `ContentClip`, and, while the message is still longer than
  * `Resources.messagePageLength`, its next-longest values too; a message still longer than that keeps its latest details, at least
  * one, while they fit, and sets `hasEarlierDetails`. A `MessageListOpen` reply cuts each message so to an equal share of that length, keeping
- * every message even with no details. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
+ * every message even with no details. A message whose details it clips, shortens or leaves out comes with `files`, what its whole details changed;
+ * a `MessageDetailsPage` or `MessageDetailsAfter` reply, which holds only part of them, never does, and the first has its steps' strings cut to
+ * `Resources.contentShortPreviewLength` (protocol) when its params set `shortensSteps`. A message page, and a reply-panel page such as `MessageActivityPage`, keep only as many items as
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
  * approval it holds. A chat's waiting list keeps as many from its first, at least one, and sets `hasLater`.
@@ -3368,6 +3650,13 @@ export declare class TitleModelSetting {
    * @returns A function giving the value: empty for the chat's own model, or the provider's id and the model's.
    */
   public static readerOf(settings: IModuleSettings): () => string;
+
+  /**
+   * Makes a function that saves the exact model when the setting names one of a provider's models by a name that can move, such as `opus`.
+   * @param settings The module's settings.
+   * @returns A function taking the provider's id and its catalog.
+   */
+  public static keeperOf(settings: IModuleSettings): (providerId: string, list: ProviderModelList) => void;
 }
 
 /**
@@ -3383,6 +3672,62 @@ export declare class IdleCompactionSetting {
 }
 
 /**
+ * Follows `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks, and whether the update checks are off.
+ */
+export declare class ProviderUpdatesSetting implements IProviderUpdateSettings {
+  /**
+   * @param settings The module's settings.
+   * @param checks What follows the Check for updates setting.
+   */
+  public constructor(settings: IModuleSettings, checks: ToolUpdateChecks);
+
+  /**
+   * @inheritdoc
+   */
+  public get choice(): ProviderUpdateChoice;
+
+  /**
+   * @inheritdoc
+   */
+  public get allowsUnasked(): boolean;
+
+  /**
+   * @inheritdoc
+   */
+  public onChanged(listener: () => void): void;
+}
+
+/**
+ * Posts the notices about the providers' updates, keyed by the provider's kind; each opens the Providers page.
+ */
+export declare class ProviderUpdateNotices implements IProviderUpdateNotices {
+  /**
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   */
+  public constructor(context: INotificationContext);
+
+  /**
+   * @inheritdoc
+   */
+  public offer(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public withdraw(kind: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public updated(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
  * Claude Code's usual folder.
  */
@@ -3393,6 +3738,18 @@ export declare class ClaudeMemorySetting {
    * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
    */
   public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
+ * Reads `teamrun.replyStepLimit`, how many steps one Claude reply may take.
+ */
+export declare class ReplyStepLimitSetting {
+  /**
+   * Makes a reader of the setting's current value, so a change applies from the next message on.
+   * @param settings The module's settings.
+   * @returns A function giving the number the person set, `null`, no limit, for Unlimited, and 400 for any other value.
+   */
+  public static readerOf(settings: IModuleSettings): () => number | null;
 }
 
 /**
@@ -3427,6 +3784,11 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
   public constructor(settings: IModuleSettings);
 
   /**
+   * Whether the person checks for updates only by hand: `OnRequest`.
+   */
+  public get isOff(): boolean;
+
+  /**
    * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`. The choice is the value `read` gives at
    * construction, and then each change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`. The runtime
    * reads the default until it knows its device (noldova-com/desktop#96), so until a change brings a stored choice it counts as `Automatic`.
@@ -3438,6 +3800,12 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
    * @param listener What to call.
    */
   public onAllowed(listener: () => void): void;
+
+  /**
+   * Calls `listener` each time the setting changes.
+   * @param listener What to call.
+   */
+  public onChosen(listener: () => void): void;
 }
 
 /**
@@ -3453,8 +3821,8 @@ export declare class HostedMigrations {
 
 /**
  * The method `teamrun.attachmentShare`: it shares the attachment the method it wraps finds, through Noldova Desktop's
- * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers only the share's grant, so neither the file's
- * path nor its bytes reach the window, which loads the file by the grant's address.
+ * `IRuntimeFiles.shareAsync`, with the page of the window part that asked, and answers the share's grant and, for a picture, the
+ * size it shows at, so neither the file's path nor its bytes reach the window, which loads the file by the grant's address.
  */
 export declare class FileShareMethod implements IMethodHandler {
   /**
@@ -3467,7 +3835,7 @@ export declare class FileShareMethod implements IMethodHandler {
   /**
    * Shares the attachment the method answers with the asking page, as its own media type.
    * @param request The window part's request.
-   * @returns An `AttachmentShare` with the share's grant.
+   * @returns An `AttachmentShare` with the share's grant and the size a picture shows at, null when it can't be read.
    * @throws MethodFailureException whatever the method throws, and Noldova Desktop's refusals of the share as they are: `Unauthorized` outside
    * a request from a window's page, `InvalidParams` for a file outside the module's folders, `NotFound` for one that can't be read, and
    * `Conflict` when the window holds 256 live grants and shares.
@@ -3509,11 +3877,13 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * Initializes the method.
    * @param method The method that sends the message.
    * @param engine The engine that checks the requested mode.
-   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
+   * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there, and a request
+   * that carries no message, such as Send now for a waiting message, reads as none and goes on unchecked.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
+   * outside, a send without a sender token as from the command line, or a Send now as one the person didn't ask for in the window; by
+   * default, the method answers every client.
    */
-  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
+  public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams | null,
     outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**
@@ -3676,27 +4046,6 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
    * @returns The connection.
    */
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection;
-}
-
-/**
- * A served tool call in flight: its tool and input.
- */
-export declare class ServedCall {
-  /**
-   * The tool's name.
-   */
-  public readonly tool: string;
-  /**
-   * The call's input.
-   */
-  public readonly input: JsonObject;
-
-  /**
-   * Initializes the call.
-   * @param tool The tool's name.
-   * @param input The call's input.
-   */
-  public constructor(tool: string, input: JsonObject);
 }
 
 /**
@@ -3892,10 +4241,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
+   * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
    * @returns The registry.
    */
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
@@ -3973,13 +4323,52 @@ export declare class ReplyWork implements IEventListener, Disposable {
   public constructor(context: IRuntimePartContext, engine: IReplyRuns);
 
   /**
-   * Begins the work when a reply runs, and ends it when none does. Once begun, the work also ends when the engine's
-   * replies have all ended, completed, failed or stopped, without waiting for another event.
+   * Begins a piece of work for each reply that runs, or one that isn't counted while replies are only queued or finishing, and ends
+   * each when its reply does. Once begun, the work also ends when the engine's replies have all ended, completed, failed or stopped,
+   * without waiting for another event.
    */
   public onEvent(): void;
 
   /**
+   * Leaves the replies that wait for the person out of the count of running work, and keeps their work so a quit still asks.
+   * @param messageIds The message ids of the replies that wait.
+   */
+  public setWaiting(messageIds: ReadonlySet<string>): void;
+
+  /**
    * Ends the work.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Lists in Noldova Desktop's tray menu each reply that waits for the person's answer, and leaves it out of the count of running work.
+ */
+export declare class WaitingAnswers implements IEventListener, Disposable {
+  /**
+   * Initializes the list.
+   * @param context The part's context, which lists what waits and logs.
+   * @param approvals The approvals, which say which replies wait.
+   * @param messages The messages, which say whose reply waits and in which chat.
+   * @param chats The chats, which give the chat's title.
+   * @param replies The work of the running replies, which leaves the waiting ones out of its count.
+   */
+  public constructor(context: IRuntimePartContext, approvals: IApprovalsService, messages: IMessagesService, chats: IChatsService, replies: ReplyWork);
+
+  /**
+   * Reads what waits again after one of `Resources.waitingAnswerEvents`.
+   * @param event The event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Reads what waits again, once more after a read under way. A read that fails is logged, and the list stays as it was.
+   * @returns A promise that settles once no read is left to do.
+   */
+  public refresh(): Promise<void>;
+
+  /**
+   * Empties the list and reads nothing more.
    */
   public [Symbol.dispose](): void;
 }
@@ -4076,9 +4465,10 @@ export declare class RuntimePart implements IRuntimePart {
    * @param endpoints Makes, as the part activates, TeamRun's MCP endpoint with the part's log; by default one on its own HTTP server.
    * When it can't listen, the part writes a line to its log and goes on without it, and every teammate's turn fails,
    * saying so.
+   * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer);
 
   /**
    * Returns the command or method handler registered under the name.
@@ -4114,6 +4504,12 @@ export declare class RuntimePart implements IRuntimePart {
    * @throws RuntimePartException when a provider did not stop.
    */
   public deactivateAsync(): Promise<void>;
+}
+
+/** Moves a scratch folder's items to the system's trash: an item that isn't there is `Gone`, and any other refusal of the app `Refused`. */
+export declare class RuntimeScratchTrash implements IScratchTrash {
+  public constructor(trash: IModuleTrash);
+  public moveAsync(folder: string, name: string): Promise<ScratchTrashOutcome>;
 }
 
 /**
@@ -4273,8 +4669,8 @@ export declare class WorkingMethod implements IMethodHandler {
 }
 
 /**
- * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which chats
- * still exist. Pages takes nothing else from the app.
+ * What Pages asks of the app it runs in: whose chat a call is for, where that chat's files are, who is calling, and which
+ * deleted chats still have pages to remove. Pages takes nothing else from the app.
  */
 export interface IPagesHost {
   /**
@@ -4307,17 +4703,43 @@ export interface IPagesHost {
   authorOf(call: ToolCall): PageAuthor;
 
   /**
-   * Whether a chat still exists; Pages removes the pages of one that doesn't when it sweeps.
+   * Finds files Pages may remove: a plain place in the data folder, whose top folder may be a link the person made.
+   * @param dataDirectory The data folder.
+   * @param names The names below it, the top folder first.
+   * @returns The path; `null` when it is missing.
+   * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
+   */
+  findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /**
+   * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.
    * @param chatId The chat's id.
-   * @returns `true` while the chat exists.
    */
   hasChatAsync(chatId: string): Promise<boolean>;
+
+  /**
+   * The chats deleted whose pages may still be there, as each delete wrote them down; Pages removes only these when it sweeps.
+   * @returns The chats' ids.
+   */
+  deletedChatsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Notes that a deleted chat's pages are gone.
+   * @param chatId The chat's id.
+   */
+  pagesRemovedAsync(chatId: string): Promise<void>;
 }
 
 /**
- * The waits Pages' ping takes between its rounds, so a test can run them on its own clock.
+ * The time and the waits of Pages' ping, so a test can run them on its own clock.
  */
 export interface IPagesClock {
+  /**
+   * Tells the time.
+   * @returns The time in milliseconds, which the ping compares only with other times of this clock.
+   */
+  now(): number;
+
   /**
    * Waits the given time.
    * @param milliseconds How long to wait.
@@ -4412,11 +4834,13 @@ export declare class Pages {
 
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
-   * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
+   * restore makes its next version, `pageStopped` when an open view of it misses its ping and `pageAnswered` when none of its views is
+   * missing its ping any more; registers the page methods, each taking a
    * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
    * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
    * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
-   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout, once its page has loaded or 10 seconds
+   * after it opened or began to load again. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.
@@ -4429,13 +4853,13 @@ export declare class Pages {
   public closeAsync(): Promise<void>;
 
   /**
-   * Removes a chat's pages, their versions and their copies.
+   * Removes a chat's pages, their versions and their copies, then tells the host they are gone.
    * @param chatId The chat's id.
    */
   public removeChatAsync(chatId: string): Promise<void>;
 
   /**
-   * Removes the pages of every chat the host no longer has, such as one deleted while Pages couldn't hear it; a chat it can't sweep is
+   * Removes the pages of the deleted chats the host names, such as one deleted right before a crash, and no other; a chat it can't sweep is
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;

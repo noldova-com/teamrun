@@ -7,10 +7,12 @@
  */
 
 import "@noldova/context.core";
-import { MessageStatus, NodeType, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
+import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
+import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
@@ -64,6 +66,19 @@ describe("Resources", () => {
     expect(Resources.formatOrganizationReach(count)).toBe(expected);
   });
 
+  it("names one, two or more teammates whose replies stop, and says how many stop", () => {
+    expect([["Ada"], ["Ada", "Bob"], ["Ada", "Bob", "Carol"]].map(t => [Resources.formatStopReplies(t.length), Resources.formatNames(t)]))
+      .toEqual([[Resources.cancelReplyLabel, "Ada"], ["Stop both replies", "Ada and Bob"], ["Stop all 3 replies", "Ada, Bob and Carol"]]);
+  });
+
+  it("ends the words for running work with one ellipsis", () => {
+    expect(["Running a command", "Reading a long file…"].map(t => Resources.formatOngoing(t))).toEqual(["Running a command…", "Reading a long file…"]);
+  });
+
+  it("names whom a teammate's sent messages went to, and a teammate when it can't name them", () => {
+    expect([[], ["Ada"], ["Ada", "Bob"]].map(t => Resources.formatNamesTo("Lead", t))).toEqual(["Lead to a teammate", "Lead to Ada", "Lead to Ada, Bob"]);
+  });
+
   it("names an Organization chat after whom it talks to", () => {
     expect(Resources.formatOrganizationChat("Ada")).toBe("Chat with Ada");
   });
@@ -97,10 +112,11 @@ describe("Resources", () => {
   });
 
   it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
+    const gitSettingsPageNeverShown = "git.accounts";
     const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
     expect(all.length).toBeGreaterThan(400);
-    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon)).toEqual([]);
+    expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon && t !== gitSettingsPageNeverShown)).toEqual([]);
   });
 
   it("names a provider choice once when its label repeats the kind's name", () => {
@@ -151,6 +167,19 @@ describe("Resources", () => {
   it("sums up a department by its people's statuses in the status key's order, and says nothing when it has no one", () => {
     expect([Resources.formatOrganizationDepartmentSummary([TeammateStatus.Idle, TeammateStatus.Working, TeammateStatus.Idle, TeammateStatus.UsageLimit]),
       Resources.formatOrganizationDepartmentSummary([])]).toEqual(["1 working · 2 idle · 1 usage limit", ""]);
+  });
+
+  it("says why a teammate can't work, by its provider's name unless the provider is gone", () => {
+    expect(Object.values(TeammateStopReason).map(t => Resources.formatStopReason(t, "Work"))).toEqual(["Its provider was deleted", "Work is turned off",
+      "Work is signed out", "TeamRun doesn't know Work's kind of provider"]);
+  });
+
+  it("quotes a flag in its answer, before the name of who is asked on a line of its own and what is already written", () => {
+    const flag = new PersonFlag("f1", "c1", "alice", "m1", 1, "Which branch?", "2026-12-14T08:00:00.000Z");
+
+    expect([Resources.formatNamedFlagQuote(flag, "Alice"), Resources.formatNamedFlagQuote(flag, undefined)]).toEqual(["@Alice\n\n> Which branch?\n\n", "> Which branch?\n\n"]);
+    expect([Resources.formatFlagAnswer([Resources.formatFlagQuote(flag)], undefined, ""), Resources.formatFlagAnswer(["> First?", Resources.formatFlagQuote(flag)], "Alice", "main")])
+      .toEqual(["> Which branch?\n\n", "> First?\n\n> Which branch?\n\n@Alice\n\nmain"]);
   });
 
   it("says how long a card's work has run in seconds, minutes, or hours and minutes, with how many more run, and what share of usage is used", () => {
@@ -222,18 +251,35 @@ describe("Resources", () => {
 
   it("heads each reply a chat's wake names by how it ended, and one that ended without text", () => {
     expect([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReplyHeading("Bob", t, "Done.")))
-      .toEqual(["Bob's reply was cancelled.", "Bob's reply failed.", "Bob's reply was interrupted."]);
+      .toEqual(["Bob · Cancelled", "Bob · Failed", "Bob · Interrupted"]);
     expect([null, "Done."].map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, t)))
       .toEqual(["Bob replied without text.", "Bob replied:"]);
+    expect([new WakeEnding("It broke"), new WakeEnding(null, "s1"), new WakeEnding(null, "s1", "Ann", [], 3)]
+      .map(t => Resources.formatWakeReplyHeading("Bob", MessageStatus.Failed, null, t))).toEqual(["Bob · Failed: It broke", "Bob · Stopped by you", "Bob · 3 replies stopped by Ann"]);
+    expect(Resources.formatWakeReplyHeading("Bob", MessageStatus.Completed, null, new WakeEnding("No usage is left"))).toBe("Bob · Didn't start: No usage is left");
   });
 
-  it("names a sub-agent's or command's wake by its kind, name and ending, one with no ending by how it was lost, and one with no name by its chat", () => {
+  it("names a reminder by the time it was due and says why it started no reply", () => {
+    expect([Resources.formatTaskWakeLabel("reminder", "07:03", null),
+      Resources.formatTaskWakeLabel("reminder", "Dec 22 at 07:03", "its provider is turned off"),
+      Resources.formatTaskWakeLabel("reminder", null, null)])
+      .toEqual(["Reminder for 07:03", "Reminder for Dec 22 at 07:03 · Not started: its provider is turned off", "Reminder for an earlier time"]);
+    expect([1, 2].map(t => Resources.formatWorkReminders(t))).toEqual(["1 reminder", "2 reminders"]);
+  });
+
+  it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
+    expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 background tasks ended", "3 background tasks ended · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))
-      .toEqual(["Sub-agent \"Search\" ended as completed", "Background command \"Search\" ended as completed"]);
+      .toEqual(["Sub-agent \"Search\"", "Background command \"Search\""]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", null)))
-      .toEqual(["Sub-agent \"Search\" didn't come back", "Background command \"Search\" was stopped"]);
+      .toEqual(["Sub-agent \"Search\" · Didn't come back", "Background command \"Search\" · Stopped"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, null, null)))
-      .toEqual(["A sub-agent of this chat didn't come back", "A background command of this chat was stopped"]);
+      .toEqual(["A sub-agent of this chat · Didn't come back", "A background command of this chat · Stopped"]);
+    expect(["exited with code 0", "exited with code 1", "exited with code -2", "was ended by SIGTERM", "couldn't run: spawn npm ENOENT", "ended as failed",
+      "timed out"].map(t => Resources.formatTaskWakeLabel("command", "Build", t)))
+      .toEqual(["Background command \"Build\"", "Background command \"Build\" · Failed (exit code 1)",
+        "Background command \"Build\" · Failed (exit code -2)", "Background command \"Build\" · Stopped (SIGTERM)",
+        "Background command \"Build\" · Failed: spawn npm ENOENT", "Background command \"Build\" · Failed", "Background command \"Build\" · Timed out"]);
   });
 
   it("words a reply's activity for one and for many", () => {
@@ -248,6 +294,7 @@ describe("Resources", () => {
     expect(Resources.formatActivitySummary(["ran 1 command", "read 2 files"])).toBe("Ran 1 command, read 2 files");
     expect(Resources.formatActivitySummary([])).toBe("");
     expect([1, 2].map(t => Resources.formatAddCount(t))).toEqual(["added 1 file", "added 2 files"]);
+    expect([1, 2].map(t => Resources.formatMoveCount(t))).toEqual(["moved 1 file", "moved 2 files"]);
     expect([1, 2].map(t => Resources.formatDeleteCount(t))).toEqual(["deleted 1 file", "deleted 2 files"]);
     expect([1, 3].map(t => Resources.formatShowMoreFiles(t))).toEqual(["Show 1 more file", "Show 3 more files"]);
     expect([null, "D:/copilot-work"].map(t => Resources.formatWithPlanChange("Note.", "copilot", t))).toEqual([
@@ -257,8 +304,8 @@ describe("Resources", () => {
     expect(Resources.formatWithPlanChange("Note.", "claude", "D:/claude")).toBe("Note.");
   });
 
-  it("writes a duration in its two largest units", () => {
-    expect([-500, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["0s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
+  it("writes a duration in its two largest units, a second at least", () => {
+    expect([-500, 0, 499, 12_400, 65_000, 3_599_000, 7_260_000].map(t => Resources.formatDuration(t))).toEqual(["1s", "1s", "1s", "12s", "1m 5s", "59m 59s", "2h 1m"]);
     expect(Resources.formatWorkedFor("3s")).toBe("Worked for 3s");
     expect(Resources.formatWorkingFor("3s")).toBe("Working for 3s");
     expect(Resources.formatThinkingFor("3s")).toBe("Thinking… 3s");
@@ -304,6 +351,8 @@ describe("Resources", () => {
       .toBe("Installing Claude Code: setting up");
     expect(Resources.formatAddInstalling("Claude Code", new ProviderKindInstallation("claude", ProviderKindInstallState.Installing)))
       .toBe("Installing Claude Code: starting");
+    const waiting = new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 0, 0, "0.178.0", null, true, null, null, null, true);
+    expect([Resources.formatKindInstalling("Codex", waiting), Resources.formatInstalling(waiting)]).toEqual(["Updating Codex once nothing uses it", "Updating once nothing uses it"]);
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 
@@ -355,5 +404,33 @@ describe("Resources", () => {
     expect(Resources.profileHintFor("grok", false, true)).toBe(Resources.profileHintFor("grok"));
     expect(Resources.profileHintFor("other")).toBe("Use the full path to the profile folder. Sign-in is managed by the provider's own application.");
     expect(Resources.profileHintFor("")).toBe("Choose a provider first; the hint then says where its profile folder usually is.");
+  });
+
+  it("writes a file's size in bytes, kilobytes or megabytes, with one decimal under ten, or in gigabytes with one decimal", () => {
+    expect([0, 1023, 1536, 2048, 10650, 5 * 1024 * 1024, 15.6 * 1024 * 1024, 1024 ** 3, 22.44 * 1024 ** 3].map(t => Resources.formatFileSize(t)))
+      .toEqual(["0 B", "1023 B", "1.5 KB", "2 KB", "10 KB", "5 MB", "16 MB", "1 GB", "22.4 GB"]);
+  });
+
+  it("asks about scratch files by name up to three of them, by count above, in the singular for one, and without a size it doesn't know", () => {
+    expect([Resources.formatScratchMoveText(["a.txt"], "1 KB"), Resources.formatScratchMoveText(["a", "b", "c"], null),
+      Resources.formatScratchMoveText(["a", "b", "c", "d"], "2 KB")].map(t => t.split(" to the Trash")[0]))
+      .toEqual(["a.txt, 1 KB, goes", "a, b, and c go", "4 items, 2 KB, go"]);
+    expect(Resources.formatScratchMoveText(["a.txt"], null)).toContain("where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(1, "1 KB")).toContain("The only item, 1 KB, goes to the Trash, where you can put it back. Its space");
+    expect(Resources.formatScratchMoveAllText(7, "22.4 GB")).toBe("All 7 items, 22.4 GB, go to the Trash, where you can put them back. Their space comes free once "
+      + "you empty the Trash. The chat and its messages stay, but pictures its replies show from this folder no longer appear.");
+    expect([Resources.formatScratchTotal("1 KB", 1), Resources.formatScratchSummary(1, "1 KB"), Resources.formatScratchRefused(2, 3)])
+      .toEqual(["1 KB in 1 chat", "1 item, 1 KB", "2 of 3 items couldn't be moved to the Trash and are still here. Nothing was deleted."]);
+  });
+
+  it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {
+    expect(["report.final.pdf", "notes", ".env", "a."].map(t => [Resources.fileStemOf(t), Resources.fileExtensionOf(t)]))
+      .toEqual([["report.final", ".pdf"], ["notes", ""], [".env", ""], ["a", "."]]);
+    expect(Resources.formatAttachedFileTip("notes.txt", "D:/data/a1.txt")).toBe("notes.txt, saved as D:/data/a1.txt");
+  });
+
+  it("finds the files a text names as code spans and as links' targets, in order, never a bare word or a parenthesis", () => {
+    expect(Resources.fileTargetsIn("See `out/chart.png` and [the graph](old/graph.png), not chart.png or (notes.md), then `a b.txt`."))
+      .toEqual(["out/chart.png", "old/graph.png", "a b.txt"]);
   });
 });

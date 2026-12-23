@@ -1,0 +1,11 @@
+{
+  "input": { "reference": "e5", "element": "Pay" },
+  "Pi": {
+    "started": { "tool": "mcp__teamrun__browser_click", "input": { "reference": "e5", "element": "Pay" }, "toolUseId": "c1", "title": "Used mcp__teamrun__browser_click", "servedTool": "browser_click", "servedInput": { "reference": "e5", "element": "Pay" } },
+    "ended": { "tool": "mcp__teamrun__browser_click", "input": { "reference": "e5", "element": "Pay" }, "toolUseId": "c1", "output": "Clicked.", "isError": false, "title": "Used mcp__teamrun__browser_click", "servedTool": "browser_click", "servedInput": { "reference": "e5", "element": "Pay" } }
+  },
+  "Model server": {
+    "started": { "tool": "browser_click", "input": { "reference": "e5", "element": "Pay" }, "toolUseId": "call-1-0", "title": "Used browser_click", "servedTool": "browser_click", "servedInput": { "reference": "e5", "element": "Pay" } },
+    "ended": { "tool": "browser_click", "input": { "reference": "e5", "element": "Pay" }, "toolUseId": "call-1-0", "title": "Used browser_click", "servedTool": "browser_click", "servedInput": { "reference": "e5", "element": "Pay" }, "output": "Clicked.", "isError": false }
+  }
+}

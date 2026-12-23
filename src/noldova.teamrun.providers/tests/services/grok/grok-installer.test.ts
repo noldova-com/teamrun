@@ -30,6 +30,7 @@ import {
   Resources
 } from "@noldova/teamrun.providers";
 
+import { LeftStagingFolders } from "../../fixtures/left-staging-folders.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -43,6 +44,7 @@ export class GrokInstallerTests {
       const installer = GrokInstallerTests.installer(directory, "linux", release);
       const progress: number[][] = [];
       Assert.isNull(installer.unavailable);
+      Assert.isTrue(installer.comesWithTeamRun);
       Assert.isFalse(installer.isInstalled);
       Assert.isNull(installer.foundPath);
       Assert.areEqual("null null", GrokInstallerTests.versions(await installer.readVersions()));
@@ -61,6 +63,21 @@ export class GrokInstallerTests {
       if (process.platform !== "win32")
         Assert.areEqual("../downloads/grok-linux-x86_64", readlinkSync(join(home, "bin", "grok")));
       Assert.areEqual("/grok.gz identity", server.requests.join(","));
+    });
+  }
+
+  @TestMethod
+  public installsBesideALeftStagingFolderItCantRemoveAndRemovesTheOthers(): Promise<void> {
+    if (!LeftStagingFolders.canHold)
+      return Promise.resolve();
+    return GrokInstallerTests.withServer(async (server, directory) => {
+      const installer = GrokInstallerTests.installer(directory, "linux", GrokInstallerTests.publish(server, "/grok.gz", "linux"));
+      await using left = await LeftStagingFolders.leaveAsync(directory.resolve("home", ".grok", "downloads"));
+
+      const path = await installer.install(() => undefined, new AbortController().signal);
+
+      Assert.areEqual(process.execPath, path);
+      Assert.areEqual(LeftStagingFolders.held, left.names);
     });
   }
 

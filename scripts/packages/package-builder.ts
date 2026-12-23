@@ -47,7 +47,6 @@ export class PackageBuilder {
   private static readonly BUILD_SCRIPT: readonly string[] = [PackageBuilder.SCRIPTS_FOLDER, "build.ts"];
   private static readonly LINE_BREAK: RegExp = /\r?\n/;
   private static readonly PACK_ARGUMENTS: readonly string[] = ["pack", "--ignore-scripts", "--loglevel=error", "--pack-destination"];
-  private static readonly INSTALL_ARGUMENTS: readonly string[] = ["install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
   private static readonly ARCHIVE_FOLDER: string = "package";
   private static readonly INPUTS_RULE: string = "A build script lists with --inputs only what the build copies into the package from outside it, each under its own name.";
 
@@ -62,13 +61,6 @@ export class PackageBuilder {
     this.versions = versions;
     this.runner = runner;
     this.npm = npm;
-  }
-
-  public async installAsync(subject: string, folder: string, archives: readonly string[]): Promise<void> {
-    const installed = archives.filter(t => existsSync(t));
-    if (installed.length === 0)
-      return;
-    PackageBuilder.require(await this.npm.runAsync([...PackageBuilder.INSTALL_ARGUMENTS, ...installed], folder), `Installing ${subject}`);
   }
 
   public async listInputsAsync(manifest: PackageManifest): Promise<readonly string[]> {
@@ -92,7 +84,7 @@ export class PackageBuilder {
     await this.compileAsync(manifest, PackageBuilder.TESTS_FOLDER, this.layout.locateSource(manifest), output);
     const source = path.join(output, PackageBuilder.SOURCE_FOLDER);
     await rm(source, { recursive: true, force: true });
-    await symlink(this.layout.locateInstalled(manifest), source, PackageBuilder.LINK_TYPE);
+    await symlink(this.layout.locateInstalled(manifest.name), source, PackageBuilder.LINK_TYPE);
   }
 
   private async stampResourcesAsync(output: string): Promise<void> {
@@ -133,11 +125,15 @@ export class PackageBuilder {
     else
       await this.compileAsync(manifest, PackageBuilder.SOURCE_FOLDER, this.layout.locateSource(manifest, PackageBuilder.SOURCE_FOLDER), output);
     await this.stampResourcesAsync(output);
-    await writeFile(path.join(output, PackageBuilder.MANIFEST_FILE), this.versions.stampManifest(manifest, await readFile(this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE), "utf8")));
+    await writeFile(path.join(output, PackageBuilder.MANIFEST_FILE), await this.stampManifestAsync(manifest));
     for (const { source, entry } of this.listCopies(manifest))
       await copyFile(source, path.join(output, entry));
     if (!buildsItself)
       await this.copyDeclarationsAsync(path.dirname(declarations), output);
+  }
+
+  public async stampManifestAsync(manifest: PackageManifest): Promise<string> {
+    return this.versions.stampManifest(manifest, await readFile(this.layout.locateSource(manifest, PackageBuilder.MANIFEST_FILE), "utf8"));
   }
 
   public async packSourceAsync(manifest: PackageManifest): Promise<void> {

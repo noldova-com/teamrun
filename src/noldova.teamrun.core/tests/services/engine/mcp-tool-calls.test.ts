@@ -117,6 +117,8 @@ export class McpToolCallsTests {
     const signal = new AbortController().signal;
 
     const turnHost = turnTools.host;
+    const noted: string[] = [];
+    turnTools.followCalls((name, input) => noted.push(`${name} ${JSON.stringify(input)}`));
     let endpointListed = false;
     void turnTools.listed.then(() => { endpointListed = true; });
     await turnHost.listToolsAsync(signal);
@@ -140,6 +142,7 @@ export class McpToolCallsTests {
     Assert.isTrue(endpointListed);
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
     Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(Listed.at(Listed.at(tools.opened, 0).calls, 0).input));
+    Assert.areEqual("teamrun_list_chats {\"project_id\":\"p1\"}|teamrun_list_projects {}", noted.join("|"));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(followed));
     Assert.areEqual(`${chat.id}/default teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(inProcessListed));
@@ -245,6 +248,42 @@ export class McpToolCallsTests {
     Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(oldCall));
     Assert.areEqual(ErrorCode.Unauthorized, oldList.info.name);
     Assert.areEqual("0,0", McpToolCallsTests.callsOf(tools).join(","));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsAChatAndItsTeammateWhileAReplyUsesTheirKeptTokenAndRefusesTheTokenAtOnceWhenEitherGoesAfterIt(deletes: boolean): Promise<void> {
+    const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    const chat = await host.createChatAsync();
+    const alice = await McpToolCallsTests.teammateAsync(host, "Alice");
+    const leaveAsync = (): Promise<void> => deletes ? host.chats.deleteAsync(new ChatIdParams(chat.id))
+      : host.chats.removeMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    host.adapter.holdUntilAbort = true;
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
+    await host.adapter.requested(1);
+    const kept = McpToolCallsTests.endpointOf(host, 0).issueKept();
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(first));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice again", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    const adopted = McpToolCallsTests.endpointOf(host, 1).adopt(kept);
+    const call = new McpToolCallParams(kept, "teamrun_list_chats", {});
+
+    await McpToolCallsTests.rejection(leaveAsync());
+    const during = JSON.stringify(await host.engine.callMcpToolAsync(call));
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(second));
+    await host.engine.waitForIdle();
+    const between = JSON.stringify(await host.engine.callMcpToolAsync(call));
+    await leaveAsync();
+    const after = JSON.stringify(await host.engine.callMcpToolAsync(call));
+
+    Assert.isTrue(adopted);
+    Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/${alice.id} teamrun_list_chats` }], isError: false }), during);
+    Assert.areEqual(McpToolCallsTests.unavailable, between);
+    Assert.areEqual(McpToolCallsTests.denied, after);
+    Assert.isFalse(await host.engine.acceptsSessionTokenAsync(kept));
   }
 
   @TestMethod
@@ -380,6 +419,38 @@ export class McpToolCallsTests {
     Assert.areEqual(JSON.stringify([true, false, 1]), approved);
     Assert.areEqual(JSON.stringify([false, false, 0]), after);
     Assert.areEqual(JSON.stringify([false, true, 0]), without);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsPlanningFirstForItsOwnMemberOnceAPlanIsApprovedInAReplyPlanFirstWasTurnedOnForAsync(approves: boolean): Promise<void> {
+    await using host = await McpToolCallsTests.hostAsync(new FakeTurnToolSessions(McpToolCallsTests.url));
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.returnsToPlan = true;
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    const send = async (): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+      await host.engine.waitForIdle();
+    };
+    host.adapter.holdTurn = async () => {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      await McpToolCallsTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy",
+        new ReplyPlan([], null, "# Tidy", !approves, approves).toJson(), "plan-text"));
+    };
+
+    await send();
+    const decided = await McpToolCallsTests.chatOf(host, chat.id);
+    host.adapter.holdTurn = null;
+    await send();
+
+    Assert.areEqual(1, host.adapter.plannedSessions.length);
+    Assert.areEqual(JSON.stringify([!approves, true]), JSON.stringify([decided.plansFirst(null), decided.plansFirst("another")]));
+    Assert.areEqual(JSON.stringify([false, !approves]), JSON.stringify(host.adapter.requests.filter(t => !t.isolated).map(t => t.requested.planFirst)));
   }
 
   @TestMethod
@@ -1003,7 +1074,7 @@ export class McpToolCallsTests {
 
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice wait", null, null, [], [alice.id]));
     const reply = McpToolCallsTests.replyOf(sent);
-    await host.until("the running reply", async () => (await host.messages.findAsync(reply.messageId))?.status === MessageStatus.Running, host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(reply.messageId))?.details.length === 1, host.runs());
     await host.engine.stopSessionAsync("session-1", "Agent control stopped it.");
     await host.engine.waitForIdle();
     const stopped = await host.messages.findAsync(reply.messageId);

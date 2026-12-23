@@ -25,6 +25,15 @@ export class TurnDetailTests {
   }
 
   @TestMethod
+  public keepsTypedTextOutOfItsJson(): void {
+    const detail = new TurnDetail(DetailKind.Note, "Type", { text: "hidden" }, "t1", null, "hunter2");
+
+    Assert.areEqual("hunter2", detail.typed);
+    Assert.isNull(new TurnDetail(DetailKind.Note, "Type", null, "t1").typed);
+    Assert.isFalse(JSON.stringify(detail).includes("hunter2"));
+  }
+
+  @TestMethod
   public rejectsABlankItemId(): void {
     Assert.areEqual("providerItemId", Assert.throws(() => new TurnDetail(DetailKind.Text, "Hi", null, ""), ArgumentException).parameterName);
   }

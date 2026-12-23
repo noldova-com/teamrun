@@ -10,7 +10,8 @@
   margin: 0;
 }
 
-.stats-rows {
+.stats-rows,
+.stats-replies {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--nol-space-1) var(--nol-space-4);
@@ -35,4 +36,11 @@
   text-align: end;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+.stats-replies-title {
+  margin: var(--nol-space-2) 0 var(--nol-space-1);
+  padding-block-start: var(--nol-space-2);
+  border-block-start: var(--nol-border-width) solid var(--nol-border);
+  color: var(--nol-text-muted);
 }

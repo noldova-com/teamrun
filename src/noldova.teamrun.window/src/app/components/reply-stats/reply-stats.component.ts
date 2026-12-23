@@ -9,6 +9,7 @@
 import { Component, input, type InputSignal } from "@angular/core";
 import { PopoverDirective } from "@noldova/ui.components.angular";
 
+import { Resources } from "../../../resources";
 import type { ReplyStats } from "../../models/reply-stats";
 
 @Component({
@@ -18,5 +19,7 @@ import type { ReplyStats } from "../../models/reply-stats";
   styleUrl: "./reply-stats.component.css"
 })
 export class ReplyStatsComponent {
+  protected readonly resources: typeof Resources = Resources;
+
   public readonly stats: InputSignal<ReplyStats> = input.required<ReplyStats>();
 }

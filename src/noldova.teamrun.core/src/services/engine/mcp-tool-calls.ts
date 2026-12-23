@@ -104,7 +104,7 @@ export class McpToolCalls {
       listToolsAsync: signal => this.listToolsOf(scope, signal),
       callToolAsync: (name, input, signal) => this.callToolOf(scope, name, input, signal)
     };
-    const session = this.tools.open(scope, reply.chatId, folder.path, projectId,
+    const session = this.tools.open(scope, reply.chatId, reply.teammateId, folder.path, projectId,
       this.nameOf(reply), call => run.noteToolCall(call));
     const endpoint = Object.isNull(this.tools.endpoint) ? null : new McpEndpoint(this.tools.endpoint, this.sessionTokens, session.id);
     const tools = new TurnTools(host, this.tools.approvedTools, endpoint);
@@ -153,6 +153,7 @@ export class McpToolCalls {
   private async callToolIn(open: TurnToolSession | null, name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject> {
     if (Object.isNull(open))
       return McpServer.toolError(ProtocolResources.formatMcpToolFailure(Resources.unavailableFailure, Resources.noRunningTurnCode, Resources.mcpNoRunningTurn));
+    open.tools.noteCall(name, input);
     if (this.hasStopped(open))
       return McpToolCalls.turnStopped();
     const mode = await this.toolModeOfAsync(open);

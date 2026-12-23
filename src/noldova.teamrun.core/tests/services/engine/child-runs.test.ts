@@ -34,6 +34,7 @@ import {
   UsageLimit
 } from "@noldova/teamrun.core";
 import {
+  HiddenRequest,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -147,6 +148,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([chat.id, null, "TeamRun", text]),
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
     Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed]), JSON.stringify([woken.inReplyTo, woken.status]));
+    Assert.isFalse(woken.isChatStarted);
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id,
       wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 1", text: `…${lines.slice(-20).join("\n").slice(-2000)}` }, wakeReplyId: woken.id }),
@@ -1752,7 +1754,8 @@ export class ChildRunsTests {
       const listener = other.lastListener;
       Assert.isNotNull(listener);
       await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
-        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow]));
+        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow],
+        false, new HiddenRequest("Run hidden", { command: null })));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -1762,6 +1765,9 @@ export class ChildRunsTests {
       await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
     await host.engine.waitForIdle();
 
+    const ended = await host.approvals.findAsync(pending[0]?.id ?? String.empty);
+    Assert.areEqual(JSON.stringify(["Run hidden", null, "Check the tests", "Dana"]), JSON.stringify([ended?.summary,
+      ...["command", "subAgent", "subAgentTeammate"].map(t => JsonReader.fromValue(ended?.payload).toJson()[t])]));
     const row = started[0];
     const child = other.requests[0];
     Assert.isDefined(row);
@@ -3177,7 +3183,7 @@ export class ChildRunsTests {
       Assert.isNotNull(listener);
       for (const payload of payloads)
         await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run ls", payload,
-          [ChildRunsTests.allow, ChildRunsTests.deny]));
+          [ChildRunsTests.allow, ChildRunsTests.deny], true));
     };
     const asked: JsonValue[] = [];
 
@@ -3185,6 +3191,7 @@ export class ChildRunsTests {
     for (let count = 1; count <= payloads.length; count++) {
       await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
       for (const approval of await host.approvals.listPendingAsync(reply.id)) {
+        Assert.isFalse(approval.isSummaryWhole);
         asked.push(approval.payload);
         await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
       }
@@ -3280,6 +3287,106 @@ export class ChildRunsTests {
 
     Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
     Assert.areEqual(`${ChildRunsTests.deny.id} ${ChildRunsTests.deny.id}`, `${decided.decision ?? "none"} ${answers.join(",")}`);
+  }
+
+  @TestMethod
+  @TestData(false, "accept,true,accept")
+  @TestData(true, "accept,false,decline")
+  public async letsAHandedTeammateOfAnotherProviderWorkOnceItsPlanIsApprovedUnlessPlanFirstIsTurnedOnAgainAsync(replanned: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    host.adapter.planMode = "plan";
+    host.adapter.planExitKind = "ExitPlanMode";
+    other.planMode = "plan";
+    other.planExitKind = "submit_plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const seen: string[] = [];
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      seen.push(await listener.onApprovalRequested(new ApprovalAsk("plan-1", ApprovalKind.Tool, "submit_plan", "Tidy", { plan: "# Tidy" },
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+      if (replanned)
+        host.engine.planFirstRequested(chat.id);
+      const leaves = await listener.onPlanLeavingAsync?.();
+      seen.push(String(leaves));
+      if (leaves === true)
+        listener.onPlanLeft?.();
+      seen.push(await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", "npm test",
+        [ChildRunsTests.allow, ChildRunsTests.deny])));
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
+    for (let count = 1; count <= 2; count++) {
+      await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+      const [approval] = await host.approvals.listPendingAsync(reply.id);
+      Assert.isDefined(approval);
+      await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+    }
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.areEqual(expected, seen.join(","));
+    const details = (await host.messages.findAsync(reply.id))?.details ?? [];
+    const row = details.find(t => t.kind === DetailKind.SubAgent);
+    Assert.areEqual(1, rows.length);
+    Assert.isDefined(row);
+    Assert.areEqual(JSON.stringify(replanned ? [row.sequence] : []),
+      JSON.stringify(details.filter(t => t.text === Resources.planApprovalWithdrawn).map(t => t.parentSequence)));
+  }
+
+  @TestMethod
+  public async selectsTheSharedServersOfAHandedTeammateOnlyOnceItLeftItsPlanAsync(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    other.planMode = "plan";
+    other.sharedServerUnavailable = () => null;
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, dana.providerId, true));
+    const unset = await host.sharedServers.createAsync(new SharedMcpServerDefinition("unset", SharedMcpTransport.Stdio, "npx", [], ["UNSET_KEY"], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(unset.id, dana.providerId, true));
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, null, null));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.chats.approvePlanAsync(chat.id, bob.id);
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    const stop = new AbortController();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    let stops = true;
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      const selected = await select(chosen, teammateId, folder, consent);
+      if (stops)
+        stop.abort();
+      return selected;
+    };
+    const seen: string[] = [];
+    other.holdTurn = async request => {
+      const names = async (signal?: AbortSignal): Promise<string> => (await request.selectServersAsync(signal)).servers.map(t => t.name).join();
+      seen.push(request.sharedServers.map(t => t.name).join(), await names());
+      other.lastListener?.onPlanLeft?.();
+      seen.push(await names(stop.signal));
+      stops = false;
+      seen.push(await names(), await names());
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check", null, null, [], [bob.id]))).replies;
+    Assert.isDefined(reply);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(other.requests.map(t => t.requested.planFirst)));
+    Assert.isTrue(stop.signal.aborted);
+    Assert.areEqual(JSON.stringify(["", "", "", "search", "search"]), JSON.stringify(seen));
+    const left = Resources.formatSharedMcpServerLeftOut("unset", Resources.formatSharedMcpVariableUnset("UNSET_KEY"));
+    Assert.areEqual(1, (await host.messages.findAsync(reply.id))?.details.filter(t => t.text === left).length);
   }
 
   @TestMethod
@@ -3669,7 +3776,8 @@ export class ChildRunsTests {
         renameSync(link, join(host.directory.path, "unlinked"));
         symlinkSync(second, link, "junction");
       }));
-      await tryAsync(token, answerAsync(Resources.allowOnceOptionId, () => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
+      await tryAsync(token, host.until("the command's card", () => host.commandCards.length > refusals.length)
+        .then(() => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
       await ChildRunsTests.respondInAsync(host, chat.id, "ask");
       await tryAsync(token, ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops));
     };
@@ -3682,7 +3790,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
-      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
     ]), JSON.stringify(refusals));
     Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);

@@ -20,7 +20,7 @@ import { BackgroundTasksViewComponent } from "../../src/app/components/backgroun
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 
 describe("the approving page's Background tasks docs shot", () => {
-  const now = Date.now();
+  const now = Date.parse(SampleData.timestamp);
   const tasks = [
     new BackgroundTask("t1", SampleData.conversation.id, "r1", "codex", "npm run build", BackgroundTaskStatus.Completed, 0,
       new Date(now - 90_000).toISOString(), new Date(now - 60_000).toISOString(), "Built in 28 s\n"),
@@ -33,6 +33,8 @@ describe("the approving page's Background tasks docs shot", () => {
   let host: HTMLElement;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }] });
@@ -46,6 +48,7 @@ describe("the approving page's Background tasks docs shot", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
+    vi.useRealTimers();
   });
 
   it("shows a running task named by what it's for beside one named by its command, under a finished one, in light and dark", async () => {

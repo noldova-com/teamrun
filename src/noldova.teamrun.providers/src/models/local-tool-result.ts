@@ -14,11 +14,13 @@ export class LocalToolResult {
   public readonly output: string;
   public readonly isError: boolean;
   public readonly images: readonly LocalContentPart[];
+  public readonly isDenied: boolean;
 
-  public constructor(output: string, isError: boolean, images: readonly LocalContentPart[] = []) {
+  public constructor(output: string, isError: boolean, images: readonly LocalContentPart[] = [], isDenied: boolean = false) {
     this.output = output;
     this.isError = isError;
     this.images = [...images];
+    this.isDenied = isDenied;
   }
 
   public static ok(output: string): LocalToolResult {
@@ -27,5 +29,9 @@ export class LocalToolResult {
 
   public static failed(output: string): LocalToolResult {
     return new LocalToolResult(output, true);
+  }
+
+  public static denied(output: string): LocalToolResult {
+    return new LocalToolResult(output, true, [], true);
   }
 }

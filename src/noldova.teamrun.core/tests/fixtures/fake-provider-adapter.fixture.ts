@@ -25,6 +25,7 @@ import {
   type SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
+  type TurnReminder,
   type TurnRequest,
   TurnResult,
   TurnRetry,
@@ -53,7 +54,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public refreshDescriptorAsync?: () => Promise<void>;
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
+  public retireProgramsAsync?: () => Promise<void>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
+  public isMovingModel?: (provider: Provider, model: string) => boolean;
   public compactsOwnSessionAt?: (windowTokens: number) => boolean;
   public releaseProviderAsync?: (provider: Provider) => Promise<void>;
   public lastListener: ITurnListener | null = null;
@@ -78,6 +81,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public signInCheck: SignInCheck | Promise<SignInCheck> = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus"), "1.0.0", null);
   public models: readonly string[] = ["fake-small", "fake-large"];
   public speeds: Readonly<Record<string, readonly string[]>> = {};
+  public movingIds: Readonly<Record<string, readonly string[]>> = {};
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
@@ -96,6 +100,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public leavesPlanMode: boolean = true;
   public returnsToPlan: boolean = false;
   public listModelsFailure: unknown = null;
+  public observesRequested: boolean = false;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
@@ -116,6 +121,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readonly plannedSessions: (readonly string[])[] = [];
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
+  public sendsBeforeAbort: boolean = true;
   public error: string | null = null;
   public code: number | null = null;
   public action: ReplyAction | null = null;
@@ -141,6 +147,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listOwnMcpServers?: (provider: Provider | null) => Promise<readonly OwnMcpServer[] | null>;
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
+  public openSessionAsync?: (request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal) => Promise<void>;
+  public sessionOpenedAt?: (nativeSessionId: string) => number | null;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
   public refusedPlans: readonly string[] = [];
   public planFailure: Error | null = null;
@@ -242,7 +250,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
     const list = new ProviderModelList(this.models.map((id, index) => {
       const speeds = (this.speeds[id] ?? []).map(t => new ProviderSpeed(t));
-      return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null);
+      return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
+        this.movingIds[id] ?? []);
     }), this.signedIn, false, null, false, this.modes, this.defaultMode, false, null, this.listModelsPartial);
     return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);
   }
@@ -263,7 +272,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
     const sessionId = Object.isNull(resume) ? `session-${this.requests.length}`
       : Object.isNull(request.resumeAt) ? resume : `fork-of-${resume}-at-${request.resumeAt}`;
     const turnId = this.reportsTurnIds ? `turn-${this.requests.length}` : null;
-    const observed = new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
+    const observed = this.observesRequested
+      ? new ObservedSettings(this.descriptor.id, request.requested.model, request.requested.effort, "1.0.0", false, request.requested.speed)
+      : new ObservedSettings(this.descriptor.id, "fake-large", "high", "1.0.0");
     await listener.onStartedAsync(new TurnStart(sessionId, !Object.isNull(resume),
       Object.isNull(request.instructions) ? null : RoleApplication.Instructions));
     await listener.onObservedAsync(observed);
@@ -334,9 +345,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (this.holdUntilAbort)
       await FakeProviderAdapter.waitForAbort(signal);
     if (signal.aborted)
-      return new TurnResult(this.outcomeOnAbort, sessionId, observed, null, turnId);
+      return new TurnResult(this.outcomeOnAbort, sessionId, observed, null, turnId, null, null, null, this.sendsBeforeAbort);
 
-    const limit = this.limits.get(request.provider?.id ?? String.empty);
+    const account = request.provider?.id ?? String.empty;
+    const limit = this.limits.get(`${account}/${request.requested.model}`) ?? this.limits.get(account);
     if (!Object.isNullOrUndefined(limit))
       return new TurnResult(TurnOutcome.Failed, sessionId, observed, "Fixture reached its usage limit", turnId, null, limit);
 

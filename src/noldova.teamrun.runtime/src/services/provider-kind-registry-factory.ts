@@ -75,7 +75,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
   }
 
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log: ILog | null = null,
-    apiKeys: IProviderApiKeys | null = null): ProviderKindRegistry {
+    apiKeys: IProviderApiKeys | null = null, readStepLimit?: () => number | null): ProviderKindRegistry {
     const registry = new ProviderKindRegistry();
     const timings = ProviderTimings.createDefault();
     const runner = new CommandRunner(starter);
@@ -92,7 +92,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       UpdateHints.of(path, process.platform, npmPackage, npmCommand, otherwise);
     const fromNpm = (installation: IProviderKindInstallation, displayName: string, packageName: string, major: string | null = null): NpmFoundInstallation =>
       new NpmFoundInstallation(installation, displayName, packageName, process.platform, this.locator.locateNpm.bind(this.locator), runner, this.baseEnvironment,
-        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout, major);
+        ProviderResources.npmRegistryAddress, ProviderResources.npmUpdateTimeout, Resources.releaseChannelTimeout, major, log);
     const codexCommand = ProviderKindRegistryFactory.toCommand(this.locator.locateCodex(null));
     const codexServerProgram = new CodexAppServerProgram(runner, versionReader, new CodexAppServerDownload(join(dataDirectory, ...Resources.codexAppServerSegments),
       ProviderResources.codexAppServerReleaseAddress, CodexInstaller.targetOf(process.platform, process.arch), process.platform, this.locator.locateTar(), runner,
@@ -122,7 +122,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateClaude(null)),
       fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log, undefined, apiKeys,
-      join(dataDirectory, ...Resources.claudeKeySegments)),
+      join(dataDirectory, ...Resources.claudeKeySegments), undefined, readStepLimit),
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
         ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));
@@ -191,7 +191,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log, undefined, launchDirectory),
       tool(ProviderResources.museKindId, locateMuse, ProviderResources.musePosixInstallCommand, ProviderResources.museWindowsInstallCommand, ProviderResources.museSubscribeUrl,
         hints(null, null, ProviderResources.updatesItselfHint)));
-    registry.register(new LocalAdapter(this.baseEnvironment, starter));
+    registry.register(new LocalAdapter(this.baseEnvironment, starter, clientInfo));
 
     return registry;
   }

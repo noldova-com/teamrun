@@ -32,7 +32,8 @@ LICENSE file in the root directory of this source tree.
         @for (row of group.rows; track row.provider.id) {
           @let asked = row.provider.id === asking();
           <li class="nol-teamrun-item" [class.nol-teamrun-asking]="asked" [class.nol-teamrun-item-failed]="!asked && row.isError"
-            [class.nol-teamrun-item-warning]="!asked && row.warning !== null" [attr.data-provider]="row.provider.id">
+            [class.nol-teamrun-item-warning]="!asked && row.warning !== null"
+            [class.nol-teamrun-many-limits]="row.limits.length > resources.limitsBesideName" [attr.data-provider]="row.provider.id">
             <span class="nol-teamrun-name-cell">
               <span [class]="row.dot" role="img" [attr.aria-label]="row.status" [nolTooltip]="row.status"></span>
               <span class="nol-teamrun-item-text">
@@ -70,7 +71,7 @@ LICENSE file in the root directory of this source tree.
             </span>
             <span class="nol-teamrun-limits-cell">
               @for (meter of asked ? [] : row.limits; track meter.label) {
-                <span class="nol-teamrun-limit" [nolTooltip]="meter.description">
+                <span class="nol-teamrun-limit" [nolTooltip]="meter.description" [nolTooltipDisabled]="!meter.description">
                   <span class="nol-teamrun-limit-label">{{ meter.label }}</span>
                   @if (meter.percent !== null) {
                     <span class="nol-teamrun-meter" [class.nol-teamrun-meter-warning]="meter.level === levels.Warning"

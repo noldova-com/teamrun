@@ -68,5 +68,7 @@ export enum ChatAction {
   RemoveWaiting = "RemoveWaiting",
   SendWaitingNow = "SendWaitingNow",
   ShowRunOutputs = "ShowRunOutputs",
-  KeepRunOutput = "KeepRunOutput"
+  KeepRunOutput = "KeepRunOutput",
+  ShowRequests = "ShowRequests",
+  EndFlag = "EndFlag"
 }

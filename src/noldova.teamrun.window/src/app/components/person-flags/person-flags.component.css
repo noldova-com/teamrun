@@ -1,0 +1,131 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(var(--nol-teamrun-composer-shift, 0px), 1fr) minmax(0, var(--nol-teamrun-column-width)) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.flags {
+  --nol-teamrun-note-line: max(var(--nol-button-height), calc(var(--nol-text-message) * var(--nol-line-message)));
+
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  margin-block-end: var(--nol-message-block-gap);
+  padding-inline-start: var(--nol-teamrun-gutter-inset);
+  color: var(--nol-text);
+}
+
+.flags > .row {
+  flex: none;
+}
+
+.others,
+.elsewhere {
+  flex: 0 1 auto;
+  min-height: var(--nol-teamrun-note-line);
+}
+
+.others {
+  max-height: calc(12rem * var(--nol-type-scale));
+  overflow-y: auto;
+}
+
+.elsewhere {
+  max-height: calc(8.5 * var(--nol-teamrun-note-line));
+  margin: 0;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.rest {
+  align-items: center;
+  min-height: var(--nol-teamrun-note-line);
+  padding-inline-start: calc(var(--nol-spinner) + var(--nol-space-2) - var(--nol-button-padding));
+}
+
+.row {
+  display: flex;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: calc(var(--nol-space-2) + var(--nol-button-padding));
+  min-width: 0;
+}
+
+.line {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: var(--nol-teamrun-note-line);
+  margin-inline-end: auto;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+nol-teamrun-teammate-status {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-spinner);
+  height: var(--nol-teamrun-note-line);
+}
+
+.actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  column-gap: var(--nol-space-2);
+  align-items: center;
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--nol-button-padding));
+}
+
+.actions > :first-child .label {
+  display: inline-block;
+  min-width: calc(4rem * var(--nol-type-scale) - 2 * var(--nol-button-padding));
+  text-align: start;
+}
+
+.line:hover {
+  text-decoration: underline;
+}
+
+.line:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
+}

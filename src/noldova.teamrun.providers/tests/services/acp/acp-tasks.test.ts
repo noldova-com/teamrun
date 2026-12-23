@@ -10,7 +10,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type ITimer, McpEndpoint, NodeTimer, SessionTokens, type TaskEnd, TurnOutcome, TurnRequest, type TurnResult, TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, BackgroundTaskStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AuthStatus, BackgroundTaskStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpAdapter, AcpTasks, CommandRunner, type GrokAdapter, GrokAgent, GrokHome, GrokImageReader, type IProcessTree, NodeProcessStarter, ProcessTree, ProviderTimings, Resources, TaskException } from "@noldova/teamrun.providers";
 
 import { FakeTaskTree } from "../../fixtures/fake-task-tree.fixture.js";
@@ -96,7 +96,8 @@ export class AcpTasksTests {
   @TestMethod
   public async leavesOtherSessionsAndMessagesThatAreNoTasksToTheTurn(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined);
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
     const started = { sessionUpdate: "task_backgrounded", task_id: "t", tool_call_id: "c", command: "npm start" };
 
     const handled = [
@@ -116,7 +117,8 @@ export class AcpTasksTests {
   @TestMethod
   public async startsATaskOnceAndShowsOnlyTheOutputItsToolCallAdds(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined);
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
     const outputAsync = (text: JsonObject[] | null, status: string | null = null, toolCallId: string = "c"): Promise<boolean> => tasks.handleAsync("session/update",
       JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update", toolCallId, ...Object.isNull(text) ? {} : { content: text },
         ...Object.isNull(status) ? {} : { status } } }));
@@ -145,7 +147,8 @@ export class AcpTasksTests {
   public async endsATaskWithTheRestOfItsSnapshotAndSaysWhenATurnFollows(): Promise<void> {
     const listener = new RecordingTurnListener();
     const wakes: TurnWake[] = [];
-    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), t => wakes.push(t));
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), t => wakes.push(t),
+      () => listener, () => Promise.resolve(), 1000);
 
     await AcpTasksTests.startAsync(tasks, "done", "c");
     await AcpTasksTests.startAsync(tasks, "failed", null);
@@ -169,7 +172,8 @@ export class AcpTasksTests {
   @TestMethod
   public async saysAWakeIsOwedBeforeItEndsATaskOnlyWhenGrokSaysItsTurnFollows(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined);
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
 
     await AcpTasksTests.startAsync(tasks, "quiet", null);
     await AcpTasksTests.startAsync(tasks, "waking", null);
@@ -185,7 +189,8 @@ export class AcpTasksTests {
     const listener = new RecordingTurnListener();
     const ended: number[][] = [];
     const timer = new ManualTimer();
-    const tasks = new AcpTasks(listener, "s", "Agent", timer, (t, u) => { ended.push([t, u]); return Promise.resolve(); }, () => undefined);
+    const tasks = new AcpTasks(listener, "s", "Agent", timer, (t, u) => { ended.push([t, u]); return Promise.resolve(); }, () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
     const stop = (index: number): Promise<string | null> => (listener.taskStarts[index]?.stop() ?? Promise.resolve()).then(() => null,
       (error: unknown) => error instanceof TaskException ? error.message : String(error));
 
@@ -221,7 +226,8 @@ export class AcpTasksTests {
   @TestMethod
   public async endsOnlyOnceATaskThatGrokCompletesWhileTheTurnEndsTheTasksBeforeIt(): Promise<void> {
     const listener = new HeldTaskEndListener();
-    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined);
+    const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), () => Promise.resolve(), () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
     await AcpTasksTests.startAsync(tasks, "first", "c");
     await AcpTasksTests.startAsync(tasks, "second", "d");
     const held = Promise.withResolvers<void>();
@@ -242,7 +248,8 @@ export class AcpTasksTests {
   public async keepsATaskWhoseTreeCouldNotBeEndedAsGrokEndsItAndEndsTheRestStoppedOrEnded(): Promise<void> {
     const listener = new RecordingTurnListener();
     const tasks = new AcpTasks(listener, "s", "Agent", new ManualTimer(), t => t === 41 ? Promise.reject(new Error("Not under the agent")) : Promise.resolve(),
-      () => undefined);
+      () => undefined,
+      () => listener, () => Promise.resolve(), 1000);
 
     await AcpTasksTests.startAsync(tasks, "refused", "c");
     await AcpTasksTests.startAsync(tasks, "stopped", "d");
@@ -265,6 +272,144 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async offersACommandGrokRunsOnceAndWithdrawsItWhenItEndsOrGrokMovesItOrStops(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const tasks = AcpTasksTests.movable(listener, new ManualTimer(), []);
+
+    const handled = [
+      await AcpTasksTests.commandAsync(tasks, "done", { status: "pending", rawOutput: { type: "Bash" } }),
+      await AcpTasksTests.commandAsync(tasks, "done", { status: "in_progress" }),
+      await AcpTasksTests.commandAsync(tasks, "other", { status: "in_progress", rawOutput: { type: "ReadFile" } }),
+      await AcpTasksTests.commandAsync(tasks, "text", { status: "in_progress", rawOutput: "Bash" }),
+      await AcpTasksTests.commandAsync(tasks, "done", { status: "in_progress", rawOutput: { type: "Bash" } }),
+      await AcpTasksTests.commandAsync(tasks, "done", { status: "in_progress", rawOutput: { type: "Bash", output_for_prompt: "more" } })
+    ];
+    const offered = listener.movables.map(t => t.toolUseId);
+    for (const id of ["failed", "moved", "left"])
+      await AcpTasksTests.commandAsync(tasks, id, { status: "in_progress", rawOutput: { type: "Bash" } });
+    await AcpTasksTests.commandAsync(tasks, "done", { status: "completed" });
+    await AcpTasksTests.commandAsync(tasks, "done", { status: "completed" });
+    await AcpTasksTests.commandAsync(tasks, "failed", { status: "failed" });
+    await AcpTasksTests.startAsync(tasks, "moved", "moved");
+    const settled = [...listener.settledCommands];
+    await tasks.endAllAsync();
+    const late = await Promise.all(listener.movables.map(t => t.move()));
+
+    Assert.areEqual("false,false,false,false,false,false", handled.join(","));
+    Assert.areEqual("done", offered.join(","));
+    Assert.areEqual("done,failed,moved,left", listener.movables.map(t => t.toolUseId).join(","));
+    Assert.areEqual("done,failed,moved", settled.join(","));
+    Assert.areEqual("done,failed,moved,left", listener.settledCommands.join(","));
+    Assert.areEqual("false,false,true,false", late.join(","));
+  }
+
+  @TestMethod
+  public async countsAMoveOnlyOnceGrokSaysItMovedTheCommandWhateverItsEmptyAnswerSays(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const timer = new ManualTimer();
+    const requested: string[] = [];
+    const tasks = AcpTasksTests.movable(listener, timer, requested);
+    await AcpTasksTests.commandAsync(tasks, "c", { status: "in_progress", rawOutput: { type: "Bash" } });
+    await AcpTasksTests.commandAsync(tasks, "d", { status: "in_progress", rawOutput: { type: "Bash" } });
+    let moved: boolean | null = null;
+
+    const waiting = timer.delayed;
+    const moving = listener.movables[0]!.move().then(t => moved = t);
+    await waiting;
+    const answered = moved;
+    await AcpTasksTests.startAsync(tasks, "task", "c");
+    await moving;
+    const waitingLate = timer.delayed;
+    const ending = listener.movables[1]!.move();
+    await waitingLate;
+    await AcpTasksTests.commandAsync(tasks, "d", { status: "completed" });
+    const ended = await ending;
+
+    Assert.isNull(answered);
+    Assert.areEqual("true false", `${moved} ${ended}`);
+    Assert.areEqual("c,d", requested.join(","));
+    Assert.areEqual(JSON.stringify([["task", "npm start"]]), JSON.stringify(listener.taskStarts.map(t => [t.taskId, t.command])));
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async failsAMoveGrokRefusesOrNeverConfirmsAndKeepsTheCommandsOffer(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const timer = new ManualTimer();
+    const refusals = [new Error("Unknown method")];
+    const tasks = new AcpTasks(listener, "s", "Agent", timer, () => Promise.resolve(), () => undefined, () => listener, () => {
+      const refusal = refusals.pop();
+      return Object.isUndefined(refusal) ? Promise.resolve() : Promise.reject(refusal);
+    }, 1000);
+    await AcpTasksTests.commandAsync(tasks, "c", { status: "in_progress", rawOutput: { type: "Bash" } });
+    const { move } = listener.movables[0]!;
+
+    const refused = await Assert.throwsAsync(() => move(), Error);
+    const waiting = timer.delayed;
+    const unconfirmed = Assert.throwsAsync(() => move(), TaskException);
+    await waiting;
+    timer.advance(1000);
+    const silent = await unconfirmed;
+    const settled = listener.settledCommands.length;
+    const waitingAgain = timer.delayed;
+    const again = move();
+    await waitingAgain;
+    await AcpTasksTests.startAsync(tasks, "task", "c");
+
+    Assert.areEqual("Unknown method", refused.message);
+    Assert.areEqual("Agent didn't confirm that it moved the command.", silent.message);
+    Assert.areEqual(0, settled);
+    Assert.isTrue(await again);
+  }
+
+  @TestMethod
+  @TestData("", ["_x.ai/terminal/background"])
+  @TestData("plain", ["_x.ai/terminal/background", "x.ai/terminal/background"])
+  public async movesARunningGrokCommandSoTheReplyEndsWhileItRunsOnAsATask(mode: string, methods: readonly string[]): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const turn = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_MOVE: mode })
+      .runTurn(host.request("movable"), listener, new AbortController().signal);
+    await Wait.until(() => listener.movables.length === 1, "Grok's command was not offered.");
+    const [command] = listener.movables;
+    Assert.isDefined(command);
+    const step = listener.details.findLast(t => t.kind === DetailKind.Command);
+
+    const moved = await command.move();
+    const result = await turn;
+    const during = [listener.taskStarts.map(t => t.taskId), listener.taskEnds.length];
+    AcpTasksTests.endTask(host, { willWake: false });
+    await host.programs.endedAt(1);
+
+    Assert.isTrue(moved);
+    Assert.areEqual(command.toolUseId, JsonReader.fromValue(step?.payload ?? null).readString("toolCallId"));
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify([["CALL"], 0]), JSON.stringify(during));
+    Assert.areEqual(command.toolUseId, listener.settledCommands.join(","));
+    Assert.areEqual(JSON.stringify(methods.map(t => `${t} ${JSON.stringify({ sessionId: "grok-session", terminalId: command.toolUseId })}`)),
+      JSON.stringify(readFileSync(host.directory.resolve("command-moves.txt"), "utf8").trimEnd().split("\n")));
+    Assert.areEqual(JSON.stringify([["CALL", BackgroundTaskStatus.Completed, 0]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
+  }
+
+  @TestMethod
+  public async stopsACommandGrokMovedToTheBackground(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const turn = AcpTasksTests.adapter(host).runTurn(host.request("movable"), listener, new AbortController().signal);
+    await Wait.until(() => listener.movables.length === 1, "Grok's command was not offered.");
+    const moved = await listener.movables[0]?.move();
+    await turn;
+    const tree = await AcpTasksTests.tree(host);
+    await listener.taskStarts[0]?.stop();
+    await host.programs.endedAt(1);
+    await Wait.until(() => tree.every(t => !AcpTasksTests.runs(t)), `On the moved command's stop, its tree ${tree.join(", ")} still ran.`,
+      Resources.processListTimeout + host.timings.killWait);
+
+    Assert.isTrue(moved === true);
+    Assert.areEqual(JSON.stringify([["CALL", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
+  }
+
+  @TestMethod
   public async movesItsProcesssKeptTokenToTheWakesToolsSoTheWakeReachesTeamRunOverHttpUntilTheProcessCloses(): Promise<void> {
     await using host = new GrokTestHost();
     const tokens = new SessionTokens();
@@ -280,8 +425,9 @@ export class AcpTasksTests {
     const environment = { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) };
     const profile = host.directory.resolve("profile");
     const adapter = new AcpAdapter(new GrokAgent(host.command, environment, profile), host.info, host.programs.wrap(new NodeProcessStarter(host.terminator)), host.timings,
-      host.timer, new GrokImageReader(new GrokHome(environment, profile)), null, new ProcessTree(process.platform, new CommandRunner(new NodeProcessStarter(host.terminator)),
-        process.env, Resources.processListTimeout, host.timer, host.timings.stopGrace), host.elapsedIdleTimer);
+      host.timer, new GrokImageReader(new GrokHome(environment, profile)), null,
+      new ProcessTree(process.platform, new CommandRunner(host.programs.wrap(host.starter)), process.env, Resources.processListTimeout, host.timer,
+        host.timings.stopGrace), host.elapsedIdleTimer);
     const turnTools = new TurnTools(toolHost, approvedTools, new McpEndpoint("http://127.0.0.1:4711/mcp", tokens, "turn"));
     turnTools.markListed();
 
@@ -462,6 +608,33 @@ export class AcpTasksTests {
       for (const tree of readdirSync(host.directory.path).filter(t => t.startsWith("task-tree-")))
         FakeTaskTree.endAll(host.directory.resolve(tree));
     }
+  }
+
+  @TestMethod
+  @TestData("background", TurnOutcome.Completed, false)
+  @TestData("background-held", TurnOutcome.Interrupted, true)
+  public async saysTheTurnGrokStartsFollowsAStopAndStillShowsItInItsOwnReplyWhenItGetsOne(prompt: string, outcome: TurnOutcome, isStopped: boolean): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const stopping = new AbortController();
+    listener.wakeTurn = new WakeTurn({});
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+    const running = AcpTasksTests.adapter(host).runTurn(host.request(prompt), listener, stopping.signal);
+    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    if (isStopped)
+      stopping.abort();
+    const result = await running;
+    AcpTasksTests.endTask(host, {});
+    const wake = await woken;
+    await host.programs.endedAt(1);
+
+    Assert.areEqual(outcome, result.outcome);
+    Assert.areEqual(JSON.stringify([["TASK", isStopped]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.followsStop])));
+    Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+    Assert.isTrue(reply.texts.some(t => t.includes("finished")));
+    Assert.isFalse(listener.texts.some(t => t.includes("finished")));
   }
 
   @TestMethod
@@ -970,6 +1143,30 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async closesEachKeptGrokForAnUpdateABusyOneOnceItsTaskEndsAndARunningOneOnceItsTurnEnds(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer);
+    const groks = (): number[] => host.programs.started.filter(t => t.arguments.some(a => a.endsWith("fake-acp-agent.fixture.js"))).map(t => t.processId);
+    const closed = (): boolean[] => groks().map(t => host.programs.ended.includes(t));
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(host.request("complete", "other-session"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(host.request("background"), new RecordingTurnListener(), new AbortController().signal);
+    const running = adapter.runTurn(host.request("released"), listener, new AbortController().signal);
+    await Wait.until(() => listener.starts.length === 1, "The running turn did not start.");
+
+    await adapter.retireProgramsAsync();
+    await Wait.until(() => closed()[0] === true, "The idle Grok did not close.");
+    const whileWorking = closed();
+    AcpTasksTests.endTask(host, { willWake: false });
+    await Wait.until(() => closed()[1] === true, "The busy Grok did not close once its task ended.");
+    writeFileSync(host.directory.resolve("prompt-released.txt"), "");
+    const result = await running;
+    await Wait.until(() => closed()[2] === true, "The running Grok did not close once its turn ended.");
+
+    Assert.areEqual(JSON.stringify([[true, false, false], TurnOutcome.Completed]), JSON.stringify([whileWorking, result.outcome]));
+  }
+
+  @TestMethod
   public async retiresTheOlderKeptGrokWhenATurnOnItsOwnGrokFailsAndResumesTheSessionOnANewOne(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpTasksTests.adapter(host, host.idleTimer);
@@ -1193,6 +1390,17 @@ export class AcpTasksTests {
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
   }
 
+  private static movable(listener: RecordingTurnListener, timer: ManualTimer, requested: string[]): AcpTasks {
+    return new AcpTasks(listener, "s", "Agent", timer, () => Promise.resolve(), () => undefined, () => listener, t => {
+      requested.push(t);
+      return Promise.resolve();
+    }, 1000);
+  }
+
+  private static commandAsync(tasks: AcpTasks, toolCallId: string, update: JsonObject): Promise<boolean> {
+    return tasks.handleAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } }));
+  }
+
   private static async startedAsync(tasks: AcpTasks, toolCallId: string, rawOutput: JsonObject): Promise<void> {
     await tasks.handleAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput } }));
   }
@@ -1210,8 +1418,8 @@ export class AcpTasksTests {
   private static adapter(host: GrokTestHost, idleTimer: ITimer = host.elapsedIdleTimer, environment: NodeJS.ProcessEnv = host.environment,
     log: RecordingLog | null = null): GrokAdapter {
     return host.createAdapter(environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator),
-      new ProcessTree(process.platform, new CommandRunner(new NodeProcessStarter(host.terminator)), process.env, Resources.processListTimeout, host.timer,
-      host.timings.stopGrace), host.timer, log, idleTimer);
+      new ProcessTree(process.platform, new CommandRunner(host.programs.wrap(host.starter)), process.env, Resources.processListTimeout,
+      host.timer, host.timings.stopGrace), host.timer, log, idleTimer);
   }
 
   private static async tree(host: GrokTestHost): Promise<number[]> {

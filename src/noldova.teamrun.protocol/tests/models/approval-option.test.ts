@@ -41,6 +41,18 @@ export class ApprovalOptionTests {
   }
 
   @TestMethod
+  public keepsItsOtherLabelOnlyOnceTheRequestEnded(): void {
+    const json = { id: "a", label: "Allow once: Type hunter2", outcome: "Approved", scope: "Once", endedLabel: "Allow once" };
+    const option = ApprovalOption.fromJson(json);
+    const plain = new ApprovalOption("a", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(option.toJson()));
+    Assert.areEqual(JSON.stringify({ id: "a", label: "Allow once", outcome: "Approved", scope: "Once" }), JSON.stringify(option.ended().toJson()));
+    Assert.areEqual(plain, plain.ended());
+    Assert.throws(() => new ApprovalOption("a", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once, " "), ArgumentException);
+  }
+
+  @TestMethod
   public rejectsUnknownOutcomesWithTheirPath(): void {
     const unknownOutcome = Assert.throws(() => ApprovalOption.fromJson({ id: "a", label: "A", outcome: "maybe", scope: "Once" }, "$.options.0"), JsonException);
 

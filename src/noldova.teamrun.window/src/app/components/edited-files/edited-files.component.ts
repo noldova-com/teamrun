@@ -10,15 +10,16 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
+import { FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { FormatterService } from "../../services/formatter.service";
 import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-edited-files",
-  imports: [ButtonComponent, FileBadgeComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
+  imports: [FileBadgeComponent, IconButtonComponent, NgTemplateOutlet, TooltipDirective],
   templateUrl: "./edited-files.component.html",
   styleUrl: "./edited-files.component.css"
 })
@@ -32,7 +33,6 @@ export class EditedFilesComponent {
   public readonly foldable: InputSignal<boolean> = input(false);
 
   protected readonly resources: typeof Resources = Resources;
-  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly added: DiffLineKind = DiffLineKind.Added;
   protected readonly removed: DiffLineKind = DiffLineKind.Removed;
   protected readonly meta: DiffLineKind = DiffLineKind.Meta;
@@ -51,23 +51,23 @@ export class EditedFilesComponent {
     this.expansion().fileList.update(t => !t);
   }
 
-  protected isOpen(path: string): boolean {
-    return this.expansion().files().has(path);
+  protected isOpen(edit: FileEdit | FileChangeSummary): boolean {
+    return this.expansion().files().has(edit.past.identity);
   }
 
-  protected async toggle(path: string): Promise<void> {
+  protected async toggle(edit: FileEdit | FileChangeSummary): Promise<void> {
     const load = this.beforeExpand();
-    if (!this.isOpen(path) && !Object.isNull(load) && !await load())
+    if (!this.isOpen(edit) && !Object.isNull(load) && !await load())
       return;
-    this.expansion().files.update(t => EditedFilesComponent.toggled(t, path));
+    this.expansion().files.update(t => EditedFilesComponent.toggled(t, edit.past.identity));
   }
 
-  protected isWrapped(path: string): boolean {
-    return this.expansion().wrappedFiles().has(path);
+  protected isWrapped(edit: FileEdit | FileChangeSummary): boolean {
+    return this.expansion().wrappedFiles().has(edit.past.identity);
   }
 
-  protected toggleWrap(path: string): void {
-    this.expansion().wrappedFiles.update(t => EditedFilesComponent.toggled(t, path));
+  protected toggleWrap(edit: FileEdit | FileChangeSummary): void {
+    this.expansion().wrappedFiles.update(t => EditedFilesComponent.toggled(t, edit.past.identity));
   }
 
   protected showAll(): void {
@@ -85,8 +85,13 @@ export class EditedFilesComponent {
   }
 
   protected linesOf(path: string): readonly DiffLine[] {
-    const edit = this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
+    const edit = this.shownEditOf(path);
     return !Object.isUndefined(edit) && "lines" in edit ? edit.lines : [];
+  }
+
+  protected startsReply(path: string, index: number): boolean {
+    const edit = this.shownEditOf(path);
+    return edit instanceof JoinedFileEdit && edit.laterStarts.has(index);
   }
 
   protected prefixOf(kind: DiffLineKind): string {
@@ -100,6 +105,10 @@ export class EditedFilesComponent {
       default:
         return String.empty;
     }
+  }
+
+  private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {
+    return this.fullEdits()?.find(t => t.path === path) ?? this.edits().find(t => t.path === path);
   }
 
   private relativeOf(path: string): string {
@@ -116,10 +125,7 @@ export class EditedFilesComponent {
     return path.endsWith(Resources.slash) || path.endsWith(Resources.backslash);
   }
 
-  private static toggled(current: ReadonlySet<string>, path: string): ReadonlySet<string> {
-    const next = new Set(current);
-    if (!next.delete(path))
-      next.add(path);
-    return next;
+  private static toggled(current: ReadonlySet<string>, file: string): ReadonlySet<string> {
+    return new Set(current.has(file) ? [...current].filter(t => t !== file) : [...current, file]);
   }
 }

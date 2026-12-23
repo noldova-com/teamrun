@@ -262,13 +262,14 @@ export class BackgroundTasksViewComponent {
 
   private static callOf(task: BackgroundTask, canStop: boolean, outputState: ToolCallOutputState): ToolCall {
     const exitCode = task.exitCode;
+    const error = Object.isNull(exitCode) || exitCode === 0 ? task.endReason : Resources.formatExitCode(exitCode);
     const command = BackgroundTasksViewComponent.commandTextOf(task);
     return new ToolCall(task.id, task.description ?? command, ToolCallKind.RunCommand, BackgroundTasksViewComponent.statuses[task.status], {
       ...(Object.isNull(task.description) ? {} : { input: ToolCallInput.fromCode(command, Resources.taskCommandLanguage) }),
       startedAt: new Date(task.startedAt),
       ...(Object.isNull(task.endedAt) || task.endedAt === task.startedAt ? {} : { endedAt: new Date(task.endedAt) }),
       ...(Object.isNull(task.output) || task.output.length === 0 ? { outputState } : { output: task.output }),
-      ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+      ...(Object.isNull(error) ? {} : { error }),
       canCancel: task.isRunning && canStop
     });
   }

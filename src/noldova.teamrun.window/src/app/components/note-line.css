@@ -11,7 +11,7 @@
   align-items: flex-start;
   gap: var(--nol-space-2);
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;

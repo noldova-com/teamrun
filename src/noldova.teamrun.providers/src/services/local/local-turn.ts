@@ -10,8 +10,9 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, type IMcpToolHost } from "@noldova/teamrun.protocol";
+import { ApprovalAsk, type ITurnListener, Resources as CoreResources, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, HiddenRequest, type IMcpToolHost, InstructionKey,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import type { LocalChatAnswer } from "../../models/local-chat-answer.js";
@@ -24,15 +25,29 @@ import { LocalHostTool } from "../../models/local-host-tool.js";
 import { LocalInstructions } from "../../models/local-instructions.js";
 import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { RequestSummary } from "../../models/request-summary.js";
+import { TerminalToolResult } from "../../models/terminal-tool-result.js";
+import { Resources } from "../../resources.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { ToolTitleReader } from "../tool-title.reader.js";
+import { TypedCallReader } from "../typed-call.reader.js";
+import type { LocalChatCommands } from "./local-chat-commands.js";
 import { LocalChatStream } from "./local-chat-stream.js";
+import { LocalFiles } from "./local-files.js";
+import type { LocalHistoryCut } from "./local-history-cut.js";
+import type { LocalMcpTool } from "./local-mcp-tool.js";
 import type { LocalModel } from "./local-model.js";
+import { LocalPlan } from "./local-plan.js";
+import { LocalRepeats } from "./local-repeats.js";
 import { LocalResources } from "./local-resources.js";
+import { LocalRoom } from "./local-room.js";
+import { LocalSavedValues } from "./local-saved-values.js";
 import { LocalSession } from "./local-session.js";
 import type { LocalSources } from "./local-sources.js";
 import { LocalStepListener } from "./local-step-listener.js";
+import { LocalSummaryListener } from "./local-summary-listener.js";
 import { LocalToolText } from "./local-tool-text.js";
 import { LocalTools } from "./local-tools.js";
 import { LocalTurnUsage } from "./local-turn-usage.js";
@@ -47,20 +62,33 @@ export class LocalTurn {
   private readonly sees: boolean;
   private readonly sources: LocalSources;
   private readonly file: string;
-  private readonly thinking: boolean;
+  private readonly thinking: JsonObject;
   private readonly host: IMcpToolHost | null;
+  private readonly serveAsync: (signal: AbortSignal) => Promise<readonly LocalMcpTool[]>;
+  private readonly commands: LocalChatCommands;
   private readonly stream: DeltaStream;
   private readonly usage: LocalTurnUsage;
+  private readonly room: LocalRoom;
+  private readonly repeats: LocalRepeats = new LocalRepeats();
   private readonly history: LocalChatMessage[] = [];
+  private readonly plan: LocalPlan;
+  private mode: string;
+  private shared: readonly LocalMcpTool[];
+  private serves: boolean;
+  private serving: AbortController | null = null;
+  private listed: readonly LocalHostTool[] = [];
+  private modeNote: string | null = null;
   private own: readonly LocalChatTool[] = [];
   private tools: readonly LocalChatTool[] = [];
   private free: ReadonlySet<string> = new Set<string>();
   private asks: boolean = false;
   private confined: boolean = false;
   private toolsAsText: boolean = false;
+  private withoutFiles: LocalChatMessage | null = null;
 
   public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
-    window: number | null, sources: LocalSources, file: string) {
+    window: number | null, thinking: JsonObject, sources: LocalSources, file: string, shared: readonly LocalMcpTool[],
+    serveAsync: (signal: AbortSignal) => Promise<readonly LocalMcpTool[]>, commands: LocalChatCommands) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
@@ -69,31 +97,55 @@ export class LocalTurn {
     this.sees = sees;
     this.sources = sources;
     this.file = file;
-    this.thinking = request.requested.effort === LocalResources.thinkingOn;
+    this.thinking = thinking;
     this.host = Object.isNull(request.tools) ? null : request.tools.host;
+    this.shared = shared;
+    this.serveAsync = serveAsync;
+    this.commands = commands;
     this.stream = new DeltaStream(listener, LocalResources.streamInterval);
     this.usage = new LocalTurnUsage(window);
+    this.room = new LocalRoom(window);
+    this.plan = new LocalPlan(listener, signal);
+    this.mode = request.requested.planFirst || request.requested.mode === LocalResources.planMode ? LocalResources.planMode : this.workingMode;
+    this.serves = this.mode !== LocalResources.planMode;
   }
 
   public async runAsync(resumed: boolean): Promise<void> {
     await this.startAsync(resumed);
     for (let step = 0; ; step++) {
-      if (step >= LocalResources.maxSteps) {
-        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatTooManySteps(step), null, null));
+      const answer = await this.answerInRoomAsync(step);
+      if (Object.isNull(answer))
         return;
-      }
-      const answer = await this.answerAsync(step);
       this.history.push(LocalChatMessage.assistant(answer.content, answer.toolCalls));
       this.save();
       if (answer.toolCalls.length === 0 || this.request.isolated)
         return;
-      const images: LocalContentPart[] = [];
+      const results: LocalToolResult[] = [];
       for (const call of answer.toolCalls)
-        images.push(...await this.callAsync(call));
+        results.push(await this.callAsync(call));
+      const times = this.repeats.add(answer.toolCalls, results);
+      const images = results.flatMap(t => t.images);
       if (images.length > 0)
         this.history.push(LocalChatMessage.user(LocalResources.toolImagesIntro, images));
       this.save();
+      if (times >= LocalResources.maxRepeats) {
+        await this.endAsync(LocalResources.formatRepeated(answer.toolCalls.map(t => t.name), times));
+        return;
+      }
     }
+  }
+
+  public planFirst(): void {
+    if (this.mode === LocalResources.planMode) {
+      this.plan.planAgain();
+      return;
+    }
+    this.serving?.abort();
+    this.serves = this.serves && this.shared.length > 0;
+    this.mode = LocalResources.planMode;
+    this.modeNote = LocalResources.planNote;
+    this.offerTools();
+    this.listener.onPlanReturned?.();
   }
 
   private async startAsync(resumed: boolean): Promise<void> {
@@ -106,28 +158,138 @@ export class LocalTurn {
     const split = this.history.length === 0 && !Object.isNull(instructions) ? LocalInstructions.split(instructions, request.workingDirectory) : null;
     if (!Object.isNull(split) && split.fixed.length > 0)
       this.history.push(LocalChatMessage.system(split.fixed));
-    const prompt = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
+    const asked = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
+    const ended = this.takeEnds(this.room.charactersFor(this.history, this.id));
+    const prompt = [...Object.isNull(ended) ? [] : [ended], ...!Object.isNull(ended) && asked === LocalResources.commandsEnded ? [] : [asked],
+      ...this.mode === LocalResources.planMode ? [LocalResources.planNote] : []].join("\n\n");
     const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
-    const dropped = request.attachments.length - images.length;
-    if (dropped > 0)
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(dropped), null, null));
+    const files = request.attachments.filter(t => !t.isImage);
+    const unseen = request.attachments.filter(t => t.isImage && !images.includes(t));
+    if (unseen.length > 0)
+      await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
-    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id));
+    const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
+    const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")));
+    const paths = request.attachments.map(t => t.path);
+    this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(text, pictures, this.id, paths);
+    this.history.push(LocalChatMessage.user([text, ...texts].join("\n\n"), pictures, this.id, paths));
   }
 
   private async listToolsAsync(): Promise<void> {
-    const request = this.request;
-    const mode = Object.isNull(request.requested.mode) ? LocalResources.askMode : request.requested.mode;
-    const readOnly = mode === LocalResources.readOnlyMode;
-    this.asks = !readOnly && mode !== LocalResources.allowAllMode;
-    this.confined = mode !== LocalResources.allowAllMode;
-    if (request.isolated)
+    if (this.request.isolated)
       return;
+    this.listed = Object.isNull(this.host) ? [] : (await this.host.listToolsAsync(this.signal)).map(t => LocalHostTool.fromJson(t));
+    this.offerTools();
+  }
+
+  private offerTools(): void {
+    const planning = this.mode === LocalResources.planMode;
+    const readOnly = planning || this.mode === LocalResources.readOnlyMode;
+    this.asks = !readOnly && this.mode !== LocalResources.allowAllMode;
+    this.confined = this.mode !== LocalResources.allowAllMode;
     this.own = LocalTools.definitions(readOnly, this.sources.platform);
-    const listed = Object.isNull(this.host) ? [] : (await this.host.listToolsAsync(this.signal)).map(t => LocalHostTool.fromJson(t));
-    const approved = Object.isNull(request.tools) ? [] : request.tools.approvedTools;
-    this.free = new Set([...approved, ...listed.filter(t => t.readOnly).map(t => t.name)]);
-    this.tools = [...this.own, ...listed.filter(t => !readOnly || t.readOnly).map(t => t.tool)];
+    const approved = Object.isNull(this.request.tools) ? [] : this.request.tools.approvedTools;
+    this.free = new Set([...approved, ...this.listed.filter(t => t.readOnly).map(t => t.name)]);
+    this.tools = [...this.own, ...LocalPlan.definitions(planning), ...this.listed.filter(t => !readOnly || t.readOnly).map(t => t.tool),
+      ...readOnly ? [] : this.shared.map(t => t.tool)];
+    this.room.offer(this.tools);
+  }
+
+  private async answerInRoomAsync(step: number): Promise<LocalChatAnswer | null> {
+    if (this.request.isolated)
+      return await this.answerAsync(step);
+    const cut = this.room.cutOf(this.history, this.id);
+    if (this.room.isFull(this.history) && cut.dropped.length > 0 && !await this.makeRoomAsync(cut))
+      return null;
+    const first = await this.answerUnlessRefusedAsync(step) ?? await this.answerWithoutFilesAsync(step);
+    if (!Object.isNull(first))
+      return first;
+    const smaller = this.room.cutOf(this.history, this.id);
+    if (smaller.dropped.length > 0) {
+      if (!await this.makeRoomAsync(smaller))
+        return null;
+      const second = await this.answerUnlessRefusedAsync(step);
+      if (!Object.isNull(second))
+        return second;
+    }
+    await this.endAsync(LocalResources.noRoom);
+    return null;
+  }
+
+  private async answerUnlessRefusedAsync(step: number): Promise<LocalChatAnswer | null> {
+    try {
+      return await this.answerAsync(step);
+    }
+    catch (error) {
+      if (!LocalRoom.isRefusal(error))
+        throw error;
+      await this.stream.flushAsync();
+      this.room.refuse(this.history);
+      return null;
+    }
+  }
+
+  private async answerWithoutFilesAsync(step: number): Promise<LocalChatAnswer | null> {
+    const message = this.withoutFiles;
+    if (Object.isNull(message))
+      return null;
+    this.withoutFiles = null;
+    this.history.splice(this.history.findIndex(t => t.turnId === this.id), 1, message);
+    this.room.restart();
+    await this.noteAsync(LocalResources.filesLeftOut);
+    return await this.answerUnlessRefusedAsync(step);
+  }
+
+  private async makeRoomAsync(cut: LocalHistoryCut): Promise<boolean> {
+    const edits = this.request.instructionEdits;
+    let summary: LocalChatAnswer | null;
+    try {
+      summary = await this.summarizeAsync(cut, edits);
+    }
+    catch (error) {
+      this.signal.throwIfAborted();
+      await this.endAsync(LocalResources.formatSummaryFailed(FailureDescriber.describe(error)));
+      return false;
+    }
+    if (Object.isNull(summary)) {
+      await this.endAsync(LocalResources.noRoom);
+      return false;
+    }
+    this.usage.addSummary(summary.promptTokens, summary.completionTokens);
+    const text = summary.content.trim();
+    if (text.length === 0) {
+      await this.endAsync(LocalResources.noSummary);
+      return false;
+    }
+    this.history.splice(0, this.history.length, ...cut.shortened(text, edits, CoreResources.formatInstruction(InstructionKey.LocalSummary, edits)));
+    this.room.restart();
+    this.save();
+    await this.noteAsync(LocalResources.roomMade);
+    return true;
+  }
+
+  private async summarizeAsync(cut: LocalHistoryCut, edits: ReadonlyMap<string, string>): Promise<LocalChatAnswer | null> {
+    const limited = AbortSignal.any([this.signal, AbortSignal.timeout(CoreResources.ownSummaryTimeout)]);
+    for (const share of LocalResources.transcriptShares)
+      try {
+        const prompt = LocalChatMessage.user(CoreResources.formatOwnSummaryPrompt(cut.transcriptOf(share), edits));
+        return await LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, [prompt], [], new LocalSummaryListener(this.listener), limited, this.thinking);
+      }
+      catch (error) {
+        if (!LocalRoom.isRefusal(error))
+          throw error;
+      }
+    return null;
+  }
+
+  private async endAsync(text: string): Promise<void> {
+    await this.noteAsync(text);
+    this.history.push(LocalChatMessage.assistant(text, []));
+    this.save();
+  }
+
+  private async noteAsync(text: string): Promise<void> {
+    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null));
   }
 
   private async answerAsync(step: number): Promise<LocalChatAnswer> {
@@ -148,6 +310,7 @@ export class LocalTurn {
       answer = answer.withCalls(parsed.text, parsed.calls);
     }
     await this.stream.flushAsync();
+    this.room.count(this.history, answer.promptTokens);
     const used = this.usage.add(answer.promptTokens, answer.completionTokens);
     if (!Object.isNull(used))
       await this.listener.onUsageAsync(used);
@@ -161,64 +324,152 @@ export class LocalTurn {
     return LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
   }
 
-  private async callAsync(call: LocalToolCall): Promise<readonly LocalContentPart[]> {
+  private get workingMode(): string {
+    const mode = this.request.requested.mode;
+    return Object.isNull(mode) || mode === LocalResources.planMode ? LocalResources.askMode : mode;
+  }
+
+  private async planAsync(call: LocalToolCall): Promise<LocalToolResult> {
+    if (call.name === LocalPlan.updatePlan)
+      return await this.plan.updateAsync(call.input);
+    const approved = await this.plan.reviewAsync(call, () => this.leavePlan());
+    if (Object.isNull(approved))
+      return LocalToolResult.failed(LocalResources.planMissing);
+    if (!approved)
+      return LocalToolResult.denied(LocalResources.planKept);
+    await this.listener.onPlanLeftAsync(this.workingMode);
+    if (!this.serves && this.mode !== LocalResources.planMode)
+      await this.serveOnceAsync();
+    await this.listToolsAsync();
+    return LocalToolResult.ok(LocalResources.planApproved);
+  }
+
+  private async serveOnceAsync(): Promise<void> {
+    const serving = new AbortController();
+    this.serving = serving;
+    try {
+      this.shared = await this.serveAsync(AbortSignal.any([this.signal, serving.signal]));
+      this.serves = !serving.signal.aborted;
+    }
+    catch (error) {
+      this.signal.throwIfAborted();
+      if (!serving.signal.aborted)
+        throw error;
+    }
+    finally {
+      this.serving = null;
+    }
+  }
+
+  private leavePlan(): void {
+    this.mode = this.workingMode;
+    this.offerTools();
+    this.listener.onPlanLeft?.();
+  }
+
+  private tell(call: LocalToolCall, output: string): void {
+    const length = this.room.charactersFor(this.history, this.id);
+    const notes = [this.takeEnds(length), this.modeNote].filter(t => !Object.isNull(t));
+    this.modeNote = null;
+    const left = notes.reduce((total, note) => total - note.length - 2, length);
+    this.history.push(LocalChatMessage.tool(call.id, [this.room.fit(output, Math.max(0, left)), ...notes].join("\n\n")));
+  }
+
+  private takeEnds(length: number): string | null {
+    return this.commands.takeEnds(Math.floor(length / LocalResources.endShare));
+  }
+
+  private async callAsync(call: LocalToolCall): Promise<LocalToolResult> {
+    if (LocalPlan.owns(call.name) && this.tools.some(t => t.name === call.name)) {
+      const planned = await this.planAsync(call);
+      this.tell(call, planned.output);
+      return planned;
+    }
     const input = call.input;
-    const reader = JsonReader.fromValue(input);
+    const typed = TypedCallReader.read(input, call.name);
+    const shown = typed.input ?? {};
+    const reader = JsonReader.fromValue(shown);
     const itemId = `${this.id}-tool-${call.id}`;
     const own = this.own.some(t => t.name === call.name);
     const kind = own ? LocalTools.kindOf(call.name) : null;
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const command = call.name === LocalTools.runCommand ? LocalTurn.textOf(reader, LocalTools.commandField) : null;
     const dialect = this.sources.platform === LocalResources.windowsPlatform ? ShellDialect.PowerShell : ShellDialect.Posix;
-    const shell = Object.isNull(command) ? { title: ToolTitleReader.titleOf(call.name, input) } : ToolTitleReader.shell(command, dialect, input);
+    const shell = Object.isNull(command) ? { title: ToolTitleReader.titleOf(call.name, shown) } : ToolTitleReader.shell(command, dialect, shown);
     const path = LocalTurn.textOf(reader, LocalTools.pathField);
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
-    const result = await this.resultAsync(call, input, own, kind, summary);
-    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
-      { tool: call.name, input, toolUseId: call.id, ...shell, output: result.output, isError: result.isError }, itemId));
-    this.history.push(LocalChatMessage.tool(call.id, result.output));
-    return result.images;
+    const shared = this.shared.find(t => t.name === call.name);
+    const isServed = !own && Object.isUndefined(shared) && this.tools.some(t => t.name === call.name);
+    const isTerminal = isServed && TerminalToolReader.isStepTool(call.name);
+    const served = !isServed || Object.isNull(typed.input) ? {}
+      : { [ProtocolResources.servedToolField]: call.name, [ProtocolResources.servedInputField]: typed.input };
+    await this.listener.onDetailAsync(isTerminal ? TerminalToolReader.read(call.name, shown, null, { toolUseId: call.id, ...served }, itemId)
+      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served }, itemId, null, typed.text));
+    const asked = new RequestSummary(summary, target.length <= LocalResources.summaryLength
+      && RequestSummary.holdsAll(input, target.length === 0 && Object.isNull(command) ? null : target));
+    const result = await this.resultAsync(call, input, own, shared, kind, asked);
+    const isOwn = result.isDenied || result.output === LocalResources.formatNoTool(call.name);
+    const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
+    const denied = result.isDenied ? { [Resources.deniedField]: true } : {};
+    await this.listener.onDetailAsync(isTerminal
+      ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError, result.isDenied),
+        { toolUseId: call.id, ...served, ...denied }, itemId)
+      : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
+        isError: result.isError, ...denied }, itemId, null, typed.text));
+    this.tell(call, result.output);
+    return result;
   }
 
-  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
+  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, shared: LocalMcpTool | undefined,
+    kind: ApprovalKind | null, summary: RequestSummary): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
     const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
       this.otherFolders);
     const askKind = !offered ? null : outside ? ApprovalKind.Tool : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
     if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
-      return LocalToolResult.failed(LocalResources.deniedOutput);
-    if (own)
-      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
-        { ...this.sources.environment, ...this.request.environment });
-    if (Object.isNull(this.host) || !offered)
+      return LocalToolResult.denied(LocalResources.deniedOutput);
+    const allowed = this.tools.some(t => t.name === call.name);
+    if (own && allowed)
+      return LocalTools.runsCommands(call.name) ? await this.commands.callAsync(call.name, JsonReader.fromValue(input), call.id, this.signal)
+        : LocalTools.run(call.name, JsonReader.fromValue(input), this.request.workingDirectory);
+    if (!Object.isUndefined(shared) && allowed)
+      return await this.answeredAsync(shared.callAsync(input, this.signal), shared.saved);
+    if (Object.isNull(this.host) || !allowed)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
+    return await this.answeredAsync(this.host.callToolAsync(call.name, input, this.signal), LocalSavedValues.none);
+  }
+
+  private async answeredAsync(answering: Promise<unknown>, saved: LocalSavedValues): Promise<LocalToolResult> {
     try {
-      const result = LocalHostResult.fromJson(await this.host.callToolAsync(call.name, input, this.signal));
+      const result = LocalHostResult.fromJson(await answering, saved);
       return new LocalToolResult(result.textFor(this.sees), result.isError, this.sees ? result.images : []);
     }
     catch (error) {
       this.signal.throwIfAborted();
-      return LocalToolResult.failed(FailureDescriber.describe(error));
+      return LocalToolResult.failed(saved.hide(FailureDescriber.describe(error)));
     }
   }
 
-  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
-    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: RequestSummary, input: JsonObject): Promise<boolean> {
+    const typed = TypedCallReader.read(input, tool);
+    const ask = new ApprovalAsk(id, kind, tool, summary.text, { tool, input }, [
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
-      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)], summary.isWhole,
+    typed.isTyped ? new HiddenRequest(tool, { tool, input: typed.endedInput }) : null);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
   }
 
   private get otherFolders(): readonly string[] {
     const request = this.request;
-    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
+    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories, ...this.history.flatMap(t => t.files)];
   }
 
   private save(): void {
-    if (!this.request.isolated)
-      LocalSession.save(this.file, this.history);
+    if (this.request.isolated)
+      return;
+    LocalSession.save(this.file, this.history);
+    this.commands.noteSaved();
   }
 
   private static textOf(reader: JsonReader, field: string): string {

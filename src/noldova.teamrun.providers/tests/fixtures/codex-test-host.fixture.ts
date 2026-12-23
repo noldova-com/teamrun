@@ -9,19 +9,20 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { type ILog, type ITimer, TurnRequest } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AuthStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type IOrphanSweep, NodeProcessStarter, ProcessCommand, ProcessTerminator,
   ProviderTimings } from "@noldova/teamrun.providers";
 
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
+import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
-export class CodexTestHost implements Disposable {
+export class CodexTestHost implements AsyncDisposable {
   public static readonly FAKE_SERVER_PATH: string = fileURLToPath(new URL("./fake-codex-app-server.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
@@ -37,12 +38,14 @@ export class CodexTestHost implements Disposable {
   public readonly versionReader: StampedVersionReader = new StampedVersionReader();
   public readonly timer: HeldDelayTimer = new HeldDelayTimer(this.timings.requestTimeout);
   public readonly idleTimer: ManualTimer = new ManualTimer();
+  private readonly adapters: CodexAdapter[] = [];
+  private readonly clients: AppServerClient[] = [];
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command,
     timings: ProviderTimings = this.timings, timer: ITimer = this.timer, log: ILog | null = null, platform?: string, sweep?: IOrphanSweep,
     serverProgram: CodexAppServerProgram | null = null): CodexAdapter {
-    return new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer, undefined, null, log, platform, sweep,
-      this.idleTimer, serverProgram);
+    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer,
+      undefined, null, log, platform, sweep, this.idleTimer, serverProgram));
   }
 
   public installCodex(versionFile: string, version: string): void {
@@ -52,7 +55,17 @@ export class CodexTestHost implements Disposable {
 
   public createClient(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand = this.command.withArguments("app-server"),
     timings: ProviderTimings = this.timings): AppServerClient {
-    return new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, null, this.timer);
+    return this.keepClient(new AppServerClient(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, null, this.timer));
+  }
+
+  public keepAdapter(adapter: CodexAdapter): CodexAdapter {
+    this.adapters.push(adapter);
+    return adapter;
+  }
+
+  public keepClient(client: AppServerClient): AppServerClient {
+    this.clients.push(client);
+    return client;
   }
 
   public createProvider(id: string = "acc-1", directoryName: string = "profile"): Provider {
@@ -64,7 +77,16 @@ export class CodexTestHost implements Disposable {
     return new TurnRequest(provider, this.directory.path, prompt, new RequestedSettings("codex", model, effort, speed, mode, false, contextWindow), resume);
   }
 
-  public [Symbol.dispose](): void {
+  public async readTerminatesAsync(adapter: CodexAdapter, result: TurnResult): Promise<string> {
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(new TurnRequest(null, this.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId), listener,
+      new AbortController().signal);
+    return JSON.stringify(JSON.parse(String(listener.details.find(t => t.kind === DetailKind.Text)?.text)).terminates);
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())]);
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

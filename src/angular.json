@@ -30,6 +30,7 @@
             "providersFile": "noldova.teamrun.window/tests/test-providers.ts",
             "setupFiles": [
               "noldova.teamrun.window/tests/running-tests.setup.ts",
+              "noldova.teamrun.window/tests/pointer-away.setup.ts",
               "noldova.teamrun.window/tests/resource-timing.setup.ts",
               "noldova.teamrun.window/tests/page-stalls.setup.ts",
               "noldova.teamrun.window/tests/resize-observer-loops.setup.ts",
@@ -77,7 +78,8 @@
             "outputPath": "../_build/window",
             "tsConfig": "tsconfig.spec.json",
             "styles": [
-              "@noldova/ui.components.angular/styles/kit.css"
+              "@noldova/ui.components.angular/styles/kit.css",
+              "../app/src/noldova.teamrun.window.app/src/brand.css"
             ]
           },
           "configurations": {

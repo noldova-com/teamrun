@@ -105,14 +105,17 @@ import { ProcessTree } from "../process/process-tree.js";
 import { AppServerClient } from "./app-server-client.js";
 import { CodexActivity } from "./codex-activity.js";
 import { ModelServer } from "../local/model-server.js";
+import { ToolThinking } from "../local/tool-thinking.js";
 import { CodexAppServerProgram } from "./codex-app-server-program.js";
 import { CodexCommand } from "./codex-command.js";
 import { CodexCompactionReader } from "./codex-compaction.reader.js";
 import { CodexEnvironment } from "./codex-environment.js";
 import { CodexItemReader } from "./codex-item.reader.js";
 import { CodexLogin } from "./codex-login.js";
+import { CodexMoves } from "./codex-moves.js";
 import { CodexRequestRouter } from "./codex-request-router.js";
 import { Deadline } from "../deadline.js";
+import { WorkSlots } from "../work-slots.js";
 import { DeltaStream } from "../delta-stream.js";
 import { CodexSubAgents } from "./codex-sub-agents.js";
 import { CodexSessionFile } from "./codex-session-file.js";
@@ -179,6 +182,9 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly turnEnds: Map<CodexTurn, ((aborted: boolean) => Promise<void>)[]> = new Map();
   private readonly leased: AppServerClient[] = [];
   private readonly retired: Set<AppServerClient> = new Set();
+  private readonly trials: WorkSlots = new WorkSlots(Resources.codexTrialLimit);
+  private readonly stopsAfterTrial: Map<string, string> = new Map();
+  private readonly trialStarts: Map<Promise<AppServerClient>, string | null> = new Map();
   private readonly checks: WeakMap<AppServerClient, CodexVersionCheck> = new WeakMap();
   private readonly reading: Set<Promise<void>> = new Set();
   private readonly stopping: AbortController = new AbortController();
@@ -240,7 +246,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public get clientCount(): number {
-    return this.clients.size + this.retired.size;
+    return this.clients.size + this.trialStarts.size + this.retired.size;
   }
 
   public async checkSignIn(provider: Provider): Promise<SignInCheck> {
@@ -248,9 +254,12 @@ export class CodexAdapter implements IProviderAdapter {
       return this.checkServer(provider.serverAddress);
     try {
       return await this.useClient(provider, async client => {
-        const codexAccount = await this.readAccount(client);
-        if (Object.isNull(codexAccount))
-          return new SignInCheck(AuthStatus.LoggedOut, null, client.version, null);
+        const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
+        const codexAccount = CodexAccount.fromJson(response, Resources.resultPath);
+        if (Object.isNull(codexAccount)) {
+          const needsSignIn = CodexAdapter.needsSignIn(response);
+          return new SignInCheck(needsSignIn ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, client.version, null, !needsSignIn);
+        }
 
         return new SignInCheck(AuthStatus.LoggedIn, codexAccount.toIdentity(), client.version, null);
       });
@@ -281,7 +290,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
+      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode, ToolThinking.codex);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
@@ -385,31 +394,156 @@ export class CodexAdapter implements IProviderAdapter {
     let request: TurnRequest;
     try {
       this.delivery.check(ticket);
-      request = await ModelServer.withModelAsync(asked, signal);
+      request = await ModelServer.withModelAsync(asked, ToolThinking.codex, signal);
     }
     catch (error) {
       return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(asked.provider, error), null);
     }
     if (!Object.isNull(request.tools) && Object.isNull(request.tools.endpoint))
       return CodexAdapter.fail(Resources.formatToolsNotServed(this.descriptor.displayName), null);
+    return this.runOnServer(request, ticket, listener, signal);
+  }
+
+  private async runOnServer(request: TurnRequest, ticket: CodexKeyTicket, listener: ITurnListener, signal: AbortSignal,
+    isTried: boolean = false): Promise<TurnResult> {
+    let connecting: Promise<AppServerClient>;
     let client: AppServerClient;
     try {
       const check = this.checkCurrent(request.provider, ticket);
       if (!Object.isNull(check) && !await CodexAdapter.waitUnlessAborted(check, signal))
-        return CodexAdapter.stoppedBeforeStart(null);
-      client = await this.connect(request.provider, ticket);
+        return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
+      connecting = this.connect(request.provider, ticket);
+      client = await connecting;
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
     }
 
     const lease = this.lease(client);
+    let result: TurnResult | null;
     try {
-      return await this.runTurnOnClient(client, request, listener, signal);
+      result = await this.runTurnOnClient(client, request, listener, signal, isTried);
     }
     finally {
       lease[Symbol.dispose]();
     }
+    if (!Object.isNull(result))
+      return result;
+
+    this.forget(CodexAdapter.keyOf(request.provider), connecting);
+    if (!isTried)
+      return this.runAfterStopAsync(request, ticket, listener, signal);
+    const threadId = String(request.resumeNativeSessionId);
+    const reason = String(this.stopsAfterTrial.get(threadId));
+    this.stopsAfterTrial.delete(threadId);
+    return this.runAfreshAsync(request, ticket, listener, signal, reason);
+  }
+
+  private async runAfreshAsync(request: TurnRequest, ticket: CodexKeyTicket, listener: ITurnListener, signal: AbortSignal,
+    reason: string): Promise<TurnResult> {
+    await CodexAdapter.noteFreshSessionAsync(listener, reason);
+    return this.runOnServer(request.withoutSession(), ticket, listener, signal);
+  }
+
+  private async runAfterStopAsync(request: TurnRequest, ticket: CodexKeyTicket, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    let failure: string | null;
+    try {
+      failure = await this.useTrialServerAsync(request.provider, ticket, signal, t => this.tryResumeAsync(t, request, signal));
+      this.delivery.check(ticket);
+      signal.throwIfAborted();
+    }
+    catch (error) {
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
+    }
+    return Object.isNull(failure) ? this.runOnServer(request, ticket, listener, signal, true)
+      : this.runAfreshAsync(request, ticket, listener, signal, failure);
+  }
+
+  private async tryResumeAsync(client: AppServerClient, request: TurnRequest, signal: AbortSignal): Promise<string | null> {
+    const servers = await this.serversOffFor(client, request);
+    await this.checkServerRouting(client, request);
+    const threadId = String(request.resumeNativeSessionId);
+    const params = { ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers), [Resources.threadIdField]: threadId };
+    try {
+      await this.openExisting(client, Resources.threadResumeMethod, params, threadId, signal);
+      return null;
+    }
+    catch (error) {
+      return CodexAdapter.describeFor(request.provider, error);
+    }
+  }
+
+  private async useTrialServerAsync<T>(provider: Provider | null, ticket: CodexKeyTicket, signal: AbortSignal | null,
+    work: (client: AppServerClient) => Promise<T>): Promise<T> {
+    const slot = await this.trials.takeAsync(signal);
+    const start = this.delivery.startOf(ticket, provider, true);
+    const starting = this.startTrialAsync(provider, ticket, start, signal);
+    this.trialStarts.set(starting, provider?.id ?? null);
+    void this.freeAfterExitAsync(starting, start, slot);
+    const client = Object.isNull(signal) ? await starting : await this.startedUnlessAbortedAsync(starting, start, signal);
+    try {
+      return await this.useLeased(client, () => {
+        this.retire(client);
+        signal?.throwIfAborted();
+        return Object.isNull(signal) ? work(client) : CodexAdapter.untilAborted(work(client), signal);
+      });
+    }
+    finally {
+      await this.stops.get(client);
+    }
+  }
+
+  private async startTrialAsync(provider: Provider | null, ticket: CodexKeyTicket, start: CodexKeyStart, signal: AbortSignal | null): Promise<AppServerClient> {
+    signal?.throwIfAborted();
+    this.delivery.check(ticket);
+    return this.startClient(provider, this.originOf(provider), CodexAdapter.keepsOwnServers(provider), CodexAdapter.serverArgumentsOf(provider), start);
+  }
+
+  private async startedUnlessAbortedAsync(starting: Promise<AppServerClient>, start: CodexKeyStart, signal: AbortSignal): Promise<AppServerClient> {
+    try {
+      return await CodexAdapter.untilAborted(starting, signal);
+    }
+    catch (error) {
+      start.end();
+      for (const client of start.clients)
+        void this.stopQuietlyAsync(client);
+      throw error;
+    }
+  }
+
+  private async freeAfterExitAsync(starting: Promise<AppServerClient>, start: CodexKeyStart, slot: Disposable): Promise<void> {
+    await Promise.allSettled([starting]);
+    this.trialStarts.delete(starting);
+    await start.waitForExitAsync();
+    slot[Symbol.dispose]();
+  }
+
+  private async forkOnServerAsync(client: AppServerClient, provider: Provider | null, ticket: CodexKeyTicket, signal: AbortSignal | null,
+    fork: (client: AppServerClient) => Promise<string>): Promise<string> {
+    try {
+      return await fork(client);
+    }
+    catch (error) {
+      if (client.isAlive || (!Object.isNull(signal) && signal.aborted))
+        throw error;
+      return this.useTrialServerAsync(provider, ticket, signal, fork);
+    }
+  }
+
+  private goesOnAfter(error: unknown, client: AppServerClient, request: TurnRequest, signal: AbortSignal, isTried: boolean): boolean {
+    const threadId = request.resumeNativeSessionId;
+    if (Object.isNull(threadId) || request.compacts || client.isAlive || signal.aborted || this.stopped)
+      return false;
+    if (!isTried)
+      return true;
+    const isSecond = this.stopsAfterTrial.has(threadId);
+    this.stopsAfterTrial.set(threadId, CodexAdapter.describeFor(request.provider, error));
+    return isSecond;
+  }
+
+  private serversOffFor(client: AppServerClient, request: TurnRequest): Promise<readonly string[] | null> {
+    return request.isolated ? this.readMcpServers(client, request.workingDirectory)
+      : this.readServersToTurnOff(client, request.provider, request.workingDirectory);
   }
 
   private async runThreadCommand(request: TurnRequest, command: CodexCommand, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
@@ -418,6 +552,7 @@ export class CodexAdapter implements IProviderAdapter {
       return CodexAdapter.noteOnlyAsync(listener, Resources.formatCodexCommandNeedsSession(command.shown), null);
     if (command.name === Resources.codexRenameCommand && command.argument.length === 0)
       return CodexAdapter.noteOnlyAsync(listener, Resources.codexRenameNeedsName, threadId);
+    const ticket = this.delivery.ticketOf(request.provider, signal);
     let nativeSessionId: string;
     try {
       nativeSessionId = await this.useClient(request.provider, async client => {
@@ -427,7 +562,9 @@ export class CodexAdapter implements IProviderAdapter {
         const release = await this.lockThread(threadId, true, signal);
         try {
           signal.throwIfAborted();
-          return await this.runOnThread(client, request, command, threadId, signal);
+          return command.name === Resources.codexForkCommand
+            ? await this.forkOnServerAsync(client, request.provider, ticket, signal, t => this.runOnThread(t, request, command, threadId, signal))
+            : await this.runOnThread(client, request, command, threadId, signal);
         }
         finally {
           release();
@@ -435,7 +572,7 @@ export class CodexAdapter implements IProviderAdapter {
       }, signal);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+      return signal.aborted ? CodexAdapter.stoppedCommand(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
@@ -485,7 +622,8 @@ export class CodexAdapter implements IProviderAdapter {
     return new TurnResult(TurnOutcome.Completed, nativeSessionId, new ObservedSettings(Resources.codexKindId, null, null, null), null);
   }
 
-  private async runTurnOnClient(client: AppServerClient, request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+  private async runTurnOnClient(client: AppServerClient, request: TurnRequest, listener: ITurnListener, signal: AbortSignal,
+    isTried: boolean): Promise<TurnResult | null> {
     const wanted = request.requested;
     let model: ProviderModel | undefined;
     let isListed = false;
@@ -497,7 +635,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch (error) {
       if (!Object.isNull(wanted.effort) || !Object.isNull(wanted.speed))
-        return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
+        return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
     if (!Object.isNull(wanted.effort) && isListed && !Object.isNullOrUndefined(model?.effortLevels) && !model.effortLevels.includes(wanted.effort)
       && wanted.effort !== model.configuredEffort)
@@ -509,11 +647,10 @@ export class CodexAdapter implements IProviderAdapter {
     const tools = await ServedToolNames.listAsync(request.tools, signal);
     let servers: readonly string[] | null;
     try {
-      servers = request.isolated ? await this.readMcpServers(client, request.workingDirectory)
-        : await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
+      servers = await this.serversOffFor(client, request);
     }
     catch (error) {
-      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
+      return this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
     const params = CodexAdapter.threadKeyOf(request, requested, servers);
     await this.reloadIfChanged(request.resumeNativeSessionId, tools, params);
@@ -526,7 +663,7 @@ export class CodexAdapter implements IProviderAdapter {
       request.sharedServers.map(t => t.name), listener);
     const subscription = client.subscribe(statuses, listener);
     try {
-      return await this.runLockedTurn(client, request, requested, listener, signal, statuses, tools, servers, params);
+      return await this.runLockedTurn(client, request, requested, listener, signal, statuses, tools, servers, params, isTried);
     }
     finally {
       subscription[Symbol.dispose]();
@@ -536,7 +673,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async runLockedTurn(client: AppServerClient, request: TurnRequest, requested: RequestedSettings,
     listener: ITurnListener, signal: AbortSignal, statuses: CodexSharedServerStatuses, tools: readonly string[] | null, servers: readonly string[] | null,
-    params: string): Promise<TurnResult> {
+    params: string, isTried: boolean): Promise<TurnResult | null> {
     let keyLabel: string | null;
     try {
       keyLabel = await this.readKeyLabel(request.provider);
@@ -555,9 +692,11 @@ export class CodexAdapter implements IProviderAdapter {
         grant.keep(endpoint.url, kept);
     }
     let started: ThreadStartResult | null;
+    let resumes = true;
     try {
       await this.checkServerRouting(client, request);
       started = await this.openThread(client, request, requested, servers, listener, grant.connection, () => {
+        resumes = false;
         if (!Object.isNull(endpoint) && !Object.isNull(kept))
           grant.issue(endpoint);
         return grant.connection;
@@ -566,7 +705,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
+      return resumes && this.goesOnAfter(error, client, request, signal, isTried) ? null : CodexAdapter.failBeforeTurn(client, request, error);
     }
 
     if (Object.isNull(started)) {
@@ -583,9 +722,10 @@ export class CodexAdapter implements IProviderAdapter {
         : Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
     }
     if (signal.aborted) {
-      grant.revoke();
-      await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return CodexAdapter.stoppedBeforeStart(started.threadId);
+      const opened = started.threadId === request.resumeNativeSessionId ? resumed : null;
+      if (Object.isNull(opened))
+        await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
+      return this.leaveUnsentAsync(client, started.threadId, opened, new ObservedSettings(this.descriptor.id, null, null, null), () => grant.revoke());
     }
     if (started.threadId === request.resumeNativeSessionId && !Object.isNull(kept) && !Object.isNull(endpoint) && !endpoint.adopt(kept)) {
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.codexToolsAwaitTasks, null, null));
@@ -600,8 +740,12 @@ export class CodexAdapter implements IProviderAdapter {
     await listener.onObservedAsync(observed);
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
-    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel);
-    const resumes = started.threadId === request.resumeNativeSessionId;
+    const serverAddress = request.provider?.serverAddress ?? null;
+    const unreached = Object.isNull(serverAddress) ? await this.readUnreachedProvider(client, started.modelProvider) : null;
+    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel,
+      serverAddress, unreached);
+    resumes = started.threadId === request.resumeNativeSessionId;
+    this.stopsAfterTrial.delete(turn.threadId);
     const sender = resumes ? resumed?.sender ?? null : null;
     if (!Object.isNull(sender) && !request.adoptSender(sender))
       await client.runInOrderAsync(() => this.refuseSenderAsync(listener, turn.threadId));
@@ -617,7 +761,20 @@ export class CodexAdapter implements IProviderAdapter {
     return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
-      CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request));
+      CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request),
+      request.instructionEdits);
+  }
+
+  private async leaveUnsentAsync(client: AppServerClient, threadId: string, held: ICodexHold | null, observed: ObservedSettings,
+    revoke: () => void): Promise<TurnResult> {
+    if (Object.isNull(held)) {
+      this.reaches.delete(threadId);
+      await this.release(client, threadId, false);
+    }
+    else
+      await this.unhold(client, threadId, held, false);
+    revoke();
+    return new TurnResult(TurnOutcome.Interrupted, threadId, observed, null, null, null, null, null, false);
   }
 
   private async changesFor(client: AppServerClient, held: ICodexHold, requested: RequestedSettings, workingDirectory: string): Promise<JsonObject | null> {
@@ -701,19 +858,22 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async forkSession(request: ForkRequest): Promise<ForkedSession> {
-    return this.useClient(request.provider, async client => {
-      if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider))
-        await this.checkKeyRouteAsync(client, request.workingDirectory);
-      const servers = await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
-      const params = {
-        ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers),
-        [Resources.threadIdField]: request.nativeSessionId,
-        [Resources.lastTurnIdField]: request.lastTurnId
-      };
-      const forked = await this.openExisting(client, Resources.threadForkMethod, params, request.nativeSessionId, null);
+    const ticket = this.delivery.ticketOf(request.provider);
+    const threadId = await this.useClient(request.provider, client => this.forkOnServerAsync(client, request.provider, ticket, null,
+      t => this.forkThreadAsync(t, request)));
+    return new ForkedSession(this.descriptor.id, request.provider?.id ?? null, threadId);
+  }
 
-      return new ForkedSession(this.descriptor.id, request.provider?.id ?? null, forked.threadId);
-    });
+  private async forkThreadAsync(client: AppServerClient, request: ForkRequest): Promise<string> {
+    if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider))
+      await this.checkKeyRouteAsync(client, request.workingDirectory);
+    const servers = await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
+    const params = {
+      ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers),
+      [Resources.threadIdField]: request.nativeSessionId,
+      [Resources.lastTurnIdField]: request.lastTurnId
+    };
+    return (await this.openExisting(client, Resources.threadForkMethod, params, request.nativeSessionId, null)).threadId;
   }
 
   public async releaseProviderAsync(provider: Provider): Promise<void> {
@@ -731,6 +891,9 @@ export class CodexAdapter implements IProviderAdapter {
         starting.push(client);
       this.clients.delete(key);
     }
+    for (const [trial, providerId] of this.trialStarts)
+      if (providerId === provider.id)
+        starting.push(trial);
     const release = this.stopReleasedProviderAsync(provider.id, starting);
     this.releasing.add(release);
     try {
@@ -798,7 +961,7 @@ export class CodexAdapter implements IProviderAdapter {
     await delivering;
     await this.joinStopsAsync(null);
     await Promise.allSettled(this.releasing);
-    const starting = [...this.clients.values(), ...[...this.retired].map(t => Promise.resolve(t))];
+    const starting = [...this.clients.values(), ...this.trialStarts.keys(), ...[...this.retired].map(t => Promise.resolve(t))];
     this.clients.clear();
     this.retired.clear();
     const failures: unknown[] = [];
@@ -829,7 +992,10 @@ export class CodexAdapter implements IProviderAdapter {
   private async runTurnOnThread(client: AppServerClient, turn: CodexTurn, listener: ITurnListener, input: readonly JsonObject[] | null,
     before: TokenTotals | null, signal: AbortSignal, revoke: () => void, token: string | null, sender: string | null, tools: readonly string[] | null,
     resumed: ICodexHold | null, collaboration: JsonObject | null, ownWindow: string | null, mode: string | null, model: string | null,
-    effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, roots: readonly string[]): Promise<TurnResult> {
+    effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, roots: readonly string[],
+    edits: ReadonlyMap<string, string>): Promise<TurnResult> {
+    if (signal.aborted)
+      return this.leaveUnsentAsync(client, turn.threadId, resumed, turn.observed, revoke);
     this.router.register(turn);
     this.silencesOf(turn.threadId).forEach(t => t.stop());
     const usage = new CodexUsage(turn.threadId, listener, before, this.rateLimitsOf(client));
@@ -854,20 +1020,23 @@ export class CodexAdapter implements IProviderAdapter {
       held.tools = tools;
     }
     const lease = this.lease(client);
-    const tasks = new CodexTasks(client, turn.threadId, listener, this.timings.requestTimeout);
+    const tasks = new CodexTasks(client, turn.threadId, listener, this.timings.requestTimeout,
+      (t, result, isMoved) => this.workEndedAsync(client, turn, listener, held, t, result, isMoved ? CodexAdapter.neverAfter : CodexAdapter.samplesAfter));
     this.taskLists.add(tasks);
     const taskNotifications = client.subscribe(tasks, listener);
     const taskExits = client.subscribeExit(tasks);
     const subAgents = new CodexSubAgents(client, turn, this.childThreadsOf(turn.threadId), listener, this.itemReader, this.timings.requestTimeout,
-      (t, result) => this.childEndedAsync(client, turn, listener, held, t, result), this.platform, this.sweep, this.log);
+      (t, result) => this.workEndedAsync(client, turn, listener, held, t, result, CodexAdapter.followUpsAfter), this.platform, this.sweep, this.log);
     this.taskLists.add(subAgents);
     this.router.follow(subAgents);
     const subAgentNotifications = client.subscribe(subAgents, listener);
     const subAgentExits = client.subscribeExit(subAgents);
+    const moves = Object.isNull(input) || !Object.isNull(review) ? null : this.createMoves(client, turn, tasks, listener, collaboration, edits, signal);
+    const moveNotifications = Object.isNull(moves) ? null : client.subscribe(moves, listener);
     const notifications = client.subscribe(turn, listener);
     const exits = client.subscribeExit(CodexAdapter.createExitHandler(client, turn));
     const grace = new AbortTimer(signal, this.timings.interruptGrace);
-    const onAbort = (): void => this.interrupt(client, turn, tasks, subAgents);
+    const onAbort = (): void => this.interrupt(client, turn, tasks, moves, subAgents);
     signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
     const failures: unknown[] = [];
     try {
@@ -880,12 +1049,8 @@ export class CodexAdapter implements IProviderAdapter {
         this.countStart(turn.threadId, held);
       }
       else {
-        const params = { threadId: turn.threadId, input: [...input], ...policy ?? {}, ...changes ?? {},
-          ...Object.isNull(collaboration) ? {} : { [Resources.codexCollaborationModeField]: collaboration } };
-        const response = JsonReader.fromValue(await client.request(Resources.turnStartMethod, params, this.timings.requestTimeout), Resources.resultPath);
-        const turnId = response.readObject(Resources.turnField).readNonBlankString(Resources.idField);
-        turn.begin(turnId);
-        listener.onSteerable?.(t => this.steer(client, turn.threadId, turnId, t));
+        await this.startTurnAsync(client, turn, listener, { threadId: turn.threadId, input: [...input], ...policy ?? {}, ...changes ?? {},
+          ...CodexAdapter.collaborationParamsOf(collaboration) });
         this.countStart(turn.threadId, held);
         if (collaboration?.[Resources.codexModeField] === Resources.codexPlanMode)
           this.planningThreads.add(turn.threadId);
@@ -893,18 +1058,20 @@ export class CodexAdapter implements IProviderAdapter {
           this.planningThreads.delete(turn.threadId);
       }
       if (signal.aborted)
-        this.interrupt(client, turn, tasks, subAgents);
+        this.interrupt(client, turn, tasks, moves, subAgents);
       await Promise.race([turn.waitForCompletion(), grace.wait()]);
       if (grace.elapsed)
         turn.interrupt();
       if (turn.stopsCodex)
-        this.interrupt(client, turn, tasks, subAgents);
+        this.interrupt(client, turn, tasks, moves, subAgents);
     }
     catch (error) {
-      turn.fail(Object.isNull(turn.keyLabel) ? FailureDescriber.describe(error) : CodexAdapter.keyedFailureOf(error));
+      turn.fail(CodexAdapter.failureOf(turn, error));
     }
     finally {
       await client.settledAsync();
+      moves?.close();
+      moveNotifications?.[Symbol.dispose]();
       notifications[Symbol.dispose]();
       await turn.flushAsync();
       listener.onSteerable?.(null);
@@ -968,6 +1135,69 @@ export class CodexAdapter implements IProviderAdapter {
     return turn.toResult(signal.aborted);
   }
 
+  private createMoves(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, listener: ITurnListener, collaboration: JsonObject | null,
+    edits: ReadonlyMap<string, string>, signal: AbortSignal): CodexMoves {
+    const noteOf = (commands: ReadonlyMap<string, string>): JsonObject => CodexAdapter.textInputOf(CoreResources.formatInstruction(InstructionKey.CodexMove, edits,
+      new Map([[CoreResources.commandVariable, [...commands.values()].map(t => Resources.formatCodexCommandName(t)).join(Resources.listSeparator)]])));
+    return new CodexMoves(turn, listener, t => this.createDeadline(Resources.codexPollQuiet, t),
+      t => this.goOnAsync(client, turn, tasks, listener, [...t.keys()], noteOf(t), CodexAdapter.collaborationParamsOf(collaboration), signal));
+  }
+
+  private async startTurnAsync(client: AppServerClient, turn: CodexTurn, listener: ITurnListener, params: JsonObject): Promise<string> {
+    const response = JsonReader.fromValue(await client.request(Resources.turnStartMethod, params, this.timings.requestTimeout), Resources.resultPath);
+    const turnId = response.readObject(Resources.turnField).readNonBlankString(Resources.idField);
+    turn.begin(turnId);
+    this.offerSteer(client, turn, turnId, listener);
+    return turnId;
+  }
+
+  private offerSteer(client: AppServerClient, turn: CodexTurn, turnId: string, listener: ITurnListener): void {
+    listener.onSteerable?.(t => this.steer(client, turn, turnId, t));
+  }
+
+  private async goOnAsync(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, listener: ITurnListener, commands: readonly string[], note: JsonObject,
+    params: JsonObject, signal: AbortSignal): Promise<void> {
+    const turnId = await turn.waitForId();
+    tasks.markMoved(commands);
+    const held = turn.hold();
+    listener.onSteerable?.(null);
+    try {
+      await client.request(Resources.turnInterruptMethod, { threadId: turn.threadId, turnId }, this.timings.interruptTimeout);
+    }
+    catch (error) {
+      turn.letGo();
+      tasks.unmarkMoved(commands);
+      this.offerSteer(client, turn, turnId, listener);
+      throw error;
+    }
+    if (!await held)
+      return;
+    const unread = await turn.steers.takeUnreadAsync();
+    if (signal.aborted) {
+      turn.interrupt();
+      return;
+    }
+    let next: string;
+    try {
+      await client.runInOrderAsync(() => tasks.startMovedAsync());
+      next = await this.startTurnAsync(client, turn, listener, { threadId: turn.threadId, input: [...unread, note], ...params });
+    }
+    catch (error) {
+      turn.fail(CodexAdapter.failureOf(turn, error));
+      throw error;
+    }
+    if (signal.aborted)
+      await client.request(Resources.turnInterruptMethod, { threadId: turn.threadId, turnId: next }, this.timings.interruptTimeout).catch(() => undefined);
+  }
+
+  private static failureOf(turn: CodexTurn, error: unknown): string {
+    return Object.isNull(turn.keyLabel) ? FailureDescriber.describe(error) : CodexAdapter.keyedFailureOf(error);
+  }
+
+  private static collaborationParamsOf(collaboration: JsonObject | null): JsonObject {
+    return Object.isNull(collaboration) ? {} : { [Resources.codexCollaborationModeField]: collaboration };
+  }
+
   private static async failuresOfAsync(step: () => Promise<void>): Promise<readonly unknown[]> {
     try {
       await step();
@@ -1016,6 +1246,16 @@ export class CodexAdapter implements IProviderAdapter {
     this.kept.delete(idle);
   }
 
+  public async retireProgramsAsync(): Promise<void> {
+    for (const idle of [...this.kept.keys()])
+      this.endKept(idle);
+    await Promise.all([...this.releases].map(t => t.done.promise));
+    const starting = [...this.clients.values()];
+    this.clients.clear();
+    await Promise.all(starting.map(t => this.retireStartedAsync(t)));
+    await this.joinStopsAsync(null);
+  }
+
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const [idle] of [...this.kept].filter(([, t]) => nativeSessionIds.includes(t.threadId)))
       this.endKept(idle);
@@ -1057,17 +1297,31 @@ export class CodexAdapter implements IProviderAdapter {
     return [...this.silences].filter(([, thread]) => thread === threadId).map(([silence]) => silence);
   }
 
-  private async childEndedAsync(client: AppServerClient, parent: CodexTurn, listener: ITurnListener, held: ICodexHold, wake: TurnWake,
-    result: string): Promise<void> {
+  private static followUpsAfter(turn: CodexTurn): () => boolean {
+    const followUps = turn.followUpItems;
+    return () => turn.followUpItems > followUps;
+  }
+
+  private static samplesAfter(turn: CodexTurn): () => boolean {
+    const samples = turn.answeredSamples;
+    return () => turn.answeredSamples > samples + 1;
+  }
+
+  private static neverAfter(): () => boolean {
+    return () => false;
+  }
+
+  private async workEndedAsync(client: AppServerClient, parent: CodexTurn, listener: ITurnListener, held: ICodexHold, wake: TurnWake, result: string,
+    readAfter: (turn: CodexTurn) => () => boolean): Promise<void> {
     const running = this.router.all().find(t => t.threadId === parent.threadId && !t.isComplete);
     if (Object.isNullOrUndefined(running)) {
       await this.wakeAsync(client, parent, listener, held, wake, result);
       return;
     }
-    const followUps = running.followUpItems;
+    const isRead = readAfter(running);
     const ends = this.turnEnds.get(running) ?? [];
     ends.push(async aborted => {
-      if (!aborted && running.followUpItems === followUps)
+      if (!aborted && !isRead())
         await this.wakeAsync(client, parent, listener, held, wake, result);
       else
         listener.onWakeDropped?.(wake.taskId);
@@ -1113,11 +1367,11 @@ export class CodexAdapter implements IProviderAdapter {
       if (Object.isNull(edits))
         return;
       const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
-        parent.keyLabel);
+        parent.keyLabel, parent.serverAddress, parent.modelProvider);
       target.end(await this.runTurnOnThread(client, turn, target,
         [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(CoreResources.formatInstruction(InstructionKey.CodexWake, edits), held.results))],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
-        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots)
+        target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots, edits)
         .catch((error: unknown) => {
           this.logWakeFailure(parent.threadId, error);
           return new TurnResult(TurnOutcome.Failed, parent.threadId, parent.observed, FailureDescriber.describe(error));
@@ -1340,6 +1594,10 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static stoppedBeforeStart(threadId: string | null): TurnResult {
+    return new TurnResult(TurnOutcome.Interrupted, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), null, null, null, null, null, false);
+  }
+
+  private static stoppedCommand(threadId: string): TurnResult {
     return new TurnResult(TurnOutcome.Interrupted, threadId, new ObservedSettings(Resources.codexKindId, null, null, null), null);
   }
 
@@ -1400,7 +1658,11 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isUndefined(moved))
       return;
     this.clients.delete(current);
-    void moved.then(client => this.retire(client), () => undefined);
+    void this.retireStartedAsync(moved);
+  }
+
+  private retireStartedAsync(starting: Promise<AppServerClient>): Promise<void> {
+    return starting.then(client => this.retire(client), () => undefined);
   }
 
   private retire(client: AppServerClient): void {
@@ -1618,11 +1880,24 @@ export class CodexAdapter implements IProviderAdapter {
       return await this.startOn(choice, command, environment, origin, keepsOwnServers, server, start);
     }
     catch (error) {
-      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || error instanceof ProviderStoppedException)
+      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || start.isEnded || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
+      if (start.isTrial && !await this.exitsInTimeAsync(start))
+        throw error;
       return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);
     }
+  }
+
+  private async exitsInTimeAsync(start: CodexKeyStart): Promise<boolean> {
+    const elapsed = new AbortController();
+    try {
+      await Promise.race([start.waitForExitAsync(), this.timer.delayAsync(this.timings.killWait, elapsed.signal)]);
+    }
+    finally {
+      elapsed.abort();
+    }
+    return start.hasAllExited;
   }
 
   private async startOn(choice: CodexServerChoice, command: ProcessCommand, environment: NodeJS.ProcessEnv, origin: ProcessOrigin, keepsOwnServers: boolean,
@@ -1632,6 +1907,7 @@ export class CodexAdapter implements IProviderAdapter {
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
       this.starter, this.timings, this.log, this.timer);
+    start.add(client);
     this.checks.set(client, new CodexVersionCheck(this.versionReader.readStamp(command)));
     client.setServerRequestHandler(this.router);
     const started = client.start();
@@ -1689,12 +1965,17 @@ export class CodexAdapter implements IProviderAdapter {
       return await this.resumeThread(client, CodexAdapter.keepsThread(request) && Object.isNull(requested.speed) ? CodexAdapter.withoutTier(params) : params, resumeId);
     }
     catch (error) {
+      if (!client.isAlive)
+        throw error;
       if (request.compacts)
         return null;
-      const reason = CodexAdapter.describeFor(request.provider, error);
-      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(reason), Resources.resumeNotePayload, null));
+      await CodexAdapter.noteFreshSessionAsync(listener, CodexAdapter.describeFor(request.provider, error));
       return this.startThread(client, paramsOf(reissue()));
     }
+  }
+
+  private static noteFreshSessionAsync(listener: ITurnListener, reason: string): Promise<void> {
+    return listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(reason), Resources.resumeNotePayload, null));
   }
 
   private static keepsThread(request: TurnRequest): boolean {
@@ -1716,7 +1997,8 @@ export class CodexAdapter implements IProviderAdapter {
     for (;;) {
       CodexAdapter.throwIfStopped(signal);
       try {
-        return ThreadStartResult.fromJson(await client.request(method, request, this.timings.requestTimeout), Resources.resultPath);
+        return ThreadStartResult.fromJson(await client.request(method, { ...request, [Resources.excludeTurnsField]: true }, this.timings.requestTimeout),
+          Resources.resultPath);
       }
       catch (error) {
         const description = FailureDescriber.describe(error);
@@ -1894,11 +2176,27 @@ export class CodexAdapter implements IProviderAdapter {
       const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
       if (!Object.isNull(CodexAccount.fromJson(response, Resources.resultPath)))
         return true;
-      return JsonReader.fromValue(response, Resources.resultPath).toJson()[Resources.requiresOpenaiAuthField] === false ? null : false;
+      return CodexAdapter.needsSignIn(response) ? false : null;
     }
     catch {
       return null;
     }
+  }
+
+  private async readUnreachedProvider(client: AppServerClient, modelProvider: string | null): Promise<string | null> {
+    if (modelProvider === Resources.codexOpenAiProviderId)
+      return null;
+    try {
+      const response = await client.request(Resources.accountReadMethod, { refreshToken: false }, this.timings.requestTimeout);
+      return CodexAdapter.needsSignIn(response) ? null : modelProvider;
+    }
+    catch {
+      return modelProvider;
+    }
+  }
+
+  private static needsSignIn(response: unknown): boolean {
+    return JsonReader.fromValue(response, Resources.resultPath).toJson()[Resources.requiresOpenaiAuthField] !== false;
   }
 
   private async readAccount(client: AppServerClient): Promise<CodexAccount | null> {
@@ -1912,22 +2210,33 @@ export class CodexAdapter implements IProviderAdapter {
     return known;
   }
 
-  private interrupt(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, subAgents: CodexSubAgents): void {
-    tasks.interrupt();
+  private interrupt(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, moves: CodexMoves | null, subAgents: CodexSubAgents): void {
+    const waitedOn = moves?.waitedOn ?? null;
+    tasks.interrupt(waitedOn);
+    if (!Object.isNull(waitedOn))
+      for (const earlier of this.taskLists)
+        if (earlier instanceof CodexTasks && earlier !== tasks && earlier.threadId === turn.threadId)
+          earlier.silence(waitedOn);
     const interrupted = turn.requestInterrupt()
       ?.then(turnId => client.request(Resources.turnInterruptMethod, { threadId: turn.threadId, turnId }, this.timings.interruptTimeout))
       .catch(() => undefined);
     void subAgents.stopAll(interrupted ?? Promise.resolve(), this.timings.interruptTimeout);
   }
 
-  private async steer(client: AppServerClient, threadId: string, turnId: string, steer: TurnSteer): Promise<boolean> {
+  private async steer(client: AppServerClient, turn: CodexTurn, turnId: string, steer: TurnSteer): Promise<boolean> {
+    if (!client.isAlive)
+      return false;
+    const input = CodexAdapter.inputOf(steer.text, steer.attachments);
     try {
-      await client.request(Resources.turnSteerMethod, { threadId, input: CodexAdapter.inputOf(steer.text, steer.attachments), expectedTurnId: turnId },
-        this.timings.requestTimeout);
+      await turn.steers.sendAsync(input, async clientUserMessageId => {
+        await client.request(Resources.turnSteerMethod, { threadId: turn.threadId, clientUserMessageId, input, expectedTurnId: turnId }, this.timings.requestTimeout);
+      });
       return true;
     }
-    catch {
-      return false;
+    catch (error) {
+      if (error instanceof AppServerException)
+        return false;
+      throw error;
     }
   }
 
@@ -2026,6 +2335,16 @@ export class CodexAdapter implements IProviderAdapter {
   private static throwIfAborted(signal: AbortSignal): void {
     if (signal.aborted)
       throw new SignInException(Resources.codexSignInCancelled);
+  }
+
+  private static failBeforeTurn(client: AppServerClient, request: TurnRequest, error: unknown): TurnResult {
+    return client.isAlive ? CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version)
+      : CodexAdapter.failUnsent(request, error, client.version);
+  }
+
+  private static failUnsent(request: TurnRequest, error: unknown, harnessVersion: string | null): TurnResult {
+    return new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, new ObservedSettings(Resources.codexKindId, null, null, harnessVersion),
+      CodexAdapter.describeFor(request.provider, error), null, null, null, null, false);
   }
 
   private static fail(error: string, harnessVersion: string | null): TurnResult {

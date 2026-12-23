@@ -93,6 +93,36 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
+  public isUrgentOnlyFromASendingTurnAndSaysSoOnlyWhenItIs(): void {
+    const urgent = new MessageSendParams("c", "Stop", null, null, [], [], "b", "token", false, [], true);
+
+    Assert.isTrue(MessageSendParams.fromJson(urgent.toJson()).urgent);
+    Assert.isTrue(urgent.toJson()["urgent"] === true);
+    Assert.isFalse(Object.hasOwn(new MessageSendParams("c", "Hi", null, null, [], [], "b", "token").toJson(), "urgent"));
+    Assert.isFalse(MessageSendParams.fromJson({ ...MessageSendParamsTests.json, senderToken: "token", urgent: false }).urgent);
+    Assert.isFalse(MessageSendParams.fromJson(MessageSendParamsTests.json).urgent);
+    Assert.areEqual("urgent", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, urgent: true }), ArgumentException)
+      .parameterName);
+    Assert.areEqual("$.urgent", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, senderToken: "token",
+      urgent: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public namesTheFlagsThePersonsTextAnswersAndRefusesThemFromASendingTurn(): void {
+    const answering = new MessageSendParams("c", "The first", null, null, [], [], "b", null, false, ["f1", "f2"]);
+
+    Assert.areEqual("f1,f2", MessageSendParams.fromJson(answering.toJson()).answeredFlagIds.join(","));
+    Assert.areEqual(0, MessageSendParams.fromJson(MessageSendParamsTests.json).answeredFlagIds.length);
+    Assert.isFalse(Object.hasOwn(MessageSendParams.fromJson(MessageSendParamsTests.json).toJson(), "answeredFlagIds"));
+    Assert.areEqual("answeredFlagIds", Assert.throws(() => new MessageSendParams("c", "Hi", null, null, [], [], "b", null, false, [" "]), ArgumentException)
+      .parameterName);
+    Assert.areEqual("answeredFlagIds", Assert.throws(() => new MessageSendParams("c", "Hi", null, null, [], [], "b", "token", false, ["f1"]),
+      ArgumentException).parameterName);
+    Assert.areEqual("$.answeredFlagIds", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, answeredFlagIds: "f1" }),
+      JsonException).path);
+  }
+
+  @TestMethod
   public letsOnlyATeammatesSendNameNoOneWithoutSettings(): void {
     const unnamed = MessageSendParams.fromJson(new MessageSendParams("c", "Hi", null, null, [], [], null, "token").toJson());
 

@@ -10,8 +10,8 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
   TurnStart, TurnSteer, TurnTools, TurnWake, WakeReach, WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSettings, Provider,
-  QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, AuthStatus, BackgroundTaskStatus, DetailKind, HiddenRequest,
+  ObservedSettings, Provider, QuestionAnswer, QuestionOption, ReplyUsage, SharedMcpServerDefinition, SharedMcpTransport, SteerHold } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
   from "@noldova/teamrun.providers";
 
@@ -27,7 +27,11 @@ export class ClaudeHiddenListenerTests {
     const key = ClaudeHiddenListenerTests.key;
     const inner = new RecordingTurnListener();
     const steers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
-    inner.onSteerable = t => void steers.push(t);
+    const holds: (SteerHold | null | undefined)[] = [];
+    inner.onSteerable = (t, hold) => {
+      steers.push(t);
+      holds.push(hold);
+    };
     inner.wakeTurn = new WakeTurn({});
     const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
 
@@ -36,7 +40,7 @@ export class ClaudeHiddenListenerTests {
     hidden.onThinking();
     hidden.onCompacting(true);
     await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", `run ${key}`, { command: key },
-      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)]));
+      [new ApprovalOption("allow", `Allow ${key}`, ApprovalOutcome.Approved, ApprovalScope.Once)], false, new HiddenRequest(`run ${key}`, { command: key })));
     const question = new QuestionAsk("question-1", "AskUserQuestion", [new ApprovalQuestion("1", "Key", `Use ${key}?`, [new QuestionOption(`yes ${key}`, "")],
       false, false, false)]);
     await hidden.onQuestionsAsked(question);
@@ -49,7 +53,7 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTaskStartedAsync(new TaskStart("task-3", "npm test", () => Promise.resolve()));
     hidden.onTaskOutput("task-1", `out ${key}`);
     await hidden.onTaskEndedAsync(new TaskEnd("task-1", BackgroundTaskStatus.Ended));
-    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`));
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", `wake ${key}`, false, `why ${key}`, false, true));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection, `reason ${key}`));
     await hidden.onSharedServerFailedAsync(new SharedMcpFailure("p1", "Claude", "docs", SharedMcpFailureKind.Connection));
     await hidden.onTitleAsync(`title ${key}`);
@@ -60,11 +64,11 @@ export class ClaudeHiddenListenerTests {
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     hidden.onSteerable(() => Promise.resolve(true));
     const accepted = await steers.at(-1)!(new TurnSteer("more", []));
-    hidden.onSteerable(null);
+    hidden.onSteerable(null, SteerHold.Question);
     const stopped = await inner.taskStarts[0]!.stop().then(() => String.empty,
       (error: unknown) => error instanceof ProviderRefusedException ? error.message : null);
     const shown = JSON.stringify({ details: inner.details.map(t => [t.text, t.payload]),
-      asks: inner.asks.map(t => [t.summary, t.payload, t.options.map(o => o.label)]),
+      asks: inner.asks.map(t => [t.summary, t.payload, t.hidden, t.options.map(o => o.label)]),
       questions: [...inner.questionAsks, ...inner.postedQuestions].map(t => t.questions.map(q => q.toJson())),
       tasks: inner.taskStarts.map(t => [t.command, t.description]),
       outputs: inner.taskOutputs, wakes: inner.wakes, failures: inner.sharedFailures.map(t => t.reason), titles: inner.titles,
@@ -75,12 +79,15 @@ export class ClaudeHiddenListenerTests {
     Assert.areEqual(`steer refused ${Resources.hiddenProcessSecret}`, steered);
     Assert.isTrue(accepted);
     Assert.isNull(steers.at(-1));
+    Assert.areEqual(SteerHold.Question, holds.at(-1));
     const secret = Resources.hiddenProcessSecret;
     Assert.areEqual(JSON.stringify([`note ${secret}`, { [secret]: [`payload ${secret}`, 1] }]),
       JSON.stringify([inner.details[0]!.text, inner.details[0]!.payload]));
     Assert.areEqual(JSON.stringify([[`serve ${secret}`, `serve with ${secret}`], ["npm test", null]]),
       JSON.stringify(inner.taskStarts.map(t => [t.command, t.description])));
+    Assert.areEqual(JSON.stringify({ summary: `run ${secret}`, payload: { command: secret } }), JSON.stringify(inner.asks[0]?.hidden));
     Assert.isTrue(wake instanceof ClaudeHiddenWake);
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(inner.wakes.map(t => t.waitsItsTurn)));
     Assert.areEqual(JSON.stringify([`retry ${Resources.hiddenProcessSecret}`, null]), JSON.stringify(inner.retries.map(t => t?.reason ?? null)));
   }
 
@@ -93,9 +100,10 @@ export class ClaudeHiddenListenerTests {
     await hidden.onTitleAsync("title");
     hidden.onRetrying(new TurnRetry(1, 3, "busy"));
     hidden.onSteerable(null);
-    const wake = await hidden.onWakeAsync(new TurnWake(null, null));
+    const wake = await hidden.onWakeAsync(new TurnWake(null, null, false, null, false, false, ["task-1", "task-2"]));
 
     Assert.isNull(wake);
+    Assert.areEqual("task-1,task-2", inner.wakes.flatMap(t => t.endedTaskIds).join());
     Assert.areEqual(0, inner.titles.length + inner.retries.length);
   }
 
@@ -321,6 +329,12 @@ export class ClaudeHiddenListenerTests {
     const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
     wake!.onCommandMovable(new MovableCommand("tool-3", refuse));
     wake!.onCommandSettled("tool-3");
+    wake!.onSteerable(null, SteerHold.Tool);
+    const wakeHolds: (SteerHold | null | undefined)[] = [];
+    wakeTarget.onSteerable = (_, hold) => {
+      wakeHolds.push(hold);
+    };
+    wake!.onSteerable(null, SteerHold.Question);
     wake!.onWakeOwed("task-2");
     wake!.onWakeDropped("task-2");
     const moved = await inner.movables[0]!.move();
@@ -330,6 +344,7 @@ export class ClaudeHiddenListenerTests {
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
     await wakeResult;
 
+    Assert.areEqual(SteerHold.Question, wakeHolds.join());
     Assert.areEqual(JSON.stringify([["tool-1", "tool-2"], ["tool-1"], ["tool-3"], ["tool-3"], true]),
       JSON.stringify([inner.movables.map(t => t.toolUseId), inner.settledCommands, wakeTarget.movables.map(t => t.toolUseId), wakeTarget.settledCommands,
         moved]));
@@ -350,23 +365,28 @@ export class ClaudeHiddenListenerTests {
     void wakeTurn.follow(wakeTarget, new AbortController().signal);
     const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
     const unchecked = new RecordingTurnListener();
-    Object.assign(unchecked, { onPlanLeavingAsync: undefined, onPlanLeft: undefined, wakeTurn: new WakeTurn({}) });
+    Object.assign(unchecked, { onPlanLeavingAsync: undefined, onPlanLeft: undefined, onWorkingMode: undefined, wakeTurn: new WakeTurn({}) });
     const bare = new ClaudeHiddenListener(unchecked, ClaudeHiddenListenerTests.diagnostics());
 
     const leaves = await hidden.onPlanLeavingAsync();
     hidden.onPlanLeft();
+    hidden.onWorkingMode("default");
     const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
     const wakeLeaves = await wake?.onPlanLeavingAsync();
     wake?.onPlanLeft();
+    wake?.onWorkingMode("acceptEdits");
     const bareLeaves = await bare.onPlanLeavingAsync();
     bare.onPlanLeft();
+    bare.onWorkingMode("default");
     const bareWake = await bare.onWakeAsync(new TurnWake("task-2", null));
     const hiddenBare = new ClaudeHiddenWake(new WakeTurn({}), unchecked, ClaudeHiddenListenerTests.diagnostics());
     const hiddenBareLeaves = await hiddenBare.onPlanLeavingAsync();
     hiddenBare.onPlanLeft();
+    hiddenBare.onWorkingMode("default");
 
-    Assert.areEqual("true false false false 1 1 1 1", [leaves, wakeLeaves, bareLeaves, hiddenBareLeaves, inner.planLeavings, inner.planLefts,
-      wakeTarget.planLeavings, wakeTarget.planLefts].map(String).join(" "));
+    Assert.areEqual("true false false false 1 1 1 1 default acceptEdits", [leaves, wakeLeaves, bareLeaves, hiddenBareLeaves,
+      inner.planLeavings, inner.planLefts,
+      wakeTarget.planLeavings, wakeTarget.planLefts, inner.workingModes, wakeTarget.workingModes].map(String).join(" "));
     Assert.isTrue(bareWake instanceof ClaudeHiddenWake);
   }
 
@@ -381,5 +401,17 @@ export class ClaudeHiddenListenerTests {
     const diagnostics = new ClaudeDiagnostics();
     diagnostics.keep(new SecretMask(key));
     return diagnostics;
+  }
+
+  @TestMethod
+  public async keepsASummaryWholeOnlyWhenItHidNothingInIt(): Promise<void> {
+    const inner = new RecordingTurnListener();
+    const hidden = new ClaudeHiddenListener(inner, ClaudeHiddenListenerTests.diagnostics());
+    const options = [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)];
+
+    for (const [summary, isWhole] of new Map([["Bash: ls", true], [`Bash: echo ${ClaudeHiddenListenerTests.key}`, true], ["Bash: pwd", false]]))
+      await hidden.onApprovalRequested(new ApprovalAsk("ask-1", ApprovalKind.Command, "Bash", summary, null, options, isWhole));
+
+    Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(inner.asks.map(t => t.isSummaryWhole)));
   }
 }

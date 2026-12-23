@@ -1,0 +1,14 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { PushRemote } from "../models/push-remote.js";
+
+export interface IPushRemotes {
+  readonly isReady: boolean;
+  readAsync(folder: string, remote: string): Promise<PushRemote | null>;
+}

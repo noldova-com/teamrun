@@ -20,7 +20,9 @@ import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
+import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyPlaces } from "./reply-places.js";
 import type { TurnState } from "./turn-state.js";
 
 export class UsageHandOffs {
@@ -30,8 +32,10 @@ export class UsageHandOffs {
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly events: IEventSink;
+  private readonly places: ReplyPlaces;
   private readonly state: TurnState;
   private readonly sustain: SustainRouter;
+  private readonly wakes: ChatWakes;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
   private readonly canReply: IEngineCallbacks["canReply"];
@@ -40,16 +44,18 @@ export class UsageHandOffs {
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, readHopLimit: () => number,
-    readTurnLimit: () => number) {
+  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, callbacks: IEngineCallbacks, wakes: ChatWakes,
+    readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
     this.events = services.events;
+    this.places = services.places;
     this.state = state;
     this.sustain = sustain;
+    this.wakes = wakes;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
     this.canReply = callbacks.canReply;
@@ -84,19 +90,25 @@ export class UsageHandOffs {
       : Object.isNull(to) ? stop : Resources.formatUsageHandedOff(teammate.name, to.name);
     const now = new Date().toISOString();
     const ended = reply.withUsageHandOff(text, !Object.isNull(to), now);
-    const { next, member } = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const next = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
-        : await this.prepareTeammateReplyAsync(to, item.trigger, await this.messages.nextSequenceAsync(reply.chatId, transaction), now, item.hop + 1,
+    const { next, member, moved } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.messages.updateAsync(ended, transaction);
+      const place = await this.places.beforeWaitingAsync(reply.chatId, transaction);
+      const prepared = Object.isNull(to) || work.some(t => t.message.teammateId === to.id && t.trigger.id === item.trigger.id) ? null
+        : await this.prepareTeammateReplyAsync(to, item.trigger, place.sequence, now, item.hop + 1,
           item.turns + 1, item.chain, null, transaction);
+      const next = reply.isAwaited && !Object.isNull(prepared) ? prepared.withAwaited() : prepared;
       const joining = Object.isNull(next) || Object.isNull(to) ? null : new ChatMemberParams(reply.chatId, to.id);
       const member = Object.isNull(joining) || !Object.isNull(await this.chats.findMemberAsync(joining, transaction)) ? null : joining;
       if (!Object.isNull(member))
         await this.chats.addMemberAsync(member, transaction);
-      await this.messages.updateAsync(ended, transaction);
-      if (!Object.isNull(next))
+      const moved = await this.places.makeRoomAsync(place, Object.isNull(next) ? 0 : 1, transaction);
+      if (!Object.isNull(next)) {
         await this.messages.insertAsync(next.message, transaction);
-      return new UsageHandOff(next, member);
+        await this.wakes.takeOverAsync(reply.id, next.message.id, transaction);
+      }
+      return new UsageHandOff(next, member, moved);
     });
+    this.places.tell(moved, Object.isNull(next) ? [] : [next.message]);
     if (!Object.isNull(next)) {
       next.standIn(item);
       work.splice(index + 1, 0, next);

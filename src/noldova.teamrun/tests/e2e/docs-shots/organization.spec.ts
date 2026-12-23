@@ -62,6 +62,7 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
     await view.getByRole("button", { name: `Message ${DocsTeam.REVIEWER}`, exact: true }).click();
     await expect(messages.getByRole("heading", { name: DocsTeam.REVIEWER })).toBeVisible({ timeout: 60_000 });
     await expect(messages.getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
+    await expect(page.getByText("main", { exact: true })).toBeVisible({ timeout: 60_000 });
     await DocsShot.takeAsync(page, "organization-tree");
     await DocsShot.takeAsync(page, "organization-one-teammate", messages);
 

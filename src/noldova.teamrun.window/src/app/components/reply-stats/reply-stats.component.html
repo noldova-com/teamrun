@@ -9,12 +9,26 @@ LICENSE file in the root directory of this source tree.
 @if (stats().note; as note) {
   <p class="stats-note">{{ note }}</p>
 }
+@if (stats().unreadNote; as note) {
+  <p class="stats-note">{{ note }}</p>
+}
 @if (stats().rows.length > 0) {
   <dl class="stats-rows">
     @for (row of stats().rows; track row.label) {
       <div class="stats-row" [class.part]="row.isPart">
         <dt>{{ row.label }}</dt>
         <dd>{{ row.value }}</dd>
+      </div>
+    }
+  </dl>
+}
+@if (stats().replies.length > 0) {
+  <p class="stats-replies-title">{{ resources.formatReplyCount(stats().replies.length) }}</p>
+  <dl class="stats-replies">
+    @for (reply of stats().replies; track $index) {
+      <div class="stats-row">
+        <dt>{{ reply.label }}</dt>
+        <dd>{{ reply.value }}</dd>
       </div>
     }
   </dl>

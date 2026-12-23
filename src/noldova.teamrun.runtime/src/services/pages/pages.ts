@@ -45,7 +45,7 @@ export class Pages {
   private ping: PagePing | null = null;
 
   public constructor(connection: SqlConnection, dataDirectory: string, host: IPagesHost, log: IModuleLog, server: Server = createServer()) {
-    this.store = new PagesStore(connection, new PageFiles(dataDirectory), log);
+    this.store = new PagesStore(connection, new PageFiles(dataDirectory, host), log);
     this.canvases = new CanvasStore(this.store);
     this.host = host;
     this.log = log;
@@ -84,7 +84,7 @@ export class Pages {
     }
     this.origins = new PageOrigins(() => context.webViews, documents, this.log);
     await this.origins.allowAsync(this.server.origin);
-    this.ping = new PagePing(() => context.webViews, documents, clock, t => this.publishStoppedAsync(t), this.log);
+    this.ping = new PagePing(() => context.webViews, documents, clock, (event, pageId) => this.publishViewedAsync(event, pageId), this.log);
     this.ping.start();
   }
 
@@ -98,13 +98,15 @@ export class Pages {
   }
 
   public async removeChatAsync(chatId: string): Promise<void> {
-    await this.store.removeChatAsync(chatId);
+    if (!await this.host.hasChatAsync(chatId))
+      await this.store.removeChatAsync(chatId);
+    await this.host.pagesRemovedAsync(chatId);
   }
 
   public async sweepAsync(): Promise<void> {
     let chatIds: readonly string[];
     try {
-      chatIds = await this.store.chatIdsAsync();
+      chatIds = await this.host.deletedChatsAsync();
     }
     catch (error) {
       this.log.write(PagesResources.formatChatsNotListed(PagesResources.formatFailureKind(error)));
@@ -112,8 +114,7 @@ export class Pages {
     }
     for (const chatId of chatIds) {
       try {
-        if (!(await this.host.hasChatAsync(chatId)))
-          await this.store.removeChatAsync(chatId);
+        await this.removeChatAsync(chatId);
       }
       catch (error) {
         this.log.write(PagesResources.formatChatNotSwept(chatId, PagesResources.formatFailureKind(error)));
@@ -121,24 +122,26 @@ export class Pages {
     }
   }
 
-  private async publishStoppedAsync(pageId: string): Promise<void> {
+  private async publishViewedAsync(event: PageEventName, pageId: string): Promise<boolean> {
     let page: Page;
     try {
       page = await this.store.findShownAsync(pageId);
     }
     catch (error) {
-      this.log.write(PagesResources.formatEventNotSent(PageEventName.PageStopped, PagesResources.formatFailureKind(error)));
-      return;
+      this.log.write(PagesResources.formatEventNotSent(event, PagesResources.formatFailureKind(error)));
+      return false;
     }
-    this.publish(PageEventName.PageStopped, page);
+    return this.publish(event, page);
   }
 
-  private publish(event: PageEventName, page: Page): void {
+  private publish(event: PageEventName, page: Page): boolean {
     try {
       this.channels.get(event)?.publish(page.toJson());
+      return true;
     }
     catch (error) {
       this.log.write(PagesResources.formatEventNotSent(event, PagesResources.formatFailureKind(error)));
+      return false;
     }
   }
 }

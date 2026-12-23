@@ -8,6 +8,7 @@
 
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import { ProjectActivity, Resources } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -84,6 +85,98 @@ export class ProjectActivityTests {
     Assert.areEqual(0, unreleased);
     Assert.areEqual("first,second", seen.join());
     Assert.throws(() => activity.enter(directory.path), ServiceException);
+  }
+
+  @TestMethod
+  public async waitsOnlyForRewindsOfTheGivenRootsThenHoldsThemAsTurnsInTheSameStepAndRefusesThemWhereItCantWait(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const site = join(directory.path, "site");
+    const other = join(directory.path, "other");
+    mkdirSync(site);
+    mkdirSync(other);
+    const turn = activity.enterTurn(site);
+    const beside = await activity.enterTurnsAsync([site, other]);
+    activity.requireNoRewind(site);
+    const whileHeld = Assert.throws(() => activity.enter(other), ServiceException).message;
+    for (const key of [turn, ...beside])
+      activity.leave(key);
+    const elsewhere = activity.enter(other);
+    const inside = activity.enter(join(site, "child"));
+    const original = activity.whenReleasedAsync.bind(activity);
+    const reached = [1, 2, 3].map(() => Promise.withResolvers<string>());
+    let calls = 0;
+    const waits = mock.method(activity, "whenReleasedAsync", (): Promise<void> => {
+      reached[calls]?.resolve(`wait ${String(calls + 1)}`);
+      calls += 1;
+      return original();
+    });
+    try {
+      const waiting = activity.enterTurnsAsync([site]);
+      const ended = waiting.then(() => "ended");
+      const refusal = Assert.throws(() => activity.requireNoRewind(site), ServiceException).message;
+      activity.leave(elsewhere);
+      const afterOther = await Promise.race([reached[1]?.promise, ended]);
+      activity.leave(inside);
+      const next = activity.enter(site);
+      const afterNext = await Promise.race([reached[2]?.promise, ended]);
+      activity.leave(next);
+      const keys = await waiting;
+      const blocked = Assert.throws(() => activity.enter(site), ServiceException).message;
+      for (const key of keys)
+        activity.leave(key);
+
+      Assert.areEqual("wait 2 wait 3", `${String(afterOther)} ${String(afterNext)}`);
+      Assert.areEqual([Resources.formatProjectBusy(ProjectActivity.rootOf(other)), Resources.formatProjectBusy(ProjectActivity.rootOf(site)),
+        Resources.formatProjectBusy(ProjectActivity.rootOf(site))].join("\n"), [whileHeld, refusal, blocked].join("\n"));
+      activity.requireIdle(directory.path);
+    }
+    finally {
+      waits.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async refusesToWaitForARewindHeldOnlyForItsLateRestoreAtOnceOrOnceItBecomesSo(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const site = join(directory.path, "site");
+    const other = join(directory.path, "other");
+    mkdirSync(site);
+    mkdirSync(other);
+    const refusalOf = (error: unknown): string => error instanceof ServiceException ? error.message : "other";
+    const late = activity.enter(site);
+    const unheld = activity.enter(other);
+    activity.holdForRestore(late);
+    const atOnce = await activity.enterTurnsAsync([other, site]).then(() => "held", refusalOf);
+    activity.leave(late);
+    const rewind = activity.enter(site);
+    const waiting = activity.enterTurnsAsync([site]).then(() => "held", refusalOf);
+    activity.holdForRestore(rewind);
+    const once = await waiting;
+    activity.leave(rewind);
+    activity.leave(unheld);
+
+    const finishing = Resources.formatRestoreFinishing(ProjectActivity.rootOf(site));
+    Assert.areEqual(`${finishing}\n${finishing}`, `${atOnce}\n${once}`);
+    activity.requireIdle(directory.path);
+  }
+
+  @TestMethod
+  public claimsExclusivelyBesideTheCallersOwnTurnsButNotBesideAnothers(): void {
+    using directory = new TemporaryDataDirectory();
+    const activity = new ProjectActivity();
+    const own = activity.enterTurn(join(directory.path, "child"));
+    const another = activity.enterTurn(join(directory.path, "child"));
+    const refused = Assert.throws(() => activity.enterAll([directory.path], [own]), ServiceException).message;
+    activity.leave(another);
+    const [held] = activity.enterAll([directory.path], [own]);
+    Assert.isDefined(held);
+    activity.leave(held);
+    activity.leave(own);
+
+    Assert.areEqual(Resources.formatProjectBusy(ProjectActivity.rootOf(directory.path)), refused);
+    activity.requireIdle(directory.path);
   }
 
   @TestMethod

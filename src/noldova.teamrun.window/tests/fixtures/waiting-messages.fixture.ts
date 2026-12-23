@@ -20,7 +20,8 @@ import {
   ProviderKind,
   WaitingMessage,
   WaitingMessageIdParams,
-  WaitingMessagesPayload
+  WaitingMessagesPayload,
+  type WaitingNotice
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -56,12 +57,12 @@ export class WaitingMessagesFixture {
     return [...this.root.querySelectorAll<HTMLElement>(".nol-teamrun-waiting-row")];
   }
 
-  public get chips(): HTMLElement[] {
-    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>("nol-chip")));
+  public get states(): HTMLElement[] {
+    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>(".nol-teamrun-waiting-state")));
   }
 
-  public get noteButtons(): (HTMLButtonElement | null)[] {
-    return this.rows.map(t => t.querySelector<HTMLButtonElement>("button.nol-teamrun-waiting-note"));
+  public get bubbles(): HTMLElement[] {
+    return this.rows.map(t => WaitingMessagesFixture.present(t.querySelector<HTMLElement>("nol-message.nol-teamrun-waiting-bubble")));
   }
 
   public static get tooltip(): string | null {
@@ -92,6 +93,12 @@ export class WaitingMessagesFixture {
     return WaitingMessagesFixture.present(target).getBoundingClientRect();
   }
 
+  public static contentOf(target: HTMLElement | null): DOMRect {
+    const area = WaitingMessagesFixture.present(target);
+    const box = area.getBoundingClientRect();
+    return new DOMRect(box.left + area.clientLeft, box.top + area.clientTop, area.clientWidth, area.clientHeight);
+  }
+
   public static middle(rect: DOMRect): number {
     return rect.top + rect.height / 2;
   }
@@ -120,6 +127,15 @@ export class WaitingMessagesFixture {
 
   public async listAsync(chatId: string, ...messages: readonly WaitingMessage[]): Promise<void> {
     this.context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(chatId, messages).toJson());
+    await this.fixture.whenStable();
+  }
+
+  public get notices(): (string | undefined)[] {
+    return [...this.root.querySelectorAll(".nol-teamrun-waiting-notice .nol-teamrun-note-line-text")].map(t => t.textContent?.trim());
+  }
+
+  public async noticeAsync(chatId: string, ...notices: readonly WaitingNotice[]): Promise<void> {
+    this.context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(chatId, [], false, notices).toJson());
     await this.fixture.whenStable();
   }
 

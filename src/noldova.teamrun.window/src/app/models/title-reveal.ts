@@ -12,6 +12,7 @@ import { GraphemeText, TextReveal } from "@noldova/ui.components.angular";
 export class TitleReveal {
   private readonly changed: () => void;
   private readonly shown: Map<string, readonly [GraphemeText, TextReveal]> = new Map();
+  private wasStreaming: boolean = false;
 
   public constructor(changed: () => void) {
     this.changed = changed;
@@ -20,10 +21,10 @@ export class TitleReveal {
   public follow(titles: ReadonlyMap<string, string>, initial: ReadonlySet<string>, streaming: boolean, motionAllowed: boolean): void {
     for (const [key, title] of titles) {
       const known = this.shown.get(key);
-      const text = new GraphemeText(title);
+      const text = known?.[0].text === title ? known[0] : new GraphemeText(title);
       if (!Object.isUndefined(known) && title.startsWith(known[0].text)) {
         this.shown.set(key, [text, known[1]]);
-        known[1].follow(text.count, !streaming, motionAllowed);
+        known[1].follow(text.count, !streaming, motionAllowed && (streaming || this.wasStreaming || text === known[0]));
         continue;
       }
       known?.[1].dispose();
@@ -37,6 +38,7 @@ export class TitleReveal {
         known[1].dispose();
         this.shown.delete(key);
       }
+    this.wasStreaming = streaming;
   }
 
   public shownOf(key: string, title: string): string {

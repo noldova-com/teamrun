@@ -9,7 +9,7 @@
 import type { WorkItem } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type ILastingWorkSource, LastingWork } from "@noldova/teamrun.core";
+import { type ILastingWorkSource, LastingWork, LastingWorkKind } from "@noldova/teamrun.core";
 import { Event, EventName } from "@noldova/teamrun.protocol";
 import { LastingWorkReport, Resources } from "@noldova/teamrun.runtime";
 
@@ -22,13 +22,13 @@ export class LastingWorkReportTests {
   public async holdsAWorkItemForEachLastingWorkUntilItEndsAndReadsAgainWhenTheEngineOrATaskSaysItChanged(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    const engine = new FakeLastingEngine([new LastingWork("task:1", "Ada's background task npm test is running."),
-      new LastingWork("wake:1", "Ada is waiting for the command Test to wake it.")]);
+    const engine = new FakeLastingEngine([new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running."),
+      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")]);
     using report = new LastingWorkReport(context, engine);
 
     await report.refresh();
     const first = [...context.openWork];
-    engine.work = [new LastingWork("wake:1", "Ada is waiting for the command Test to wake it.")];
+    engine.work = [new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")];
     engine.change();
     await report.refresh();
     const second = [...context.openWork];
@@ -50,12 +50,12 @@ export class LastingWorkReportTests {
   public async readsAgainForAChangeSaidJustAsTheLastReadEnds(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    const engine = new FakeLastingEngine([new LastingWork("task:1", "Ada's background task npm test is running.")]);
+    const engine = new FakeLastingEngine([new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running.")]);
     using report = new LastingWorkReport(context, engine);
 
     const first = report.refresh();
     await engine.lastRead;
-    engine.work = [new LastingWork("task:1", "Ada's background task npm test is running."), new LastingWork("task:2", "Ada's background task npm run dev is running.")];
+    engine.work = [new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running."), new LastingWork(LastingWorkKind.Command, "task:2", "Ada's background task npm run dev is running.")];
     const second = report.refresh();
     await first;
     await second;
@@ -70,17 +70,17 @@ export class LastingWorkReportTests {
     const context = new RecordingPartContext("/module", database);
     const stopped: string[] = [];
     const engine = new FakeLastingEngine([
-      new LastingWork("task:1", "Ada's background task npm test is running.", () => {
+      new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running.", () => {
         stopped.push("task:1");
         return Promise.resolve();
       }),
-      new LastingWork("subAgent:1", "Ada's sub-agent Slow is running.", () => Promise.reject(new Error("It is gone."))),
-      new LastingWork("wake:1", "Ada is waiting for the command Test to wake it.")
+      new LastingWork(LastingWorkKind.SubAgent, "subAgent:1", "Ada's sub-agent Slow is running.", () => Promise.reject(new Error("It is gone."))),
+      new LastingWork(LastingWorkKind.Wait, "wake:1", "Ada is waiting for the command Test to wake it.")
     ]);
     const items = context.beginWork.bind(context);
     const begun: WorkItem[] = [];
-    context.beginWork = description => {
-      const item = items(description);
+    context.beginWork = (description, kind) => {
+      const item = items(description, kind);
       begun.push(item);
       return item;
     };
@@ -88,10 +88,12 @@ export class LastingWorkReportTests {
 
     await report.refresh();
     const logged = context.whenLogged(Resources.formatLastingWorkNotStopped("Ada's sub-agent Slow is running.", "Error"));
+    const counted = context.countedWork;
     for (const item of begun)
       item.cancel();
     await logged;
 
+    Assert.areEqual("command,sub-agent", counted.join(","));
     Assert.areEqual("task:1", stopped.join(","));
     Assert.areEqual(3, begun.length);
   }
@@ -100,7 +102,7 @@ export class LastingWorkReportTests {
   public async logsAReadThatFailsKeepsItsItemsAndEndsThemAllWhenDisposed(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    const engine = new FakeLastingEngine([new LastingWork("task:1", "Ada's background task npm test is running.")]);
+    const engine = new FakeLastingEngine([new LastingWork(LastingWorkKind.Command, "task:1", "Ada's background task npm test is running.")]);
     const report = new LastingWorkReport(context, engine);
 
     await report.refresh();

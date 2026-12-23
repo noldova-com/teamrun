@@ -10,8 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-
-import { ServedCall } from "../models/served-call.js";
+import { ServedCall } from "@noldova/teamrun.protocol";
 
 export class ServedCalls {
   private readonly calls: Map<string, ServedCall> = new Map();

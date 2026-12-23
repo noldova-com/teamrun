@@ -9,6 +9,7 @@
 import type {
   ApiKeySource,
   EffortLevel,
+  PermissionMode,
   SDKAPIRetryMessage,
   SDKAssistantMessage,
   SDKAssistantMessageError,
@@ -41,11 +42,13 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages.mjs";
 import type { ContentBlockParam, ImageBlockParam, TextBlockParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources";
 
+import type { IClaudeMessageStateFrame } from "@noldova/teamrun.providers";
+
 type Uuid = SDKAssistantMessage["uuid"];
 type ResultUsage = SDKResultMessage["usage"];
 
 export class SdkMessages {
-  private static readonly VERSION: string = "2.1.244";
+  private static readonly VERSION: string = "2.1.205";
   private static readonly MODEL: string = "claude-sonnet-5";
   private static readonly ZERO_UUID: Uuid = "00000000-0000-0000-0000-000000000000";
 
@@ -179,6 +182,10 @@ export class SdkMessages {
     };
   }
 
+  public static messageStop(sessionId: string, uuid: Uuid): SDKPartialAssistantMessage {
+    return { type: "stream_event", event: { type: "message_stop" }, parent_tool_use_id: null, uuid, session_id: sessionId };
+  }
+
   public static textDelta(sessionId: string, uuid: Uuid, index: number, text: string, parentToolUseId: string | null = null): SDKPartialAssistantMessage {
     const event: BetaRawContentBlockDeltaEvent = { type: "content_block_delta", index, delta: { type: "text_delta", text } };
     return { type: "stream_event", event, parent_tool_use_id: parentToolUseId, uuid, session_id: sessionId };
@@ -202,8 +209,16 @@ export class SdkMessages {
     return { type: "system", subtype: "session_state_changed", state, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
   }
 
+  public static messageState(uuid: unknown, state: unknown): IClaudeMessageStateFrame {
+    return { type: "command_lifecycle", command_uuid: uuid, state };
+  }
+
   public static status(sessionId: string, status: SDKStatusMessage["status"] = "compacting"): SDKStatusMessage {
     return { type: "system", subtype: "status", status, uuid: SdkMessages.ZERO_UUID, session_id: sessionId };
+  }
+
+  public static modeStatus(sessionId: string, permissionMode: PermissionMode): SDKStatusMessage {
+    return { ...SdkMessages.status(sessionId, null), permissionMode };
   }
 
   public static compactBoundary(sessionId: string, uuid: Uuid): SDKCompactBoundaryMessage {

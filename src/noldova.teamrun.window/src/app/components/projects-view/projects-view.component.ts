@@ -45,7 +45,9 @@ import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationActions } from "../../services/organization-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
+import { TeammateStatusStoreService } from "../../services/teammate-status-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { ChatPullRequestIconsComponent } from "../chat-pull-request-icons/chat-pull-request-icons.component";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
@@ -66,10 +68,13 @@ import { TreeItemDirective } from "./tree-item.directive";
 export class ProjectsViewComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly workingStatus: TeammateStatus = TeammateStatus.Working;
+  protected readonly forYouStatus: TeammateStatus = TeammateStatus.ForYou;
   protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly flags: PersonFlagStoreService = PersonFlagStoreService.of(this.context);
+  private readonly statuses: TeammateStatusStoreService = TeammateStatusStoreService.of(this.context);
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
   private readonly times: TimeFormatService = inject(TimeFormatService);
@@ -207,6 +212,26 @@ export class ProjectsViewComponent {
 
   protected detachTeammateFolder(organizationId: string, teammate: Teammate): Promise<void> {
     return this.withOrganizationChat(organizationId, teammate, t => this.placement.detachFolder(t));
+  }
+
+  protected isFlagged(chatId: string): boolean {
+    return this.flags.ofChat(chatId).length > 0;
+  }
+
+  protected hasFlag(teammateId: string): boolean {
+    return this.flags.ofTeammate(teammateId).length > 0;
+  }
+
+  protected isForYou(teammateId: string): boolean {
+    return this.statuses.statusOf(teammateId)() === TeammateStatus.ForYou;
+  }
+
+  protected showFlagOf(teammateId: string): Promise<void> {
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofTeammate(teammateId));
+  }
+
+  protected showFlagIn(chatId: string): Promise<void> {
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofChat(chatId));
   }
 
   protected isChatMarked(organizationId: string, teammate: Teammate): boolean {

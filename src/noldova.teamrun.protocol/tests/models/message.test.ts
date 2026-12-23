@@ -11,13 +11,24 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  Chat, DetailKind, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, ObservedSettings, PlanStep, PlanStepStatus, Provenance, ReplyPlan,
+  Chat, DetailKind, FileChangeSummary, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, ObservedSettings,
+  PlanStep, PlanStepStatus, Provenance, ReplyPlan,
   RequestedSettings
 } from "@noldova/teamrun.protocol";
 import { TeammateMention } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageTests {
+  @TestMethod
+  public knowsTheReplyWhoseMessageTheRunningReplyRead(): void {
+    const messages = [null, [], { source: "wake" }, { readBy: "r1" }].map(t => new Message("r2", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, "Read.", t, "t")], MessageTests.provenance, "t", null, "t"));
+    const asked = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Stop.", { readBy: "r1" }, "t")], null, "t",
+      null, "t");
+
+    Assert.areEqual("false,false,false,true,false", [...messages, asked].map(t => t.isReadElsewhere).join());
+  }
+
   @TestMethod
   public retainsHistoricalAuthorsAndResolvedMentionsAcrossCopies(): void {
     const mentions = [new TeammateMention("alice", "Alice")];
@@ -112,6 +123,80 @@ export class MessageTests {
     Assert.isFalse(whole.hasEarlierDetails);
     Assert.isFalse("hasEarlierDetails" in whole.toJson());
     Assert.isFalse(Message.fromJson(whole.toJson()).hasEarlierDetails);
+  }
+
+  @TestMethod
+  public carriesTheFilesTheWholeReplyChangedAcrossCopiesUntilItsDetailsAreReplaced(): void {
+    const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
+    const files = [new FileChangeSummary("a.ts", "update", 3, 1, true)];
+    const shortened = whole.withFiles(files);
+    files.pop();
+
+    for (const copy of [shortened, shortened.withStatus(MessageStatus.Completed, "end"), shortened.withMentions([]), Message.fromJson(shortened.toJson())])
+      Assert.areEqual("a.ts 3 1", copy.files?.map(t => `${t.path} ${String(t.additions)} ${String(t.deletions)}`).join());
+    Assert.isNull(shortened.withDetails(shortened.details).files);
+    Assert.isNull(shortened.withFiles(null).files);
+    Assert.isNull(whole.files);
+    Assert.isFalse("files" in whole.toJson());
+    Assert.isNull(Message.fromJson(whole.toJson()).files);
+  }
+
+  @TestMethod
+  public keepsThatAnotherChatWaitsForItsAnswerAcrossCopies(): void {
+    const whole = new Message("u", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [MessageTests.text], null, "t", null, "t");
+    const awaited = whole.withAwaited();
+
+    for (const copy of [awaited, awaited.withStatus(MessageStatus.Completed, "end"), awaited.withMentions([]), awaited.withFiles(null),
+      awaited.withDetails([]), awaited.withDetail(MessageTests.text), Message.fromJson(awaited.toJson())])
+      Assert.isTrue(copy.isAwaited);
+    Assert.isTrue(awaited.toJson()["awaited"] === true);
+    Assert.isFalse(whole.isAwaited);
+    Assert.isFalse("awaited" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).isAwaited);
+  }
+
+  @TestMethod
+  public movesToAnotherPlaceWithEverythingElseAsItWas(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Running, [MessageTests.text], provenance, "t", "start", null).withAwaited();
+    const moved = whole.withSequence(5);
+
+    Assert.areEqual(JSON.stringify({ ...whole.toJson(), sequence: 5 }), JSON.stringify(moved.toJson()));
+    Assert.areEqual(1, whole.sequence);
+    Assert.isTrue(whole.withSequence(1) === whole);
+    Assert.throws(() => whole.withSequence(-1), ArgumentOutOfRangeException);
+  }
+
+  @TestMethod
+  public keepsThatAnotherChatStartedItAcrossCopies(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
+    const started = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null, [], "dan",
+      "Dan", [], null, false, null, false, true);
+
+    for (const copy of [started, started.withStart("t"), started.withStatus(MessageStatus.Cancelled, "end"), started.withMentions([]), started.withFiles(null),
+      started.withDetails([]), started.withDetail(MessageTests.text), started.withProvenance(provenance), started.withAwaited(),
+      Message.fromJson(started.toJson())])
+      Assert.isTrue(copy.isChatStarted);
+    Assert.isTrue(started.toJson()["chatStarted"] === true);
+    Assert.isFalse(whole.isChatStarted);
+    Assert.isFalse("chatStarted" in whole.toJson());
+    Assert.isFalse(Message.fromJson(whole.toJson()).isChatStarted);
+  }
+
+  @TestMethod
+  public keepsItsPicturesSizesAcrossCopiesAndReadsADamagedListAsNone(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
+    const sized = Message.fromJson({ ...whole.toJson(), pictureSizes: [{ path: "/work/sun.png", shownWidth: 320, shownHeight: 240 }] });
+
+    for (const copy of [sized, sized.withStart("t"), sized.withStatus(MessageStatus.Cancelled, "end"), sized.withMentions([]), sized.withFiles(null),
+      sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson()),
+      whole.withPictureSizes(sized.pictureSizes)])
+      Assert.areEqual("320x240", `${copy.pictureSizeOf("/work/sun.png")?.width}x${copy.pictureSizeOf("/work/sun.png")?.height}`);
+    Assert.isNull(sized.pictureSizeOf("/work/moon.png"));
+    Assert.isFalse("pictureSizes" in whole.toJson());
+    Assert.areEqual(JSON.stringify(whole.toJson()), JSON.stringify(Message.fromJson({ ...whole.toJson(), pictureSizes: "damaged" }).toJson()));
   }
 
   @TestMethod

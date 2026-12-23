@@ -16,7 +16,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { CaptureOutcome, ChangeStatus, CompareOutcome, PreviewOutcome, RestoreOutcome } from "@noldova/checkpoints.protocol";
-import { ApprovalAsk, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, ApprovalsService, ChatEngine, QuestionAsk, RequestDispatcher, Resources, TurnDetail, TurnOutcome, TurnResult,
+  UsageLimit } from "@noldova/teamrun.core";
 import {
   Approval,
   AttachmentContent,
@@ -46,6 +47,7 @@ import {
   FileChangeReader,
   EventName,
   Harness,
+  HiddenRequest,
   Message,
   MessageAuthor,
   MessageIdParams,
@@ -70,6 +72,7 @@ import {
   SubAgentStatus,
   type Teammate,
   TeammateCreateParams,
+  TeammateIdParams,
   TeammatePlaceParams,
   WrittenImageReader,
   WrittenImageReadParams
@@ -83,6 +86,7 @@ import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fix
 import { ImagePayload } from "../../fixtures/image-payload.fixture.js";
 import { TreeChanges } from "../../fixtures/tree-changes.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
 export class ChatEngineTests {
@@ -213,6 +217,10 @@ export class ChatEngineTests {
   private static readonly decline: ApprovalOption = new ApprovalOption("decline", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
   private static readonly ask: ApprovalAsk =
     new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run npm test", { command: "npm test" }, [ChatEngineTests.accept, ChatEngineTests.decline]);
+  private static readonly keysAsk: ApprovalAsk = new ApprovalAsk("req-k", ApprovalKind.Tool, "terminal_write", "Sends hunter2",
+    { tool: "terminal_write", input: { keys: "hunter2" } }, [
+      new ApprovalOption("accept", "Allow once: type hunter2", ApprovalOutcome.Approved, ApprovalScope.Once, "Allow once"), ChatEngineTests.decline],
+    false, new HiddenRequest("terminal_write", { tool: "terminal_write", input: { keys: "••••••••" } }));
 
   @TestMethod
   public async finalizesRepliesWhenEventDeliveryFailsAndReleasesTheProject(): Promise<void> {
@@ -291,7 +299,7 @@ export class ChatEngineTests {
   }
 
   @TestMethod
-  public async allowsConcurrentChatsAndKeepsDestructiveOperationsExclusive(): Promise<void> {
+  public async allowsConcurrentChatsAndDeletesAndMovesBesideThemButKeepsRewindsExclusive(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const repository = new GitRepository(project.rootPath);
@@ -300,6 +308,7 @@ export class ChatEngineTests {
     const index = readFileSync(join(project.rootPath, ".git", "index"));
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
+    const [deleted, moved] = [await host.createChatAsync(project), await host.createChatAsync(project)];
     const other = await host.openProjectAsync("other");
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, first.id, "Wait"));
@@ -313,8 +322,9 @@ export class ChatEngineTests {
       repository.write("shared.txt", "shared edits\n");
       await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(sent)));
       Assert.areEqual(1, host.engine.activeRunCount);
-      await Assert.throwsAsync(() => host.chats.deleteAsync(new ChatIdParams(first.id)), ServiceException);
-      await Assert.throwsAsync(() => host.chats.moveAsync(new ChatMoveParams(first.id, other.id)), ServiceException);
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      Assert.areEqual(other.id, (await host.chats.moveAsync(new ChatMoveParams(moved.id, other.id))).projectId);
+      Assert.isNull(await host.chats.findAsync(deleted.id));
       const failure = await ChatEngineTests.rejection(host.engine.rewindAsync(new ChatRewindParams(first.id, sent.sent.id, true)));
       Assert.areEqual(ErrorCode.Conflict, failure.info.name);
       const outside = Resources.formatOutsideChanges(["shared.txt"]);
@@ -457,14 +467,33 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async keepsAMessageStoppedBeforeItsProviderGotItWithACancelledReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = Promise.withResolvers<void>();
+    host.adapter.runTurn = async (_request, _listener, signal) => {
+      const stopped = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      asked.resolve();
+      await stopped;
+      return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(null, null, null, null), null);
+    };
+    const chat = await host.createChatAsync();
+
+    const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Keep me"));
+    await asked.promise;
+    const cancelled = await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(result)));
+    const sent = await host.messages.findAsync(result.sent.id);
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, "Keep me"]), JSON.stringify([cancelled.status, sent?.details.map(t => t.text).join("")]));
+  }
+
+  @TestMethod
   public async cancelsARunningReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
     const chat = await host.createChatAsync();
 
     const result = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Wait"));
-    await host.until("the running reply", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.status === MessageStatus.Running,
-      host.runs());
+    await host.until("the running reply's text", async () => (await host.messages.findAsync(ChatEngineTests.replyId(result)))?.details.length === 1, host.runs());
     const cancelled = await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(result)));
 
     Assert.areEqual(MessageStatus.Cancelled, cancelled.status);
@@ -1277,6 +1306,123 @@ export class ChatEngineTests {
     Assert.areEqual(ErrorCode.InvalidParams, (await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(fresh.id, "accept", [new QuestionAnswer("q", ["Yes"], null)])),
       ServiceException)).info.name);
     Assert.areEqual(ErrorCode.NotFound, (await ChatEngineTests.rejection(host.engine.cancelAsync(new MessageIdParams("nope")))).info.name);
+  }
+
+  @TestMethod
+  public async givesEveryWindowAndAReloadTheKeysOfAWaitingRequestFromTheStoredRequestAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using window = await TestDatabase.openAsync(host.directory.path);
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM __changes"));
+
+    const reloaded = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const second = await new ApprovalsService(window).listPendingAllAsync();
+
+    Assert.areEqual(JSON.stringify([ChatEngineTests.keysAsk.payload, ChatEngineTests.keysAsk.payload]),
+      JSON.stringify([...reloaded, ...second].map(t => t.payload)));
+    Assert.areEqual(JSON.stringify(ChatEngineTests.keysAsk.payload),
+      JSON.stringify(Approval.fromJson(host.listener.events.find(t => t.name === EventName.ApprovalCreated)?.payload).payload));
+    await host.engine.decideAsync(new ApprovalDecideParams(approval.id, "accept"));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  public async keepsTheKeysOfAWaitingRequestUntilTheNextRuntimeEndsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await using restarted = await TestDatabase.openAsync(host.directory.path);
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    const approvals = new ApprovalsService(restarted);
+
+    const before = await approvals.findAsync(approval.id);
+    await host.engine.reconcileAsync();
+    const after = await approvals.findAsync(approval.id);
+
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Pending, ChatEngineTests.keysAsk.payload]), JSON.stringify([before?.status, before?.payload]));
+    Assert.areEqual(JSON.stringify([ApprovalStatus.Cancelled, ChatEngineTests.keysAsk.hidden?.payload, null]),
+      JSON.stringify([after?.status, after?.payload, after?.hidden]));
+    Assert.isTrue(JSON.stringify(before?.options).includes("hunter2"));
+    Assert.areEqual("Allow once,Deny", after?.options.map(t => t.label).join());
+    await host.engine.cancelAsync(new MessageIdParams(approval.messageId));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  @TestData("accept")
+  @TestData("decline")
+  @TestData(null)
+  public async leavesNoTypedKeysInTheDatabaseFileOnceTheRequestEndedAndTheLogWasWrittenBack(decision: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const approval = await ChatEngineTests.keysAskedAsync(host, chat.id);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await (Object.isNull(decision) ? host.engine.cancelAsync(new MessageIdParams(approval.messageId))
+      : host.engine.decideAsync(new ApprovalDecideParams(approval.id, decision)));
+    await host.engine.waitForIdle();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
+    Assert.areNotEqual(ApprovalStatus.Pending, (await host.approvals.findAsync(approval.id))?.status);
+  }
+
+  @TestMethod
+  public async refusesToDeleteTheChatOrTheTeammateWhileItsReplyWaitsWithTypedKeys(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    host.adapter.approvalAsk = ChatEngineTests.keysAsk;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana type it", null, null, [], [ana.id]));
+    await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const approval = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+
+    const refusedChat = await Assert.throwsAsync(() => host.chats.deleteAsync(new ChatIdParams(chat.id)), ServiceException);
+    const refusedTeammate = await Assert.throwsAsync(() => host.teammates.deleteAsync(new TeammateIdParams(ana.id)), ServiceException);
+    const waiting = await host.approvals.findAsync(approval.id);
+    await host.engine.cancelAsync(new MessageIdParams(approval.messageId));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([ErrorCode.Conflict, ErrorCode.Conflict].join(), [refusedChat.info.name, refusedTeammate.info.name].join());
+    Assert.areEqual(ApprovalStatus.Pending, waiting?.status);
+    Assert.isFalse(JSON.stringify((await host.approvals.findAsync(approval.id))?.toJson()).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async leavesNoTypedKeysInTheDatabaseFileOnceTheChatOfALateRequestIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const late = await ChatEngineTests.lateKeysAsync(host, chat.id, null);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    await host.context.whenReclaimedAsync();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.isNull(await host.approvals.findAsync(late.id));
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
+  }
+
+  @TestMethod
+  public async endsALateRequestWithoutItsTypedKeysAtTheNextStartAfterItsTeammateWasDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    const late = await ChatEngineTests.lateKeysAsync(host, chat.id, ana);
+    await ChatEngineTests.writeBackAsync(host);
+    const waiting = ChatEngineTests.databaseBytes(host);
+
+    await host.teammates.deleteAsync(new TeammateIdParams(ana.id));
+    await host.engine.reconcileAsync();
+    await ChatEngineTests.writeBackAsync(host);
+
+    Assert.isTrue(waiting.includes("hunter2"));
+    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(late.id))?.status);
+    Assert.isFalse(ChatEngineTests.databaseBytes(host).includes("hunter2"));
   }
 
   @TestMethod
@@ -2678,6 +2824,181 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async keepsTheRewoundSessionsPointForTheMessageAfterOneStoppedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync(true);
+    host.adapter.forksWhenResuming = true;
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+
+    const stopped = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Stopped"));
+    await host.adapter.requested(3);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    const kept = await host.chats.findAsync(chat.id);
+    const unsent = await host.messages.findAsync(ChatEngineTests.replyId(stopped));
+    const again = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Next"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, null]), JSON.stringify([unsent?.status, unsent?.provenance?.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(["turn-1", "turn-1"]), JSON.stringify([kept?.forkedSession?.resumeAt, again.chat.forkedSession?.resumeAt]));
+    Assert.areEqual(JSON.stringify(["session-1", "turn-1"]), JSON.stringify([host.adapter.requests[3]?.resumeNativeSessionId, host.adapter.requests[3]?.resumeAt]));
+  }
+
+  @TestMethod
+  public async bringsATeammateItsStoppedMessageAndTheOthersAgainAfterOneStoppedUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const ben = await host.teammates.createAsync(new TeammateCreateParams("Ben", null, provider.id, Harness.Provider, null, null));
+    const send = (text: string, teammateId: string): Promise<MessageSendResult> =>
+      host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], [teammateId]));
+    await send("@Ana plan the launch", ana.id);
+    await host.engine.waitForIdle();
+    await send("@Ben the launch moved to Friday", ben.id);
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+
+    const stopped = await send("@Ana book the hall for Thursday", ana.id);
+    await host.adapter.requested(3);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    host.adapter.holdUntilAbort = false;
+    await send("@Ana go on now", ana.id);
+    await host.engine.waitForIdle();
+
+    const [, , unsent, next] = host.adapter.requests;
+    Assert.areEqual(JSON.stringify(["session-1", true]), JSON.stringify([unsent?.resumeNativeSessionId, unsent?.prompt.includes("the launch moved to Friday")]));
+    Assert.areEqual(JSON.stringify(["session-1", true, true, false]), JSON.stringify([next?.resumeNativeSessionId,
+      next?.prompt.includes("the launch moved to Friday"), next?.prompt.includes("book the hall for Thursday"), next?.prompt.includes("plan the launch")]));
+  }
+
+  @TestMethod
+  @TestData(false, null)
+  @TestData(true, "session-1")
+  public async keepsATeammatesEarlierSessionWhenAFreshOneStopsUnsent(answeredBefore: boolean, kept: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    if (answeredBefore) {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana plan the launch", null, null, [], [ana.id]));
+      await host.engine.waitForIdle();
+    }
+    host.adapter.unresumable = ["session-1"];
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
+    await host.adapter.requested(host.adapter.requests.length + 1);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ana.id));
+    host.adapter.unresumable = [];
+    host.adapter.holdUntilAbort = false;
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana go on", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+
+    const next = host.adapter.requests.at(-1);
+    Assert.areEqual(JSON.stringify([kept, kept, true]), JSON.stringify([member?.nativeSessionId, next?.resumeNativeSessionId,
+      next?.prompt.includes("book the hall for Thursday")]));
+  }
+
+  @TestMethod
+  public async keepsASessionSavedElsewhereWhileAFreshOneStopsUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const params = new ChatMemberParams(chat.id, ana.id);
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+    host.adapter.holdTurn = async () => {
+      await host.chats.setMemberSessionAsync(params, "elsewhere", true, provider.id);
+    };
+
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
+    await host.adapter.requested(1);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+
+    const member = await host.chats.findMemberAsync(params);
+    Assert.areEqual(JSON.stringify(["elsewhere", true]), JSON.stringify([member?.nativeSessionId, member?.resumedNativeSession]));
+  }
+
+  @TestMethod
+  public async keepsAResetThatLandsWhileAStoppedStartPutsItsEarlierSessionBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const params = new ChatMemberParams(chat.id, ana.id);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana plan the launch", null, null, [], [ana.id]));
+    await host.engine.waitForIdle();
+    host.adapter.unresumable = ["session-1"];
+    host.adapter.holdUntilAbort = true;
+    host.adapter.sendsBeforeAbort = false;
+    const find = host.chats.findMemberAsync.bind(host.chats);
+    let reset: Promise<unknown> | null = null;
+    host.adapter.holdTurn = async () => {
+      host.chats.findMemberAsync = async (member, transaction) => {
+        const found = await find(member, transaction);
+        reset ??= host.chats.setMemberSessionAsync(params, null, false, null);
+        return found;
+      };
+    };
+
+    const stopped = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ana book the hall for Thursday", null, null, [], [ana.id]));
+    await host.adapter.requested(2);
+    await host.engine.cancelAsync(new MessageIdParams(ChatEngineTests.replyId(stopped)));
+    await host.engine.waitForIdle();
+    await reset;
+
+    const member = await find(params);
+    Assert.areEqual(JSON.stringify([null, false, true]), JSON.stringify([member?.nativeSessionId, member?.resumedNativeSession, !Object.isNull(reset)]));
+  }
+
+  @TestMethod
+  public async keepsATeammatesSessionWhenItsMessageFailsUnsent(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const ana = await host.teammates.createAsync(new TeammateCreateParams("Ana", null, provider.id, Harness.Provider, null, null));
+    const member = new ChatMemberParams(chat.id, ana.id);
+    const sendAsync = async (text: string): Promise<string | undefined> => {
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, null, null, [], [ana.id]));
+      await host.engine.waitForIdle();
+      return (await host.messages.findAsync(ChatEngineTests.replyId(sent)))?.status;
+    };
+    await sendAsync("@Ana plan the launch");
+    const run = host.adapter.runTurn.bind(host.adapter);
+    const resumed: (string | null)[] = [];
+    host.adapter.runTurn = request => {
+      resumed.push(request.resumeNativeSessionId);
+      const observed = new ObservedSettings(null, null, null, null);
+      return Promise.resolve(new TurnResult(TurnOutcome.Failed, request.resumeNativeSessionId, observed, "stopped", null, null, null, null, false));
+    };
+
+    const statuses = [await sendAsync("@Ana go on"), await sendAsync("@Ana go on now")];
+    const kept = (await host.chats.findMemberAsync(member))?.nativeSessionId;
+    host.adapter.runTurn = run;
+    await sendAsync("@Ana finish");
+
+    Assert.areEqual(JSON.stringify([MessageStatus.Failed, MessageStatus.Failed]), JSON.stringify(statuses));
+    Assert.areEqual(JSON.stringify(["session-1", "session-1"]), JSON.stringify(resumed));
+    Assert.areEqual(JSON.stringify(["session-1", "session-1"]), JSON.stringify([kept, host.adapter.requests.at(-1)?.resumeNativeSessionId]));
+  }
+
+  @TestMethod
   public async rewindsWithTheTranscriptWhenTheSessionCannotBeForked(): Promise<void> {
     await using host = await CoreHost.createAsync(true);
     const chat = await host.createChatAsync();
@@ -2902,6 +3223,33 @@ export class ChatEngineTests {
     if (Object.isNull(reply))
       throw new Error("The send's first reply is not stored.");
     return reply;
+  }
+
+  private static async keysAskedAsync(host: CoreHost, chatId: string): Promise<Approval> {
+    host.adapter.approvalAsk = ChatEngineTests.keysAsk;
+    await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chatId, "Type it"));
+    await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chatId))).length === 1, host.runs());
+    return Listed.at(await host.approvals.listAsync(new ChatIdParams(chatId)), 0);
+  }
+
+  private static async lateKeysAsync(host: CoreHost, chatId: string, teammate: Teammate | null): Promise<Approval> {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("ended", chatId, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t", "t", [],
+      teammate?.id ?? null, teammate?.name ?? null));
+    const ask = ChatEngineTests.keysAsk;
+    const late = new Approval("late", "ended", ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options, ApprovalStatus.Pending, null, "t", null,
+      [], null, false, [], [], ask.hidden);
+    await host.approvals.insertAsync(late);
+    return late;
+  }
+
+  private static async writeBackAsync(host: CoreHost): Promise<void> {
+    await host.context.database.connection.queryAsync(new SqlQuery("PRAGMA wal_checkpoint(TRUNCATE)"));
+  }
+
+  private static databaseBytes(host: CoreHost): string {
+    const file = join(host.directory.path, TestDatabase.FILE_NAME);
+    return [file, `${file}-wal`].map(t => readFileSync(t).toString("latin1")).join("");
   }
 
   private static replyId(sent: MessageSendResult): string {

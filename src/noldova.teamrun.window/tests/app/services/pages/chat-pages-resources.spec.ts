@@ -43,10 +43,11 @@ describe("ChatPagesResources", () => {
       .toEqual(["0 pages", "0 artboards", "1 page", "1 artboard", "2 pages", "2 artboards"]);
   });
 
-  it("finds Pages' tools at the end of a qualified tool name, and no other tool", () => {
-    expect(["teamrun_show_page", "mcp__pages__teamrun_edit_page", "pages.teamrun_canvas_arrange", "pages:teamrun_read_page", "pages/teamrun_list_pages",
-      "teamrun_show_pages", "myteamrun_show_page", "other_tool"].map(t => ChatPagesResources.toolNameEnd.exec(t)?.[1] ?? null))
-      .toEqual(["teamrun_show_page", "teamrun_edit_page", "teamrun_canvas_arrange", "teamrun_read_page", "teamrun_list_pages", null, null, null]);
+  it("finds Pages' tools by their name alone or under TeamRun's server, and no other tool or server's", () => {
+    expect(["teamrun_show_page", "mcp__teamrun__teamrun_edit_page", "teamrun.teamrun_canvas_arrange", "teamrun:teamrun_read_page",
+      "teamrun/teamrun_list_pages", "teamrun_show_pages", "myteamrun_show_page", "other_tool", "mcp__other__teamrun_show_page", "other.teamrun_show_page"]
+      .map(t => ChatPagesResources.toolName.exec(t)?.[1] ?? null))
+      .toEqual(["teamrun_show_page", "teamrun_edit_page", "teamrun_canvas_arrange", "teamrun_read_page", "teamrun_list_pages", null, null, null, null, null]);
   });
 
   it("moves a row's focus by one within the list, or to its ends", () => {

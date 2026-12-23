@@ -17,7 +17,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AttachmentStore, ChatsService, DraftsService, FolderCheckTimings, FolderProbe, ProjectsService } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
-  AttachmentInput, ChatCreateParams, ChatIdParams, ChatListParams, Draft, DraftDiscardParams, DraftSaveParams, ErrorCode, MessageAttachment,
+  AttachmentInput, ChatCreateParams, ChatIdParams, ChatListParams, Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams, DraftWriteId, ErrorCode, MessageAttachment,
   ProjectIdParams, ProjectOpenParams
 } from "@noldova/teamrun.protocol";
 
@@ -63,15 +63,17 @@ export class DraftsServiceTests {
   }
 
   @TestMethod
-  public async discardsOnlyWhileTheDraftIsStillAtTheGivenRevision(): Promise<void> {
+  public async refusesADiscardBasedOnAnOlderRevision(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.drafts.saveAsync(new DraftSaveParams(chat.id, "sent"));
     await host.drafts.saveAsync(new DraftSaveParams(chat.id, "typed after sending"));
 
-    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1));
+    const refusal = await Assert.throwsAsync(() => host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1)), ServiceException);
+    Assert.areEqual(ErrorCode.Conflict, refusal.info.name);
     Assert.areEqual("typed after sending", (await host.drafts.readAsync(new ChatIdParams(chat.id)))?.text);
-    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 2));
+    const discarded = await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 2));
+    Assert.areEqual(JSON.stringify({ revision: 3, draft: null, lastWrite: null }), JSON.stringify(discarded.toJson()));
     Assert.isNull(await host.drafts.readAsync(new ChatIdParams(chat.id)));
   }
 
@@ -96,10 +98,11 @@ export class DraftsServiceTests {
     Assert.areEqual(attached.revision + 1, typed.revision);
     Assert.areEqual(files, JSON.stringify(readdirSync(folder)));
 
-    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, typed.revision));
-    Assert.areEqual(ErrorCode.Conflict, await refusal(new DraftSaveParams(chat.id, "Late", [], typed.revision)));
+    const discarded = await host.drafts.discardAsync(new DraftDiscardParams(chat.id, typed.revision));
+    for (const revision of [0, typed.revision])
+      Assert.areEqual(ErrorCode.Conflict, await refusal(new DraftSaveParams(chat.id, "Late", [], revision)));
     Assert.isNull(await host.drafts.readAsync(id));
-    Assert.areEqual("Again", (await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Again", [], 0))).text);
+    Assert.areEqual("Again", (await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Again", [], discarded.revision))).text);
   }
 
   @TestMethod
@@ -107,11 +110,13 @@ export class DraftsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync();
-    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "forgotten"));
-    await host.drafts.saveAsync(new DraftSaveParams(other.id, "kept"));
+    for (const [id, text] of [[chat.id, "forgotten"], [other.id, "kept"]])
+      await host.drafts.saveAsync(new DraftSaveParams(String(id), String(text), [], null, new DraftWriteId("main", String(text))));
 
     await host.drafts.forgetAsync(chat.id);
 
+    Assert.isNull((await host.drafts.readStateAsync(new DraftReadParams(chat.id, "main"))).lastWrite);
+    Assert.areEqual("kept", (await host.drafts.readStateAsync(new DraftReadParams(other.id, "main"))).lastWrite?.id);
     Assert.isNull(await host.drafts.readAsync(new ChatIdParams(chat.id)));
     Assert.areEqual("kept", (await host.drafts.readAsync(new ChatIdParams(other.id)))?.text);
   }
@@ -124,10 +129,108 @@ export class DraftsServiceTests {
     await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1));
 
     const typed = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "typed after sending"));
-    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1));
+    await Assert.throwsAsync(() => host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1)), ServiceException);
 
-    Assert.areEqual(2, typed.revision);
+    Assert.areEqual(3, typed.revision);
     Assert.areEqual("typed after sending", (await host.drafts.readAsync(new ChatIdParams(chat.id)))?.text);
+  }
+
+  @TestMethod
+  public async tellsEachWindowItsOwnLastAppliedWriteWhateverAnotherWindowWritesLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const main = new DraftReadParams(chat.id, "main");
+    const other = new DraftReadParams(chat.id, "window-2");
+    Assert.areEqual(JSON.stringify({ revision: 0, draft: null, lastWrite: null }), JSON.stringify((await host.drafts.readStateAsync(main)).toJson()));
+
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("b.txt", "b"), DraftsServiceTests.upload("a.txt", "a")], 0,
+      new DraftWriteId("main", "save-1")));
+    const discarded = await host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1, new DraftWriteId("window-2", "discard-1")));
+    const typed = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Typed", [], 2, new DraftWriteId("window-2", "save-2")));
+    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Unnamed", [], 3));
+
+    const [first, second] = [await host.drafts.readStateAsync(main), await host.drafts.readStateAsync(other)];
+    Assert.areEqual(JSON.stringify({ id: "save-1", revision: 1, attachments: saved.attachments.map(t => t.toJson()) }), JSON.stringify(first.lastWrite?.toJson()));
+    Assert.areEqual("b.txt,a.txt", first.lastWrite?.attachments.map(t => t.name).join());
+    Assert.areEqual(JSON.stringify({ revision: 2, draft: null, lastWrite: { id: "discard-1", revision: 2, attachments: [] } }), JSON.stringify(discarded.toJson()));
+    Assert.areEqual(JSON.stringify({ id: "save-2", revision: typed.revision, attachments: [] }), JSON.stringify(second.lastWrite?.toJson()));
+    for (const state of [first, second]) {
+      Assert.areEqual(4, state.revision);
+      Assert.areEqual("Unnamed", state.draft?.text);
+    }
+  }
+
+  @TestMethod
+  public async settlesAnUnansweredWriteWithAReadSoItIsRefusedWhenItArrivesLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = (id: string | null): DraftReadParams => new DraftReadParams(chat.id, "main", id);
+    const chat = await host.createChatAsync();
+    const late = async (revision: number): Promise<void> => {
+      for (const write of [
+        () => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Late", [], revision, new DraftWriteId("main", "late"))),
+        () => host.drafts.discardAsync(new DraftDiscardParams(chat.id, revision, new DraftWriteId("main", "late")))
+      ])
+        Assert.areEqual(ErrorCode.Conflict, (await Assert.throwsAsync(write, ServiceException)).info.name);
+    };
+
+    const never = await host.drafts.readStateAsync(asked("late"));
+    await late(0);
+    Assert.areEqual(JSON.stringify({ revision: 1, draft: null, lastWrite: null }), JSON.stringify(never.toJson()));
+
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")], 1, new DraftWriteId("main", "save-1")));
+    const settled = await host.drafts.readStateAsync(asked("late"));
+    await late(saved.revision);
+    Assert.areEqual(3, settled.revision);
+    Assert.areEqual(3, settled.draft?.revision);
+    Assert.areEqual("Look", settled.draft?.text);
+    Assert.areEqual(DraftsServiceTests.pathOf(saved, 0), settled.draft?.attachments[0]?.path);
+    Assert.areEqual("save-1", settled.lastWrite?.id);
+
+    for (const id of ["save-1", null])
+      Assert.areEqual(JSON.stringify(settled.toJson()), JSON.stringify((await host.drafts.readStateAsync(asked(id))).toJson()));
+    Assert.areEqual(4, (await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Again", [], 3))).revision);
+  }
+
+  @TestMethod
+  public async keepsTheDraftItsFilesAndTheLastWriteTogetherWhenEitherRowFailsToSave(): Promise<void> {
+    for (const trigger of ["INSERT ON draftWrites", "UPDATE ON draftWrites", "UPDATE ON drafts"]) {
+      await using host = await CoreHost.createAsync();
+      const chat = await host.createChatAsync();
+      const asked = new DraftReadParams(chat.id, "main");
+      const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")], 0,
+        trigger === "INSERT ON draftWrites" ? null : new DraftWriteId("main", "save-1")));
+      const before = JSON.stringify((await host.drafts.readStateAsync(asked)).toJson());
+      await host.context.database.connection.executeAsync(new SqlQuery(`CREATE TRIGGER failWrite BEFORE ${trigger} BEGIN SELECT RAISE(ABORT, 'boom'); END`));
+
+      for (const write of [
+        () => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Changed", [DraftsServiceTests.upload("b.txt", "b")], 1, new DraftWriteId("main", "save-2"))),
+        () => host.drafts.discardAsync(new DraftDiscardParams(chat.id, 1, new DraftWriteId("main", "discard-1")))
+      ])
+        Assert.isTrue((await Assert.throwsAsync(write, Error)).message.includes("boom"), trigger);
+
+      Assert.areEqual(before, JSON.stringify((await host.drafts.readStateAsync(asked)).toJson()), trigger);
+      Assert.areEqual(basename(DraftsServiceTests.pathOf(saved, 0)), readdirSync(dirname(DraftsServiceTests.pathOf(saved, 0))).join(","), trigger);
+    }
+  }
+
+  @TestMethod
+  public async sweepsOnlyTheLastWritesOfWindowsDesktopHasForgottenAndKeepsTheDraft(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const keys = ["main", "window-2", "window-3"];
+    for (const [index, key] of keys.entries())
+      await host.drafts.saveAsync(new DraftSaveParams(chat.id, key, [], index, new DraftWriteId(key, `save-${index}`)));
+    const writes = async (): Promise<string> => (await Promise.all(keys.map(t => host.drafts.readStateAsync(new DraftReadParams(chat.id, t)))))
+      .map(t => t.lastWrite?.id ?? "none").join();
+
+    await host.drafts.sweepWritesAsync(new Set(keys));
+    Assert.areEqual("save-0,save-1,save-2", await writes());
+    await host.drafts.sweepWritesAsync(new Set(["main", "window-3", "window-4"]));
+    Assert.areEqual("save-0,none,save-2", await writes());
+    await host.drafts.sweepWritesAsync(new Set());
+
+    Assert.areEqual("none,none,none", await writes());
+    Assert.areEqual("window-3", (await host.drafts.readAsync(new ChatIdParams(chat.id)))?.text);
   }
 
   @TestMethod
@@ -191,7 +294,8 @@ export class DraftsServiceTests {
 
     Assert.areEqual(1, host.log.lines.length);
     Assert.isFalse(existsSync(dirname(DraftsServiceTests.pathOf(saved, 0))));
-    Assert.areEqual(basename(DraftsServiceTests.pathOf(held, 0)), readdirSync(dirname(DraftsServiceTests.pathOf(held, 0))).join(","));
+    Assert.areEqual([basename(DraftsServiceTests.pathOf(held, 0)), "left-by-a-crash.txt"].sort().join(","),
+      readdirSync(dirname(DraftsServiceTests.pathOf(held, 0))).sort().join(","));
   }
 
   @TestMethod
@@ -215,9 +319,8 @@ export class DraftsServiceTests {
       syncBuiltinESMExports();
     }
 
-    const tail = chat.id.slice(-12);
-    Assert.areEqual(`The draft files of the chat ending in "${tail}" were not removed: EBUSY.\n`
-      + `The draft files of the chat ending in "${tail}" were not removed: string.`, host.log.lines.join("\n"));
+    Assert.areEqual(`The draft files of the chat ending in "${chat.id.slice(-12)}" were not removed: EBUSY.\n`
+      + "Files that go with an earlier delete were not all removed, and the next start tries again: string.", host.log.lines.join("\n"));
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(first, 0)));
   }
 
@@ -244,7 +347,7 @@ export class DraftsServiceTests {
   }
 
   @TestMethod
-  public async sweepsPastAnUnreadableDraftAndKeepsItsFiles(): Promise<void> {
+  public async discardsADraftItCannotReadAndKeepsItsFilesAndEveryFileNoDeleteWroteDown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
@@ -253,35 +356,30 @@ export class DraftsServiceTests {
     mkdirSync(stray);
     writeFileSync(join(stray, "b.txt"), "b");
 
+    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, saved.revision));
     await host.drafts.sweepAsync();
 
+    Assert.isNull(await host.drafts.readAsync(new ChatIdParams(chat.id)));
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(saved, 0)));
-    Assert.isFalse(existsSync(stray));
+    Assert.isTrue(existsSync(stray));
     Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, host.log.lines.join("\n"));
   }
 
   @TestMethod
-  public async sweepsPastEachDraftWhoseSelectFailsKeepingItsFilesAndStillSweepsTheSentFiles(): Promise<void> {
+  public async removesNothingAndLogsWhyWhenItCannotReadWhatDeletesWroteDown(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const first = await host.createChatAsync();
-    const second = await host.createChatAsync();
-    const saved = await host.drafts.saveAsync(new DraftSaveParams(first.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
-    const kept = await host.drafts.saveAsync(new DraftSaveParams(second.id, "Keep", [DraftsServiceTests.upload("b.txt", "b")]));
-    const stray = join(host.directory.path, "attachments", "stray.txt");
-    writeFileSync(stray, "left by a crash");
-    await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE drafts RENAME TO draftsGone"));
+    const chat = await host.createChatAsync();
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE owedRemovals RENAME TO removalsGone"));
 
     await host.drafts.sweepAsync();
 
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(saved, 0)));
-    Assert.isTrue(existsSync(DraftsServiceTests.pathOf(kept, 0)));
-    Assert.isFalse(existsSync(stray));
-    Assert.areEqual([first.id, second.id].map(t => `The draft of the chat ending in "${t.slice(-12)}" was not read, so its files were kept: ERR_SQLITE_ERROR.`).sort().join("\n"),
-      [...host.log.lines].sort().join("\n"));
+    Assert.areEqual("Files that go with an earlier delete were not all removed, and the next start tries again: ERR_SQLITE_ERROR.", host.log.lines.join("\n"));
   }
 
   @TestMethod
-  public async sweepKeepsADraftsFilesAfterItsDataFolderMoved(): Promise<void> {
+  public async discardsADraftsFilesAfterItsDataFolderMoved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
@@ -291,9 +389,45 @@ export class DraftsServiceTests {
       [], saved.revision, saved.updatedAt);
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE drafts SET json = ? WHERE chatId = ?",
       [JSON.stringify(moved.toJson()), chat.id]));
-    writeFileSync(join(dirname(DraftsServiceTests.pathOf(saved, 0)), "left-by-a-crash.txt"), "c");
+
+    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, saved.revision));
+
+    Assert.isFalse(existsSync(DraftsServiceTests.pathOf(saved, 0)));
+    Assert.areEqual(0, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async keepsADraftsFileThatAFailedRemovalLeftOnceTheDraftHoldsItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const first = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    const remove = mock.method(fs, "rmSync", (): void => {
+      throw new BusyFileError("Simulated busy file", null);
+    });
+    syncBuiltinESMExports();
+    try {
+      await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Without it", []));
+    }
+    finally {
+      remove.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "With it", first.attachments.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path))));
 
     await host.drafts.sweepAsync();
+
+    Assert.isTrue(existsSync(DraftsServiceTests.pathOf(first, 0)));
+  }
+
+  @TestMethod
+  public async leavesTheDraftsKeptFileWhenASaveFailsAndRemovesOnlyTheOneItWrote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    await host.context.database.connection.executeAsync(new SqlQuery("CREATE TRIGGER failDraftUpdate BEFORE UPDATE ON drafts BEGIN SELECT RAISE(ABORT, 'boom'); END"));
+
+    await Assert.throwsAsync(() => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Changed",
+      [...saved.attachments.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path)), DraftsServiceTests.upload("b.txt", "b")])), Error);
 
     Assert.areEqual(basename(DraftsServiceTests.pathOf(saved, 0)), readdirSync(dirname(DraftsServiceTests.pathOf(saved, 0))).join(","));
   }
@@ -332,6 +466,7 @@ export class DraftsServiceTests {
     for (const call of [
       () => host.drafts.saveAsync(new DraftSaveParams("missing", "text")),
       () => host.drafts.readAsync(new ChatIdParams("missing")),
+      () => host.drafts.readStateAsync(new DraftReadParams("missing", "main")),
       () => host.drafts.discardAsync(new DraftDiscardParams("missing"))
     ])
       Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(call, ServiceException)).info.name);

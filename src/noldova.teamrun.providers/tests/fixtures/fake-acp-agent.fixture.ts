@@ -16,10 +16,12 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { FakeCopilotHeadless } from "./fake-copilot-headless.fixture.js";
 import { FakeTaskTree } from "./fake-task-tree.fixture.js";
 import { AntigravityCliRecording } from "./antigravity-cli.recording.js";
+import { AntigravityLimitsRecording } from "./antigravity-limits.recording.js";
 import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-agents.recording.js";
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
 import { GrokBackgroundTaskRecording } from "./grok-background-task.recording.js";
+import { GrokMovedCommandRecording } from "./grok-moved-command.recording.js";
 import { GrokQuestionRecording } from "./grok-question.recording.js";
 import { GrokSubAgentRecording } from "./grok-sub-agent.recording.js";
 import { OpencodeModelListRecording } from "./opencode-model-list.recording.js";
@@ -118,6 +120,7 @@ export class FakeAcpAgent {
   private prompts: number = 0;
   private trees: number = 0;
   private wakeHeld: string | null = null;
+  private taskId: string = "TASK";
   private lateModeRefusal: number | null = null;
   private options: JsonObject[] | null = FakeAcpAgent.objects(process.env["TEAMRUN_FAKE_ACP_OPTIONS"]) ?? (COPILOT ? COPILOT_OPTIONS : OPENCODE ? OPENCODE_OPTIONS : FX ? FX_OPTIONS : CURSOR
     ? FakeAcpAgent.launchedWith(process.env["TEAMRUN_FAKE_CURSOR_MODELS"] === "live" ? CURSOR_LIVE_OPTIONS : CURSOR_OPTIONS) : null);
@@ -132,6 +135,19 @@ export class FakeAcpAgent {
       if (this.garbled || process.env["TEAMRUN_FAKE_ACP_STAY_OPEN"] === "1") setInterval(() => undefined, 1000);
       else process.exit(0);
     });
+  }
+
+  private reachLimit(id: number, prompt: string): void {
+    const text = (said: string, messageId: string): void =>
+      this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said }, messageId });
+    if (prompt === "limit-after-text" || prompt === "limit-in-message")
+      text("I looked at the build.", prompt === "limit-after-text" ? "step-0" : "step-1");
+    const resets = process.env["TEAMRUN_FAKE_AGY_RESETS"] ?? " Resets in 3h20m50s.";
+    for (const update of prompt === "limit-quoted" ? AntigravityLimitsRecording.quotedUpdates : AntigravityLimitsRecording.usedUpUpdates)
+      this.update(JsonReader.parse(JSON.stringify(update).replace(" Resets in 3h20m50s.", resets)).toJson());
+    if (prompt === "limit-then-more")
+      text("Then it went on.", "step-1");
+    this.respond(id, prompt === "limit-reached" || prompt === "limit-then-more" ? AntigravityLimitsRecording.usedUpAnswer : AntigravityLimitsRecording.quotedAnswer);
   }
 
   private signIn(id: number, params: JsonReader): void {
@@ -204,9 +220,13 @@ export class FakeAcpAgent {
         const prompt = this.planLeftPrompt;
         if (this.planLeftCancelled && process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_HOLD"] === "1") {
           const released = setInterval(() => {
+            if (existsSync(join(process.cwd(), "plan-left-exit.txt")))
+              process.exit(0);
             if (!existsSync(join(process.cwd(), "plan-left-released.txt"))) return;
             clearInterval(released);
             this.endPlanLeft(prompt, "cancelled");
+            if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "1")
+              this.whenReleased("late-update.txt", () => this.update({ sessionUpdate: "tool_call", toolCallId: "late-1", title: "Late tool", kind: "read", status: "pending" }));
           }, 10);
         }
         else if (this.planLeftCancelled)
@@ -389,6 +409,10 @@ export class FakeAcpAgent {
       else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) { this.fail(id, "Authentication required", -32000); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "museLoggedOut") { this.fail(id, "Please log in to Muse before opening a session."); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "fail") { this.fail(id, "Session refused"); return; }
+      else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "exhausted") {
+        this.fail(id, "Internal error", -32603, { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" });
+        return;
+      }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "crash") process.exit(9);
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "noId") { this.respond(id, {}); return; }
       else this.sessionId = COPILOT ? "copilot-session" : "grok-session";
@@ -396,7 +420,9 @@ export class FakeAcpAgent {
       const answer = (): void => {
         if (!Object.isUndefined(commands))
           this.update({ sessionUpdate: "available_commands_update", availableCommands: commands.split(",").map(t => ({ name: t, description: `Runs ${t}` })) });
-        if (!Object.isNull(this.options)) this.respond(id, { sessionId: this.sessionId, configOptions: this.options });
+        const session = process.env["TEAMRUN_FAKE_ACP_SESSION"];
+        if (!Object.isNull(this.options))
+          this.respond(id, { ...Object.isUndefined(session) ? {} : JsonReader.parse(session).toJson(), sessionId: this.sessionId, configOptions: this.options });
         else this.respond(id, process.env["TEAMRUN_FAKE_ACP_NO_METADATA"] === "1" ? { sessionId: this.sessionId }
           : { sessionId: this.sessionId, models: { currentModelId: "grok-test" }, _meta: { reasoningEffort: "low" }, modes: FakeAcpAgent.parse("TEAMRUN_FAKE_ACP_MODES") });
       };
@@ -459,6 +485,12 @@ export class FakeAcpAgent {
       const setsFile = process.env["TEAMRUN_FAKE_ACP_SETS"];
       if (!Object.isUndefined(setsFile))
         appendFileSync(setsFile, `mode=${params.readString("modeId")}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_PLAN_LEFT_LATE"] === "queued" && this.planLeftCancelled) {
+        process.stdout.write([{ jsonrpc: "2.0", id, result: {} }, ...["Late tool", "Later tool"].map((t, i) => ({ jsonrpc: "2.0", method: "session/update",
+          params: { sessionId: this.sessionId, update: { sessionUpdate: "tool_call", toolCallId: `late-${i}`, title: t, kind: "read", status: "pending" } } }))]
+          .map(t => `${JSON.stringify(t)}\n`).join(""));
+        return;
+      }
       this.respond(id, {});
     }
     else if (method === "session/prompt" && !Object.isNull(this.held) && JSON.stringify(params.toJson()["_meta"] ?? null) === JSON.stringify({ fx: { steer: true } })) {
@@ -498,6 +530,10 @@ export class FakeAcpAgent {
       if (prompt.startsWith("refuse:")) {
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `\n\n${prompt.slice("refuse:".length)}` } });
         this.respond(id, { stopReason: "end_turn" });
+        return;
+      }
+      if (prompt.startsWith("limit-")) {
+        this.reachLimit(id, prompt);
         return;
       }
       if (prompt === "noticed") {
@@ -564,13 +600,38 @@ export class FakeAcpAgent {
         this.endSubAgentOnSignal();
         return;
       }
+      if (prompt === "movable") {
+        this.replay(GrokMovedCommandRecording.running);
+        this.held = id;
+        return;
+      }
       if (prompt === "background" || prompt === "background-held" || prompt === "background-and-sub-agent") {
         this.startBackground(id, prompt);
         return;
       }
       if (this.planLeftCancelled) {
         this.planLeftCancelled = false;
+        if (parts.some(t => t.toJson()["text"] === "Answer never"))
+          process.exit(0);
+        if (parts.some(t => t.toJson()["text"] === "Exit when released")) {
+          writeFileSync(join(process.cwd(), "restart-received.txt"), "");
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
+        if (parts.some(t => t.toJson()["text"] === "Retitle then exit")) {
+          this.update({ sessionUpdate: "session_info_update", title: "Late title" });
+          this.whenReleased("exit-released.txt", () => process.exit(0));
+          return;
+        }
         this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ restarted: parts.map(t => t.toJson()["text"] ?? null), sets: this.sets }) } });
+        if (parts.some(t => t.toJson()["text"] === "Answer later")) {
+          const released = setInterval(() => {
+            if (!existsSync(join(process.cwd(), "restart-released.txt"))) return;
+            clearInterval(released);
+            this.respond(id, { stopReason: "end_turn" });
+          }, 10);
+          return;
+        }
         this.respond(id, { stopReason: "end_turn" });
         return;
       }
@@ -755,6 +816,17 @@ export class FakeAcpAgent {
         this.respond(id, { stopReason: "end_turn" });
         return;
       }
+      if (prompt === "typing calls") {
+        for (const reference of ["e1", "e2"])
+          this.update({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "in_progress",
+            rawInput: { reference, text: "hunter2" } });
+        this.whenReleased("typing-released.txt", () => {
+          for (const reference of ["e1", "e2"])
+            this.update({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+          this.respond(id, { stopReason: "end_turn" });
+        });
+        return;
+      }
       if (prompt === "failed image") {
         const tool = { "x.ai/tool": { version: 1, name: "image_gen", kind: "image_gen", namespace: "grok_build", label: "Generate Image", read_only: false } };
         this.update({ sessionUpdate: "tool_call", toolCallId: "i2", title: "image_gen", rawInput: { prompt: "a square", aspect_ratio: "7:1" }, _meta: tool });
@@ -827,7 +899,9 @@ export class FakeAcpAgent {
       this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "late after response" } });
     }
     else if (method === "_x.ai/interject" || method === "x.ai/interject") {
-      if (Object.isNull(this.held)) { this.fail(id, "No prompt is running"); return; }
+      if (Object.isNull(this.held) || params.toJson()["text"] === "Refuse this") { this.fail(id, "No prompt is running"); return; }
+      if (params.toJson()["text"] === "Answer never")
+        process.exit(0);
       this.respond(id, { status: "queued" });
       this.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify({ text: params.toJson()["text"], content: params.toJson()["content"] }) } });
       this.respond(this.held, { stopReason: "end_turn" });
@@ -847,6 +921,13 @@ export class FakeAcpAgent {
       this.respond(id, { result: { subagentId: params.readString("subagentId"), cancelled: known, outcome: { kind: known ? "cancelled" : "not_found" } } });
       if (known)
         this.endSubAgent(JsonReader.fromValue({ status: "cancelled", willWake: false }));
+    }
+    else if (method === "_x.ai/terminal/background" || method === "x.ai/terminal/background") {
+      appendFileSync(join(process.cwd(), "command-moves.txt"), `${method} ${JSON.stringify(params.toJson())}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_MOVE"] === "plain" && method.startsWith("_")) { this.fail(id, "Unknown method", -32601); return; }
+      this.respond(id, { result: {} });
+      if (!Object.isNull(this.held)) this.startBackground(this.held, "movable");
+      this.held = null;
     }
     else if (method === "_x.ai/session/info" || method === "x.ai/session/info")
       this.answerUsage(id, method, process.env["TEAMRUN_FAKE_ACP_SESSION_INFO"],
@@ -952,7 +1033,7 @@ export class FakeAcpAgent {
       task.off("exit", exited);
       const processId = task.pid;
       if (Object.isUndefined(processId)) throw new Error("The background task has no process id");
-      this.replay(GrokBackgroundTaskRecording.turn.map(t => FakeAcpAgent.withProcess(t, processId)));
+      this.replay((prompt === "movable" ? GrokMovedCommandRecording.moved : GrokBackgroundTaskRecording.turn).map(t => FakeAcpAgent.withProcess(t, processId)));
       if (prompt === "background-and-sub-agent") {
         this.replay(GrokSubAgentRecording.background.filter(t => t["method"] !== "session/request_permission"));
         this.subAgentRunning = true;
@@ -960,6 +1041,7 @@ export class FakeAcpAgent {
       }
       if (prompt !== "background-held") this.respond(id, { stopReason: "end_turn" });
       else this.held = id;
+      this.taskId = prompt === "movable" ? "CALL" : "TASK";
       this.endTaskOnSignal(task);
       this.sendLateCommands();
     }, 10);
@@ -995,11 +1077,12 @@ export class FakeAcpAgent {
     const woken = end.hasField("woken") ? end.readBoolean("woken") : willWake;
     const reason = end.readOptionalString("wakeReason") ?? "end_turn";
     this.wakeHeld = reason === "hold" || reason === "approve" ? reason : null;
-    const waking = (message: JsonObject): boolean => JSON.stringify(message).includes("\"task-completed-TASK\"");
+    const waking = (message: JsonObject): boolean => JSON.stringify(message).includes(`"task-completed-${this.taskId}"`);
     const update = (message: JsonObject): JsonObject => FakeAcpAgent.field(FakeAcpAgent.field(message, "params"), "update");
     const changed = (message: JsonObject, changes: JsonObject): JsonObject =>
       ({ ...message, params: { ...FakeAcpAgent.field(message, "params"), update: { ...update(message), ...changes } } });
-    const messages = GrokBackgroundTaskRecording.afterTurn.filter(t => woken || !waking(t)).map(t => t["method"] !== "_x.ai/task_completed" ? t
+    const recorded = GrokBackgroundTaskRecording.afterTurn.map(t => JsonReader.parse(JSON.stringify(t).replaceAll("TASK", this.taskId)).toJson());
+    const messages = recorded.filter(t => woken || !waking(t)).map(t => t["method"] !== "_x.ai/task_completed" ? t
       : changed(t, { will_wake: willWake, task_snapshot: { ...FakeAcpAgent.field(update(t), "task_snapshot"),
         exit_code: end.hasField("exitCode") ? end.readNullableInteger("exitCode") : 0, explicitly_killed: end.hasField("killed") && end.readBoolean("killed") } }));
     const completed = messages.at(-1);
@@ -1057,6 +1140,26 @@ export class FakeAcpAgent {
     this.xaiUpdate({ sessionUpdate: "subagent_finished", subagent_id: "grok-child", attempt_id: "attempt", child_session_id: "grok-child", status, tool_calls: 1,
       turns: 1, duration_ms: 3067, ...status === "completed" ? { output: "The capture's first line." } : {}, will_wake: willWake });
     if (!willWake) return;
+    if (!end.hasField("types")) {
+      this.endSubAgentWake();
+      return;
+    }
+    for (const reference of ["e1", "e2"])
+      this.updateWake({ sessionUpdate: "tool_call", toolCallId: reference, title: "Types hunter2", status: "pending",
+        rawInput: { reference, text: "hunter2" } });
+    this.whenReleased("typing-released.txt", () => {
+      for (const reference of ["e1", "e2"])
+        this.updateWake({ sessionUpdate: "tool_call_update", toolCallId: reference, status: "completed" });
+      this.endSubAgentWake();
+    });
+  }
+
+  private updateWake(update: JsonObject): void {
+    this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId, update,
+      _meta: { promptId: "subagent-completed-grok-child" } } });
+  }
+
+  private endSubAgentWake(): void {
     this.write({ jsonrpc: "2.0", method: "session/update", params: { sessionId: this.sessionId,
       update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The sub-agent answered: The capture's first line." } },
       _meta: { promptId: "subagent-completed-grok-child" } } });
@@ -1117,6 +1220,23 @@ export class FakeAcpAgent {
     process.stdout.write(["About Cursor CLI", "", "CLI Version         2026.10.22-27dcf5f", "Latest              disabled", "Model               Auto",
       "Subscription Tier   Free", "OS                  linux (x64)", "User Email          person@example.com", ""].join("\n"));
     process.exit(0);
+  }
+
+  public static antigravityUsage(): void {
+    const usage = process.env["TEAMRUN_FAKE_AGY_USAGE"];
+    if (usage === "room-first" && !existsSync(join(process.cwd(), "usage-held.txt"))) {
+      writeFileSync(join(process.cwd(), "usage-held.txt"), "");
+      const room = JSON.stringify(AntigravityLimitsRecording.usage).replace("\"remaining_fraction\":0,", "\"remaining_fraction\":1,");
+      const waiting = setInterval(() => {
+        if (!existsSync(join(process.cwd(), "usage-released.txt"))) return;
+        clearInterval(waiting);
+        process.stdout.write(room, () => process.exit(0));
+      }, 20);
+      return;
+    }
+    if (usage === "hold") { writeFileSync(join(process.cwd(), "usage-held.txt"), ""); setInterval(() => undefined, 1000); return; }
+    const output = Object.isUndefined(usage) || usage === "room-first" ? JSON.stringify(AntigravityLimitsRecording.usage) : usage;
+    process.stdout.write(output, () => process.exit(usage === "fail" ? 1 : 0));
   }
 
   public static opencodeModels(): void {
@@ -1252,6 +1372,14 @@ export class FakeAcpAgent {
     this.planLeftPrompt = null;
   }
 
+  private whenReleased(file: string, then: () => void): void {
+    const released = setInterval(() => {
+      if (!existsSync(join(process.cwd(), file))) return;
+      clearInterval(released);
+      then();
+    }, 10);
+  }
+
   private respond(id: number, result: JsonValue): void {
     this.write({ jsonrpc: "2.0", id, result });
   }
@@ -1273,6 +1401,8 @@ else if (CURSOR && process.argv[2] === "about")
   FakeAcpAgent.about();
 else if (OPENCODE && process.argv.slice(2).join(" ") === "models --verbose")
   FakeAcpAgent.opencodeModels();
+else if (process.argv.slice(2).join(" ") === "usage --json")
+  FakeAcpAgent.antigravityUsage();
 else if (FX && process.argv[2] === "status")
   FakeAcpAgent.fxStatus();
 else if (FX && process.argv[2] === "logout")

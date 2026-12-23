@@ -7,14 +7,14 @@
  */
 
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, type OnInit, output,
+  afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, type OnInit, output,
   type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
+import { NgTemplateOutlet } from "@angular/common";
+import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
+  AnnouncementPoliteness, Announcer, ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
   TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
@@ -27,26 +27,33 @@ import { ActivityEntry } from "../../models/activity-entry";
 import { ActivityRow } from "../../models/activity-row";
 import { ChatLinks } from "../../models/chat-links";
 import type { ActivityStep } from "../../models/activity-step";
+import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyExpansion } from "../../models/reply-expansion";
+import { RowBody } from "../../models/row-body";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { SentRow } from "../../models/sent-row";
+import type { StepRoster } from "../../models/step-roster";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
+import { WorkLines } from "../../models/work-lines";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { Resources } from "../../../resources";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
+import { OutputStartDirective } from "../output-start.directive";
+import { RowWords } from "../row-words";
 
 @Component({
   selector: "nol-teamrun-activity-block",
-  imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
+  imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
     ToolCallOutputDirective],
   host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
-  styleUrl: "./activity-block.component.css"
+  styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
 export class ActivityBlockComponent implements OnInit {
   private readonly formatter: FormatterService = inject(FormatterService);
@@ -54,16 +61,22 @@ export class ActivityBlockComponent implements OnInit {
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly announcer: Announcer = inject(Announcer);
+  private endedCalls: ReadonlyMap<string, boolean> = new Map();
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly reveals: Map<number, TextReveal> = new Map();
   private readonly texts: Map<number, GraphemeText> = new Map();
   private readonly frame: WritableSignal<number> = signal(0);
   private readonly titleReveal: TitleReveal = new TitleReveal(() => this.frame.update(t => t + 1));
   private readonly titles: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.formatter.callsOf(this.message(),
-    this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath())
+    this.entries().filter(t => t.detail.kind !== DetailKind.Text && t.detail.kind !== DetailKind.Reasoning), this.rootPath(),
+    false, false, null, undefined, [], null, this.roster())
     .flatMap(t => ActivityBlockComponent.treeOf(t)).map(t => [t.id, t.title] as const)));
+  private readonly keptRows: KeptRows = new KeptRows();
+  private readonly roster: Signal<StepRoster> = computed(() => this.formatter.rosterOf(this.message(), this.teammates()));
   private initial: ReadonlySet<number> = new Set();
   private initialTitles: ReadonlySet<string> = new Set();
+  private wasStreaming: boolean = false;
   private sizing: ResizeObserver | null = null;
 
   public readonly message: InputSignal<Message> = input.required<Message>();
@@ -85,6 +98,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly revealStep: InputSignal<number | null> = input<number | null>(null);
   public readonly revealStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
+  public readonly teammates: InputSignal<readonly Teammate[]> = input<readonly Teammate[]>([]);
   public readonly references: InputSignal<ILinkReferenceSource | null> = input<ILinkReferenceSource | null>(null);
   public readonly shellRuns: InputSignal<boolean> = input<boolean>(false);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input<(chatId: string) => string | null>(() => null);
@@ -97,12 +111,15 @@ export class ActivityBlockComponent implements OnInit {
   public readonly terminalOwner: InputSignal<string | null> = input<string | null>(null);
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
   public readonly movesCommands: InputSignal<boolean> = input(false);
+  public readonly bodyOnly: InputSignal<boolean> = input(false);
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly runningCall: ToolCallStatus = ToolCallStatus.Running;
+  protected readonly failedCall: ToolCallStatus = ToolCallStatus.Failed;
   protected readonly smallButton: ButtonSize = ButtonSize.Compact;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
@@ -110,11 +127,12 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly shownEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     this.frame();
     return this.entries().map(t => this.shown(t));
-  });
+  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t.detail === b[index]?.detail && t.result === b[index]?.result) });
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
-    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text);
+    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
     const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
-    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped);
+    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped,
+      this.roster());
   });
   protected readonly shownTitles: Signal<ReadonlyMap<string, string>> = computed(() => {
     this.frame();
@@ -135,17 +153,45 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly movableSteps: Signal<ReadonlySet<string>> = computed(() => {
     if (!this.movesCommands())
       return new Set();
-    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command && ActivityBlockComponent.isMovable(t.detail.payload))
+    const commands = new Set(this.entries().filter(t => FormatterService.isMovable(t.detail))
       .map(t => String(t.detail.sequence)));
     return new Set(this.calls().filter(t => t.status === ToolCallStatus.Running && commands.has(t.id)).map(t => t.id));
   });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
-    return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text));
+    const titles = this.shownTitles();
+    return this.keptRows.of(this.shownEntries().map(t => {
+      const key = String(t.detail.sequence);
+      const call = calls.get(key) ?? null;
+      return Object.isNull(call) ? new ActivityRow(key, null, t.detail.text, t.detail.isUnreadable)
+        : new ActivityRow(key, call, t.detail.text, t.detail.isUnreadable, this.viewsOf(call), ActivityBlockComponent.titlesIn(call, titles));
+    }));
   });
-  protected readonly steps: Signal<readonly ActivityStep[]> = computed(() => this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath())));
+  protected readonly steps: Signal<readonly ActivityStep[]> = computed(() =>
+    this.shownEntries().map(t => this.formatter.stepOf(t, this.rootPath(), this.roster())));
+
+  protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
+  protected readonly notes: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.entries().filter(t => this.formatter.isWrittenNote(t.detail)).map(t => String(t.detail.sequence))));
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf(), this.references()));
+  protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
+    new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
+      new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
+  private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly wholeRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
+    : this.rows().filter(t => !Object.isNull(t.call) && this.saysWhole(t, t.call)));
+  private readonly hasWholeRows: Signal<boolean> = computed(() => this.wholeRows().length > 0);
+  private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
+    new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
 
   public constructor() {
+    effect(() => {
+      const calls = this.calls().flatMap(t => ActivityBlockComponent.treeOf(t));
+      const before = this.endedCalls;
+      this.endedCalls = new Map(calls.map(t => [t.id, t.hasEnded]));
+      untracked(() => calls.filter(t => t.hasEnded && before.get(t.id) === false).forEach(t => this.announcer.announce(Resources.formatStepEnded(t.title, t.status),
+        AnnouncementPoliteness.Polite, { key: Resources.formatStepEndedKey(t.id, t.status) })));
+    });
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));
     effect(() => {
       this.titleReveal.follow(this.titles(), this.initialTitles, this.streaming(), !this.motion.reduced());
@@ -161,6 +207,17 @@ export class ActivityBlockComponent implements OnInit {
         render.destroy();
         this.sizing?.disconnect();
       });
+    });
+    afterRenderEffect(() => {
+      const rows = this.wholeRows();
+      untracked(() => this.measure(rows));
+    });
+    effect(onCleanup => {
+      if (!this.hasWholeRows())
+        return;
+      const sizes = new ResizeObserver(() => this.measure(this.wholeRows()));
+      sizes.observe(this.host);
+      onCleanup(() => sizes.disconnect());
     });
     inject(DestroyRef).onDestroy(() => {
       this.reveals.forEach(t => t.dispose());
@@ -221,15 +278,44 @@ export class ActivityBlockComponent implements OnInit {
   protected viewsOf(call: ToolCall): ToolCallViews {
     const expansion = this.expansion();
     const opensFailed = ChatDetails.openFailedSteps();
-    return ActivityBlockComponent.treeOf(call).reduce((views, t) => {
+    const found = ActivityBlockComponent.treeOf(call).reduce((views, t) => {
       const sequence = Number(t.id);
       const isOpen = expansion.activity().has(sequence);
       const isFolded = expansion.activityClosed().has(sequence) || (t.status === ToolCallStatus.Failed && !opensFailed);
       const expanded = isOpen || isFolded ? views.withExpanded(t, isOpen) : views;
       const shown = expansion.activityChildren().get(sequence);
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
-      return expansion.activityBodies().has(sequence) ? more.withAllLines(t) : more;
+      return more.withAllLines(t);
     }, ToolCallViews.empty);
+    return this.bodyOnly() ? found.withExpanded(call, true) : found;
+  }
+
+  protected isThought(row: ActivityRow): boolean {
+    return this.thoughts().has(row.key);
+  }
+
+  protected opensBody(call: ToolCall, row: ActivityRow): boolean {
+    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || row.views.isExpanded(call)
+      : this.sentRows().has(row.key) || this.isThought(row) || FormatterService.hasBody(call);
+  }
+
+  private saysWhole(row: ActivityRow, call: ToolCall): boolean {
+    return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
+  }
+
+  private measure(rows: readonly ActivityRow[]): void {
+    if (rows.length === 0)
+      return;
+    const titles = new Map([...this.host.querySelectorAll<HTMLElement>(Resources.callSelector)].map(t => [t.dataset["step"], t.querySelector<HTMLElement>(Resources.callTitleSelector)]));
+    this.cutRows.set(new Set(rows.filter(({ key, call, views }) => {
+      const title = titles.get(key);
+      return !Object.isNull(call) && views.isExpanded(call)
+        || !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
+    }).map(t => t.key)));
+  }
+
+  protected toggleCall(row: ActivityRow, call: ToolCall): void {
+    this.remember(call, row.views.withExpanded(call, !row.views.isExpanded(call)));
   }
 
   protected loadOutput(call: ToolCall): void {
@@ -241,8 +327,7 @@ export class ActivityBlockComponent implements OnInit {
     const before = this.viewsOf(call);
     const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
     this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
-    this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), v.status === ToolCallStatus.Failed && !views.isExpanded(v)), t));
-    this.expansion().activityBodies.update(t => tree.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.showsAllLines(v)), t));
+    this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), !views.isExpanded(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
       this.expansion().activityChildren.update(t => new Map([...t, ...shown.map(u => [Number(u.id), views.shownChildrenOf(u, Resources.activityChildrenStep)] as const)]));
@@ -290,7 +375,7 @@ export class ActivityBlockComponent implements OnInit {
         reveal = new TextReveal(streaming && !this.initial.has(detail.sequence) ? 0 : text.count, () => this.frame.update(t => t + 1));
         this.reveals.set(detail.sequence, reveal);
       }
-      reveal.follow(text.count, !streaming, motionAllowed && (streaming || reveal.count < text.count));
+      reveal.follow(text.count, !streaming, motionAllowed && (streaming || this.wasStreaming || text === known));
     }
     for (const [sequence, reveal] of this.reveals)
       if (!current.has(sequence)) {
@@ -298,15 +383,16 @@ export class ActivityBlockComponent implements OnInit {
         this.reveals.delete(sequence);
         this.texts.delete(sequence);
       }
+    this.wasStreaming = streaming;
     this.frame.update(t => t + 1);
   }
 
-  private static isMovable(payload: JsonValue): boolean {
-    return ActivityBlockComponent.isJsonObject(payload) && payload[Resources.movableField] === true;
-  }
 
-  private static isJsonObject(value: JsonValue): value is JsonObject {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
+  private static titlesIn(call: ToolCall, titles: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+    return new Map(ActivityBlockComponent.treeOf(call).flatMap(t => {
+      const title = titles.get(t.id);
+      return Object.isUndefined(title) ? [] : [[t.id, title] as const];
+    }));
   }
 
   private static treeOf(call: ToolCall): readonly ToolCall[] {

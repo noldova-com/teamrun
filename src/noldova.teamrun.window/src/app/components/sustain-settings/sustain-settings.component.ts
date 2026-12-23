@@ -7,8 +7,8 @@
  */
 
 import {
-  Component, ElementRef, Injector, type InputSignal, type ModelSignal, type Signal, type WritableSignal, afterNextRender, computed, effect, inject, input, model, signal,
-  untracked
+  Component, DestroyRef, ElementRef, Injector, type InputSignal, type ModelSignal, type Signal, type WritableSignal, afterNextRender, computed, effect, inject, input, model,
+  signal, untracked
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -32,6 +32,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { CatalogReads } from "../../models/catalog-reads";
 import { ModelCatalog } from "../../models/model-catalog";
 import { ProviderChoice } from "../../models/provider-choice";
 import type { ChatStoreService } from "../../services/chat-store.service";
@@ -63,6 +64,7 @@ export class SustainSettingsComponent {
   protected readonly added: WritableSignal<ReadonlySet<TeammateFallback>> = signal(new Set<TeammateFallback>());
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly catalogReads: CatalogReads = new CatalogReads();
   private readonly catalogs: WritableSignal<ReadonlyMap<string, ModelCatalog>> = signal(new Map<string, ModelCatalog>());
 
   private readonly providers: Signal<ReadonlyMap<string, Provider>> = computed(() => new Map(this.store().providers().map(t => [t.id, t])));
@@ -101,9 +103,10 @@ export class SustainSettingsComponent {
   protected readonly ownEffort: Signal<string> = computed(() => ModelCatalog.effortNameIn(this.catalogs().get(this.providerId()), this.model(), this.effort()));
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.catalogReads.release());
     effect(() => {
       const wanted = [...new Set([this.providerId(), ...this.fallbacks().map(t => t.providerId)])];
-      untracked(() => wanted.forEach(t => void this.loadCatalog(t)));
+      untracked(() => wanted.forEach(t => this.loadCatalog(t)));
     });
   }
 
@@ -190,12 +193,19 @@ export class SustainSettingsComponent {
     this.fallbacks.set(entries);
   }
 
-  private async loadCatalog(providerId: string): Promise<void> {
+  private loadCatalog(providerId: string): void {
     const provider = this.providers().get(providerId);
     if (Object.isUndefined(provider) || !provider.enabled || this.catalogs().has(providerId))
       return;
-    const catalog = await this.store().modelCatalogs.load(provider.kind, provider.id);
+    const read = this.store().modelCatalogs.load(provider.kind, provider.id);
+    this.catalogReads.follow(providerId, read, t => this.applyCatalog(providerId, t));
+  }
+
+  private applyCatalog(providerId: string, catalog: ModelCatalog): void {
     this.catalogs.set(new Map([...this.catalogs(), [providerId, catalog]]));
+    const isMoving = (entry: TeammateFallback): boolean => entry.providerId === providerId && catalog.exactModelOf(entry.model) !== entry.model;
+    if (this.fallbacks().some(isMoving))
+      this.fallbacks.set(this.fallbacks().map(t => isMoving(t) ? new TeammateFallback(providerId, catalog.exactModelOf(t.model), t.effort) : t));
   }
 
   private providerLabel(providerId: string): string {

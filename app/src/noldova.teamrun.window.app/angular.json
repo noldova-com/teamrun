@@ -23,7 +23,8 @@
             "tsConfig": "tsconfig.app.json",
             "baseHref": "./",
             "styles": [
-              "@noldova/ui.components.angular/styles/kit.css"
+              "@noldova/ui.components.angular/styles/kit.css",
+              "src/brand.css"
             ]
           },
           "configurations": {

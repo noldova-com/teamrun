@@ -16,6 +16,7 @@ import { AppServerClientInfo, NodeProcessStarter, CursorAdapter, type IProcessSt
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
+import { SettledProcessTree } from "./settled-process-tree.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class CursorTestHost implements AsyncDisposable {
@@ -36,7 +37,7 @@ export class CursorTestHost implements AsyncDisposable {
     timer: ITimer = this.timer): CursorAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new CursorAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), timings, timer, undefined, undefined, null, platform);
+      this.programs.wrap(starter), timings, timer, new SettledProcessTree(), undefined, null, platform);
     this.adapters.push(adapter);
     return adapter;
   }
@@ -48,6 +49,7 @@ export class CursorTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await Promise.all(this.adapters.map(t => t.shutdown()));
+    await this.programs.closedAsync();
     this.directory[Symbol.dispose]();
   }
 }

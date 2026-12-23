@@ -33,6 +33,7 @@ import {
   type PseudoTerminal,
   type PseudoTerminalRequest,
   type RuntimeCommand,
+  type WaitingHandle,
   type WorkItem,
   WorkTracker
 } from "@noldova/desktop.runtime";
@@ -130,8 +131,16 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("shortcuts");
   }
 
+  public get trash(): IRuntimePartContext["trash"] {
+    return CheckpointsPartContext.unused("trash");
+  }
+
   public beginWork(description: string): WorkItem {
     return this.work.begin(description);
+  }
+
+  public reportWaiting(): WaitingHandle {
+    return CheckpointsPartContext.unused("reportWaiting");
   }
 
   public keepAwake(reason: string): WorkItem {

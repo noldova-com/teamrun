@@ -32,17 +32,20 @@ describe("DocsShot", () => {
     });
 
     afterEach(() => {
+      vi.restoreAllMocks();
       view.remove();
       AppearanceFixture.reset();
     });
 
-    it("goes to the list's end by its button to the latest message right before each look's picture, so a list that grew since shows its end without the button", async () => {
+    it("goes to the list's end by its button to the latest message right before each look's picture, so a list that grew since shows its end without the button or a focus ring", async () => {
+      view.tabIndex = 0;
       const list = document.createElement("div");
       list.style.height = "100px";
       const jump = document.createElement("button");
       view.append(list, jump);
       jump.addEventListener("click", () => {
         view.scrollTop = view.scrollHeight;
+        view.focus();
         jump.classList.remove("nol-virtual-list-jump-shown");
       });
       const growths: string[] = [];
@@ -59,6 +62,44 @@ describe("DocsShot", () => {
 
       expect(growths).toEqual(["light", "dark"]);
       expect([jump.className, Math.round(view.scrollHeight - view.scrollTop - view.clientHeight)]).toEqual(["", 0]);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("gives the focus back to the control that had it when the button to the latest message takes it, so its picture still shows that control's focus", async () => {
+      view.tabIndex = 0;
+      const control = document.createElement("button");
+      const jump = document.createElement("button");
+      jump.className = "nol-virtual-list-jump-shown";
+      view.append(control, jump);
+      jump.addEventListener("click", () => {
+        view.focus();
+        jump.classList.remove("nol-virtual-list-jump-shown");
+      });
+      control.focus();
+
+      await DocsShot.takeAsync("kept-focus", view, true);
+
+      expect([jump.className, document.activeElement]).toEqual(["", control]);
+    });
+
+    it.each(["light", "dark"])("checks what each look shows once it is drawn, and stops before the picture of the one that fails, when only the %s one does", async failing => {
+      const list = document.createElement("div");
+      list.style.height = "100px";
+      const jump = document.createElement("button");
+      jump.className = "nol-virtual-list-jump-shown";
+      view.append(list, jump);
+      jump.addEventListener("click", () => jump.classList.remove("nol-virtual-list-jump-shown"));
+      const checked: string[] = [];
+      const pictures = vi.spyOn(page, "screenshot");
+
+      await expect(DocsShot.takeAsync("checked-look", view, true, () => {
+        const look = getComputedStyle(document.documentElement).colorScheme;
+        checked.push(`${look}${jump.className}`);
+        return look === failing ? Promise.reject(new Error(`cut in ${look}`)) : Promise.resolve();
+      })).rejects.toThrow(`cut in ${failing}`);
+
+      expect(checked).toEqual(failing === "light" ? ["light"] : ["light", "dark"]);
+      expect(pictures).toHaveBeenCalledTimes(failing === "light" ? 0 : 1);
     });
   });
 

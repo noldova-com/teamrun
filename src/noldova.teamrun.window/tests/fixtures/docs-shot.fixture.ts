@@ -16,7 +16,6 @@ import { Resources } from "../../src/resources";
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
-    teamrunPointerAway: () => Promise<void>;
   }
 }
 
@@ -44,28 +43,40 @@ export class DocsShot {
   }
 
   public static async stillAsync(isAtEnd: boolean = false): Promise<void> {
+    const focused = document.activeElement;
     await commands.teamrunPointerAway();
     await expect.poll(() => document.querySelector(":hover"), { message: "what the pointer is over" }).toBeNull();
     await Promise.all(document.getAnimations().filter(t => !DocsShot.isEndless(t)).map(t => t.finished.catch(() => t)));
     await expect.poll(() => {
       const jump = isAtEnd ? document.querySelector<HTMLElement>(DocsShot.JUMP_SHOWN) : null;
       jump?.click();
+      const hasMoved = document.activeElement !== focused;
+      if (hasMoved)
+        DocsShot.focusAgain(focused);
       document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
-      return [!Object.isNull(jump), document.getAnimations().some(t => t.playState === "running")];
-    }, { message: "the list's button to its latest message shows, and something still moves" }).toEqual([false, false]);
+      return [!Object.isNull(jump), hasMoved, document.getAnimations().some(t => t.playState === "running")];
+    }, { message: "the list's button to its latest message shows, the focus moved, and something still moves" }).toEqual([false, false, false]);
   }
 
-  public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false): Promise<void> {
+  public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false, checkAsync: () => Promise<void> = () => Promise.resolve()): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     const folder = await commands.teamrunDocsShots();
     for (const look of DocsShot.LOOKS) {
       AppearanceFixture.apply(DefaultTheme.theme, look.mode);
       await DocsShot.drawnAsync(look, isAtEnd);
+      await checkAsync();
       const shot = Object.isNull(folder)
         ? await page.screenshot({ element, save: false })
         : await page.screenshot({ element, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });
       expect(shot.length, `${name} in ${look.mode}`).toBeGreaterThan(0);
     }
+  }
+
+  private static focusAgain(focused: Element | null): void {
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+    if (focused instanceof HTMLElement)
+      focused.focus({ preventScroll: true });
   }
 
   private static isEndless(animation: Animation): boolean {

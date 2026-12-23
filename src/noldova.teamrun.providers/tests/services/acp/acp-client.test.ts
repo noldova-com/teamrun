@@ -49,6 +49,41 @@ export class AcpClientTests {
   }
 
   @TestMethod
+  public async readsAnAnswerThatNestsDeeperThanItReadsWithTheRestLeftOutAndStaysConnected(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const started = new StartedProcess();
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    input.on("finish", () => {
+      output.end();
+      errors.end();
+      started.end(0, null);
+    });
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)), AcpClientTests.TIMINGS, host.timer,
+      MessageFraming.ContentLength);
+    const answerWith = (id: number, result: string): void => {
+      const body = `{"jsonrpc":"2.0","id":${id},"result":${result}}`;
+      output.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    };
+    client.start();
+    started.attach(7, input, output, errors, () => Promise.resolve());
+    try {
+      const deep = client.request("echo", {}, null);
+      answerWith(1, `${"{\"a\":".repeat(99)}{}${"}".repeat(99)}`);
+      const answered = JSON.stringify(await deep);
+      const next = client.request("echo", {}, null);
+      answerWith(2, "{\"text\":\"next\"}");
+
+      Assert.isTrue(answered.includes("Nested more than 64 levels deep, so TeamRun left the rest out."));
+      Assert.areEqual("{\"text\":\"next\"}", JSON.stringify(await next));
+    }
+    finally {
+      await client.stop();
+    }
+  }
+
+  @TestMethod
   public async readsAFrameWhoseBodyEndsInALaterWrite(): Promise<void> {
     await using host = new CopilotTestHost();
     const started = new StartedProcess();

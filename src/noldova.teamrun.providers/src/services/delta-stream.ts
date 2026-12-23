@@ -74,7 +74,7 @@ export class DeltaStream {
       const text = Object.isNull(this.hold) ? detail.text : this.hold.holdBack(detail.text, final);
       if (!String.isNullOrWhitespace(text) && this.reported.get(detail) !== text) {
         await this.listener.onDetailAsync(text === detail.text ? detail : new TurnDetail(detail.kind, text, detail.payload, detail.providerItemId,
-          detail.parentItemId));
+          detail.parentItemId, detail.typed));
         this.reported.set(detail, text);
       }
     }

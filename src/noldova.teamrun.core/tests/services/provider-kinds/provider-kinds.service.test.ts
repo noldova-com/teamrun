@@ -11,8 +11,8 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
-import { DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
-  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallState, ProviderKindParams, ProviderListModelsParams, ProviderTool, RequestedSettings,
+import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
+  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -22,7 +22,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeToolUpdateChecks } from "../../fixtures/fake-tool-update-checks.fixture.js";
 
-const params = new ProviderKindParams("agy");
+const params = new ProviderKindInstallParams("agy");
 
 @TestClass
 export class ProviderKindsServiceTests {
@@ -56,6 +56,89 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async keepsEverySavedModelOnTheVersionItShowedAndOnlyTheDefaultModelMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const other = await host.createProviderAsync("fake", "Other");
+    const chat = await host.createChatAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "opus", null, null, null, null, [], true,
+      [new TeammateFallback(provider.id, "opus-5"), new TeammateFallback(other.id, "opus"), new TeammateFallback(provider.id, "sonnet", "high")]));
+    const bo = await host.teammates.createAsync(new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, null, null));
+    const cy = await host.teammates.createAsync(new TeammateCreateParams("Cy", null, other.id, Harness.Provider, "opus", null, null, null, null, [], true,
+      [new TeammateFallback(provider.id, "opus")]));
+    for (const teammate of [ada, bo, cy]) {
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+      await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, new ChatMemberSettings(teammate === bo ? "sonnet-5" : "opus", "high")));
+    }
+    const requested = new RequestedSettings("fake", "opus", "high", null, "plan", true);
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)));
+    const named = await host.createChatAsync();
+    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, requested, provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(bo.id)));
+    const cleared = await host.createChatAsync();
+    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, new ChatResponder(null, requested, provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(cleared.id, null));
+    const foreign = await host.createChatAsync();
+    await host.chats.setResponderAsync(new ChatResponderParams(foreign.id, new ChatResponder(null, requested, other.id)));
+    await host.teammates.setDefaultAsync(new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)));
+    await host.teammates.saveComposerDefaultAsync(new ComposerDefaultSaveParams({ kind: "fake", model: "opus", effort: "high", providerId: provider.id }));
+    const saved = async (): Promise<string> => {
+      const [first, second, third] = [await host.teammates.findAsync(ada.id), await host.teammates.findAsync(bo.id), await host.teammates.findAsync(cy.id)];
+      const members = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
+      const responders = await Promise.all([chat, named, cleared, foreign].map(async t => (await host.chats.findAsync(t.id))?.defaultSettings?.requested));
+      return JSON.stringify([first?.model, first?.fallbacks.map(t => [t.model, t.effort]), second?.model, third?.model, third?.fallbacks.map(t => t.model),
+        members.map(t => [t.settings?.model, t.settings?.effort]), responders.map(t => [t?.model, t?.mode, t?.planFirst]),
+        (await host.teammates.readDefaultAsync())?.requested.model, (await host.teammates.readComposerDefaultAsync())?.["model"]]);
+    };
+
+    host.adapter.models = ["opus-5", "sonnet-5"];
+    host.adapter.movingIds = { "opus-5": ["opus"], "sonnet-5": ["sonnet"] };
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const first = await saved();
+    const told = host.listener.count(EventName.StateInvalidated);
+    host.adapter.models = ["opus-6", "sonnet-5"];
+    host.adapter.movingIds = { "opus-6": ["opus"], "sonnet-5": ["sonnet"] };
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+
+    Assert.areEqual(JSON.stringify(["opus-5", [["opus", null], ["sonnet-5", "high"]], null, "opus", ["opus-5"], [["opus-5", "high"], ["sonnet-5", "high"], ["opus", "high"]],
+      [["opus-5", "plan", true], ["opus-5", "plan", true], ["opus-5", "plan", true], ["opus", "plan", true]], "opus-5", "opus-5"]), first);
+    Assert.areEqual(first, await saved());
+    Assert.areEqual("1,1", [told, host.listener.count(EventName.StateInvalidated)].join(","));
+  }
+
+  @TestMethod
+  public async tellsASettingEachCatalogItReadsAndNamesTheExactModelOfAListItReadsWhenTheLastOneHasNoSuchId(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const told: string[] = [];
+    const kinds = new ProviderKindsService(host.registry, host.providers, host.events, new FakeToolUpdateChecks(true), undefined, null, null,
+      (id, list) => told.push(`${id === provider.id} ${list.models.map(t => t.id).join()}`));
+    const off = await host.createProviderAsync("fake", "Off");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
+    host.adapter.movingIds = { "fake-large": ["large"] };
+
+    const unread = [await kinds.exactModelAsync("missing", "large"), await kinds.exactModelAsync(off.id, "large"), await kinds.exactModelAsync(provider.id, null)];
+    host.adapter.listModelsFailure = new Error("offline");
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
+    host.adapter.listModelsFailure = null;
+    host.adapter.listModelsPartial = true;
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
+    host.adapter.listModelsPartial = false;
+    const cold = [...told];
+    const read = [await kinds.exactModelAsync(provider.id, "large"), await kinds.exactModelAsync(provider.id, "fake-large"), await kinds.exactModelAsync(provider.id, "gone")];
+    host.adapter.models = ["fake-small", "fake-huge"];
+    host.adapter.movingIds = { "fake-huge": ["large"] };
+    const stale = await kinds.exactModelAsync(provider.id, "large");
+    host.registry.unregister("fake");
+    unread.push(await kinds.exactModelAsync(provider.id, "large"));
+
+    Assert.areEqual("large,large,null,large,large,large", unread.map(String).join(","));
+    Assert.areEqual(0, cold.length);
+    Assert.areEqual("fake-large,fake-large,gone,fake-huge", [...read, stale].join(","));
+    Assert.areEqual("true fake-small,fake-large|true fake-small,fake-large|true fake-small,fake-huge", told.join("|"));
+  }
+
+  @TestMethod
   public async clearsTheContextWindowOfEachOfTheProvidersTeammatesUnlessTheCatalogsModelOffersIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
@@ -72,8 +155,8 @@ export class ProviderKindsServiceTests {
 
     const changed = await host.teammates.clearUnlistedAsync(provider.id, await host.adapter.listModels(provider));
 
-    Assert.areEqual("200000|null|null|100000|null|null|200000", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.contextWindow)))).join("|"));
-    Assert.areEqual("Bo,Cy,Ed", changed.map(t => t.name).join(","));
+    Assert.areEqual("200000|null|null|100000|200000|null|200000", (await Promise.all(ids.map(async t => String((await host.teammates.findAsync(t))?.contextWindow)))).join("|"));
+    Assert.areEqual("Bo,Cy", changed.map(t => t.name).join(","));
     Assert.areEqual(gus, (await host.teammates.findAsync(bo))?.usageHandOffs.join("|"));
   }
 
@@ -489,7 +572,7 @@ export class ProviderKindsServiceTests {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
     installation.isInstalled = true;
-    installation.versions = new ProviderKindVersions("0.171.0", "0.171.0", "Codex chats show in the Codex app.");
+    installation.versions = new ProviderKindVersions("0.171.0", "0.171.0", "The update check failed.");
     const checks = new FakeToolUpdateChecks(false);
     const kinds = new ProviderKindsService(host.registry, host.providers, host.events, checks);
     const notices = async (): Promise<string> => {
@@ -506,7 +589,7 @@ export class ProviderKindsServiceTests {
     installation.isInstalled = false;
     const removed = await notices();
 
-    Assert.areEqual("Installed Codex chats show in the Codex app.|Installed Codex chats show in the Codex app.|NotInstalled null", [unchecked, checked, removed].join("|"));
+    Assert.areEqual("Installed The update check failed.|Installed The update check failed.|NotInstalled null", [unchecked, checked, removed].join("|"));
     Assert.areEqual("false,false,true,true", installation.checks.slice(0, 4).join(","));
   }
 
@@ -646,6 +729,73 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async keepsNewUsesWaitingWhileFilesAreReplacedInPlaceAndClosesTheKeptProgramsBeforeAndAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    installation.replacesFilesInPlace = true;
+    installation.versions = new ProviderKindVersions("2.1.211", "2.1.212");
+    await host.kinds.listInstallations();
+    await installation.read;
+    const steps: string[] = [];
+    const adapter = host.registry.get("agy");
+    adapter.retireProgramsAsync = () => {
+      steps.push(`closed after ${installation.installs}`);
+      return Promise.resolve();
+    };
+    const running = host.registry.uses.use("agy");
+
+    const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
+    const asking = host.registry.usingAsync(adapter, () => Promise.resolve(steps.push("asked")));
+    const isHeld = host.registry.uses.isHeld("agy");
+    installation.complete();
+    await updating;
+    await asking;
+    running[Symbol.dispose]();
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("closed after 0,closed after 1,asked", steps.join(","));
+    Assert.isFalse(host.registry.uses.isUsed("agy"));
+  }
+
+  @TestMethod
+  public async countsAnUpdateWhoseProgramsCannotBeClosedAsDoneAndLogsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    installation.versions = new ProviderKindVersions("2.1.211", "2.1.212");
+    await host.kinds.listInstallations();
+    await installation.read;
+    host.registry.get("agy").retireProgramsAsync = () => Promise.reject(new Error("still open"));
+
+    const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
+    installation.complete();
+    const updated = await updating;
+
+    Assert.isNull(updated.reason);
+    Assert.areEqual(Resources.formatProgramsNotClosed("agy", "Error"), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async checksOnItsOwnOnlyWhileTheUpdateChecksAllowIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    const checks = new FakeToolUpdateChecks(false);
+    const kinds = new ProviderKindsService(host.registry, host.providers, host.events, checks);
+
+    await kinds.checkUnaskedAsync();
+    const held = installation.reads;
+    checks.allows = true;
+    await kinds.checkUnaskedAsync();
+
+    Assert.areEqual(0, held);
+    Assert.areEqual("true", installation.checks.join(","));
+  }
+
+  @TestMethod
   public async clearsAFailedUpdatesReasonOnlyOnceTheVersionsReadShowItUpToDate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
@@ -754,13 +904,13 @@ export class ProviderKindsServiceTests {
   public async refusesAProviderItDoesntInstallOrThatCantBeInstalledHere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
-    const fake = new ProviderKindParams("fake");
+    const fake = new ProviderKindInstallParams("fake");
 
     for (const call of [() => host.kinds.install(fake), () => host.kinds.cancelInstall(fake)]) {
       const failure = Assert.throws(call, ServiceException);
       Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatInstallUnavailable("Fake provider")}`, `${failure.info.name} ${failure.message}`);
     }
-    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindParams("nope")), ServiceException).info.name);
+    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindInstallParams("nope")), ServiceException).info.name);
     installation.unavailable = "Installing needs unzip.";
     Assert.areEqual("Installing needs unzip.", Assert.throws(() => host.kinds.install(params), ServiceException).message);
     Assert.areEqual(0, installation.installs);

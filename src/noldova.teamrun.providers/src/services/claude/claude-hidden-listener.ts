@@ -8,9 +8,9 @@
 
 
 import "@noldova/context.core";
-import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer,
-  TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
-import { ApprovalOption, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
+import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskStart, TurnDetail, TurnReminder, TurnRetry,
+  type TurnStart, type TurnSteer, type SteerOutcome, TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalOption, HiddenRequest, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ClaudeOutputScope } from "../../models/claude-output-scope.js";
 import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
@@ -34,7 +34,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onDetailAsync(detail: TurnDetail): Promise<void> {
     return this.#listener.onDetailAsync(new TurnDetail(detail.kind, this.#diagnostics.hide(detail.text), this.#diagnostics.hideValue(detail.payload),
-      detail.providerItemId, detail.parentItemId));
+      detail.providerItemId, detail.parentItemId, detail.typed));
   }
 
   public onThinking(): void {
@@ -46,9 +46,12 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
+    const summary = this.#diagnostics.hide(ask.summary);
     return this.#listener.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, this.#diagnostics.hide(ask.nativeKind),
-      this.#diagnostics.hide(ask.summary), this.#diagnostics.hideValue(ask.payload),
-      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson())))), signal);
+      summary, this.#diagnostics.hideValue(ask.payload),
+      ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))), ask.isSummaryWhole && summary === ask.summary,
+      Object.isNull(ask.hidden) ? null : new HiddenRequest(this.#diagnostics.hide(ask.hidden.summary),
+        this.#diagnostics.hideValue(ask.hidden.payload))), signal);
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -100,7 +103,8 @@ export class ClaudeHiddenListener implements ITurnListener {
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
-    const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply);
+    const hidden = new TurnWake(wake.taskId, this.hiddenOrNull(wake.command), wake.compaction, this.hiddenOrNull(wake.description), wake.precedesReply,
+      wake.waitsItsTurn, wake.endedTaskIds, wake.followsStop);
     const turn = await this.#listener.onWakeAsync(hidden);
     return Object.isNull(turn) ? null : new ClaudeHiddenWake(turn, new ClaudeHiddenListener(turn, this.#diagnostics, this.#outputScope), this.#diagnostics);
   }
@@ -114,8 +118,8 @@ export class ClaudeHiddenListener implements ITurnListener {
     await this.#listener.onTitleAsync?.(this.#diagnostics.hide(title));
   }
 
-  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void {
-    this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t));
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
+    this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t), hold);
   }
 
   public onRetrying(retry: TurnRetry | null): void {
@@ -141,6 +145,16 @@ export class ClaudeHiddenListener implements ITurnListener {
   public onPlanReturned(): void {
     if (!Object.isUndefined(this.#listener.onPlanReturned))
       this.#listener.onPlanReturned();
+  }
+
+  public async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.#listener.onRemindersAsync?.(new ReminderReport(report.sessionId, report.openedAt, report.reportedAt, report.reminders.map(t =>
+      new TurnReminder(t.id, t.schedule, t.repeats, this.#diagnostics.hide(t.prompt), t.isRestored, t.dueAt, t.lifetime)),
+      report.readyAt, report.isWhole, report.removedIds));
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.#listener.onWorkingMode?.(mode);
   }
 
   public onWakeOwed(taskId: string | null): void {
@@ -169,7 +183,7 @@ export class ClaudeHiddenListener implements ITurnListener {
     }
   }
 
-  private async steerAsync(steer: (steer: TurnSteer) => Promise<boolean>, turn: TurnSteer): Promise<boolean> {
+  private async steerAsync(steer: (steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>, turn: TurnSteer): Promise<boolean | SteerOutcome.Held> {
     try {
       return await steer(turn);
     }

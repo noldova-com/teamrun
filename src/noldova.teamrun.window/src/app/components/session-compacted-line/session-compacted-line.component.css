@@ -15,7 +15,7 @@
   align-items: center;
   gap: var(--nol-space-3);
   margin: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   user-select: text;
@@ -78,10 +78,7 @@
 }
 
 .nol-teamrun-session-compacted-summary-text {
-  margin-block: var(--nol-space-2) 0;
-  color: var(--nol-text);
+  padding-inline-start: var(--nol-space-3);
   text-align: start;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   user-select: text;
 }

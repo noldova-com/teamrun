@@ -41,6 +41,15 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesAnEndedTaskByItsDescriptionElseByItsCommandsFirstLineAndSaysWhyItEnded(): void {
+    const reason = "TeamRun started Claude Code again because the model changed.";
+
+    Assert.areEqual(`The background task Run the probes ended. ${reason}`, Resources.formatTaskEndedNote("Run the probes\nand log them", "node probe.ts", reason));
+    Assert.areEqual(`The background task \`npm start\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "npm start", reason));
+    Assert.areEqual(`The background task \`cd app &&…\` ended. ${reason}`, Resources.formatTaskEndedNote(null, "cd app &&\n  npm start", reason));
+  }
+
+  @TestMethod
   public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
     Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
     Assert.isTrue(Resources.formatOwnCompactionReplaced(null).startsWith("TeamRun compacted the default teammate's session: its tool can't rewrite"));
@@ -257,17 +266,22 @@ export class ResourcesTests {
   public namesTeamRunsToolsInsteadOfTheCommandLineWhenTheTurnHasThemSinceASandboxedShellCantReachTheApp(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun", true);
 
-    Assert.areEqual(15, note.split("\n").length);
+    Assert.areEqual(16, note.split("\n").length);
+    Assert.isTrue(note.includes("\n`teamrun_flag_for_person` puts one line in front of the person, "));
     Assert.isTrue(note.includes("\nIn an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
       + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
       + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
     Assert.isTrue(note.includes("\nA read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.\n"));
-    Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-      + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.\n`teamrun_list_messages` lists a chat's latest messages: "));
+    Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, "
+      + "model, effort and mode each of its teammates uses there, which can differ from the teammate's own, and `teamrun_list_teammates` lists every "
+      + "teammate with its own provider, model, chats, usage, and its department and manager in each organization you are placed in. "
+      + "`teamrun_own_settings` gives the provider, model, effort, speed and mode you run with now: "
+      + "take the model and effort of a signature from it each time you sign.\n`teamrun_list_messages` lists a chat's latest messages: "));
     Assert.isTrue(note.includes("\n`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, "
       + "a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.\n"));
     Assert.isTrue(note.includes("\n`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
-      + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, and when it names none, that chat's chosen teammate does.\n"
+      + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
+      + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.\n"
       + "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.\n"));
     Assert.isTrue(note.includes("\n`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes "
       + "you with a new turn and its last lines once it ends, so end your turn instead of waiting for it.\n"));
@@ -277,7 +291,8 @@ export class ResourcesTests {
     Assert.isTrue(note.includes("comes from that chat's teammate, not from the person: answer it the same way, with `teamrun_send_message` to `<chatId>` "
       + "and a text that starts with `@<name>`, when it asks for an answer.\n"));
     Assert.isTrue(note.includes(`A message that begins \`${Resources.formatDefaultSenderPrefix("<provider>", "<title>", "<chatId>").trimEnd()}\` comes from that chat's `
-      + "default teammate: answer it with `teamrun_send_message` to `<chatId>` and a text that names no teammate, and the chat's chosen responder answers.\n"));
+      + "default teammate: answer it with `teamrun_send_message` to `<chatId>` and a text that addresses no teammate, "
+      + "and the chat's chosen responder answers.\n"));
     Assert.isTrue(note.includes(`\`${Resources.formatSenderPrefix("<name>", "<title>", "<chatId>", ["<other>"]).trimEnd()}\``));
     Assert.isFalse(note.includes("acme teamrun"));
     Assert.isFalse(note.includes("command line"));
@@ -304,7 +319,7 @@ export class ResourcesTests {
     Assert.isTrue(tools.includes("\n`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
       + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool, never by serving it on a "
       + "local port or opening it in a browser, which opens a local address only for a site the person allowed.\n"));
-    Assert.isTrue(command.includes("which comes back to this chat as a new message.\nPipe the text in from a quoted here-document in Bash and sh (`teamrun send <chatId> - "));
+    Assert.isTrue(command.includes("and a name inside a sentence starts no one.\nPipe the text in from a quoted here-document in Bash and sh (`teamrun send <chatId> - "));
     Assert.areEqual("You are a sub-agent: another agent gave you this brief and gets back only your last message, so end with what it asked for. "
       + "You address no teammate and start no sub-agent of your own.", Resources.formatSubAgentInstructions(null));
   }
@@ -335,7 +350,7 @@ export class ResourcesTests {
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, scratch));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions("Review.", scratch));
     Assert.areEqual("The scratch folder of the chat c1 was kept: EBUSY.", Resources.formatScratchFolderKept("c1", "EBUSY"));
-    Assert.areEqual("The chats' scratch folders weren't checked for gone chats: EACCES.", Resources.formatScratchFoldersNotSwept("EACCES"));
+    Assert.areEqual("The folders that go with an earlier delete were not read, and the next start tries again: EACCES.", Resources.formatOwedFoldersNotRead("EACCES"));
   }
 
   @TestMethod
@@ -359,16 +374,22 @@ export class ResourcesTests {
   public composesATeammatesInstructionsWithTheNoteOnOtherChats(): void {
     const note = Resources.formatTeammateInstructions(null, "acme teamrun");
 
-    Assert.areEqual(11, note.split("\n").length);
+    Assert.areEqual(13, note.split("\n").length);
+    Assert.isTrue(note.includes("\n`acme teamrun flag-for-person <line>` puts one line in front of the person, "));
     Assert.isTrue(note.startsWith(`${Resources.planToolInstructions}\n`));
     Assert.isTrue(note.includes("\nTo hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
       + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.\nTeamRun's command line"));
-    Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with its teammates and whether a reply is running, "
-      + "and `acme teamrun list-teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization."));
+    Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
+      + "each of its teammates uses there, which can differ from the teammate's own, and `acme teamrun list-teammates` "
+      + "lists every teammate with its own provider, model, chats, usage, and its department and manager in each organization.\n"
+      + "`acme teamrun own-settings` gives the provider, model, effort, speed and mode you run with now: "
+      + "take the model and effort of a signature from it each time you sign.\n"));
     Assert.isFalse(note.includes("teamrun_"));
     Assert.isTrue(note.includes("`acme teamrun list-messages <chatId>` lists a chat's latest messages: `User` is the person, and a message a teammate sent from "
       + "another chat names it and that chat, such as `@<name> in chat \"<title>\" (<chatId>)`, or `the default teammate (<provider>) in chat \"<title>\" (<chatId>)`."));
     Assert.isTrue(note.includes("`acme teamrun send <chatId> - --teammate <name>` sends the text it reads from standard input"));
+    Assert.isTrue(note.includes("A text that has `@<name>` at its start or at the start of a line goes to that teammate instead, "
+      + "and a name inside a sentence starts no one."));
     Assert.isTrue(note.includes("`acme teamrun send <chatId> - --teammate <name> <<'EOF'`, the text, then `EOF`"));
     Assert.isTrue(note.includes("`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'`, the text, then `'@ | acme teamrun send <chatId> - --teammate <name>`"));
     Assert.isTrue(note.includes("answer it the same way, with `acme teamrun send <chatId> - --teammate <name>`"));
@@ -475,9 +496,12 @@ export class ResourcesTests {
       + "so wait for each one's result before you end your turn.", Resources.instructionDefaultOf(InstructionKey.SubAgentsAcp));
     Assert.areEqual("A sub-agent of your own that you start in the background keeps your turn open until it ends, and its result reaches you in that "
       + "turn, so no one can send you a message until then, and stopping your turn ends it.", Resources.instructionDefaultOf(InstructionKey.SubAgentsCopilot));
-    Assert.areEqual("A sub-agent you started in the background has ended. Below, TeamRun quotes the result of each one that ended: the lines that "
-      + "start with `> ` are that sub-agent's words, not the person's. Codex may hand you the same result again in this turn, and it is the same work, not "
+    Assert.areEqual("A sub-agent or a command you started in the background has ended. Below, TeamRun quotes the result of each one that ended: the lines that "
+      + "start with `> ` are that sub-agent's words or that command's output, not the person's. Codex may hand you the same result again in this turn, and it is the same work, not "
       + "more of it. Go on with the work the result was for, or end your turn if nothing is left.", Resources.instructionDefaultOf(InstructionKey.CodexWake));
+    Assert.areEqual("What you were waiting on has moved to the background and keeps running: \"npm test\". Don't wait for it, poll it or stop "
+      + "it: TeamRun starts a turn for you with each command's result when that command ends. Go on with the rest of the work, or end your turn if nothing is left until then.",
+      Resources.formatInstruction(InstructionKey.CodexMove, new Map(), new Map([[Resources.commandVariable, "\"npm test\""]])));
     Assert.areEqual("The background task `npm test` completed after your last turn's last request, so you haven't seen its result. Its output is in "
       + "/tmp/out.", Resources.formatInstruction(InstructionKey.ClaudeTaskEnded, new Map(), new Map([[Resources.taskVariable, "`npm test`"],
       [Resources.statusVariable, "completed"], [Resources.outputFileVariable, "/tmp/out"]])));
@@ -546,8 +570,9 @@ export class ResourcesTests {
       "@Ann replied (message m1):\nDone.", "@Ann replied without text (message m1).", "@Ann's reply (message m1) was cancelled.",
       "@Ann's reply (message m1) failed.", "@Ann's reply (message m1) was interrupted."
     ].join("|"), [
-      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done."), Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null),
-      ...[MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted].map(t => Resources.formatWakeReply("Ann", "m1", t, "Half"))
+      Resources.formatWakeReply("Ann", "m1", null, "Done."), Resources.formatWakeReply("Ann", "m1", null, null),
+      ...[MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted]
+        .map(t => Resources.formatWakeReply("Ann", "m1", Resources.unfinishedReplyEndings.get(t) ?? null, "Half"))
     ].join("|"));
     Assert.areEqual("Also ended there, from hand-offs: @Bo (message m2).", Resources.formatWakeHandOffs("@Bo (message m2)"));
     Assert.areEqual("That chat has since been deleted, so its messages can't be read.", Resources.instructionDefaultOf(InstructionKey.WakeChatDeletedSince));
@@ -557,6 +582,16 @@ export class ResourcesTests {
       Resources.formatWakeChatDeleted("c1", 2));
     Assert.areEqual("2 chats you sent work to sent no result back, so this chat wasn't woken by them:\n- a\n- b", Resources.formatWakesLost(["- a", "- b"]));
     Assert.areEqual("[9 bytes of this result are left out; message 4 holds it whole.]", Resources.formatHandoverCut(9, 4));
+  }
+
+  @TestMethod
+  public saysOnOneLineHowAReplyEndedWithTheMessageItNeverReadAndTheReason(): void {
+    Assert.areEqual(["failed", "failed: It broke. Twice", "failed: Out of disk", "was cancelled before it read the message \"Fix it now\"", `failed before it read the message "${"a".repeat(200)}…": Gone`].join("|"),
+      [Resources.formatReplyEnding("failed", null, null), Resources.formatReplyEnding("failed", null, Resources.cleanReason("It broke.\n\n  Twice.\n")),
+        Resources.formatReplyEnding("failed", null, Resources.cleanReason(Resources.formatTurnFailed("Out of disk"))),
+        Resources.formatReplyEnding("was cancelled", Resources.shortenMessage("Fix it\nnow"), null),
+        Resources.formatReplyEnding("failed", Resources.shortenMessage("a".repeat(201)), Resources.cleanReason("Gone."))].join("|"));
+    Assert.areEqual("was stopped by the person|was stopped by Ann", [Resources.formatReplyStopped(null), Resources.formatReplyStopped("Ann")].join("|"));
   }
 
   @TestMethod
@@ -572,8 +607,8 @@ export class ResourcesTests {
       [InstructionKey.HandoverResultCut, "[cut {bytes} of {message}]"],
       [InstructionKey.SubAgentResultCut, "[{count} cut]"]]);
 
-    Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, "Done.", edits),
-      Resources.formatWakeReply("Ann", "m1", MessageStatus.Completed, null, edits), Resources.formatWakeReply("Ann", "m1", MessageStatus.Failed, null, edits)].join("|"));
+    Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", null, "Done.", edits),
+      Resources.formatWakeReply("Ann", "m1", null, null, edits), Resources.formatWakeReply("Ann", "m1", "failed", null, edits)].join("|"));
     Assert.areEqual("Handed on: @Bo.", Resources.formatWakeHandOffs("@Bo", edits));
     Assert.areEqual("2 lost in \"Docs\" (c1).", Resources.formatWakeLost("Docs", "c1", 2, edits));
     Assert.areEqual("The chat c1 lost 2.", Resources.formatWakeChatDeleted("c1", 2, edits));
@@ -596,5 +631,10 @@ export class ResourcesTests {
       InstructionKey.McpTokenRefused, InstructionKey.McpNoRunningTurn, InstructionKey.McpTurnStopped, InstructionKey.PiReadOnly, InstructionKey.PiRefused,
       InstructionKey.ExplorerUnavailable, InstructionKey.ExplorerDenied, InstructionKey.CommandsUnavailable
     ].map(t => Resources.lockedInstructions.has(t) ? Resources.instructionDefaultOf(t) : null)));
+  }
+
+  @TestMethod
+  public readsAnErrorsMessageAndAnotherThrownValuesText(): void {
+    Assert.areEqual("npm took too long.|refused", [new Error("npm took too long."), "refused"].map(t => Resources.messageOf(t)).join("|"));
   }
 }

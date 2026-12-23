@@ -87,6 +87,18 @@ export class TurnAbilityProbes {
     };
   }
 
+  public move(prompt: string): Pick<AbilityProbes, ProviderAbility.MoveCommand> {
+    return {
+      [ProviderAbility.MoveCommand]: async () => {
+        const listener = new RecordingTurnListener();
+        const running = this.adapterFor(prompt).runTurn(this.request(prompt, null, []), listener, new AbortController().signal);
+        await Wait.until(() => listener.movables.length > 0, "The running command was not offered for a move.");
+        const moved = await listener.movables[0]?.move();
+        return moved === true && (await running).outcome === TurnOutcome.Completed && listener.taskStarts.length > 0;
+      }
+    };
+  }
+
   public turnAsync(prompt: string, resume: string | null = null, attachments: readonly MessageAttachment[] = []):
     Promise<{ readonly turn: TurnResult; readonly listener: RecordingTurnListener }> {
     const key = JSON.stringify([prompt, resume, attachments.map(t => t.path)]);
@@ -145,7 +157,7 @@ export class TurnAbilityProbes {
     const turn = await this.adapterFor(TurnAbilityProbes.plain).runTurn(new TurnRequest(plain.provider, plain.workingDirectory, "/compact", plain.requested, session, [], null, null, {}, true),
       listener, new AbortController().signal);
     const kind = this.adapter.descriptor.displayName;
-    return turn.outcome === TurnOutcome.Completed
+    return turn.outcome === TurnOutcome.Completed && turn.isSent && listener.starts.length > 0
       && !listener.details.some(t => t.text === Resources.formatCannotCompact(kind) || t.text === Resources.formatCompactionUnreported(kind));
   }
 
