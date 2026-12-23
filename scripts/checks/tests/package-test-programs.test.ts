@@ -95,6 +95,7 @@ describe("PackageTestPrograms", () => {
     const open = programs.listOpen();
     while (held === "")
       await once(child.stdout, "data");
+    assert.match(held, /^[1-9]\d+$/u);
     process.kill(Number(held));
     await closed;
 

@@ -19,6 +19,7 @@ import {
   ChangeStatus,
   Checkpoint,
   CheckpointList,
+  CompareMethod,
   CompareOutcome,
   type CompareRequest,
   CompareResult,
@@ -72,6 +73,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreError: Error | null = null;
   public captureOutcome: CaptureOutcome | null = null;
   public compareOutcome: CompareOutcome | null = null;
+  public compareMethod: CompareMethod = CompareMethod.Walk;
   public holds: "capture" | "compare" | "preview" | "restore" | "delete" | "release" | "list" | null = null;
   public isAbortIgnored: boolean = false;
   public previewGate: (() => Promise<void>) | null = null;
@@ -129,7 +131,7 @@ export class FakeCheckpoints implements ICheckpointsService {
       return new Change(path, given, given === ChangeStatus.Added ? null : FakeCheckpoints.side(before.get(path)),
         given === ChangeStatus.Deleted ? null : FakeCheckpoints.side(readFileSync(join(request.folder.path, path))), null);
     });
-    return Promise.resolve(new CompareResult(CompareOutcome.Compared, changes));
+    return Promise.resolve(new CompareResult(CompareOutcome.Compared, changes, this.compareMethod));
   }
 
   public readAsync(request: ReadRequest, signal?: AbortSignal): Promise<ReadResult> {

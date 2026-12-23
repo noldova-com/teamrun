@@ -21,6 +21,7 @@ import { SharedMcpLauncher } from "@noldova/teamrun.providers";
 import { FakeLauncherHost } from "../../fixtures/fake-launcher-host.fixture.js";
 import { LaunchRecorder } from "../../fixtures/launch-recorder.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -379,7 +380,7 @@ export class SharedMcpLauncherTests {
     finally {
       for (const identity of [watch, server, startedByServer])
         if (!Object.isUndefined(identity) && await SharedMcpLauncherTests.holdsAsync(identity))
-          process.kill(identity.processId);
+          TestProgram.end(identity.processId);
     }
   }
 
@@ -579,7 +580,7 @@ export class SharedMcpLauncherTests {
     }
     finally {
       if (!Object.isUndefined(child) && await SharedMcpLauncherTests.holdsAsync(child))
-        process.kill(child.processId);
+        TestProgram.end(child.processId);
     }
   }
 

@@ -67,7 +67,7 @@ export class CommandWrites {
         changes.push(change);
     }
 
-    return ReplyEvidence.compared(changes, isComplete, true);
+    return ReplyEvidence.compared(changes, isComplete, true, changes.length, false);
   }
 
   public static targetsOf(payload: JsonValue, root: string, platform: string = process.platform): CommandTargets {

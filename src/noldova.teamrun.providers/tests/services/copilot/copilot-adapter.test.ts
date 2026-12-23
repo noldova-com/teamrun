@@ -34,6 +34,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SessionProcessCalls } from "../../fixtures/session-process-calls.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -944,7 +945,7 @@ export class CopilotAdapterTests {
       Assert.areEqual(1, host.programs.started.length);
     }
     finally {
-      process.kill(host.programs.started[0]!.processId);
+      TestProgram.end(host.programs.started[0]!.processId);
       await Wait.until(() => host.programs.ended.length === 1, "The headless program did not end.");
     }
   }

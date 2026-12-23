@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -116,6 +118,12 @@ export class FakeCodexAppServer {
     }
     if (process.env["TEAMRUN_FAKE_CODEX_STDERR"] === "1")
       process.stderr.write("fake stderr line\n");
+    if (process.env["TEAMRUN_FAKE_CODEX_LEAVES_HOLDER"] === "1") {
+      const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { cwd: tmpdir(), detached: true,
+        stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
+      holder.unref();
+      appendFileSync(join(process.env["CODEX_HOME"] ?? ".", "holders"), `${holder.pid}\n`);
+    }
 
     const lines = createInterface({ input: process.stdin });
     lines.on("line", line => this.handleLine(line));

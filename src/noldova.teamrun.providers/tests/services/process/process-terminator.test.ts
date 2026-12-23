@@ -14,6 +14,7 @@ import { InvalidOperationException, ProcessTerminator, Resources } from "@noldov
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 
 @TestClass
 export class ProcessTerminatorTests {
@@ -105,7 +106,7 @@ export class ProcessTerminatorTests {
 
     const error = await Assert.throwsAsync(() => terminator.stopAsync(child), InvalidOperationException);
     const isRunning = Object.isNull(child.exitCode) && Object.isNull(child.signalCode);
-    process.kill(Number(child.pid), "SIGKILL");
+    TestProgram.end(Number(child.pid), "SIGKILL");
     await exited;
 
     Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
