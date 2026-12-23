@@ -29,11 +29,11 @@ export class ProcessTerminatorTests {
     try {
       await new ProcessTerminator("win32").terminate(child);
       if (process.platform === "win32")
-        Assert.isTrue(await exited);
+        await exited;
     }
     finally {
       child.kill();
-      Assert.isTrue(await exited);
+      await exited;
     }
   }
 
@@ -44,7 +44,7 @@ export class ProcessTerminatorTests {
 
     try {
       await new ProcessTerminator("linux").terminate(child);
-      Assert.isTrue(await exited);
+      await exited;
     }
     finally {
       child.kill();
@@ -149,13 +149,7 @@ export class ProcessTerminatorTests {
     return spawn(process.execPath, ["-e", ProcessTerminatorTests.SLEEP_SCRIPT], { windowsHide: true, stdio: "ignore" });
   }
 
-  private static waitForExit(child: ChildProcess): Promise<boolean> {
-    return new Promise(resolve => {
-      const timer = setTimeout(() => resolve(false), 5000);
-      child.once("exit", () => {
-        clearTimeout(timer);
-        resolve(true);
-      });
-    });
+  private static async waitForExit(child: ChildProcess): Promise<void> {
+    await once(child, "exit");
   }
 }

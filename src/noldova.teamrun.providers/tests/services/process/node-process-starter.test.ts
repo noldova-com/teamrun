@@ -17,6 +17,7 @@ import { CommandRunner, InvalidOperationException, LocalAcpCommand, NodeProcessS
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { HeldOutput } from "../../fixtures/held-output.fixture.js";
+import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -84,12 +85,12 @@ export class NodeProcessStarterTests {
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
     const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]), { ...process.env, TEAMRUN_STARTER_TEST: "set" }, directory.path);
+    const program = new RealProgram(child);
     let read = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => read += chunk);
-    child.stderr.resume();
     await once(child, "spawn");
-    await Wait.until(() => read.endsWith("|"), "The process's output did not end with '|'.");
+    await program.untilAsync(() => read.endsWith("|"), "The process's output did not end with '|'.");
     const closed = once(child, "close");
     await child.stopAsync();
     await closed;
@@ -195,7 +196,7 @@ export class NodeProcessStarterTests {
     const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(secret), NodeProcessStarterTests.minimalEnvironment(), null,
       launch.signal);
     const ended = NodeProcessStarterTests.endOfAsync(child);
-    await Wait.until(() => secret.isSpent, "The starter did not take the secret.");
+    await Wait.untilOrSettled(() => secret.isSpent, ended);
     launch.abort();
 
     Assert.areEqual(`${Resources.processSecretUndelivered}|close`, await ended);
