@@ -7,7 +7,7 @@
  */
 
 import type { Stats } from "node:fs";
-import type { FileReadResult } from "node:fs/promises";
+import type { FileHandle, FileReadResult } from "node:fs/promises";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
@@ -55,6 +55,8 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PictureSize,
+  ShownSize,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -1769,6 +1771,16 @@ export interface IProjectsService {
   readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
    * Finds a project by id.
    * @param projectId The project id.
    * @param transaction The transaction to read in, or none.
@@ -2590,6 +2602,21 @@ export interface IMessagesService {
    * @returns Whether a stored message had its id and was replaced.
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Saves an ended reply that was read before, keeping the picture sizes stored since then.
+   * @param message The reply to save; its own picture sizes are not used.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether it was saved: false for a message that is gone.
+   */
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
+   * @param messageId The reply's id.
+   * @param sizes The sizes.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -6722,6 +6749,10 @@ export declare class Resources {
    */
   public static readonly updateMessage: string;
   /**
+   * Adds the picture sizes to a settled message that has none, changing nothing else in its JSON: the list, the bytes it adds, `updatedAt`, `id`.
+   */
+  public static readonly addMessagePictureSizes: string;
+  /**
    * Deletes the approvals of a conversation's messages: `chatId`.
    */
   public static readonly deleteApprovalsByChat: string;
@@ -8829,6 +8860,11 @@ export declare class Resources {
    * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
    */
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a reply whose pictures' sizes couldn't be read or saved after it ended.
+   */
+  public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
 
   /**
    * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
@@ -12575,7 +12611,8 @@ export declare class FolderProbe {
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
-    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>);
 
   /**
    * Checks a path.
@@ -12614,6 +12651,83 @@ export declare class FolderProbe {
    * deadline passes.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, sharing the limit of `checkLinkedAsync`. One picture of a folder is read at a time, and
+   * while a folder's read has passed its deadline unanswered, its other pictures answer at once and start no read, so a stalled drive holds one
+   * thread and keeps no other folder's pictures from being read.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read found, or `PictureRead.unread` once the timings' deadline passes, the runtime stops or while the reads are stalled.
+   * @throws Error what the read throws that is no file system error, such as a fault in the reader.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+}
+
+/**
+ * What reading a picture's size in one folder found.
+ */
+export declare class PictureRead {
+  /**
+   * No file at that path inside the folder, so another folder may have it.
+   */
+  public static readonly missing: PictureRead;
+  /**
+   * A file that is there, or may be, and whose size wasn't read.
+   */
+  public static readonly unread: PictureRead;
+  /**
+   * Whether the search for the picture ends with this folder.
+   */
+  public readonly isFound: boolean;
+  /**
+   * The size the picture shows at, or `null` when none was read.
+   */
+  public readonly size: ShownSize | null;
+  /**
+   * Initializes the answer.
+   * @param isFound Whether the search for the picture ends with this folder.
+   * @param size The size, or `null`.
+   */
+  public constructor(isFound: boolean, size: ShownSize | null);
+}
+
+/**
+ * Finds a regular file inside a folder without touching anything outside it.
+ */
+export declare class FileWithin {
+  /**
+   * Follows a path part by part from the folder's real path. A symbolic link or junction is followed only once its target is known to lie in the
+   * folder, and at most `Resources.maximumLinkHops` of them.
+   * @param root The folder.
+   * @param path The file's absolute path.
+   * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static findAsync(root: string, path: string): Promise<string | null>;
+  /**
+   * Tells whether a path lies in a folder by the two paths alone.
+   * @param folder The folder.
+   * @param path The path.
+   * @returns Whether it is the folder or lies in it.
+   */
+  public static isInside(folder: string, path: string): boolean;
+}
+
+/**
+ * Reads the size of a picture file in a folder, off the caller's thread.
+ */
+export declare class PictureFile {
+  /**
+   * Finds the file with `FileWithin.findAsync`, opens it without blocking, checks that the path still leads to the opened file, and reads only its
+   * header.
+   * @param path The picture's absolute path.
+   * @param within The folder it must lie in.
+   * @returns The size, `PictureRead.missing` when the folder has no such file, or `PictureRead.unread` when the file changed meanwhile or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static readAsync(path: string, within: string): Promise<PictureRead>;
 }
 
 /**
@@ -12821,6 +12935,16 @@ export declare class ProjectsService implements IProjectsService {
    * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
 
   /**
    * Finds a project by id.
@@ -13421,6 +13545,8 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -17076,6 +17202,13 @@ export declare class ImageSizeReader {
    * @throws Error when the file can't be opened or read.
    */
   public static readFile(path: string): ImageHeader | null;
+  /**
+   * Reads the header from an open image file as `readFile` does, in the same chunks, but off the caller's thread, and leaves the file open.
+   * @param file The open file.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
+   * @throws Error when the file can't be read.
+   */
+  public static readOpenedAsync(file: FileHandle): Promise<ImageHeader | null>;
 }
 
 /**
@@ -19104,6 +19237,12 @@ export declare class MessageTable {
    * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its JSON and its `Update` to the change feed. Only that field is written, so the steps and their
+   * stored values stay as they are.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the

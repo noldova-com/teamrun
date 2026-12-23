@@ -470,7 +470,8 @@ export class HistoryMessageComponent implements OnInit {
     const message = this.message();
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
-      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages).map(t => ViewedImage.written(message.chatId, message.id, t));
+      : new WrittenImageReader().shownPathsOf(message, rootPath).slice(0, Resources.maximumShownImages)
+        .map(t => ViewedImage.written(message.chatId, message.id, t, null, message.pictureSizeOf(t)));
   });
   private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
   private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
@@ -481,7 +482,8 @@ export class HistoryMessageComponent implements OnInit {
     const reader = new WrittenImageReader();
     return this.isPerson() || this.isActive() ? [] : reader.markdownImageSourcesOf(message).flatMap((t, i) => {
       const path = Object.isNull(rootPath) ? null : reader.markdownImagePathIn(t, rootPath, this.otherFolders());
-      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t) : ViewedImage.written(message.chatId, message.id, path);
+      const image = Object.isNull(path) ? ViewedImage.fromDataUrl(message.chatId, message.id, i, t)
+        : ViewedImage.written(message.chatId, message.id, path, null, message.pictureSizeOf(path));
       return Object.isNull(image) ? [] : [new MarkdownImageSource(t, image)];
     });
   });
@@ -663,6 +665,8 @@ export class HistoryMessageComponent implements OnInit {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
+    this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)

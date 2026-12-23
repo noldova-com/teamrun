@@ -66,6 +66,7 @@ export class RecordingTurnListener implements ITurnListener {
   public heldDetail: Promise<void> | null = null;
   public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
+  public refusedResult: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
   private readonly textWaits: TextWait[] = [];
   private readonly waits: ListenerWait[] = [];
@@ -102,6 +103,8 @@ export class RecordingTurnListener implements ITurnListener {
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
     if (!Object.isNull(this.refusedDetail) && detail.text.startsWith(this.refusedDetail))
       throw new Error("The listener refused the detail.");
+    if (detail.text === this.refusedResult && JSON.stringify(detail.payload).includes('"output":'))
+      throw new Error("The listener refused the result.");
     this.details.push(detail);
     this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
