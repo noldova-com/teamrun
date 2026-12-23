@@ -7,12 +7,12 @@
  */
 
 import type { Stats } from "node:fs";
-import type { FileReadResult } from "node:fs/promises";
+import type { FileHandle, FileReadResult } from "node:fs/promises";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -55,6 +55,8 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
+  PictureSize,
+  ShownSize,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -147,6 +149,7 @@ import type {
   ProviderUpdateParams,
   ProviderEnabledParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
@@ -492,6 +495,46 @@ export declare enum SessionCarry {
    * The session file wasn't found, or its copy failed or doesn't read back whole, so the move hands over to a new session.
    */
   Unread = "Unread",
+}
+
+/**
+ * Whether TeamRun updates the providers by itself.
+ */
+export declare enum ProviderUpdateChoice {
+  /**
+   * TeamRun installs a provider's new version itself, once it has been the newest for a day.
+   */
+  Automatically = "Automatically",
+
+  /**
+   * TeamRun shows a notification with an Update button and installs nothing on its own.
+   */
+  Ask = "Ask"
+}
+
+/**
+ * How an update TeamRun started by itself ended when it didn't fail.
+ */
+export declare enum ProviderUpdateOutcome {
+  /**
+   * The new version is installed.
+   */
+  Updated = "Updated",
+
+  /**
+   * The person cancelled it.
+   */
+  Cancelled = "Cancelled",
+
+  /**
+   * It installed nothing, as the person wants to be asked, or turned the update checks off, while it waited or downloaded.
+   */
+  Dropped = "Dropped",
+
+  /**
+   * It installed nothing, as another version is the newest by now, the version was withdrawn or couldn't be read, or an install was already running.
+   */
+  Superseded = "Superseded"
 }
 
 /**
@@ -926,6 +969,13 @@ export interface IProviderAdapter {
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
+   * version installed now. Absent when the adapter keeps none.
+   * @returns A promise that resolves once the idle ones are closed.
+   */
+  retireProgramsAsync?(): Promise<void>;
+
+  /**
    * Opens a session again without a message, so that the provider starts the turn of a reminder the session keeps, and keeps the session open for it.
    * Does nothing when the session is open already.
    * @param request What a turn in the session would start with; its prompt isn't sent.
@@ -1013,6 +1063,66 @@ export interface IProviderAdapter {
 }
 
 /**
+ * What the person chose about the providers' updates.
+ */
+export interface IProviderUpdateSettings {
+  /**
+   * Whether TeamRun installs an update or asks.
+   */
+  readonly choice: ProviderUpdateChoice;
+
+  /**
+   * Whether TeamRun may install or offer an update without the person asking: `false` while the update checks are off.
+   */
+  readonly allowsUnasked: boolean;
+
+  /**
+   * Calls a listener each time one of them changes.
+   */
+  onChanged(listener: () => void): void;
+}
+
+/**
+ * What an update nobody asked for by hand needs while it runs.
+ */
+export interface IUnaskedUpdate {
+  /**
+   * Whether it may still install.
+   */
+  readonly isWanted: boolean;
+
+  /**
+   * Declares the install as work, until what it returns is disposed.
+   */
+  beginWork(): Disposable;
+}
+
+/**
+ * What shows the person what happened with a provider's new version.
+ */
+export interface IProviderUpdateNotices {
+  /**
+   * Offers a version the person can install, one notice for each kind.
+   */
+  offer(kind: string, name: string, version: string): void;
+
+  /**
+   * Takes back a kind's offer, if one is up.
+   */
+  withdraw(kind: string): void;
+
+  /**
+   * Says a provider was updated.
+   */
+  updated(kind: string, name: string, version: string): void;
+
+  /**
+   * Says a provider couldn't be updated, with the reason.
+   */
+  failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Whether TeamRun may look for newer versions of the providers' programs without the person asking, as the app's Check for updates setting
  * chooses.
  */
@@ -1063,6 +1173,22 @@ export interface IProviderKindInstallation {
   readonly notInstalledReason?: string | null;
 
   /**
+   * Whether each TeamRun release brings the version an install takes, so TeamRun doesn't update it by itself; `false` or absent otherwise.
+   */
+  readonly comesWithTeamRun?: boolean;
+
+  /**
+   * Whether an update replaces the program's files where they are, as npm does, so nothing may start it until the update is done; `false` or absent
+   * otherwise.
+   */
+  readonly replacesFilesInPlace?: boolean;
+
+  /**
+   * Whether an update has to wait until nothing uses the program; `false` or absent otherwise. Nothing starts it until the update is done.
+   */
+  readonly updatesWhenUnused?: boolean;
+
+  /**
    * Reads the installed program's version and the version an install would bring now, each `null` when it can't be read; it never throws, and
    * settles within its own time limits, as Core reads no other versions of the kind until it does.
    * @param checksLatest Whether it may ask the network for the version an install would bring; without it, the latest version is `null`, or
@@ -1076,10 +1202,13 @@ export interface IProviderKindInstallation {
    * @param progress Called with the bytes received so far and the download's size.
    * @param commit Called once the install can no longer be stopped, such as when a setup that must run to its end starts; `signal` is then
    * never aborted.
+   * @param chosen Called with the version it read and is about to install, and whether that one was pulled back, before it changes anything; when it
+   * throws, the install ends with that error.
    * @returns The installed program's path.
    * @throws Error with the one-line reason when it fails.
    */
-  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void, chosen: (version: string, isWithdrawn?: boolean) => void)
+    : Promise<string>;
 }
 
 /**
@@ -1640,6 +1769,30 @@ export interface IProjectsService {
    * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
    */
   readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
 
   /**
    * Finds a project by id.
@@ -2464,6 +2617,21 @@ export interface IMessagesService {
    */
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
+   * Saves an ended reply that was read before, keeping the picture sizes stored since then.
+   * @param message The reply to save; its own picture sizes are not used.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether it was saved: false for a message that is gone.
+   */
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its stored form, leaving every step as it is stored, also one that can't be read.
+   * @param messageId The reply's id.
+   * @param sizes The sizes.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
+  /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
    * @param checkpointId The checkpoint's id.
@@ -2817,6 +2985,15 @@ export interface IProvidersService {
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
+   * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
+   * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * @param params The provider id.
+   * @returns The provider as recorded.
+   * @throws ServiceException as `checkAsync` does.
+   */
+  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
    * @param params The provider id.
    * @returns The servers; `servers` is `null` for a kind that offers no list.
@@ -2992,13 +3169,15 @@ export interface IProviderKindsService extends IKnownModels {
   /**
    * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
    * with the same result.
+   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
    * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds.
+   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
+   * newest, was pulled back or couldn't be checked.
    */
-  install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * Stops the provider's running install, if any, for every request that joined it, unless the install can no longer be stopped.
@@ -3118,7 +3297,7 @@ export interface IChatEngine {
    * draw, link, save or store the path, no folder has a file at it, naming every path tried,
    * or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
    * image, read within the project folder or, for a stored copy, within the `images` folder; `ErrorCode.TooLarge` above
-   * `maximumAttachmentReadBytes`.
+   * `maximumAttachmentReadBytes`; `ErrorCode.Unavailable`, naming the file, when its folder's drive doesn't answer in time.
    */
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
 
@@ -3716,6 +3895,25 @@ export interface ITurnToolSessions {
  * names, and the service messages.
  */
 export declare class Resources {
+  public static readonly providerUpdatesMigrationId: string;
+  public static readonly providerUpdatesTable: string;
+  public static readonly selectProviderUpdates: string;
+  public static readonly saveProviderUpdate: string;
+  /** The line for a failure while looking after the providers' updates. */
+  public static formatProviderUpdateFailed(kind: string): string;
+  /** The note of a reply that waits for its provider's update. */
+  public static formatWaitsForUpdate(name: string): string;
+  /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
+  public static readonly providerUpdateWait: number;
+  /** The longest time between two checks TeamRun starts by itself, in milliseconds: 6 hours. */
+  public static readonly providerUpdateCheckInterval: number;
+  public static readonly newestVersionField: string;
+  public static readonly providerUpdatedAtField: string;
+  public static readonly seenAtField: string;
+  public static readonly offeredVersionField: string;
+  public static readonly failedVersionField: string;
+  public static readonly cancelledVersionField: string;
+  public static readonly updatedVersionField: string;
   /**
    * database version unsupported used when the database opens.
    */
@@ -5178,6 +5376,7 @@ export declare class Resources {
    * @returns The refusal.
    */
   public static formatRewindNotSavedAfterRestore(reason: string): string;
+  public static formatProgramsNotClosed(kind: string, failure: string): string;
   public static formatDescriptorNotRefreshed(kind: string, failure: string): string;
   public static formatAcpAgentNotOpened(kind: string, reason: string): string;
   public static formatAcpAgentAlreadyAdded(id: string): string;
@@ -6563,6 +6762,10 @@ export declare class Resources {
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `storedLength`, `id`.
    */
   public static readonly updateMessage: string;
+  /**
+   * Adds the picture sizes to a settled message that has none, changing nothing else in its JSON: the list, the bytes it adds, `updatedAt`, `id`.
+   */
+  public static readonly addMessagePictureSizes: string;
   /**
    * Deletes the approvals of a conversation's messages: `chatId`.
    */
@@ -8673,6 +8876,16 @@ export declare class Resources {
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for a reply whose pictures' sizes couldn't be read or saved after it ended.
+   */
+  public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the refusal of a reply's image whose folder's drive didn't answer in time.
+   */
+  public static formatWrittenImageUnanswered(path: string): string;
+
+  /**
    * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
    * @param chatId The chat.
    * @param failureKind The kind of the failure.
@@ -8866,6 +9079,11 @@ export declare class Resources {
   public static formatFailureKind(error: unknown): string;
 
   /**
+   * An error's message, or the thrown value's text when it isn't an error.
+   */
+  public static messageOf(error: unknown): string;
+
+  /**
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
    */
   public static formatFailureReason(error: unknown): string;
@@ -9005,6 +9223,21 @@ export declare class Resources {
    * Composes the message refusing a sign-in check, a sign-in or a send on a disabled provider.
    */
   public static formatProviderDisabled(label: string): string;
+
+  /**
+   * Composes the message refusing the person's send to a provider that is signed out, in the words the message box uses.
+   */
+  public static formatProviderNotSignedIn(kind: string): string;
+
+  /**
+   * Composes why nothing was installed when the version offered is no longer the one to update to.
+   */
+  public static formatVersionNotOffered(name: string, version: string): string;
+
+  /**
+   * Composes why nothing was installed when the newest version couldn't be read.
+   */
+  public static formatVersionNotChecked(name: string, version: string): string;
 
   /**
    * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
@@ -9161,7 +9394,8 @@ export declare class Resources {
   public static formatRootPathNotAbsolute(rootPath: string): string;
 
   /**
-   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` shows its own error alone.
+   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` or `ReplyAction.SignIn`
+   * shows its own error alone.
    */
   public static formatTurnFailed(error: string): string;
   /**
@@ -9937,14 +10171,19 @@ export declare class ProviderKindVersions {
    * What the person should know about how TeamRun runs the installed program, or `null`; the installation's `notice` while it's `Installed`.
    */
   public readonly notice: string | null;
+  /**
+   * Whether the version an install would bring was withdrawn, as npm marks a deprecated one; `update` is then `null`.
+   */
+  public readonly isWithdrawn: boolean;
 
   /**
    * Initializes the versions.
    * @param installed The installed version, or `null`.
    * @param latest The version an install would bring now, or `null`.
    * @param notice What the person should know about how TeamRun runs the installed program, or `null`, the default.
+   * @param isWithdrawn Whether `latest` was withdrawn; `false` by default.
    */
-  public constructor(installed: string | null, latest: string | null, notice?: string | null);
+  public constructor(installed: string | null, latest: string | null, notice?: string | null, isWithdrawn?: boolean);
 
   /**
    * `latest` when both are known and it is newer than `installed` by semantic versioning's precedence: their dot-separated release numbers in order, each
@@ -10038,6 +10277,10 @@ export declare class SignInCheck {
    * The check's error, or `null` when it succeeded.
    */
   public readonly error: string | null;
+  /**
+   * Whether the provider has no sign-in and answers without one, so `AuthStatus.LoggedIn` stands for no sign-in that a sign-out could have left.
+   */
+  public readonly runsWithoutSignIn: boolean;
 
   /**
    * Initializes the check.
@@ -10045,8 +10288,15 @@ export declare class SignInCheck {
    * @param identity The observed identity, or `null`.
    * @param harnessVersion The observed harness version, or `null`.
    * @param error The check's error, or `null`.
+   * @param runsWithoutSignIn Whether the provider has no sign-in and answers without one; `false` by default.
    */
-  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null);
+  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null,
+    runsWithoutSignIn?: boolean);
+
+  /**
+   * The status of the provider's own sign-in alone: `AuthStatus.LoggedOut` when it runs without one, otherwise the observed status.
+   */
+  public get ownStatus(): AuthStatus;
 }
 
 /**
@@ -11128,6 +11378,24 @@ export declare class StoredValues {
    */
   public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
 
+  /** Reads a message's JSON as an object without fields when it isn't one. */
+  public static messageOf(json: string): JsonObject;
+
+  /**
+   * Gives what a read can give for a step it can't put together.
+   * @param detail The step's stored JSON value.
+   * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
+   */
+  public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /**
+   * Stops a message from using any stored value but those its JSON names.
+   * @param messageId The message's id.
+   * @param json The JSON the message is written with.
+   * @param transaction The transaction the message is written in.
+   */
+  public static keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -11162,6 +11430,28 @@ export declare class StoredValues {
    * @param transaction The transaction the detail was read in.
    */
   public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
+}
+
+/** The steps of a stored message, to put back in the place of the notes a read gives for those it can't read. */
+export declare class UnreadableSteps {
+  /**
+   * @param stored The message's JSON as its row keeps it.
+   * @param expanded The same JSON as it was read, with its stored values put back.
+   */
+  public constructor(stored: string, expanded: string);
+
+  /**
+   * Tells whether every note of a message that stands for something unreadable is one of these steps, or the whole message.
+   * @param message The message to save.
+   */
+  public knows(message: Message): boolean;
+
+  /**
+   * Writes a message with each step it couldn't read as it is stored.
+   * @param message The message to save.
+   * @returns Its JSON, or null when the message stands for a row that can't be read at all.
+   */
+  public putBack(message: Message): string | null;
 }
 
 /**
@@ -12079,6 +12369,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly branchPushes: BranchPushStore;
   /**
+   * What TeamRun knows about each provider's newest version and its last update.
+   */
+  public readonly providerUpdates: ProviderUpdateStore;
+  /**
    * The files each delete left to remove.
    */
   public readonly owedRemovals: OwedRemovalStore;
@@ -12336,7 +12630,8 @@ export declare class FolderProbe {
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
-    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>);
 
   /**
    * Checks a path.
@@ -12375,6 +12670,119 @@ export declare class FolderProbe {
    * deadline passes.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, sharing the limit of `checkLinkedAsync`. One picture of a folder is read at a time, and
+   * while a folder's read has passed its deadline unanswered, its other pictures answer at once and start no read, so a stalled drive holds one
+   * thread and keeps no other folder's pictures from being read.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read found, or `PictureRead.unread` once the timings' deadline passes, the runtime stops or while the reads are stalled.
+   * @throws Error what the read throws that is no file system error, such as a fault in the reader.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+}
+
+/**
+ * Counts the steps a file read has ended, so its reader's caller can tell a slow drive from one that doesn't answer.
+ */
+export declare class ReadProgress {
+  /**
+   * How many steps have ended.
+   */
+  public get steps(): number;
+  /**
+   * Counts one more ended step.
+   */
+  public advance(): void;
+  /**
+   * Waits for a step and counts it once it ends well.
+   * @param step The step.
+   * @returns What the step gave.
+   * @throws Error what the step throws, as it is and uncounted.
+   */
+  public afterAsync<T>(step: Promise<T>): Promise<T>;
+}
+
+/**
+ * What reading a picture's size in one folder found.
+ */
+export declare class PictureRead {
+  /**
+   * No file at that path inside the folder, so another folder may have it.
+   */
+  public static readonly missing: PictureRead;
+  /**
+   * A file that is there, or may be, and whose size wasn't read.
+   */
+  public static readonly unread: PictureRead;
+  /**
+   * Whether the search for the picture ends with this folder.
+   */
+  public readonly isFound: boolean;
+  /**
+   * The size the picture shows at, or `null` when none was read.
+   */
+  public readonly size: ShownSize | null;
+  /**
+   * Initializes the answer.
+   * @param isFound Whether the search for the picture ends with this folder.
+   * @param size The size, or `null`.
+   */
+  public constructor(isFound: boolean, size: ShownSize | null);
+}
+
+/**
+ * Finds a regular file inside a folder without touching anything outside it.
+ */
+export declare class FileWithin {
+  /**
+   * Follows a path part by part from the folder's real path. A symbolic link or junction is followed only once its target is known to lie in the
+   * folder, and at most `Resources.maximumLinkHops` of them.
+   * @param root The folder.
+   * @param path The file's absolute path.
+   * @param progress Counts each file call that ended; nobody is told by default.
+   * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static findAsync(root: string, path: string, progress?: ReadProgress): Promise<string | null>;
+  /**
+   * Tells whether a path lies in a folder by the two paths alone.
+   * @param folder The folder.
+   * @param path The path.
+   * @returns Whether it is the folder or lies in it.
+   */
+  public static isInside(folder: string, path: string): boolean;
+}
+
+/**
+ * Reads the size of a picture file in a folder, off the caller's thread.
+ */
+export declare class PictureFile {
+  /**
+   * Finds the file with `FileWithin.findAsync`, opens it without blocking, checks that the path still leads to the opened file, and reads only its
+   * header.
+   * @param path The picture's absolute path.
+   * @param within The folder it must lie in.
+   * @returns The size, `PictureRead.missing` when the folder has no such file, or `PictureRead.unread` when the file changed meanwhile or can't be read.
+   * @throws Error what a file call throws that is no file system error.
+   */
+  public static readAsync(path: string, within: string): Promise<PictureRead>;
 }
 
 /**
@@ -12582,6 +12990,30 @@ export declare class ProjectsService implements IProjectsService {
    * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
    */
   public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
+   * Reads the size a picture in a chat's folder shows at, through the probe's limit and deadline on such reads.
+   * @param path The picture's path.
+   * @param within The folder the picture must lie in, also after following symbolic links.
+   * @param stopping Ends the wait at once when the runtime stops.
+   * @returns What the read found.
+   * @throws Error what the read throws that is no file system error.
+   */
+  public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
 
   /**
    * Finds a project by id.
@@ -13182,6 +13614,8 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -13380,12 +13814,26 @@ export declare class WindowsService implements IWindowsService {
  */
 export declare class ProviderKindRegistry {
   /**
+   * Which kinds' programs are in use, and which are being updated.
+   */
+  public readonly uses: ProviderUseGate;
+
+  /**
    * Registers an adapter under its descriptor's id, with how TeamRun finds its command-line tool when the person installs one.
    * @param adapter The adapter.
    * @param tool How TeamRun finds the provider's command-line tool; `null` by default, for a provider without one or one TeamRun installs.
    * @throws ArgumentException when the provider is already registered.
    */
   public register(adapter: IProviderAdapter, tool?: IProviderTool | null): void;
+
+  /**
+   * Asks an adapter something that starts its program, counted as a use of it, once no update of the program holds it.
+   * @param adapter The adapter.
+   * @param ask What to ask.
+   * @param signal Ends the wait for an update; none by default.
+   * @returns What `ask` returns.
+   */
+  public usingAsync<T>(adapter: IProviderAdapter, ask: () => Promise<T>, signal?: AbortSignal | null): Promise<T>;
 
   /**
    * Returns whether a provider is registered.
@@ -13435,6 +13883,154 @@ export declare class ProviderKindRegistry {
    * @throws The adapter's failure; the kind keeps its last descriptor.
    */
   public refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<boolean>;
+}
+
+/**
+ * Counts what uses each provider's program, and keeps new uses waiting while the program is updated.
+ */
+export declare class ProviderUseGate {
+  /**
+   * Whether an update holds a kind's program.
+   */
+  public isHeld(kind: string): boolean;
+
+  /**
+   * Whether anything uses a kind's program.
+   */
+  public isUsed(kind: string): boolean;
+
+  /**
+   * Counts a use once no update holds the program.
+   * @param signal Ends the wait.
+   * @returns The use, which its disposal ends.
+   * @throws The signal's reason when it aborts first.
+   */
+  public enterAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+
+  /**
+   * Counts a use of a program that already runs, without waiting.
+   */
+  public use(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update, while what uses it goes on.
+   */
+  public hold(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update once nothing uses it; what starts meanwhile doesn't wait.
+   * @param signal Ends the wait.
+   * @throws The signal's reason when it aborts first.
+   */
+  public holdWhenIdleAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+}
+
+/**
+ * A kind whose newest version was read, with the version it can be updated to.
+ */
+export declare class CheckedKind {
+  public readonly kind: string;
+  public readonly name: string;
+  /**
+   * The version to update to, or `null` when the kind isn't installed or has none newer.
+   */
+  public readonly update: string | null;
+  /**
+   * Whether TeamRun may act on it by itself, as its own check found it, and not only the person's.
+   */
+  public readonly isUnasked: boolean;
+  public constructor(kind: string, name: string, update: string | null, isUnasked: boolean);
+}
+
+/**
+ * What TeamRun knows about a provider's newest version, since when, and what it did about it, and its last update.
+ */
+export declare class ProviderUpdateRecord {
+  public readonly kind: string;
+  /**
+   * The newest version, which the installed one can be updated to, or `null` when there is none.
+   */
+  public readonly version: string | null;
+  /**
+   * When TeamRun first saw that version as the newest, in milliseconds since 1970.
+   */
+  public readonly seenAt: number;
+  public readonly offeredVersion: string | null;
+  public readonly failedVersion: string | null;
+  public readonly cancelledVersion: string | null;
+  public readonly updatedVersion: string | null;
+  public readonly updatedAt: number | null;
+  public constructor(kind: string, version?: string | null, seenAt?: number, offeredVersion?: string | null, failedVersion?: string | null,
+    cancelledVersion?: string | null, updatedVersion?: string | null, updatedAt?: number | null);
+  public static fromReader(reader: JsonReader): ProviderUpdateRecord;
+  public toJson(): JsonObject;
+
+  /**
+   * The record after a check: itself when the newest version is the same, else one whose day starts now. A time first seen in the future, as after the
+   * clock was set back, starts the day again.
+   */
+  public seen(version: string | null, now: number): ProviderUpdateRecord;
+
+  /**
+   * When the version has been the newest for a day, or `null` when there is none.
+   */
+  public dueAt(): number | null;
+  public isDue(now: number): boolean;
+  public offered(): ProviderUpdateRecord;
+  public failed(): ProviderUpdateRecord;
+  public cancelled(): ProviderUpdateRecord;
+  public updated(version: string, now: number): ProviderUpdateRecord;
+}
+
+/**
+ * Keeps each provider's update record in the database.
+ */
+export declare class ProviderUpdateStore {
+  public constructor(context: DatabaseContext);
+  public listAsync(): Promise<readonly ProviderUpdateRecord[]>;
+  public saveAsync(record: ProviderUpdateRecord): Promise<void>;
+}
+
+/**
+ * Updates the installed providers, or offers their updates, once a version has been the newest for a day.
+ */
+export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
+  /**
+   * @param store Where each provider's record is kept.
+   * @param kinds What reads the versions and installs them.
+   * @param settings Whether to update or to ask, and whether TeamRun may do either by itself.
+   * @param notices What the person sees.
+   * @param timer Tells the time, and waits for the next check.
+   * @param log Where a record that couldn't be kept is written, or `null`.
+   * @param declareWork Declares that a provider installs, until what it returns is disposed.
+   */
+  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, settings: IProviderUpdateSettings, notices: IProviderUpdateNotices, timer: ITimer,
+    log: ILog | null, declareWork: () => Disposable);
+
+  /**
+   * Whether TeamRun may install an update by itself now: it isn't disposed, the update checks aren't off, and the person doesn't want to be asked.
+   */
+  public get isWanted(): boolean;
+
+  /**
+   * Reads the records, then follows every check, and checks by itself each `Resources.providerUpdateCheckInterval` and when a version's day ends.
+   */
+  public startAsync(): Promise<void>;
+
+  /**
+   * Resolves once what the checks so far brought is kept.
+   */
+  public whenIdleAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public beginWork(): Disposable;
+
+  /**
+   * Stops checking; an install that runs goes on.
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**
@@ -13500,6 +14096,39 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;
 
   /**
+   * Reads each installed kind's versions again, when the update checks allow one that nobody asked for.
+   */
+  public checkUnaskedAsync(): Promise<void>;
+
+  /**
+   * Calls a listener each time a kind's newest version was read.
+   */
+  public onChecked(listener: (checked: CheckedKind) => void): void;
+
+  /**
+   * Calls a listener each time an update of an installed kind ended without failing, with the version, or `null` when the person cancelled it.
+   */
+  public onEnded(listener: (kind: string, version: string | null) => void): void;
+
+  /**
+   * Takes a kind's record, whose last update the kind's installation carries.
+   */
+  public noteUpdated(record: ProviderUpdateRecord): void;
+
+  /**
+   * Updates a kind to a version nobody asked for by hand, if it is still the newest once the program may be replaced.
+   * @param unasked Says after the wait whether it is still wanted, and declares the install as work.
+   * @returns How it ended.
+   * @throws ServiceException named `ErrorCode.Unavailable` with the reason when it fails.
+   */
+  public updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome>;
+
+  /**
+   * Ends each update `updateAsync` started that can still be stopped; an install the person started goes on.
+   */
+  public dropUnasked(): void;
+
+  /**
    * @inheritdoc
    */
   public listTools(): Promise<readonly ProviderTool[]>;
@@ -13507,7 +14136,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * @inheritdoc
@@ -14090,6 +14719,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -16552,7 +17186,7 @@ export declare class RequestDispatcher {
 }
 
 /**
- * Reads an image file inside a project folder, for a reply's written images.
+ * Reads an image file inside a project folder, for a reply's written images, off the caller's thread.
  */
 export declare class ProjectImageReader {
   /**
@@ -16560,25 +17194,27 @@ export declare class ProjectImageReader {
    * The file is opened without blocking, read whole, and judged by its content; a file that changes while it is read is refused.
    * @param rootPath The project folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended, the bytes at most 1 MiB a call; nobody is told by default.
    * @returns The file's name, media type, size and base64 bytes.
    * @throws ServiceException `ErrorCode.NotFound` for a relative path, a path or link that leads outside the folder, a file that is gone,
    * changed or not a regular file, or one that is not a PNG, JPEG, GIF or WebP image; `ErrorCode.TooLarge` above `maximumAttachmentReadBytes`;
    * any error a file call raises that is not the file system's, as it is.
    */
-  public static read(rootPath: string, path: string): AttachmentContent;
+  public static readAsync(rootPath: string, path: string, progress?: ReadProgress): Promise<AttachmentContent>;
   /**
-   * Reads an image file as `read` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
+   * Reads an image file as `readAsync` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
    * @param rootPath The folder the file must lie inside.
    * @param path The file's absolute path.
    * @param copies Where a copy of the checked bytes is kept and shared, or `null` to share the file itself, for a file already in the data folder.
+   * @param progress Counts each file call that ended, as `readAsync` does.
    * @returns The file's name, media type and size, and the path to share: the copy's, or the file's real path.
-   * @throws ServiceException as `read` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
+   * @throws ServiceException as `readAsync` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
    */
-  public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment;
+  public static shareAsync(rootPath: string, path: string, copies: SharedImages | null, progress?: ReadProgress): Promise<MessageAttachment>;
 }
 
 /**
- * Keeps the copies of written images that `ProjectImageReader.share` shares with a window's page, in one folder of the data folder.
+ * Keeps the copies of written images that `ProjectImageReader.shareAsync` shares with a window's page, in one folder of the data folder.
  * Each copy is named by the SHA-256 of its bytes and its kind's extension, so two different images never share a name, and an image shared
  * again reuses its copy. A copy is in use until a share's lifetime after it was written or last shared, and is never removed while in use.
  */
@@ -16637,6 +17273,13 @@ export declare class ImageSizeReader {
    * @throws Error when the file can't be opened or read.
    */
   public static readFile(path: string): ImageHeader | null;
+  /**
+   * Reads the header from an open image file as `readFile` does, in the same chunks, but off the caller's thread, and leaves the file open.
+   * @param file The open file.
+   * @returns The header, or `null` when `ImageHeaderReader` reads none.
+   * @throws Error when the file can't be read.
+   */
+  public static readOpenedAsync(file: FileHandle): Promise<ImageHeader | null>;
 }
 
 /**
@@ -18660,10 +19303,17 @@ export declare class MessageTable {
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
-   * change feed.
-   * @returns Whether the message is still there.
+   * change feed. A step the message shows as unreadable stays in its row as it was stored, with its stored values, and a row that can't be read
+   * at all isn't written.
+   * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
+  /**
+   * Adds the sizes a reply's pictures show at to its JSON and its `Update` to the change feed. Only that field is written, so the steps and their
+   * stored values stay as they are.
+   * @returns Whether they were added: false for a message that is gone, still open or has sizes already.
+   */
+  public addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction: SqlTransaction): Promise<boolean>;
   /**
    * Saves an open reply in a transaction of its own: only the step, or the part without the steps, when that is all that changed since its
    * last save here, and whole otherwise. The same transaction adds the reply's `Update` to the change feed, so a reader finds each save after the
@@ -18747,6 +19397,15 @@ export declare class PersonFlagStore {
 export declare class BranchPushesMigration extends SqlMigration {
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `providerUpdates` table, with what TeamRun knows about each provider's newest version and its last update.
+ */
+export declare class ProviderUpdatesMigration extends SqlMigration {
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 

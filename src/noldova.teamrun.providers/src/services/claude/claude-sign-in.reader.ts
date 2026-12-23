@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
+
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
@@ -14,6 +16,7 @@ import { SignInCheck } from "@noldova/teamrun.core";
 import { AuthStatus, ProviderIdentity } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
+import { ConfigurationText } from "../configuration-text.js";
 import { FailureDescriber } from "../failure-describer.js";
 
 export class ClaudeSignInReader {
@@ -24,6 +27,24 @@ export class ClaudeSignInReader {
     if (sources.length === 0)
       return null;
     return sources.some(t => t !== Resources.claudeTokenSourceNone && t !== Resources.claudeApiKeySourceNone);
+  }
+
+  public async folderMaySignInAsync(folder: string): Promise<boolean> {
+    for (const name of Resources.claudeFolderSettingsFiles)
+      try {
+        const text = await ConfigurationText.readAsync(join(folder, Resources.claudeHomeFolderName, name), t => Resources.formatClaudeSettingsUnreadable(t),
+          t => Resources.formatClaudeSettingsTooLarge(t));
+        if (Object.isNull(text))
+          continue;
+        const settings = JsonReader.parse(text).toJson();
+        const variables = settings[Resources.claudeEnvironmentField];
+        if (Object.isString(settings[Resources.claudeApiKeyHelperSetting]) || (Object.isPlainObject(variables) && Object.keys(variables).length > 0))
+          return true;
+      }
+      catch {
+        return true;
+      }
+    return false;
   }
 
   public read(output: string, harnessVersion: string | null): SignInCheck {

@@ -22,7 +22,6 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
-import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -36,8 +35,6 @@ describe("ActivityViewComponent", () => {
     [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt follows the **architecture**.", null, SampleData.timestamp)]);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ActivityViewComponent>;
-
-  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
 
   beforeEach(async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
@@ -61,8 +58,6 @@ describe("ActivityViewComponent", () => {
     AppearanceFixture.reset();
   });
 
-  afterAll(() => EmulatedMediaFixture.resetAsync());
-
   it("shows a thought's text in Markdown once its step opens, as the chat's reply does", async () => {
     const root = PartReads.elementOf(fixture.nativeElement);
     await Wait.until(() => expect(root.querySelector("nol-teamrun-activity-block button.step")).not.toBeNull());
@@ -71,6 +66,19 @@ describe("ActivityViewComponent", () => {
     await Wait.until(() => expect(root.querySelector(".step-thought strong")?.textContent).toBe("architecture"), MarkdownWait.coldImport);
     expect([root.querySelector("[role='feed']")?.getAttribute("aria-label"), root.querySelector(".step-thought .nol-markdown-plain")])
       .toEqual([Resources.activityTitle, null]);
+  });
+
+  it("shows a finished thought whole in the first frame that has more than its first line, with the system's motion on", async () => {
+    const root = PartReads.elementOf(fixture.nativeElement);
+    await Wait.until(() => expect(root.querySelector("nol-teamrun-activity-block button.step")).not.toBeNull());
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => seen.push(...PartReads.texts(root, ".step-thought").map(t => t.replaceAll("*", String.empty))));
+    observer.observe(root, { childList: true, characterData: true, subtree: true });
+    PartReads.elementOf(root.querySelector("nol-teamrun-activity-block button.step")).click();
+
+    await Wait.until(() => expect(root.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
+    observer.disconnect();
+    expect(new Set(seen.filter(t => t !== String.empty))).toEqual(new Set(["It follows the architecture."]));
   });
 
   it("gives the activity its own Markdown environment and closes it when it closes", async () => {

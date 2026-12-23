@@ -96,6 +96,7 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
+import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
@@ -169,6 +170,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
+  private uses: ProviderUseGate = new ProviderUseGate();
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
   private leaveGrant: number;
@@ -245,6 +247,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.failedTurn?.limit ?? null;
   }
 
+  public get isSignInRefused(): boolean {
+    return this.failedTurn?.action === ReplyAction.SignIn;
+  }
+
   public async noteAllOutAsync(entries: string): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
@@ -286,6 +292,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
       await this.noteServersAsync(notes);
+      await this.enterUseAsync(adapter);
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
       const gate = this.launchGate;
@@ -340,6 +347,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
+    this.keepUse(this.uses.use(adapter.descriptor.id));
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -401,6 +409,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public guardMode(gate: ModeGate): void {
     this.gate = gate;
+  }
+
+  public countUses(uses: ProviderUseGate): void {
+    this.uses = uses;
+  }
+
+  private async enterUseAsync(adapter: IProviderAdapter): Promise<void> {
+    const kind = adapter.descriptor.id;
+    if (this.uses.isHeld(kind))
+      await this.appendDetailAsync(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null);
+    this.keepUse(await this.uses.enterAsync(kind, this.run.signal));
+  }
+
+  private keepUse(use: Disposable): void {
+    void this.run.released.then(() => use[Symbol.dispose]());
   }
 
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
@@ -1352,7 +1375,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const account = this.account;
     if (this.offersNewSession())
       return Resources.formatTurnFailedAgain(String(result.error));
-    if (result.action === ReplyAction.RaiseStepLimit)
+    if (result.action === ReplyAction.RaiseStepLimit || result.action === ReplyAction.SignIn)
       return String(result.error);
     if (Object.isNull(result.limit) || Object.isNull(account))
       return Resources.formatTurnFailed(String(result.error));
@@ -1835,7 +1858,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     const detail = new MessageDetail(stored.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
     const message = stored.withDetail(detail);
-    if (!await this.messages.updateFoundAsync(message))
+    if (!await this.messages.updateEndedAsync(message))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = message;
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));

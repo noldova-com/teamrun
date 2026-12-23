@@ -56,6 +56,7 @@ export class CursorInstallerTests {
     const progress: number[][] = [];
     Assert.isNull(installer.unavailable);
     Assert.isNull(installer.missingTool);
+    Assert.isTrue(installer.comesWithTeamRun);
     Assert.isFalse(installer.isInstalled);
     Assert.areEqual("null null", CursorInstallerTests.versions(await installer.readVersions()));
     mkdirSync(join(installs, ".teamrun-staging-left-by-a-stopped-install"), { recursive: true });

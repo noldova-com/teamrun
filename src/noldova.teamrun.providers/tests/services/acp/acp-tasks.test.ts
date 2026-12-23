@@ -1143,6 +1143,30 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async closesEachKeptGrokForAnUpdateABusyOneOnceItsTaskEndsAndARunningOneOnceItsTurnEnds(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer);
+    const groks = (): number[] => host.programs.started.filter(t => t.arguments.some(a => a.endsWith("fake-acp-agent.fixture.js"))).map(t => t.processId);
+    const closed = (): boolean[] => groks().map(t => host.programs.ended.includes(t));
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(host.request("complete", "other-session"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(host.request("background"), new RecordingTurnListener(), new AbortController().signal);
+    const running = adapter.runTurn(host.request("released"), listener, new AbortController().signal);
+    await Wait.until(() => listener.starts.length === 1, "The running turn did not start.");
+
+    await adapter.retireProgramsAsync();
+    await Wait.until(() => closed()[0] === true, "The idle Grok did not close.");
+    const whileWorking = closed();
+    AcpTasksTests.endTask(host, { willWake: false });
+    await Wait.until(() => closed()[1] === true, "The busy Grok did not close once its task ended.");
+    writeFileSync(host.directory.resolve("prompt-released.txt"), "");
+    const result = await running;
+    await Wait.until(() => closed()[2] === true, "The running Grok did not close once its turn ended.");
+
+    Assert.areEqual(JSON.stringify([[true, false, false], TurnOutcome.Completed]), JSON.stringify([whileWorking, result.outcome]));
+  }
+
+  @TestMethod
   public async retiresTheOlderKeptGrokWhenATurnOnItsOwnGrokFailsAndResumesTheSessionOnANewOne(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpTasksTests.adapter(host, host.idleTimer);

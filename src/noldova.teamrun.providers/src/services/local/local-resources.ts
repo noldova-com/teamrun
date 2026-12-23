@@ -112,6 +112,9 @@ export class LocalResources {
   public static readonly planStepsMissing: string = "Give at least one step with its text in steps. The checklist the person sees hasn't changed.";
   public static readonly planMissing: string = "Give the whole plan as text in plan.";
   public static readonly planKept: string = "The person wants you to keep planning, so you still can't change anything. End your reply by asking what the plan should do differently.";
+  public static readonly questionsMissing: string = "Give at least one question with its text in questions. The person was asked nothing.";
+  public static readonly questionsSkipped: string = "The person skipped your questions. Decide by yourself and say what you decided.";
+  public static readonly callUnfinished: string = "No result: the reply ended before this call did. What it does may be done, or done in part.";
   public static readonly planApproved: string = "The person approved the plan, and you can now change files and run commands as far as this chat's mode allows. Carry it out.";
   public static readonly allowAllMode: string = "allow-all";
   public static readonly allowDecision: string = "allow";
@@ -179,6 +182,7 @@ export class LocalResources {
   public static readonly llamaModalitiesField: string = "modalities";
   public static readonly llamaVisionField: string = "vision";
   public static readonly answeredLength: number = 600;
+  public static readonly answerPartLength: number = 32;
   public static readonly modelField: string = "model";
   public static readonly messagesField: string = "messages";
   public static readonly streamField: string = "stream";

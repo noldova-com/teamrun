@@ -418,6 +418,7 @@ export class Resources {
   public static readonly generatedImageLimit: number = 32;
   public static readonly imageReadLimit: number = 16;
   public static readonly imageShareLifetime: number = 9 * 60 * 1000;
+  public static readonly unansweredImageLifetime: number = 60 * 1000;
   public static readonly imageByteLimit: number = 48 * 1024 * 1024;
   public static readonly clipboardImageMediaType: string = "image/png";
   public static readonly canvasContext: "2d" = "2d";
@@ -776,6 +777,7 @@ export class Resources {
   public static readonly closeIcon: IconName = "close";
   public static readonly providerMenuIcon: IconName = "more_horiz";
   public static readonly enableProviderIcon: IconName = "check_circle";
+  public static readonly updateProviderIcon: IconName = "download";
   public static readonly approvalRequesterKind: string = "Teammate";
   public static readonly approvalDecidedBy: string = "You";
   public static readonly approvalHeadings: Readonly<Record<ApprovalKind, string>> = {
@@ -1885,6 +1887,10 @@ export class Resources {
   public static readonly openChatIcon: IconName = "chat";
   public static readonly enableProviderCommand: string = "teamrun.enableProvider";
   public static readonly enableProviderTitle: string = "Enable provider";
+  public static readonly updateProviderCommand: string = "teamrun.updateProvider";
+  public static readonly updateProviderTitle: string = "Update provider";
+  public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly reloadCommand: string = "teamrun.reload";
   public static readonly reloadTitle: string = "Load TeamRun's data again";
   public static readonly reloadIcon: IconName = "refresh";
@@ -2195,6 +2201,7 @@ export class Resources {
   public static readonly acpCardName: string = "ACP agent";
   public static readonly acpCardNote: string = "From the ACP registry";
   public static readonly kindInstalledNote: string = "Installed";
+  public static readonly updateWaitsNote: string = "Updating once nothing uses it";
   public static readonly kindInstallingNote: string = "Installing…";
   public static readonly kindOwnInstallNote: string = "Not installed · TeamRun installs it";
   public static readonly providerChecksAtOnce: number = 3;
@@ -4381,10 +4388,14 @@ export class Resources {
   }
 
   public static formatInstalling(installation: ProviderKindInstallation): string {
+    if (installation.waits)
+      return Resources.updateWaitsNote;
     return `${Resources.installActionOf(installation)} ${Resources.installProgressOf(installation)}`;
   }
 
   public static formatKindInstalling(kind: string, installation: ProviderKindInstallation): string {
+    if (installation.waits)
+      return Resources.formatKindWaits(kind);
     const action = Object.isNull(installation.version) ? "Installing" : "Updating";
     return `${action} ${kind}… ${Resources.installProgressOf(installation)}`;
   }
@@ -4404,6 +4415,14 @@ export class Resources {
 
   public static formatUpdateTo(version: string): string {
     return `Update to ${version}`;
+  }
+
+  public static formatKindWaits(kind: string): string {
+    return `Updating ${kind} once nothing uses it`;
+  }
+
+  public static formatUpdatedNote(version: string, date: string): string {
+    return `updated to ${version} on ${date}`;
   }
 
   public static formatKindUpdate(version: string): string {
