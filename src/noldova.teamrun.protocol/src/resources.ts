@@ -25,6 +25,8 @@ export class Resources {
     ["\"", ["\""]], ["'", ["'"]], ["“", ["”"]], ["‘", ["’"]], ["„", ["“", "”"]],
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
   ]);
+  public static readonly powerShellEncodingLinePattern: RegExp =
+    /^[ \t]*(?:try[ \t]*\{[ \t]*)?\[(?:System\.)?Console\]::OutputEncoding[ \t]*=[^;\n{}]+(?:;[ \t]*)?(?:\}[ \t]*catch[ \t]*\{[ \t]*\}[ \t]*)?(?:\r?\n|$)/iu;
   public static readonly mentionQuoteWordPattern: RegExp = /[\p{L}\p{M}\p{Nd}_]/u;
   public static readonly modelFilePathPattern: RegExp = /^(?:\/|[A-Za-z]:[\\\/]|\\\\)/u;
   public static readonly modelFileNamePattern: RegExp = /[^\\\/]+$/u;
@@ -91,9 +93,12 @@ export class Resources {
   public static readonly answeredFlagIdsField: string = "answeredFlagIds";
   public static readonly answersFromPersonOnly: string = "Only the person's message answers flags, not one a teammate's turn sends.";
   public static readonly wakeFromTokenOnly: string = "Only a teammate's turn, by its sender token, asks to be woken when its send's replies end.";
+  public static readonly urgentField: string = "urgent";
+  public static readonly urgentFromTokenOnly: string = "Only a teammate's turn, by its sender token, sends an urgent message, and only with text; the person's goes in by itself.";
   public static readonly deliveryField: string = "delivery";
   public static readonly waitingFromPersonOnly: string = "A waiting message is a person's, without a teammate's sender token.";
   public static readonly waitingMessageOfAnotherChat: string = "A chat's waiting messages are all its own.";
+  public static readonly movedMessagesInvalid: string = "A chat's moved messages are at least one, in the order of their places without a gap.";
   public static readonly maximumCommandLength: number = 8_192;
   public static readonly commandTooLong: string = "A background command is at most 8,192 characters.";
   public static readonly flagsField: string = "flags";
@@ -115,6 +120,7 @@ export class Resources {
   public static readonly descriptionField: string = "description";
   public static readonly isDefaultField: string = "isDefault";
   public static readonly resolvedModelField: string = "resolvedModel";
+  public static readonly movingIdsField: string = "movingIds";
   public static readonly supportsImagesField: string = "supportsImages";
   public static readonly defaultEffortField: string = "defaultEffort";
   public static readonly effortNamesField: string = "effortNames";
@@ -155,6 +161,7 @@ export class Resources {
   public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
+  public static readonly ownFolderField: string = "ownFolder";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -166,12 +173,21 @@ export class Resources {
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly dataField: string = "data";
   public static readonly grantField: string = "grant";
+  public static readonly shownWidthField: string = "shownWidth";
+  public static readonly shownHeightField: string = "shownHeight";
+  public static readonly shownLengthLimit: number = 65_535;
+  public static readonly pictureSizesField: string = "pictureSizes";
+  public static readonly maximumPictureSizes: number = 32;
   public static readonly sizeField: string = "size";
   public static readonly attachmentLinkRefusal: string = "attachmentLink";
   public static readonly attachmentSourceRequired: string = "An attachment requires exactly one of its bytes, a saved attachment path or a file grant.";
+  public static readonly draftField: string = "draft";
+  public static readonly writeField: string = "write";
+  public static readonly unansweredIdField: string = "unansweredId";
+  public static readonly lastWriteField: string = "lastWrite";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
-  public static readonly draftBaseRevisionInvalid: string = "A draft save's revision is a whole number, 0 when it is based on no draft.";
+  public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";
   public static readonly readingPositionRepeated: string = "A save names each chat's reading position at most once.";
   public static readonly maximumAttachments: number = 10;
   public static readonly effortLevelOrder: readonly string[] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -185,7 +201,6 @@ export class Resources {
   public static readonly filesField: string = "files";
   public static readonly repliesField: string = "replies";
   public static readonly emptyTextsField: string = "emptyTexts";
-  public static readonly askingReplyIdsField: string = "askingReplyIds";
   public static readonly additionsField: string = "additions";
   public static readonly deletionsField: string = "deletions";
   public static readonly hasDiffField: string = "hasDiff";
@@ -215,12 +230,19 @@ export class Resources {
   public static readonly replyToField: string = "replyTo";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
+  public static readonly wakeTasksField: string = "wakeTasks";
   public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
+  public static readonly wakeReminderTask: string = "reminder";
   public static readonly endingField: string = "ending";
+  public static readonly stopField: string = "stop";
+  public static readonly stoppedByField: string = "stoppedBy";
+  public static readonly askedField: string = "asked";
+  public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
+  public static readonly wakeNotStartedEnd: string = "notStarted";
   public static readonly wakeLostOpening: string = "TeamRun restarted before the work you sent to chat ";
   public static readonly wakeChatDeletedOpening: string = "The chat ";
   public static readonly wakeCommandLostOpening: string = "TeamRun restarted before your background command ";
@@ -240,17 +262,28 @@ export class Resources {
   public static readonly sourceField: string = "source";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
+  public static readonly detachedField: string = "detached";
+  public static readonly holdField: string = "hold";
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly moveKind: string = "move";
   public static readonly jsonObjectStart: string = "{";
   public static readonly typeField: string = "type";
   public static readonly movePathField: string = "move_path";
+  public static readonly earlierPathsField: string = "earlierPaths";
+  public static readonly pastField: string = "past";
+  public static readonly birthField: string = "birth";
+  public static readonly originsField: string = "origins";
+  public static readonly replacedField: string = "replaced";
+  public static readonly touchedField: string = "touched";
+  public static readonly newFileMark: string = "\u0000";
   public static readonly diffContextPrefix: string = " ";
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
   public static readonly diffHunkPrefix: string = "@@";
-  public static readonly diffRemovedFilePrefix: string = "---";
-  public static readonly diffAddedFilePrefix: string = "+++";
+  public static readonly diffHunkPattern: RegExp = /^(@{2,})(?:((?: -\d+(?:,\d+)?)+) \+\d+(?:,(\d+))? \1)?/u;
+  public static readonly diffOldRangePattern: RegExp = /-\d+(?:,(\d+))?/gu;
+  public static readonly diffRemovedFilePrefix: string = "--- ";
+  public static readonly diffAddedFilePrefix: string = "+++ ";
   public static readonly lineSeparator: string = "\n";
   public static readonly contentField: string = "content";
   public static readonly addKind: string = "add";
@@ -378,6 +411,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";
   public static readonly leaderIdField: string = "leaderId";
@@ -402,6 +436,8 @@ export class Resources {
   public static readonly foundPathField: string = "foundPath";
   public static readonly updateHintField: string = "updateHint";
   public static readonly noticeField: string = "notice";
+  public static readonly waitsField: string = "waits";
+  public static readonly updatedVersionField: string = "updatedVersion";
   public static readonly isBareField: string = "isBare";
   public static readonly labelField: string = "label";
   public static readonly valueField: string = "value";
@@ -437,6 +473,7 @@ export class Resources {
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
   public static readonly windowIdField: string = "windowId";
+  public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";
   public static readonly panelField: string = "panel";
   public static readonly openField: string = "open";
@@ -470,6 +507,7 @@ export class Resources {
   public static readonly pullRequestsField: string = "pullRequests";
   public static readonly repositoriesField: string = "repositories";
   public static readonly unmatchedBranchesField: string = "unmatchedBranches";
+  public static readonly unreadFoldersField: string = "unreadFolders";
   public static readonly undecidedField: string = "undecided";
   public static readonly commitIdsField: string = "commitIds";
   public static readonly isWholeField: string = "isWhole";
@@ -477,6 +515,8 @@ export class Resources {
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
+  public static readonly providerField: string = "provider";
+  public static readonly ranField: string = "ran";
   public static readonly effortField: string = "effort";
   public static readonly nativeSessionIdField: string = "nativeSessionId";
   public static readonly resumedNativeSessionField: string = "resumedNativeSession";
@@ -490,6 +530,7 @@ export class Resources {
   public static readonly decidedAtField: string = "decidedAt";
   public static readonly nativeKindField: string = "nativeKind";
   public static readonly optionsField: string = "options";
+  public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
   public static readonly scopeField: string = "scope";
@@ -527,6 +568,8 @@ export class Resources {
   public static readonly takesServerAddressField: string = "takesServerAddress";
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
+  public static readonly limitPoolsField: string = "limitPools";
+  public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";
   public static readonly ownMcpServersUnavailableField: string = "ownMcpServersUnavailable";
@@ -549,7 +592,15 @@ export class Resources {
   public static readonly usualField: string = "usual";
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
+  public static readonly noticesField: string = "notices";
   public static readonly hasLaterField: string = "hasLater";
+  public static readonly awaitedField: string = "awaited";
+  public static readonly chatStartedField: string = "chatStarted";
+  public static readonly askedReplyIdsField: string = "askedReplyIds";
+  public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly readByField: string = "readBy";
+  public static readonly urgentDeliveryField: string = "urgentDelivery";
+  public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
@@ -630,6 +681,7 @@ export class Resources {
   public static readonly allowanceField: string = "allowance";
   public static readonly unlimitedField: string = "unlimited";
   public static readonly balanceField: string = "balance";
+  public static readonly poolField: string = "pool";
   public static readonly readAtField: string = "readAt";
   public static readonly usedUpField: string = "usedUp";
   public static readonly usedUpUntilField: string = "usedUpUntil";
@@ -651,6 +703,20 @@ export class Resources {
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
   public static readonly movedField: string = "moved";
+  public static readonly refusedField: string = "refused";
+  public static readonly namesField: string = "names";
+  public static readonly itemsField: string = "items";
+  public static readonly existsField: string = "exists";
+  public static readonly cleansUnusedField: string = "cleansUnused";
+  public static readonly unusedDaysField: string = "unusedDays";
+  public static readonly limitsTotalField: string = "limitsTotal";
+  public static readonly totalGigabytesField: string = "totalGigabytes";
+  public static readonly isAutomaticField: string = "isAutomatic";
+  public static readonly chatsField: string = "chats";
+  public static readonly cleanedField: string = "cleaned";
+  public static readonly keptField: string = "kept";
+  public static readonly scratchRuleDays: number = 30;
+  public static readonly scratchRuleGigabytes: number = 30;
   public static readonly failedField: string = "failed";
   public static readonly skippedField: string = "skipped";
   public static readonly unrecordedField: string = "unrecorded";
@@ -671,6 +737,7 @@ export class Resources {
   public static readonly firstHighSurrogate: number = 0xd800;
   public static readonly lastHighSurrogate: number = 0xdbff;
   public static readonly commandCutField: string = "commandCut";
+  public static readonly endReasonField: string = "endReason";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 
@@ -679,6 +746,7 @@ export class Resources {
   public static readonly messageStartMismatch: string = "Only a provider's reply has a start time: none while it waits, one while it runs or awaits approval.";
   public static readonly resumedWithoutSession: string = "A turn that resumed a native session names that session.";
   public static readonly sessionProviderWithoutSession: string = "A member's session account belongs to a native session.";
+  public static readonly approvalRefusalMismatch: string = "Only a denied or cancelled approval can have a refusal reason.";
   public static readonly approvalDecisionMismatch: string = "A pending approval has no decision time and a decided approval has one.";
   public static readonly approvalWithoutOptions: string = "An approval offers at least one option, each with a distinct id.";
   public static readonly nestedTextDetail: string = "A sub-agent's detail is never the reply's text.";
@@ -820,6 +888,7 @@ export class Resources {
   public static readonly balanceInvalid: string = "A plan window's balance is a non-negative number, or unknown.";
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
   public static readonly planWindowRepeated: string = "A plan usage names each window once.";
+  public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly usedUpUntilWithoutUsedUp: string = "A plan usage names when it stops being used up only while it is used up.";
   public static readonly backgroundTaskEndMismatch: string = "A running background task has no end time; an ended one has it.";
   public static readonly backgroundTaskExitMismatch: string = "A running background task has no exit code.";

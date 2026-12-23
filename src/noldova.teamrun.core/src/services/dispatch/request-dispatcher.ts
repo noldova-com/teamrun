@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AttachmentInput,
@@ -65,6 +65,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessageIdParams,
   WaitingListParams,
+  DefaultTeammate,
   DefaultTeammateSetParams,
   ComposerDefaultSaveParams,
   MessageAttachment,
@@ -81,13 +82,20 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+  RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
+  ChatResponder,
   ChatResponderParams,
   ChatRewindParams,
+  ChatScratchCleanParams,
+  ChatScratchMeasureParams,
   ChatSearchParams,
+  ScratchRules,
+  ScratchRulesRunParams,
   DataFolder,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
   ErrorCode,
   DetailKind,
@@ -118,6 +126,7 @@ import {
   ProviderCreateParams,
   ProviderIdParams,
   ProviderProfileDiscoverParams,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindListParams,
   ProviderUpdateParams,
@@ -125,6 +134,7 @@ import {
   PlanUsageParams,
   ProviderContextWindows,
   ProviderListModelsParams,
+  ProviderModel,
   type ProviderKind,
   ReadingPositionSaveParams,
   RunOutput,
@@ -140,6 +150,7 @@ import {
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
+import type { IChatScratchService } from "../../interfaces/i-chat-scratch.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
 import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -156,12 +167,14 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
 import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
+import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import { Resources } from "../../resources.js";
+import { MovingModels } from "../teammates/moving-models.js";
 
 export class RequestDispatcher {
   private static readonly catalogMutations: ReadonlySet<string> = new Set([
@@ -207,6 +220,8 @@ export class RequestDispatcher {
   private readonly instructions: IInstructionsService | null;
   private readonly personFlags: IPersonFlagsService | null;
   private readonly branchPushes: IBranchPushesService | null;
+  private readonly scratch: IChatScratchService | null;
+  private readonly scratchRules: IScratchRulesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -232,12 +247,16 @@ export class RequestDispatcher {
     apiKeys: IApiKeysService | null = null,
     instructions: IInstructionsService | null = null,
     personFlags: IPersonFlagsService | null = null,
-    branchPushes: IBranchPushesService | null = null) {
+    branchPushes: IBranchPushesService | null = null,
+    scratch: IChatScratchService | null = null,
+    scratchRules: IScratchRulesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
     this.personFlags = personFlags;
     this.branchPushes = branchPushes;
+    this.scratch = scratch;
+    this.scratchRules = scratchRules;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -307,25 +326,27 @@ export class RequestDispatcher {
       case MethodName.TeammateList:
         return (await this.teammates.listAsync()).map(t => t.toJson());
       case MethodName.TeammateCreate: {
-        const params = TeammateCreateParams.fromJson(payload);
-        await this.requireOffered(params.providerId, params.model, params.effort, params.speed);
+        const params = await this.exactCreateAsync(TeammateCreateParams.fromJson(payload));
+        await this.requireOffered(params.providerId, null, new ChatMemberSettings(params.model, params.effort, params.speed));
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
-        await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs);
+        await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs, []);
         return (await this.teammates.createAsync(params)).toJson();
       }
       case MethodName.TeammateUpdate: {
-        const params = TeammateUpdateParams.fromJson(payload);
-        const current = await this.teammates.findAsync(params.teammateId);
-        const bound = [params.providerId, params.model, params.contextWindow];
-        const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
-        if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
-          return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params))).toJson();
+        const given = TeammateUpdateParams.fromJson(payload);
+        const checks = [given.providerId, given.model, given.contextWindow, given.effort, given.speed, given.sustain, given.fallbacks, given.usageHandOffs]
+          .some(t => !Object.isUndefined(t));
+        const current = checks ? await this.exactTeammateAsync(given.teammateId) : null;
+        if (Object.isNull(current))
+          return this.narrowedLaunches(given, await this.regatedAsync(given.teammateId, null, () => this.teammates.updateAsync(given))).toJson();
+        const params = await this.exactUpdateAsync(given, current.providerId);
         const next = params.applyTo(current, current.updatedAt);
-        if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
-          await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
-        if (bound.some(t => !Object.isUndefined(t)))
+        const isMoved = next.providerId !== current.providerId || next.model !== current.model;
+        await this.requireOffered(next.providerId, isMoved ? null : next.model, new ChatMemberSettings(isMoved ? next.model : null,
+          isMoved || next.effort !== current.effort ? next.effort : null, isMoved || next.speed !== current.speed ? next.speed : null));
+        if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
-        await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
+        await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
         return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.teammates.updateAsync(params, current))).toJson();
       }
       case MethodName.TeammateDelete: {
@@ -422,11 +443,11 @@ export class RequestDispatcher {
       case MethodName.DefaultTeammateRead:
         return (await this.teammates.readDefaultAsync())?.toJson() ?? null;
       case MethodName.DefaultTeammateSet:
-        return (await this.teammates.setDefaultAsync(DefaultTeammateSetParams.fromJson(payload)))?.toJson() ?? null;
+        return (await this.teammates.setDefaultAsync(await this.exactDefaultAsync(DefaultTeammateSetParams.fromJson(payload))))?.toJson() ?? null;
       case MethodName.ComposerDefaultRead:
         return await this.teammates.readComposerDefaultAsync();
       case MethodName.ComposerDefaultSave: {
-        const choice = await this.teammates.saveComposerDefaultAsync(ComposerDefaultSaveParams.fromJson(payload));
+        const choice = await this.teammates.saveComposerDefaultAsync(await this.exactChoiceAsync(ComposerDefaultSaveParams.fromJson(payload)));
         this.publish(new Event(EventName.ComposerDefaultUpdated, choice));
         return choice;
       }
@@ -457,6 +478,8 @@ export class RequestDispatcher {
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
         this.engine.modeChanged(null, params.chatId);
+        if (params.planFirst)
+          this.engine.planFirstRequested(params.chatId);
         const chat = await this.chats.setPlanFirstAsync(params);
         this.engine.modeChanged(null, params.chatId);
         if (params.planFirst) {
@@ -491,10 +514,9 @@ export class RequestDispatcher {
       case MethodName.DraftSave:
         return (await RequestDispatcher.require(this.drafts, method).saveAsync(DraftSaveParams.fromJson(payload))).toJson();
       case MethodName.DraftRead:
-        return (await RequestDispatcher.require(this.drafts, method).readAsync(ChatIdParams.fromJson(payload)))?.toJson() ?? null;
+        return (await RequestDispatcher.require(this.drafts, method).readStateAsync(DraftReadParams.fromJson(payload))).toJson();
       case MethodName.DraftDiscard:
-        await RequestDispatcher.require(this.drafts, method).discardAsync(DraftDiscardParams.fromJson(payload));
-        return null;
+        return (await RequestDispatcher.require(this.drafts, method).discardAsync(DraftDiscardParams.fromJson(payload))).toJson();
       case MethodName.ReadingPositionList:
         return (await RequestDispatcher.require(this.readingPositions, method).listAsync()).map(t => t.toJson());
       case MethodName.ReadingPositionSave:
@@ -524,7 +546,7 @@ export class RequestDispatcher {
       case MethodName.ProviderToolList:
         return (await this.kinds.listTools()).map(t => t.toJson());
       case MethodName.ProviderKindInstall:
-        return (await this.kinds.install(ProviderKindParams.fromJson(payload))).toJson();
+        return (await this.kinds.install(ProviderKindInstallParams.fromJson(payload))).toJson();
       case MethodName.ProviderKindInstallCancel:
         this.kinds.cancelInstall(ProviderKindParams.fromJson(payload));
         return null;
@@ -591,22 +613,23 @@ export class RequestDispatcher {
       case MethodName.ChatTouch:
         return (await this.chats.touchAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ChatResponderSet: {
-        const params = ChatResponderParams.fromJson(payload);
+        const params = await this.exactResponderAsync(ChatResponderParams.fromJson(payload));
         const chat = await this.engine.setResponderAsync(params);
         this.engine.cancelCommandLaunches(params.chatId);
         return chat.toJson();
       }
       case MethodName.ChatMove: {
         const params = ChatMoveParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
-        const moved = await this.engine.leaveFolderAsync(params.chatId, () => this.chats.moveAsync(params));
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
+        await guardAsync();
+        const moved = await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.moveAsync(params, guardAsync, leavingAsync));
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
       case MethodName.ChatDelete: {
         const params = ChatDeleteParams.fromJson(payload);
         await this.engine.leaveFolderAsync(params.chatId,
-          () => this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles));
+          leavingAsync => this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles, leavingAsync));
         await this.publishDeletedAsync([params.chatId]);
         await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
         return null;
@@ -615,10 +638,10 @@ export class RequestDispatcher {
         return await this.chats.countFolderFilesAsync(ChatIdParams.fromJson(payload));
       case MethodName.ChatFolderAttach: {
         const params = ChatFolderAttachParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
-
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
+        await guardAsync();
         const attached = await this.engine.leaveFolderAsync(params.chatId,
-          () => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t)));
+          leavingAsync => this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t), guardAsync, leavingAsync));
         return attached.toJson();
       }
       case MethodName.ChatFolderAdd:
@@ -631,17 +654,34 @@ export class RequestDispatcher {
         return (await this.chats.checkFoldersAsync(ChatIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
         const params = ChatIdParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
-        return (await this.engine.leaveFolderAsync(params.chatId, () => this.chats.detachFolderAsync(params))).toJson();
+        const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
+        await guardAsync();
+        return (await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.detachFolderAsync(params, guardAsync, leavingAsync))).toJson();
       }
       case MethodName.ChatRewind:
         return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
       case MethodName.ChatRewindScope:
         return (await this.engine.rewindScopeAsync(ChatRewindParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchList:
+        return (await RequestDispatcher.require(this.scratch, method).listAsync(signal)).map(t => t.toJson());
+      case MethodName.ChatScratchRead:
+        return (await RequestDispatcher.require(this.scratch, method).readAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatScratchMeasure:
+        return await RequestDispatcher.require(this.scratch, method).measureAsync(ChatScratchMeasureParams.fromJson(payload), signal);
+      case MethodName.ChatScratchClean:
+        return (await RequestDispatcher.require(this.scratch, method).cleanAsync(ChatScratchCleanParams.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesRead:
+        return (await RequestDispatcher.require(this.scratchRules, method).readAsync()).toJson();
+      case MethodName.ScratchRulesSave:
+        return (await RequestDispatcher.require(this.scratchRules, method).saveAsync(ScratchRules.fromJson(payload))).toJson();
+      case MethodName.ScratchRulesPlan:
+        return (await RequestDispatcher.require(this.scratchRules, method).planAsync(signal)).map(t => t.toJson());
+      case MethodName.ScratchRulesRun:
+        return (await RequestDispatcher.require(this.scratchRules, method).runAsync(ScratchRulesRunParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:
         return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
-        return (await this.chats.findChatsAsync(ChatFindParams.fromJson(payload))).toJson();
+        return (await this.chats.findChatsAsync(ChatFindParams.fromJson(payload), signal)).toJson();
       case MethodName.ChatWrittenFolders: {
         const params = ChatWrittenFoldersParams.fromJson(payload);
         return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId)).toJson();
@@ -652,8 +692,10 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.branchPushes, method).listRepositoriesAsync()).toJson();
       case MethodName.PullRequestsMatch:
         return (await RequestDispatcher.require(this.branchPushes, method).matchAsync(PullRequestsMatchParams.fromJson(payload))).toJson();
+      case MethodName.TeammatePullRequestList:
+        return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.MessageSearch:
-        return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
+        return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload), signal)).toJson();
       case MethodName.MessageList:
         return (await this.messages.listFirstAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:
@@ -695,7 +737,7 @@ export class RequestDispatcher {
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
-        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload), RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
@@ -729,6 +771,12 @@ export class RequestDispatcher {
         return (await this.messages.listTeammateUsageAsync()).map(t => t.toJson());
       case MethodName.TeammateLastReplyList:
         return (await this.messages.listTeammateLastRepliesAsync()).map(t => t.toJson());
+      case MethodName.TeammateChatSettingsList:
+        return (await this.chats.listTeammateSettingsAsync(TeammateIdParams.fromJson(payload))).map(t => t.toJson());
+      case MethodName.ChatReplySettingsList:
+        return (await this.engine.listReplySettingsAsync(ChatListParams.fromJson(payload), this.kinds)).map(t => t.toJson());
+      case MethodName.RunningSettingsRead:
+        return (await this.engine.readRunningSettingsAsync(RunningSettingsParams.fromJson(payload), this.kinds)).toJson();
       case MethodName.TeammateWorkRead:
         return (await this.messages.readTeammateWorkAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.BackgroundTaskList:
@@ -789,12 +837,65 @@ export class RequestDispatcher {
     }
   }
 
-  private async requireOffered(providerId: string, model: string | null, effort: string | null, speed: string | null): Promise<void> {
+  private async exactCreateAsync(params: TeammateCreateParams): Promise<TeammateCreateParams> {
+    return new TeammateCreateParams(params.name, params.role, params.providerId, params.harness, await this.kinds.exactModelAsync(params.providerId, params.model),
+      params.effort, params.speed, params.mode, params.contextWindow, params.usageHandOffs, params.sustain, await this.exactFallbacksAsync(params.fallbacks),
+      params.resetsSoonestFirst);
+  }
+
+  private async exactTeammateAsync(teammateId: string): Promise<Teammate | null> {
+    const saved = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(saved))
+      return null;
+    const model = await this.kinds.exactModelAsync(saved.providerId, saved.model);
+    return MovingModels.keptTeammate(saved, model, await this.exactFallbacksAsync(saved.fallbacks), saved.updatedAt);
+  }
+
+  private async exactUpdateAsync(params: TeammateUpdateParams, ownProviderId: string): Promise<TeammateUpdateParams> {
+    const model = Object.isUndefined(params.model) ? undefined : await this.kinds.exactModelAsync(params.providerId ?? ownProviderId, params.model);
+    const fallbacks = Object.isUndefined(params.fallbacks) ? undefined : await this.exactFallbacksAsync(params.fallbacks);
+    return new TeammateUpdateParams(params.teammateId, params.name, params.role, params.providerId, params.harness, model, params.effort, params.speed, params.mode,
+      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst);
+  }
+
+  private async exactFallbacksAsync(fallbacks: readonly TeammateFallback[]): Promise<readonly TeammateFallback[]> {
+    const exact: TeammateFallback[] = [];
+    for (const fallback of fallbacks)
+      exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
+    return exact;
+  }
+
+  private async exactDefaultAsync(params: DefaultTeammateSetParams): Promise<DefaultTeammateSetParams> {
+    const chosen = params.defaultTeammate;
+    if (Object.isNull(chosen) || Object.isNull(chosen.providerId))
+      return params;
+    const model = await this.kinds.exactModelAsync(chosen.providerId, chosen.requested.model);
+    return new DefaultTeammateSetParams(new DefaultTeammate(MovingModels.withModel(chosen.requested, model), chosen.providerId));
+  }
+
+  private async exactChoiceAsync(params: ComposerDefaultSaveParams): Promise<ComposerDefaultSaveParams> {
+    const model = params.choice[ProtocolResources.modelField];
+    const providerId = params.choice[ProtocolResources.providerIdField];
+    if (!Object.isString(model) || !Object.isString(providerId))
+      return params;
+    return new ComposerDefaultSaveParams({ ...params.choice, [ProtocolResources.modelField]: await this.kinds.exactModelAsync(providerId, model) }, params.onlyIfNone);
+  }
+
+  private async exactResponderAsync(params: ChatResponderParams): Promise<ChatResponderParams> {
+    const requested = params.responder?.requested ?? null;
+    const providerId = params.responder?.providerId ?? null;
+    if (Object.isNull(requested) || Object.isNull(providerId))
+      return params;
+    const responder = new ChatResponder(null, MovingModels.withModel(requested, await this.kinds.exactModelAsync(providerId, requested.model)), providerId);
+    return new ChatResponderParams(params.chatId, responder, params.chosen, params.start);
+  }
+
+  private async requireOffered(providerId: string, ownModel: string | null, settings: ChatMemberSettings): Promise<void> {
     const provider = await this.providers.findAsync(providerId);
-    if (Object.isNull(provider) || !provider.enabled || [model, effort, speed].every(t => Object.isNull(t)))
+    if (Object.isNull(provider) || !provider.enabled || [settings.model, settings.effort, settings.speed].every(t => Object.isNull(t)))
       return;
     const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
-    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, null, new ChatMemberSettings(model, effort, speed));
+    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, ownModel, settings);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
   }
@@ -810,7 +911,7 @@ export class RequestDispatcher {
     if (Object.isNull(contextWindow) || Object.isNull(provider))
       return;
     const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id));
-    const windows = list.models.find(t => t.matches(model))?.contextWindows ?? null;
+    const windows = ProviderModel.findIn(list.models, model)?.contextWindows ?? null;
     if (Object.isNull(windows))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.contextWindowUnavailable, [ProtocolResources.contextWindowField]);
     if (!windows.allows(contextWindow))
@@ -818,12 +919,17 @@ export class RequestDispatcher {
         RequestDispatcher.windowNameOf(windows.minimum), RequestDispatcher.windowNameOf(windows.maximum)), [ProtocolResources.contextWindowField]);
   }
 
+  private static senderTokenOf(payload: JsonValue): string | null {
+    const reader = JsonReader.fromValue(payload);
+    return reader.hasField(ProtocolResources.senderTokenField) ? reader.readNonBlankString(ProtocolResources.senderTokenField) : null;
+  }
+
   private static windowNameOf(tokens: number | null): string | null {
     return Object.isNull(tokens) ? null : ProviderContextWindows.nameOf(tokens);
   }
 
   private async requireSustain(providerId: string, model: string | null, effort: string | null, sustain: boolean,
-    fallbacks: readonly TeammateFallback[], usageHandOffs: readonly string[]): Promise<void> {
+    fallbacks: readonly TeammateFallback[], usageHandOffs: readonly string[], kept: readonly TeammateFallback[]): Promise<void> {
     const own = await this.providers.findAsync(providerId);
     const ownKind = Object.isNull(own) ? null : this.kindOf(own.kind);
     const unread = Object.isNull(own) || Object.isNull(own.serverAddress) ? null : own.label;
@@ -843,8 +949,10 @@ export class RequestDispatcher {
       if (kind?.reportsLimits !== true || !Object.isNull(provider.serverAddress))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryLimitsUnread(number, kindName), [ProtocolResources.fallbacksField]);
       const list = provider.enabled ? await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)) : null;
-      const listed = Object.isNull(entry.model) ? undefined : list?.models.find(t => t.matches(entry.model));
-      if (!Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
+      const listed = Object.isNull(entry.model) || Object.isNull(list) ? undefined : ProviderModel.findIn(list.models, entry.model);
+      const isSameModel = (other: TeammateFallback): boolean => other.providerId === entry.providerId && other.model === entry.model;
+      const isKept = fallbacks.slice(0, index).filter(isSameModel).length < kept.filter(isSameModel).length;
+      if (!isKept && !Object.isNull(entry.model) && !Object.isNull(list) && !list.partial && Object.isUndefined(listed))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryModelUnlisted(entry.model, kindName), [ProtocolResources.fallbacksField]);
       const earlier = entries.findIndex(t => t.equals(entry)) + 1;
       if (earlier < number)

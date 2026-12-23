@@ -26,7 +26,9 @@ export class ClaudeTasks {
   private readonly commands: Map<string, string> = new Map();
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
   private readonly running: Map<string, RunningClaudeTask> = new Map();
+  private readonly movedCalls: Set<string> = new Set();
   private activity: (() => void) | null = null;
+  private endReason: string | null = null;
 
   public constructor(timer: ITimer = new NodeTimer(), interval: number = Resources.taskOutputFollowInterval) {
     this.timer = timer;
@@ -60,7 +62,25 @@ export class ClaudeTasks {
     }
   }
 
+  public callOf(taskId: string): string | null {
+    return this.running.get(taskId)?.toolUseId ?? null;
+  }
+
+  public isRunningCall(toolUseId: string): boolean {
+    return [...this.running.values()].some(t => t.toolUseId === toolUseId);
+  }
+
+  public takeMoved(toolUseId: string): boolean {
+    return this.movedCalls.delete(toolUseId);
+  }
+
   public async handleStartedAsync(message: SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void> {
+    if (message.task_type === Resources.claudeMcpTaskType) {
+      if (!Object.isUndefined(message.tool_use_id))
+        this.movedCalls.add(message.tool_use_id);
+      await this.startAsync(message, query, listener);
+      return;
+    }
     if (message.task_type !== Resources.claudeShellTaskType)
       return;
     if (message.is_backgrounded === true) {
@@ -96,11 +116,14 @@ export class ClaudeTasks {
         task.listener.onTaskOutput(message.task_id, output);
     }
     task.listener.onWakeOwed?.(message.task_id);
-    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Resources.claudeTaskStatuses[message.status]));
+    const status = Resources.claudeTaskStatuses[message.status];
+    const reason = status === BackgroundTaskStatus.Stopped ? this.reasonOf(task) : null;
+    await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended, null, reason));
     return new TurnWake(message.task_id, task.command, false, task.description);
   }
 
-  public async endAllAsync(wait: number, log: ILog | null = null): Promise<void> {
+  public async endAllAsync(wait: number, log: ILog | null = null, reason: string | null = null): Promise<void> {
+    this.endReason ??= reason;
     const stops = Promise.all([...this.running.values()].map(task => task.stop().catch(() => undefined)));
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([stops, new Promise<void>(resolve => timer = setTimeout(resolve, wait))]);
@@ -112,11 +135,15 @@ export class ClaudeTasks {
       task.follower?.finish();
     for (const [taskId, task] of running)
       try {
-        await task.listener.onTaskEndedAsync(new TaskEnd(taskId, BackgroundTaskStatus.Ended));
+        await task.listener.onTaskEndedAsync(new TaskEnd(taskId, BackgroundTaskStatus.Ended, null, this.reasonOf(task)));
       }
       catch (error) {
         log?.write(Resources.formatClaudeTaskEndUnrecorded(taskId, FailureDescriber.describe(error)));
       }
+  }
+
+  private reasonOf(task: RunningClaudeTask): string | null {
+    return task.isStopAsked ? null : this.endReason;
   }
 
   private settle(taskId: string): void {
@@ -136,7 +163,8 @@ export class ClaudeTasks {
       return;
     const stop = (): Promise<void> => query.stopTask(message.task_id);
     const description = String.isNullOrWhitespace(message.description) || message.description === shown ? null : message.description;
-    this.running.set(message.task_id, new RunningClaudeTask(shown, description, message.tool_use_id, stop, listener));
-    await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, stop, null, true, description));
+    const task = new RunningClaudeTask(shown, description, message.tool_use_id, stop, listener);
+    this.running.set(message.task_id, task);
+    await listener.onTaskStartedAsync(new TaskStart(message.task_id, shown, () => task.stopAskedAsync(), null, true, description));
   }
 }

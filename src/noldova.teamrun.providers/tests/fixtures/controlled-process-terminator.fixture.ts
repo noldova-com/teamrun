@@ -13,6 +13,8 @@ export class ControlledProcessTerminator extends ProcessTerminator {
   private readonly firstCall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public ignores: boolean = false;
+  public resists: boolean = false;
+  public child: ChildProcess | null = null;
   public failures: number = 0;
   public calls: number = 0;
 
@@ -22,6 +24,9 @@ export class ControlledProcessTerminator extends ProcessTerminator {
 
   public override async terminate(child: ChildProcess): Promise<void> {
     this.calls++;
+    this.child = child;
+    if (this.resists)
+      child.kill = () => true;
     this.firstCall.resolve();
     if (this.failures > 0) {
       this.failures--;

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
@@ -30,6 +31,10 @@ import type {
   Chat,
   CommandStartParams,
   ChatIdParams,
+  ChatListParams,
+  ChatReplySettings,
+  RunningSettings,
+  RunningSettingsParams,
   ChatResponderParams,
   ChatRewindParams,
   ChatRewindResult,
@@ -58,6 +63,7 @@ import type {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
+import type { IKnownModels } from "./i-known-models.js";
 import type { IOpenedFile } from "./i-opened-file.js";
 
 export interface IChatEngine {
@@ -77,19 +83,20 @@ export interface IChatEngine {
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
-  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
-  sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
+  sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
   forgetAsync(chatIds: readonly string[]): Promise<void>;
   forgetTeammate(teammateId: string, chatId: string | null): void;
   cancelCommandLaunches(chatId: string | null): void;
   cancelTeammateLaunches(teammateId: string): void;
   modeChanged(teammateId: string | null, chatId: string | null): void;
+  planFirstRequested(chatId: string): void;
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
   restrict(chatId: string | null): void;
   restrictionEpochOf(chatId: string): number;
@@ -99,7 +106,7 @@ export interface IChatEngine {
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
   releaseProjectAsync(project: Project): Promise<void>;
-  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+  leaveFolderAsync<T>(chatId: string, change: (leavingAsync: (chat: Chat, transaction: SqlTransaction) => Promise<void>) => Promise<T>): Promise<T>;
   countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;
@@ -108,6 +115,7 @@ export interface IChatEngine {
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+  owesWake(chatId: string): boolean;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;
@@ -117,4 +125,6 @@ export interface IChatEngine {
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
   startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
   runningReplyOf(senderToken: string): Message;
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }

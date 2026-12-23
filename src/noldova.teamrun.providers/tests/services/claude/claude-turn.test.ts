@@ -11,7 +11,7 @@ import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, TurnOutcome } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, QuestionAnswer, ReplyPlan, Resources as ProtocolResources, SubAgent } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, QuestionAnswer, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudePlan, ClaudeSubAgents, ClaudeTasks, ClaudeTurn, DeltaStream, Resources, SecretMask, TerminalSecrets, UsageValues }
   from "@noldova/teamrun.providers";
 
@@ -403,6 +403,26 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async saysInPlainWordsThatAReplyReachedItsStepLimitAndOffersToRaiseItButNotOnAStoppedReplyOrAnotherFailure(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turnOf = (): ClaudeTurn => new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, 400);
+    const [reached, stopped, failed] = [turnOf(), turnOf(), turnOf()];
+    const limited = (): FakeClaudeQuery => new FakeClaudeQuery([SdkMessages.init("s-3", "none", null, []),
+      SdkMessages.failure("s-3", "error_max_turns", ["Reached maximum number of turns (400)"])]);
+    stopped.markInterrupted();
+
+    await TurnFeed.consume(reached, limited());
+    await TurnFeed.consume(stopped, limited());
+    await TurnFeed.consume(failed, new FakeClaudeQuery([SdkMessages.init("s-3", "none", null, []), SdkMessages.failure("s-3", "error_during_execution", ["a"])]));
+    const results = [reached, stopped, failed].map(t => t.toResult());
+
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, Resources.formatStepLimitReached(Resources.claudeDisplayName, 400), ReplyAction.RaiseStepLimit],
+      [TurnOutcome.Interrupted, null, null], [TurnOutcome.Failed, "error_during_execution: a", null]]),
+    JSON.stringify(results.map(t => [t.outcome, t.error, t.action])));
+  }
+
+  @TestMethod
   public async runsOnAnApiKeyWithoutReadingTheAccountOrASessionNote(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
@@ -480,6 +500,20 @@ export class ClaudeTurnTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 0, ["1 of 10", "ended"]]), JSON.stringify([turn.outcome, query.interruptCount,
       listener.retries.map(t => Object.isNull(t) ? "ended" : `${t.attempt} of ${t.maximum}`)]));
+  }
+
+  @TestMethod
+  public async failsAtTheSecondUnauthorizedRetryWithASubscriptionSignInAndOffersTheSignIn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
+      SdkMessages.retry("s-1", 2, 401, "authentication_failed"), SdkMessages.failure("s-1", "error_during_execution", [])]);
+
+    await TurnFeed.consume(turn, query);
+
+    const result = turn.toResult();
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn, 1]),
+      JSON.stringify([result.outcome, result.error, result.action, query.interruptCount]));
   }
 
   @TestMethod
@@ -613,10 +647,12 @@ export class ClaudeTurnTests {
       await turn.decide("ExitPlanMode", { plan: "# Move the cache" }, new AbortController().signal, "tu-1");
       await TurnFeed.consume(turn, query);
 
-      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}`);
+      const plans = listener.details.filter(t => t.kind === DetailKind.Plan).map(t => ReplyPlan.fromJson(t.payload));
+      Assert.isTrue(plans.every(t => t.text === "# Move the cache"));
+      seen.push(`${String(leaves)}:${String(listener.planLeavings)}:${String(left)}:${String(listener.planLefts)}:${plans.map(t => t.approved ? "approved" : t.rejected ? "kept" : "asked").join("-")}`);
     }
 
-    Assert.areEqual("true:1:1:1,false:1:0:0", seen.join(","));
+    Assert.areEqual("true:1:1:1:asked-approved,false:1:0:0:asked-approved-kept", seen.join(","));
   }
 
   @TestMethod
@@ -679,6 +715,28 @@ export class ClaudeTurnTests {
 
     Assert.areEqual("Claude Code couldn't leave its plan mode once the plan was approved: it didn't answer within 0.005 s.",
       listener.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  public async asksToApproveExitPlanModesPlanAsAPlanAndAsksAboutOneWithoutAPlanAsAnyTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = "allow";
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const plan = "# Move the cache\n\n1. Move it.";
+    const ask = (input: Record<string, unknown>, subAgent: string | null = null, reason: string | null = null): Promise<unknown> =>
+      turn.decide("ExitPlanMode", input, new AbortController().signal, "tu-1", subAgent, null, reason);
+
+    const answered = await ask({ plan, planFilePath: "/plans/a.md" });
+    await ask({ plan, allowedPrompts: ["run tests"] }, "Explorer", "To go on");
+    await ask({ plan: " " });
+
+    const [own, further, blank] = listener.asks;
+    Assert.areEqual(JSON.stringify({ behavior: "allow", updatedInput: { plan, planFilePath: "/plans/a.md" } }), JSON.stringify(answered));
+    Assert.areEqual("Plan ExitPlanMode Move the cache false", [own?.kind, own?.nativeKind, own?.summary, own?.isSummaryWhole].join(" "));
+    Assert.areEqual(JSON.stringify({ plan }), JSON.stringify(own?.payload));
+    Assert.areEqual("allow=Approve plan:Approved,deny=Keep planning:Denied", own?.options.map(t => `${t.id}=${t.label}:${t.outcome}`).join(","));
+    Assert.areEqual(JSON.stringify({ plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }), JSON.stringify(further?.payload));
+    Assert.areEqual(JSON.stringify([ApprovalKind.Tool, { tool: "ExitPlanMode", input: { plan: " " } }]), JSON.stringify([blank?.kind, blank?.payload]));
   }
 
   @TestMethod

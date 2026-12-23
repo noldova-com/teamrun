@@ -16,6 +16,7 @@ import { CodexDouble } from "./fixtures/codex-double.ts";
 import { EnterSeen } from "./fixtures/enter-seen.ts";
 import { LocalServer } from "./fixtures/local-server.ts";
 import { PermissionStep } from "./fixtures/permission-step.ts";
+import { PointerPlace } from "./fixtures/pointer-place.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const SNAPSHOT: string = "browser_snapshot";
@@ -61,7 +62,8 @@ test("a teammate opens a site on this computer without a card at Low risk, reads
     await allowOnce("Type into").click();
     await expect(allowOnce("Submit a form")).toBeVisible({ timeout: 60_000 });
     expect(received).toEqual([]);
-    await expect(async () => testInfo.attach("click-card", { body: await page.locator("nol-permission-card").filter({ hasText: "Submit a form" }).screenshot(), contentType: "image/png" }))
+    const clickCard = page.locator("nol-permission-card").filter({ hasText: "Submit a form" });
+    await expect(async () => testInfo.attach("click-card", { body: await PointerPlace.shotAsync(clickCard), contentType: "image/png" }))
       .toPass({ timeout: 60_000 });
     await allowOnce("Submit a form").click();
     await expect.poll(() => received, TeamRunApp.pollOf(60_000)).toEqual([`name=${CodexDouble.FORM_NAME}`]);
@@ -122,7 +124,8 @@ test("a teammate's click, key, typing into a password field and submit of the fo
           await expect(card.locator(".nol-permission-card-code")).toContainText(`Text: ${CodexDouble.SIGN_IN_SECRET.length} characters, hidden`);
         expect(events).not.toContain(event);
         if (answer === "Allow once")
-          await expect(async () => testInfo.attach(`card-${event}`, { body: await card.screenshot(), contentType: "image/png" })).toPass({ timeout: 60_000 });
+          await expect(async () => testInfo.attach(`card-${event}`, { body: await PointerPlace.shotAsync(card), contentType: "image/png" }))
+            .toPass({ timeout: 60_000 });
         const answered = await card.getAttribute("data-nol-teamrun-approval");
         expect(answered).toMatch(/.+/u);
         await card.getByRole("button", { name: answer, exact: true }).click();
@@ -148,7 +151,8 @@ test("a teammate's click, key, typing into a password field and submit of the fo
     await expect(leave.locator(".nol-permission-card-risk")).toContainText("Medium risk");
     await expect(leave.getByRole("button", { name: "Allow this site for the workspace", exact: true })).toBeVisible();
     await expect(leave.getByRole("button", { name: "Allow once", exact: true })).toHaveCount(0);
-    await expect(async () => testInfo.attach("card-new-site", { body: await leave.screenshot(), contentType: "image/png" })).toPass({ timeout: 60_000 });
+    await expect(async () => testInfo.attach("card-new-site", { body: await PointerPlace.shotAsync(leave), contentType: "image/png" }))
+      .toPass({ timeout: 60_000 });
     await leave.getByRole("button", { name: "Deny", exact: true }).click();
     await expect
       .poll(() => lines().some(t => t.endsWith(` ${CodexDouble.SIGN_IN_PREFIX}away ${CodexDouble.SIGN_IN_DENIED}`)), TeamRunApp.pollOf(60_000))

@@ -9,6 +9,7 @@
 import { computed } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
+import { WakeTask } from "../../../src/app/models/wake-task";
 import { TimeFormatService } from "../../../src/app/services/time-format.service";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 
@@ -40,6 +41,20 @@ describe("TimeFormatService", () => {
     expect(context.watchedSettings).toEqual(["desktop.timeFormat", "desktop.dateTimeFormat"]);
   });
 
+  it("writes a time range with the day period once when both times share it, on the side the format writes it, and a single time when both read the same", () => {
+    const times = TestBed.inject(TimeFormatService);
+    TimeFormatService.register(context);
+    const before = new Date(2026, 9, 22, 11, 58).getTime();
+    const ranges = ["h:mm a", "a h:mm", "HH:mm", "'at' h:mm:ss a"].map(t => {
+      context.changeSetting("desktop.timeFormat", t);
+      return [times.timeRange(at, at + 60_000), times.timeRange(before, at), times.timeRange(at, at + 1_000)];
+    });
+
+    expect(ranges).toEqual([
+      ["1:05–1:06 PM", "11:58 AM–1:05 PM", "1:05 PM"], ["PM 1:05–1:06", "AM 11:58–PM 1:05", "PM 1:05"], ["13:05–13:06", "11:58–13:05", "13:05"],
+      ["at 1:05:00–at 1:06:00 PM", "at 11:58:00 AM–at 1:05:00 PM", "at 1:05:00–at 1:05:01 PM"]]);
+  });
+
   it("writes a short date, and a short date and time, in the date-and-time format's order without its year or weekday", () => {
     const times = TestBed.inject(TimeFormatService);
     const short = (pattern: string): readonly string[] => {
@@ -53,6 +68,16 @@ describe("TimeFormatService", () => {
       .toEqual([
         ["Oct 22, 1:05 PM", "Oct 22"], ["22 Oct, 13:05", "22 Oct"], ["10-22 13:05", "10-22"], ["22/10 at 13:05", "22/10"], ["13:05, 22 October", "22 October"],
         ["13:05", "22 Oct"]]);
+  });
+
+  it("writes a reminder's due time alone on the day its message was sent and with its date on another, and leaves other names as they are", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const due = new Date(at).toISOString();
+    const named = (kind: string, name: string | null, days: number): string | null =>
+      times.wakeTaskName(new WakeTask(kind, name, null, null), new Date(2026, 9, 22 + days, 23, 50).toISOString());
+
+    expect([named("reminder", due, 0), named("reminder", due, 1), named("reminder", null, 0), named("command", "npm test", 0)])
+      .toEqual(["1:05 PM", "Oct 22, 1:05 PM", null, "npm test"]);
   });
 
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {

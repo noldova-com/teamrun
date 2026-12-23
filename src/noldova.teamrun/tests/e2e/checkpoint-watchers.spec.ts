@@ -55,8 +55,8 @@ class Watched {
   }
 
   private static async replyEndedAsync(page: Page, name: string): Promise<void> {
-    const ended = page.getByRole("tabpanel", { name, exact: true }).getByRole("button", { name: "Show stats", exact: true, includeHidden: true });
-    await expect(ended.first()).toBeAttached({ timeout: 60_000 });
+    const reply = page.getByRole("tabpanel", { name, exact: true }).getByRole("article", { name: /^Codex, / });
+    await expect(reply.getByRole("button", { name: "Show stats", exact: true, includeHidden: true })).toBeAttached({ timeout: 60_000 });
   }
 
   public static async chooseAsync(page: Page, name: string, item: string): Promise<void> {

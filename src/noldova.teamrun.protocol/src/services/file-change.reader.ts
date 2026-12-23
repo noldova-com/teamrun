@@ -10,12 +10,17 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { DetailKind } from "../enums/detail-kind.js";
 import { DiffLineKind } from "../enums/diff-line-kind.js";
+import { TreeComparison } from "../enums/tree-comparison.js";
 import { DiffLine } from "../models/diff-line.js";
 import { FileChangeSummary } from "../models/file-change-summary.js";
 import { FileEdit } from "../models/file-edit.js";
+import { FilePathKey } from "../models/file-path-key.js";
+import type { FileTrail } from "../models/file-trail.js";
 import type { Message } from "../models/message.js";
 import type { MessageDetail } from "../models/message-detail.js";
 import { Resources } from "../resources.js";
+import { FileFollower } from "./file-follower.js";
+import { UnifiedDiffReader } from "./unified-diff.reader.js";
 
 export class FileChangeReader {
   public editsOf(message: Message): readonly FileEdit[] {
@@ -23,15 +28,32 @@ export class FileChangeReader {
   }
 
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[] {
-    return FileChangeReader.read(details, true);
+    return FileChangeReader.read(details, true).filter(t => !t.isBackInPlace);
   }
 
   public editedFilesOf(message: Message): readonly FileEdit[] {
+    return this.followedFilesOf(message).filter(t => !t.isBackInPlace);
+  }
+
+  public followedFilesOf(message: Message): readonly FileEdit[] {
     return FileChangeReader.read(message.details, false);
   }
 
   public commandOutputsOf(message: Message): readonly FileEdit[] {
     return FileChangeReader.outputsIn(message.details, this.editedFilesOf(message));
+  }
+
+  public linesOf(message: Message, paths: readonly string[]): readonly DiffLine[] {
+    const keys = new Set(paths.map(t => FilePathKey.of(t)));
+    const found = [false, true].flatMap(withOutputs => {
+      const steps = new Map<FileEdit, MessageDetail>();
+      const trails = FileChangeReader.trailsIn(message.details, withOutputs, steps).filter(t => keys.has(FilePathKey.of(t.path)));
+      for (const trail of trails)
+        keys.delete(FilePathKey.of(trail.path));
+      const counted = new Set(trails.flatMap(t => t.counted));
+      return [...steps].filter(([edit]) => counted.has(edit));
+    });
+    return found.toSorted(([, a], [, b]) => a.sequence - b.sequence).flatMap(([edit]) => edit.lines);
   }
 
   public summariesIn(details: readonly MessageDetail[]): readonly FileChangeSummary[] {
@@ -40,8 +62,11 @@ export class FileChangeReader {
   }
 
   public sequencesOf(details: readonly MessageDetail[], path: string | null = null): readonly number[] {
-    const key = Object.isNull(path) ? null : FileChangeReader.keyOf(path);
-    const editing = details.filter(t => this.editsIn([t]).some(u => Object.isNull(key) || FileChangeReader.keyOf(u.path) === key));
+    const steps = new Map<FileEdit, MessageDetail>();
+    const trails = FileChangeReader.trailsIn(details, true, steps);
+    const found = Object.isNull(path) ? [...steps.keys()] : trails.filter(t => this.isSameFile(t.path, path)).flatMap(t => t.changes);
+    const changing = new Set(found.map(t => steps.get(t)));
+    const editing = details.filter(t => changing.has(t));
     const calls = new Set(editing.map(t => FileChangeReader.fieldOf(t, Resources.toolUseIdField)).filter(t => Object.isString(t)));
     const patches = details.filter(t => Object.isString(FileChangeReader.fieldOf(t, Resources.patchField))
       && calls.has(String(FileChangeReader.fieldOf(t, Resources.toolUseIdField))));
@@ -57,8 +82,8 @@ export class FileChangeReader {
   }
 
   private static outputsIn(details: readonly MessageDetail[], edited: readonly FileEdit[]): readonly FileEdit[] {
-    const keys = new Set(edited.map(t => FileChangeReader.keyOf(t.path)));
-    return FileChangeReader.read(details, true).filter(t => !keys.has(FileChangeReader.keyOf(t.path)));
+    const keys = new Set(edited.map(t => FilePathKey.of(t.path)));
+    return FileChangeReader.read(details, true).filter(t => !t.isBackInPlace && !keys.has(FilePathKey.of(t.path)));
   }
 
   private static fieldOf(detail: MessageDetail, field: string): JsonValue | undefined {
@@ -66,43 +91,42 @@ export class FileChangeReader {
   }
 
   public isSameFile(path: string, other: string): boolean {
-    return FileChangeReader.keyOf(path) === FileChangeReader.keyOf(other);
+    return FilePathKey.of(path) === FilePathKey.of(other);
   }
 
-  public byFile<T extends FileEdit | FileChangeSummary>(edits: readonly T[]): readonly (readonly T[])[] {
-    const files = new Map<string, T[]>();
-    for (const edit of edits) {
-      const key = FileChangeReader.keyOf(edit.path);
-      const known = files.get(key);
-      if (Object.isUndefined(known))
-        files.set(key, [edit]);
-      else
-        known.push(edit);
-    }
-
-    return [...files.values()];
+  public trailsOf<T extends FileEdit | FileChangeSummary>(replies: readonly (readonly T[])[],
+    names: readonly string[] = []): readonly FileTrail<T>[] {
+    return FileFollower.trailsOf(replies, names);
   }
 
   private static read(details: readonly MessageDetail[], withOutputs: boolean): readonly FileEdit[] {
-    const edits: FileEdit[] = [];
-    const compared = new Map<FileEdit, boolean>();
+    return FileChangeReader.trailsIn(details, withOutputs).map(t => new FileEdit(t.path, t.kind, t.counted.flatMap(u => u.lines), t.earlierPaths, t.past));
+  }
+
+  private static trailsIn(details: readonly MessageDetail[], withOutputs: boolean,
+    steps: Map<FileEdit, MessageDetail> | null = null): readonly FileTrail<FileEdit>[] {
+    const files = new FileFollower<FileEdit>();
     const patches = FileChangeReader.patchesOf(details);
     for (const detail of details) {
       if (!FileChangeReader.isJsonObject(detail.payload))
         continue;
+      const compared = new Map<FileEdit, TreeComparison>();
       const changes = FileChangeReader.arrayOf(detail.payload[Resources.changesField]);
       const found = detail.kind === DetailKind.FileChange && !Object.isNull(changes)
         ? FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)), FileChangeReader.sendsContent(detail.payload),
           detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null)
         : FileChangeReader.readClaudeTool(detail.payload, patches);
       const scratch = FileChangeReader.scratchKeyOf(detail.payload);
-      edits.push(...found.filter(t => !FileChangeReader.isInScratch(scratch, t.path)));
+      const edits = found.filter(t => ![t.startPath, t.path].every(u => FileChangeReader.isInScratch(scratch, u)));
+      for (const edit of edits)
+        steps?.set(edit, detail);
+      files.addTogether(edits, compared);
     }
 
-    return FileChangeReader.merge(edits, compared);
+    return files.trails;
   }
 
-  private static readCodexChanges(changes: readonly JsonValue[], sendsContent: boolean, compared: Map<FileEdit, boolean> | null): FileEdit[] {
+  private static readCodexChanges(changes: readonly JsonValue[], sendsContent: boolean, compared: Map<FileEdit, TreeComparison> | null): FileEdit[] {
     const edits: FileEdit[] = [];
     for (const change of changes) {
       if (!FileChangeReader.isJsonObject(change))
@@ -112,9 +136,10 @@ export class FileChangeReader {
         continue;
       const kind = FileChangeReader.kindOf(change[Resources.kindField]);
       const diff = change[Resources.diffField];
-      const edit = new FileEdit(path, kind, Object.isString(diff) ? FileChangeReader.changeLines(kind, diff, sendsContent) : [],
-        FileChangeReader.movePathOf(change[Resources.kindField]));
-      compared?.set(edit, Object.isString(diff) && FileChangeReader.isWhole(diff));
+      const movePath = FileChangeReader.movePathOf(change[Resources.kindField]);
+      const edit = new FileEdit(movePath ?? path, kind, Object.isString(diff) ? FileChangeReader.changeLines(kind, diff, sendsContent) : [],
+        Object.isNull(movePath) ? [] : [path]);
+      compared?.set(edit, Object.isString(diff) && FileChangeReader.isWhole(diff) ? TreeComparison.Whole : TreeComparison.Cut);
       edits.push(edit);
     }
 
@@ -133,7 +158,7 @@ export class FileChangeReader {
     const patch = Object.isString(toolUseId) ? patches.get(toolUseId) : undefined;
     if (!Object.isUndefined(patch) && Resources.patchedTools.includes(tool))
       return [new FileEdit(path, patch.startsWith(Resources.newFilePatchStart) ? Resources.addKind : Resources.updateKind,
-        FileChangeReader.parseUnifiedDiff(patch))];
+        UnifiedDiffReader.read(patch))];
     switch (tool) {
       case Resources.notebookEditTool:
         return [new FileEdit(path, Resources.updateKind,
@@ -176,18 +201,6 @@ export class FileChangeReader {
     return [...removed, ...added];
   }
 
-  private static parseUnifiedDiff(diff: string): DiffLine[] {
-    return diff.split(Resources.lineSeparator).filter(t => t.length > 0).map(line => {
-      if (line.startsWith(Resources.diffAddedFilePrefix) || line.startsWith(Resources.diffRemovedFilePrefix) || line.startsWith(Resources.diffHunkPrefix))
-        return new DiffLine(DiffLineKind.Meta, line);
-      if (line.startsWith(Resources.diffAddedPrefix))
-        return new DiffLine(DiffLineKind.Added, line.slice(1));
-      if (line.startsWith(Resources.diffRemovedPrefix))
-        return new DiffLine(DiffLineKind.Removed, line.slice(1));
-      return new DiffLine(DiffLineKind.Context, line.startsWith(Resources.diffContextPrefix) ? line.slice(1) : line);
-    });
-  }
-
   private static kindOf(kind: JsonValue | undefined): string {
     const value = Object.isString(kind) && kind.startsWith(Resources.jsonObjectStart) ? FileChangeReader.parse(kind) : kind;
     if (Object.isString(value))
@@ -215,7 +228,7 @@ export class FileChangeReader {
   private static changeLines(kind: string, diff: string, sendsContent: boolean): DiffLine[] {
     const whole = !sendsContent ? null : kind === Resources.addKind ? DiffLineKind.Added : kind === Resources.deleteKind ? DiffLineKind.Removed : null;
     if (Object.isNull(whole))
-      return FileChangeReader.parseUnifiedDiff(diff);
+      return UnifiedDiffReader.read(diff);
     if (diff.length === 0)
       return [];
     const content = diff.endsWith(Resources.lineSeparator) ? diff.slice(0, -Resources.lineSeparator.length) : diff;
@@ -235,38 +248,15 @@ export class FileChangeReader {
     }
   }
 
-  private static merge(edits: readonly FileEdit[], compared: ReadonlyMap<FileEdit, boolean>): readonly FileEdit[] {
-    const merged = new Map<string, FileEdit>();
-    const fromTree = new Set<string>();
-    for (const edit of edits) {
-      const key = FileChangeReader.keyOf(edit.path);
-      const previous = merged.get(key);
-      const replaces = compared.has(edit) && !fromTree.has(key);
-      if (Object.isUndefined(previous) || (replaces && compared.get(edit) === true))
-        merged.set(key, edit);
-      else if (!replaces)
-        merged.set(key, new FileEdit(previous.path, previous.kind, [...previous.lines, ...edit.lines], previous.movePath));
-      if (merged.get(key) === edit && compared.has(edit))
-        fromTree.add(key);
-    }
-
-    return [...merged.values()];
-  }
-
-  private static keyOf(path: string): string {
-    const slashed = path.replaceAll(Resources.backslash, Resources.slash);
-    return Resources.drivePathPattern.test(path) || path.includes(Resources.backslash) ? slashed.toLowerCase() : slashed;
-  }
-
   private static scratchKeyOf(payload: JsonObject): string | null {
     const root = payload[Resources.scratchRootField];
-    return Object.isString(root) && root.length > 0 ? FileChangeReader.keyOf(root) : null;
+    return Object.isString(root) && root.length > 0 ? FilePathKey.of(root) : null;
   }
 
   private static isInScratch(scratch: string | null, path: string): boolean {
     if (Object.isNull(scratch))
       return false;
-    const key = FileChangeReader.keyOf(path);
+    const key = FilePathKey.of(path);
     return key === scratch || key.startsWith(`${scratch}${Resources.slash}`);
   }
 

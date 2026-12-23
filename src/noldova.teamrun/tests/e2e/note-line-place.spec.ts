@@ -109,15 +109,18 @@ class NoteLinePlace {
   }
 
   private static async expectRowsInLineAsync(page: Page, rows: number, when: string): Promise<void> {
-    const reply = page.locator("nol-teamrun-history-message .activity-line");
+    const reply = page.locator("nol-teamrun-history-message").filter({ has: page.locator(".activity-line .running-dot") });
     const notes = page.locator("nol-teamrun-person-flags .row");
     await expect(notes).toHaveCount(rows);
-    const middle = await NoteLinePlace.middleOfAsync(reply.locator(".dot"));
-    const text = await ElementBox.ofAsync(reply.locator(".activity-label, .activity-text"));
+    const edge = (await ElementBox.ofAsync(reply.locator(".nol-message-content"))).left;
+    const middles = new Set<number>();
     for (const note of await notes.all()) {
-      ElementBox.expectAt(await NoteLinePlace.middleOfAsync(note.locator(".dot")), middle, `the middle of a note's dot, ${when}`);
-      ElementBox.expectAt((await ElementBox.ofAsync(note.locator(".line"))).left, text.left, `the start of a note's text, ${when}`);
+      const dot = await ElementBox.ofAsync(note.locator(".dot"));
+      ElementBox.expectAt((await ElementBox.ofAsync(note.locator("nol-teamrun-teammate-status"))).left, edge, `the start of a note's dot, ${when}`);
+      expect((await ElementBox.ofAsync(note.locator(".line"))).left, `a note's text after its dot, ${when}`).toBeGreaterThan(dot.right);
+      middles.add(Math.round(await NoteLinePlace.middleOfAsync(note.locator(".dot")) * 100));
     }
+    expect(middles.size, `the notes' dots in one column, ${when}`).toBe(1);
   }
 
   private static async placedOfAsync(note: Locator): Promise<string> {
@@ -146,13 +149,13 @@ class NoteLinePlace {
   }
 }
 
-test("a note's blue dot and its text stand where a running reply's line has its own, at each message text size, with one note and several", async ({ app }) => {
+test("a note's blue dot stands at a running reply's text edge with its text after it, at each message text size, with one note and several", async ({ app }) => {
   const page = await app.openChatAsync();
   await app.sendAsync(NoteLinePlace.ASKED);
   const notes = page.locator("nol-teamrun-person-flags");
   const more = notes.getByRole("button", { name: "1 more", exact: true });
   await expect(notes.locator(".line")).toHaveText([NoteLinePlace.NEWER], { timeout: 60_000 });
-  await expect(page.locator("nol-teamrun-history-message .activity-line .dot")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("nol-teamrun-history-message .activity-line .running-dot")).toBeVisible({ timeout: 60_000 });
 
   for (const size of NoteLinePlace.SIZES) {
     await NoteLinePlace.chooseSizeAsync(page, size);
@@ -169,6 +172,7 @@ test("a note's blue dot and its text stand where a running reply's line has its 
   await expect(more).toBeHidden();
   await NoteLinePlace.expectInLineAsync(page, 1, "with one note");
   expect(app.unexpectedFailures).toEqual([]);
+  await ChatDocks.quitAsync(app, [], true);
 });
 
 test("a note's buttons stand under it when it doesn't fit beside them, in a wide, a half-width and a side-panel chat, with several notes and one",
@@ -194,6 +198,7 @@ test("a note's buttons stand under it when it doesn't fit beside them, in a wide
     await NoteLinePlace.keepNewestAsync(panel);
     await NoteLinePlace.expectButtonsAsync(panel, NoteLinePlace.UNDER, "the only one in the side panel");
     expect(app.unexpectedFailures).toEqual([]);
+    await ChatDocks.quitAsync(app, [], true);
   });
 
 test("a note's buttons stay within a side-panel chat at the largest message text size, with several notes, folded and open", async ({ app }) => {
@@ -210,4 +215,5 @@ test("a note's buttons stay within a side-panel chat at the largest message text
   await expect(panel.getByRole("button", { name: "Show less", exact: true })).toBeVisible();
   await NoteLinePlace.expectWithinAsync(panel, "open");
   expect(app.unexpectedFailures).toEqual([]);
+  await ChatDocks.quitAsync(app, [], true);
 });

@@ -121,7 +121,7 @@ export class ChatNamesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Message", sent.id, ChangeOperation.Update, JSON.stringify(ChatNamesMigrationTests.oldMessage(sent)));
       await legacy.database.changeFeed.appendAsync("Approval", "a1", ChangeOperation.Insert, JSON.stringify(ChatNamesMigrationTests.approvalPayload));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const connection = current.database.connection;
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
@@ -130,10 +130,10 @@ export class ChatNamesMigrationTests {
       .map(t => ChatNamesMigrationTests.namesAsync(connection, `SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
     Assert.areEqual(["IX_approvals_chatId_listed", "IX_backgroundTasks_chatId",
       "IX_chatTeammates_teammateId", "IX_chatWakes_chatId", "IX_chatWakes_state", "IX_chats_projectId", "IX_clearedPlans_chatId",
-      "IX_messages_chatId_sequence_attachments", "IX_messages_chatId_sequence_open", "IX_messages_chatId_sequence_plans",
-      "IX_messages_chatId_sequence_runningSubAgents", "IX_messages_chatId_sequence_subAgents", "IX_messages_chatId_sequence_written", "IX_messages_chatId_status",
-      "IX_messages_chatId_teammateId_usage", "IX_messages_chatId_updatedAt",
-      "IX_runOutputs_chatId",
+      "IX_messageFacts_chatId_sequence_attachments", "IX_messageFacts_chatId_sequence_plans", "IX_messageFacts_chatId_sequence_runningSubAgents",
+      "IX_messageFacts_chatId_sequence_subAgents", "IX_messageFacts_chatId_sequence_written", "IX_messageFacts_chatId_teammateId_usage",
+      "IX_messages_chatId_sequence_open", "IX_messages_chatId_status", "IX_messages_chatId_updatedAt",
+      "IX_runOutputs_chatId", "IX_sessionReminders_chatId",
       "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId"].join(","),
       await ChatNamesMigrationTests.namesAsync(connection,
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
@@ -168,7 +168,7 @@ export class ChatNamesMigrationTests {
       await legacy.database.connection.executeAsync(new SqlQuery("DROP INDEX UX_messages_conversationId_sequence"));
       await legacy.database.connection.executeAsync(new SqlQuery("CREATE UNIQUE INDEX IX_messages_conversationId_sequence ON messages (conversationId, sequence)"));
     }
-    await using current = await TestDatabase.openAsync(directory.path);
+    await using current = await TestDatabase.migrateAsync(directory.path);
     const indexes = await current.database.connection.queryAsync(new SqlQuery("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages' AND name LIKE '%sequence' ORDER BY name"));
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);

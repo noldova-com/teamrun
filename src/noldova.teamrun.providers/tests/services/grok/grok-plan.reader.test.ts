@@ -20,10 +20,11 @@ export class GrokPlanReaderTests {
   public readsGroksPlanContentAndNoneWithoutAPlanFile(): void {
     const read = (value: JsonObject): string | null => {
       const plan = GrokPlanReaderTests.reader.read(JsonReader.fromValue(value));
-      return Object.isNull(plan) ? null : `${plan.text}|${plan.steps.length}`;
+      return Object.isNull(plan) ? null : `${plan.text}|${plan.steps.length}|${JSON.stringify(plan.further)}`;
     };
 
-    Assert.areEqual(JSON.stringify(["# Tidy|0", null, null, null, null]), JSON.stringify([read({ planContent: "# Tidy" }), read({ planContent: null }), read({ planContent: " " }),
+    Assert.areEqual(JSON.stringify(["# Tidy|0|{}", `# Tidy|0|{"input":{"risk":"low"}}`, null, null, null, null]), JSON.stringify([read({ planContent: "# Tidy" }), read({ sessionId: "s", toolCallId: "t", planContent: "# Tidy", risk: "low", _meta: {} }),
+      read({ planContent: null }), read({ planContent: " " }),
       read({ planContent: 3 }), read({})]));
   }
 

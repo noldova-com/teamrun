@@ -77,7 +77,7 @@ for (const load of LOADS)
     };
     await expect.poll(() => readRows().filter(t => t["status"] === "Completed").length, { timeout: 120_000 }).toBe(2);
     expect(app.quit()).toContain("\"outcome\":\"Quit\"");
-    await app.waitForExitAsync();
+    expect(await app.waitForExitAsync()).toBe(0);
 
     const [asked, answered] = readRows();
     const database = new DatabaseSync(module, { timeout: 5_000 });

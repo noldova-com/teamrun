@@ -13,14 +13,14 @@ import { mock } from "node:test";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
 } from "@noldova/teamrun.core";
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
-  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
+  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -77,7 +77,10 @@ import {
   DataFolder,
   Draft,
   DraftDiscardParams,
+  DraftReadParams,
   DraftSaveParams,
+  DraftState,
+  DraftWriteId,
   ChatRenameParams,
   ChatResponderParams,
   ChatResponder,
@@ -136,6 +139,7 @@ import {
 import { DetailKind, MessageAuthor, MessageDetail, MessageStatus, ReplyPlan, WrittenImageReader, WrittenImageReadParams } from "@noldova/teamrun.protocol";
 import { OwnMcpServer, OwnMcpServerState } from "@noldova/teamrun.protocol";
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
@@ -555,6 +559,130 @@ export class RequestDispatcherTests {
     Assert.areEqual(["ok", "ok", "ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(99_999, "100K", null)}`].join("|"),
       outcomes.join("|"));
     Assert.areEqual("Ada 400000,Bo 900000,Cy 5000000", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
+  }
+
+  @TestMethod
+  public async savesAModelGivenByAMovingNameAsTheExactIdTheProviderListsNowAndAnswersWithIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const chat = await host.createChatAsync();
+    const requested = new RequestedSettings("fake", "opus", "high", null, null);
+    const saved: unknown[] = [];
+    for (const version of ["opus-5", "opus-6"]) {
+      host.adapter.models = [version];
+      host.adapter.movingIds = { [version]: ["opus"] };
+      const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+        new TeammateCreateParams(`Ada ${version}`, null, provider.id, Harness.Provider, "opus", null).toJson()));
+      host.adapter.models = [`${version}-next`, version];
+      host.adapter.movingIds = { [`${version}-next`]: ["opus"] };
+      const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
+        TeammateUpdateParams.of(created.id, { model: "opus" }, provider.id).toJson()));
+      const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+        new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
+      const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave,
+        new ComposerDefaultSaveParams({ kind: "fake", model: "opus", providerId: provider.id }).toJson());
+      const told = host.listener.events.findLast(t => t.name === EventName.ComposerDefaultUpdated)?.payload;
+      const answering = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
+        new ChatResponderParams(chat.id, new ChatResponder(null, requested, provider.id)).toJson()));
+      saved.push([created.model, updated.model, chosen.requested.model, (choice as JsonObject)["model"], (told as JsonObject)["model"], answering.responder?.requested?.model,
+        answering.responder?.requested?.effort]);
+    }
+
+    Assert.areEqual(JSON.stringify([["opus-5", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "opus-5-next", "high"],
+      ["opus-6", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "opus-6-next", "high"]]), JSON.stringify(saved));
+  }
+
+  @TestMethod
+  public async readsTheListAgainForAListedNameThatCanMoveAndSavesTheVersionItHasByThen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.isMovingModel = (_provider, model) => model === "opus";
+    const provider = await host.createProviderAsync();
+    const requested = new RequestedSettings("fake", "opus", null, null, null);
+    host.adapter.models = ["opus", "opus-4"];
+    await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+
+    host.adapter.models = ["opus-5", "opus-4"];
+    host.adapter.movingIds = { "opus-5": ["opus"] };
+    const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "opus", null).toJson()));
+    host.adapter.models = ["opus-6", "opus-5", "opus-4"];
+    host.adapter.movingIds = { "opus-6": ["opus"] };
+    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+      new DefaultTeammateSetParams(new DefaultTeammate(requested, provider.id)).toJson()));
+
+    Assert.areEqual("opus-5 opus-6 opus-5", [created.model, chosen.requested.model, (await host.teammates.findAsync(created.id))?.model].join(" "));
+  }
+
+  @TestMethod
+  public async savesADefaultAndAResponderWithNoProviderAndAChoiceWithNoModelAsGiven(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    host.adapter.movingIds = { "fake-large": ["large"] };
+    const requested = new RequestedSettings("fake", "large", null, null, null);
+
+    const chosen = DefaultTeammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DefaultTeammateSet,
+      new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson()));
+    const choice = await RequestDispatcherTests.succeed(host, MethodName.ComposerDefaultSave, new ComposerDefaultSaveParams({ kind: "fake", model: null }).toJson());
+    const named = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(teammate.id)).toJson()));
+    const open = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson()));
+
+    Assert.areEqual(JSON.stringify(["large", { kind: "fake", model: null }, teammate.id, "large"]),
+      JSON.stringify([chosen.requested.model, choice, named.responder?.teammateId, open.responder?.requested?.model]));
+  }
+
+  @TestMethod
+  public async changesATeammateSavedUnderAMovingNameOnTheVersionThatNameHadNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.movingIds = { "fake-large": ["large"] };
+    const provider = await host.createProviderAsync();
+    const old = await host.teammates.createAsync(new TeammateCreateParams("Old", null, provider.id, Harness.Provider, "large", null, null, null, null, [], false,
+      [new TeammateFallback(provider.id, "fake-large")]));
+
+    const updated = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
+      TeammateUpdateParams.of(old.id, { effort: "high" }, provider.id).toJson()));
+
+    Assert.areEqual("fake-large high 0", [updated.model, updated.effort, updated.fallbacks.length].join(" "));
+  }
+
+  @TestMethod
+  public async refusesOnlyWhatAnUpdateSetsOrAddsWhenATeammatesModelAndATakeOverEntryLeftTheList(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const kept = new TeammateFallback(work.id, "gone-too");
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, work.id, Harness.Provider, "gone", "max", null, null, 200_000, [], false, [kept]));
+    const update = (changes: ITeammateChanges): Promise<string> => RequestDispatcherTests.updateOutcomeAsync(host, TeammateUpdateParams.of(ada.id, changes, work.id));
+
+    const taken = [await update({ effort: "medium" }), await update({ model: "gone", effort: "high" }), await update({ sustain: true }),
+      await update({ fallbacks: [new TeammateFallback(work.id, "gone-too", "medium"), new TeammateFallback(work.id, "fake-large")] })];
+    const refused = [await update({ model: "gone-too" }), await update({ fallbacks: [kept, new TeammateFallback(work.id, "gone-as-well")] }),
+      await update({ contextWindow: 100_000 })];
+    const saved = await host.teammates.findAsync(ada.id);
+
+    Assert.areEqual("ok|ok|ok|ok", taken.join("|"));
+    Assert.areEqual([`${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "gone-too", ["fake-small", "fake-large"])}`,
+      `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryModelUnlisted("gone-as-well", "Fake provider")}`,
+      `${ErrorCode.InvalidParams} contextWindow ${Resources.contextWindowUnavailable}`].join("|"), refused.join("|"));
+    Assert.areEqual("gone high 200000 true gone-too,fake-large", [saved?.model, saved?.effort, saved?.contextWindow, saved?.sustain, saved?.fallbacks.map(t => t.model).join()].join(" "));
+  }
+
+  @TestMethod
+  public async refusesASecondTakeOverEntryForAModelThatLeftTheListInEitherOrderAndTakesAnEffortChangeOfTheFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const [high, medium] = [new TeammateFallback(work.id, "gone", "high"), new TeammateFallback(work.id, "gone", "medium")];
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, work.id, Harness.Provider, null, null, null, null, null, [], false, [high]));
+    const update = (...fallbacks: TeammateFallback[]): Promise<string> =>
+      RequestDispatcherTests.updateOutcomeAsync(host, TeammateUpdateParams.of(ada.id, { fallbacks }, work.id));
+
+    const outcomes = [await update(high, medium), await update(medium, high), await update(medium)];
+
+    const refusal = `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryModelUnlisted("gone", "Fake provider")}`;
+    Assert.areEqual([refusal, refusal, "ok"].join("|"), outcomes.join("|"));
+    Assert.areEqual("gone medium", (await host.teammates.findAsync(ada.id))?.fallbacks.map(t => `${t.model} ${t.effort}`).join());
   }
 
   @TestMethod
@@ -1363,16 +1491,18 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
     host.adapter.holdSignInUntilAbort = true;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     const controller = new AbortController();
 
     const signing = host.dispatcher.dispatch(new Request("r", MethodName.ProviderSignIn, new ProviderIdParams(provider.id).toJson()), controller.signal);
     await host.until("the sign-in", () => host.adapter.signedInProviders.length === 1, new BoundingWork("the sign-in request", signing));
     controller.abort();
     const response = await signing;
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
 
     Assert.isFalse(response.hasErrors);
     Assert.areEqual(AuthStatus.Unknown, Provider.fromJson(response.payload).authStatus);
-    Assert.areEqual(0, host.adapter.checkedProviders.length);
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
   }
 
   @TestMethod
@@ -2069,7 +2199,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(`chart.png:image/png:${png.length}`, `${copied.name}:${copied.mediaType}:${copied.size}`);
     Assert.areEqual(join(host.directory.path, "shared-images"), dirname(copied.path));
     Assert.areEqual(png.toString("hex"), readFileSync(copied.path).toString("hex"));
-    Assert.areEqual(realpathSync(stored), kept.path);
+    Assert.areEqual(realpathSync.native(stored), kept.path);
     Assert.areEqual("NotFound,NotFound", refused.map(t => t.info?.name).join(","));
   }
 
@@ -2079,19 +2209,22 @@ export class RequestDispatcherTests {
     const chat = await host.createChatAsync();
     const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
 
-    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi", [file]).toJson()));
-    const read = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson()));
-    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard, new DraftDiscardParams(chat.id, saved.revision).toJson());
-    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson());
-    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new ChatIdParams("missing").toJson()));
+    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave,
+      new DraftSaveParams(chat.id, "Hi", [file], 0, new DraftWriteId("main", "save-1")).toJson()));
+    const read = DraftState.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new DraftReadParams(chat.id, "main").toJson()));
+    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard,
+      new DraftDiscardParams(chat.id, saved.revision, new DraftWriteId("main", "discard-1")).toJson());
+    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new DraftReadParams(chat.id, "main").toJson());
+    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new DraftReadParams("missing", "main").toJson()));
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi").toJson()));
 
-    Assert.areEqual(JSON.stringify(saved.toJson()), JSON.stringify(read.toJson()));
+    Assert.areEqual(JSON.stringify(saved.toJson()), JSON.stringify(read.draft?.toJson()));
+    Assert.areEqual("save-1", read.lastWrite?.id);
     Assert.areEqual(1, saved.attachments.length);
-    Assert.isNull(discarded);
-    Assert.isNull(empty);
+    Assert.areEqual(JSON.stringify({ revision: 2, draft: null, lastWrite: { id: "discard-1", revision: 2, attachments: [] } }), JSON.stringify(discarded));
+    Assert.areEqual(JSON.stringify(discarded), JSON.stringify(empty));
     Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
     Assert.areEqual(MethodName.DraftSave, unsupported.info?.arguments[0]);
@@ -2363,6 +2496,32 @@ export class RequestDispatcherTests {
 
     Assert.areEqual("[]", JSON.stringify(empty));
     Assert.areEqual(JSON.stringify([new TeammateLastReply(ada.id, chat.id, "reply", "Done.", "t2").toJson()]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async listsTheChatsATeammateHasItsOwnModeOrModelInTheLastUpdatedFirst(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const [ada, bo] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, null, null))];
+    const [first, second, plain] = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
+    for (const chat of [first, second, plain])
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(plain.id, bo.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(plain.id, bo.id, "plan"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(first.id, ada.id, "plan"));
+    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(second.id, ada.id, new ChatMemberSettings("fake-large", "high")));
+    const settled = Date.now();
+    while (Date.now() <= settled)
+      await Promise.resolve();
+    await host.chats.renameAsync(new ChatRenameParams(first.id, "Fix login"));
+
+    const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams(ada.id).toJson());
+    const unknown = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams("nobody").toJson());
+
+    Assert.areEqual(JSON.stringify([new TeammateChatSettings(first.id, "Fix login", "plan", null).toJson(),
+      new TeammateChatSettings(second.id, second.title, null, new ChatMemberSettings("fake-large", "high")).toJson()]), JSON.stringify(listed));
+    Assert.areEqual("[]", JSON.stringify(unknown));
   }
 
   @TestMethod
@@ -2718,6 +2877,31 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([["run bob-late", "Running"], ["run task-2", "Running"], ["run task-1", "Stopped"]]),
       JSON.stringify(await RequestDispatcherTests.tasksOfAsync(host, chat.id)));
     Assert.areEqual(JSON.stringify([["run task-3", "Stopped"]]), JSON.stringify(await RequestDispatcherTests.tasksOfAsync(host, other.id)));
+  }
+
+  @TestMethod
+  @TestData(false, 1)
+  @TestData(true, 2)
+  public async stopsAHelperThatStartsAfterAStopAndItsTeammatesRemovalOnceAndAgainOnlyWhenTheStopIsRefused(refuses: boolean, asked: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada, listeners } = await RequestDispatcherTests.teamWithTasks(host);
+    const [listener] = listeners;
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.teammateId === ada.id);
+    Assert.isDefined(listener);
+    Assert.isDefined(reply);
+    const stops: string[] = [];
+
+    await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ChatMemberParams(chat.id, ada.id).toJson());
+    await listener.onTaskStartedAsync(new TaskStart("helper", "Explore", () => {
+      stops.push("helper");
+      ChangeSignal.notify();
+      return refuses && stops.length === 1 ? Promise.reject(new RangeError("still busy")) : Promise.resolve();
+    }, "helper"));
+    await host.until("the helper's stops", () => stops.length >= asked);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(asked, stops.length);
   }
 
   @TestMethod

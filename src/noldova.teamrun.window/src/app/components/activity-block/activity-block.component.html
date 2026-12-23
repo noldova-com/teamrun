@@ -42,9 +42,38 @@ LICENSE file in the root directory of this source tree.
 } @else {
   <ol class="calls">
     @for (row of rows(); track row.key) {
-      <li [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)">
+      <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)">
         @if (row.call; as call) {
-          <nol-tool-call [call]="call" [views]="row.views" [childrenStep]="resources.activityChildrenStep" [shownTitles]="row.titles" [titleTooltip]="null" (viewsChange)="remember(call, $event)"
+          @let opens = bodyOnly() || opensBody(call, row);
+          @let shown = bodyOnly() || opens && row.views.isExpanded(call);
+          @let ending = resources.formatStepEnding(call.status, call.error);
+          <ng-template #words>
+            @if (call.status === runningCall) {<span class="running-dot call-mark" aria-hidden="true"></span>}
+            <span class="call-glyph material-symbols-rounded" aria-hidden="true">{{ sentRows().has(row.key) ? null : glyphs().get(row.key) }}</span>
+            <span class="call-said"><span class="call-title" [attr.data-sent]="sentRows().has(row.key) ? row.key : null" [attr.title]="sentRows().has(row.key) ? null : call.title">@if (sentRows().get(row.key); as sent) {<span class="call-sent">{{ sent.lead }}</span>@if (!shown) {<span class="call-rest"> · {{ sent.words }}</span>}} @else {{{ row.titles.get(call.id) ?? call.title }}}@if (call.note; as note) {<span> · {{ note }}</span>}@if (ending.length > 0) {<span class="call-ending"> · {{ ending }}</span>}@if (call.status === runningCall) {<span class="call-state">{{ resources.workRunning }}</span>}</span>
+            @if (opens) {<span class="call-arrow material-symbols-rounded" aria-hidden="true">{{ shown ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
+          </ng-template>
+          @if (!bodyOnly()) {
+            @if (opens) {
+              <button type="button" class="call-row" data-nol-resizes-row [attr.aria-expanded]="shown" (click)="toggleCall(row, call)"><ng-container [ngTemplateOutlet]="words" /></button>
+            } @else {
+              <div class="call-row"><ng-container [ngTemplateOutlet]="words" /></div>
+            }
+          }
+          @if (movableSteps().has(row.key)) {
+            <button type="button" nol-button class="step-move call-move" [variant]="text" [size]="smallButton" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
+              (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
+          }
+          @if (sentRows().get(row.key); as sent) {
+            @if (shown) {
+              <nol-markdown-view class="call-body call-thought" [text]="linked(sent.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+                (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+            }
+          } @else if (shown && isThought(row)) {
+            <nol-markdown-view class="call-body call-thought" [text]="linked(row.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+              (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+          } @else if (shown) {
+          <nol-tool-call class="call-body raw-output" [class.titled-error]="ending.length > 0" [nolTeamrunOutputStart]="call.status === failedCall" [call]="call" [views]="row.views" [childrenStep]="resources.activityChildrenStep" [shownTitles]="row.titles" [titleTooltip]="null" (viewsChange)="remember(call, $event)"
             (outputRequest)="loadOutput($event)">
             <ng-template nolToolCallOutput let-shown>
               @if (plans().get(shown.id); as plan) {
@@ -66,18 +95,15 @@ LICENSE file in the root directory of this source tree.
                 <nol-teamrun-image-preview class="step-screenshot" [image]="shot" [showCaption]="false" />
               }
             </ng-template>
-            @if (movableSteps().has(row.key)) {
-              <button type="button" nol-button nolToolCallAction class="step-move" [variant]="text" [size]="smallButton" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
-                (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
-            }
           </nol-tool-call>
+          }
         } @else if (row.isUnreadable) {
-          <p class="step-unreadable nol-teamrun-note-line" role="note">
+          <p class="call-whole step-unreadable nol-teamrun-note-line" role="note">
             <span class="nol-teamrun-note-line-glyph material-symbols-rounded" aria-hidden="true">{{ resources.unreadableStepGlyph }}</span>
             <span class="nol-teamrun-note-line-text">{{ row.text }}</span>
           </p>
         } @else {
-          <nol-markdown-view class="step-text" [text]="row.text" [mentions]="mentions()" [fileLinks]="true" [shellRuns]="shellRuns()"
+          <nol-markdown-view class="call-whole step-text" [text]="row.text" [mentions]="mentions()" [fileLinks]="true" [shellRuns]="shellRuns()"
             [shellRunOutputs]="runOutputsOf(row.key)" [shellRunStates]="runStatesOf(row.key)" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)"
             (shellRun)="shellRun.emit({ run: $event, site: siteOf(row.key) })">
             <ng-template nolShellRunOutput let-block>

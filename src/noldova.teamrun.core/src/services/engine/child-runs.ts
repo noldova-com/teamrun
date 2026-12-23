@@ -33,6 +33,7 @@ import { HandedTeammate } from "../../models/handed-teammate.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -137,8 +138,12 @@ export class ChildRuns {
   }
 
   public async stopAllAsync(): Promise<void> {
-    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
+    await this.stopSubAgentsAsync();
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
+  }
+
+  public async stopSubAgentsAsync(): Promise<void> {
+    await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
   }
 
   public async startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent> {
@@ -179,8 +184,13 @@ export class ChildRuns {
       const runs = Object.isNull(now) ? requested : now.requested;
       const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
       const reads = Object.isNull(now) ? readOnly : ReadOnlyLaunch.isReadOnly(runs, this.registry.get(runs.kind));
-      const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, Object.isNull(now) ? turn.provider : now.provider,
-        launched => this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal])));
+      const chosen = Object.isNull(now) ? turn.provider : now.provider;
+      const running = AbortSignal.any([turn.run.signal, child.signal]);
+      const selectAsync = (launched: Provider | null, signal: AbortSignal = running): Promise<SharedMcpSelection> =>
+        this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, signal);
+      const selectPlannedAsync = (signal: AbortSignal): Promise<SharedMcpSelection> =>
+        ReadOnlyLaunch.plannedServersAsync(parent, child.id, signal, () => selectAsync(chosen, AbortSignal.any([running, signal])));
+      const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, chosen, selectAsync);
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
@@ -198,7 +208,8 @@ export class ChildRuns {
       child.useInstructionEdits(edits);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [],
         Resources.formatSubAgentInstructions(instructions, scratch, extras, edits),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits);
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false, edits,
+        isExplorer ? undefined : selectPlannedAsync);
     };
     this.subAgents.set(child.id, child);
     this.watchUntilReleased(child, turn);
@@ -215,7 +226,15 @@ export class ChildRuns {
       throw error;
     }
     const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
-    const run = (): Promise<void> => child.executeAsync(this.registry, request);
+    const run = async (): Promise<void> => {
+      const leaveScratch = await this.context.scratchActivity.enterAsync(turn.message.chatId, child.signal);
+      try {
+        await child.executeAsync(this.registry, request);
+      }
+      finally {
+        leaveScratch();
+      }
+    };
     const done = ahead.then(run, run);
     if (!isExplorer)
       this.writers.set(root, done);

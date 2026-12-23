@@ -20,7 +20,6 @@ import { ExecutableNotFoundException } from "../../exceptions/executable-not-fou
 import { ModelListException } from "../../exceptions/model-list.exception.js";
 import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.exception.js";
 import type { IAcpAgent } from "../../interfaces/i-acp-agent.js";
-import type { IAcpModelStore } from "../../interfaces/i-acp-model-store.js";
 import type { IAcpSignOutReader } from "../../interfaces/i-acp-sign-out.reader.js";
 import type { IAcpAccountReader } from "../../interfaces/i-acp-account.reader.js";
 import type { IAcpQuestionReader } from "../../interfaces/i-acp-question.reader.js";
@@ -79,7 +78,6 @@ export class CopilotAgent implements IAcpAgent {
   public readonly toDos: IAcpToDoReader;
   public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = false;
-  public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.copilotAgentMode, Resources.copilotAgentModeName, Resources.copilotAgentModeDescription, false, false, false, true),
     new ProviderMode(Resources.copilotPlanMode, Resources.copilotPlanModeName, Resources.copilotPlanModeDescription, false, true),

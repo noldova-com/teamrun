@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, ContentClip, PermissionDetail, PermissionDetailKind,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, ContentClip, PermissionDetail, PermissionDetailKind,
   PermissionPayload, PermissionRisk as RequestRisk, QuestionOption
 } from "@noldova/teamrun.protocol";
 import { PermissionEffect, type PermissionRequest, PermissionRisk, PermissionScope, PermissionStatus } from "@noldova/ui.components.angular";
@@ -32,6 +32,29 @@ describe("ApprovalPermission", () => {
     asking("Delete the chat \"Old\"", new PermissionPayload("teamrun", "c1", risk, details));
   const served = (module: string, tool: string): Approval =>
     asking("Commit 2 files to dev8/1719-gemini-folder-trust", new PermissionPayload(module, "teamrun", RequestRisk.Medium, [], { tool, input: { message: "Fix" } }));
+
+  it("shows a final refusal without adding a choice to the saved request", () => {
+    const pending = permission(RequestRisk.High, []);
+    const denied = pending.withRefusal(null, SampleData.timestamp, ApprovalRefusal.ModeChanged);
+    const before = denied.toJson();
+    const card = ApprovalPermission.toRequest(denied, "Bob", null);
+
+    expect(card.status).toBe(PermissionStatus.Decided);
+    expect(card.decision?.decidedBy).toBe("TeamRun");
+    expect(denied.toJson()).toEqual(before);
+  });
+
+  it("keeps a mode refusal distinct from a withdrawal on a permission card", () => {
+    const pending = permission(RequestRisk.High, []);
+    const answer = new ApprovalAnswer("deny", PermissionStatus.Decided, new Date(SampleData.timestamp));
+    const denied = ApprovalPermission.toRequest(pending.withRefusal("deny", SampleData.timestamp, ApprovalRefusal.ModeChanged), "Bob", answer);
+    const withdrawn = ApprovalPermission.toRequest(pending.withRefusal(null, SampleData.timestamp, ApprovalRefusal.Withdrawn), "Bob", null);
+
+    expect(denied.description).toBe("TeamRun denied this request because the permission mode changed.");
+    expect(denied.decision?.decidedBy).toBe("TeamRun");
+    expect(withdrawn.description).toBe("This request was withdrawn before it was answered.");
+    expect(withdrawn.status).toBe(PermissionStatus.Withdrawn);
+  });
 
   it("heads a request by the words that say its keys are hidden, and leaves their own row out then", () => {
     const own = asking("Send keys to a terminal", new PermissionPayload("terminal", null, RequestRisk.High,
@@ -236,6 +259,22 @@ describe("ApprovalPermission", () => {
     expect(request.options.map(t => t.label)).toEqual(["Allow\\u{200B}", "Deny\\u{202E}"]);
   });
 
+  it("heads a plan by what it asks, tells only what stands beside the plan, and gives the plan as it is", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const plan = `# Move the cache\n\n1. Move\tit${flip}.`;
+    const ask = (kind: ApprovalKind, payload: JsonValue): Approval => new Approval("ap1", "m2", kind, "ExitPlanMode", "Move the cache", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const asked = [ask(ApprovalKind.Plan, { plan }), ask(ApprovalKind.Plan, { plan, input: { allowedPrompts: ["run tests"] }, subAgent: "Explorer", askReason: "To go on" }),
+      ask(ApprovalKind.Plan, { plan: " " }), ask(ApprovalKind.Tool, { plan })];
+    const requests = asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code"));
+
+    expect(requests.slice(0, 3).map(t => [t.heading, t.kind, t.details, t.description])).toEqual([
+      ["Approve the plan", "Claude Code · plan", null, null],
+      ["Approve the plan", "Claude Code · plan", `${Resources.askReasonLabel}: To go on\nallowedPrompts: ["run tests"]`, "Explorer asks"],
+      ["Approve the plan", "Claude Code · plan", "Move the cache\nKind: ExitPlanMode", null]]);
+    expect(requests[3]?.details).toContain("plan:");
+  });
+
   it("leaves the risk unknown, so a deny is the default, and heads each request by its kind", () => {
     const requests = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool].map(t => ApprovalPermission.toRequest(ofKind(t), "Alice", null, "Codex"));
 
@@ -298,6 +337,19 @@ describe("ApprovalPermission", () => {
       SampleData.timestamp, null, [], null, false, [clip]);
 
     expect([cut, whole].map(t => ApprovalPermission.toRequest(t, "Alice", null).description)).toEqual([Resources.approvalPartialNote, null]);
+  });
+
+  it("says that the provider didn't say what it will do when the request's step has neither an input nor changes", () => {
+    const ask = (payload: JsonValue): Approval => new Approval("ap1", "m2", ApprovalKind.Tool, "other", "summary", payload, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null);
+    const unsaid = [{ toolCall: { toolCallId: "t1" } }, { toolCall: { rawInput: {}, content: [] } }, { toolCall: { rawInput: " ", content: null } }];
+    const said = [{ toolCall: { rawInput: { path: "a.txt" } } }, { toolCall: { content: [{ type: "diff", path: "a.txt", newText: "b" }] } },
+      { toolCall: "t1" }, { other: 1 }, null];
+
+    expect(unsaid.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description))
+      .toEqual(unsaid.map(() => Resources.formatApprovalUnsaid("Gemini")));
+    expect(ApprovalPermission.toRequest(ask(unsaid[0] ?? null), "Alice", null).description).toBe(Resources.formatApprovalUnsaid(Resources.approvalUnnamedProvider));
+    expect(said.map(t => ApprovalPermission.toRequest(ask(t), "Alice", null, "Gemini").description)).toEqual(said.map(() => null));
   });
 
   it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {

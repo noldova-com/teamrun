@@ -38,7 +38,7 @@ import {
   WaitingHandle,
   WorkItem
 } from "@noldova/desktop.runtime";
-import { FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
+import { FakeAppUpdates, FakeModuleTrash, FakeRuntimeWebViews } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/context.json";
 
 import { CenterPermissionsContext } from "./center-permissions-context.fixture.js";
@@ -72,6 +72,8 @@ export class RecordingPartContext implements IRuntimePartContext {
   public beganWork: number = 0;
   public readonly shares: { readonly file: string; readonly request: RequestContext; readonly options: IFileShareOptions | undefined }[] = [];
   public readonly granted: GrantedFiles = new GrantedFiles();
+  public readonly trash: FakeModuleTrash = new FakeModuleTrash();
+  public readonly updates: FakeAppUpdates = RecordingPartContext.updatesWithNone();
   public readonly saved: Map<string, string> = new Map();
   public readonly secrets: IModuleSecrets = {
     saveAsync: (name, value) => { this.saved.set(name, value); return Promise.resolve(); },
@@ -87,6 +89,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   private awakeEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private waitingEnded: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly closureListeners: ((closure: ClientClosure) => void | Promise<void>)[] = [];
+  private readonly windowKeyListeners: ((keys: ReadonlySet<string>) => void | Promise<void>)[] = [];
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
   private readonly eventWaiters: { readonly name: string; readonly resolve: (payload: JsonValue) => void }[] = [];
@@ -302,8 +305,13 @@ export class RecordingPartContext implements IRuntimePartContext {
     throw new Error("The fixture has no optional dependencies.");
   }
 
-  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
-    throw new Error("The fixture keeps no state under window keys.");
+  public onWindowKeys(listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
+    this.windowKeyListeners.push(listener);
+  }
+
+  public async giveWindowKeysAsync(keys: ReadonlySet<string>): Promise<void> {
+    for (const listener of this.windowKeyListeners)
+      await listener(keys);
   }
 
   private record(text: string): void {
@@ -325,6 +333,12 @@ export class RecordingPartContext implements IRuntimePartContext {
     const views = new FakeRuntimeWebViews();
     views.answer("list", () => []);
     return views;
+  }
+
+  private static updatesWithNone(): FakeAppUpdates {
+    const updates = new FakeAppUpdates();
+    updates.answer("isPreparing", false);
+    return updates;
   }
 
   private endWork(ended: RecordedWork): void {

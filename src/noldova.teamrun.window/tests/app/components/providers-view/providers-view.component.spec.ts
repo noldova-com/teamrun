@@ -24,6 +24,7 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  LimitPool,
   MethodName,
   PanelName,
   PanelRequestedPayload,
@@ -80,6 +81,7 @@ import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
 import { BarColours } from "../../../fixtures/bar-colours.fixture";
+import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -1412,6 +1414,7 @@ describe("ProvidersViewComponent", () => {
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect([card("grok").getAttribute("aria-pressed"), nameField().value]).toEqual(["false", "Personal"]);
+      await Wait.until(() => expect(document.activeElement).toBe(nameField()));
     });
 
     it("chooses an ACP agent added from the registry once its dialog closes while the icons the dialog reads again are still out", async () => {
@@ -1441,6 +1444,36 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect(card("codex").getAttribute("aria-pressed")).toBe("false");
       icons.resolve(null);
+    });
+
+    it("leaves the focus on Add provider when the panel closed before the registry's dialog that added an ACP agent", async () => {
+      const droid = new ProviderKind("droid", "Droid", true, false);
+      const kinds: ProviderKind[] = [SampleData.codex, claudeKind, grok, antigravity];
+      await withKinds(t => t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()))
+        .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry(droid.id, droid.displayName, "1.1.0", "Works through your tasks", null, null, false,
+          false)], [], null, SampleData.timestamp).toJson())
+        .answer(MethodName.AcpAgentIcon, () => null)
+        .answer(MethodName.AcpAgentAdd, () => {
+          kinds.push(droid);
+          return null;
+        })
+        .answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 0, 100).toJson()));
+      await openPanel();
+      card(Resources.acpRowKind).click();
+      const agent = (): Element | null => document.querySelector(`.nol-teamrun-acp-agent[data-agent="${droid.id}"]`);
+      await Wait.until(() => expect(agent()).not.toBeNull());
+      button(".nol-teamrun-acp-add", agent() ?? document).click();
+      await Wait.until(() => expect(element().querySelector(`.nol-teamrun-kind-card[data-kind="${droid.id}"]`)).not.toBeNull());
+
+      button(".nol-teamrun-add-cancel").click();
+      await settle();
+      await userEvent.keyboard("{Escape}");
+      await Wait.until(() => expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull());
+      await settle();
+      button(".nol-teamrun-add").focus();
+      await settle();
+
+      expect([element().querySelector(".nol-teamrun-add-panel"), document.activeElement]).toEqual([null, button(".nol-teamrun-add")]);
     });
 
     it("adds nothing from Enter while the name is empty, keeps the folder when its choice is cancelled, stays open on Escape while it adds, and keeps the " +
@@ -1922,6 +1955,25 @@ describe("ProvidersViewComponent", () => {
     expect(store.terminalSignIns().size).toBe(0);
     expect(terminals.closes).toEqual([0]);
     expect(context.count(MethodName.ProviderCheck)).toBe(0);
+  });
+
+  it("says an added provider isn't signed in once its terminal sign-in is cancelled, and signs in the same way from its Sign in", async () => {
+    await withTerminalKinds();
+    expect(await store.addProvider("claude", "Studio", null, () => undefined, false)).toBe(true);
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await settle();
+    context.answer(MethodName.ProviderCheck, () => store.providers().filter(t => t.label === "Studio")
+      .map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()).at(0) ?? null);
+
+    await cancelSignIn(row("Studio"));
+    await Wait.until(() => expect(statusOf("Studio")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
+    await settle();
+    await startSignIn(row("Studio"));
+    await Wait.until(() => expect(terminals.launches).toHaveLength(2));
+
+    const [first, second] = terminals.launches.map(t => t.request);
+    expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    expect([second?.folder, second?.title, second?.opensTab]).toEqual([first?.folder, first?.title, first?.opensTab]);
   });
 
   it("adds Claude Code in a new folder and opens its sign-in terminal there, in a Terminals tab unless the form shows it", async () => {
@@ -2844,6 +2896,18 @@ describe("ProvidersViewComponent", () => {
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
   });
 
+  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+    const at = new Date(2026, 11, 22, 10, 30).toISOString();
+    await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Updating once nothing uses it"], ["Cancel"]]);
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
+    await settle();
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
+  });
+
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {
     const updatable = (state: ProviderKindInstallState, reason: string | null = null, received: number = 0, total: number = 0,
       next: string | null = "1.4.0"): ProviderKindInstallation => new ProviderKindInstallation("antigravity", state, reason, received, total, "1.3.0", next);
@@ -3460,6 +3524,46 @@ describe("ProvidersViewComponent", () => {
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
 
+    it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
+      async () => {
+        const pools = [new LimitPool("first", "First", "first-"), new LimitPool("other", "Other", "")];
+        const pooled = ProviderKind.fromJson({ ...SampleData.codex.toJson(), limitPools: pools.map(t => t.toJson()) });
+        const resetsAt = "2026-10-22T13:20:00.000Z";
+        await create(t => t.answer(MethodName.ProviderKindList, () => [pooled.toJson()]));
+        for (const { id } of pools) {
+          const used = id === "first" ? 100 : 20;
+          context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
+            .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
+            used === 100, used === 100 ? resetsAt : null).toJson());
+        }
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
+        const within = (selector: string): HTMLElement => part(row("Work"), selector);
+        await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
+        const warning = within(".nol-teamrun-account-warning");
+
+        element().style.width = `calc(44rem + ${inset}px)`;
+        await settle();
+        expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
+
+        element().style.width = `calc(26rem + ${inset}px)`;
+        await settle();
+        const name = box(within(".nol-teamrun-item-name"));
+        const plan = box(within(".nol-teamrun-plan-tag"));
+        const menu = box(within(".nol-teamrun-actions-slot"));
+        const account = within(".nol-teamrun-account");
+        const limits = box(within(".nol-teamrun-limits-cell"));
+        AppearanceFixture.expectPixels(plan.left - name.right, space(2));
+        for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
+          expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
+        for (const line of [box(warning), box(account), limits])
+          AppearanceFixture.expectPixels(line.left, name.left);
+        AppearanceFixture.expectPixels(box(warning).right, menu.left);
+        AppearanceFixture.expectPixels(box(warning).top, plan.bottom);
+        expect([box(warning).top >= name.bottom - 0.5, box(account).top >= box(warning).bottom - 0.5, limits.top >= box(account).bottom, lines(warning),
+          account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
+        expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
     it("keeps the Limits column's longest figures, a reset within a day in the 12-hour format, on one line from a wide pane to a narrow one", async () => {
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: new FakeClock(new Date(2026, 11, 22, 22, 0).getTime()) }] });
       await create(t => {
@@ -3658,7 +3762,7 @@ describe("ProvidersViewComponent", () => {
         }
       });
 
-    it("draws a signing-in row's dot in the accent colour, pulsing every 1.4s unless motion is reduced, and its login command a half rem after its note",
+    it("draws a signing-in row's dot in the accent colour, pulsing with the kit's pulse unless its tab is hidden or motion is reduced, and its login command a half rem after its note",
       async () => {
         await withTerminalKinds();
         element().style.width = "60rem";
@@ -3670,7 +3774,8 @@ describe("ProvidersViewComponent", () => {
         const command = part(row("Desk"), ".nol-teamrun-account-command");
 
         expect([style(dot).animationName, style(dot).animationDuration, style(dot).animationIterationCount])
-          .toEqual([expect.stringMatching(/(^|_)nol-teamrun-status-pulse$/u), "1.4s", "infinite"]);
+          .toEqual(["nol-motion-pulse", "1.6s", "infinite"]);
+        expect(ConcealedTab.motionsOf(fixture, () => dot)).toEqual([1, 0, 1]);
         AppearanceFixture.expectPixels(box(command).left - box(note).right, space(2));
         expect(Math.abs(box(command).bottom - box(note).bottom)).toBeLessThanOrEqual(1);
         expect(style(command).fontSize).toBe(style(note).fontSize);

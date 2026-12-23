@@ -28,7 +28,7 @@ export class ChatWakesMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     Assert.isTrue(statements[1]?.includes("\"IX_chatWakes_state\" ON \"chatWakes\" (\"state\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
       new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES ('w', 'none', 'Waiting', '{}', 't')")), Error);
   }

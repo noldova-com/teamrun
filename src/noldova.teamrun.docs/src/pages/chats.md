@@ -36,6 +36,10 @@ Search looks in two places:
 - **Messages:** the text of messages, not teammates' reasoning or steps.
   Each result shows a snippet, who wrote it, its chat and how long ago; opening it opens the chat at that message.
 
+In both searches, a space before or after a word matches a space, a line break or the start or end of the text.
+For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
+Spaces inside the phrase match exactly.
+
 A search of one or two characters looks only through the latest 2,000 messages, and counts stop at 1,000.
 
 ![The search open on Messages, with three results showing their snippet, who wrote it and their chat](/screenshots/chats-search.png)
@@ -92,17 +96,23 @@ From top to bottom:
 - **The message box,** with the picker and the permission button.
   See [Write to your teammates](messages.md) and [Permissions and plans](permissions.md).
 
-The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Changes**, **Activity** and **Edited files**; see [Find your way around](window.md).
+The docks around the chat show its **Background tasks**, **Pages**, **Git**, **Plans**, **Sub-agents**, **Work**, **Activity** and **Edited files**; see [Find your way around](window.md).
 
 ## Follow a reply
 
-While a teammate works, look just above **Working for** to see its latest step.
+While a teammate works, its latest step shows under its newest text or step, and **Working for** on its name row counts the time.
+It keeps counting while a background command or task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
+While a step runs, it stands in place of the row of steps it belongs to.
+Once that row holds more than one step, select the running step to open the row's list; a single step opens its own details.
+The latest step stays there until the reply writes a text or ends, and then the row's summary, such as **Ran 2 commands**, takes its place at the same height.
+Until a reply writes its first text, its row is as tall as that text's first line, so nothing moves when the text arrives.
 A command shows its description when the provider gives one.
 Otherwise TeamRun names the action when it recognizes it, such as **Read index.ts**, or shows **Running a command**.
 If the provider shares thoughts, you can also see the first sentence of the latest thought.
 
-![The live step says Running a command above Working for](/screenshots/chats-activity-live.png)
+![A reply's name row says Working for 12s, and its running step stands in its row of steps and says Running a command](/screenshots/chats-activity-live.png)
 
+With **Show only a reply's last text** on, as it is unless you turned it off, open the reply's name row to show the summary of its steps.
 When the steps fold into a summary, open it to see the steps in order.
 
 ![A folded summary reports two commands and one thought](/screenshots/chats-activity-folded.png)

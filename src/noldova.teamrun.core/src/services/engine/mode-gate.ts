@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { ApprovalRefusal } from "@noldova/teamrun.protocol";
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -22,6 +23,8 @@ export class ModeGate {
   private readonly ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>;
   private readonly teammates: Map<string, number> = new Map();
   private readonly chats: Map<string, number> = new Map();
+  private readonly planned: Map<string, number> = new Map();
+  private planRequests: number = 0;
 
   public constructor(adapterOf: (kind: string) => IProviderAdapter, ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>) {
     this.adapterOf = adapterOf;
@@ -33,6 +36,19 @@ export class ModeGate {
       this.teammates.set(teammateId, (this.teammates.get(teammateId) ?? 0) + 1);
     if (!Object.isNull(chatId))
       this.chats.set(chatId, (this.chats.get(chatId) ?? 0) + 1);
+  }
+
+  public planFirst(chatId: string): void {
+    this.planRequests += 1;
+    this.planned.set(chatId, this.planRequests);
+  }
+
+  public get planVersion(): number {
+    return this.planRequests;
+  }
+
+  public plansAgainSince(chatId: string, version: number): boolean {
+    return (this.planned.get(chatId) ?? 0) > version;
   }
 
   public generationOf(item: ModeGateItem): string {
@@ -52,7 +68,7 @@ export class ModeGate {
       const generation = this.generationOf(item);
       const verdict = await this.checkAsync(item);
       if (this.generationOf(item) === generation)
-        return new ModeGateVerdict(verdict.refusal, verdict.stops, generation);
+        return new ModeGateVerdict(verdict.refusal, verdict.stops, generation, verdict.refusalReason);
     }
   }
 
@@ -68,8 +84,8 @@ export class ModeGate {
     if (!ModeGate.grants.includes(item.path))
       return new ModeGateVerdict(null, false);
     if (item.planning)
-      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false);
-    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false);
+      return new ModeGateVerdict(Resources.formatGrantWhilePlanning(ceiling.teammate, kind), false, String.empty, ApprovalRefusal.Restricted);
+    return new ModeGateVerdict(this.readsOnly(ceiling) ? Resources.formatGrantReadOnly(ceiling.teammate, kind) : null, false, String.empty, ApprovalRefusal.Restricted);
   }
 
   private readsOnly(ceiling: ModeGateCeiling): boolean {

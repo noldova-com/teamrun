@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { ChatIdParams, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Message, MessageStatus, MethodName, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -17,8 +17,11 @@ import { TeamRunCommand } from "./teamrun-command.js";
 export class CancelCommand extends TeamRunCommand {
   public readonly name: string = Resources.cancelCommand;
 
-  public constructor(client: RuntimeClient) {
+  private readonly environment: Readonly<Record<string, string | undefined>>;
+
+  public constructor(client: RuntimeClient, environment: Readonly<Record<string, string | undefined>>) {
     super(client);
+    this.environment = environment;
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
@@ -28,8 +31,10 @@ export class CancelCommand extends TeamRunCommand {
   }
 
   private async cancelAsync(chatId: string, signal: AbortSignal): Promise<readonly Message[]> {
+    const token = SenderEnvironment.read(this.environment);
+    const params = { ...new ChatIdParams(chatId).toJson(), ...Object.isNull(token) ? {} : { [ProtocolResources.senderTokenField]: token } };
     try {
-      const answered = await this.client.listAsync(MethodName.ChatCancel, new ChatIdParams(chatId).toJson(), signal, t => Message.fromJson(t));
+      const answered = await this.client.listAsync(MethodName.ChatCancel, params, signal, t => Message.fromJson(t));
       return answered.filter(t => t.status === MessageStatus.Cancelled);
     }
     catch (error) {

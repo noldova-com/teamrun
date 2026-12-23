@@ -16,6 +16,7 @@ import { AppServerClientInfo, NodeProcessStarter, FxAdapter, type IProcessStarte
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
+import { SettledProcessTree } from "./settled-process-tree.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class FxTestHost implements AsyncDisposable {
@@ -37,7 +38,7 @@ export class FxTestHost implements AsyncDisposable {
     mkdirSync(this.home, { recursive: true });
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new FxAdapter(command, { ...this.environment, ...environment }, this.info,
-      this.programs.wrap(starter), timings, timer, undefined, undefined, null, undefined, launchDirectory);
+      this.programs.wrap(starter), timings, timer, new SettledProcessTree(), undefined, null, undefined, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }

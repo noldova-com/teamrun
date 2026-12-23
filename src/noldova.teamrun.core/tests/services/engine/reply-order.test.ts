@@ -198,7 +198,7 @@ export class ReplyOrderTests {
     await host.engine.sendAsync(new MessageSendParams(third.id, "@Bob #fix", null, null, [], [chat.bob.id], null,
       SenderEnvironment.read(chat.requestOf("first").environment), true));
     await host.until("the ready wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes")))
-      .map(t => t.readString("state")).join() === "Ready");
+      .some(t => t.readString("state") === "Ready"));
     await chat.sendFromOtherAsync("two");
     release();
     await chat.endsAsync(5);
@@ -247,7 +247,7 @@ export class ReplyOrderTests {
     const states = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id"))).map(t => t.readString("state"));
 
     Assert.areEqual("first,one", order);
-    Assert.areEqual("Undeliverable,Ready", states.join());
+    Assert.areEqual("Delivered,Undeliverable,Ready", states.join());
     Assert.isTrue(host.log.lines.some(t => t.startsWith(`The wakes waiting on chat ${chat.home.id} weren't settled: `)), host.log.lines.join("\n"));
   }
 
@@ -486,7 +486,7 @@ export class ReplyOrderTests {
     Assert.areEqual("session-1,session-1", [mine, one].map(t => t?.resumeNativeSessionId).join());
     for (const prompt of [mine?.prompt, mine?.freshPrompt]) {
       Assert.isFalse(prompt?.includes("#one") ?? true, prompt ?? "no prompt");
-      Assert.isTrue(prompt?.includes("#forBob") ?? false, prompt ?? "no prompt");
+      Assert.isFalse(prompt?.includes("#forBob") ?? true, prompt ?? "no prompt");
     }
     for (const prompt of [one?.prompt, one?.freshPrompt])
       Assert.isTrue(prompt?.includes('in chat "Other"') === true && prompt.endsWith("@Ada #one"), prompt ?? "no prompt");

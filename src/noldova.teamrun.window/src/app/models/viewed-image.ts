@@ -7,9 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { type MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ImageHeaderReader, type MessageAttachment, Resources as ProtocolResources, type ShownSize } from "@noldova/teamrun.protocol";
 import { Resources } from "../../resources";
-import { ImageHeader } from "./image-header";
+import { ImageDimensions } from "./image-dimensions";
 
 export class ViewedImage {
   public readonly key: string;
@@ -19,9 +19,10 @@ export class ViewedImage {
   public readonly path: string | null;
   public readonly data: string | null;
   public readonly messageId: string | null;
+  public readonly size: ImageDimensions | null;
 
   public constructor(key: string, conversationId: string | null, name: string, mediaType: string, path: string | null, data: string | null,
-    messageId: string | null = null) {
+    messageId: string | null = null, size: ImageDimensions | null = null) {
     this.key = key;
     this.conversationId = conversationId;
     this.name = name;
@@ -29,18 +30,21 @@ export class ViewedImage {
     this.path = path;
     this.data = data;
     this.messageId = messageId;
+    this.size = size;
   }
 
   public static of(conversationId: string, attachment: MessageAttachment): ViewedImage {
-    return new ViewedImage(attachment.path, conversationId, attachment.name, attachment.mediaType, attachment.path, null);
+    return new ViewedImage(attachment.path, conversationId, attachment.name, attachment.mediaType, attachment.path, null, null,
+      ImageDimensions.ofShown(attachment.shownSize));
   }
 
-  public static written(conversationId: string, messageId: string, path: string, sequence: number | null = null): ViewedImage {
+  public static written(conversationId: string, messageId: string, path: string, sequence: number | null = null,
+    size: ShownSize | null = null): ViewedImage {
     const name = ViewedImage.nameOf(path);
     const extension = Resources.imageExtensionPattern.exec(name)![0].toLowerCase();
     const version = Object.isNull(sequence) ? String.empty : `${sequence}${Resources.imageKeySeparator}`;
     return new ViewedImage(`${messageId}${Resources.imageKeySeparator}${version}${path}`, conversationId, name,
-      Resources.writtenImageMediaTypes[extension]!, path, null, messageId);
+      Resources.writtenImageMediaTypes[extension]!, path, null, messageId, ImageDimensions.ofShown(size));
   }
 
   public static fromData(key: string, conversationId: string, name: string, mediaType: string, data: string): ViewedImage {
@@ -60,9 +64,11 @@ export class ViewedImage {
       Resources.markdownImageName, mediaType, data);
   }
 
-  public static stored(conversationId: string, messageId: string, path: string, savedPath: string | null): ViewedImage {
+  public static stored(conversationId: string, messageId: string, path: string, savedPath: string | null,
+    size: ShownSize | null = null): ViewedImage {
     const image = ViewedImage.written(conversationId, messageId, path);
-    return new ViewedImage(image.key, conversationId, ViewedImage.generatedNameOf(savedPath), image.mediaType, path, null, messageId);
+    return new ViewedImage(image.key, conversationId, ViewedImage.generatedNameOf(savedPath), image.mediaType, path, null, messageId,
+      ImageDimensions.ofShown(size));
   }
 
   public static generated(conversationId: string, messageId: string, sequence: number, savedPath: string | null, mediaType: string,
@@ -99,8 +105,8 @@ export class ViewedImage {
   private static isWithinPixelLimit(mediaType: string, data: string): boolean {
     if (mediaType === Resources.svgMediaType)
       return true;
-    const size = ImageHeader.sizeOf(mediaType, data);
-    return !Object.isNull(size) && size.width * size.height <= Resources.dataImagePixelLimit;
+    const header = ImageHeaderReader.readBase64(data);
+    return header?.mediaType === mediaType && header.width * header.height <= Resources.dataImagePixelLimit;
   }
 
   private static generatedNameOf(savedPath: string | null): string {

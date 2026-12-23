@@ -19,6 +19,7 @@ LICENSE file in the root directory of this source tree.
     <button type="button" class="nol-teamrun-member" [attr.aria-label]="store.disabledMarkedName(teammate)" [nolTooltip]="description(teammate)" [nolMenuTriggerFor]="memberMenu">
       <nol-teamrun-teammate-avatar [teammate]="teammate" [unavailable]="store.isTeammateUnavailable(teammate.id)" [decorative]="true" />
     </button>
+    <nol-teamrun-teammate-pull-requests [teammateId]="teammate.id" [name]="teammate.name" />
     <ng-template #memberMenu>
       <nol-menu>
         <button nol-menu-item class="nol-teamrun-chat-settings" [label]="resources.chatSettingsLabel" [nolMenuTriggerFor]="settingsMenu"></button>
@@ -31,7 +32,7 @@ LICENSE file in the root directory of this source tree.
         @if (catalogOf(teammate); as catalog) {
           <nol-menu-group [label]="resources.chatModelGroupLabel">
             @for (model of catalog.choices; track model.id) {
-              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)" [nolTooltip]="model.id" [nolTooltipDisabled]="!model.isFile"
+              <button nol-menu-item [label]="model.displayName" [checked]="catalog.isChosen(model, chosenModelOf(teammate))" [nolTooltip]="model.id" [nolTooltipDisabled]="!model.isFile"
                 (triggered)="chooseModel(teammate, catalog, model)"></button>
             }
           </nol-menu-group>
@@ -67,7 +68,7 @@ LICENSE file in the root directory of this source tree.
 <button type="button" nol-icon-button class="nol-teamrun-add-member" [icon]="resources.addIcon" [label]="resources.addMemberLabel" [nolTooltip]="resources.addMemberLabel" [nolMenuTriggerFor]="addMenu"></button>
 <button type="button" class="nol-teamrun-folders" [class.nol-teamrun-folders-missing]="missingFolders().length > 0"
   [attr.aria-label]="foldersLabel()" [nolTooltip]="foldersTooltip()"
-  [nolMenuTriggerFor]="foldersMenu" #foldersTrigger>
+  [nolMenuTriggerFor]="foldersMenu" #foldersTrigger (cdkMenuOpened)="readScratch()" (cdkMenuClosed)="leaveScratch()">
   <span class="nol-teamrun-folders-glyph material-symbols-rounded" aria-hidden="true">{{ foldersGlyph() }}</span>
   @if (attachedFolder(); as folder) {
     <span class="nol-teamrun-folders-name" aria-hidden="true">{{ folderNameOf(folder) }}</span>
@@ -77,19 +78,31 @@ LICENSE file in the root directory of this source tree.
   }
 </button>
 <ng-template #foldersMenu>
-  <nol-menu class="nol-teamrun-folders-menu">
+  <nol-menu class="nol-teamrun-folders-menu" [attr.aria-describedby]="mainFolder() === null ? null : mainDescription">
     @if (conversation(); as chat) {
-      @if (chat.attachedFolder; as folder) {
+      @if (mainFolder() !== null || isFolderUnread(chat)) {
         <nol-menu-group [label]="resources.mainFolderLabel">
-          <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="isMainMissing()">
-            <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
-            <span class="nol-teamrun-folder-line">
-              <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(folderNameOf(folder), isMainMissing()) }}</span>
-            </span>
-            <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="folder" [nolTooltipTruncated]="true">{{ folder }}</span>
-          </div>
-          <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.attachFolder(chat)"></button>
-          <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
+          @if (mainFolder(); as main) {
+            <div class="nol-teamrun-folder" [class.nol-teamrun-missing-folder]="main.isMissing">
+              <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
+              <span class="nol-teamrun-folder-line">
+                <span class="nol-teamrun-folder-name" [id]="mainNameId" aria-hidden="true">{{ resources.formatFolderLine(main.name, main.isMissing) }}</span>
+              </span>
+              <span class="nol-teamrun-folder-path" [id]="mainPathId" aria-hidden="true" [nolTooltip]="main.path"
+                [nolTooltipTruncated]="true">{{ main.path }}</span>
+            </div>
+          }
+          @else if (organizations.loadError(); as error) {
+            <p class="nol-teamrun-folder-refusal" role="menuitem" aria-disabled="true">{{ error }}</p>
+          }
+          @if (chat.attachedFolder !== null) {
+            <button nol-menu-item [label]="resources.replaceFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="placement.attachFolder(chat)"></button>
+            <button nol-menu-item [label]="resources.detachFolderLabel" [attr.aria-describedby]="mainDescription" (triggered)="store.detachFolder(conversationId())"></button>
+          }
+          @else if (chat.projectId === null) {
+            <button nol-menu-item [label]="resources.attachFolderLabel" [attr.aria-describedby]="mainFolder() === null ? null : mainDescription"
+              (triggered)="placement.attachFolder(chat)"></button>
+          }
         </nol-menu-group>
         <nol-menu-separator />
       }
@@ -112,6 +125,18 @@ LICENSE file in the root directory of this source tree.
       <nol-menu-separator />
     }
     <button nol-menu-item [icon]="resources.attachFolderIcon" [label]="resources.addFolderLabel" (triggered)="addFolder()"></button>
+    <nol-menu-separator />
+    <nol-menu-group [label]="resources.scratchFolderTitle">
+      <div class="nol-teamrun-folder nol-teamrun-scratch-folder">
+        <span class="nol-teamrun-folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.attachFolderIcon }}</span>
+        <span class="nol-teamrun-folder-line">
+          <span class="nol-teamrun-folder-name" [id]="scratchNameId" aria-hidden="true">{{ scratchLine() }}</span>
+        </span>
+        <span class="nol-teamrun-folder-path" [id]="scratchPathId" aria-hidden="true" [nolTooltip]="scratchPath()" [nolTooltipTruncated]="true">{{ scratchPath() }}</span>
+      </div>
+      <button nol-menu-item [label]="resources.scratchShowContentsLabel" [attr.aria-describedby]="scratchDescription" (triggered)="showScratch()"></button>
+      <button nol-menu-item [label]="folderShowLabel" [disabled]="!hasScratch()" [attr.aria-describedby]="scratchDescription" (triggered)="showScratchInFolder()"></button>
+    </nol-menu-group>
     @if (refusals().length > 0) {
       <nol-menu-separator />
       @for (refusal of refusals(); track refusal) {
@@ -122,7 +147,7 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 <ng-template #addMenu>
   <nol-menu>
-    @if (others().length === 0) {
+    @if (store.teammates().length === 0) {
       <button nol-menu-item [label]="resources.noTeammatesToAdd" [disabled]="true"></button>
     }
     @for (teammate of others(); track teammate.id) {
@@ -130,5 +155,9 @@ LICENSE file in the root directory of this source tree.
         <nol-teamrun-teammate-avatar nolMenuItemLead [teammate]="teammate" [unavailable]="store.isTeammateUnavailable(teammate.id)" [decorative]="true" />
       </button>
     }
+    @if (store.teammates().length === 0 || others().length > 0) {
+      <nol-menu-separator />
+    }
+    <button nol-menu-item [icon]="resources.teammatesViewIcon" [label]="resources.showTeammatesTitle" (triggered)="openTeammates()"></button>
   </nol-menu>
 </ng-template>

@@ -7,20 +7,24 @@
  */
 
 import "@noldova/context.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, Provider, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
+import type { SteerOutcome } from "../enums/steer-outcome.js";
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
 import type { ApprovalAsk } from "./approval-ask.js";
 import type { MovableCommand } from "./movable-command.js";
 import type { QuestionAsk } from "./question-ask.js";
+import type { ReminderReport } from "./reminder-report.js";
 import type { SharedMcpFailure } from "./shared-mcp-failure.js";
+import { SharedMcpSelection } from "./shared-mcp-selection.js";
 import type { TaskEnd } from "./task-end.js";
 import type { TaskStart } from "./task-start.js";
 import type { TurnDetail } from "./turn-detail.js";
 import type { TurnResult } from "./turn-result.js";
 import type { TurnRetry } from "./turn-retry.js";
 import type { TurnStart } from "./turn-start.js";
+import type { TurnSteer } from "./turn-steer.js";
 import type { TurnTools } from "./turn-tools.js";
 import type { TurnWake } from "./turn-wake.js";
 import type { WakeReach } from "./wake-reach.js";
@@ -34,8 +38,9 @@ export class WakeTurn implements ITurnListener {
   private readonly replay: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private replaying: boolean = false;
   private target: ITurnListener | null = null;
-  private interrupt: (() => void) | null = null;
+  private interrupt: ((reason?: unknown) => void) | null = null;
   private cancelled: boolean = false;
+  private cancelReason: unknown = undefined;
   private tools: TurnTools | null = null;
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
@@ -43,6 +48,7 @@ export class WakeTurn implements ITurnListener {
   private readonly reachReader: () => Promise<WakeReach | null>;
   private readonly planFirstReader: () => Promise<boolean>;
   private readonly editsReader: () => Promise<ReadonlyMap<string, string>>;
+  private serverSelector: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection> = () => Promise.resolve(SharedMcpSelection.none);
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
     mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync,
@@ -73,10 +79,18 @@ export class WakeTurn implements ITurnListener {
     return this.editsReader();
   }
 
-  public onInterrupt(interrupt: () => void): void {
+  public selectServersWith(select: (provider: Provider | null, signal: AbortSignal) => Promise<SharedMcpSelection>): void {
+    this.serverSelector = select;
+  }
+
+  public selectServersAsync(provider: Provider | null, signal: AbortSignal): Promise<SharedMcpSelection> {
+    return this.serverSelector(provider, signal);
+  }
+
+  public onInterrupt(interrupt: (reason?: unknown) => void): void {
     this.interrupt = interrupt;
     if (this.cancelled)
-      interrupt();
+      interrupt(this.cancelReason);
   }
 
   public async onToolsAsync(handler: (tools: TurnTools) => Promise<void>): Promise<void> {
@@ -101,9 +115,10 @@ export class WakeTurn implements ITurnListener {
       await handler(tools);
   }
 
-  public cancel(): void {
+  public cancel(reason?: unknown): void {
     this.cancelled = true;
-    this.interrupt?.();
+    this.cancelReason = reason;
+    this.interrupt?.(reason);
   }
 
   public end(result: TurnResult): void {
@@ -117,9 +132,9 @@ export class WakeTurn implements ITurnListener {
     for (const handler of this.followHandlers.splice(0))
       handler();
     if (signal.aborted)
-      this.interrupt?.();
+      this.cancel(signal.reason);
     else
-      signal.addEventListener(Resources.abortEvent, () => this.interrupt?.(), { once: true });
+      signal.addEventListener(Resources.abortEvent, () => this.cancel(signal.reason), { once: true });
 
     return this.resultAfterAsync(replayed);
   }
@@ -152,6 +167,10 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onCommandSettled?.(toolUseId));
   }
 
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
+    this.forward(t => t.onSteerable?.(steer, hold));
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
   }
@@ -169,6 +188,10 @@ export class WakeTurn implements ITurnListener {
       if (!Object.isUndefined(t.onPlanReturned))
         t.onPlanReturned();
     });
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.forward(t => t.onWorkingMode?.(mode));
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -205,6 +228,12 @@ export class WakeTurn implements ITurnListener {
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     return this.forwardAsync(t => t.onTaskEndedAsync(end));
+  }
+
+  public onRemindersAsync(report: ReminderReport): Promise<void> {
+    return this.forwardAsync(async t => {
+      await t.onRemindersAsync?.(report);
+    });
   }
 
   public onWakeOwed(taskId: string | null): void {

@@ -65,6 +65,42 @@ describe("ConversationHistorySource", () => {
     expect(reads).toEqual(["0-3"]);
   });
 
+  it("reads only the rows of a range it doesn't hold, each gap once, and serves the range whole with the rows it held", async () => {
+    const reads: string[] = [];
+    const held = [...range(2, 4), ...range(6, 8)];
+    const source = new ConversationHistorySource(page(held, 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(start, end));
+    });
+
+    const rows = await source.readAsync(0, 10);
+
+    expect(rows.map(t => t.id)).toEqual(range(0, 10).map(t => t.id));
+    expect([rows[2], rows[7]]).toEqual([held[0], held[3]]);
+    expect([rows[2] === held[0], rows[7] === held[3]]).toEqual([true, true]);
+    expect(reads).toEqual(["0-2", "4-6", "8-10"]);
+  });
+
+  it("tells which rows it kept from the gaps it read before a later gap's read failed, and reads only the failed gap again", async () => {
+    const reads: string[] = [];
+    const told: string[][] = [];
+    let fails = true;
+    const source = new ConversationHistorySource(page(range(2, 4), 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return start === 4 && fails ? Promise.reject(new Error("The chat can't be read.")) : Promise.resolve(range(start, end));
+    }, messages => told.push(messages.map(t => t.id)));
+
+    await expect(source.readAsync(0, 6)).rejects.toThrow("The chat can't be read.");
+    const afterFailure = [...told];
+    fails = false;
+    const rows = await source.readAsync(0, 6);
+
+    expect(afterFailure).toEqual([["m0", "m1"]]);
+    expect(told).toEqual([["m0", "m1"], ["m4", "m5"]]);
+    expect(reads).toEqual(["0-2", "4-6", "4-6"]);
+    expect(rows.map(t => t.id)).toEqual(range(0, 6).map(t => t.id));
+  });
+
   it("fails a read whose messages are not the range's, in order", async () => {
     const answers: Message[][] = [[message(0), message(2)], [message(0)]];
     const source = new ConversationHistorySource(page([], 10), () => Promise.resolve(answers.shift() ?? []));
@@ -171,6 +207,60 @@ describe("ConversationHistorySource", () => {
     expect(source.held.map(t => t.sequence)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it("reads the later rows missing after a row up to the next one it holds, one later read at a time, and none for a left read or past the last row", async () => {
+    const reads: string[] = [];
+    let answer: () => void = () => undefined;
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end, _abort, isWhole) => {
+      if (!isWhole)
+        reads.push(`${start}-${end}`);
+      return isWhole || reads.length > 1
+        ? Promise.resolve(reads.length > 2 ? [] : range(start, end))
+        : new Promise(resolve => answer = () => resolve(range(start, end)));
+    });
+    await source.readAsync(8, 10);
+    const left = new AbortController();
+    left.abort();
+
+    const first = source.readLaterAsync(3, 12, kept);
+    const second = source.readLaterAsync(3, 12, kept);
+    answer();
+    await Promise.all([first, second]);
+    await source.readLaterAsync(10, 12, left.signal);
+    await source.readLaterAsync(20, 25, kept);
+    await source.readLaterAsync(10, 12, kept);
+    await source.readLaterAsync(12, 14, kept);
+
+    expect(reads).toEqual(["3-8", "10-12", "12-14"]);
+    expect(source.held.map(t => t.sequence)).toEqual(range(0, 12).map(t => t.sequence));
+  });
+
+  it("reads on until later rows that come a few at a time reach the rows it holds", async () => {
+    const reads: string[] = [];
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(Math.max(start, end - 3), end));
+    });
+
+    await source.readLaterAsync(3, 10, kept);
+
+    expect(reads).toEqual(["3-10", "3-7", "3-4"]);
+    expect(source.held.map(t => t.sequence)).toEqual(range(0, 10).map(t => t.sequence));
+  });
+
+  it("reads the later rows itself when the read it waited for was left", async () => {
+    const first = new DeferredResponse();
+    let count = 0;
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end) =>
+      count++ === 0 ? first.promise.then(() => range(start, end)) : Promise.resolve(range(start, end)));
+
+    const left = expect(source.readLaterAsync(3, 6, new AbortController().signal)).rejects.toThrow("The read was left.");
+    const waiting = source.readLaterAsync(3, 6, kept);
+    first.reject(new Error("The read was left."));
+    await Promise.all([left, waiting]);
+
+    expect([count, source.held.length]).toEqual([2, 6]);
+  });
+
   it("keeps a row a change reached during a read, and holds no row a removal took meanwhile", async () => {
     let answer: (messages: readonly Message[]) => void = () => undefined;
     const source = new ConversationHistorySource(page([], 3), () => new Promise(resolve => answer = resolve));
@@ -199,6 +289,50 @@ describe("ConversationHistorySource", () => {
     expect(log.changes).toEqual(["+10:1", "+11:3", "~9:1"]);
     expect(source.length()).toBe(14);
     expect(source.find("m9")).toBe(running);
+  });
+
+  it("puts new rows before the ones that wait as one insertion, and those keep their keys and rows", () => {
+    const source = new ConversationHistorySource(page(range(0, 6), 6), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const before = source.revision();
+    source.place([message(40).withSequence(4), message(41).withSequence(5), message(4).withSequence(6), message(5).withSequence(7)]);
+
+    expect(log.changes).toEqual(["+4:2"]);
+    expect(source.revision()).toBe(before + 1);
+    expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:m2", "3:m3", "4:m40", "5:m41", "6:m4", "7:m5"]);
+  });
+
+  it("puts new rows before waiting ones it hasn't loaded as one insertion too", () => {
+    const source = new ConversationHistorySource(page(range(4, 6), 6), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    source.place([message(40).withSequence(2), message(2).withSequence(3), message(3).withSequence(4), message(4).withSequence(5), message(5).withSequence(6)]);
+
+    expect(log.changes).toEqual(["+2:1"]);
+    expect(source.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m40", "3:m2", "4:m3", "5:m4", "6:m5"]);
+  });
+
+  it("reports the moved rows as changed when their order changed, when nothing was added, and when a reader holds an older end", () => {
+    const source = new ConversationHistorySource(page(range(0, 4), 4), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const moved = [message(3).withSequence(2), message(2).withSequence(3)];
+    source.place(moved);
+    source.place([message(2).withSequence(2), message(3), message(4)]);
+    source.place([message(9).withSequence(5)]);
+
+    expect(log.changes).toEqual(["~2:2", "+4:1", "~2:3", "+5:1"]);
+    expect(source.length()).toBe(6);
+    expect(source.held.map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4", "m9"]);
+  });
+
+  it("keeps a held row at its place when a change of it still names an older one", () => {
+    const source = new ConversationHistorySource(page(range(0, 3), 3), () => Promise.resolve([]));
+    source.place([message(9).withSequence(1), message(1).withSequence(2), message(2).withSequence(3)]);
+    source.upsert(message(1, MessageStatus.Failed));
+
+    expect(source.held.map(t => `${t.sequence}:${t.id}:${t.status}`)).toEqual(["0:m0:Completed", "1:m9:Completed", "2:m1:Failed", "3:m2:Completed"]);
   });
 
   it("holds only a page read again, and has the list read its rows again, as many as the page counts", async () => {
@@ -278,6 +412,74 @@ describe("ConversationHistorySource", () => {
     expect(source.find("m1099")?.sequence).toBe(1099);
     expect(source.find("m2200")).toBeNull();
     expect(source.find("m2950")?.sequence).toBe(2950);
+  });
+
+  it("holds no more than a thousand rows before the page drawn last, and the rows after its start, while messages keep coming and nothing is read", () => {
+    const reads: number[] = [];
+    const source = new ConversationHistorySource(page(range(2950, 3000), 3000), (start, end) => {
+      reads.push(start);
+      return Promise.resolve(range(start, end));
+    });
+    const held: number[] = [];
+
+    for (let sequence = 3000; sequence < 6000; sequence++) {
+      source.upsert(message(sequence));
+      source.knownAt(sequence);
+      held.push(source.held.length);
+    }
+
+    expect([reads, Math.max(...held), held.at(-1)]).toEqual([[], 1_051, 1_050]);
+    expect(["m4949", "m4950", "m5999"].map(t => source.find(t)?.sequence)).toEqual([undefined, 4950, 5999]);
+  });
+
+  it("keeps the rows around each row a view draws while messages keep coming, until the view lets them go", async () => {
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+    const release = source.keepAround(() => [100, 1200]);
+    for (let start = 0; start < 3000; start += 50)
+      await source.readAsync(start, start + 50);
+    const heldOf = (): readonly (number | undefined)[] => ["m0", "m1949", "m1950", "m2999", "m4950"].map(t => source.find(t)?.sequence);
+
+    for (let sequence = 5000; sequence < 5100; sequence++)
+      source.upsert(message(sequence));
+    const whileDrawn = heldOf();
+    release();
+    source.upsert(message(5100));
+
+    expect([whileDrawn, heldOf()]).toEqual([[0, 1949, 1950, 2999, undefined], [undefined, undefined, 1950, 2999, undefined]]);
+    expect(source.find("m5051")?.sequence).toBe(5051);
+  });
+
+  it("gives the rows it holds without reading, and nothing for the others", () => {
+    const reads: string[] = [];
+    const source = new ConversationHistorySource(page(range(8, 10), 10), (start, end) => {
+      reads.push(`${start}-${end}`);
+      return Promise.resolve(range(start, end));
+    });
+
+    expect(source.knownAt(9)?.id).toBe("m9");
+    expect(source.knownAt(7)).toBeUndefined();
+    expect(reads).toEqual([]);
+  });
+
+  it("measures from the page the list drew last out of held rows, and not from one it doesn't hold", () => {
+    const source = new ConversationHistorySource(page(range(2950, 3000), 3000), (start, end) => Promise.resolve(range(start, end)));
+
+    source.knownAt(2999);
+    source.knownAt(10);
+
+    expect([2999, 2950, 2949, 10].map(t => source.distanceOf(t))).toEqual([0, 0, 1, 2940]);
+  });
+
+  it("keeps the rows around the place drawn from held rows when a reply far from it reads its earlier ones", async () => {
+    const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
+    await source.readAsync(3000, 3050);
+    for (let before = 1050; before > 100; before -= 50)
+      await source.readEarlierAsync(before - 50, before, kept);
+
+    source.knownAt(1020);
+    await source.readEarlierAsync(4850, 4950, kept);
+
+    expect(["m1020", "m100", "m3000", "m4850"].map(t => source.find(t)?.sequence)).toEqual([1020, 100, undefined, 4850]);
   });
 
   it("keeps the rows near the newest place asked for, also when a read of an older place ends after it", async () => {

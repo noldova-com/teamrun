@@ -95,6 +95,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly checks: Map<AbortController, string> = new Map();
   private readonly releases: Map<string, number> = new Map();
   private readonly keys: PiApiKeys;
+  private stopped: boolean = false;
   private versionCheck: { readonly stamp: string | null; readonly unsupported: string | null } | null = null;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter,
@@ -134,7 +135,10 @@ export class PiAdapter implements IProviderAdapter {
     const check = new AbortController();
     this.checks.set(check, provider.id);
     try {
-      return await this.checkSignInAsync(provider, command, check.signal);
+      const checked = await this.checkSignInAsync(provider, command, check.signal);
+      if (this.stopped)
+        throw new ProviderStoppedException(Resources.piStopped);
+      return checked;
     }
     finally {
       this.checks.delete(check);
@@ -192,6 +196,8 @@ export class PiAdapter implements IProviderAdapter {
     let keeps = false;
     let running = true;
     let sender: string | null = null;
+    let prompted = false;
+    let owed: string | null = null;
     const shared = PiAdapter.sharedVariablesOf(request.sharedServers);
     const key = JSON.stringify([request.provider?.id ?? null, request.requested.mode, await ServedToolNames.listAsync(request.tools, signal),
       Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable), request.workingDirectory, shared]);
@@ -200,7 +206,7 @@ export class PiAdapter implements IProviderAdapter {
     try {
       const unsupported = await this.unsupportedVersion(request.provider, signal);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, resume, observed, null);
+        return PiAdapter.unsent(resume, observed);
       if (!Object.isNull(unsupported))
         return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported);
       const taken = await this.take(key, resume, request);
@@ -239,19 +245,22 @@ export class PiAdapter implements IProviderAdapter {
       await listener.onStartedAsync(new TurnStart(sessionFile, !Object.isNull(resume)));
       await listener.onObservedAsync(observed);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null);
+        return PiAdapter.unsent(sessionFile, observed);
       if (request.compacts) {
+        prompted = true;
         await Promise.race([turn.waitForSettled(), client.request(Resources.piCompactCommand, {}, Resources.piCompactTimeout)]);
         await turn.drainAsync();
         keeps = !signal.aborted;
         return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionFile, observed, null);
       }
-      const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || this.sessionsWithoutChat.delete(resume)
+      owed = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume) ? resume : null;
+      const prompt = await PiAdapter.messageOf(alone ?? Resources.formatRolePrompt(request.instructions, Object.isNull(resume) || !Object.isNull(owed)
         ? request.freshPrompt ?? request.prompt : request.prompt, request.instructionEdits), request.attachments);
       if (!Object.isNull(alone) && Object.isNull(resume))
         this.sessionsWithoutChat.add(sessionFile);
       if (signal.aborted)
-        return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null);
+        return this.unsentOwing(sessionFile, observed, owed);
+      prompted = true;
       await Promise.race([turn.waitForSettled(), client.request(Resources.piPromptCommand, prompt, this.promptTimeout).then(accepted => {
         if (accepted.readOptionalString(Resources.piDispositionField) === Resources.piHandledDisposition)
           turn.settle(TurnOutcome.Completed);
@@ -276,6 +285,8 @@ export class PiAdapter implements IProviderAdapter {
       return new TurnResult(outcome, sessionFile, observed, outcome === TurnOutcome.Failed ? turn.error : null, turnId);
     }
     catch (error) {
+      if (!prompted && signal.aborted)
+        return this.unsentOwing(sessionFile, observed, owed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionFile, observed, signal.aborted ? null : FailureDescriber.describe(error),
         null, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null);
     }
@@ -294,10 +305,24 @@ export class PiAdapter implements IProviderAdapter {
     }
   }
 
+  public retireProgramsAsync(): Promise<void> {
+    return this.closeSessions([...[...this.kept.values()].map(t => t.sessionFile), ...this.running]);
+  }
+
   public async closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const sessionFile of nativeSessionIds.filter(t => this.running.has(t)))
       this.closing.add(sessionFile);
     await Promise.all([...this.kept].filter(([, t]) => nativeSessionIds.includes(t.sessionFile)).map(([client]) => this.close(client)));
+  }
+
+  private static unsent(sessionFile: string | null, observed: ObservedSettings): TurnResult {
+    return new TurnResult(TurnOutcome.Interrupted, sessionFile, observed, null, null, null, null, null, false);
+  }
+
+  private unsentOwing(sessionFile: string | null, observed: ObservedSettings, owed: string | null): TurnResult {
+    if (!Object.isNull(owed))
+      this.sessionsWithoutChat.add(owed);
+    return PiAdapter.unsent(sessionFile, observed);
   }
 
   private async take(key: string, resume: string | null, request: TurnRequest): Promise<{ readonly client: PiRpcClient; readonly sender: string | null } | null> {
@@ -405,7 +430,13 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   public async shutdown(): Promise<void> {
-    await Promise.all([...this.clients].map(t => this.close(t)));
+    this.stopped = true;
+    for (const check of this.checks.keys())
+      check.abort();
+    const results = await Promise.allSettled([this.keys.closeAsync(), ...[...this.clients].map(t => this.close(t))]);
+    const failed = results.find(t => t.status === Resources.rejectedStatus);
+    if (!Object.isUndefined(failed))
+      throw failed.reason;
   }
 
   private async openAsync(provider: Provider | null, mode: string | null, environment: Readonly<Record<string, string>> | null, args: readonly string[],
@@ -414,7 +445,9 @@ export class PiAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
     const releases = this.releaseCountOf(provider);
-    const hold = await this.keys.holdAsync(provider);
+    const hold = this.stopped ? null : await this.keys.holdAsync(provider);
+    if (this.stopped)
+      throw new ProviderStoppedException(Resources.piStopped);
     if (this.releaseCountOf(provider) !== releases) {
       await this.keys.releaseAsync(hold);
       throw new ProviderStoppedException(Resources.piProviderReleased);

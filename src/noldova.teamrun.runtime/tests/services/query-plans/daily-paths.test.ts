@@ -22,6 +22,7 @@ import {
   ChatDeleteParams,
   ChatFindParams,
   ChatIdParams,
+  DraftReadParams,
   ChatListParams,
   ChatSearchParams,
   ChatWrittenFoldersParams,
@@ -56,27 +57,18 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 export class DailyPathsTests {
   private static readonly PAIRS: number = 100;
   private static readonly PAGE: number = 50;
-  private static readonly NEWEST: string = "FROM messageText ORDER BY rowid DESC LIMIT ?";
-  private static readonly BOUNDED: readonly AllowedRead[] = [
-    new AllowedRead("messageText", CoreResources.selectMessagesContaining, null),
-    new AllowedRead("messageText", CoreResources.countMessagesContaining, null),
-    new AllowedRead("messageText", CoreResources.countLatestIndexed, null)
-  ];
-
   private static readonly WHOLE: readonly AllowedRead[] = [
     new AllowedRead("messageText", CoreResources.selectChatsContaining, null)
   ];
 
   private static readonly SMALL: readonly AllowedRead[] = [
-    new AllowedRead("messages", CoreResources.selectAttachmentPaths, "IX_messages_chatId_sequence_attachments"),
     new AllowedRead("messages", CoreResources.selectOpenReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.endUnreadReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectUnjoinedReplies, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsMatching, "IX_messages_chatId_sequence_open"),
     new AllowedRead("messages", CoreResources.selectChatsContaining, "IX_messages_chatId_sequence_open"),
-    new AllowedRead("messages", CoreResources.selectRepliesWithRunningSubAgents, "IX_messages_chatId_sequence_runningSubAgents"),
-    new AllowedRead("approvals", CoreResources.selectUnsentAnswers, "IX_approvals_id_unsent"),
-    new AllowedRead("pages", "SELECT DISTINCT chatId FROM pages", "IX_pages_chatId")
+    new AllowedRead("messageFacts", CoreResources.selectRepliesWithRunningSubAgents, "IX_messageFacts_chatId_sequence_runningSubAgents"),
+    new AllowedRead("approvals", CoreResources.selectUnsentAnswers, "IX_approvals_id_unsent")
   ];
 
   @TestMethod
@@ -103,6 +95,7 @@ export class DailyPathsTests {
     try {
       recorder.startPath("Starting TeamRun");
       await part.activateAsync(daily);
+      await daily.giveWindowKeysAsync(new Set(["main"]));
       await DailyPathsTests.readCatalogAsync(daily, project);
       recorder.startPath("Opening a chat");
       const reply = await DailyPathsTests.openChatAsync(daily, chat);
@@ -132,9 +125,14 @@ export class DailyPathsTests {
 
     const scans = new QueryPlanCheck(database).findFullScans(recorder.statements);
 
-    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.BOUNDED, ...DailyPathsTests.WHOLE, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
+    Assert.areEqual(AllowedRead.describe([...DailyPathsTests.WHOLE, ...DailyPathsTests.SMALL]), AllowedRead.describe(scans.map(t => AllowedRead.ofScan(t))),
       scans.join("\n"));
-    Assert.isTrue(DailyPathsTests.BOUNDED.every(t => t.statement.includes(DailyPathsTests.NEWEST)));
+    for (const statement of [CoreResources.selectSearchStep, CoreResources.selectEdgeStep, CoreResources.selectPhraseStep]) {
+      Assert.isTrue(recorder.statements.some(t => t.text === statement), statement);
+      Assert.isTrue(statement.includes("rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?"), statement);
+    }
+    for (const statement of [CoreResources.selectSearchHits, CoreResources.selectTitleStep])
+      Assert.isTrue(recorder.statements.some(t => t.text === statement), statement);
   }
 
   private static async readCatalogAsync(context: RecordingPartContext, project: string): Promise<void> {
@@ -151,8 +149,9 @@ export class DailyPathsTests {
     const page = MessagePage.fromJson(await DailyPathsTests.callAsync(context, MethodName.MessagePage, params));
     for (const method of [MethodName.MessageActivityPage, MethodName.MessageChangesPage, MethodName.MessagePlanPage, MethodName.MessageSubAgentsPage])
       await DailyPathsTests.callAsync(context, method, params);
-    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, MethodName.DraftRead, PageMethodName.PageList])
+    for (const method of [MethodName.ChatListMembers, MethodName.RunOutputList, PageMethodName.PageList])
       await DailyPathsTests.callAsync(context, method, new ChatIdParams(chat).toJson());
+    await DailyPathsTests.callAsync(context, MethodName.DraftRead, new DraftReadParams(chat, "main").toJson());
     await DailyPathsTests.callAsync(context, MethodName.ApprovalList, new ApprovalListParams(chat).toJson());
     await DailyPathsTests.callAsync(context, MethodName.BackgroundTaskList, new BackgroundTaskListParams(chat, null, DailyPathsTests.PAGE).toJson());
     await DailyPathsTests.callAsync(context, MethodName.WaitingMessageList, new WaitingListParams(chat).toJson());
@@ -183,7 +182,7 @@ export class DailyPathsTests {
   }
 
   private static async searchAsync(context: RecordingPartContext): Promise<void> {
-    for (const query of ["TURN-00001", "TU"]) {
+    for (const query of ["TURN-00001", "TU", " TU", " the "]) {
       await DailyPathsTests.callAsync(context, MethodName.MessageSearch, new ChatSearchParams(query, DailyPathsTests.PAGE).toJson());
       await DailyPathsTests.callAsync(context, MethodName.ChatSearch, new ChatSearchParams(query, DailyPathsTests.PAGE).toJson());
       await DailyPathsTests.callAsync(context, MethodName.ChatFind, new ChatFindParams(query, DailyPathsTests.PAGE).toJson());

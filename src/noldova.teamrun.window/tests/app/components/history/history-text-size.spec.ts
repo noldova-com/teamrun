@@ -31,6 +31,21 @@ describe.each([false, true])("the chat's text size, with only a reply's last tex
     expect(chat.read().flatMap((t, index) => t.notGrownFrom(Required.of(before[index]), size / 13))).toEqual([]);
   });
 
+  it.runIf(isLastTextOnly)("restores the name row and its separators after larger text has shortened it at the same width", async () => {
+    const words = (): readonly string[] => chat.all(".name-text").map(t => t.innerText);
+    const separators = (): number => chat.all(".name-text > span").length;
+    const before = words();
+    const count = separators();
+    expect(count).toBeGreaterThan(0);
+
+    await chat.paintAsync(TextSizeCase.default.withMessage(18));
+    await Wait.until(() => expect(separators()).toBeLessThan(count));
+
+    await chat.paintAsync(TextSizeCase.default);
+    await Wait.until(() => expect(words()).toEqual(before));
+    expect(separators()).toBe(count);
+  });
+
   it.each([
     TextSizeCase.default.withInterface(12),
     TextSizeCase.default,
@@ -40,7 +55,7 @@ describe.each([false, true])("the chat's text size, with only a reply's last tex
     TextSizeCase.default.withInterface(18).withMessage(18),
     TextSizeCase.default.withInterface(12).withMessage(12).withCode(18),
     TextSizeCase.default.withMessage(18).withCode(16)
-  ])("with Interface $interfaceSize, Message $messageSize and Code $codeSize, inline code grows from the code size with its message alone", async sizes => {
+  ])("with Interface $interfaceSize, Message $messageSize and Code $codeSize, inline code grows from the code size with its message alone, and raw output sits at its share of the code size", async sizes => {
     await chat.paintAsync(sizes);
     const inline = chat.fontsOf(".nol-markdown-view p code, .nol-markdown-view td code");
 
@@ -49,7 +64,8 @@ describe.each([false, true])("the chat's text size, with only a reply's last tex
     for (const selector of [".nol-code-block-body", ".diff", chat.outputSelector]) {
       const fonts = chat.fontsOf(selector);
       expect(fonts.length, selector).toBeGreaterThan(0);
-      expect(fonts, selector).toEqual(fonts.map(() => expect.closeTo(sizes.codeSize, 1)));
+      const size = sizes.codeSize * (selector === chat.outputSelector ? chat.outputScale : 1);
+      expect(fonts, selector).toEqual(fonts.map(() => expect.closeTo(size, 1)));
     }
     expect(chat.textsOf(".nol-code-block-body")).toContain("const a = 1;");
     expect(chat.textsOf(".diff")).toContain("let a;");

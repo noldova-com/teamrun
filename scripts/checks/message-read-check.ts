@@ -28,9 +28,15 @@ export class MessageReadCheck implements ICheck {
   private static readonly ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
     ["models/message-reach.ts", ["selectUnjoinedReplies", "selectUnjoinedRepliesByChat"]],
     ["models/migrations/listed-approvals-index-migration.ts", ["fillApprovalChats"]],
+    ["models/migrations/message-contents-migration.ts", ["oweCompaction"]],
+    ["models/migrations/message-facts-migration.ts", ["joinAllOpenReplySteps", "fillMessageFacts"]],
     ["models/migrations/message-text-migration.ts", ["createMessageText"]],
     ["services/database-context.ts", ["selectVacuumInputs", "selectMessageRowidGaps"]],
-    ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]]
+    ["services/message-change-cut.ts", ["selectMessageChangeStepRows", "selectCopiedMessages"]],
+    ["services/message-compaction.ts", ["selectCompactionStepRows", "selectCompactedMessages", "compactMessage"]],
+    ["services/messages/message-shortening.ts", ["selectUnshortenedMessage", "selectSameMessage", "compactMessage"]],
+    ["services/search-index-rebuild.ts", ["selectIndexStepRows", "indexMessageTextRange"]],
+    ["src/noldova.teamrun.runtime/src/services/large-database/large-database-seeder.ts", ["oweCompaction"]]
   ]);
 
   private readonly root: string;

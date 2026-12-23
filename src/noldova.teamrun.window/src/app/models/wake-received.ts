@@ -6,22 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SearchMatch } from "./search-match";
 import type { WakeChat } from "./wake-chat";
 import type { WakeReply } from "./wake-reply";
 import type { WakeTask } from "./wake-task";
 
 export class WakeReceived {
   public constructor(public readonly chatId: string | null, public readonly replies: readonly WakeReply[], public readonly end: string | null,
-    public readonly task: WakeTask | null, public readonly chats: readonly WakeChat[] = [], public readonly count: number = 1) {
+    public readonly task: WakeTask | null, public readonly chats: readonly WakeChat[] = [], public readonly count: number = 1,
+    public readonly tasks: readonly WakeTask[] = Object.isNull(task) ? [] : [task]) {
   }
 
   public isChatReply(): boolean {
-    return !Object.isNull(this.chatId) && Object.isNull(this.task) && Object.isNull(this.end) && this.replies.some(t => !Object.isNull(t.text));
+    return !Object.isNull(this.chatId) && this.tasks.length === 0 && Object.isNull(this.end) && this.replies.some(t => t.isAnswered);
   }
 
   public repliesHolding(phrase: string | null): readonly number[] {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    const holding = this.replies.flatMap((t, index) => wanted.length > 0 && t.text?.toLowerCase().includes(wanted) === true ? [index] : []);
+    const holding = this.replies.flatMap((t, index) => !Object.isNull(SearchMatch.rangeOf(t.text, phrase)) ? [index] : []);
 
     return holding.length > 0 ? holding : this.replies.map((_, index) => index);
   }

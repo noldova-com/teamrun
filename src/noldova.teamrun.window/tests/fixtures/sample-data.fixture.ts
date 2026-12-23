@@ -26,10 +26,12 @@ import {
   ComposerDefaultSaveParams,
   Chat,
   ChatListParams,
+  ChatScratch,
   type Department,
   DetailKind,
   Draft,
   DraftSaveParams,
+  DraftState,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -38,6 +40,7 @@ import {
   MessageSender,
   MessageStatus,
   MethodName,
+  TeammatePullRequestList,
   ObservedSettings,
   NodeType,
   Organization,
@@ -140,6 +143,10 @@ export class SampleData {
     return new ProjectListing(project, folderMissing).toJson();
   }
 
+  public static draftState(draft: Draft | null, revision: number = draft?.revision ?? 0): JsonValue {
+    return new DraftState(revision, draft, null).toJson();
+  }
+
   public static savedDraft(params: DraftSaveParams, revision: number): Draft {
     const directory = `D:/data/attachments/drafts/${params.chatId}/`;
     const attachments = params.attachments.map(t =>
@@ -166,13 +173,14 @@ export class SampleData {
   public static createContext(): FakeWindowPartContext {
     let revision = 0;
     return new FakeWindowPartContext()
-      .answer(MethodName.DraftRead, () => null)
+      .answer(MethodName.DraftRead, () => SampleData.draftState(null))
       .answer(MethodName.DraftSave, t => SampleData.savedDraft(DraftSaveParams.fromJson(t), ++revision).toJson())
-      .answer(MethodName.DraftDiscard, () => null)
+      .answer(MethodName.DraftDiscard, () => SampleData.draftState(null, ++revision))
       .answer(MethodName.ReadingPositionList, () => [])
       .answer(MethodName.ReadingPositionSave, () => null)
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
       .answer(MethodName.RunOutputSave, () => null)
       .answerModule("teamrun.pageList", () => [])
       .answer(MethodName.AttachmentPrepare, t => {
@@ -191,6 +199,7 @@ export class SampleData {
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
+      .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)
@@ -208,6 +217,7 @@ export class SampleData {
       .answer(MethodName.PlanUsageList, () => [])
       .answer(MethodName.PlanUsageRead, () => null)
       .answer(MethodName.TeammateUsageList, () => [])
+      .answer(MethodName.TeammateChatSettingsList, () => [])
       .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()])
       .answerModule("terminal.sessions", () => ({ sessions: [] }))
       .answerModule("terminal.closeOwner", () => null)

@@ -8,7 +8,7 @@
 
 import { CliCommandResult } from "@noldova/desktop.cli";
 import {
-  ContentClip, Chat, ChatListParams, DetailKind, type Message, type MessageDetail, MessagePage, MessagePageParams, MethodName, ProjectListing,
+  ContentClip, Chat, ChatListParams, DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus, MessagePage, MessagePageParams, MethodName, ProjectListing,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -29,9 +29,42 @@ export class MessagesCommand extends TeamRunCommand {
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const params = new MessagePageParams(values.readText(Resources.chatIdValue), values.readOptionalInteger(Resources.beforeValue), null,
       values.readInteger(Resources.limitValue));
-    const page = MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
+    const page = await this.shownAsync(params, signal);
     const titles = page.messages.some(t => !Object.isNull(t.sender)) ? await this.chatTitles(signal) : new Map<string, string>();
-    return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, titles, this.powerShell))));
+    const known = [...page.messages, ...await this.followingAsync(params.chatId, page, signal)];
+    return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, known, titles, this.powerShell))));
+  }
+
+  private async shownAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
+    const page = await this.pageAsync(params, signal);
+    const pages = [page];
+    let read = page;
+    let hidden = page.messages.filter(t => t.isReadElsewhere).length;
+    let first = page.messages[0];
+    while (hidden > 0 && read.hasEarlier && !Object.isUndefined(first)) {
+      read = await this.pageAsync(new MessagePageParams(params.chatId, first.sequence, null, hidden), signal);
+      pages.unshift(read);
+      hidden = read.messages.filter(t => t.isReadElsewhere).length;
+      first = read.messages[0];
+    }
+    return new MessagePage(pages.flatMap(t => t.messages).filter(t => !t.isReadElsewhere), read.hasEarlier, page.hasLater, page.count, pages.flatMap(t => t.askedReplyIds));
+  }
+
+  private async pageAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
+    return MessagePage.fromJson(await this.client.requestAsync(MethodName.MessagePage, params.toJson(), signal));
+  }
+
+  private async followingAsync(chatId: string, page: MessagePage, signal: AbortSignal): Promise<readonly Message[]> {
+    const following: Message[] = [];
+    let current = page;
+    let last = current.messages.at(-1);
+    while (current.hasLater && !Object.isUndefined(last) && following.length < Resources.followingLimit) {
+      const params = new MessagePageParams(chatId, null, last.sequence, Resources.followingLimit - following.length);
+      current = await this.pageAsync(params, signal);
+      following.push(...current.messages);
+      last = current.messages.at(-1);
+    }
+    return following;
   }
 
   private async chatTitles(signal: AbortSignal): Promise<Map<string, string>> {
@@ -43,14 +76,21 @@ export class MessagesCommand extends TeamRunCommand {
     return titles;
   }
 
-  private static describe(message: Message, titles: ReadonlyMap<string, string>, powerShell: boolean): string {
+  private static describe(message: Message, known: readonly Message[], titles: ReadonlyMap<string, string>, powerShell: boolean): string {
     const text = message.details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
       .map(t => MessagesCommand.textOf(message.id, t, powerShell))
       .join(Resources.wordSeparator);
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
     const notes = message.details.flatMap(t => MessagesCommand.notesOf(message.id, t, powerShell));
-    return Resources.formatMessage(message, author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
+    return Resources.formatMessage(message, MessagesCommand.statusOf(message, known), author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
+  }
+
+  private static statusOf(message: Message, known: readonly Message[]): string {
+    const replies = message.author === MessageAuthor.User ? known.filter(t => t.inReplyTo === message.id && Object.isNull(t.startedAt)) : [];
+    if (replies.some(t => t.status === MessageStatus.Pending))
+      return Resources.waitingStatus;
+    return replies.some(t => t.status === MessageStatus.Cancelled || t.status === MessageStatus.Failed) ? Resources.unreadStatus : message.status;
   }
 
   private static notesOf(messageId: string, detail: MessageDetail, powerShell: boolean): string[] {

@@ -7,7 +7,6 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -18,7 +17,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTim
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
-  ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
+  ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   type IProcessStarter, ProviderAbilityTable, ProviderRefusedException, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
@@ -40,6 +39,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
@@ -982,10 +982,28 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("plus", "LoggedIn LoggedIn", "LoggedOut LoggedOut")
+  @TestData("none", "LoggedOut LoggedOut", "LoggedOut LoggedOut")
+  @TestData("noauth", "LoggedIn LoggedOut", "LoggedIn LoggedOut")
+  public async leavesNoSignInOfItsOwnAfterASignOutEvenWhenItsModelProviderNeedsNone(account: string, before: string, after: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account });
+    const provider = host.createProvider();
+
+    const signedIn = await adapter.checkSignIn(provider);
+    await adapter.signOut(provider);
+    const signedOut = await adapter.checkSignIn(provider);
+    await adapter.shutdown();
+
+    Assert.areEqual([before, after].join(","), [signedIn, signedOut].map(t => `${t.authStatus} ${t.ownStatus}`).join(","));
+  }
+
+  @TestMethod
   public async runsAKeyedProviderOnAnAppServerPerKeyThatGetsTheKeyOnlyInItsLoginRequestAndKeepsItInMemoryAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(starter));
+    const environment = { PATH: host.environment["PATH"], SystemRoot: host.environment["SystemRoot"] };
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(starter));
     const keyed = host.createProvider().withApiKey("k1");
     const listener = new RecordingTurnListener();
     try {
@@ -1003,8 +1021,10 @@ export class CodexAdapterTests {
       Assert.areEqual(NamedApiKeys.valueOf("k1"), echoed.readString("loginApiKey"));
       Assert.isNull(echoed.readNullableString("apiKey"));
       Assert.areEqual([keyedServer, keyedServer, "app-server -c features.apps=false"].join(","), servers.join(","));
-      Assert.isFalse(servers.some(t => t.includes("placeholder-")));
-      Assert.isFalse(starter.environments.some(t => Object.values(t).some(value => String(value).includes("placeholder-"))));
+      for (const key of [NamedApiKeys.valueOf("k1"), NamedApiKeys.valueOf("k2")]) {
+        Assert.isFalse(servers.some(t => t.includes(key)));
+        Assert.isFalse(starter.environments.some(t => Object.values(t).some(value => value?.includes(key) === true)));
+      }
     }
     finally {
       await adapter.shutdown();
@@ -1750,6 +1770,46 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async offersTheSignInAtCodexsFirstRefusalOfATurnWithoutAKeyAndInterruptsItsRetriesAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const counted = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.runTurn(host.createRequest("interrupts", host.createProvider()), counted, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${ReplyAction.SignIn} ${Resources.codexSignInRefused}`, `${result.outcome} ${result.action} ${result.error}`);
+      Assert.areEqual("1", counted.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData("openai", "none", true)
+  @TestData("corp", "none", true)
+  @TestData("corp", "plus", true)
+  @TestData("corp", "noauth", false)
+  @TestData("corp", "error", false)
+  public async offersTheSignInForARefusedTurnOnlyWhenItsModelProviderNeedsItAndNamesAnyOtherAsync(modelProvider: string, account: string,
+    isSignInOffered: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(),
+      { ...host.environment, TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: modelProvider, TEAMRUN_FAKE_CODEX_ACCOUNT: account }, host.programs.wrap(host.starter));
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
+
+      const expected = isSignInOffered ? Resources.codexSignInRefused : Resources.formatCodexModelProviderRefused(modelProvider, "");
+      Assert.areEqual(`${TurnOutcome.Failed} ${isSignInOffered ? ReplyAction.SignIn : null}`, `${result.outcome} ${result.action}`);
+      Assert.isTrue(result.error?.startsWith(expected) === true, result.error ?? "no error");
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async leavesTheKeyOutOfAProviderThatRunsOnAModelServerAsync(): Promise<void> {
     await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
@@ -2145,6 +2205,21 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("none", "LoggedOut", true)
+  @TestData("noauth", "LoggedIn", false)
+  public async saysSignedOutOnlyWhenItsModelProviderNeedsTheOpenAiSignIn(account: string, status: string, isSignedOut: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: account });
+    const provider = host.createProvider();
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${status} null 9.9.9 ${isSignedOut}`, `${check.authStatus} ${check.identity} ${check.harnessVersion} ${list.saysSignedOut}`);
+  }
+
+  @TestMethod
   public async signsInWithChatGptThroughThePageItAsksToOpen(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" });
@@ -2157,6 +2232,7 @@ export class CodexAdapterTests {
       await adapter.signIn(provider, new AbortController().signal, listener);
       const checked = await adapter.checkSignIn(provider);
       await early.signIn(provider, new AbortController().signal, listener);
+      await early.checkSignIn(provider);
       await signedIn.signIn(provider, new AbortController().signal, listener);
 
       Assert.areEqual(JSON.stringify(["https://auth.openai.com/oauth/authorize?state=fake", "https://auth.openai.com/oauth/authorize?state=fake"]), JSON.stringify(links));
@@ -2293,7 +2369,7 @@ export class CodexAdapterTests {
     await adapter.runTurn(host.createRequest("background", work), background, new AbortController().signal);
     await Wait.until(() => background.taskStarts.length === 1, "The listener did not see a task start.");
     const running = adapter.runTurn(host.createRequest("hold", team), held, controller.signal);
-    await Wait.untilOrSettled(() => held.starts.length === 1, running);
+    await Wait.untilOrSettled(() => held.details.length === 1, running);
 
     const stopping = adapter.shutdown();
     await Wait.untilOrSettled(() => existsSync(join(work.profileDir, "terminate-held")), stopping);
@@ -2354,15 +2430,17 @@ export class CodexAdapterTests {
   public async cancelsTheLoginWhenItsSignInIsAborted(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "hold" });
+    const provider = host.createProvider();
     const links: string[] = [];
     const opened = Promise.withResolvers<void>();
     const listener = { openLink: (url: string): void => { links.push(url); opened.resolve(); } };
     const controller = new AbortController();
     try {
-      const signing = adapter.signIn(host.createProvider(), controller.signal, listener).then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
+      const signing = adapter.signIn(provider, controller.signal, listener).then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
       await Promise.race([opened.promise, signing]);
       controller.abort();
       const cancelled = await signing;
+      await adapter.checkSignIn(provider);
 
       Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
       Assert.areEqual("login-1", readFileSync(host.directory.resolve("profile", "login-cancelled"), "utf8"));
@@ -2426,16 +2504,18 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const timings = new ProviderTimings(5000, 5000, 5000, 60_000, 1000, 300, 500, 500, 200, 1, 20);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none", TEAMRUN_FAKE_CODEX_LOGIN: "holdIgnoringCancel" }, host.command, timings);
+    const provider = host.createProvider();
     const opened = Promise.withResolvers<void>();
     const controller = new AbortController();
     try {
-      const signing = adapter.signIn(host.createProvider(), controller.signal, { openLink: (): void => opened.resolve() })
+      const signing = adapter.signIn(provider, controller.signal, { openLink: (): void => opened.resolve() })
         .then(() => "resolved", (error: unknown) => error instanceof Error ? error.message : null);
       await Promise.race([opened.promise, signing]);
       const aborted = Date.now();
       controller.abort();
       const cancelled = await signing;
       const waited = Date.now() - aborted;
+      await adapter.checkSignIn(provider);
 
       Assert.areEqual("The Codex sign-in was cancelled.", cancelled);
       Assert.areEqual("login-1", readFileSync(host.directory.resolve("profile", "login-cancelled"), "utf8"));
@@ -3530,6 +3610,25 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async closesItsKeptThreadsAndItsAppServerForAnUpdateAndStartsANewOneForTheNextTurn(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const request = (): TurnRequest => new TurnRequest(null, host.directory.path, "echo", new RequestedSettings("codex", null, null), null, [], null, null, {});
+    try {
+      await adapter.runTurn(request(), new RecordingTurnListener(), new AbortController().signal);
+      const before = host.programs.started.length;
+
+      await adapter.retireProgramsAsync();
+      await host.programs.endedAt(1);
+      const next = await adapter.runTurn(request(), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, next.outcome);
+      Assert.isTrue(host.programs.started.length > before);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   @TestData("explode", false)
   @TestData(null, true)
   public async revokesTheTurnsTokenWhenNoThreadOpens(model: string | null, compacts: boolean): Promise<void> {
@@ -4045,7 +4144,7 @@ export class CodexAdapterTests {
     const turnedOff = new RecordingTurnListener();
     try {
       const holding = adapter.runTurn(host.createRequest("hold", off), held, controller.signal);
-      await Wait.untilOrSettled(() => held.starts.length === 1, holding);
+      await Wait.untilOrSettled(() => held.details.length === 1, holding);
       await adapter.runTurn(host.createRequest("echo", on), turnedOn, new AbortController().signal);
       const during = adapter.clientCount;
       const stoppedDuring = host.programs.ended.length;
@@ -4251,6 +4350,396 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async keepsASessionWhenAnotherTeammatesStopsTheSharedAppServerAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const kept = new RecordingTurnListener();
+    const lost = new RecordingTurnListener();
+
+    const keeping = adapter.runTurn(host.createRequest("complete", provider, "steps-1-wait"), kept, new AbortController().signal);
+    await CodexAdapterTests.triedAsync(provider, "steps-1-wait", 1, keeping);
+    const losing = await adapter.runTurn(host.createRequest("complete", provider, "crashing"), lost, new AbortController().signal);
+    const result = await keeping;
+    const clients = adapter.clientCount;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([true, true, false]), JSON.stringify([2, 3, 4].map(t => existsSync(join(provider.profileDir, `steps-1-wait.${t}`)))));
+    Assert.areEqual(`${TurnOutcome.Completed} steps-1-wait`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(JSON.stringify([true]), JSON.stringify(kept.starts.map(t => t.resumedNativeSession)));
+    Assert.areEqual(0, CodexAdapterTests.resumeNotesOf(kept).length);
+    Assert.areEqual(TurnOutcome.Completed, losing.outcome);
+    Assert.areEqual(JSON.stringify([false]), JSON.stringify(lost.starts.map(t => t.resumedNativeSession)));
+    Assert.areEqual(1, CodexAdapterTests.resumeNotesOf(lost).length);
+    Assert.areEqual(1, clients);
+    Assert.areEqual(4, host.programs.started.length);
+    Assert.areEqual(4, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async failsWithItsSessionKeptWhenTheSharedAppServerStopsAgainAfterTheTrialAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+
+    const request = host.createRequest("complete", host.createProvider(), "steps-1-stop-open-stop");
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(result.error?.includes("exited (code 3") ?? false, String(result.error));
+    Assert.areEqual("steps-1-stop-open-stop false", `${String(result.nativeSessionId)} ${String(result.isSent)}`);
+    Assert.areEqual(0, CodexAdapterTests.resumeNotesOf(listener).length);
+    Assert.areEqual(0, listener.starts.length);
+    Assert.areEqual(3, host.programs.started.length);
+  }
+
+  @TestMethod
+  @TestData("model/list", "high")
+  @TestData("config/read", null)
+  public async keepsTheSessionOfATurnThatFailsWhenTheAppServerStopsBeforeTheResumeIsSentAsync(method: string, effort: string | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method });
+    const settings = new RequestedSettings("codex", null, effort);
+    const compaction = new TurnRequest(host.createProvider(), host.directory.path, "compact", settings, "resumable", [], null, null, {}, true);
+
+    const result = await adapter.runTurn(compaction, new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Failed} resumable false`, `${result.outcome} ${String(result.nativeSessionId)} ${String(result.isSent)}`);
+    Assert.areEqual(1, host.programs.started.length);
+  }
+
+  @TestMethod
+  @TestData("steps-1-stop-open-stop-stop-open-stop", `${TurnOutcome.Failed} 0,${TurnOutcome.Completed} 1`)
+  @TestData("steps-1-stop-open-stop-open-stop-open-stop", `${TurnOutcome.Failed} 0,${TurnOutcome.Completed} 0,${TurnOutcome.Failed} 0`)
+  public async startsAfreshWhenTheSharedAppServerStopsAfterTheTrialInTwoRepliesInARowAsync(threadId: string, expected: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+
+    const replies: string[] = [];
+    let session: string | null = threadId;
+    while (replies.length < expected.split(",").length) {
+      const listener = new RecordingTurnListener();
+      const result = await adapter.runTurn(host.createRequest("complete", provider, session), listener, new AbortController().signal);
+      if (result.isSent)
+        session = result.nativeSessionId;
+      replies.push(`${result.outcome} ${CodexAdapterTests.resumeNotesOf(listener).length}`);
+    }
+    await adapter.shutdown();
+
+    Assert.areEqual(expected, replies.join());
+  }
+
+  @TestMethod
+  @TestData("model/list", "high", false)
+  @TestData("config/read", null, false)
+  @TestData("config/read", null, true)
+  public async keepsASessionWhenTheAppServerStopsBeforeTheResumeIsSentAsync(method: string, effort: string | null, isolated: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method });
+    const listener = new RecordingTurnListener();
+    const request = new TurnRequest(host.createProvider(), host.directory.path, "complete", new RequestedSettings("codex", null, effort), "resumable", [], null,
+      null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, isolated);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Completed} resumable`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.isTrue(listener.starts[0]?.resumedNativeSession ?? false);
+    Assert.areEqual(0, CodexAdapterTests.resumeNotesOf(listener).length);
+    Assert.areEqual(3, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async triesAtMostThreeSessionsAtOnceAfterASharedAppServerStopsAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const threads = [1, 2, 3, 4].map(t => `steps-${t}-wait-hold`);
+    const held = (): readonly string[] => threads.filter(t => existsSync(join(provider.profileDir, `${t}.held`)));
+    const settings = new RequestedSettings("codex", null, null);
+    const compaction = new TurnRequest(provider, host.directory.path, "compact", settings, "crashing", [], null, null, {}, true);
+
+    const running = Promise.all(threads.map(t => adapter.runTurn(host.createRequest("complete", provider, t), new RecordingTurnListener(),
+      new AbortController().signal)));
+    for (const thread of threads)
+      await CodexAdapterTests.triedAsync(provider, thread, 1, running);
+    await adapter.runTurn(compaction, new RecordingTurnListener(), new AbortController().signal);
+    await Wait.untilOrSettled(() => held().length === Resources.codexTrialLimit, running);
+    const atOnce = [held().length, host.programs.started.length];
+    threads.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
+    const results = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([3, 4]), JSON.stringify(atOnce));
+    Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+    Assert.areEqual(6, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async keepsATrialsPlaceUntilItsAppServerHasExitedWhenItsStopIsRefusedAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, Resources.codexTrialLimit);
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader));
+    const provider = host.createProvider();
+    const threads = [1, 2, 3, 4].map(t => `steps-${t}-wait-hold`);
+    const isHeld = (thread: string): boolean => existsSync(join(provider.profileDir, `${thread}.held`));
+    const settings = new RequestedSettings("codex", null, null);
+    const compaction = new TurnRequest(provider, host.directory.path, "compact", settings, "crashing", [], null, null, {}, true);
+    try {
+      const turns = threads.map(t => adapter.runTurn(host.createRequest("complete", provider, t), new RecordingTurnListener(), new AbortController().signal));
+      const all = Promise.all(turns);
+      for (const thread of threads)
+        await CodexAdapterTests.triedAsync(provider, thread, 1, all);
+      await adapter.runTurn(compaction, new RecordingTurnListener(), new AbortController().signal);
+      await Wait.untilOrSettled(() => threads.filter(isHeld).length === Resources.codexTrialLimit, all);
+      const waiting = threads.filter(t => !isHeld(t));
+      threads.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
+      await Promise.all(turns.filter((_, index) => !waiting.includes(threads[index] ?? String.empty)));
+      const before = [waiting.length, host.programs.started.length, waiting.filter(isHeld).length];
+      const trial = host.programs.started[1];
+      Assert.isDefined(trial);
+      process.kill(trial.processId, "SIGKILL");
+      const results = await all;
+
+      Assert.areEqual(JSON.stringify([1, 5, 0]), JSON.stringify(before));
+      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+      Assert.areEqual(6, host.programs.started.length);
+      Assert.isTrue(starter.refusalsUsed);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  @TestData("stop")
+  @TestData("shutdown")
+  @TestData("release")
+  public async endsATrialWithoutAFreshSessionAsync(end: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "steps-1-stop-hold"), listener, stop.signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "steps-1-stop-hold.held")), running);
+    if (end === "stop")
+      stop.abort();
+    else
+      await (end === "shutdown" ? adapter.shutdown() : adapter.releaseProviderAsync(provider));
+    const result = await running;
+    await host.programs.endedAt(2);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${end === "stop" ? TurnOutcome.Interrupted : TurnOutcome.Failed} steps-1-stop-hold`,
+      `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(0, listener.details.length);
+    Assert.areEqual(0, adapter.clientCount);
+    Assert.areEqual(2, host.programs.started.length);
+  }
+
+  @TestMethod
+  @TestData("shutdown")
+  @TestData("release")
+  @TestData("other")
+  public async endsATrialWhoseAppServerStillStartsAsync(end: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" });
+    const provider = host.createProvider();
+    const release = join(provider.profileDir, "initialize-release");
+    const heldMark = join(provider.profileDir, "initialize-held");
+    const listener = new RecordingTurnListener();
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "steps-1-hold"), listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => existsSync(heldMark), running);
+    writeFileSync(release, "ok\n");
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "steps-1-hold.held")), running);
+    rmSync(release);
+    rmSync(heldMark);
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => existsSync(heldMark), running);
+    const clients = adapter.clientCount;
+    const ending = end === "shutdown" ? adapter.shutdown() : adapter.releaseProviderAsync(end === "release" ? provider : host.createProvider("acc-2", "other"));
+    writeFileSync(release, "ok\n");
+    await ending;
+    const result = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual(1, clients);
+    Assert.areEqual(end === "other" ? TurnOutcome.Completed : TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(0, CodexAdapterTests.resumeNotesOf(listener).length);
+    Assert.areEqual(end === "other" ? 3 : 2, host.programs.started.length);
+    Assert.areEqual(host.programs.started.length, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async endsATrialWhoseAppServerStillStartsAsSoonAsThePersonStopsTheReplyAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" }, undefined, undefined, undefined, null, undefined, undefined,
+      program);
+    const provider = host.createProvider();
+    const release = join(provider.profileDir, "initialize-release");
+    const heldMark = join(provider.profileDir, "initialize-held");
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "steps-1-hold"), listener, stop.signal);
+    await Wait.untilOrSettled(() => existsSync(heldMark), running);
+    writeFileSync(release, "ok\n");
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "steps-1-hold.held")), running);
+    rmSync(release);
+    rmSync(heldMark);
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => existsSync(heldMark), running);
+    stop.abort();
+    const result = await running;
+    await host.programs.endedAt(2);
+    await Wait.until(() => adapter.clientCount === 0, "The trial's app-server was not removed.");
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Interrupted} steps-1-hold`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(0, listener.details.length);
+    Assert.areEqual(2, host.programs.started.length);
+    Assert.areEqual(String.empty, program.refusals.join("|"));
+  }
+
+  @TestMethod
+  public async startsTheInstalledAppServerOnceATrialsDownloadedOneHasExitedAfterItsStopAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1", TEAMRUN_FAKE_CODEX_INIT: "release" }, 0);
+    const release = Promise.withResolvers<void>();
+    starter.holds.set(0, release.promise);
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 20_000, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, program));
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    const initialization = join(provider.profileDir, "initialize-release");
+    writeFileSync(initialization, "ok\n");
+
+    const running = adapter.runTurn(host.createRequest("complete", provider, "steps-1-wait"), new RecordingTurnListener(), new AbortController().signal);
+    await CodexAdapterTests.triedAsync(provider, "steps-1-wait", 1, running);
+    writeFileSync(initialization, "fail\n");
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => starter.stopsAsked === 1, running);
+    writeFileSync(initialization, "ok\n");
+    release.resolve();
+    const result = await running;
+    await adapter.shutdown();
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(`${TurnOutcome.Completed} steps-1-wait`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(4, host.programs.started.length);
+    Assert.areEqual(1, program.refusals.length);
+  }
+
+  @TestMethod
+  public async startsNoOtherAppServerBesideATrialsDownloadedOneWhoseStopIsRefusedAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    using starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1", TEAMRUN_FAKE_CODEX_INIT: "release" }, 1);
+    const download = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH, "app-server", "--session-source", "app-server"]);
+    const program = new ChosenAppServerProgram(download, "/downloads/codex-app-server");
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, program));
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    const initialization = join(provider.profileDir, "initialize-release");
+    writeFileSync(initialization, "ok\n");
+    const held = ["steps-1-wait-hold", "steps-2-wait-hold"];
+    const run = (thread: string): Promise<TurnResult> => adapter.runTurn(host.createRequest("complete", provider, thread), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    const others = Promise.all(held.map(run));
+    for (const thread of held)
+      await CodexAdapterTests.triedAsync(provider, thread, 1, others);
+    const shared = host.programs.started[0];
+    Assert.isDefined(shared);
+    process.kill(shared.processId);
+    await Wait.untilOrSettled(() => held.every(t => existsSync(join(provider.profileDir, `${t}.held`))), others);
+    const last = run("steps-3-wait");
+    await CodexAdapterTests.triedAsync(provider, "steps-3-wait", 1, last);
+    writeFileSync(initialization, "fail\n");
+    const next = host.programs.started[3];
+    Assert.isDefined(next);
+    process.kill(next.processId);
+    const result = await last;
+    const started = host.programs.started.length;
+    writeFileSync(initialization, "ok\n");
+    held.forEach(t => writeFileSync(join(provider.profileDir, `${t}.held-release`), String.empty));
+    const results = await others;
+    await adapter.shutdown();
+    await host.programs.endedAt(host.programs.started.length);
+
+    Assert.areEqual(`${TurnOutcome.Failed} steps-3-wait false`, `${result.outcome} ${String(result.nativeSessionId)} ${String(result.isSent)}`);
+    Assert.areEqual(5, started);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(1, program.refusals.length);
+    Assert.areEqual(JSON.stringify(held), JSON.stringify(results.map(t => t.nativeSessionId)));
+  }
+
+  @TestMethod
+  @TestData("steps-1-wait", "fork-steps-1-wait", 2)
+  @TestData("steps-1-wait-stop", null, 2)
+  public async forksOnceMoreWhenAnotherTeammateStopsTheSharedAppServerAsync(threadId: string, forked: string | null, trials: number): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const signal = new AbortController().signal;
+    const settings = new RequestedSettings("codex", null, null);
+    const compaction = new TurnRequest(provider, host.directory.path, "compact", settings, "crashing", [], null, null, {}, true);
+    const second = threadId.replace("steps-1", "steps-2");
+
+    const command = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", threadId, provider), new RecordingTurnListener(), signal);
+    const session = adapter.forkSession(new ForkRequest(provider, host.directory.path, second, "turn-7", settings)).then(t => t.nativeSessionId, () => null);
+    await CodexAdapterTests.triedAsync(provider, threadId, 1, command);
+    await CodexAdapterTests.triedAsync(provider, second, 1, session);
+    await adapter.runTurn(compaction, new RecordingTurnListener(), signal);
+    const result = await command;
+    const edited = await session;
+    const clients = adapter.clientCount;
+    await adapter.shutdown();
+
+    Assert.areEqual(Object.isNull(forked) ? TurnOutcome.Failed : TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(forked, result.nativeSessionId);
+    Assert.areEqual(forked?.replace("steps-1", "steps-2") ?? null, edited);
+    Assert.areEqual(0, clients);
+    Assert.areEqual(1 + trials, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async endsAForkStoppedWhileItIsTriedAgainAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const stop = new AbortController();
+
+    const forking = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "steps-1-stop-hold", provider), new RecordingTurnListener(), stop.signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "steps-1-stop-hold.held")), forking);
+    stop.abort();
+    const result = await forking;
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Interrupted} steps-1-stop-hold`, `${result.outcome} ${String(result.nativeSessionId)}`);
+    Assert.areEqual(2, host.programs.ended.length);
+  }
+
+  @TestMethod
   @TestData("crashing", "exited")
   @TestData("endless", Resources.appServerMessageTooLarge)
   public async answersInAFreshSessionWhenTheAppServerStopsDuringTheResume(threadId: string, reason: string): Promise<void> {
@@ -4272,11 +4761,11 @@ export class CodexAdapterTests {
     Assert.isTrue(notes[0]?.text.includes(reason) ?? false, notes[0]?.text);
     Assert.areEqual(JSON.stringify(Resources.resumeNotePayload), JSON.stringify(notes[0]?.payload));
     Assert.areEqual(TurnOutcome.Completed, next.outcome);
-    Assert.areEqual(2, host.programs.started.length);
+    Assert.areEqual(3, host.programs.started.length);
   }
 
   @TestMethod
-  @TestData("crashing", 2)
+  @TestData("crashing", 3)
   @TestData("gone", 1)
   public async failsWhenTheFreshStartStopsTheAppServerToo(threadId: string, started: number): Promise<void> {
     await using host = new CodexTestHost();
@@ -4382,14 +4871,15 @@ export class CodexAdapterTests {
   @TestMethod
   public async interruptsACompactionStoppedBeforeItsTurnStarted(): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_COMPACT: "1" });
+    const received = host.directory.resolve("compaction-received");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_COMPACT: received });
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
     const request = (resume: string, compacts: boolean): TurnRequest => new TurnRequest(null, host.directory.path, "role-payload context",
       new RequestedSettings("codex", null, null), resume, [], null, null, {}, compacts);
     try {
       const running = adapter.runTurn(request("resumable", true), listener, controller.signal);
-      await Wait.untilOrSettled(() => listener.starts.length === 1, running);
+      await Wait.untilOrSettled(() => existsSync(received), running);
       controller.abort();
       await adapter.listModels(null);
       const result = await running;
@@ -4407,6 +4897,88 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async sendsNoCompactionForOneStoppedAsItsSessionStarts(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new StartStoppingListener();
+    const request = (compacts: boolean): TurnRequest => new TurnRequest(null, host.directory.path, "role-payload context",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const stopped = await adapter.runTurn(request(true), listener, listener.stop.signal);
+    const next = await adapter.runTurn(request(false), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "resumable", null, false]),
+      JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.nativeTurnId, stopped.isSent]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "turn-1"]), JSON.stringify([next.outcome, next.nativeTurnId]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsARefusedReplyAtOnceWhenItIsStoppedWhileItsAccountIsRead(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp",
+      TEAMRUN_FAKE_CODEX_REFUSE_COMPACT: "1" });
+    const controller = new AbortController();
+    const request = new TurnRequest(provider, host.directory.path, "keyRefused",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const running = adapter.runTurn(request, new RecordingTurnListener(), controller.signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "account-read")), running);
+    controller.abort();
+    const result = await Wait.within(running, 5000, () => "The stopped reply still waited for the account.");
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "turn-1", null, null]),
+      JSON.stringify([result.outcome, result.nativeTurnId, result.error, result.action]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async namesTheModelProviderThatRefusedAReplyOnceItsAccountStaysUnreadForItsLimit(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const timer = new ManualTimer();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp",
+      TEAMRUN_FAKE_CODEX_REFUSE_COMPACT: "1" }, host.command, host.timings, timer, log);
+    const request = new TurnRequest(provider, host.directory.path, "keyRefused",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const running = adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "account-read")) && timer.pending === 1, running);
+    timer.advance(host.timings.accountTimeout - 1);
+    const waiting = timer.pending;
+    timer.advance(1);
+    const result = await running;
+
+    Assert.areEqual(1, waiting);
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.formatCodexModelProviderRefused("corp", "unexpected status 401 Unauthorized"), null]),
+      JSON.stringify([result.outcome, result.error, result.action]));
+    Assert.areEqual(1, log.lines.filter(t => t.includes(Resources.formatAppServerTimedOut("account/read"))).length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async readsNoAccountForATurnThatIsntRefused(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp" });
+    const request = new TurnRequest(provider, host.directory.path, "echo",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isFalse(existsSync(join(provider.profileDir, "account-read")));
+  }
+
+  @TestMethod
   public async interruptsOnAbort(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_TURN_START: "1" });
@@ -4414,7 +4986,7 @@ export class CodexAdapterTests {
     const listener = new RecordingTurnListener();
 
     const running = adapter.runTurn(host.createRequest("hold"), listener, controller.signal);
-    await Wait.untilOrSettled(() => listener.starts.length === 1, running);
+    await Wait.untilOrSettled(() => listener.details.length === 1, running);
     controller.abort();
     await adapter.listModels(null);
     const result = await running;
@@ -4489,6 +5061,32 @@ export class CodexAdapterTests {
       Assert.areEqual(0, during);
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(1, next.starts.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async countsATurnStoppedWhileItWaitsForAnotherTurnOnItsThreadAsUnsent(): Promise<void> {
+    await using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const holding = new AbortController();
+    const waiting = new AbortController();
+    const listener = new RecordingTurnListener();
+    const stoppedListener = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal)).nativeSessionId);
+      const held = adapter.runTurn(host.createRequest("hold", null, threadId), listener, holding.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, held);
+      const stopping = adapter.runTurn(host.createRequest("echo", null, threadId), stoppedListener, waiting.signal);
+      await Wait.until(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(threadId))), "The log did not say the stopped turn awaits the thread.");
+      waiting.abort();
+      const stopped = await stopping;
+      holding.abort();
+      await held;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, false, 0]),
+        JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent, stoppedListener.starts.length]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -4570,7 +5168,7 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData("crashing", 2)
+  @TestData("crashing", 3)
   @TestData("gone", 1)
   public async sendsNoTurnForATurnStoppedAsItsFreshSessionStartsAfterItsOwnWasLost(threadId: string, servers: number): Promise<void> {
     await using host = new CodexTestHost();
@@ -5016,7 +5614,7 @@ export class CodexAdapterTests {
     const held = new RecordingTurnListener();
     try {
       const holding = adapter.runTurn(host.createRequest("hold"), held, controller.signal);
-      await Wait.untilOrSettled(() => held.starts.length === 1, holding);
+      await Wait.untilOrSettled(() => held.details.length === 1, holding);
       host.installCodex(versionFile, "1.1.0");
       const updated = await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
       const during = adapter.clientCount;
@@ -5048,7 +5646,7 @@ export class CodexAdapterTests {
     const held = new RecordingTurnListener();
     const controller = new AbortController();
     const holding = adapter.runTurn(host.createRequest("hold"), held, controller.signal);
-    await Wait.untilOrSettled(() => held.starts.length === 1, holding);
+    await Wait.untilOrSettled(() => held.details.length === 1, holding);
     host.installCodex(versionFile, "1.1.0");
     await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
     await adapter.shutdown();
@@ -5202,6 +5800,7 @@ export class CodexAdapterTests {
       const readsEndedFirst = host.versionReader.ended;
       writeFileSync(`${release}-1`, "");
       await host.versionReader.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The version read brought no new version, so the old app-server stays.");
       await host.programs.endedAt(1);
 
       Assert.areEqual("The Codex sign-in was cancelled.", ended);
@@ -5264,6 +5863,7 @@ export class CodexAdapterTests {
       const readsEndedFirst = host.versionReader.ended;
       writeFileSync(`${release}-1`, "");
       await host.versionReader.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The version read brought no new version, so the old app-server stays.");
       await host.programs.endedAt(1);
 
       Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
@@ -5371,7 +5971,7 @@ export class CodexAdapterTests {
 
     try {
       const run = adapter.runTurn(host.createRequest("hold"), listener, controller.signal);
-      await Wait.untilOrSettled(() => listener.starts.length === 1, run);
+      await Wait.untilOrSettled(() => listener.details.length === 1, run);
       const during = starter.ofKind("codex").length;
       controller.abort();
       const result = await run;
@@ -5676,6 +6276,7 @@ export class CodexAdapterTests {
           await Wait.until(() => listener.taskStarts.length > 0, "Codex's background command started no task.");
           return true;
         },
+        ...turns.move("movable"),
         ...turns.subAgents("backgroundWithSubAgent"),
         ...turns.command("/diff"),
         [ProviderAbility.BuiltInCommands]: async () => {
@@ -5724,6 +6325,14 @@ export class CodexAdapterTests {
     Assert.areEqual(5, starter.stopsAsked);
     Assert.areEqual(0, adapter.clientCount);
     await host.programs.endedAt(2);
+  }
+
+  private static triedAsync(provider: Provider, threadId: string, times: number, work: Promise<unknown>): Promise<void> {
+    return Wait.untilOrSettled(() => existsSync(join(provider.profileDir, `${threadId}.${times}`)), work);
+  }
+
+  private static resumeNotesOf(listener: RecordingTurnListener): readonly string[] {
+    return listener.texts.filter(t => t.startsWith(Resources.formatResumeFailed(String.empty)));
   }
 
   private static commandRequest(host: CodexTestHost, command: string, resume: string | null, provider: Provider | null = null): TurnRequest {
@@ -5901,11 +6510,13 @@ export class CodexAdapterTests {
   @TestData(false)
   @TestData(true)
   public async keepsAWakeThatARealCodexSubAgentStartsWhenItEndsFromAServerItConnectedOnceUntilTheWakeEndedTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
-    await using host = new CodexTestHost();
+    await using codex = await RealCodex.start();
+    const { host } = codex;
     await using model = await ScriptedResponsesServer.start();
     await using docs = await CountingMcpServer.start();
     const firstEnded = Promise.withResolvers<void>();
     model.answer = async (tools, conversation) => {
+      codex.mark(`model request with ${String(tools.length)} tools`);
       if (!conversation.includes("Start the helper") && !conversation.includes("Again")) {
         await firstEnded.promise;
         return [model.text("Helper done.")];
@@ -5921,43 +6532,99 @@ export class CodexAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const adapter = host.createAdapter(host.environment, new ProcessCommand(process.execPath, [CodexAdapterTests.realCodex()]),
-      ProviderTimings.createDefault());
+    const adapter = codex.createAdapter();
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("codex", "fake-model", null, null, null, false, null);
-    const diagnostic = (step: string) => (): string => `${step}: ${JSON.stringify([docs.methods, follower.texts])}`;
+    let hasPassed = false;
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
     let again: TurnResult | null = null;
     let atWake: readonly string[] = [];
     try {
-      first = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null, null, {}, false, null,
-        [definition]), listener, AbortSignal.timeout(20_000));
-      Assert.areEqual(TurnOutcome.Completed, first.outcome, String(first.error));
+      first = await codex.stepAsync("the first turn", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Start the helper", settings, null, [], null,
+        null, {}, false, null, [definition]), listener, AbortSignal.timeout(20_000)), 25_000, 25_000);
+      Assert.areEqual(TurnOutcome.Completed, first.outcome, `${String(first.error)} ${codex.seen}`);
       firstEnded.resolve();
-      reply = await Wait.within(woken, 20_000, diagnostic("the wake never ended"));
+      reply = await codex.stepAsync("the wake", woken, 20_000, 25_000, () => ` ${JSON.stringify([docs.methods, follower.texts])}`);
       atWake = [...docs.methods];
-      again = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId, [], null, null, {}, false, null,
-        readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000));
+      again = await codex.stepAsync("the turn after the wake", adapter.runTurn(new TurnRequest(provider, host.directory.path, "Again", settings,
+        first.nativeSessionId, [], null, null, {}, false, null, readOnly ? [] : [definition]), new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
+      hasPassed = [first, reply, again].every(t => t.outcome === TurnOutcome.Completed);
     }
     finally {
       firstEnded.resolve();
-      await adapter.shutdown();
+      await codex.closeAsync(hasPassed);
     }
     const notes = follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
     const woke = model.conversations.filter(t => t.includes(CoreResources.instructionDefaultOf(InstructionKey.CodexWake)) && t.includes("> Helper done.") && !t.includes("Again")).length;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
-      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), String(first?.error));
+      JSON.stringify([first?.outcome, reply?.outcome, again?.outcome]), JSON.stringify([first?.error, reply?.error, again?.error, codex.seen]));
+    Assert.areEqual(String.empty, codex.asked.join(), codex.seen);
     Assert.areEqual(readOnly, docs.count("tools/call") === 0, JSON.stringify([docs.methods, notes]));
     Assert.areEqual(readOnly, notes.includes(CoreResources.wakeExceedsLaunch), JSON.stringify(notes));
     Assert.areEqual(readOnly, woke === 0, `the model got ${String(woke)} requests carrying the ended sub-agent before Again`);
     Assert.areEqual(1, atWake.filter(t => t === "initialize").length, JSON.stringify(atWake));
     Assert.areEqual(readOnly, atWake.filter(t => t === "tools/call").length === 0, JSON.stringify(atWake));
+  }
+
+  @TestMethod
+  public async offersAndSendsTheLevelsItsModelServerNamesAndNothingWhenNoneIsChosenAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const sent: unknown[] = [];
+    const run = async (effort: string | null): Promise<void> => {
+      const listener = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("echo", provider, null, null, effort), listener, new AbortController().signal);
+      const config = JsonReader.parse(String(listener.texts[0])).readObject("thread").readObject("config");
+      sent.push(config.hasField("model_reasoning_effort") ? config.readString("model_reasoning_effort") : null);
+    };
+    server.tellLevels("none", "low", "high", "xhigh", "custom");
+    try {
+      const [model] = (await adapter.listModels(provider)).models;
+      for (const effort of ["none", "xhigh", "medium", null])
+        await run(effort);
+      server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false, "low", "high"], default: false } });
+      const [told] = (await adapter.listModels(provider)).models;
+      server.tell("POST", "/api/show", { capabilities: ["thinking"], thinking: { values: [false] } });
+      await run("high");
+
+      Assert.areEqual(JSON.stringify([["none", "low", "high", "xhigh"], null, null, { none: "Thinking off", xhigh: "Extra high" }]),
+        JSON.stringify([model?.effortLevels, model?.defaultEffort, model?.configuredEffort, model?.effortNames]));
+      Assert.areEqual(JSON.stringify([["none", "low", "high"], "none", null]), JSON.stringify([told?.effortLevels, told?.defaultEffort, told?.configuredEffort]));
+      Assert.areEqual(JSON.stringify(["none", "xhigh", null, null, null]), JSON.stringify(sent));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async passesTheChosenLevelToTheModelServerInARealCodexTurnAsync(): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    await using model = await ScriptedResponsesServer.start();
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = codex.createAdapter();
+    let hasPassed = false;
+    try {
+      const result = await codex.stepAsync("the turn", adapter.runTurn(host.createRequest("Hello", provider, null, "fake-model", "max"),
+        new RecordingTurnListener(), AbortSignal.timeout(20_000)), 25_000, 25_000);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, `${String(result.error)} ${codex.seen}`);
+      Assert.areEqual(JSON.stringify(["max"]), JSON.stringify(model.efforts), codex.seen);
+      hasPassed = true;
+    }
+    finally {
+      await codex.closeAsync(hasPassed);
+    }
+    Assert.areEqual(String.empty, codex.asked.join(), codex.seen);
   }
 
   @TestMethod
@@ -5985,10 +6652,6 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
-  }
-
-  private static realCodex(): string {
-    return createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js");
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

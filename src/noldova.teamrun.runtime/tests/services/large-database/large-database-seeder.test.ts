@@ -12,7 +12,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
-import { ChatsService, DatabaseContext, MessagesService } from "@noldova/teamrun.core";
+import { ChatsService, DatabaseContext, MessagesService, Resources as CoreResources } from "@noldova/teamrun.core";
 import { ChatSearchParams, DetailKind, type Message, MessageListParams } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseProvider, RuntimePartException } from "@noldova/teamrun.runtime";
 import { LargeChatShape, LargeDatabaseSeeder } from "@noldova/teamrun.runtime/development";
@@ -50,6 +50,8 @@ export class LargeDatabaseSeederTests {
       + "WHERE w.chatId = ? AND json_extract(w.json, '$.id') = w.id AND json_extract(b.json, '$.id') = b.id ORDER BY m.sequence", [copy.id]));
     const found = await new ChatsService(context).searchMessagesAsync(new ChatSearchParams(copy.id.slice(-12), 50));
     const rows = await context.database.connection.queryAsync(new SqlQuery("SELECT (SELECT count(*) FROM messages) AS messages, (SELECT count(*) FROM messageText) AS texts, "
+      + "(SELECT count(*) FROM messageFacts f JOIN messages m ON m.id = f.messageId AND m.chatId = f.chatId AND m.sequence = f.sequence "
+      + `AND f.isFinished = coalesce(${CoreResources.formatFinishedReply("m")}, 0)) AS facts, `
       + "(SELECT count(*) FROM pages) AS pages, (SELECT count(*) FROM pageVersions v JOIN pages p ON p.id = v.pageId AND p.chatId = v.chatId) AS versions, "
       + "(SELECT count(*) FROM chats) AS chats, (SELECT count(*) FROM __changes WHERE entity = 'Message') AS changes, (SELECT count(*) FROM pragma_foreign_key_check()) AS broken"));
     const [counts] = rows;
@@ -67,6 +69,7 @@ export class LargeDatabaseSeederTests {
     Assert.isTrue(found.hits.length > 0 && found.hits.every(t => t.chatId === copy.id));
     Assert.isTrue(LargeDatabaseSeederTests.kindsOf(messages).isSupersetOf(new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.Note, DetailKind.Reasoning, DetailKind.Text])));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("texts"));
+    Assert.areEqual(counts.readInteger("messages"), counts.readInteger("facts"));
     Assert.areEqual(counts.readInteger("messages"), counts.readInteger("changes"));
     Assert.areEqual(counts.readInteger("chats"), counts.readInteger("pages"));
     Assert.areEqual(counts.readInteger("chats"), counts.readInteger("versions"));
@@ -84,6 +87,40 @@ export class LargeDatabaseSeederTests {
     const { messages } = await SeededChat.readAsync(directory);
     const large = messages.filter(t => JSON.stringify(t.toJson()).includes("@@ -1,24000 +1,24000 @@"));
     Assert.areEqual("199", large.map(t => t.sequence).join());
+  }
+
+  @TestMethod
+  public async writesTheChatsWholeAndTheFirstReclaimKeepsTheirLongValuesApartWithEveryMessageReadingTheSame(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    await new LargeDatabaseSeeder(directory, new RecordingOutput(), [new LargeChatShape(1, 50, 1)]).seedAsync(1);
+    const before = (await SeededChat.readAsync(directory)).messages.map(t => JSON.stringify(t.toJson()));
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    const counts = "SELECT (SELECT group_concat(work) FROM owedReclaims) AS owed, (SELECT count(*) FROM messageContents) AS contents, "
+      + "(SELECT sum(octet_length(json)) FROM messages) AS bytes";
+    {
+      using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
+      const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder));
+      await using context = DatabaseContext.attach(options, moduleFolder);
+      const [seeded] = await context.database.connection.queryAsync(new SqlQuery(counts));
+      Assert.isDefined(seeded);
+      context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      const [reclaimed] = await context.database.connection.queryAsync(new SqlQuery(counts));
+      Assert.isDefined(reclaimed);
+
+      Assert.areEqual("compact", seeded.readString("owed"));
+      Assert.areEqual(0, seeded.readInteger("contents"));
+      Assert.isTrue(reclaimed.readInteger("contents") > 0);
+      Assert.isTrue(reclaimed.readInteger("bytes") < seeded.readInteger("bytes") / 3, `${reclaimed.readInteger("bytes")} of ${seeded.readInteger("bytes")}`);
+      Assert.isNull(reclaimed.readNullableString("owed"));
+    }
+
+    const after = (await SeededChat.readAsync(directory)).messages.map(t => JSON.stringify(t.toJson()));
+    Assert.areEqual(before.length, after.length);
+    Assert.isTrue(before.every((t, i) => t === after[i]));
+    const kinds = ["\"tool\":\"Write\"", "\"source\":\"workingTree\"", "teamrun_send_message", "\"changesNote\":true"];
+    Assert.isTrue(kinds.every(t => before.some(u => u.includes(t))));
   }
 
   @TestMethod

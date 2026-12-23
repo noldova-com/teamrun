@@ -7,29 +7,29 @@
  */
 
 import "@noldova/context.core";
-import type { FileEdit } from "@noldova/teamrun.protocol";
+import type { DiffLine } from "@noldova/teamrun.protocol";
 
 export class OpenFilePart {
-  public readonly path: string;
+  public readonly file: string;
   public readonly replyId: string;
-  public readonly edits: readonly FileEdit[];
+  public readonly lines: readonly DiffLine[];
   public readonly isWhole: boolean;
 
-  public constructor(path: string, replyId: string, edits: readonly FileEdit[], isWhole: boolean) {
-    this.path = path;
+  public constructor(file: string, replyId: string, lines: readonly DiffLine[], isWhole: boolean) {
+    this.file = file;
     this.replyId = replyId;
-    this.edits = edits;
+    this.lines = lines;
     this.isWhole = isWhole;
   }
 
   public static shownOf(parts: readonly OpenFilePart[], shown: readonly OpenFilePart[]): readonly OpenFilePart[] {
     const waiting = new Set<string>();
     return parts.flatMap(part => {
-      const before = shown.filter(t => t.path === part.path && t.replyId === part.replyId);
+      const before = shown.filter(t => t.file === part.file && t.replyId === part.replyId);
       if (part.isWhole)
-        return before.length > 0 || !waiting.has(part.path) ? [part] : [];
+        return before.length > 0 || !waiting.has(part.file) ? [part] : [];
       if (before.length === 0)
-        waiting.add(part.path);
+        waiting.add(part.file);
       return before;
     });
   }

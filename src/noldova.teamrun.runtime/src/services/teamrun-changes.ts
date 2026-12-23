@@ -13,6 +13,7 @@ import { Harness, MethodName, Resources as ProtocolResources } from "@noldova/te
 import { ChangeGuard } from "../enums/change-guard.js";
 import { TeamRunChange } from "../models/teamrun-change.js";
 import { Resources } from "../resources.js";
+import { StoppedReplies } from "./stopped-replies.js";
 
 export class TeamRunChanges {
   private static readonly DEADLINE: number = 30_000;
@@ -88,7 +89,7 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.cancelRepliesTool,
       Resources.cancelRepliesTitle, Resources.cancelRepliesDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.Medium),
-    MethodName.ChatCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false),
+    MethodName.ChatCancel, TeamRunChanges.CHAT, true, ChangeGuard.None, {}, false, t => StoppedReplies.answerOf(t)),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.createTeammateTool,
       Resources.createTeammateTitle, Resources.createTeammateDescription,
       TeamRunChanges.teammate({}), [Resources.nameArgument, Resources.providerIdArgument], ToolRisk.Medium),
@@ -167,14 +168,16 @@ export class TeamRunChanges {
       Resources.sendMessageTitle, Resources.sendMessageDescription, {
     [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
     [Resources.textArgument]: TeamRunChanges.text(Resources.messageTextDescription),
-    [Resources.wakeWhenDoneArgument]: { type: "boolean", description: Resources.wakeWhenDoneDescription }
+    [Resources.wakeWhenDoneArgument]: { type: "boolean", description: Resources.wakeWhenDoneDescription },
+    [Resources.urgentArgument]: { type: "boolean", description: Resources.urgentDescription }
   }, [Resources.chatIdArgument, Resources.textArgument], ToolRisk.Medium);
 
   public static readonly messageReport: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.messageReportTool,
       Resources.messageReportTitle, Resources.messageReportDescription, {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.reportIdDescription),
     [Resources.textArgument]: TeamRunChanges.text(Resources.messageTextDescription),
-    [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription)
+    [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription),
+    [Resources.urgentArgument]: { type: "boolean", description: Resources.urgentDescription }
   }, [Resources.teammateIdArgument, Resources.textArgument], ToolRisk.Medium);
 
   public static readonly resetSession: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.resetSessionTool,

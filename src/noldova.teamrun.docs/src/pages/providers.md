@@ -10,6 +10,7 @@ What each provider can do once it runs is on [What each provider can do](provide
 
 1. Open the **Providers** tab: Settings › TeamRun › **Manage providers**, or **Add a provider** in the message box while you have none.
    On your first start it opens by itself.
+   While you have none, the message box also names the providers TeamRun finds on this computer.
 2. Choose **Add provider**, then the card of the provider you want.
    Each card says whether it's installed, and whether TeamRun installs it or you do.
 3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
@@ -122,7 +123,38 @@ A teammate can carry on with another account when one runs out: see [When usage 
 TeamRun installs set versions of Grok and Cursor, so a newer one comes with a TeamRun update.
 TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
 
-When a newer version is out, the provider's heading says which, with **Update to** that version.
+### Automatic updates
+
+TeamRun installs a provider's new version by itself once it has been the newest one for a day, and a notification says which provider it updated and to which version.
+The day starts when TeamRun first sees the version.
+When a newer one comes out within that day, the day starts again, and a version that is pulled back is left out.
+
+Settings' [**Update providers**](settings.md#teammates-and-providers) chooses what happens after that day:
+
+- **Automatically**, the default: TeamRun installs the version.
+- **Ask**: a notification offers it with **Update**, and TeamRun installs nothing on its own.
+  **Update** installs the version the notification names; when that is no longer the version to update to, TeamRun says so and installs nothing.
+
+When you choose **Ask**, or set Noldova Desktop's **Check for updates** to **Only when I ask**, while an update waits or downloads, TeamRun drops it.
+**Check for updates** in the Providers tab only looks: it never starts an update by itself.
+
+What runs isn't stopped for an update:
+
+- **Codex** waits until no reply and no background command uses it.
+  A message you send to a Codex teammate while it installs starts its reply right after.
+- **A provider npm installs** has its files replaced where they are, so its new replies wait until npm is done, and say so.
+- **The others** update beside the version in use.
+  A reply keeps the version it started with, and the next one takes the new version.
+
+When an update fails, the version you had stays in use.
+A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
+When npm fails, the notification has the one line that says why, and TeamRun's log keeps all it printed.
+An update you cancel isn't tried again until the next version.
+
+### Updating yourself
+
+When a newer version is out, the provider's heading says which, with **Update to** that version, which doesn't wait for the day.
+After TeamRun has updated a provider, its heading says to which version and when.
 Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
 OpenCode stays within version 1, as its install command `opencode-ai@1` does.
 Otherwise the heading says how the tool you have is updated, such as with `brew upgrade`, `winget upgrade`, npm, or the tool's own update command, or that it updates on its own, as Muse Code does.
@@ -138,18 +170,20 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 - **At start:** with **Only at start**, once after TeamRun starts; with **Automatically**, then and each time TeamRun lists your providers again.
 - **Check for updates** or **Check every provider again**, in the Providers tab, whenever you choose them.
 - **Install or update:** right after you install or update a provider here, TeamRun looks for that provider's newer version, with **Automatically**, or with **Only at start** if it hasn't looked yet.
+  An install that fails or that you cancel doesn't look again.
   Installing or updating Codex here also fetches the Codex app server for the new version, whatever the setting.
+- **Every 6 hours:** with **Automatically**, while TeamRun runs, and when a version's day ends.
 - **Setting change:** when you change the setting so that it allows a look, such as from **Only when I ask** to **Automatically**, or to **Only at start** before its one look, TeamRun looks for every provider it has listed at once.
 
 | Provider | What TeamRun checks | Host | When |
 |---|---|---|---|
-| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again, install or update, setting change |
-| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex, setting change |
-| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again, install or update, setting change |
-| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again, install or update, setting change |
-| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code | its newest version | `downloads.claude.ai` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update Codex, setting change |
+| GitHub Copilot | its newest version | `api.github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 
 Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
 
@@ -174,6 +208,7 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
+  A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**, or else at the lowest of them.
   When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
   Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
 
@@ -221,6 +256,7 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
   Leave it empty to use your Codex sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
+  A model whose server names thinking levels of its own offers them, with **Thinking off** when the server takes it as a level; with none chosen, the model thinks at its own default.
   If your Codex profile already has a provider named `teamrun-server` with other settings, or Codex would choose another provider, such as one a managed requirement sets, TeamRun doesn't send the turn and the reply says why.
 
 ![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
@@ -261,9 +297,10 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
   The CLI keeps its sign-in in your computer's keychain, which TeamRun never reads: TeamRun asks the CLI whether it is signed in.
 - **One per computer:** that one sign-in is shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer, and **Sign out** signs your own `agy` out too.
   This was seen on macOS; on Linux and Windows it is assumed the same, but not yet checked.
-- **Models:** Antigravity names its models only once it has answered, so until its first reply, TeamRun uses its default model and says its models aren't listed yet.
-  They show after that reply, or on **Refresh models**.
-  A model offers Antigravity's thinking levels, Low, Medium, High and Extra, as its effort.
+- **Models:** they're listed as soon as you're signed in, Gemini models and others such as Claude's, and **Refresh models** reads them again.
+  Each model offers the thinking levels it takes, of Low, Medium, High and Extra, as its effort.
+- **Limits:** the provider's row shows your plan and two sets of five-hour and weekly limits, one for the Gemini models and one for the Claude and GPT models.
+  A model is used up only when its own set is, so a teammate on a Claude model goes on while the Gemini models wait for their reset.
 
 ## Cursor
 
@@ -358,7 +395,11 @@ With no server, it runs model files on this computer with llama-server.
   It asks LM Studio, Ollama and llama.cpp's server what context each model runs with and whether it can see images, and a model the server doesn't say can see images gets no image.
 - **Context:** a server's model runs with the context the server set for it.
   When the server names none, you can give any size from 2,048 to 10,000,000 tokens in the teammate's **Context window**.
-- **Thinking:** each model offers **Thinking off**, the default, and **Thinking on** as its effort.
+- **Thinking:** a model whose server names its thinking levels offers exactly those as its effort, such as **Low**, **Medium**, **High** and **Extra high**, and the chosen one goes with each request.
+  llama-server, Ollama and LM Studio name them.
+  **Thinking off** is among them only when the model can turn its thinking off.
+  With no level chosen, such a model thinks at its own default, marked **recommended** when the server names it, as Ollama and LM Studio can.
+  A model whose server names no levels offers **Thinking off**, the default, and **Thinking on**.
 - **Unencrypted addresses:** for an `http://` address that isn't on this computer, such as one on your network, the dialog and the provider's row warn: "This address isn't on this computer and isn't https://, so chats go over the network unencrypted."
   An address on this computer is `localhost`, one starting `127.` or `[::1]`.
 
@@ -374,14 +415,30 @@ Leave **Server address** empty to run GGUF model files with llama-server, which 
 
 TeamRun starts llama-server itself, reachable from this computer only, and each model shows as **On this PC**, with its size and "started by TeamRun".
 A model file runs with the context you choose in the teammate's **Context window**, from 2,048 tokens to the file's own length, and 65,536 or the file's length if smaller by default.
+Its thinking levels show once llama-server has run it, and until then it offers **Thinking off** and **Thinking on**.
 With no file in the folder, a turn says no local model was found, and asks for a GGUF file in the models folder or a server's address on the provider.
 
 ### What a Local models teammate does
 
-- **Modes:** **Ask**, the default, asks before it changes a file or runs a command; **Read only** reads files only; **Allow all** changes files and runs commands without asking.
-- **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools, but no shared MCP servers.
-- **Limits:** a reply stops after 24 tool steps, and a command after 120 seconds.
-- **Not offered:** plan mode, sub-agents, background commands, its own commands, and chat titles.
+- **Modes:** **Ask**, the default, asks before it changes a file, runs a command or calls a shared MCP server; **Read only** reads files only and gets no shared MCP server; **Plan** reads files and plans, and gets no shared MCP server until you approve the plan; **Allow all** does everything without asking.
+- **Plans:** with [Plan first](permissions.md#plan-first), the model hands its plan in for your approval before it changes anything, and then carries it out in the same reply.
+  For work of several steps, the reply shows the model's checklist.
+- **Questions:** in every mode, the model can ask you questions in a card, with options to choose from and room for your own answer; see [Questions](approving.md#questions).
+  Skip them, and it decides by itself.
+- **Tools:** it lists, reads, writes and edits files and runs commands in the chat's folder, and reaches TeamRun's own tools and your [shared MCP servers](mcp-servers.md).
+- **Long replies:** a reply goes on, however many tool steps it takes, until the model answers or you stop it.
+  When the same tool calls give the same results five times in a row, the reply stops and says which call it was.
+  When a reply fills the model's context, the model summarizes its earlier work and goes on from the summary, and a line in the reply says so.
+  A tool result too large for the context is cut in the middle for the model, and you still see it whole.
+- **Files:** a text file you add goes to the model with your message when it fits its context; when the server finds the message too long, it goes again without the file's text, and the reply says so; the model opens a longer or other file itself, without asking you.
+- **Long commands:** a command that takes longer than 2 minutes, or up to 10 when the model asks, goes on in the background and shows in the chat with its output.
+  The model can also start one there, such as a server, and you can move a running one with **Move to background**.
+  The model is told when it ends, in a new reply if none is running, and you or the model can stop it.
+- **Chat titles:** the model names a new chat.
+  Without a chosen level, it's asked with thinking off where the model can turn thinking off, or else at the lowest level it names, so the title comes soon.
+  A model whose levels TeamRun can't rank thinks as its server sets.
+  A summary TeamRun asks it for, at a handover or a compaction, goes the same way when the teammate has no level chosen; with one chosen, it uses that level.
+- **Not offered:** sub-agents and its own commands.
 - **Compaction:** TeamRun compacts its session: see [Sessions TeamRun compacts](#sessions-teamrun-compacts).
 
 ### Sessions TeamRun compacts
@@ -402,5 +459,5 @@ The summary's instructions are **Summary of a chat** and **Summary of a chat: no
 
 ## When a model isn't offered
 
-When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one; its **Choose a model** opens the teammate's dialog or the composer's model picker.
+When GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi, fx, Muse Code or an added ACP agent doesn't offer the chosen model, the reply fails and says to refresh the models and choose one in the teammate's dialog or the composer's model picker.
 The Teammates table marks a model missing from the provider's current list **Not in catalog**.

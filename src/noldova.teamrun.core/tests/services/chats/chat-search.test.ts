@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatSearchParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
+import { Resources } from "@noldova/teamrun.core";
+import { ChatFindParams, ChatSearchParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, MethodName, ObservedSettings, Provenance, Request,
+  RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { SnippetCase } from "../../fixtures/snippet-case.fixture.js";
 import { WholeReadSearch } from "../../fixtures/whole-read-search.fixture.js";
 
 @TestClass
@@ -19,6 +23,41 @@ export class ChatSearchTests {
   private static readonly addNewer: string =
     "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) "
     + "SELECT 'n' || i, m.chatId, i, m.status, json_set(m.json, '$.id', 'n' || i, '$.sequence', i), m.createdAt, m.updatedAt || printf('T%05d', i) FROM n, messages m WHERE m.id = ?";
+
+  @TestMethod
+  public async stopsAOneLetterTitleSearchBeforeItsNextBatchAndCountsAllTitlesWhenItFinishes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    for (let i = 0; i < Resources.firstSearchStepRows; i++)
+      await host.createChatAsync(project, "Tools");
+    const newest = await host.createChatAsync(project, "Tools again");
+    const params = new ChatFindParams("T", 1);
+    const controller = new AbortController();
+    setImmediate(() => controller.abort());
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.ChatFind, params.toJson()), controller.signal);
+    Assert.isTrue(response.hasErrors);
+
+    const found = await host.chats.findChatsAsync(params);
+    Assert.areEqual(newest.id, found.hits[0]?.chatId);
+    Assert.areEqual(Resources.firstSearchStepRows + 1, found.total);
+  }
+
+  @TestMethod
+  public async answersAnOversizedPatternWithNoResultsAndStillFindsTheNextQuery(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Tools");
+    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["Tools"], "2026-01-01"));
+    const pasted = " AI".repeat(6_000);
+    for (const query of [pasted, "界".repeat(17_000), "x".repeat(50_001), " Tools "]) {
+      const expected = query === " Tools " ? 1 : 0;
+      const titles = await host.chats.findChatsAsync(new ChatFindParams(query, 10));
+      const messages = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 10));
+
+      Assert.areEqual(expected, (await host.chats.searchAsync(new ChatSearchParams(query, 10))).hits.length);
+      Assert.areEqual(expected, titles.total);
+      Assert.areEqual(expected, messages.total);
+    }
+  }
 
   @TestMethod
   public async findsWhatReadingEveryMessageFound(): Promise<void> {
@@ -44,6 +83,7 @@ export class ChatSearchTests {
     await host.messages.insertAsync(ChatSearchTests.reply("running", old.id, 1, MessageStatus.Running, "Migrating the tables"));
     await host.messages.insertAsync(ChatSearchTests.reply("paused", waiting.id, 0, MessageStatus.AwaitingApproval, "May I drop the tables, 100% sure?"));
     await host.context.database.connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "onlyApart"]));
+    await host.context.database.connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));
     await ChatSearchTests.finishAsync(host, "first", "2026-02-01");
     const whole = new WholeReadSearch(host.context.database.connection);
 
@@ -52,11 +92,152 @@ export class ChatSearchTests {
       Assert.areEqual((await whole.findAsync(query)).join("\n"), (await ChatSearchTests.findAsync(host, query)).join("\n"), query);
 
     Assert.areEqual(`${old.id} old: Ask the AI`, (await ChatSearchTests.findAsync(host, "AI")).find(t => t.startsWith(old.id)));
+    const order: string[] = [];
+    const listening = new Promise<void>(resolve => setImmediate(resolve)).then(async () => {
+      await host.context.database.connection.queryAsync(new SqlQuery(Resources.countChats));
+      order.push("read");
+    });
+    const earlier = await host.chats.searchMessagesAsync(new ChatSearchParams(" AI ", 1));
+    order.push("search");
+    await listening;
+    Assert.areEqual("read,search", order.join());
+    Assert.areEqual(3, earlier.total);
+    Assert.isFalse(earlier.capped);
     const spaced = (await ChatSearchTests.findAsync(host, " AI ")).join("\n");
-    Assert.isTrue(spaced.startsWith(`${apart.id} word: `) && spaced.endsWith("until the AI opens it"), spaced);
+    Assert.isTrue(spaced.includes(`${apart.id} word: `) && spaced.includes("until the AI opens it"), spaced);
     Assert.areEqual(`${pair.id} first: The tunnel from the north`, (await ChatSearchTests.findAsync(host, "tunnel")).join());
     Assert.areEqual([`${split.id} whole`, `${titled.id} null`].toSorted().join(),
       (await ChatSearchTests.findAsync(host, "release notes")).map(t => t.slice(0, t.indexOf(":"))).join());
+  }
+
+  @TestMethod
+  public async findsTheMessagesThatReadingEveryMessageFoundWithTheSpacesTypedAroundAText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Doors");
+    const texts = [["The main gate"], [`The main gate ${"stays shut ".repeat(12)}until the AI opens it`], ["AI"], ["Ask the AI"], ["AI first"], ["Two  AI spaces"],
+      ["A plan", "ai", "parts"], ["The\nAI\nline"], ["a b", "again"], ["\"AI\" quoted, and 100% AI"]];
+    for (const [index, parts] of texts.entries())
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, index, parts, "2026-01-01"));
+    const whole = new WholeReadSearch(host.context.database.connection);
+
+    for (const query of ["AI", " AI ", " ai", "AI ", "  AI", "AI  ", " main ", "main", " main", " a ", "a ", " a", "\"AI\" ", " 100% ", " gate\n", " nothing "]) {
+      const found = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50));
+      const expected = await whole.findMessagesAsync(query);
+      Assert.areEqual(expected.join("\n"), found.hits.map(t => WholeReadSearch.describe(t.chatId, t.messageId, t.snippet)).join("\n"), query);
+      Assert.areEqual(expected.length, found.total, query);
+    }
+
+    const spaced = (await host.chats.searchMessagesAsync(new ChatSearchParams(" AI ", 50))).hits;
+    Assert.areEqual("m9,m7,m6,m5,m4,m3,m2,m1", spaced.map(t => t.messageId).join());
+    Assert.isTrue(spaced.at(-1)?.snippet.endsWith("until the AI opens it") === true, spaced.at(-1)?.snippet);
+  }
+
+  @TestMethod
+  public async refusesAnAlreadyCancelledPlainSearchBeforeReadingTheIndex(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    for (const query of ["AI", "plain"]) {
+      const request = new Request("r", MethodName.MessageSearch, new ChatSearchParams(query, 1).toJson());
+      const response = await host.dispatcher.dispatch(request, AbortSignal.abort());
+
+      Assert.isTrue(response.hasErrors, query);
+    }
+  }
+
+  @TestMethod
+  public async stopsBeforeTheNextBatchWhenANewQueryCancelsTheOldOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(undefined, "Tools");
+    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["start part"], "2026-01-01"));
+    const connection = host.context.database.connection;
+    await connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "seed"]));
+    await connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));
+    for (const query of [" art ", " zz ", "start", "s", "zz"]) {
+      const request = new Request("r", MethodName.MessageSearch, new ChatSearchParams(query, 1).toJson());
+      const controller = new AbortController();
+      const reads = mock.method(connection, "runInTransactionAsync");
+      setImmediate(() => controller.abort());
+      const response = await host.dispatcher.dispatch(request, controller.signal);
+      const batches = reads.mock.callCount();
+      reads.mock.restore();
+
+      Assert.isTrue(response.hasErrors, query);
+      Assert.areEqual(1, batches);
+    }
+  }
+
+  @TestMethod
+  public async countsSpacedWordsAcrossBatchesAfterFillingTheResultPage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const params = new ChatSearchParams(" AI ", 1);
+    Assert.areEqual(0, (await host.chats.searchMessagesAsync(params)).total);
+    const chat = await host.createChatAsync(undefined, "Tools");
+    await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["AI"], "2026-01-01"));
+    const connection = host.context.database.connection;
+    await connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "seed"]));
+    await connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));
+    const result = await host.chats.searchMessagesAsync(params);
+    Assert.areEqual(`n${ChatSearchTests.NEWER}`, result.hits.map(t => t.messageId).join());
+    Assert.areEqual(Resources.messageSearchCountCap, result.total);
+    Assert.isTrue(result.capped);
+  }
+
+  @TestMethod
+  public async matchesSpacesAtLineAndTextEdgesInTitlesAndMessagesLikeAFullRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const texts = ["AI tools", "Ask AI", "AI", "Use\nAI\nnow", "Use\r\nAI\r\nnow", "TRAIL", "said", "AI.", "(AI)", "Use AI!", "AI\ttools", "AI tools today", "AItools", "xAI"];
+    for (const [index, text] of texts.entries()) {
+      await host.createChatAsync(project, text);
+      const chat = await host.createChatAsync(project, `Topic ${index}`);
+      await host.messages.insertAsync(ChatSearchTests.ended(`edge${index}`, chat.id, 0, [text], "2026-01-01"));
+    }
+    const whole = new WholeReadSearch(host.context.database.connection);
+    for (const query of [" AI", "AI ", " AI ", " ai tools ", " tools ", " A ", " AI. ", "AI"]) {
+      const titles = await host.chats.findChatsAsync(new ChatFindParams(query, 50));
+      const matching = texts.filter(t => WholeReadSearch.matches(t, query));
+      Assert.areEqual(matching.toSorted().join("|"), titles.hits.map(t => t.title).toSorted().join("|"), query);
+      Assert.areEqual(matching.length, titles.total, query);
+      const limited = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 1));
+      Assert.areEqual(matching.length, limited.total, query);
+      Assert.areEqual((await whole.findAsync(query)).join("\n"), (await ChatSearchTests.findAsync(host, query)).join("\n"), query);
+      const expected = await whole.findMessagesAsync(query);
+      const found = await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50));
+      Assert.areEqual(expected.join("\n"), found.hits.map(t => WholeReadSearch.describe(t.chatId, t.messageId, t.snippet)).join("\n"), query);
+      Assert.areEqual(expected.length, found.total, query);
+    }
+  }
+
+  @TestMethod
+  public async showsTheMatchItselfInTheSnippetWithTheWhitespaceTypedAroundAndInsideAText(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const far = "x".repeat(150);
+    const greek = "\u03ba\u03cc\u03c3\u03bc\u03bf\u03c2 \u03c4\u03ad\u03bb\u03bf\u03c2";
+    const cases = [
+      new SnippetCase(" AI ", `The main gate ${far} AI `, `…${"x".repeat(39)} AI`),
+      new SnippetCase(" AI", ` AI starts, ${far} AI again`, `AI starts, ${"x".repeat(109)}…`),
+      new SnippetCase("  AI", `one AI here ${far} two  AI there`, `…${"x".repeat(35)} two AI there`),
+      new SnippetCase(" AI ", `a\tAI\nb ${far} AI b`, `…${"x".repeat(39)} AI b`),
+      new SnippetCase("AI\n", `AI b ${far} AI\nc`, `…${"x".repeat(39)} AI c`),
+      new SnippetCase("big\ngate", `big gate ${far} big\ngate end`, `…${"x".repeat(39)} big gate end`),
+      new SnippetCase("\u03c3 ", `${far} ${greek}`, `…${"x".repeat(34)} ${greek}`),
+      new SnippetCase(" SAFE", `safe ${far} \u017fafe b`, `safe ${"x".repeat(115)}…`),
+      new SnippetCase("[a-\\]^", `a-b ${far} [A-\\]^ b`, `…${"x".repeat(39)} [A-\\]^ b`)
+    ];
+    for (const [index, { query, text, snippet }] of cases.entries()) {
+      const chat = await host.createChatAsync(undefined, "Doors");
+      await host.messages.insertAsync(ChatSearchTests.ended(`m${index}`, chat.id, 0, [text], "2026-01-01"));
+      const single = (await host.chats.searchMessagesAsync(new ChatSearchParams(query, 50))).hits;
+      const grouped = (await host.chats.searchAsync(new ChatSearchParams(query, 50))).hits;
+
+      Assert.areEqual(snippet, single.find(t => t.chatId === chat.id)?.snippet, `messages, case ${index}`);
+      Assert.areEqual(snippet, grouped.find(t => t.chatId === chat.id)?.snippet, `chats, case ${index}`);
+    }
+  }
+
+  @TestMethod
+  public startsTheSnippetWhereTheTextDoesWithoutAMatch(): void {
+    Assert.areEqual("one two", Resources.formatSnippet("  one\n two", `${" ".repeat(60)}three`));
+    Assert.areEqual(`one ${"x".repeat(Resources.snippetLength - 4)}…`, Resources.formatSnippet(`one ${"x".repeat(200)}`, `${" ".repeat(60)}three`));
   }
 
   @TestMethod

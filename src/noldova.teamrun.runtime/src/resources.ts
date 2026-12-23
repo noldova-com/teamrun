@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { EventName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 export class Resources {
@@ -43,11 +43,13 @@ export class Resources {
   public static readonly piExtensionSegments: readonly string[] = ["providers", "pi"];
   public static readonly chainHopLimitSetting: string = "teamrun.chainHopLimit";
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
+  public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
   public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
@@ -162,10 +164,19 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
+  public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
+  public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
+  public static readonly showProvidersCommand: string = "showProviders";
+  public static readonly updateProviderCommand: string = "updateProvider";
+  public static readonly updateProviderAction: string = "Update";
+  public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";
   public static readonly moveWork: string = "A chat is moving to a project.";
+  public static readonly scratchCleanWork: string = "Scratch files are moving to the Trash.";
   public static readonly installWork: string = "A provider is installing.";
   public static readonly signInWork: string = "A sign-in is running.";
   public static readonly discoverWork: string = "A search for providers is running.";
@@ -290,6 +301,7 @@ export class Resources {
   public static readonly listProvidersTool: string = "teamrun_list_providers";
   public static readonly checkProviderTool: string = "teamrun_check_provider";
   public static readonly listTeammatesTool: string = "teamrun_list_teammates";
+  public static readonly ownSettingsTool: string = "teamrun_own_settings";
   public static readonly readContentTool: string = "teamrun_read_content";
   public static readonly readCutTool: string = "teamrun_read_cut";
   public static readonly openPanelTool: string = "teamrun_open_panel";
@@ -335,20 +347,30 @@ export class Resources {
   public static readonly listProvidersTitle: string = "List providers";
   public static readonly checkProviderTitle: string = "Check a provider";
   public static readonly listTeammatesTitle: string = "List teammates";
+  public static readonly ownSettingsTitle: string = "Read your own settings";
   public static readonly readContentTitle: string = "Read a long string";
   public static readonly readCutTitle: string = "Read a cut list";
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
-  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, of every project and the chats without one, or of the project given.";
+  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, "
+    + "of every project and the chats without one, or of the project given. "
+    + "Each teammate's own provider, model, effort, speed, context window and mode stand once at the end, with its role, and one that isn't set is left out. "
+    + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
+    + "a teammate without such a line uses its own there. "
+    + "`last ran` gives the model and effort its last or running reply really used when they differ.";
   public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
     + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
     + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
-  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
-    + "chats, usage, and its department and manager in each organization you are placed in.";
+  public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, own provider, model, effort, speed and mode, "
+    + "the chats where other ones are set instead, context window (null for the provider's own) and its model's bounds, chats, usage, "
+    + "and its department and manager in each organization you are placed in.";
+  public static readonly ownSettingsDescription: string = "Gives the provider, model, effort, speed and mode your running reply runs with, "
+    + "as the names a person sees, such as for the signature of an issue, a pull request or a commit. One that isn't set is left out.";
+  public static readonly ownSettingsNoRunningTurn: string = "This call's turn has ended, so it has no running reply to read.";
   public static readonly projectIdDescription: string = "The id of the project whose chats to list; every project's and the chats without one when left out.";
   public static readonly chatIdDescription: string = "The id of the chat.";
   public static readonly beforeDescription: string = "Lists only the messages before this sequence number.";
@@ -371,14 +393,14 @@ export class Resources {
   public static readonly lengthDescription: string = "How many characters to read at most, up to 1,048,576; 100,000 when left out.";
   public static readonly openPanelDescription: string = "Opens the Teammates or Providers page, a chat, or a view, for the person, in the window that "
     + "shows your chat, or else the window they focused last, and the person's focus moves into it. "
-    + "A view shows where the person keeps it, and its dock shows too; Activity, Changes, Edited files, Plan, Sub-agents and Background tasks show the chat "
+    + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
     + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
-  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, "
-    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Changes the Changes view of the chat's pull requests and "
-    + "uncommitted lines, and EditedFiles the Edited files view.";
+  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
+    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "
+    + "uncommitted lines, which Changes, its earlier name, still opens, and EditedFiles the Edited files view.";
   public static readonly panelChatIdDescription: string = "The id of the chat, with the panels Chat and Page only.";
   public static readonly openProjectTool: string = "teamrun_open_project";
   public static readonly forgetProjectTool: string = "teamrun_forget_project";
@@ -469,15 +491,17 @@ export class Resources {
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
   public static readonly attachChatFolderDescription: string = "Attaches a folder as the main folder of a chat without a project, replacing the one it has, "
     + "after the person allows it; the chat's next reply runs in it. Name chat_id, or teammate_id for a direct report's Organization chat, "
-    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat or a turn runs in that folder "
-    + "or its repository, your own included.";
+    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat, your own included; "
+    + "a turn of another chat in that folder doesn't stop it, and a rewind there makes it wait until the rewind ends.";
   public static readonly addChatFolderDescription: string = "Adds an extra folder to a chat, after the person allows it; the chat's next reply can read and write it. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat, which opens when it doesn't exist yet.";
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
+    + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
-  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
+  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
+    + "Answers with the id and the teammate of each reply it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
@@ -526,6 +550,7 @@ export class Resources {
   public static readonly speedArgument: string = "speed";
   public static readonly clearArgument: string = "clear";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
+  public static readonly urgentArgument: string = "urgent";
   public static readonly contextWindowArgument: string = "context_window";
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
@@ -547,7 +572,8 @@ export class Resources {
   public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
     + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
     + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
-    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "It answers with the commands that moved, the ones that had already ended, the ones already in the background, moved by "
+    + "someone else or together with another command, the ones that couldn't "
     + "move, with why, and whether it stopped midway because you can no longer move them.";
   public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
     + "that teamrun_organization_place gives.";
@@ -614,6 +640,21 @@ export class Resources {
     + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";
+  public static readonly urgentNoteField: string = "urgentNote";
+  public static readonly urgentNotes: Readonly<Record<UrgentDelivery, string>> = {
+    [UrgentDelivery.Handing]: "The message is being handed to the running reply. TeamRun can't say yet that it was read.",
+    [UrgentDelivery.Waiting]: "The running reply takes no message now, because its provider can't, its version is too old, it is only starting, "
+      + "or a message from the person or an earlier urgent one goes first. "
+      + "The message waits before the other teammates' messages, and still goes in if the reply starts to take one.",
+    [UrgentDelivery.NoRunningReply]: "Its teammate writes no reply in that chat now, so the message starts one, before the other teammates' messages.",
+    [UrgentDelivery.NeedsPermission]: "Its teammate may do more than you without asking, so the message can't go into the running reply. "
+      + "It waits before the other teammates' messages, and the person is asked before it is answered.",
+    [UrgentDelivery.SeveralTeammates]: "The message addresses several teammates, so it goes into no running reply. "
+      + "Each answers it in a reply of its own, before the other teammates' messages; to reach a running reply, send it to one teammate."
+  };
+  public static readonly urgentDescription: string = "Whether the message goes into the reply its teammate is writing now, instead of waiting for that reply's end. "
+    + "Use it only to stop or correct work that is running; leave it out for new work, answers, reports and thanks, for which an ordinary message is right. "
+    + "When it can't go in, it waits before the other teammates' messages.";
   public static readonly teammateNameDescription: string = "The teammate's name.";
   public static readonly roleDescription: string = "The teammate's role, which its instructions start with.";
   public static readonly teammateProviderDescription: string = "The id of the provider the teammate answers with.";
@@ -769,6 +810,11 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+  public static readonly stoppedField: string = "stopped";
+  public static readonly toolTextBytes: number = 256 * 1024;
+  public static readonly toolTextPartLength: number = 80_000;
+  public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
+  public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
 
   public static formatCreatedPullRequestUnread(reason: string): string {
     return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;
@@ -1034,8 +1080,32 @@ export class Resources {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
   }
 
+  public static formatProviderUpdateAvailable(name: string, version: string): string {
+    return `${name} ${version} is available`;
+  }
+
+  public static formatProviderUpdated(name: string, version: string): string {
+    return `${name} updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdated(name: string, version: string): string {
+    return `${name} couldn't be updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdatedReason(reason: string): string {
+    return `The version you had stays in use, and TeamRun tries again later.\n${reason}`;
+  }
+
   public static formatNoticeNotPosted(kind: string, failure: string): string {
     return `TeamRun could not post a ${kind} notification: ${failure}.`;
+  }
+
+  public static formatStopFailed(kind: string): string {
+    return `TeamRun couldn't stop every agent (${kind}).`;
+  }
+
+  public static formatResumeFailed(kind: string): string {
+    return `TeamRun couldn't let every chat go on after agents were resumed (${kind}).`;
   }
 
   public static formatSessionStopFailed(kind: string): string {
@@ -1083,8 +1153,8 @@ export class Resources {
   }
 
   public static formatAttachRefused(reason: string): string {
-    return `${reason} A chat's main folder changes only while no reply runs in the chat and no turn runs in that folder or its repository, `
-      + "so TeamRun didn't ask the person; attach it after this turn ends, or ask the person to.";
+    return `${reason} A chat's main folder changes only while no reply runs in that chat, `
+      + "so TeamRun didn't ask the person; attach it once that chat's reply ends, or ask the person to.";
   }
 
   public static formatProgramRefused(program: string): string {

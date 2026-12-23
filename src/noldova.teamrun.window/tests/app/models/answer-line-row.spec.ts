@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, PermissionRisk, QuestionOption,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, PermissionRisk,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -28,17 +28,26 @@ describe("AnswerLineRow", () => {
   const ask = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null, offered: readonly ApprovalOption[] = options,
     createdAt: string = at, isWhole: boolean = true): Approval => new Approval(id, "m2", kind, "commandExecution", summary, payload, offered,
       ApprovalStatus.Pending, null, createdAt, null, [], null, isWhole);
-  const question = (status: ApprovalStatus): Approval => new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which unit?", null,
-    [new ApprovalOption(Resources.skipOptionId, "Skip", ApprovalOutcome.Denied, ApprovalScope.Once)], status,
-    status === ApprovalStatus.Denied ? Resources.skipOptionId : null, at, later,
-    [new ApprovalQuestion("unit", "Distance", "Which unit?", [new QuestionOption("Kilometers", "As the maps show it")], false, false, false)]);
+
+  it("names TeamRun even when a mode change stops a request without a denial option", () => {
+    const pending = ask("a1", ApprovalKind.Command, "npm test", null, [allow]);
+    const row = new AnswerLineRow(pending.withRefusal(null, later, ApprovalRefusal.ModeChanged), "/w");
+
+    expect([row.answered?.answer, row.answered?.isByYou, row.isDenied]).toEqual(["Denied by TeamRun", false, true]);
+  });
 
   it("reads a pending command on one line, with its one way to allow once and its way to deny", () => {
     const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "npm run docs:build"), "/w");
 
     expect([row.heading, row.words, row.isCode, row.risk, row.line, row.allow?.id, row.deny?.id]).toEqual(["Run a command", "npm run docs:build", true, null,
       "npm run docs:build", "allow", "deny"]);
-    expect([row.isPending, row.isQuestion, row.canAllow, row.chosen, row.outcome]).toEqual([true, false, true, null, null]);
+    expect([row.isPending, row.isQuestion, row.canAllow, row.chosen, row.answered]).toEqual([true, false, true, null, null]);
+  });
+
+  it("splits a command at its spaces only and keeps each of them", () => {
+    const row = new AnswerLineRow(ask("a1", ApprovalKind.Command, "grep  -n \"May\" notes/ridge-hike.md"), "/w");
+
+    expect(row.pieces).toEqual(["grep", " ", " ", "-n", " ", "\"May\"", " ", "notes/ridge-hike.md"]);
   });
 
   it("allows on the line only a pending request the line shows whole that offers exactly one way to allow once", () => {
@@ -104,21 +113,19 @@ describe("AnswerLineRow", () => {
       .toEqual([null, "Type into a field", false, PermissionRisk.High, true, null]);
   });
 
-  it("says what happened to an answered request, with the chosen option's own label, escaped, when no outcome word fits it", () => {
+  it("names a plan by its title and never lets it be approved unread on the line", () => {
+    const plan = new AnswerLineRow(ask("p", ApprovalKind.Plan, "Move the cache", { plan: "# Move the cache" }), "/w");
+
+    expect([plan.heading, plan.words, plan.isCode, plan.line, plan.canAllow]).toEqual(["Approve the plan", "Move the cache", false, null, false]);
+  });
+
+  it("knows how an answered request was answered, and which option was chosen", () => {
     const decided = ["allow", "session", "always", "deny"].map(t => new AnswerLineRow(ask("a", ApprovalKind.Command, "npm test").withDecision(t, later), "/w"));
     const withdrawn = new AnswerLineRow(ask("a", ApprovalKind.Command, "npm test").withCancellation(later), "/w");
 
-    expect([...decided, withdrawn].map(t => [t.outcome, t.outcomeGlyph, t.isAllowed, t.isDenied])).toEqual([
-      ["Allowed once", Resources.answerLineAllowedGlyph, true, false], [UnseenCharacters.escape(label), Resources.answerLineAllowedGlyph, true, false],
-      ["Always allowed", Resources.answerLineAllowedGlyph, true, false], ["Denied", Resources.answerLineDeniedGlyph, false, true],
-      [Resources.answerLineWithdrawn, Resources.answerLineWithdrawnGlyph, false, false]]);
+    expect([...decided, withdrawn].map(t => [t.answered?.answer, t.isAllowed, t.isDenied])).toEqual([["Allowed once", true, false],
+      [`You chose "${UnseenCharacters.escape(label)}"`, true, false], ["Always allowed", true, false], ["Denied", false, true], ["Withdrawn", false, false]]);
     expect(decided.map(t => t.chosen?.id)).toEqual(["allow", "session", "always", "deny"]);
-  });
-
-  it("says a question was skipped or withdrawn, in a question's own words", () => {
-    const rows = [ApprovalStatus.Denied, ApprovalStatus.Cancelled].map(t => new AnswerLineRow(question(t), "/w"));
-
-    expect(rows.map(t => [t.heading, t.isQuestion, t.outcome])).toEqual([["Answer a question", true, "Skipped"], ["Answer a question", true, "Withdrawn"]]);
   });
 
   it("says that an ended request's keys are hidden, with the terminal's name it is given, and shows a waiting one as it came", () => {
@@ -130,6 +137,12 @@ describe("AnswerLineRow", () => {
     expect(rows.map(t => [t.hiddenKeys, t.words, t.terminalId])).toEqual([[null, "terminal_write", null],
       ["Keys hidden · Send keys to Terminal t1", "Keys hidden · Send keys to Terminal t1", "t1"], [null, "terminal_write", null],
       ["Keys hidden · Send keys to a terminal", "Keys hidden · Send keys to a terminal", "t1"]]);
+  });
+
+  it("joins a command's lines, however many spaces stand in it", () => {
+    const spaces = " ".repeat(200_000);
+
+    expect(`npm${spaces}run${spaces}\n\n  build`.replaceAll(Resources.answerLineBreaks, Resources.answerLineBreakText)).toBe(`npm${spaces}run build`);
   });
 
   it("keeps a reply's requests in the order it gets them", () => {

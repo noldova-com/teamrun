@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { MessageDelivery } from "../enums/message-delivery.js";
+import { SteerHold } from "../enums/steer-hold.js";
 import { Resources } from "../resources.js";
 import { ContentClip } from "./content-clip.js";
 import { MessageSendParams } from "./methods/message-send-params.js";
@@ -23,9 +24,10 @@ export class WaitingMessage {
   public readonly failure: string | null;
   public readonly fromOutside: boolean;
   public readonly clips: readonly ContentClip[];
+  public readonly hold: SteerHold | null;
 
   public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure: string | null = null,
-    fromOutside: boolean = false, clips: readonly ContentClip[] = []) {
+    fromOutside: boolean = false, clips: readonly ContentClip[] = [], hold: SteerHold | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
     if (!Object.isNull(message.senderToken))
@@ -40,6 +42,7 @@ export class WaitingMessage {
     this.failure = failure;
     this.fromOutside = fromOutside;
     this.clips = [...clips];
+    this.hold = hold;
   }
 
   public get chatId(): string {
@@ -58,6 +61,10 @@ export class WaitingMessage {
     return new WaitingMessage(this.id, this.delivery, this.message, this.createdAt, failure, this.fromOutside, this.clips);
   }
 
+  public withHold(hold: SteerHold | null): WaitingMessage {
+    return hold === this.hold ? this : new WaitingMessage(this.id, this.delivery, this.message, this.createdAt, this.failure, this.fromOutside, this.clips, hold);
+  }
+
   public static fromJson(value: unknown, path?: string): WaitingMessage {
     return WaitingMessage.fromReader(JsonReader.fromValue(value, path));
   }
@@ -71,7 +78,8 @@ export class WaitingMessage {
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.failureField) ? reader.readNonBlankString(Resources.failureField) : null,
       reader.hasField(Resources.fromOutsideField) && reader.readBoolean(Resources.fromOutsideField),
-      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : []);
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
+      reader.hasField(Resources.holdField) ? reader.readOneOf(Resources.holdField, Object.values(SteerHold)) : null);
   }
 
   public toJson(): JsonObject {
@@ -83,7 +91,8 @@ export class WaitingMessage {
       [Resources.createdAtField]: this.createdAt,
       ...(Object.isNull(this.failure) ? {} : { [Resources.failureField]: this.failure }),
       ...(this.fromOutside ? { [Resources.fromOutsideField]: true } : {}),
-      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) })
+      ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
+      ...(Object.isNull(this.hold) ? {} : { [Resources.holdField]: this.hold })
     };
   }
 }

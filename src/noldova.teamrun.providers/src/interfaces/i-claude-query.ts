@@ -20,10 +20,11 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage | IClaudeMessageS
   getSettings(): Promise<{ applied?: { effort?: unknown } }>;
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(options?: { skipBehaviors?: boolean }): Promise<SDKControlGetUsageResponse>;
   stopTask(taskId: string): Promise<void>;
+  cancelAsyncMessage?(messageUuid: string): Promise<boolean>;
   backgroundTasks(toolUseId?: string): Promise<boolean>;
   applyFlagSettings(settings: { env?: Record<string, string> }): Promise<void>;
   setMcpServers(servers: Record<string, McpServerConfig>): Promise<McpSetServersResult>;
   mcpServerStatus(): Promise<McpServerStatus[]>;
-  setPermissionMode(mode: PermissionMode): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<unknown>;
   close(): void;
 }

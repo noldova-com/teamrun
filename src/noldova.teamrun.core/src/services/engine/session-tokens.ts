@@ -56,6 +56,12 @@ export class SessionTokens {
     return true;
   }
 
+  public renew(token: string, session: string): string | null {
+    const entry = this.entries.get(SessionTokens.hashOf(token));
+    const owner = this.sessions.get(session);
+    return Object.isUndefined(entry) || Object.isUndefined(owner) || !entry.kept || entry.owner !== owner ? null : this.issueKept(session);
+  }
+
   public find(token: string): string | null {
     const hash = SessionTokens.hashOf(token);
     const entry = this.entries.get(hash);
@@ -65,7 +71,7 @@ export class SessionTokens {
     if (!Object.isUndefined(session))
       return session;
     if (this.isLapsed(entry))
-      this.entries.delete(hash);
+      this.drop(hash, entry);
     return null;
   }
 
@@ -81,7 +87,7 @@ export class SessionTokens {
   private add(session: string, kept: boolean): string {
     for (const [hash, entry] of this.entries) {
       if (this.isLapsed(entry))
-        this.entries.delete(hash);
+        this.drop(hash, entry);
     }
     const token = randomBytes(Resources.mcpTokenBytes).toString("base64url");
     this.entries.set(SessionTokens.hashOf(token), new SessionTokenEntry([session], this.sessions.get(session) ?? null, this.now(), kept));
@@ -90,6 +96,13 @@ export class SessionTokens {
 
   private isLapsed(entry: SessionTokenEntry): boolean {
     return this.isExpired(entry) || !entry.kept && !this.isInUse(entry);
+  }
+
+  private drop(hash: string, entry: SessionTokenEntry): void {
+    if (entry.kept && !Object.isNull(entry.owner))
+      this.entries.set(hash, new SessionTokenEntry([], entry.owner, Number.NEGATIVE_INFINITY, true));
+    else
+      this.entries.delete(hash);
   }
 
   private isExpired(entry: SessionTokenEntry): boolean {

@@ -21,13 +21,15 @@ class StatementWaiter {
 }
 
 export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
-  private readonly connection: DatabaseSync = new DatabaseSync(":memory:");
+  private readonly connection: DatabaseSync;
 
   public readonly statements: string[] = [];
   private readonly waiters: StatementWaiter[] = [];
+  private readonly emptyWaiters: StatementWaiter[] = [];
   public failsCommit: boolean = false;
 
-  public constructor(migrations: readonly Migration[] = []) {
+  public constructor(migrations: readonly Migration[] = [], location: string = ":memory:") {
+    this.connection = new DatabaseSync(location);
     for (const migration of migrations)
       for (const statement of migration.statements)
         this.connection.exec(statement);
@@ -49,7 +51,20 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
     }
     if (this.failsCommit && statement === "COMMIT")
       throw new Error("The disk is full.");
-    return this.connection.prepare(statement).run(...values);
+    const changes = this.connection.prepare(statement).run(...values);
+    for (const waiter of this.emptyWaiters.filter(t => this.isEmpty(t.statement))) {
+      this.emptyWaiters.splice(this.emptyWaiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
+    return changes;
+  }
+
+  public whenEmptyAsync(table: string): Promise<void> {
+    return this.isEmpty(table) ? Promise.resolve() : new Promise(resolve => this.emptyWaiters.push(new StatementWaiter(table, resolve)));
+  }
+
+  private isEmpty(table: string): boolean {
+    return Object.isUndefined(this.read(`SELECT 1 FROM ${table}`));
   }
 
   public whenRunAsync(statement: string): Promise<void> {

@@ -27,7 +27,7 @@ export class ReadingPositionsMigrationTests {
     Assert.isTrue(statements[0]?.includes("PRIMARY KEY (\"conversationId\")") ?? false);
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"conversationId\") REFERENCES \"conversations\" (\"id\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery("INSERT INTO readingPositions (chatId, json, updatedAt) VALUES ('none', '{}', 't')")), Error);
   }
 }

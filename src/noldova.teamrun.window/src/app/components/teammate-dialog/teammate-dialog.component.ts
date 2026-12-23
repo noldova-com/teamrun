@@ -8,6 +8,7 @@
 
 import {
   Component,
+  DestroyRef,
   type InputSignal,
   type OutputEmitterRef,
   type Signal,
@@ -25,6 +26,7 @@ import {
 import "@noldova/context.core";
 import {
   AuthStatus,
+  ChatMemberSettings,
   DefaultTeammate,
   Harness,
   NameOrder,
@@ -33,9 +35,10 @@ import {
   ProviderContextWindows,
   type ProviderKind,
   type ProviderMode,
-  type ProviderModel,
+  ProviderModel,
   RequestedSettings,
   type Teammate,
+  type TeammateChatSettings,
   TeammateCreateParams,
   type TeammateFallback,
   TeammateName,
@@ -46,7 +49,9 @@ import { ButtonComponent, ButtonVariant, DialogComponent, DialogService, DialogS
 
 import { Resources } from "../../../resources";
 import { AbilityRefusal } from "../../models/ability-refusal";
+import { ChatOwnChoices } from "../../models/chat-own-choices";
 import { ProviderChoice } from "../../models/provider-choice";
+import { CatalogReads } from "../../models/catalog-reads";
 import { ModelCatalog } from "../../models/model-catalog";
 import { RefusedMode } from "../../models/refused-mode";
 import type { ChatStoreService } from "../../services/chat-store.service";
@@ -111,6 +116,11 @@ export class TeammateDialogComponent {
   protected readonly modeRefusalId: string = "nol-teamrun-mode-refusal";
   protected readonly speedRefusalId: string = "nol-teamrun-speed-refusal";
   protected readonly windowRefusalId: string = "nol-teamrun-context-window-refusal";
+  protected readonly modelChatsId: string = "nol-teamrun-model-chats";
+  protected readonly effortChatsId: string = "nol-teamrun-effort-chats";
+  protected readonly speedChatsId: string = "nol-teamrun-speed-chats";
+  protected readonly modeChatsId: string = "nol-teamrun-mode-chats";
+  private readonly chatSettings: WritableSignal<readonly TeammateChatSettings[]> = signal([]);
   private readonly takenName: WritableSignal<string | null> = signal(null);
   private readonly refusedSustain: WritableSignal<boolean> = signal(false);
   private readonly refusedHandOffs: WritableSignal<boolean> = signal(false);
@@ -124,7 +134,7 @@ export class TeammateDialogComponent {
   protected readonly title: Signal<string> = computed(() => this.choosesDefault() ? Resources.defaultTeammateTitle : this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
-  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => this.catalog()?.models.find(t => t.matches(this.model())));
+  protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));
   protected readonly defaultModel: Signal<string> = computed(() =>
     this.descriptor()?.defaultModelName ?? Resources.formatDefaultModel(this.catalog()?.defaultModelName ?? null));
@@ -174,7 +184,7 @@ export class TeammateDialogComponent {
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
     const saved = this.shownProviders().filter(([t]) => t.enabled || t.id === this.providerId())
       .map(([provider, label]) => new SelectOption(provider.id, provider.enabled ? label : Resources.formatDisabledProviderOption(label),
-        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id))));
+        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null))));
     const unavailable = Object.isUndefined(this.provider()) && this.providerId().length > 0 ? [new SelectOption(this.providerId(), Resources.unavailableTeammateLabel)] : [];
     return [...unavailable, ...saved];
   });
@@ -253,8 +263,19 @@ export class TeammateDialogComponent {
 
   protected readonly modeRefusal: Signal<string | null> = computed(() => this.refusedModes().length === 0 ? null : this.refusedModes().map(t => t.reason).join(" "));
 
+  private readonly chatChoices: Signal<ChatOwnChoices | null> = computed(() => {
+    const catalog = this.catalog();
+    return Object.isNull(catalog) || this.loading() || this.providerId() !== this.teammate()?.providerId ? null
+      : new ChatOwnChoices(this.chatSettings(), catalog, new ChatMemberSettings(this.model(), this.effort(), this.speed()));
+  });
+  protected readonly modelChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.modelNotes() ?? []);
+  protected readonly effortChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.effortNotes() ?? []);
+  protected readonly speedChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.speedNotes() ?? []);
+  protected readonly modeChats: Signal<readonly string[]> = computed(() => this.chatChoices()?.modeNotes(this.mode()) ?? []);
+
   protected readonly modeDescribedBy: Signal<string | null> = computed(() => {
-    const ids = [...Object.isNullOrUndefined(this.selectedMode()?.description) ? [] : [Resources.modeHintId], ...Object.isNull(this.modeRefusal()) ? [] : [this.modeRefusalId]];
+    const ids = [...Object.isNullOrUndefined(this.selectedMode()?.description) ? [] : [Resources.modeHintId], ...this.modeChats().length === 0 ? [] : [this.modeChatsId],
+      ...Object.isNull(this.modeRefusal()) ? [] : [this.modeRefusalId]];
     return ids.length === 0 ? null : ids.join(" ");
   });
 
@@ -267,18 +288,23 @@ export class TeammateDialogComponent {
       t === recommended ? Resources.recommendedEffortTag : null))];
   });
 
-  private catalogGeneration: number = 0;
+  private readonly catalogReads: CatalogReads = new CatalogReads();
   private reconcileProvider: string | null = null;
   private reconcileKind: string | undefined;
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.catalogReads.release());
     effect(() => {
       this.providerId();
-      untracked(() => void this.loadModels());
+      untracked(() => this.loadModels());
+    });
+    effect(() => {
+      const teammate = this.teammate();
+      untracked(() => void this.loadChatSettings(teammate));
     });
     effect(onCleanup => onCleanup(this.store().onReplyEnded(t => {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
-        void this.loadModels(true, true);
+        this.loadModels(true, true);
     })));
   }
 
@@ -342,8 +368,8 @@ export class TeammateDialogComponent {
     this.effort.set(value);
   }
 
-  protected async loadModels(refresh: boolean = false, quiet: boolean = false): Promise<void> {
-    const generation = ++this.catalogGeneration;
+  protected loadModels(refresh: boolean = false, quiet: boolean = false): void {
+    this.catalogReads.release();
     const provider = this.provider();
     if (!refresh)
       this.catalog.set(null);
@@ -352,12 +378,14 @@ export class TeammateDialogComponent {
       return;
 
     this.loading.set(!quiet);
-    const catalog = await this.store().modelCatalogs.load(provider.kind, provider.id, refresh);
-    if (generation !== this.catalogGeneration)
-      return;
+    const read = this.store().modelCatalogs.load(provider.kind, provider.id, refresh);
+    this.catalogReads.follow(provider.id, read, t => this.applyModels(provider, t));
+  }
 
+  private applyModels(provider: Provider, catalog: ModelCatalog): void {
     this.catalog.set(catalog);
     this.loading.set(false);
+    this.model.set(catalog.exactModelOf(this.model()));
     const family = catalog.familyOf(this.model());
     if (!Object.isUndefined(family)) {
       this.effort.set(this.model());
@@ -383,6 +411,16 @@ export class TeammateDialogComponent {
     this.speed.set(model === previous ? catalog.resolveSpeed(model, this.speed()) : null);
     this.setWindow(model === previous ? catalog.resolveWindow(model, this.chosenWindow()) : null);
     this.reconcileProvider = null;
+  }
+
+  private async loadChatSettings(teammate: Teammate | null): Promise<void> {
+    if (Object.isNull(teammate)) {
+      this.chatSettings.set([]);
+      return;
+    }
+    const listed = await this.store().listTeammateChatSettings(teammate.id);
+    if (teammate === this.teammate())
+      this.chatSettings.set(listed);
   }
 
   protected dismiss(): void {

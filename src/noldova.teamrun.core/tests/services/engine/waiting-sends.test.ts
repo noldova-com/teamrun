@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentStore, QuestionAsk, RequestDispatcher, Resources, type TurnSteer } from "@noldova/teamrun.core";
+import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -46,7 +46,8 @@ import {
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
-  WaitingMessageIdParams
+  WaitingMessageIdParams,
+  SteerHold
 } from "@noldova/teamrun.protocol";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -125,6 +126,48 @@ export class WaitingSendsTests {
     Assert.areEqual("First,Mine,From outside", await WaitingSendsTests.sentAsync(host, chat.id));
     const prompt = String(host.adapter.requests.map(t => t.prompt).at(-1));
     Assert.isTrue(prompt.includes(Resources.commandLineSenderPrefix), prompt);
+  }
+
+  @TestMethod
+  public async keepsAHeldSteerInItsPlaceWithWhyItWaitsAndHandsBothInOrderOnceTheReplyTakesThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const steers: string[] = [];
+    const release = WaitingSendsTests.holdFirst(host);
+    WaitingSendsTests.notifyOnEvents(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const listAsync = async (): Promise<string> => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages
+      .map(t => `${t.message.text}:${t.delivery}:${String(t.hold)}`).join();
+
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "One"), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Two"), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Later"), MessageDelivery.Queue));
+    const waiting = await listAsync();
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Question);
+    const asking = await listAsync();
+    let isHeld = true;
+    host.adapter.lastListener?.onSteerable?.(t => {
+      steers.push(`${t.text}:${isHeld}`);
+      return Promise.resolve(isHeld ? SteerOutcome.Held : true);
+    });
+    await host.until("the held try", () => steers.length > 0);
+    await host.until("the held message back", async () => await listAsync() === "One:Steer:null,Two:Steer:null,Later:Queue:null");
+    isHeld = false;
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    host.adapter.lastListener?.onSteerable?.(t => {
+      steers.push(t.text);
+      return Promise.resolve(true);
+    });
+    await host.until("both steers", async () => await listAsync() === "Later:Queue:null");
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("One:Steer:Tool,Two:Steer:Tool,Later:Queue:null", waiting);
+    Assert.areEqual("One:Steer:Question,Two:Steer:Question,Later:Queue:null", asking);
+    Assert.areEqual("One,Two", steers.filter(t => !t.includes(":")).join());
+    Assert.areEqual("First,One,Two,Later", await WaitingSendsTests.sentAsync(host, chat.id));
   }
 
   @TestMethod
@@ -207,6 +250,27 @@ export class WaitingSendsTests {
     Assert.areEqual(2, new Set(copies).size);
     Assert.areEqual("true,true", readable);
     Assert.areEqual("false,false", copies.map(t => existsSync(t)).join());
+  }
+
+  @TestMethod
+  public async logsTheCopiesOfALostSteerThatCannotBeRemovedAndGoesOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.offerSteer(host, () => Promise.reject(new Error("The answer came too late")));
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
+    const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Unanswered", prepared), MessageDelivery.Steer));
+    await host.until("the uncertain steer", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages[0]?.failure === Resources.steerUncertain);
+    host.attachments.discard = () => {
+      throw new Error("The file is busy");
+    };
+
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatWaitingFilesNotRemoved(added.id, "Error")).length, host.log.lines.join("|"));
+    Assert.areEqual(added.id, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.id).join());
   }
 
   @TestMethod
@@ -1009,7 +1073,7 @@ export class WaitingSendsTests {
     await host.adapter.requested(1);
     const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "Queued", prepared), MessageDelivery.Queue));
-    const before = host.attachments.listWaitingFolders().length;
+    const before = WaitingSendsTests.waitingFolders(host, chat.id).length;
     const notSent = Resources.formatWaitingMessageNotSent(chat.id, "Error");
     const publish = host.events.publish.bind(host.events);
     let refused = 0;
@@ -1024,7 +1088,7 @@ export class WaitingSendsTests {
     release();
     await host.until("the logged failure", () => host.log.lines.includes(notSent));
     await host.engine.waitForIdle();
-    const after = host.attachments.listWaitingFolders().length;
+    const after = WaitingSendsTests.waitingFolders(host, chat.id).length;
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Next"), MessageDelivery.Queue));
     await host.adapter.requested(2);
     await host.engine.waitForIdle();
@@ -1508,7 +1572,7 @@ export class WaitingSendsTests {
     const edited = await addAsync(await WaitingSendsTests.withFileAsync(host, chat.id, "Edited", prepared));
     const removed = await addAsync(await WaitingSendsTests.withFileAsync(host, chat.id, "Removed", prepared));
     host.engine.discardAttachment(prepared);
-    host.drafts.removeFiles(chat.id);
+    host.attachments.remove(AttachmentNames.draftFolder(chat.id));
     const held = [sent, edited, removed].map(t => readdirSync(folder(chat.id, t.id)).length).join();
     await host.engine.editWaitingAsync(new WaitingMessageEditParams(edited.id, await WaitingSendsTests.paramsAsync(host, chat.id, "Edited, no file")));
     await host.engine.removeWaitingAsync(new WaitingMessageIdParams(removed.id));
@@ -1601,7 +1665,7 @@ export class WaitingSendsTests {
   public async keepsTheQueueEditsRemovalsAndDeletesGoingWhenAWaitingMessagesFilesCantBeRemoved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    host.attachments.removeWaitingFiles = () => {
+    host.attachments.remove = () => {
       throw new Error("The folder is busy");
     };
     const release = WaitingSendsTests.holdFirst(host);
@@ -1610,7 +1674,8 @@ export class WaitingSendsTests {
     const addAsync = async (text: string): Promise<WaitingMessage> => host.engine.addWaitingAsync(new WaitingMessageAddParams(
       await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Queue));
     const a = await addAsync("A");
-    const b = await addAsync("B");
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("b.txt", "text/plain", "YQ==", null));
+    const b = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.withFileAsync(host, chat.id, "B", prepared), MessageDelivery.Queue));
     const c = await addAsync("C");
 
     const edited = await host.engine.editWaitingAsync(new WaitingMessageEditParams(b.id, await WaitingSendsTests.paramsAsync(host, chat.id, "B, edited")));
@@ -1630,20 +1695,23 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
-  public async sweepsTheWaitingFilesNoKeptMessageHoldsAtStart(): Promise<void> {
+  public async keepsAtAStartTheWaitingFilesNoMessageHoldsAndFinishesARemovalCutShort(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const file = [new AttachmentInput("a.txt", "text/plain", "YQ==", null)];
-    host.attachments.saveWaiting(chat.id, "waiting-0", file);
-    host.attachments.saveWaiting(chat.id, "waiting-gone", file);
-    host.attachments.saveWaiting("chat-gone", "waiting-left", file);
+    for (const id of ["waiting-0", "waiting-unknown", "waiting-removed"])
+      host.attachments.saveWaiting(chat.id, id, file);
+    await host.context.database.connection.runInTransactionAsync(t =>
+      host.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, [AttachmentNames.waitingFolder(chat.id, "waiting-removed")], t));
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES ('waiting-0', ?, '{', 't')",
       [chat.id]));
 
+    await host.drafts.sweepAsync();
     await host.engine.reconcileAsync();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`${chat.id}/waiting-0`, host.attachments.listWaitingFolders().map(t => `${t.chatId}/${t.waitingId}`).join());
+    Assert.areEqual("waiting-0,waiting-unknown", WaitingSendsTests.waitingFolders(host, chat.id).join());
+    Assert.areEqual(0, (await host.context.owedRemovals.listAsync(OwedRemovalKind.Attachment)).length);
   }
 
   @TestMethod
@@ -2060,6 +2128,11 @@ export class WaitingSendsTests {
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
     return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  }
+
+  private static waitingFolders(host: CoreHost, chatId: string): readonly string[] {
+    const folder = join(host.directory.path, "attachments", "waiting-files", chatId);
+    return existsSync(folder) ? readdirSync(folder).sort() : [];
   }
 
   private static async withFileAsync(host: CoreHost, chatId: string, text: string, attachment: MessageAttachment): Promise<MessageSendParams> {

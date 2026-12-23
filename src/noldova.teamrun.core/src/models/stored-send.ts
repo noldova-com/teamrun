@@ -9,6 +9,7 @@
 import type { Message, PersonFlagsPayload } from "@noldova/teamrun.protocol";
 
 import type { ChatWake } from "./chat-wake.js";
+import type { MovedMessages } from "./moved-messages.js";
 import type { ReplyWork } from "./reply-work.js";
 
 export class StoredSend {
@@ -19,9 +20,10 @@ export class StoredSend {
   public readonly joined: boolean;
   public readonly joining: ReplyWork[] | null;
   public readonly flags: PersonFlagsPayload | null;
+  public readonly moved: MovedMessages;
 
   public constructor(message: Message, pending: ReplyWork[], wake: ChatWake | null, opening: string | null, joined: boolean, joining: ReplyWork[] | null,
-    flags: PersonFlagsPayload | null) {
+    flags: PersonFlagsPayload | null, moved: MovedMessages) {
     this.message = message;
     this.pending = pending;
     this.wake = wake;
@@ -29,5 +31,6 @@ export class StoredSend {
     this.joined = joined;
     this.joining = joining;
     this.flags = flags;
+    this.moved = moved;
   }
 }

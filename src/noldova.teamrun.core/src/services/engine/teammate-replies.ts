@@ -7,11 +7,12 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { ChatMemberParams, Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, type Provider, RequestedSettings,
-  type Teammate } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, type Provider, ReplyStartReader,
+  RequestedSettings, type Teammate } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { Guid } from "../../models/guid.js";
 import { ReplyWork } from "../../models/reply-work.js";
@@ -19,8 +20,10 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import type { EngineServices } from "./engine-services.js";
 
 export class TeammateReplies {
+  private static readonly starts: ReplyStartReader = new ReplyStartReader();
   private readonly providers: IProvidersService;
   private readonly chats: IChatsService;
+  private readonly messages: IMessagesService;
   private readonly registry: ProviderKindRegistry;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
@@ -31,6 +34,7 @@ export class TeammateReplies {
   public constructor(services: EngineServices, callbacks: IEngineCallbacks) {
     this.providers = services.providers;
     this.chats = services.chats;
+    this.messages = services.messages;
     this.registry = services.registry;
     this.canReply = callbacks.canReply;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
@@ -40,9 +44,9 @@ export class TeammateReplies {
   }
 
   public async prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
-    continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null> {
+    continued: Message | null, transaction?: SqlTransaction, mayAnswer: boolean = false): Promise<ReplyWork | null> {
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !this.canReply(provider))
+    if (Object.isNull(provider) || !(this.canReply(provider) || (mayAnswer && provider.enabled && this.registry.has(provider.kind))))
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
@@ -60,18 +64,24 @@ export class TeammateReplies {
     this.registry.get(requested.kind);
     const provenance = new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false);
     const reply = new Message(Guid.createVersion7().toString(), trigger.chatId, sequence, MessageAuthor.Provider, trigger.id,
-      MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
+      MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate?.id ?? null, teammate?.name ?? null, [], null, false, null, false,
+      await this.isChatStartedAsync(trigger, transaction));
     return new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, continued, turns);
+  }
+
+  private async isChatStartedAsync(trigger: Message, transaction?: SqlTransaction): Promise<boolean> {
+    if (trigger.author !== MessageAuthor.User)
+      return false;
+    const source = TeammateReplies.starts.sourceIdOf(trigger);
+    return TeammateReplies.starts.isFromAnotherChat(trigger)
+      || !Object.isNull(source) && (await this.messages.findAsync(source, transaction))?.isChatStarted === true;
   }
 
   public async teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean,
     transaction?: SqlTransaction): Promise<RequestedSettings> {
     const own = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.settings ?? null;
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside, transaction);
-    if (Object.isNull(own))
-      return new RequestedSettings(kind, teammate.model, teammate.effort, teammate.speed, mode, false, teammate.contextWindow);
-    const model = own.model ?? teammate.model;
-    const contextWindow = model === teammate.model ? teammate.contextWindow : null;
-    return new RequestedSettings(kind, model, own.effort ?? teammate.effort, own.speed ?? teammate.speed, mode, false, contextWindow);
+    const { model, effort, speed } = teammate.settingsWith(own);
+    return new RequestedSettings(kind, model, effort, speed, mode, false, model === teammate.model ? teammate.contextWindow : null);
   }
 }

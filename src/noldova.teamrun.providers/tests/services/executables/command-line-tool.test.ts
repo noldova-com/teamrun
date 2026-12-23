@@ -10,21 +10,19 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   CommandLineTool,
-  CommandRunner,
   ExecutableSource,
-  ExecutableVersionReader,
+  type ExecutableVersionReader,
   LocatedExecutable,
-  NodeProcessStarter,
-  ProcessTerminator,
   Resources
 } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
+import { UntimedVersionReader } from "../../fixtures/untimed-version-reader.fixture.js";
 
 @TestClass
 export class CommandLineToolTests {
-  private static readonly reader: ExecutableVersionReader = new ExecutableVersionReader(new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))), 10_000);
+  private static readonly reader: ExecutableVersionReader = new UntimedVersionReader();
   private static readonly install: string = "npm install -g @openai/codex";
   private static readonly page: string = "https://chatgpt.com/pricing";
 

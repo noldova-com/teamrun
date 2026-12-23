@@ -13,6 +13,7 @@ import { Resources as CoreResources } from "@noldova/teamrun.core";
 
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
+import type { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalSession {
@@ -20,7 +21,7 @@ export class LocalSession {
     if (!existsSync(file))
       return [];
     const parsed = JsonReader.parseValue(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? parsed.map(t => LocalChatMessage.fromJson(t)) : [];
+    return Array.isArray(parsed) ? LocalSession.finishCalls(parsed.map(t => LocalChatMessage.fromJson(t))) : [];
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
@@ -47,27 +48,54 @@ export class LocalSession {
     let tokens = 0;
     for (const [offset, message] of turns.toReversed().entries()) {
       const index = turns.length - 1 - offset;
-      tokens += LocalSession.tokensOf(message);
+      tokens += message.estimatedTokens;
       if (tokens > keptTokens)
         break;
       if (LocalSession.startsTurn(message, turns[index - 1]))
         start = index;
     }
-    LocalSession.save(file, [LocalChatMessage.system(LocalSession.withSummary(system?.text ?? String.empty, summary, heading)), ...turns.slice(start)]);
+    LocalSession.save(file, [LocalSession.withSummary(system, summary, heading, turns.slice(0, start)), ...turns.slice(start)]);
   }
 
-  private static withSummary(instructions: string, summary: string, heading: string): string {
-    const at = instructions.indexOf(CoreResources.localSummaryHeading);
-    const base = (at < 0 ? instructions : instructions.slice(0, at)).trimEnd();
-    const added = `${heading}\n\n${summary}`;
-    return base.length === 0 ? added : `${base}\n\n${added}`;
+  public static withSummary(system: LocalChatMessage | null, summary: string, heading: string, dropped: readonly LocalChatMessage[]): LocalChatMessage {
+    const base = Object.isNull(system) ? String.empty : system.plainText.slice(0, LocalSession.summaryStartOf(system)).trimEnd();
+    const kept = base.length === 0 ? base : `${base}\n\n`;
+    const files = [...Object.isNull(system) ? [] : [system], ...dropped].flatMap(t => t.files);
+    return LocalChatMessage.system(`${kept}${heading}\n\n${summary}`, kept.length, [...new Set(files)]);
+  }
+
+  public static summaryOf(system: LocalChatMessage | null): string {
+    return Object.isNull(system) ? String.empty : system.plainText.slice(LocalSession.summaryStartOf(system));
+  }
+
+  private static finishCalls(history: readonly LocalChatMessage[]): LocalChatMessage[] {
+    const finished: LocalChatMessage[] = [];
+    let open: readonly LocalToolCall[] = [];
+    for (const message of history) {
+      if (message.role === LocalResources.toolRole)
+        open = open.slice(1);
+      else {
+        finished.push(...LocalSession.endedOf(open));
+        open = message.toolCalls;
+      }
+      finished.push(message);
+    }
+    return [...finished, ...LocalSession.endedOf(open)];
+  }
+
+  private static endedOf(calls: readonly LocalToolCall[]): readonly LocalChatMessage[] {
+    return calls.map(t => LocalChatMessage.tool(t.id, LocalResources.callUnfinished));
+  }
+
+  private static summaryStartOf(system: LocalChatMessage): number {
+    if (!Object.isNull(system.summaryStart))
+      return system.summaryStart;
+    const at = system.plainText.indexOf(CoreResources.localSummaryHeading);
+    return at < 0 ? system.plainText.length : at;
   }
 
   private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {
-    return message.role === LocalResources.userRole && (Object.isUndefined(before) || before.role !== LocalResources.toolRole);
-  }
-
-  private static tokensOf(message: LocalChatMessage): number {
-    return Math.ceil(JSON.stringify(message.toJson()).length / LocalResources.charactersPerToken);
+    return message.role === LocalResources.userRole && (!Object.isNull(message.turnId) || Object.isUndefined(before)
+      || before.role !== LocalResources.toolRole);
   }
 }

@@ -8,6 +8,7 @@ Each chat has its own Browser page, which its teammates drive.
 Open it with the Browser button in the top bar, or **Open the chat's Browser page** in the command search.
 
 **Open browser**, in the Explorer, opens a Browser tab of your own, for your own browsing.
+It opens any public site, as any browser does.
 
 ![A chat with its Browser page open in a tab of its own, Trail conditions, and the reply's Browser steps open](/screenshots/browser-chat-page.png)
 
@@ -16,6 +17,13 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 When you follow a link inside the Browser page, the site opens and joins the workspace's allowed sites if it isn't there already.
 Inside that page, middle-click or Ctrl+click (Cmd+click on macOS) opens a link in a background tab so you can keep your place.
 A teammate's clicks stay within the sites the workspace allows.
+
+### Sign in to a site
+
+When you press a site's button to sign in with another account, such as Google's or GitHub's, that provider's page can open as a small window over TeamRun's.
+Finish there, and the site you came from knows you're signed in.
+Such a window opens only on your own press, and no teammate can see it, read it or act in it.
+If a sign-in inside the page itself doesn't work, turn off **Stop cross-site tracking** for that site, as [Cross-site tracking](#cross-site-tracking) says.
 
 ### What teammates may do
 
@@ -28,12 +36,84 @@ A teammate's clicks stay within the sites the workspace allows.
 Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
 Open a step to see the page and a screenshot.
 
+## Ads and trackers
+
+TeamRun blocks ads and trackers on every site you or a teammate opens in its browser, and hides the space they leave.
+This is on by default.
+
+The shield at the end of the address field shows how many requests were blocked since the page loaded.
+Click it to open **Site details**:
+
+- the site, and whether its address is HTTPS or HTTP;
+- how many requests were blocked on this page, and the three hosts blocked most;
+- **Block ads and trackers**, the switch for this site;
+- **Stop cross-site tracking**, a switch of its own for this site.
+
+Changing either switch reloads the page.
+
+![Site details, opened from the shield: the site, the requests blocked on this page with the hosts blocked most, and the switches Block ads and trackers and Stop cross-site tracking](/screenshots/browser-site-details.png)
+
+If a page doesn't work as it should, turn **Block ads and trackers** off for that site.
+The shield is then crossed out, and the site joins **Don't block on these sites** in Settings.
+
+### Cross-site tracking
+
+TeamRun also keeps sites from following you, or a teammate, from one site to the next.
+This is on by default, and does four things:
+
+- it blocks other sites' cookies on the page you're on;
+- it tells other sites only which site you came from, not which page;
+- it sends no link pings, the notes some links send when you click them;
+- it asks every site not to sell or share your data, with the signal called Global Privacy Control.
+
+A sign-in, a comment box or a player that another site shows inside the page may need that site's cookies.
+If one doesn't work, turn **Stop cross-site tracking** off in **Site details**; the site then joins **Don't stop tracking on these sites** in Settings.
+Ads stay blocked there.
+
+### Its settings
+
+In Settings, on the **Browser** page, under **Ads and trackers**:
+
+- **Block ads and trackers** turns blocking on or off everywhere.
+  While it's off, the shield speaks only of cross-site tracking, and with both off there is no shield.
+- **Run scriptlets on pages** lets the filter lists run small scripts on sites that fight ad blockers.
+  When it's off, blocking and hiding still work.
+- **Don't block on these sites** lists the sites where ads and trackers load, separated by commas, such as `example.com`; each includes its subdomains.
+- **Stop cross-site tracking** turns that protection on or off everywhere.
+- **Don't stop tracking on these sites** lists the sites whose pages load without it, written the same way.
+
+![The Browser settings under Ads and trackers: Block ads and trackers, Run scriptlets on pages, Don't block on these sites, Stop cross-site tracking and Don't stop tracking on these sites](/screenshots/browser-ads-settings.png)
+
+### The filter lists
+
+What is blocked comes from eight public lists: EasyList, EasyPrivacy, uBlock Origin's lists of filters, privacy, badware risks, unbreak and quick fixes, and AdGuard's list of disguised trackers.
+A disguised tracker hides behind a name of the site's own, such as `metrics.shop.example`, so the other lists' rules for other sites miss it.
+TeamRun downloads them when blocking is first on, and then once a day.
+Until the first download is done, pages load with nothing blocked, and the shield says so.
+
+The **Filter lists** page in Settings names the lists and says when they were updated.
+**Update now** downloads them at once.
+If a list can't be downloaded, TeamRun keeps the version it had and tries again within an hour.
+If only the scriptlets can't be downloaded, the lists block without them, and the page says that the scriptlets are missing.
+
+![The Filter lists page in Settings: when the lists were updated, Update now, and the eight lists](/screenshots/browser-filter-lists.png)
+
+The scriptlets come from one fixed release of uBlock Origin.
+TeamRun downloads it once, with the first lists while **Run scriptlets on pages** is on, and uses it only if it's exactly the expected file.
+[Privacy and network](privacy.md#checks-teamrun-makes-on-its-own) names the addresses.
+
 ## Pages your teammates show you
 
 A teammate can turn an HTML file it wrote in the chat's folder into a page, and show it to you: it opens as a tab.
 Ask, for example:
 
 > @Reviewer show the comparison as a page.
+
+The reply shows the page as one line: its icon, its title as a link, then its version, who made or edited it and how long ago.
+Click the title, or press Enter or Space on it, to open the page, or to bring its tab forward when it's already open.
+The line leaves out a maker or editor the reply's name already gives.
+When the line is narrow, it hides the maker or editor first, then the age, and keeps the version; a long title ends in "…".
+Hover over the title for the full title and details.
 
 ![A page's toolbar: Reload, its title with version and maker, Open in the system browser, Save as file, Print or save as PDF, and More](/screenshots/browser-page-tab.png)
 

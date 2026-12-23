@@ -16,6 +16,7 @@ import {
   ChatIdParams,
   ChatListParams,
   ChatMember,
+  ChatReplySettings,
   Department,
   Harness,
   MessageStatus,
@@ -32,6 +33,7 @@ import {
   ProviderModel,
   ProviderModelList,
   ReplyUsage,
+  RequestedSettings,
   Teammate,
   TeammatePlacement,
   TeammateUsage
@@ -49,25 +51,90 @@ export class TeammatesCommandTests {
     const result = await context.runAsync("teamrun.listTeammates");
 
     Assert.areEqual([
-      "t1  Alice  Provider  Work (dev@example.com)  gpt-5  high  chats: Release (c1), Notes (c2)  answering",
+      "t1  Alice  Provider  provider Work (dev@example.com), model gpt-5, effort high  chats: Release (c1), Notes (c2)  answering",
       "  role: Review",
       "  context window: the provider's own, the model allows 100K to 1M",
+      "  in Notes (c2) instead: model gpt-5-mini, effort low, mode plan",
       "  last reply in Release (c1): 1200 input tokens, 300 output tokens, $0.0200, context 4000 of 200000 tokens",
       "  last reply in chat c3: 10 input tokens",
       "  plan: FiveHour 40% used, Weekly",
       "  in Acme: the Devs department, reports to the person",
-      "t2  Chat GPT  Provider  Work (dev@example.com)  (none)  (none)  chats: Release (c1)  idle",
+      "t2  Chat GPT  Provider  provider Work (dev@example.com)  chats: Release (c1)  idle",
       "  plan: FiveHour 40% used, Weekly",
       "  in Acme: the Devs department, reports to Alice",
-      "t3  Bob  Provider  (deleted provider)  (none)  (none)  no chats  idle",
-      "t4  Dana  Provider  Home  (none)  (none)  chats: Scratch (c4)  idle",
+      "t3  Bob  Provider  provider (deleted provider)  no chats  idle",
+      "t4  Dana  Provider  provider Home  chats: Scratch (c4)  idle",
       "  context window: 500K",
       "  in Acme: the Devs department, reports to Alice",
-      "t5  Eve  Provider  Pilot (octo)  (none)  (none)  no chats  idle",
+      "t5  Eve  Provider  provider Pilot (octo)  no chats  idle",
       "  in Lab: no department, reports to t9",
-      "t6  Finn  Provider  Desk (Account not reported)  (none)  (none)  no chats  idle",
+      "t6  Finn  Provider  provider Desk (Account not reported)  no chats  idle",
       "  in Lab: no department, reports to the person"
     ].join("\n"), result.text);
+  }
+
+  @TestMethod
+  public async namesOnlyTheSettingsChosenInEachChat(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const next = new RequestedSettings("codex", "gpt-5", "high", "fast", "plan");
+    context.answer("teamrun.chatReplySettingsList", t => ChatListParams.fromJson(t).projectId === SampleData.notes.projectId ? [
+      new ChatReplySettings("c1", "t1", "a1", next, ["speed"]).toJson(),
+      new ChatReplySettings("c2", "t1", "a1", next, ["model", "effort", "mode"]).toJson()
+    ] : []);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  in Release (c1) instead: speed fast|  in Notes (c2) instead: model gpt-5, effort high, mode plan",
+      result.text.split("\n").filter(t => t.includes(" instead: ")).join("|"));
+  }
+
+  @TestMethod
+  @TestData("\n")
+  @TestData("\r")
+  @TestData("\r\n")
+  @TestData("\v")
+  @TestData("\f")
+  @TestData("\u0085")
+  @TestData("\u2028")
+  @TestData("\u2029")
+  public async givesOnlyTheFirstLineOfATeammatesRoleInItsTextAndItsJson(lineBreak: string): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const teammate = new Teammate("t1", "Alice", `Reviews pull requests${lineBreak}Her own instructions`, "a1", Harness.Provider, null, null, SampleData.time,
+      SampleData.time);
+    context.answer("teamrun.teammateList", () => [teammate.toJson()]);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  role: Reviews pull requests", result.text.split("\n").filter(t => t.includes("role: ")).join("|"));
+    Assert.areEqual("Reviews pull requests", JsonReader.fromValue({ rows: result.value }).readObjectArray("rows")[0]?.readString("role"));
+    Assert.isFalse(`${result.text}${JSON.stringify(result.value)}`.includes("instructions"));
+  }
+
+  @TestMethod
+  public async showsEachTeammateTheLimitsItsOwnModelShares(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const usage = (pool: string, used: number): PlanUsage =>
+      new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, used, null, null, null, false, null, pool)], SampleData.time);
+    context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
+      .answer("teamrun.planUsageList", () => [usage("gemini", 100), usage("3p", 10)].map(t => t.toJson()));
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  plan: FiveHour 10% used,  plan: FiveHour 100% used", result.text.split("\n").filter(t => t.startsWith("  plan:")).join(","));
+  }
+
+  @TestMethod
+  public async saysATeammatesStopInsteadOfTheWindowsItsModelShares(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+    const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
+    context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
+      .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [room], SampleData.time, null, true, null).toJson(),
+        new PlanUsage("codex", "a1", [], SampleData.time, null, true, "2026-10-22T05:00:00.000Z", "3p").toJson()]);
+
+    const result = await context.runAsync("teamrun.listTeammates");
+
+    Assert.areEqual("  plan: used up, resets 2026-10-22T05:00:00.000Z|  plan: used up, no reset time reported",
+      result.text.split("\n").filter(t => t.startsWith("  plan:")).join("|"));
   }
 
   @TestMethod
@@ -120,10 +187,13 @@ export class TeammatesCommandTests {
     Assert.areEqual(JSON.stringify({
       id: "t1", name: "Alice", role: "Review", harness: "Provider",
       provider: { id: "a1", kind: "codex", label: "Work", email: "dev@example.com", plan: "plus", organization: "Acme" },
-      model: "gpt-5", effort: "high", contextWindow: null,
-      contextWindows: { presets: [200000, 1000000], minimum: 100000, maximum: 1000000, reported: true }, chats: [{ id: "c1", title: "Release" }, { id: "c2", title: "Notes" }], answering: true,
+      model: "gpt-5", effort: "high", speed: null, mode: null, contextWindow: null,
+      contextWindows: { presets: [200000, 1000000], minimum: 100000, maximum: 1000000, reported: true },
+      chats: [{ id: "c1", title: "Release" }, { id: "c2", title: "Notes" }],
+      chatSettings: [{ chatId: "c2", model: "gpt-5-mini", effort: "low", mode: "plan" }], answering: true,
       usage: [{ chatId: "c1", inputTokens: 1200, outputTokens: 300, costUsd: 0.02, contextTokens: 4000, contextWindowTokens: 200000 }, { chatId: "c3", inputTokens: 10 }],
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
+      planStops: [],
       organizations: [{ id: "o1", name: "Acme", department: "Devs", manager: null }]
     }), JSON.stringify(rows[0]));
     Assert.areEqual(JSON.stringify([{ id: "o1", name: "Acme", department: "Devs", manager: { id: "t1", name: "Alice" } }]), JSON.stringify(rows[3]?.["organizations"]));
@@ -131,8 +201,9 @@ export class TeammatesCommandTests {
       JSON.stringify([rows[4]?.["organizations"], rows[5]?.["organizations"]]));
     Assert.areEqual(JSON.stringify([{ chatId: "c1" }]), JSON.stringify(rows[1]?.["usage"]));
     Assert.areEqual(JSON.stringify({
-      id: "t3", name: "Bob", role: null, harness: "Provider", provider: null, model: null, effort: null, contextWindow: null, contextWindows: null, chats: [],
-      answering: false, usage: [], planWindows: [],
+      id: "t3", name: "Bob", role: null, harness: "Provider", provider: null, model: null, effort: null, speed: null, mode: null, contextWindow: null,
+      contextWindows: null, chats: [], chatSettings: [],
+      answering: false, usage: [], planWindows: [], planStops: [],
       organizations: []
     }), JSON.stringify(rows[2]));
     Assert.areEqual(JSON.stringify({ id: "a2", kind: "claude", label: "Home" }), JSON.stringify(rows[3]?.["provider"]));
@@ -204,12 +275,17 @@ export class TeammatesCommandTests {
       .answer("teamrun.chatList", t => [SampleData.release, SampleData.notes, SampleData.scratch]
         .filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
       .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ChatIdParams.fromJson(t).chatId).map(u => u.toJson()))
+      .answer("teamrun.chatReplySettingsList", t => ChatListParams.fromJson(t).projectId === SampleData.notes.projectId ? [
+        new ChatReplySettings("c2", "t1", "a1", new RequestedSettings("codex", "gpt-5-mini", "low", null, "plan"), ["model", "effort", "mode"]).toJson(),
+        new ChatReplySettings("c2", "t2", "a1", new RequestedSettings("codex", null, null), []).toJson()
+      ] : [])
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m9", "c1", 4, MessageStatus.Running, [], SampleData.alice).toJson()])
       .answer("teamrun.teammateUsageList", () => [
         new TeammateUsage("t1", "c1", "m8", time, time, new ReplyUsage(1200, 300, 0.02, new ContextUsage(4000, 200000, null))).toJson(),
         new TeammateUsage("t2", "c1", "m7", null, null, new ReplyUsage(null, null, null, null)).toJson(),
         new TeammateUsage("t1", "c3", "m6", time, time, new ReplyUsage(10, null, null, null)).toJson()
       ])
+      .answer("teamrun.providerKindList", () => [])
       .answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, time, "free").toJson(), new PlanUsage("copilot", "a3", [], time, "pro").toJson(),
         new PlanUsage("claude", "a1", [new PlanWindow(PlanWindowName.WeeklyOpus, 90, null)], time).toJson()])
       .answer("teamrun.organizationList", () => [acme.toJson(), lab.toJson()])

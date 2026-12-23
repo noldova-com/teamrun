@@ -28,8 +28,8 @@ export class SustainAttemptsMigrationTests {
     Assert.isTrue(statements[0]?.includes("FOREIGN KEY (\"chatId\") REFERENCES \"chats\" (\"id\")") ?? false);
     Assert.isTrue(statements[1]?.includes("\"IX_sustainAttempts_chatId\" ON \"sustainAttempts\" (\"chatId\")") ?? false);
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openAsync(directory.path);
+    await using context = await TestDatabase.migrateAsync(directory.path);
     await Assert.throwsAsync(() => context.database.connection.executeAsync(
-      new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, chatId) VALUES ('c', 't', 'p', 'none')")), Error);
+      new SqlQuery("INSERT INTO sustainAttempts (chainId, teammateId, providerId, pool, chatId, reason) VALUES ('c', 't', 'p', '', 'none', 'limit')")), Error);
   }
 }

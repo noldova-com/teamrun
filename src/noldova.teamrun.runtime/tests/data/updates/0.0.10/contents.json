@@ -1,0 +1,686 @@
+{
+  "root": "/tmp/teamrun-update-data-Wfkpp9/data",
+  "settings": {
+    "teamrun.chainHopLimit": 7,
+    "teamrun.idleCompaction": false,
+    "teamrun.imageOpenMode": "Tab",
+    "teamrun.newTerminals": "Chat",
+    "teamrun.organizationMessageFlow": false,
+    "teamrun.outsidePort": 47392,
+    "teamrun.outsideSessions": false,
+    "teamrun.runOpensIn": "Panel",
+    "teamrun.sendKey": "ModEnter",
+    "teamrun.titleModel": "claude/sample-large",
+    "teamrun.whileReplying": "Queue"
+  },
+  "providers": [
+    {
+      "kind": "claude",
+      "label": "Work",
+      "profileDir": "/tmp/teamrun-update-data-Wfkpp9/data/profiles/work",
+      "enabled": false,
+      "ownMcpServers": true
+    },
+    {
+      "kind": "codex",
+      "label": "Spare",
+      "profileDir": "/tmp/teamrun-update-data-Wfkpp9/data/profiles/spare",
+      "enabled": true,
+      "ownMcpServers": true
+    }
+  ],
+  "teammates": [
+    {
+      "name": "Alice",
+      "role": "Writes the website.",
+      "providerId": "Work",
+      "harness": "Provider",
+      "model": "sample-large",
+      "effort": "high",
+      "sustain": true,
+      "fallbacks": [
+        {
+          "providerId": "Spare",
+          "model": "sample-large",
+          "effort": "high"
+        }
+      ]
+    },
+    {
+      "name": "Bob",
+      "role": "Reviews every change.",
+      "providerId": "Spare",
+      "harness": "Provider",
+      "model": null,
+      "effort": null,
+      "sustain": null,
+      "fallbacks": null
+    }
+  ],
+  "projects": [
+    {
+      "name": "handbook",
+      "rootPath": "/tmp/teamrun-update-data-Wfkpp9/data/projects/handbook"
+    },
+    {
+      "name": "website",
+      "rootPath": "/tmp/teamrun-update-data-Wfkpp9/data/projects/website"
+    }
+  ],
+  "projectsLayout": {
+    "projects": [
+      "handbook",
+      "website"
+    ],
+    "collapsed": [
+      "handbook"
+    ],
+    "pinned": [
+      "Launch page"
+    ]
+  },
+  "chats": [
+    {
+      "title": "Ideas",
+      "projectId": null,
+      "planFirst": null,
+      "members": [],
+      "messages": [
+        {
+          "sequence": 0,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "Any ideas?",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 1,
+          "author": "Provider",
+          "status": "Completed",
+          "inReplyTo": "Ideas message 0",
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-1",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Text",
+              "text": "Here is a first idea.",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 2,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "More, please",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 3,
+          "author": "Provider",
+          "status": "Cancelled",
+          "inReplyTo": "Ideas message 2",
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-2",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Text",
+              "text": "I am thinking of more.",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        }
+      ],
+      "approvals": [],
+      "draft": {
+        "text": "A page for the team",
+        "missing": [],
+        "attachments": [
+          {
+            "name": "list.txt",
+            "mediaType": "text/plain",
+            "size": 8,
+            "width": null,
+            "height": null,
+            "data": "T25lClR3bwo="
+          }
+        ]
+      },
+      "waiting": []
+    },
+    {
+      "title": "Launch page",
+      "projectId": "website",
+      "planFirst": null,
+      "members": [
+        {
+          "teammateId": "Alice",
+          "mode": null
+        },
+        {
+          "teammateId": "Bob",
+          "mode": null
+        }
+      ],
+      "messages": [
+        {
+          "sequence": 0,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [
+            {
+              "teammateId": "Alice",
+              "name": "Alice"
+            }
+          ],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "@Alice Build the page from this picture",
+              "payload": null
+            }
+          ],
+          "attachments": [
+            {
+              "name": "sketch.png",
+              "mediaType": "image/png",
+              "size": 73,
+              "width": 2,
+              "height": 2,
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNQaDgARAwQCgAkDgWBfAdHdAAAAABJRU5ErkJggg=="
+            }
+          ]
+        },
+        {
+          "sequence": 1,
+          "author": "Provider",
+          "status": "Completed",
+          "inReplyTo": "Launch page message 0",
+          "teammateId": "Alice",
+          "teammateName": "Alice",
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-1",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Note",
+              "text": "Left out the shared MCP server docs. TeamRun doesn't pass shared MCP servers to Claude yet.",
+              "payload": {
+                "source": "sharedMcpServers"
+              }
+            },
+            {
+              "kind": "Reasoning",
+              "text": "The page needs a heading first.",
+              "payload": null
+            },
+            {
+              "kind": "Command",
+              "text": "npm run build",
+              "payload": {
+                "command": "npm run build",
+                "status": "completed",
+                "exitCode": 0,
+                "output": "Built 3 pages."
+              }
+            },
+            {
+              "kind": "FileChange",
+              "text": "index.html",
+              "payload": {
+                "files": [
+                  "index.html"
+                ],
+                "status": "completed"
+              }
+            },
+            {
+              "kind": "Text",
+              "text": "The page is **ready**.\n\n- One heading\n- One picture",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 2,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [
+            {
+              "teammateId": "Alice",
+              "name": "Alice"
+            }
+          ],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "@Alice Publish it",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 3,
+          "author": "Provider",
+          "status": "Completed",
+          "inReplyTo": "Launch page message 2",
+          "teammateId": "Alice",
+          "teammateName": "Alice",
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-2",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Note",
+              "text": "Left out the shared MCP server docs. TeamRun doesn't pass shared MCP servers to Claude yet.",
+              "payload": {
+                "source": "sharedMcpServers"
+              }
+            },
+            {
+              "kind": "Text",
+              "text": "It is published.",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 4,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "Now the second page",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 5,
+          "author": "Provider",
+          "status": "Failed",
+          "inReplyTo": "Launch page message 4",
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Work",
+            "nativeSessionId": "claude-session-3",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "claude",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Note",
+              "text": "Left out the shared MCP server docs. TeamRun doesn't pass shared MCP servers to Claude yet.",
+              "payload": {
+                "source": "sharedMcpServers"
+              }
+            },
+            {
+              "kind": "Text",
+              "text": "I started on the next page.",
+              "payload": null
+            },
+            {
+              "kind": "Error",
+              "text": "The provider's turn failed: The sample provider stopped.",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        }
+      ],
+      "approvals": [
+        {
+          "messageId": "Launch page message 3",
+          "kind": "Command",
+          "summary": "npm publish",
+          "payload": {
+            "command": "npm publish"
+          },
+          "options": [
+            {
+              "id": "allow",
+              "label": "Allow once",
+              "outcome": "Approved",
+              "scope": "Once"
+            },
+            {
+              "id": "deny",
+              "label": "Deny",
+              "outcome": "Denied",
+              "scope": "Once"
+            }
+          ],
+          "status": "Approved",
+          "decision": "allow"
+        }
+      ],
+      "draft": null,
+      "waiting": []
+    },
+    {
+      "title": "Release notes",
+      "projectId": "handbook",
+      "planFirst": null,
+      "members": [],
+      "messages": [
+        {
+          "sequence": 0,
+          "author": "User",
+          "status": "Completed",
+          "inReplyTo": null,
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": null,
+          "details": [
+            {
+              "kind": "Text",
+              "text": "Write the notes",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        },
+        {
+          "sequence": 1,
+          "author": "Provider",
+          "status": "Running",
+          "inReplyTo": "Release notes message 0",
+          "teammateId": null,
+          "teammateName": null,
+          "sender": null,
+          "mentions": [],
+          "provenance": {
+            "providerId": "Spare",
+            "nativeSessionId": "codex-session-3",
+            "resumedNativeSession": false,
+            "requested": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high",
+              "speed": null,
+              "mode": null
+            },
+            "observed": {
+              "kind": "codex",
+              "model": "sample-large",
+              "effort": "high"
+            }
+          },
+          "details": [
+            {
+              "kind": "Text",
+              "text": "I am reading the changes.",
+              "payload": null
+            }
+          ],
+          "attachments": []
+        }
+      ],
+      "approvals": [],
+      "draft": null,
+      "waiting": [
+        {
+          "delivery": "Queue",
+          "text": "Keep them short",
+          "providerId": "Spare",
+          "mentionedTeammateIds": [],
+          "responderTeammateId": null,
+          "requested": {
+            "kind": "codex",
+            "model": "sample-large",
+            "effort": "high",
+            "speed": null,
+            "mode": null
+          }
+        }
+      ]
+    }
+  ],
+  "readingPositions": [
+    {
+      "chatId": "Ideas",
+      "messageId": "Ideas message 0",
+      "sequence": 0,
+      "distance": 12
+    },
+    {
+      "chatId": "Launch page",
+      "messageId": "Launch page message 0",
+      "sequence": 0,
+      "distance": 12
+    }
+  ],
+  "composerDefault": {
+    "kind": "claude",
+    "model": "sample-large",
+    "effort": "high",
+    "providerId": "Work"
+  },
+  "defaultTeammate": {
+    "requested": {
+      "kind": "claude",
+      "model": "sample-large",
+      "effort": "high",
+      "speed": null,
+      "mode": null
+    },
+    "providerId": "Work"
+  },
+  "mcpServers": [
+    {
+      "definition": {
+        "name": "docs",
+        "transport": "Stdio",
+        "command": "docs-server",
+        "arguments": [
+          "--read-only"
+        ],
+        "variables": [
+          "DOCS_FOLDER"
+        ],
+        "url": null,
+        "headers": [],
+        "bearerVariable": null,
+        "signsIn": false,
+        "account": null
+      },
+      "providerIds": [
+        "Work"
+      ],
+      "teammates": [
+        {
+          "teammateId": "Bob",
+          "setting": "On"
+        }
+      ]
+    }
+  ],
+  "organizations": [
+    {
+      "name": "My organization",
+      "folder": null,
+      "nodeTypes": [],
+      "departments": [],
+      "placements": [],
+      "layout": null
+    },
+    {
+      "name": "Studio",
+      "folder": null,
+      "nodeTypes": [
+        {
+          "name": "Team",
+          "icon": null
+        }
+      ],
+      "departments": [
+        {
+          "name": "Design",
+          "typeId": "Team",
+          "parent": {
+            "kind": "Person",
+            "id": null
+          },
+          "leaderId": null
+        }
+      ],
+      "placements": [
+        {
+          "teammateId": "Alice",
+          "parent": {
+            "kind": "Department",
+            "id": "Design"
+          },
+          "order": 0
+        },
+        {
+          "teammateId": "Bob",
+          "parent": {
+            "kind": "Department",
+            "id": "Design"
+          },
+          "order": 1
+        }
+      ],
+      "layout": {
+        "collapsed": [
+          "Design"
+        ]
+      }
+    }
+  ]
+}

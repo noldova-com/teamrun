@@ -12,7 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
   PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
-  TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
+  ShownSize, TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
 import { PageCardComponent } from "../components/pages/page-card/page-card.component";
@@ -25,13 +25,17 @@ import { BrowserStep } from "../models/browser-step";
 import type { ChatThread } from "../models/chat-thread";
 import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
+import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
+import { SearchMatch } from "../models/search-match";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
 import { SustainHandover } from "../models/sustain-handover";
 import type { ToolStepWords } from "../models/tool-step-words";
+import { AskedMessage } from "../models/asked-message";
 import { WakeChat } from "../models/wake-chat";
+import { WakeEnding } from "../models/wake-ending";
 import { WakeReceived } from "../models/wake-received";
 import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
@@ -42,10 +46,10 @@ import type { ClippedContentService } from "./clipped-content.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
+  private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
-  private readonly stepsHeld: WeakMap<ReplySegment, readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
@@ -133,9 +137,10 @@ export class FormatterService {
   }
 
   public textStepOf(message: Message, phrase: string | null): number | null {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-
-    return wanted.length === 0 ? null : message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted))?.sequence ?? null;
+    if (String.isNullOrWhitespace(phrase))
+      return null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && !Object.isNull(SearchMatch.rangeOf(t.text, phrase)));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => !Object.isNull(SearchMatch.rangeOf(t.text, phrase))))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {
@@ -200,14 +205,15 @@ export class FormatterService {
       return null;
     const end = payload[ProtocolResources.wakeEndField];
     const ended = Object.isString(end) ? end : null;
+    const several = payload[ProtocolResources.wakeTasksField];
+    if (Array.isArray(several)) {
+      const tasks = several.filter(t => FormatterService.isJsonObject(t)).map(t => FormatterService.wakeTaskOf(t)).filter(t => !Object.isNull(t));
+      return tasks.length === 0 ? null : new WakeReceived(null, [], ended, null, [], 1, tasks);
+    }
     const task = payload[ProtocolResources.wakeTaskField];
     if (!Object.isUndefined(task) && FormatterService.isJsonObject(task)) {
-      const kind = task[ProtocolResources.kindField];
-      const name = task[ProtocolResources.nameField];
-      const ending = task[ProtocolResources.endingField];
-      const text = task[ProtocolResources.textField];
-      return Object.isString(kind) && Object.isString(name)
-        ? new WakeReceived(null, [], ended, new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null)) : null;
+      const ending = FormatterService.wakeTaskOf(task);
+      return Object.isNull(ending) ? null : new WakeReceived(null, [], ended, ending);
     }
     const chats = payload[ProtocolResources.wakeChatsField];
     if (Array.isArray(chats))
@@ -228,12 +234,32 @@ export class FormatterService {
       const kind = FormatterService.oldLostTaskOf(detail.text);
       return Object.isNull(kind) ? new WakeReceived(null, [], null, null) : new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(kind, null, null, null));
     }
-    return new WakeReceived(chatId, replies.filter(t => FormatterService.isJsonObject(t)).flatMap(t => {
+    return new WakeReceived(chatId, WakeReply.joinStops(replies.filter(t => FormatterService.isJsonObject(t)).flatMap(t => {
         const name = t[ProtocolResources.nameField];
         const status = t[ProtocolResources.statusField];
         const text = t[ProtocolResources.textField];
-        return Object.isString(name) && FormatterService.isMessageStatus(status) ? [new WakeReply(name, status, Object.isString(text) ? text : null)] : [];
-      }), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
+        return Object.isString(name) && FormatterService.isMessageStatus(status)
+          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t))] : [];
+      })), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
+  }
+
+  private static wakeEndingOf(reply: JsonObject): WakeEnding | null {
+    if (!Object.isString(reply[ProtocolResources.endingField]))
+      return null;
+    const reason = reply[ProtocolResources.reasonField];
+    const stop = reply[ProtocolResources.stopField];
+    const stoppedBy = reply[ProtocolResources.stoppedByField];
+    const asked = reply[ProtocolResources.askedField];
+    return new WakeEnding(Object.isString(reason) ? reason : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
+      Object.isString(asked) ? [new AskedMessage(asked, reply[ProtocolResources.unreadField] === true)] : []);
+  }
+
+  private static wakeTaskOf(task: JsonObject): WakeTask | null {
+    const kind = task[ProtocolResources.kindField];
+    const name = task[ProtocolResources.nameField];
+    const ending = task[ProtocolResources.endingField];
+    const text = task[ProtocolResources.textField];
+    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null) : null;
   }
 
   public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
@@ -274,6 +300,14 @@ export class FormatterService {
     return FormatterService.payloadOf(detail)?.[ProtocolResources.handedOffField] === true;
   }
 
+  public static isUrgent(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
+  }
+
+  public static steeredAtOf(message: Message): number {
+    return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -298,21 +332,6 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.sustainSource;
   }
 
-  public wakeNoteOf(message: Message): readonly string[] | null {
-    const note = message.details.find(t => this.isWakeNote(t));
-    if (Object.isUndefined(note))
-      return null;
-    const start = note.text.indexOf(Resources.codeMark);
-    const end = note.text.lastIndexOf(Resources.codeMark);
-    return end <= start || !Object.isNull(this.wakeTextOf(message, ProtocolResources.descriptionField))
-      ? [note.text]
-      : [note.text.slice(0, start), note.text.slice(start + 1, end), note.text.slice(end + 1)];
-  }
-
-  public wakeCommandOf(message: Message): string | null {
-    return this.wakeTextOf(message, ProtocolResources.commandField);
-  }
-
   public isWorkingTreeEvidence(detail: MessageDetail): boolean {
     const payload = FormatterService.payloadOf(detail);
     return !Object.isNull(payload) && payload[Resources.sourceField] === Resources.workingTreeSource;
@@ -322,8 +341,12 @@ export class FormatterService {
     return this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isWorkingTreeEvidence(detail);
   }
 
-  private isWrittenNote(detail: MessageDetail): boolean {
-    return detail.kind === DetailKind.Note && !detail.isNested && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
+  public isWrittenNote(detail: MessageDetail): boolean {
+    return !detail.isNested && this.isNoteAlone(detail);
+  }
+
+  private isNoteAlone(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.Note && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
       && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
 
@@ -335,12 +358,12 @@ export class FormatterService {
     return FormatterService.shownChangesNotes(message, true).length > 0;
   }
 
-  public offersModelChoice(detail: MessageDetail): boolean {
-    return FormatterService.offers(detail, ReplyAction.ChooseModel);
-  }
-
   public offersNewSession(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.NewSession);
+  }
+
+  public offersSignIn(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {
@@ -414,10 +437,10 @@ export class FormatterService {
     const savedPath = Object.isString(saved) ? saved : null;
     const stored = reader.storedPathOf(detail);
     if (!Object.isNull(stored))
-      return ViewedImage.stored(message.chatId, message.id, stored, savedPath);
+      return ViewedImage.stored(message.chatId, message.id, stored, savedPath, ShownSize.ofPayload(detail.payload));
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null, message.pictureSizeOf(path));
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
@@ -443,11 +466,13 @@ export class FormatterService {
     return held;
   }
 
-  public activitySummary(entries: readonly ActivityEntry[], files: readonly FileChangeSummary[] | null = null): string {
+  public activitySummary(entries: readonly ActivityEntry[], files: readonly FileChangeSummary[] | null = null, sent: readonly SentMessage[] = [],
+    teammates: readonly Teammate[] = []): string {
     const counts: Record<StepCategory, number> = {
       [StepCategory.Command]: 0, [StepCategory.Edit]: 0, [StepCategory.Read]: 0, [StepCategory.Search]: 0, [StepCategory.Thought]: 0, [StepCategory.Other]: 0
     };
-    for (const entry of entries.filter(t => t.detail.kind !== DetailKind.Text))
+    const sequences = new Set(sent.map(t => t.sequence));
+    for (const entry of entries.filter(t => t.detail.kind !== DetailKind.Text && !sequences.has(t.detail.sequence)))
       counts[this.categoryOf(entry.detail)] += 1;
     const parts: string[] = [];
     if (counts[StepCategory.Command] > 0)
@@ -461,18 +486,23 @@ export class FormatterService {
       parts.push(Resources.formatThoughtCount(counts[StepCategory.Thought]));
     if (counts[StepCategory.Other] > 0)
       parts.push(Resources.formatOtherStepCount(counts[StepCategory.Other], parts.length === 0));
+    if (sent.length > 0)
+      parts.push(Resources.formatSentPart(sent.length, SentMessage.recipientsOf(sent, teammates)));
     return Resources.formatActivitySummary(parts);
   }
 
   public fileChangeParts(kinds: readonly string[]): string[] {
     const added = kinds.filter(t => t === Resources.addedChangeKind).length;
+    const moved = kinds.filter(t => t === Resources.movedChangeKind).length;
     const deleted = kinds.filter(t => t === Resources.deletedChangeKind).length;
-    const edited = kinds.length - added - deleted;
+    const edited = kinds.length - added - moved - deleted;
     const parts: string[] = [];
     if (added > 0)
       parts.push(Resources.formatAddCount(added));
     if (edited > 0)
       parts.push(Resources.formatEditCount(edited));
+    if (moved > 0)
+      parts.push(Resources.formatMoveCount(moved));
     if (deleted > 0)
       parts.push(Resources.formatDeleteCount(deleted));
     return parts;
@@ -481,6 +511,8 @@ export class FormatterService {
   public fileChangeLabel(kind: string): string {
     if (kind === Resources.addedChangeKind)
       return Resources.addedFileLabel;
+    if (kind === Resources.movedChangeKind)
+      return Resources.movedFileLabel;
     return kind === Resources.deletedChangeKind ? Resources.deletedFileLabel : Resources.editedFileLabel;
   }
 
@@ -497,8 +529,8 @@ export class FormatterService {
       const isTracked = this.isTracked(t.detail);
       const isOpen = this.isOpen(t, last);
       const isLive = isGrowing && t.detail.sequence === last && t.detail.kind === DetailKind.Reasoning;
-      return this.callOf(t, isActive && isOpen, rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen, isAsking, asked, message.id, clipped,
-        roster);
+      return this.callOf(t, isActive && (isOpen || FormatterService.isDetached(t)), rootPath, !isActive && isTracked && isOpen, isLive, isAwaiting && isOpen,
+        isAsking, asked, message.id, clipped, roster);
     });
   }
 
@@ -537,7 +569,7 @@ export class FormatterService {
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
         ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
-        ...(isAsked ? { note: Resources.stepWaitingNote } : {}) });
+        ...(isAsked ? { note: Resources.stepWaitingNote } : FormatterService.hasMoved(entry) ? { note: Resources.stepDetachedNote } : {}), ...(detail.isNested && this.isNoteAlone(detail) ? { showsState: false } : {}) });
   }
 
   public subAgentCallOf(message: Message, entry: ActivityEntry, agent: SubAgent, rootPath: string | null, isAsking: boolean = false,
@@ -557,11 +589,13 @@ export class FormatterService {
         message.id, clipped, roster);
     });
     const startedAt = new Date(Date.parse(detail.createdAt));
+    const note = [FormatterService.hasMoved(entry) ? Resources.stepDetachedNote : null,
+      Object.isNull(agent.mode) ? null : Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom)].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     const output = [FormatterService.usageOf(agent, catalog), FormatterService.subAgentTextOf(agent, entry.result), this.isCut(entry, true) ? Resources.stepCutNote : null].filter(t => !Object.isNull(t)).join(Resources.paragraphSeparator);
     const clips = [detail, entry.result].flatMap(t => !Object.isNull(t) && t.isPartial ? [t.sequence] : []);
     return new ToolCall(String(detail.sequence), Resources.formatSubAgentTitle(agent.type, agent.description), ToolCallKind.Other, Resources.subAgentStatuses[agent.status], {
       startedAt,
-      ...Object.isNull(agent.mode) ? {} : { note: Resources.formatSubAgentModeNote(agent.mode, agent.cappedFrom) },
+      ...note.length === 0 ? {} : { note },
       ...agent.isRunning || Object.isNull(agent.durationMs) ? {} : { endedAt: new Date(startedAt.getTime() + agent.durationMs) },
       ...clips.length > 0 ? { outputState: Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(message.id, detail.sequence, clips.filter(t => t !== detail.sequence)) }
         : output.length === 0 ? { outputState: ToolCallOutputState.None } : { output },
@@ -579,8 +613,9 @@ export class FormatterService {
   }
 
   public screenshotOf(message: Message, sequence: number): ViewedImage | null {
-    const path = FormatterService.browserStepOf(message, sequence)?.storedPath ?? null;
-    return Object.isNull(path) ? null : ViewedImage.stored(message.chatId, message.id, path, null);
+    const step = FormatterService.browserStepOf(message, sequence);
+    return Object.isNull(step) || Object.isNull(step.storedPath) ? null
+      : ViewedImage.stored(message.chatId, message.id, step.storedPath, null, step.storedSize);
   }
 
   public pageOf(message: Message, sequence: number): string | null {
@@ -596,14 +631,16 @@ export class FormatterService {
     });
   }
 
-  public stepsIn(message: Message, segment: ReplySegment): readonly ActivityEntry[] {
-    const held = this.stepsHeld.get(segment);
-    if (!Object.isUndefined(held))
-      return held;
-    const sent = new Set(this.sentOf(message, segment.entries).map(t => t.sequence));
-    const steps = segment.entries.filter(t => !sent.has(t.detail.sequence));
-    this.stepsHeld.set(segment, steps);
-    return steps;
+  public unsentOf(message: Message, entries: readonly ActivityEntry[], teammates: readonly Teammate[]): readonly SentMessage[] {
+    const sending = entries.filter(t => !Object.isNull(SentMessage.of(t)));
+    const failed = new Set(this.callsOf(message, sending, null).filter(t => FormatterService.unsentStatuses.has(t.status)).map(t => t.id));
+    const sent = this.sentOf(message, entries);
+    const roster = new StepRoster(teammates, message.teammateId);
+    const unsent = sending.flatMap(t => {
+      const given = failed.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
+      return Object.isNull(given) || sent.some(u => u.redoes(given, roster)) ? [] : [given];
+    });
+    return unsent.filter((t, index) => unsent.findIndex(u => u.isSameAs(t)) === index);
   }
 
   public endsWithSent(message: Message, steps: readonly ActivityEntry[]): boolean {
@@ -683,11 +720,23 @@ export class FormatterService {
     const last = this.activity(message).at(-1)?.detail.sequence;
     const newest = entries.at(-1);
     const entry = newest?.detail.kind === DetailKind.Text ? newest : entries.findLast(t => this.isUnderway(t, last)) ?? newest;
-    if (Object.isUndefined(entry) || this.endsWithSent(message, entries))
+    if (Object.isUndefined(entry))
       return null;
     const step = this.stepOf(entry, rootPath, roster);
     return this.callsOf(message, [entry], rootPath, isGrowing, false, null, undefined, [], null, roster).reduce((shown, t) => new ActivityStep(shown.sequence,
       t.title, shown.category, shown.glyph, shown.body, shown.isFailed, shown.isDenied, this.stepTitle(entry, rootPath, t.status, roster)), step);
+  }
+
+  public runningStepTitleOf(message: Message, rootPath: string | null, roster: StepRoster): string | null {
+    const entry = this.activity(message).findLast(t => t.detail.kind !== DetailKind.Reasoning && this.isStepRunning(message, t));
+    return Object.isUndefined(entry) ? null : this.stepTitle(entry, rootPath, ToolCallStatus.Running, roster);
+  }
+
+  public writtenLineOf(message: Message, rootPath: string | null): string | null {
+    const written = this.segments(message).at(-1)?.detail ?? null;
+    if (Object.isNull(written) || written.kind !== DetailKind.Text || ChatDetails.startsEmptyText(written.text.trim()))
+      return null;
+    return this.stepOf(new ActivityEntry(written, null), rootPath).title;
   }
 
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus, roster: StepRoster = StepRoster.none): string {
@@ -766,9 +815,20 @@ export class FormatterService {
   }
 
   public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
-    const members = [message, ...followers];
+    return this.liveIn([message, ...followers]);
+  }
+
+  public liveIn(members: readonly Message[]): Message | null {
     return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t) && this.segments(t).length > 0)
-      ?? members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+      ?? this.newestActiveIn(members);
+  }
+
+  public askingIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => t.status === MessageStatus.AwaitingApproval) ?? null;
+  }
+
+  public newestActiveIn(members: readonly Message[]): Message | null {
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
   }
 
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],
@@ -778,7 +838,10 @@ export class FormatterService {
       return Resources.waitingForTurnLabel;
     if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
-    const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
+    const members = [message, ...followers];
+    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
+    const duration = Resources.formatDuration(Object.isNull(live) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
+      : Math.max(0, now - Math.min(...starts)));
     if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
@@ -791,6 +854,10 @@ export class FormatterService {
       return Resources.formatCompactingFor(duration);
     const isWaitingForFirst = live.status === MessageStatus.Running && this.segments(live).length === 0;
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
+  }
+
+  public static isWholeThought(text: string, shown: string): boolean {
+    return FormatterService.plainOf(text.trim()) === shown.trim();
   }
 
   public latestThought(detail: MessageDetail): string {
@@ -930,6 +997,9 @@ export class FormatterService {
     const words = Resources.toolStepWords.get(FormatterService.ownToolOf(entry.detail) ?? String.empty);
     if (Object.isUndefined(words))
       return null;
+    const described = FormatterService.backgroundTitleOf(entry.detail);
+    if (!Object.isNull(described))
+      return this.wordsOf(Resources.backgroundStepWordsOf(described), entry, status);
     const title = this.wordsOf(words, entry, status);
     const sent = SentMessage.of(entry);
     const isSettled = status === ToolCallStatus.Failed || status === ToolCallStatus.Denied || this.hasEnded(entry);
@@ -942,6 +1012,14 @@ export class FormatterService {
     if (this.isTracked(entry.detail) && !this.hasEnded(entry))
       return words.running;
     return status === ToolCallStatus.Succeeded ? words.done : status === ToolCallStatus.Cancelled ? words.failed : words.running;
+  }
+
+  private static backgroundTitleOf(detail: MessageDetail): string | null {
+    if (FormatterService.ownToolOf(detail) !== Resources.backgroundStepTool)
+      return null;
+    const input = FormatterService.payloadOf(detail)?.[ProtocolResources.servedInputField];
+    const title = !Object.isUndefined(input) && FormatterService.isJsonObject(input) ? input[ProtocolResources.descriptionField] : null;
+    return Object.isString(title) && !String.isNullOrWhitespace(title) ? title.trim() : null;
   }
 
   private static ownToolOf(detail: MessageDetail): string | null {
@@ -1019,7 +1097,7 @@ export class FormatterService {
   }
 
   private static listedName(model: string, catalog: ModelCatalog | undefined): string {
-    return catalog?.models.find(t => t.matches(model))?.displayName ?? ProviderModel.nameOf(model);
+    return ProviderModel.findIn(catalog?.models ?? [], model)?.displayName ?? ProviderModel.nameOf(model);
   }
 
   private static usageOf(agent: SubAgent, catalog: ModelCatalog | undefined): string | null {
@@ -1105,6 +1183,14 @@ export class FormatterService {
     return Object.isUndefined(detail) ? null : BrowserStep.of(detail.payload);
   }
 
+  private static isDetached(entry: ActivityEntry): boolean {
+    return FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField] === true;
+  }
+
+  private static hasMoved(entry: ActivityEntry): boolean {
+    return Object.isBoolean(FormatterService.payloadOf(entry.result ?? entry.detail)?.[ProtocolResources.detachedField]);
+  }
+
   private static isDenied(detail: MessageDetail): boolean {
     return FormatterService.payloadOf(detail)?.[Resources.deniedField] === true;
   }
@@ -1119,12 +1205,6 @@ export class FormatterService {
     if (text.startsWith(ProtocolResources.wakeCommandLostOpening))
       return ProtocolResources.wakeCommandTask;
     return text.startsWith(ProtocolResources.wakeSubAgentLostOpening) ? ProtocolResources.wakeSubAgentTask : null;
-  }
-
-  private wakeTextOf(message: Message, field: string): string | null {
-    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
-    const text = payload?.[field];
-    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
   public static workedOf(message: Message, now: number): number {
@@ -1169,6 +1249,10 @@ export class FormatterService {
     });
   }
 
+  public static isMovable(detail: MessageDetail | undefined): boolean {
+    return detail?.kind === DetailKind.Command && FormatterService.payloadOf(detail)?.[Resources.movableField] === true;
+  }
+
   private static payloadOf(detail: MessageDetail): JsonObject | null {
     return FormatterService.isJsonObject(detail.payload) ? detail.payload : null;
   }
@@ -1183,5 +1267,46 @@ export class FormatterService {
 
   private static isMessageStatus(value: JsonValue | undefined): value is MessageStatus {
     return Object.values<JsonValue | undefined>(MessageStatus).includes(value);
+  }
+
+  public endedTaskOf(message: Message): string | null {
+    const named = this.wakeTextOf(message, ProtocolResources.descriptionField) ?? this.wakeTextOf(message, ProtocolResources.commandField);
+    return named ?? (Object.isNull(this.wakeTextOf(message, ProtocolResources.taskIdField)) ? null : Resources.workBackgroundCommand);
+  }
+
+  private wakeTextOf(message: Message, field: string): string | null {
+    const payload = message.details.map(t => FormatterService.payloadOf(t)).find(t => !Object.isNull(t) && t[Resources.sourceField] === Resources.wakeSource);
+    const text = payload?.[field];
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
+  }
+
+  public isFolderNotice(detail: MessageDetail): boolean {
+    return this.isWorkingTreeEvidence(detail) && (detail.kind === DetailKind.FileChange && !this.isOwnFolderEvidence(detail)
+      || !Object.isUndefined(FormatterService.payloadOf(detail)?.[Resources.foldersField]));
+  }
+
+  public isLineNote(detail: MessageDetail): boolean {
+    return this.isWrittenNote(detail) && !this.isSustainNote(detail) || this.isWorkingTreeEvidence(detail) && !this.isOwnFolderEvidence(detail)
+      && FormatterService.payloadOf(detail)?.[ProtocolResources.repeatedNoteField] !== true;
+  }
+
+  public static hasBody(call: ToolCall): boolean {
+    const isErrorTitled = Resources.formatStepEnding(call.status, call.error).length > 0;
+    return !Object.isNull(call.error) && !isErrorTitled || !Object.isNull(call.input) || !String.isNullOrWhitespace(call.output) || call.children.length > 0 || call.hasOutputControl
+      || Object.isNull(call.output) && call.outputState !== ToolCallOutputState.None;
+  }
+
+  public isOwnFolderEvidence(detail: MessageDetail): boolean {
+    return detail.kind === DetailKind.FileChange && this.isWorkingTreeEvidence(detail)
+      && Object.isUndefined(FormatterService.payloadOf(detail)?.[ProtocolResources.scratchRootField]);
+  }
+
+  public foldOf(message: Message, segments: readonly ReplySegment[]): ReplyFold {
+    const texts = segments.filter(t => t.detail?.kind === DetailKind.Text);
+    const result = texts.findLast(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
+    const answer = this.isActive(message) ? null : result ?? null;
+    const isLastTextOnly = ChatDetails.lastTextOnly();
+
+    return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.filter(t => t !== answer).map(t => t.key) : []), answer?.key ?? -1);
   }
 }

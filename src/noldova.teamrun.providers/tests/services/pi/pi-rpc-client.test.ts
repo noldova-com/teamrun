@@ -23,7 +23,7 @@ export class PiRpcClientTests {
     const recorders: ProgramRecorder[] = [];
 
     const failure = await Assert.throwsAsync(async () => {
-      await using host = new PiTestHost();
+      await using host = PiTestHost.withProcesses();
       recorders.push(host.programs);
       const client = host.createClient();
       client.start(null);
@@ -37,7 +37,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async answersCommandsWithTheirDataRefusalsWithTheirReasonAndSilenceWithATimeout(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const client = host.createClient();
     const unstarted = host.createClient();
 
@@ -70,7 +70,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async goesOnReadingWhenTheEventHandlerThrows(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "extras" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "extras" });
     const client = host.createClient();
 
     client.start(() => { throw new Error("The handler failed."); });
@@ -84,7 +84,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async countsAnEventWhoseHandlersPromiseRejectsAndGoesOnReading(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "extras" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "extras" });
     const client = host.createClient();
 
     client.start(() => Promise.reject(new Error("The handler failed.")));
@@ -98,7 +98,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async cancelsAnExtensionsDialogsWithoutAHandlerAndLeavesItsOtherRequests(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "extras" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "extras" });
     const client = host.createClient();
 
     client.start(null);
@@ -112,7 +112,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async handsOnAToolCallThatNestsDeeperThanItReadsWithTheRestLeftOut(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "deep" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "deep" });
     const client = host.createClient();
     const events: JsonReader[] = [];
 
@@ -129,7 +129,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async splitsRecordsOnLineFeedsOnlyAndSkipsBlankAndUnreadableLines(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "extras" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "extras" });
     const client = host.createClient();
     const events: JsonReader[] = [];
 
@@ -149,7 +149,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async failsWhatItWaitsForWhenPiExitsAndNamesWhatPiWroteToStderr(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "exit" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "exit" });
     const client = host.createClient();
 
     client.start(null);
@@ -164,7 +164,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async joinsALineSplitAcrossChunksFailsWhatItWaitsForWhenAPisLineOutgrowsTheMessageSizeLimitAndStopsItAgainAfterItsStopFails(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const started = new StartedProcess();
     const output = new PassThrough();
     const stops: string[] = [];
@@ -198,7 +198,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async handsItsExitOnlyToTheLastExitHandlerAndAtOnceToOneSetAfterItExited(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "exit" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_TURN: "exit" });
     const client = host.createClient();
     const seen: string[] = [];
 
@@ -215,7 +215,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async endsAPiThatOutlivesTheGraceAfterItsInputClosesAndWritesNothingOnceInputHasClosed(): Promise<void> {
-    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STAY: "1" });
+    await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const client = host.createClient(["--mode", "rpc"], 50);
 
     client.start(null);
@@ -231,7 +231,7 @@ export class PiRpcClientTests {
 
   @TestMethod
   public async failsItsCommandsWhenPiCannotStart(): Promise<void> {
-    await using host = new PiTestHost();
+    await using host = PiTestHost.withProcesses();
     const client = new PiRpcClient(new ProcessCommand(host.directory.resolve("missing-pi"), []), host.environment, null, host.starter, 50);
 
     client.start(null);

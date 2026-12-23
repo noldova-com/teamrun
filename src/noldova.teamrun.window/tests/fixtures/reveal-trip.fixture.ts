@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ChatSearchHit } from "@noldova/teamrun.protocol";
 import { VirtualListAlign } from "@noldova/ui.components.angular";
 
+import { Resources } from "../../src/resources";
 import { HistoryView } from "./history-view.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -37,7 +38,8 @@ export class RevealTrip {
 
   public async findAsync(): Promise<void> {
     await this.view.store().showMessage(new ChatSearchHit("c1", "p1", "First", "m4000", "Message 4000", SampleData.timestamp, 4_000));
-    await Wait.until(() => this.view.expectAtTop(4_000), { timeout: HistoryView.revealLimit });
+    await Wait.until(() => expect(Math.abs((this.view.offsetOf(4_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1),
+      { timeout: HistoryView.revealLimit });
     await this.view.settleAsync();
     expect(this.view.flashing()).toHaveLength(1);
   }

@@ -21,27 +21,28 @@ describe("npm test -- angular in parts", () => {
     folders.remove();
   });
 
-  it("runs a later part's spec files, chosen by size, with the part configuration and coverage, leaving the Failure screenshots to part 1", async () => {
+  it("runs a later part's spec files, here the longest one though it is the smallest, with the part configuration and coverage, leaving the Failure screenshots to part 1", async () => {
     const root = folders.create(thresholds);
 
     const run = await folders.runAsync(root, ["--shard=2/2"]);
 
     assert.equal(run.exitCode, 0, run.text);
     assert.deepEqual(AngularPartsFolder.cliArguments(root), ["test", "--configuration=part", "--output-file", path.join(root, "_build", "angular-tests.json"),
-      "--include", "app/b.spec.ts", "--include", "app/c.spec.ts"]);
+      "--include", "app/c.spec.ts"]);
     assert.equal(run.text.includes("\nFailure screenshots\n"), false, run.text);
-    assert.match(run.text, /Running part 2\/2 of the Angular tests: 2 spec files, chosen by size\./u);
-    assert.match(run.text, /Angular tests: 2 discovered, 2 executed, 2 passed, 0 failed, 0 skipped, 0 unselected, 0 unreached; coverage Not measured\./u);
+    assert.match(run.text, /Running part 2\/2 of the Angular tests: 1 spec files, about 300 s of tests by angular-spec-times\.json/u);
+    assert.match(run.text, /Angular tests: 1 discovered, 1 executed, 1 passed, 0 failed, 0 skipped, 0 unselected, 0 unreached; coverage Not measured\./u);
   });
 
-  it("runs the Failure screenshots check before part 1, which takes the largest spec file", async () => {
+  it("runs the Failure screenshots check before part 1, which builds the app too and so takes the spec files with less time, by their size when none is recorded", async () => {
     const root = folders.create(thresholds);
 
     const run = await folders.runAsync(root, ["--shard=1/2"]);
 
     const screenshots = run.text.indexOf("\nFailure screenshots\n");
     assert.equal(screenshots >= 0 && run.text.indexOf("\nAngular tests and coverage\n") > screenshots, true, run.text);
-    assert.deepEqual(AngularPartsFolder.cliArguments(root).slice(-2), ["--include", "app/a.spec.ts"]);
+    assert.deepEqual(AngularPartsFolder.cliArguments(root).slice(-4), ["--include", "app/a.spec.ts", "--include", "app/b.spec.ts"]);
+    assert.match(run.text, /Running part 1\/2 of the Angular tests: 2 spec files, about 5 s of tests by angular-spec-times\.json, 2 of them by their size\./u);
     assert.match(run.text, /Angular tests and coverage: passed/u);
   });
 

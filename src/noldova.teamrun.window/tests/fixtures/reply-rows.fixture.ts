@@ -49,7 +49,8 @@ export class ReplyRows {
 
   public workLines(): readonly string[] {
     return [...this.view.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")]
-      .map(t => ReplyRows.describeLine(ReplyRows.textOf(t, ".activity-line :is(.activity-text, .activity-label)"), t.querySelectorAll(".activity-dot").length,
+      .map(t => ReplyRows.describeLine(ReplyRows.textOf(t, ".activity-line :is(.activity-text, .activity-label, .name-text)"),
+        t.querySelectorAll(".running-dot").length,
         t.querySelectorAll(".cancel").length));
   }
 

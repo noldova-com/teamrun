@@ -32,7 +32,6 @@ export class PagesResources {
   public static readonly selectTeammatePages: string = "SELECT json FROM pages "
     + "WHERE json_extract(json, '$.madeBy.teammateId') = ? OR json_extract(json, '$.editedBy.teammateId') = ? ORDER BY (SELECT MAX(rowid) FROM pageVersions WHERE pageId = pages.id) DESC";
   public static readonly teammatePageLimit: number = 20;
-  public static readonly selectChats: string = "SELECT DISTINCT chatId FROM pages";
   public static readonly selectPageSizes: string = "SELECT id, json_extract(json, '$.bytes') AS bytes FROM pages WHERE chatId = ?";
   public static readonly insertPageVersion: string =
     "INSERT INTO pageVersions (pageId, version, chatId, json, html, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
@@ -100,7 +99,9 @@ export class PagesResources {
   public static readonly keptPicture: RegExp = /data:image\/[a-z+-]+;name=([\w%.!~-]*);base64,([A-Za-z0-9+/]*={0,2})/gu;
   public static readonly pictureMark: RegExp =
     /kept-image:[0-9a-f]{16}\/[\w%.!~-]*\/\d+-bytes|(?<![\w-])kept-image:[0-9a-f]{16}[^\s"'()<>\\,;#&]*/gu;
+  public static readonly elementStart: string = "<";
   public static readonly keptAddress: string = "data:";
+  public static readonly maskedAddress: RegExp = /data:[A-Za-z0-9_-]{22}/gu;
   public static readonly pictureAddress: RegExp = /^kept-image:[^\s"'()<>\\,;#&]*/iu;
   public static readonly addressBreaks: RegExp = /[\t\n\r]/gu;
   public static readonly pictureHashLength: number = 16;
@@ -264,6 +265,7 @@ export class PagesResources {
     + "showing is refused if the page changed since. To continue another teammate's page, read it and use teamrun_edit_page. "
     + "Write it to need no network and no storage: keep its scripts and styles in the file, "
     + `or load them from ${PagesResources.libraryHosts.join(", ")} or Google Fonts. Style it for both light and dark mode, following prefers-color-scheme. `
+    + "Set color-scheme and the page's own background, since a page without them stands on white, also in dark mode. "
     + "At most 5 MB.";
   public static readonly listPagesDescription: string = "Lists this chat's pages, the most recently changed first, each with its id, title, version, "
     + "who made it and who made its current version, and under canvases the chat's canvases. A canvas's artboards are listed by teamrun_canvas_read, "
@@ -343,7 +345,7 @@ export class PagesResources {
   public static readonly addArtboardDescription: string = "Adds an HTML file you wrote in this chat's folder to a canvas as a new artboard, "
     + "as the canvas's next version. Give the canvas version you last read as base_version. Without a place, the artboard goes to the right of the others "
     + `on its canvas page, at 1280 by 800. Write it like a page: no network but ${PagesResources.libraryHosts.join(", ")} and Google Fonts, `
-    + "light and dark mode, at most 5 MB. A canvas holds at most 200 artboards and 50 MB of them.";
+    + "light and dark mode with color-scheme and a background of its own, at most 5 MB. A canvas holds at most 200 artboards and 50 MB of them.";
   public static readonly reviseArtboardDescription: string = "Makes the next version of one of a canvas's artboards, from a file in this chat's folder, "
     + "its whole new html, or edits each replacing text found exactly once, and with it the canvas's next version. "
     + "Where its HTML has a kept-image: text as teamrun_read_page gave it, the artboard keeps that picture. "

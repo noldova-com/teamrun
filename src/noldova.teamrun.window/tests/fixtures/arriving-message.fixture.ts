@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { PaintPacerService } from "../../src/app/services/paint-pacer.service";
 import { HeldPaints } from "./held-paints.fixture";
@@ -20,6 +20,7 @@ import { SlotRecord } from "./slot-record.fixture";
 import { Wait } from "./wait.fixture";
 
 export class ArrivingMessage {
+  public static readonly runningStep: MessageDetail = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp);
   private readonly view: HistoryView;
 
   public constructor(view: HistoryView) {

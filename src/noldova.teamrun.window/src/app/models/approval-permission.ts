@@ -12,6 +12,7 @@ import {
   type Approval,
   ApprovalKind,
   ApprovalOutcome,
+  ApprovalRefusal,
   ApprovalScope,
   JsonDepth,
   PermissionDetail,
@@ -27,13 +28,15 @@ import {
   PermissionRequest,
   PermissionRequester,
   PermissionRisk,
-  PermissionScope
+  PermissionScope,
+  PermissionStatus
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
 import { ApprovalDetail } from "./approval-detail";
 import { ApprovalInputs } from "./approval-inputs";
+import { ApprovalPlan } from "./approval-plan";
 import { HiddenKeys } from "./hidden-keys";
 import { UnseenCharacters } from "./unseen-characters";
 
@@ -49,11 +52,17 @@ export class ApprovalPermission {
     [RequestRisk.High]: PermissionRisk.High
   };
 
+  public static deniedByTeamRun(approval: Approval): boolean {
+    return approval.refusal === ApprovalRefusal.ModeChanged || approval.refusal === ApprovalRefusal.Restricted;
+  }
+
   public static toRequest(approval: Approval, requesterName: string, answer: ApprovalAnswer | null, providerName: string | null = null,
     chatTitle: string | null = null, hiddenKeys: string | null = null): PermissionRequest {
     const requester = new PermissionRequester(requesterName, Resources.approvalRequesterKind);
-    const options = approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
-      t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
+    const options = ApprovalPermission.deniedByTeamRun(approval) && Object.isNull(approval.decision)
+      ? [new PermissionOption(approval.id, Resources.answeredDenied, PermissionEffect.Deny, PermissionScope.Once)]
+      : approval.options.map(t => new PermissionOption(t.id, UnseenCharacters.escape(t.label),
+        t.outcome === ApprovalOutcome.Approved ? PermissionEffect.Allow : PermissionEffect.Deny, ApprovalPermission.SCOPES[t.scope]));
     if (approval.kind === ApprovalKind.Permission)
       return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle, hiddenKeys);
     const subAgent = ApprovalPermission.subAgentOf(approval);
@@ -61,21 +70,25 @@ export class ApprovalPermission {
     const summary = ApprovalPermission.shownSummaryOf(approval);
     const inputs = new ApprovalInputs(approval, summary);
     const heading = hiddenKeys ?? UnseenCharacters.escape(inputs.title);
-    const lines = [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading,
+    const isPlan = !Object.isNull(ApprovalPlan.of(approval));
+    const lines = [...isPlan ? [] : [heading.includes(Resources.lineBreak) ? ApprovalDetail.marked(heading) : heading],
       ...Object.isNull(reason) ? [] : [ApprovalPermission.textOf(new PermissionDetail(Resources.askReasonLabel, PermissionDetailKind.Text, reason))],
       ...inputs.details.map(t => t.text)];
-    const isKindShown = Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
+    const isKindShown = isPlan || Resources.approvalUnnamedKinds.includes(approval.nativeKind) || inputs.heading === approval.nativeKind
       || inputs.heading.startsWith(Resources.formatApprovalTarget(approval.nativeKind));
-    const descriptions = [...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
+    const descriptions = [...ApprovalPermission.refusalNotes(approval),
+      ...ApprovalPermission.isCut(approval) ? [Resources.approvalCutNote] : [],
       ...approval.isPartial ? [Resources.approvalPartialNote] : [],
+      ...ApprovalPermission.isUnsaid(approval) ? [Resources.formatApprovalUnsaid(ApprovalPermission.namedOf(providerName))] : [],
       ...ApprovalPermission.isWithoutFiles(approval) ? [ApprovalPermission.filesUnnamedOf(providerName)] : [],
       ...Object.isNull(subAgent) ? [] : [ApprovalPermission.subAgentAsksOf(approval, subAgent)]];
+    const details = [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
-      details: [...lines, ...isKindShown ? [] : [Resources.formatApprovalNativeKind(UnseenCharacters.escape(approval.nativeKind))]].join(Resources.lineBreak),
+      ...details.length > 0 ? { details: details.join(Resources.lineBreak) } : {},
       ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
-      ...ApprovalPermission.state(answer)
+      ...ApprovalPermission.state(approval, answer)
     });
   }
 
@@ -91,6 +104,11 @@ export class ApprovalPermission {
     return Object.isString(folder) && folder !== chatFolder ? UnseenCharacters.escapeName(folder) : null;
   }
 
+  public static commandLineOf(approval: Approval): string {
+    const command = ApprovalPermission.commandOf(approval.payload);
+    return Object.isNull(command) || String.isNullOrWhitespace(command) ? approval.summary : command;
+  }
+
   public static isCut(approval: Approval): boolean {
     return JsonDepth.isCut(approval.payload);
   }
@@ -104,8 +122,21 @@ export class ApprovalPermission {
   }
 
   private static filesUnnamedOf(providerName: string | null): string {
-    return Resources.formatApprovalFilesUnnamed(Object.isNull(providerName) || String.isNullOrWhitespace(providerName)
-      ? Resources.approvalUnnamedProvider : providerName);
+    return Resources.formatApprovalFilesUnnamed(ApprovalPermission.namedOf(providerName));
+  }
+
+  private static namedOf(providerName: string | null): string {
+    return Object.isNull(providerName) || String.isNullOrWhitespace(providerName) ? Resources.approvalUnnamedProvider : providerName;
+  }
+
+  private static isUnsaid(approval: Approval): boolean {
+    const toolCall = ApprovalPermission.isJsonObject(approval.payload) ? approval.payload[Resources.approvalToolCallField] : undefined;
+    return ApprovalPermission.isJsonObject(toolCall)
+      && [Resources.approvalRawInputField, Resources.approvalCallContentField].every(t => ApprovalPermission.isEmpty(toolCall[t] ?? null));
+  }
+
+  private static isEmpty(value: JsonValue): boolean {
+    return Object.isNull(value) || Object.isString(value) && String.isNullOrWhitespace(value) || Object.isObject(value) && Object.keys(value).length === 0;
   }
 
   private static isWithoutFiles(approval: Approval): boolean {
@@ -148,15 +179,18 @@ export class ApprovalPermission {
     answer: ApprovalAnswer | null, chatTitle: string | null, hiddenKeys: string | null): PermissionRequest {
     const payload = PermissionPayload.fromJson(approval.payload);
     const details = payload.details.filter(t => Object.isNull(hiddenKeys) || !HiddenKeys.isKeys(t)).map(t => ApprovalPermission.textOf(t));
+    const descriptions = ApprovalPermission.refusalNotes(approval);
+    if (approval.isPartial)
+      descriptions.push(Resources.approvalPartialNote);
     const separator = payload.details.some(t => ApprovalPermission.isShownBare(t)) ? Resources.permissionBlockSeparator : Resources.lineBreak;
     const chat = Object.isNull(chatTitle) ? null : UnseenCharacters.escape(chatTitle);
     return new PermissionRequest(approval.id, requester, hiddenKeys ?? UnseenCharacters.escape(approval.summary), ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chat) },
       ...details.length > 0 ? { details: details.join(separator) } : {},
-      ...approval.isPartial ? { description: Resources.approvalPartialNote } : {},
+      ...descriptions.length > 0 ? { description: descriptions.join(Resources.hintSeparator) } : {},
       options,
       expiresAt: new Date(Date.parse(approval.createdAt) + Resources.permissionWaitMilliseconds),
-      ...ApprovalPermission.state(answer)
+      ...ApprovalPermission.state(approval, answer)
     });
   }
 
@@ -206,7 +240,21 @@ export class ApprovalPermission {
     return Object.isObject(value) && !Array.isArray(value);
   }
 
-  private static state(answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
+  private static refusalNotes(approval: Approval): string[] {
+    if (Object.isNull(approval.refusal))
+      return [];
+    if (approval.refusal === ApprovalRefusal.Withdrawn && approval.kind === ApprovalKind.Permission)
+      return [Resources.moduleWithdrawal];
+    return [Resources.approvalRefusals[approval.refusal]];
+  }
+
+  private static state(approval: Approval, answer: ApprovalAnswer | null): Pick<IPermissionRequestOptions, "status" | "decision"> {
+    if (approval.refusal === ApprovalRefusal.Expired)
+      return { status: PermissionStatus.Expired };
+    if (approval.refusal === ApprovalRefusal.Withdrawn || approval.refusal === ApprovalRefusal.Stopped)
+      return { status: PermissionStatus.Withdrawn };
+    if (ApprovalPermission.deniedByTeamRun(approval) && !Object.isNull(approval.decidedAt))
+      return { status: PermissionStatus.Decided, decision: new PermissionDecision(approval.decision ?? approval.id, Resources.approvalTeamRun, new Date(approval.decidedAt)) };
     if (Object.isNull(answer))
       return {};
     return String.isNullOrEmpty(answer.optionId) ? { status: answer.status }

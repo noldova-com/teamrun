@@ -27,9 +27,9 @@ import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
   UsageLimit } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow, ReplyUsage }
-  from "@noldova/teamrun.protocol";
-import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption,
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, JsonDepth, ObservedSettings, type PlanWindow,
+  ReplyPlan, ReplyUsage } from "@noldova/teamrun.protocol";
+import { ApprovalQuestion, HiddenRequest, ProviderContextWindows, type QuestionAnswer, QuestionOption, ReplyAction,
   Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
@@ -52,6 +52,7 @@ import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
+import { PlanDetails } from "../plan-details.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
@@ -69,6 +70,7 @@ export class ClaudeTurn {
   private currentObserved: ObservedSettings = new ObservedSettings(Resources.claudeKindId, null, null, null);
   private currentOutcome: TurnOutcome | null = null;
   private currentError: string | null = null;
+  private currentAction: ReplyAction | null = null;
   private rejected: UsageLimit | null = null;
   private limit: UsageLimit | null = null;
   private interrupted: boolean = false;
@@ -82,6 +84,7 @@ export class ClaudeTurn {
   private readonly denied: Set<string> = new Set();
   private readonly allowed: Set<string> = new Set();
   private readonly terminalCalls: Map<string, TerminalToolCall> = new Map();
+  private readonly moved: Map<string, () => Promise<void>> = new Map();
   private readonly unkeptResults: Map<string, TypedCall> = new Map();
   private streamOrdinal: number = 0;
   private deliveredBlocks: number = 0;
@@ -100,16 +103,22 @@ export class ClaudeTurn {
   private readonly keyLabel: string | null;
   private readonly server: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
+  private readonly stepLimit: number | null;
+  private readonly planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null;
+  private readonly workingModeOf: () => string | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
   private retrying: boolean = false;
+  private leftAlone: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<string | null>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
-    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
+    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics(),
+    stepLimit: number | null = null, planAgainAsync: ((turn: ClaudeTurn) => Promise<void>) | null = null,
+    workingModeOf: () => string | null = () => null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -125,6 +134,9 @@ export class ClaudeTurn {
     this.keyLabel = keyLabel;
     this.server = server;
     this.diagnostics = diagnostics;
+    this.stepLimit = stepLimit;
+    this.planAgainAsync = planAgainAsync;
+    this.workingModeOf = workingModeOf;
   }
 
   public get turnListener(): ITurnListener {
@@ -226,13 +238,9 @@ export class ClaudeTurn {
       return this.ask(requestId, input, payload, signal, subAgent);
     if (ClaudePlan.isPlanTool(toolName))
       return { behavior: Resources.allowBehavior, updatedInput: input };
-    const summary = ClaudeTurn.summarize(toolName, payload);
     const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
-    const typed = TypedCallReader.read(payload, toolName);
-    const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text,
-      { tool: toolName, input: payload, ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions(),
-      summary.isWhole && Object.isNull(subAgent) && Object.isNull(reason),
-      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
+    const further = { ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } };
+    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
@@ -248,7 +256,7 @@ export class ClaudeTurn {
     const outcome = this.currentOutcome ?? TurnOutcome.Failed;
     const error = outcome === TurnOutcome.Failed ? this.currentError ?? Resources.claudeNoResult : null;
 
-    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, null,
+    return new TurnResult(outcome, this.currentSessionId, this.currentObserved, error, this.lastEntryId, this.currentAction,
       outcome === TurnOutcome.Failed ? this.limit : null, null, this.sent);
   }
 
@@ -264,8 +272,11 @@ export class ClaudeTurn {
         await this.handleInit(message, query);
       else if (message.subtype === Resources.thinkingTokensSubtype)
         this.listener.onThinking();
-      else if (message.subtype === Resources.statusSubtype)
+      else if (message.subtype === Resources.statusSubtype) {
         this.reportCompacting(message.status === Resources.compactingStatus);
+        if (this.leftAlone && !Object.isUndefined(message.permissionMode))
+          this.reportMode();
+      }
       else if (message.subtype === Resources.compactBoundarySubtype) {
         await this.stream.flushAsync();
         await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.claudeDisplayName), Resources.compactionPayload,
@@ -294,7 +305,7 @@ export class ClaudeTurn {
   }
 
   private handleRetry(message: SDKAPIRetryMessage, query: IClaudeQuery): void {
-    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server);
+    const refusable = !Object.isNull(this.keyLabel) || !Object.isNull(this.server) || message.attempt > 1;
     if (refusable && (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError)) {
       this.refuse();
       void query.interrupt().catch(() => undefined);
@@ -316,8 +327,10 @@ export class ClaudeTurn {
   private refuse(): void {
     if (!Object.isNull(this.server))
       this.settle(TurnOutcome.Failed, Resources.formatClaudeServerRefused(this.server));
+    else if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn);
     else
-      this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.claudeSignInRefused : Resources.formatClaudeKeyRefused(this.keyLabel));
+      this.settle(TurnOutcome.Failed, Resources.formatClaudeKeyRefused(this.keyLabel));
   }
 
   private reportCompacting(compacting: boolean): void {
@@ -500,8 +513,15 @@ export class ClaudeTurn {
       const allowed = this.allowed.has(block.tool_use_id);
       const detail = plan.noteResult(block.tool_use_id, block.is_error ?? false, structured, this.denied.has(block.tool_use_id), allowed);
       await this.reportPlanAsync(detail, parent);
-      if (allowed && !Object.isNull(detail) && Object.isNull(parent) && await this.listener.onPlanLeavingAsync?.() === true)
+      if (!allowed || Object.isNull(detail) || !Object.isNull(parent))
+        return;
+      if (await this.listener.onPlanLeavingAsync?.() === true)
         this.leavePlanMode();
+      else {
+        if (!this.interrupted)
+          await this.planAgainAsync?.(this);
+        await this.reportPlanAsync(PlanDetails.text(ReplyPlan.fromJson(detail.payload).text, true));
+      }
       return;
     }
 
@@ -511,9 +531,10 @@ export class ClaudeTurn {
       const ended = new TerminalToolResult(this.diagnostics.hideReport(ClaudeTurn.structuredContentOf(structured)),
         this.diagnostics.hide(CommandOutputDecoder.decode(ClaudeTurn.readToolResult(block))),
         block.is_error ?? false);
-      await this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input, ended, { toolUseId: block.tool_use_id,
-        ...TerminalToolReader.servedFieldsOf(call.tool, call.input), ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} },
-      call.itemId, call.parentItemId));
+      const isDenied = this.denied.has(block.tool_use_id);
+      await this.reportMovableAsync(block.tool_use_id, structured, t => this.listener.onDetailAsync(TerminalToolReader.read(call.tool, call.input,
+        Object.isNull(t) ? ended : null, { toolUseId: block.tool_use_id, ...TerminalToolReader.servedFieldsOf(call.tool, call.input),
+          ...isDenied ? { [Resources.deniedField]: true } : {}, ...ClaudeTurn.detachedFieldsOf(t) }, call.itemId, call.parentItemId)));
       return;
     }
 
@@ -526,9 +547,30 @@ export class ClaudeTurn {
     await this.subAgents.noteResultAsync(block.tool_use_id, isError, structured, this.interrupted, result);
     this.tasks.noteResult(block.tool_use_id, result);
     const text = result.slice(0, Resources.maximumToolResultLength);
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, {
-      toolUseId: block.tool_use_id, isError,
-      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
+    await this.reportMovableAsync(block.tool_use_id, structured, t => this.listener.onDetailAsync(new TurnDetail(DetailKind.Note,
+      String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError,
+        ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {},
+        ...ClaudeTurn.detachedFieldsOf(t), ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null)), !Object.isNull(id));
+  }
+
+  private async reportMovableAsync(toolUseId: string, structured: unknown, reportAsync: (detached: boolean | null) => Promise<void>,
+    isRepeatable: boolean = true): Promise<void> {
+    const detached = this.detachedOf(toolUseId, structured);
+    if (detached === true && isRepeatable)
+      this.moved.set(toolUseId, () => reportAsync(false));
+    await reportAsync(detached);
+  }
+
+  public async endMovedAsync(toolUseId: string): Promise<void> {
+    const report = this.moved.get(toolUseId);
+    this.moved.delete(toolUseId);
+    await report?.();
+  }
+
+  private detachedOf(toolUseId: string, structured: unknown): boolean | null {
+    if (ClaudeTurn.isDetached(structured) || this.subAgents.takeMoved(toolUseId))
+      return true;
+    return this.tasks.takeMoved(toolUseId) || ClaudeTurn.isMarked(structured, Resources.claudeMovedCommandField) ? this.tasks.isRunningCall(toolUseId) : null;
   }
 
   private async reportPlanAsync(plan: TurnDetail | null, parent: IClaudeSubAgent | null = null): Promise<void> {
@@ -536,6 +578,12 @@ export class ClaudeTurn {
       return;
     await this.listener.onDetailAsync(Object.isNull(parent) ? plan
       : new TurnDetail(plan.kind, plan.text, plan.payload, [plan.providerItemId, parent.itemId].join(Resources.requestIdSeparator), parent.itemId));
+  }
+
+  private reportMode(): void {
+    const mode = this.workingModeOf();
+    if (!Object.isNull(mode))
+      this.listener.onWorkingMode?.(mode);
   }
 
   private leavePlanMode(): void {
@@ -549,11 +597,24 @@ export class ClaudeTurn {
     });
     this.leaving = Promise.race([this.leavePlan(), timeout]).then(async mode => {
       this.listener.onPlanLeft?.();
-      if (!Object.isNull(mode))
+      if (!Object.isNull(mode)) {
         await this.listener.onPlanLeftAsync(mode);
+        return;
+      }
+      this.leftAlone = true;
+      this.reportMode();
     }, (error: unknown) => {
       this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));
+  }
+
+  public async continueAsync(message: SDKResultMessage): Promise<void> {
+    await this.deliverNotesAsync();
+    this.endRetrying();
+    await this.stream.flushAsync();
+    const reply = ClaudeUsageReader.readReply(message, this.billed);
+    if (!Object.isNull(reply))
+      await this.listener.onUsageAsync(reply);
   }
 
   private async handleResult(message: SDKResultMessage, query: IClaudeQuery): Promise<void> {
@@ -570,6 +631,14 @@ export class ClaudeTurn {
     const reported = Object.isNull(context) ? reply : (reply ?? ClaudeTurn.noReplyUsage).merge(new ReplyUsage(null, null, null, context));
     if (!Object.isNull(reported))
       await this.listener.onUsageAsync(reported);
+  }
+
+  public static isDetached(structured: unknown): boolean {
+    return ClaudeTurn.isMarked(structured, Resources.claudeDetachedCallField);
+  }
+
+  private static isMarked(structured: unknown, field: string): boolean {
+    return Object.isObject(structured) && (structured as Readonly<Record<string, unknown>>)[field] === true;
   }
 
   private windowNoteOf(window: number, chosen: number): string {
@@ -619,7 +688,7 @@ export class ClaudeTurn {
     return message.fast_mode_state === Resources.claudeFastModeCooldown ? message.fast_mode_state : message.fast_mode_disabled_reason ?? null;
   }
 
-  private settleResult(message: SDKResultMessage): void {
+  public settleResult(message: SDKResultMessage): void {
     this.currentSessionId = message.session_id;
     if (message.terminal_reason === Resources.promptTooLongReason) {
       this.settle(TurnOutcome.Failed, Resources.formatContextFull(Resources.claudeDisplayName));
@@ -637,10 +706,15 @@ export class ClaudeTurn {
       return;
     }
 
+    if (message.subtype === Resources.claudeStepLimitSubtype && !Object.isNull(this.stepLimit)) {
+      this.settle(TurnOutcome.Failed, Resources.formatStepLimitReached(Resources.claudeDisplayName, this.stepLimit), ReplyAction.RaiseStepLimit);
+      return;
+    }
+
     this.settle(TurnOutcome.Failed, Resources.formatClaudeFailure(message.subtype, message.errors));
   }
 
-  private settle(outcome: TurnOutcome, error: string | null): void {
+  private settle(outcome: TurnOutcome, error: string | null, action: ReplyAction | null = null): void {
     this.endRetrying();
     if (!Object.isNull(this.currentOutcome))
       return;
@@ -650,6 +724,7 @@ export class ClaudeTurn {
     }
 
     this.currentOutcome = outcome;
+    this.currentAction = action;
     this.currentError = Object.isNull(error) ? error : this.diagnostics.hide(error);
   }
 
@@ -689,6 +764,10 @@ export class ClaudeTurn {
   private static servedToolOf(toolName: string): string | null {
     const prefix = `${Resources.claudeMcpToolKind}${Resources.claudeMcpNameSeparator}${ProtocolResources.mcpServerName}${Resources.claudeMcpNameSeparator}`;
     return toolName.startsWith(prefix) ? toolName.slice(prefix.length) : null;
+  }
+
+  private static detachedFieldsOf(detached: boolean | null): JsonObject {
+    return Object.isNull(detached) ? {} : { [ProtocolResources.detachedField]: detached };
   }
 
   private static structuredContentOf(structured: unknown): JsonObject | null {
@@ -761,6 +840,14 @@ export class ClaudeTurn {
     catch {
       return null;
     }
+  }
+
+  private static askOf(requestId: string, toolName: string, payload: JsonValue, asker: JsonObject, further: JsonObject): ApprovalAsk {
+    const summary = ClaudeTurn.summarize(toolName, payload);
+    const typed = TypedCallReader.read(payload, toolName);
+    return new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text, { tool: toolName, input: payload, ...further },
+      ClaudeTurn.decisions(), summary.isWhole && Object.keys(further).length === 0,
+      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
   }
 
   private static decisions(): readonly ApprovalOption[] {

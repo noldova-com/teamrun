@@ -46,6 +46,7 @@ import type { TurnStart } from "../../models/turn-start.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { ReplyRun } from "./reply-run.js";
 
 export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubAgent {
@@ -69,6 +70,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   private releasing: PromiseWithResolvers<void> = Promise.withResolvers();
   private rewatching: PromiseWithResolvers<void> = Promise.withResolvers();
   private isReleased: boolean = false;
+  private uses: ProviderUseGate = new ProviderUseGate();
+  private usedKind: string = String.empty;
   private level: number;
   private mode: string;
   private handed: HandedTeammate | null;
@@ -194,13 +197,19 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     let summary: string | null;
     try {
       const prepared = await request();
+      const kind = prepared.requested.kind;
+      const adapter = registry.get(kind);
+      if (registry.uses.isHeld(kind))
+        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null, null));
+      this.uses = registry.uses;
+      this.usedKind = kind;
+      this.keepUse(await registry.uses.enterAsync(kind, this.controller.signal));
       await this.restrictedAsync();
       if (this.controller.signal.aborted) {
         await this.endAsync(SubAgentStatus.Stopped, null);
         return;
       }
-      const adapter = registry.get(prepared.requested.kind);
-      this.launched = prepared.requested.kind;
+      this.launched = kind;
       const result = await adapter.runTurn(prepared, this, this.controller.signal);
       this.session = result.nativeSessionId;
       status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
@@ -362,7 +371,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     this.owned.delete(end.taskId);
     if (this.owned.size === 0 && !this.row.isRunning)
       this.release();
-    await this.parent.onTaskEndedAsync(new TaskEnd(this.idOf(end.taskId), end.status, end.exitCode));
+    await this.parent.onTaskEndedAsync(new TaskEnd(this.idOf(end.taskId), end.status, end.exitCode, end.reason));
   }
 
   public onWakeAsync(): Promise<WakeTurn | null> {
@@ -426,11 +435,16 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
     this.releasing.resolve();
   }
 
+  private keepUse(use: Disposable): void {
+    void this.released.then(() => use[Symbol.dispose]());
+  }
+
   private rewatch(): void {
     const rewatching = this.rewatching;
     this.isReleased = false;
     this.releasing = Promise.withResolvers();
     this.rewatching = Promise.withResolvers();
+    this.keepUse(this.uses.use(this.usedKind));
     this.parent.ceiling.watch(this);
     rewatching.resolve();
   }

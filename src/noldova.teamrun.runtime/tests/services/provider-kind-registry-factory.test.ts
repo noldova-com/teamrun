@@ -247,6 +247,29 @@ export class ProviderKindRegistryFactoryTests {
   }
 
   @TestMethod
+  public async startsClaudeWithTheStepLimitReadForEachReplyAndWithNoneWhenThereIsNoLimit(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    writeFileSync(directory.resolve(process.platform === "win32" ? "claude.exe" : "claude"), "fixture");
+    const starter = new FakeVersionStarter(new ProcessTerminator(process.platform), "2.1.263");
+    const locator = new ExecutableLocator(process.platform, process.arch, [directory.path], directory.path);
+    const limits: (number | null)[] = [7, null];
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, starter, null, null, () => limits.shift() ?? null);
+    const claude = registry.get("claude");
+    const request = new TurnRequest(null, directory.path, "Hi", new RequestedSettings("claude", null, null), null);
+
+    try {
+      for (let i = 0; i < 2; i++)
+        await claude.runTurn(request, new QuietTurnListener(), new AbortController().signal).catch(() => null);
+    }
+    finally {
+      await claude.shutdown();
+    }
+
+    const started = starter.started.map(t => t.command.arguments).filter(t => t.includes("--output-format"));
+    Assert.areEqual(JSON.stringify(["7", null]), JSON.stringify(started.map(t => / --max-turns[= ](\S*)/u.exec(t.join(" "))?.[1] ?? null)));
+  }
+
+  @TestMethod
   public listsEveryKindAmongTheProvidersTheAcpRegistryLeavesOut(): void {
     using directory = new TemporaryDirectory();
 

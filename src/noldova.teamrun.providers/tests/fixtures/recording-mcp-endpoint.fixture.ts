@@ -30,6 +30,13 @@ export class RecordingMcpEndpoint extends McpEndpoint {
     return token;
   }
 
+  public override renew(token: string): string | null {
+    const renewed = super.renew(token);
+    if (!Object.isNull(renewed))
+      this.issued.push(renewed);
+    return renewed;
+  }
+
   public override adopt(token: string): boolean {
     this.adopted.push(token);
     return super.adopt(token);

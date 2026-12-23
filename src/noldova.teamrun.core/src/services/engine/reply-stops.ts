@@ -13,9 +13,11 @@ import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Messag
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import { ReplyStop } from "../../models/reply-stop.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { EngineServices } from "./engine-services.js";
+import { KeptReplies } from "./kept-replies.js";
 import type { TurnState } from "./turn-state.js";
 
 export class ReplyStops {
@@ -27,14 +29,16 @@ export class ReplyStops {
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
+  private readonly keptReplies: KeptReplies;
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, completions: Map<string, Promise<void>>,
-    followed: ReadonlyMap<ReplyWork, Promise<void>>) {
+    followed: ReadonlyMap<ReplyWork, Promise<void>>, keptReplies: KeptReplies) {
     this.messages = services.messages;
     this.events = services.events;
     this.state = state;
     this.completions = completions;
     this.followed = followed;
+    this.keptReplies = keptReplies;
     this.requireMessageAsync = callbacks.requireMessageAsync;
   }
 
@@ -43,8 +47,9 @@ export class ReplyStops {
     const item = group.find(t => t.message.id === params.messageId);
     const completion = this.completions.get(key);
     if (Object.isUndefined(item) || Object.isUndefined(completion) || item.isEnded)
-      return this.cancelAfterTurnAsync(await this.requireMessageAsync(params.messageId));
+      return this.cancelAfterTurnAsync(params.messageId);
 
+    item.run.noteStopper(new ReplyStop());
     await this.stopAsync(item);
     await item.ended;
     if (group.every(t => t.isEnded))
@@ -52,7 +57,7 @@ export class ReplyStops {
     return this.requireMessageAsync(params.messageId);
   }
 
-  public async cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]> {
+  public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly Message[]> {
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
     if (Object.isUndefined(group) || Object.isUndefined(completion))
@@ -60,6 +65,9 @@ export class ReplyStops {
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
     const known = new Set(group);
+    const stop = new ReplyStop(teammateName);
+    for (const item of open)
+      item.run.noteStopper(stop);
     await Promise.all(group.map(t => this.stopAsync(t)));
     await completion;
     const listed = [...open, ...group.filter(t => !known.has(t))].filter(t => !this.listedByStop.has(t));
@@ -72,6 +80,9 @@ export class ReplyStops {
     const ids = new Set(params.messageIds);
     const running = [...this.state.groups.values()].flat()
       .filter(t => ids.has(t.message.id) && t.isStarted && !t.isEnded && (t.run.isCancelled || this.isWorking(t)));
+    const stop = new ReplyStop();
+    for (const item of running)
+      item.run.noteStopper(stop);
     await Promise.all(running.filter(t => !t.run.isCancelled).map(t => this.stopAsync(t)));
     await Promise.all(running.map(t => this.waitForEndAsync(t)));
     return Promise.all(running.map(t => this.requireMessageAsync(t.message.id)));
@@ -87,6 +98,14 @@ export class ReplyStops {
     await stopping;
   }
 
+  public async endForUpdateAsync(reply: Message): Promise<void> {
+    const now = new Date().toISOString();
+    const ended = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, Resources.replyInterruptedByUpdate, null, now))
+      .withStatus(MessageStatus.Interrupted, now);
+    await this.messages.updateAsync(ended);
+    this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
+  }
+
   public async interruptUnstartedAsync(reply: Message): Promise<void> {
     const now = new Date().toISOString();
     const interrupted = reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now))
@@ -97,6 +116,14 @@ export class ReplyStops {
 
   public async cancelPendingAsync(item: ReplyWork): Promise<void> {
     try {
+      if (item.run.isStoppedByUpdate) {
+        if (KeptReplies.canKeep(item))
+          await this.keptReplies.keepAsync([item]);
+        else
+          await this.endForUpdateAsync(item.message);
+        item.end();
+        return;
+      }
       const cancelled = item.message.withStatus(MessageStatus.Cancelled, new Date().toISOString());
       await this.messages.updateAsync(cancelled);
       this.events.publish(new Event(EventName.MessageUpdated, cancelled.toJson()));
@@ -117,11 +144,13 @@ export class ReplyStops {
     await (Object.isUndefined(followed) ? item.ended : Promise.race([item.ended, Promise.allSettled([followed])]));
   }
 
-  private async cancelAfterTurnAsync(message: Message): Promise<Message> {
-    const run = this.state.runs.get(message.id);
-    if (Object.isUndefined(run) || !run.isOpen)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(message.id), [message.id]);
+  private async cancelAfterTurnAsync(messageId: string): Promise<Message> {
+    const run = this.state.runs.get(messageId);
+    if (Object.isUndefined(run) || !run.isOpen) {
+      await this.requireMessageAsync(messageId);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(messageId), [messageId]);
+    }
     await run.cancelAfterTurn();
-    return this.requireMessageAsync(message.id);
+    return this.requireMessageAsync(messageId);
   }
 }

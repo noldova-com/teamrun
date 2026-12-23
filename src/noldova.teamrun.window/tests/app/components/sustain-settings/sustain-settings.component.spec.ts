@@ -88,6 +88,18 @@ describe("SustainSettingsComponent", () => {
     await Wait.until(() => expect(PartReads.text(part.one(".nol-teamrun-fallback-own"), ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")).toBe("old-model"));
   });
 
+  it("shows an entry saved under a name that can move as the exact model, and keeps the others", async () => {
+    part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([
+      new ProviderModel("gpt-5", "GPT-5", "Fixture", ["high"], true, null, true),
+      new ProviderModel("opus-5", "Opus 5", "Fixture", ["high"], false, null, true, null, {}, [], null, null, null, null, {}, ["opus"])])));
+    part.host.fallbacks.set([new TeammateFallback("a5", "opus", "high"), new TeammateFallback("a5", "gpt-5")]);
+    await part.turnOnAsync();
+
+    await Wait.until(() => expect(PartReads.text(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")).toBe("Opus 5"));
+
+    expect(part.host.fallbacks().map(t => [t.model, t.effort])).toEqual([["opus-5", "high"], ["gpt-5", null]]);
+  });
+
   it("names the kind's default model for the teammate's own choice when the kind has one", async () => {
     part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderKindList, () => [
       SustainSettingsPart.reporting(SampleData.codex, true, true, "Kind default").toJson(), SustainSettingsPart.reporting(SampleData.claude).toJson()]));

@@ -10,6 +10,7 @@ import type { IAcpAgentCatalog, ILog, IProviderApiKeys, ISharedMcpSecrets, Provi
 import type { IProcessStarter } from "@noldova/teamrun.providers";
 
 export interface IProviderKindRegistryFactory {
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
+    readStepLimit?: () => number | null): ProviderKindRegistry;
   createAcpCatalog?(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null): IAcpAgentCatalog;
 }

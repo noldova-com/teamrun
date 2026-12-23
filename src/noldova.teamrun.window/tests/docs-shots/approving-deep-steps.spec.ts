@@ -117,7 +117,7 @@ describe("Steps and requests TeamRun can't show whole, on the Following and appr
         new MessageDetail(2, DetailKind.Text, "I saved the release plan.", null, at)], SampleData.provenance, at, at, at, [], "builder", "Builder");
     await render([user("Save the release plan."), reply], [], ".activity-toggle");
 
-    for (const selector of [".activity-toggle", ".run-toggle", "button.step", ".nol-tool-call-toggle"])
+    for (const selector of [".activity-toggle", ".run-toggle", "button.step", "button.call-row", ".nol-tool-call-toggle"])
       for (let round = 0; round < 10; round++) {
         element().querySelectorAll<HTMLButtonElement>(`${selector}[aria-expanded=false]`).forEach(t => t.click());
         fixture.detectChanges();

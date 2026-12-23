@@ -8,10 +8,12 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
+  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
+  TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
+import { ListenerWait } from "./listener-wait.fixture.js";
 import { TextWait } from "./text-wait.fixture.js";
 
 export class RecordingTurnListener implements ITurnListener {
@@ -31,11 +33,14 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly usages: ReplyUsage[] = [];
   public readonly planUsages: (readonly PlanWindow[])[] = [];
   public readonly leftPlans: string[] = [];
+  public readonly workingModes: string[] = [];
   public planReturns: number = 0;
   public readonly taskStarts: TaskStart[] = [];
   public readonly taskOutputs: { readonly taskId: string; readonly text: string }[] = [];
   public readonly taskEnds: TaskEnd[] = [];
   public readonly wakes: TurnWake[] = [];
+  public readonly reminders: ReminderReport[] = [];
+  public reminderFailure: Error | null = null;
   public readonly owedWakes: number[] = [];
   public droppedWakes: number = 0;
   public readonly owedTasks: (string | null)[] = [];
@@ -57,13 +62,16 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly heldDecisions: Promise<string>[] = [];
   public heldAnswer: Promise<readonly QuestionAnswer[] | null> | null = null;
   public sharedFailureError: Error | null = null;
+  public taskStartFailure: Error | null = null;
   public heldDetail: Promise<void> | null = null;
   public heldDetailText: string | null = null;
   public refusedDetail: string | null = null;
+  public refusedResult: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
   private readonly textWaits: TextWait[] = [];
+  private readonly waits: ListenerWait[] = [];
 
-  public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null) => void;
+  public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null, hold?: SteerHold | null) => void;
 
   public onTitleAsync(title: string): Promise<void> {
     this.titles.push(title);
@@ -78,22 +86,30 @@ export class RecordingTurnListener implements ITurnListener {
     return this.texts.includes(text) ? Promise.resolve() : new Promise<void>(resolve => this.textWaits.push(new TextWait(text, resolve)));
   }
 
+  public untilAsync(condition: () => boolean): Promise<void> {
+    return condition() ? Promise.resolve() : new Promise<void>(resolve => this.waits.push(new ListenerWait(condition, resolve)));
+  }
+
   public get lastObserved(): ObservedSettings | undefined {
     return this.observations.at(-1);
   }
 
   public onStartedAsync(start: TurnStart): Promise<void> {
     this.starts.push(start);
+    this.settle();
     return Promise.resolve();
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
     if (!Object.isNull(this.refusedDetail) && detail.text.startsWith(this.refusedDetail))
       throw new Error("The listener refused the detail.");
+    if (detail.text === this.refusedResult && JSON.stringify(detail.payload).includes('"output":'))
+      throw new Error("The listener refused the result.");
     this.details.push(detail);
     this.timeline.push(detail.text);
     for (const wait of this.textWaits.filter(t => t.text === detail.text))
       wait.resolve();
+    this.settle();
     const held = Object.isNull(this.heldDetailText) || detail.text.includes(this.heldDetailText) ? this.heldDetail : null;
     if (!Object.isNull(held)) {
       this.heldDetail = null;
@@ -102,8 +118,14 @@ export class RecordingTurnListener implements ITurnListener {
     this.finishedDetails.push(detail);
   }
 
+  public onRemindersAsync(report: ReminderReport): Promise<void> {
+    this.reminders.push(report);
+    return Object.isNull(this.reminderFailure) ? Promise.resolve() : Promise.reject(this.reminderFailure);
+  }
+
   public onThinking(): void {
     this.thinking += 1;
+    this.settle();
   }
 
   public onCompacting(compacting: boolean): void {
@@ -122,6 +144,10 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onPlanReturned(): void {
     this.planReturns += 1;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.workingModes.push(mode);
   }
 
   public onPlanLeft(): void {
@@ -176,7 +202,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.taskStarts.push(start);
-    return Promise.resolve();
+    return Object.isNull(this.taskStartFailure) ? Promise.resolve() : Promise.reject(this.taskStartFailure);
   }
 
   public onTaskOutput(taskId: string, text: string): void {
@@ -185,6 +211,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     this.taskEnds.push(end);
+    this.settle();
     return Promise.resolve();
   }
 
@@ -208,6 +235,7 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     this.wakes.push(wake);
+    this.settle();
     const failure = this.wakeTurns.length === 0 ? this.wakeFailures.shift() : undefined;
     if (!Object.isUndefined(failure))
       return Promise.reject(failure);
@@ -219,5 +247,12 @@ export class RecordingTurnListener implements ITurnListener {
       return Promise.reject(this.sharedFailureError);
     this.sharedFailures.push(failure);
     return Promise.resolve();
+  }
+
+  private settle(): void {
+    for (const wait of this.waits.filter(t => t.condition())) {
+      this.waits.splice(this.waits.indexOf(wait), 1);
+      wait.resolve();
+    }
   }
 }
