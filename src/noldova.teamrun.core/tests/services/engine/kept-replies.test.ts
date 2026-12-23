@@ -355,7 +355,7 @@ export class KeptRepliesTests {
   @TestMethod
   @TestData(Resources.insertMessage, true)
   @TestData(Resources.insertMessage, false)
-  @TestData(Resources.selectWaitingRows, true)
+  @TestData("AS triggerSequence", true)
   public async asksForAKeptStandInOfATeammateWhoMayDoLessAlsoAfterTheRestart(at: string, stops: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -375,7 +375,7 @@ export class KeptRepliesTests {
     {
       using _ = new StatementTrap(host.context.database.connection, t => {
         const inserts = t.text === Resources.insertMessage;
-        if (isBobStored && t.text === at && (!inserts || JSON.stringify(t.parameters).includes(rita.id)) && !isHeld) {
+        if (isBobStored && t.text.includes(at) && (!inserts || JSON.stringify(t.parameters).includes(rita.id)) && !isHeld) {
           isHeld = true;
           host.engine.prepareUpdate();
           if (stops)
