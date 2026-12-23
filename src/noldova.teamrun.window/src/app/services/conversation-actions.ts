@@ -13,6 +13,7 @@ import type { Chat, ChatSearchHit, PersonFlag, Teammate } from "@noldova/teamrun
 import { Resources } from "../../resources";
 import { ComposerSettings } from "../models/composer-settings";
 import { MessageFocus } from "../models/message-focus";
+import { SecondClick } from "../models/second-click";
 import type { ChatStoreService } from "./chat-store.service";
 import type { ComposerChoicesService } from "./composer-choices.service";
 import { ComposerDefaultService } from "./composer-default.service";
@@ -23,6 +24,11 @@ export class ConversationActions {
   public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
     store.conversationOpening(conversation.id);
     ConversationActions.openTab(context, store, conversation, { preview });
+  }
+
+  public static openClicked(context: IWindowPartContext, store: ChatStoreService, conversation: Chat): void {
+    SecondClick.watch(document, () => ConversationActions.open(context, store, conversation, false));
+    ConversationActions.open(context, store, conversation);
   }
 
   public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {
@@ -40,22 +46,23 @@ export class ConversationActions {
     await store.showMessage(hit, text);
   }
 
-  public static async showFlagAsync(context: IWindowPartContext, store: ChatStoreService, flag: PersonFlag): Promise<void> {
+  public static async showFlagAsync(context: IWindowPartContext, store: ChatStoreService, flag: PersonFlag, preview: boolean = true): Promise<void> {
     const conversation = store.conversation(flag.chatId);
     if (Object.isNull(conversation))
       return;
-    ConversationActions.open(context, store, conversation);
+    ConversationActions.open(context, store, conversation, preview);
     await store.selectConversation(conversation.id);
     if (conversation.id === store.selectedConversationId())
       store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
   }
 
-  public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[]): Promise<void> {
+  public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[],
+    preview: boolean = true): Promise<void> {
     const newest = flags.at(-1);
     if (Object.isUndefined(newest))
       return;
     store.leaveOrganization();
-    await ConversationActions.showFlagAsync(context, store, newest);
+    await ConversationActions.showFlagAsync(context, store, newest, preview);
   }
 
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

@@ -163,6 +163,10 @@ export class ResourcesTests {
       Resources.formatCheckpointNotTaken("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
     Assert.areEqual("The checkpoints module couldn't compare the files the reply ending in \"23456789abcd\" changed: Error.",
       Resources.formatChangesNotCompared("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
+    Assert.areEqual("The checkpoints module found 1 changed file for the reply ending in \"23456789abcd\", from Git's watch of the folder.",
+      Resources.formatChangesFound("0192f3a4-5b6c-7d8e-9f01-23456789abcd", 1, true));
+    Assert.areEqual("The checkpoints module found 5 changed files for the reply ending in \"23456789abcd\", by reading the whole folder.",
+      Resources.formatChangesFound("0192f3a4-5b6c-7d8e-9f01-23456789abcd", 5, false));
   }
 
   @TestMethod

@@ -9,7 +9,7 @@
 import { Injectable, Injector, inject } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, type LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
+import { type IWindowPartContext, LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
 import { type Message, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
@@ -45,8 +45,12 @@ export class ReplyLinksService {
       return;
     }
     const chat = this.store.conversation(url.slice(Resources.chatLinkPrefix.length));
-    if (!Object.isNull(chat))
-      ConversationActions.open(this.context, this.store, chat);
+    if (Object.isNull(chat))
+      return;
+    if (gesture === LinkGesture.Plain)
+      ConversationActions.openClicked(this.context, this.store, chat);
+    else
+      ConversationActions.open(this.context, this.store, chat, false);
   }
 
   public showChatPage(conversationId: string): void {

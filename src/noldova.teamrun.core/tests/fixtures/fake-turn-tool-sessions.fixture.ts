@@ -23,8 +23,8 @@ export class FakeTurnToolSessions implements ITurnToolSessions {
   }
 
   public open(scope: string, chatId: string, _teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): FakeTurnToolSession {
-    const session = new FakeTurnToolSession(`session-${this.opened.length + 1}`, scope);
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces: readonly string[] = []): FakeTurnToolSession {
+    const session = new FakeTurnToolSession(`session-${this.opened.length + 1}`, scope, formerPageWorkspaces);
     this.opened.push(session);
     this.openings.push({ chatId, workFolder, projectId, agentName });
     this.records.push(record);

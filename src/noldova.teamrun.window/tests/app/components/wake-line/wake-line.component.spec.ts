@@ -15,6 +15,7 @@ import { userEvent } from "vitest/browser";
 
 import { AskedMessage } from "../../../../src/app/models/asked-message";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
@@ -23,6 +24,7 @@ import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -59,6 +61,15 @@ describe("WakeLineComponent", () => {
       [Resources.formatWakeReplyHeading("Alice", MessageStatus.Completed, "Done with the review.")], ["Done with the review."], "c1"]);
   });
 
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+    const name = PartReads.one(part.root, ".wake-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
+
   it("lays its label, chat and chevron out on one line, in that order", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
@@ -93,6 +104,25 @@ describe("WakeLineComponent", () => {
       [Resources.formatNoReplyChats(3), null, null, null], Resources.wakeNoReplyLabel, [],
       [`First ${Resources.formatWakeChatNote(2, false)}`, `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, false)}`,
         `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, true)}`], "c1"]);
+  });
+
+  it("previews a listed chat on a click and keeps its tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeLostEnd, null, [
+      new WakeChat("c1", 2, ProtocolResources.wakeLostEnd), new WakeChat("c-gone", 1, ProtocolResources.wakeLostEnd)]));
+    await part.toggleAsync();
+    const chat = PartReads.one(part.root, ".wake-chats .wake-chat");
+    const previews = (): readonly unknown[] => part.context.openedDocuments.map(t => t.options?.preview);
+
+    await userEvent.click(chat);
+    const clicked = previews();
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    const doubled = previews();
+    chat.focus();
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+
+    expect([clicked, doubled, previews(), [...new Set(part.context.openedDocuments.map(t => t.instance))]])
+      .toEqual([[true], [true, false], [true, false, false, false], ["c1"]]);
   });
 
   it("names the one chat a restart cut several replies from on today's line and says how many it cut", async () => {

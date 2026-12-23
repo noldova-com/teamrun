@@ -14,6 +14,7 @@ import { SharedMcpSelection, SharedMcpValues, TurnOutcome, type TurnResult, Turn
 import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
+import { HeldOutput } from "../../fixtures/held-output.fixture.js";
 import { HttpMcpServer } from "../../fixtures/http-mcp-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
@@ -57,6 +58,21 @@ export class LocalCommandsTests {
     Assert.isTrue(chat.listener.taskOutputs.map(t => t.text).join(String.empty).includes("begun"));
     Assert.areEqual(JSON.stringify([chat.listener.taskStarts[0]?.taskId]), JSON.stringify(chat.listener.owedTasks));
     Assert.areEqual(JSON.stringify([true]), JSON.stringify(chat.listener.wakes.map(t => t.waitsItsTurn)));
+  }
+
+  @TestMethod
+  public async tellsTheModelTheResultWhileAProgramTheCommandLeftHoldsItsOutputAsync(): Promise<void> {
+    using held = new HeldOutput();
+    const start = process.platform === "win32" ? "& " : String.empty;
+    await using chat = await SharedChat.startWithTreeAsync(new SettledProcessTree(),
+      SharedChat.call("run_command", { command: `${start}"${process.execPath}" "${held.script}"` }), { text: "Done." });
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+
+    const told = chat.toldAt(1);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isTrue(told.replaceAll("\r", String.empty).endsWith(`${HeldOutput.END}\n[exit code 0]`), told.slice(-200));
+    Assert.isTrue(held.isHeld);
   }
 
   @TestMethod
@@ -428,12 +444,10 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  @TestData("wait")
-  @TestData("exit 0")
-  public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(last: string): Promise<void> {
+  public async endsWhatABackgroundCommandStartedWhenTheChatClosesAsync(): Promise<void> {
     const command = process.platform === "win32"
       ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -NoNewWindow; Set-Content written $p.Id; Move-Item written child; Start-Sleep 600"
-      : `sleep 600 & echo $! > written; mv written child; ${last}`;
+      : "sleep 600 & echo $! > written; mv written child; wait";
     await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
 
     const result = await chat.runAsync([], { mode: "allow-all" });
@@ -448,17 +462,14 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  public async stopsACommandWhoseOutputAnotherProgramStillHoldsAsync(): Promise<void> {
-    const command = `${process.platform === "win32" ? "& " : String.empty}'${process.execPath}' leave.mjs`;
-    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
-    writeFileSync(chat.directory.resolve("stay.mjs"), 'import { existsSync } from "node:fs";\nsetInterval(() => existsSync("go") && process.exit(), 50);\n');
-    writeFileSync(chat.directory.resolve("leave.mjs"), 'import { spawn } from "node:child_process";\nimport { renameSync, writeFileSync } from "node:fs";\n'
-      + 'const child = spawn(process.execPath, ["stay.mjs"], { detached: true, stdio: "inherit" });\nwriteFileSync("written", String(child.pid));\nrenameSync("written", "child");\nchild.unref();\n');
+  public async waitsFiveSecondsAtMostForACommandThatOutlastsItsStopAsync(): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "stay", background: true }), { text: "Waiting." });
+    const held = Promise.withResolvers<void>();
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = held.promise;
 
-    const result = await chat.runAsync([], { mode: "allow-all" });
     try {
-      const started = await LocalCommandsTests.childAsync(chat);
-      await Wait.until(() => !StdioMcpServer.isRunning(Number(chat.starter.processes[0]?.pid)), "The command's shell didn't end.", LocalCommandsTests.PATIENCE);
+      const result = await chat.runAsync([], { mode: "allow-all" });
       const begun = chat.timer.begun;
       const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
       await Wait.until(() => chat.timer.begun > begun, "The stop waited for nothing.", LocalCommandsTests.PATIENCE);
@@ -466,11 +477,10 @@ export class LocalCommandsTests {
       chat.timer.advance(LocalCommandsTests.STOP_LIMIT);
       await closing;
       await LocalCommandsTests.endedAsync(chat);
-      Assert.isTrue(StdioMcpServer.isRunning(started));
       Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
     }
     finally {
-      LocalCommandsTests.release(chat);
+      held.resolve();
     }
   }
 
@@ -750,10 +760,13 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  public async endsWhatACommandLeftRunningAfterItsShellAndOutputEndedWhenTheChatClosesAsync(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async endsWhatACommandLeftRunningAfterItsShellEndedWhenTheChatClosesAsync(holdsOutput: boolean): Promise<void> {
     const command = process.platform === "win32"
-      ? "$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content written $p.Id; Move-Item written child"
-      : "sleep 600 > /dev/null 2>&1 & echo $! > written; mv written child";
+      ? `$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru ${holdsOutput ? "-NoNewWindow" : "-WindowStyle Hidden"}; `
+        + "Set-Content written $p.Id; Move-Item written child"
+      : `sleep 600 ${holdsOutput ? String.empty : "> /dev/null 2>&1 "}& echo $! > written; mv written child`;
     await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
 
     const result = await chat.runAsync([], { mode: "allow-all" });

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { windowPart } from "@noldova/browser.window";
-import type { CommandContribution } from "@noldova/desktop.window";
+import { type CommandContribution, LinkPlace } from "@noldova/desktop.window";
 import {
   AuthStatus,
   Chat,
@@ -610,6 +610,16 @@ describe("TeamRun's commands", () => {
     await expect(show.runAsync(null)).rejects.toThrow("The file is missing.");
 
     expect(context.shownInFolder).toEqual(["/data/modules/teamrun/teamrun.sqlite"]);
+  });
+
+  it("opens TeamRun's documentation in the system's browser", async () => {
+    await load();
+    const open = command(Resources.openDocumentationCommand);
+    expect(open.isEnabled(null)).toBe(true);
+
+    await expect(open.runAsync(null)).resolves.toBeNull();
+
+    expect([context.links, context.linkPlaces]).toEqual([["https://teamrun.noldova.dev/"], [LinkPlace.System]]);
   });
 
   it("offers no stepping while there are no conversations, and opens nothing if run anyway", async () => {

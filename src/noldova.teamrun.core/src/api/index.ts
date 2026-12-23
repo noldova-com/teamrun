@@ -340,6 +340,7 @@ export { UnreadableSteps } from "../services/messages/unreadable-steps.js";
 export { MessagePreparer } from "../services/messages/message-preparer.js";
 export { WorkerMessagePreparer } from "../services/messages/worker-message-preparer.js";
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";
+export { ProgramOutput } from "../services/programs/program-output.js";
 export { FolderProbe } from "../services/projects/folder-probe.js";
 export { FileWithin } from "../services/projects/file-within.js";
 export { PictureFile } from "../services/projects/picture-file.js";

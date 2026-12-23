@@ -73,6 +73,19 @@ describe("ComposerDraftService", () => {
     await Wait.until(() => expect(stored.textOf("c1")).toBe("hello"));
   });
 
+  it("keeps what the person hadn't sent when the chat's tab closes, and gives it to the chat's next tab", async () => {
+    await store.initialize();
+    const drafts = services.provide();
+    const box = await DraftBox.openAsync(drafts);
+    box.type("not sent yet");
+
+    context.documentClosedListeners.forEach(t => t("c1"));
+    store.conversationOutOfView("c1");
+    box.draft.release();
+
+    expect((await DraftBox.openAsync(drafts)).text).toBe("not sent yet");
+  });
+
   it("saves every chat's draft on the window's save step, and refuses the close while one of them can't be saved", async () => {
     const drafts = services.provide();
     const boxes = ["c1", "c2"].map(t => new DraftBox(drafts, t));

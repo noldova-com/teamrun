@@ -199,15 +199,16 @@ export class KeptSessionsTests {
     const held = host.context.projectActivity.tryEnterTurn(folder);
     const refusal = Assert.throws(() => host.context.projectActivity.requireIdle(folder), ServiceException).message;
     host.checkpoints.holds = null;
+    const earlier = host.log.lines.length;
 
     host.checkpoints.settleHeldRestores(null);
-    await host.until("the late restore's end", () => host.log.lines.length > 0);
+    await host.until("the late restore's end", () => host.log.lines.length > earlier);
 
     const turn = host.context.projectActivity.tryEnterTurn(folder);
     Assert.isNotNull(turn);
     host.context.projectActivity.leave(turn);
     Assert.areEqual(`${Resources.restoreTimedOut} null ${Resources.formatRestoreFinishing(ProjectActivity.rootOf(folder))}`, `${rewound.restoreRefusal} ${String(held)} ${refusal}`);
-    Assert.areEqual(Resources.formatLateRestoreEnded(chat.id, RestoreOutcome.Restored.value), host.log.lines.join("\n"));
+    Assert.areEqual(Resources.formatLateRestoreEnded(chat.id, RestoreOutcome.Restored.value), host.log.lines.slice(earlier).join("\n"));
   }
 
   @TestMethod

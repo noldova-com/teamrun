@@ -86,7 +86,8 @@ import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkRefere
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { page, userEvent } from "vitest/browser";
+import type {} from "@vitest/browser-playwright";
+import { cdp, page, userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AttachedFileCase } from "../../../fixtures/attached-file-case.fixture";
@@ -97,6 +98,7 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { Clock } from "../../../fixtures/clock.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
@@ -124,6 +126,7 @@ import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case
 import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FinishedStepCase } from "../../../fixtures/finished-step-case.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
@@ -158,6 +161,7 @@ import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { RunChoice } from "../../../../src/app/enums/run-choice";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -1764,6 +1768,58 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
+    new FinishedStepCase("its reply ends", false, false, MessageStatus.Completed),
+    new FinishedStepCase("its folded reply ends", true, false, MessageStatus.Completed),
+    new FinishedStepCase("its folded reply ends after the person opened its steps", true, true, MessageStatus.Completed),
+    new FinishedStepCase("its reply writes on", false, false, MessageStatus.Running, [detail(1, DetailKind.Text, "All tests pass.")]),
+    new FinishedStepCase("its folded reply writes on", true, false, MessageStatus.Running, [detail(1, DetailKind.Text, "All tests pass.")])
+  ])("lets go of a running step's output once the finished step replaces it as $name", async ({ isFolded, opens, status, later }) => {
+    context.changeSetting(Resources.showLastTextOnlySetting, isFolded);
+    const outputLength = 8_000_000;
+    const step = (output: string, state: string, exitCode: number | null): MessageDetail =>
+      detail(0, DetailKind.Command, ["$ npm test", output].join("\n"), { command: "npm test", cwd: "D:\\repo", exitCode, status: state });
+    const usedAsync = async (): Promise<number> => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return (await cdp().send("Runtime.getHeapUsage")).usedSize;
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("1 of 12 passed", "inProgress", null)]));
+    await fixture.whenStable();
+    const before = await usedAsync();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("x".repeat(outputLength), "inProgress", null)]));
+    expect(one(".step-live-toggle").getAttribute("aria-expanded")).toBe("false");
+    expect(await usedAsync() - before, "the memory a running step's output takes").toBeGreaterThan(outputLength / 2);
+    if (opens) {
+      await click(one(".activity-toggle"));
+      expect(one(".activity-toggle").getAttribute("aria-expanded")).toBe("true");
+    }
+
+    await show(SampleData.withStatus(SampleData.reply, status, [step("12 of 12 passed", "completed", 0), ...later]));
+    await expect.poll(async () => await usedAsync() - before, { message: "the memory left once the step has finished", timeout: 5_000 })
+      .toBeLessThan(outputLength / 2);
+  });
+
+  it("lets go of a running reply that had no steps yet, in a row under another reply, once it ran a step and ended", async () => {
+    const showFirstAsync = async (): Promise<WeakRef<Message>> => {
+      const first = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "I'll run the tests.")]);
+      render(first);
+      fixture.componentRef.setInput("replyRow", 0);
+      await show(first);
+      return new WeakRef(first);
+    };
+    const first = await showFirstAsync();
+    const step = detail(1, DetailKind.Command, "$ npm test\n12 of 12 passed", { command: "npm test", exitCode: 0, status: "completed" });
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "I'll run the tests."), step]));
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "I'll run the tests."), step]));
+
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(first.deref());
+    }, { message: "whether the reply without steps is gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
+  it.each([
     { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
       title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
     { name: "keeps a short path's tooltip", kind: DetailKind.Note, tool: "Read", text: "Read: /work/trail-notes/notes.md",
@@ -2966,6 +3022,23 @@ describe("HistoryMessageComponent", () => {
     expect(header()).toEqual(["Code Reviewer", Resources.senderChatGone]);
     expect(element().querySelector("button.sender-place")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
+  });
+
+  it("previews the sender's chat on a click on its place and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    const place = one("button.sender-place");
+
+    expect(await new ChatNameWalk(context).openAsync(place)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(place.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
+  });
+
+  it("previews a chat a text links to on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, `See [the chat](${Resources.chatLinkPrefix}c1).`)]));
+    await Wait.until(() => expect(element().querySelector("a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    expect(await new ChatNameWalk(context).openAsync(one("a.nol-markdown-link"))).toEqual([ChatNameWalk.previews, ["c1"]]);
   });
 
   it.each([

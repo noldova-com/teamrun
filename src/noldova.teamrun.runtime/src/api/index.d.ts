@@ -736,6 +736,8 @@ export declare class Resources {
   public static readonly browserAgentBinding: string;
   /** The Browser module's code for a call whose page isn't open, `browser.viewClosed`, on which TeamRun opens the chat's page and calls again. */
   public static readonly browserViewClosedCode: string;
+  /** The Browser's module code for a call bound to another workspace than its page's: `browser.unbound`. */
+  public static readonly browserUnboundCode: string;
   /** How long, 250 ms, a Browser call waits before it is called again while the chat's page it opened isn't showing yet. */
   public static readonly pageShowStep: number;
   /** The panel of a chat's own Browser page, `Page`, which a panel tool's answer names as the chat's page. */
@@ -3148,9 +3150,19 @@ export declare class RuntimeToolSession implements ITurnToolSession {
    * @param calls The served calls in flight, shared with the permission answerer: each call is opened in it under the `callId` it
    * passes to the registry, and closed when the call ends; a set of its own by default.
    * @param opened Takes the result of each `git_github_pr_create` call that opened a pull request; none by default.
+   * @param former The sessions bound to the workspaces the chat had before it moved. A Browser tool's call that finds the page in another workspace
+   * runs in them, one after another, and later Browser calls start with the one that found it; none by default.
    */
   public constructor(session: ToolSession, openPage?: ((signal: AbortSignal) => Promise<void>) | null, timer?: ITimer,
-    record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null);
+    record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null,
+    former?: readonly ToolSession[]);
+
+  /**
+   * Whether an id is the registry's session's or one of the former ones'.
+   * @param id The id a permission request names.
+   * @returns Whether it is.
+   */
+  public isSession(id: string): boolean;
 
   /**
    * Lists TeamRun's own tools, those named `teamrun_`, as MCP tools: name, title when there is one, description, input schema,
@@ -3177,7 +3189,7 @@ export declare class RuntimeToolSession implements ITurnToolSession {
   public callToolAsync(name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 
   /**
-   * Ends the registry's session, which aborts its calls in flight.
+   * Ends the registry's session and the former ones, which aborts their calls in flight.
    */
   public end(): void;
 }
@@ -3471,10 +3483,11 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
+   * @param formerPageWorkspaces The workspaces the chat had before it moved, each of which gets a session of its own for the Browser's tools; none by default.
    * @returns The session.
    */
   public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }
 
 /**

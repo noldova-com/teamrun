@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IToolsContext } from "@noldova/desktop.runtime";
+import type { IToolsContext, ToolSession } from "@noldova/desktop.runtime";
 import type { JsonObject } from "@noldova/context.json";
 import { type ITimer, type ITurnToolSession, type ITurnToolSessions, type IWindowsService, NodeTimer, type ToolCallRecord } from "@noldova/teamrun.core";
 import { PanelName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -38,23 +38,26 @@ export class RuntimeToolSessions implements ITurnToolSessions {
   }
 
   public open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession {
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces: readonly string[] = []): ITurnToolSession {
     const windows = this.windows;
     const pullRequests = this.pullRequests;
-    return new RuntimeToolSession(this.tools.openSession(scope, RuntimeToolSessions.bindings(chatId, workFolder, projectId, agentName)),
+    const openSession = (workspace: string): ToolSession =>
+      this.tools.openSession(scope, RuntimeToolSessions.bindings(chatId, workFolder, workspace, agentName));
+    return new RuntimeToolSession(openSession(projectId ?? ProtocolResources.projectlessPageProfile),
       Object.isNull(windows) ? null : async signal => {
         await windows.requestAsync(PanelName.Page, chatId, true, chatId, signal);
-      }, this.timer, record, this.calls, Object.isNull(pullRequests) ? null : result => void pullRequests.keepAsync(chatId, teammateId, result));
+      }, this.timer, record, this.calls, Object.isNull(pullRequests) ? null : result => void pullRequests.keepAsync(chatId, teammateId, result),
+      formerPageWorkspaces.map(t => openSession(t)));
   }
 
-  private static bindings(chatId: string, workFolder: string, projectId: string | null, agentName: string): JsonObject {
+  private static bindings(chatId: string, workFolder: string, workspace: string, agentName: string): JsonObject {
     return {
       [Resources.terminalFolderBinding]: workFolder,
       [Resources.terminalSharedBinding]: [],
       [Resources.terminalOwnerBinding]: `${ProtocolResources.chatTerminalOwnerPrefix}${chatId}`,
       [Resources.gitFolderBinding]: workFolder,
       [Resources.browserPageBinding]: chatId,
-      [Resources.browserProfileBinding]: projectId ?? ProtocolResources.projectlessPageProfile,
+      [Resources.browserProfileBinding]: workspace,
       [Resources.browserAgentBinding]: agentName
     };
   }

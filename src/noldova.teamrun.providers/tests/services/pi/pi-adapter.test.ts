@@ -30,6 +30,7 @@ import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -1536,7 +1537,7 @@ export class PiAdapterTests {
     finally {
       await adapter.shutdown();
       for (const processId of stayed.filter(t => !host.programs.ended.includes(t))) {
-        process.kill(processId);
+        TestProgram.end(processId);
         await host.programs.endOf(processId);
       }
     }

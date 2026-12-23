@@ -36,6 +36,7 @@ import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SessionMeta } from "../../fixtures/session-meta.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -1624,7 +1625,7 @@ export class GrokAdapterTests {
     const stopping = adapter.shutdown();
     const started = host.programs.started[0];
     Assert.isDefined(started);
-    process.kill(started.processId);
+    TestProgram.end(started.processId);
     await stopping;
 
     Assert.areEqual(TurnOutcome.Failed, (await running).outcome);
