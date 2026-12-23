@@ -31,6 +31,8 @@ The **Computer use** page lists **What chats may control**: each **App**, and th
 - The bin button, **Revoke**, on an app's row takes back that app: the chat's next input to it is refused.
 - On the screen's row, it takes back the screen: the chat's next session asks for it again.
 
+If that can't be saved, such as on a full disk, a notification says so: the access is gone now, but it may come back after a restart.
+
 Deleting a chat, or forgetting its project, takes back its access too.
 
 ![The Computer use page: the screen, TextEdit and Calculator allowed for one chat, each with its Revoke button](/screenshots/computer-use-page.png)
