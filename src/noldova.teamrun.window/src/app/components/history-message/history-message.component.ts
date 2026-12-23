@@ -1812,7 +1812,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   private keyOf(message: Message): string {
-    return this.isJoinedStart(message) ? message.id : this.store.steersOf(message.id).findLast(MessageHeaders.isOwnWords)?.id ?? message.id;
+    return this.store.steersOf(message.id).findLast(MessageHeaders.isOwnWords)?.id ?? message.id;
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {
