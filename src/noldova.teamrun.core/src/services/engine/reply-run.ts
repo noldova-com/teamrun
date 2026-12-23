@@ -1364,7 +1364,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     }
     const interrupted = this.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Interrupted;
-    const status = outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
+    const status = outcome === TurnOutcome.Completed && (!this.afterTurn.aborted || !this.run.isStoppedByPerson) ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
     if (status === MessageStatus.Cancelled && this.run.isStoppedByUpdate && await this.yieldToUpdateAsync(Resources.stoppedTurnKind))

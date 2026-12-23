@@ -9822,6 +9822,17 @@ export declare class ActiveRun {
   public stopForUpdate(): void;
 
   /**
+   * True once the run was cancelled for another reason than an update that stops the runtime, such as the person's Stop.
+   */
+  public get isStoppedByPerson(): boolean;
+
+  /**
+   * Stops the run of the reply that takes this one's work over, for the same reason this run was stopped, and leaves it alone when this run wasn't.
+   * @param next The run of the reply that takes over.
+   */
+  public passStopTo(next: ActiveRun): void;
+
+  /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
    */
   public get isStoppedAfterTurn(): boolean;

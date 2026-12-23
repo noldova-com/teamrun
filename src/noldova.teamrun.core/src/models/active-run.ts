@@ -86,6 +86,17 @@ export class ActiveRun {
     this.cancel();
   }
 
+  public get isStoppedByPerson(): boolean {
+    return this.cancelled && !this.updated;
+  }
+
+  public passStopTo(next: ActiveRun): void {
+    if (this.updated)
+      next.stopForUpdate();
+    else if (this.cancelled)
+      next.cancel();
+  }
+
   public get isOpen(): boolean {
     return !this.closed;
   }

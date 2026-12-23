@@ -3028,6 +3028,7 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   Who sent its work, `KeptSenders`, is what each sender was at the send, its mode included, so a kept reply asks the person before it does more than its sender may, after the restart as before it; when a row's senders can't be read, the sender counts as one that may only read, and the person is asked.
   A reply that waits at a permission card when the update stops the runtime waits again and asks again.
   A wake whose watched reply is kept waits on across that start.
+  A reply whose turn was already over when the update stops the runtime ends as completed, and the replies it hands work to are kept too, as is the reply that takes over from a teammate out of usage; only the person's stop drops them.
   Only a failure after a refused program is the update's: the runtime part tells the engine whose program Noldova Desktop refused, and any other failure, such as a lost connection, keeps its own reason.
   A reply that fails that way, whichever provider it has, or that the update's stop of the runtime ends, goes back to Pending and waits when it has no step yet; one that has, that went on from earlier work or that read an urgent message ends as Interrupted, with what it did and a note that an update ended it, and isn't repeated.
   A used-up limit and a failure that names an action, such as signing in, stay failures, and the provider's own words for a refused program go nowhere but, as a kind, to the log.

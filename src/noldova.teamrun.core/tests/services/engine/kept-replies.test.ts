@@ -315,12 +315,53 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  public async asksForAKeptStandInOfATeammateWhoMayDoLessAlsoAfterTheRestart(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async endsAReplyWhoseTurnIsOverAndKeepsItsHandOffWhenTheUpdateStopsTheRuntimeThen(written: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    host.adapter.turnTexts = [["@Bob go on"], ["Done."]];
+    let isOver = false;
+    host.adapter.afterDetails = () => {
+      isOver = true;
+    };
+    const stops: Promise<void>[] = [];
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (isOver && stops.length === 0
+          && (written ? t.text === Resources.updateMessage && t.parameters[0] === MessageStatus.Completed : t.text.includes("chatMembers"))) {
+          host.engine.prepareUpdate();
+          stops.push(host.engine.shutdown());
+        }
+        return t;
+      });
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+      await host.until("the stop", () => stops.length === 1);
+      await Promise.all(stops);
+    }
+    const [, ended, waiting] = await KeptRepliesTests.chatAsync(host, chat);
+
+    await KeptRepliesTests.restartAsync(host);
+    const answered = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual(`${alice.id},Completed,@Bob go on`, [ended?.teammateId, ended?.status, ended?.details.map(t => t.text)].join());
+    Assert.areEqual(`${bob.id},Pending`, [waiting?.teammateId, waiting?.status].join());
+    Assert.areEqual(`${waiting?.id},Completed,Done.`, [answered.id, answered.status, KeptRepliesTests.textsOf(answered)].join());
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(Resources.insertMessage, true)
+  @TestData(Resources.insertMessage, false)
+  @TestData(Resources.selectWaitingRows, true)
+  public async asksForAKeptStandInOfATeammateWhoMayDoLessAlsoAfterTheRestart(at: string, stops: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const [rita] = await KeptRepliesTests.modedTeamAsync(host, "Rita");
     Assert.isDefined(rita);
-    const work = await host.createProviderAsync("fake", "Work");
+    const work = await host.createProviderAsync("fake", "Main");
     const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { usageHandOffs: [rita.id] }));
     await KeptRepliesTests.setModeAsync(host, chat, bob, "ask");
@@ -329,14 +370,23 @@ export class KeptRepliesTests {
     host.adapter.limits.set(work.id, new UsageLimit(null));
     await host.engine.sendAsync(params);
     await host.engine.waitForIdle();
+    let [isBobStored, isHeld] = [false, false];
+    const stopping: Promise<void>[] = [];
     {
       using _ = new StatementTrap(host.context.database.connection, t => {
-        if (t.text === Resources.insertMessage && JSON.stringify(t.parameters).includes(rita.id))
+        const inserts = t.text === Resources.insertMessage;
+        if (isBobStored && t.text === at && (!inserts || JSON.stringify(t.parameters).includes(rita.id)) && !isHeld) {
+          isHeld = true;
           host.engine.prepareUpdate();
+          if (stops)
+            stopping.push(host.engine.shutdown());
+        }
+        isBobStored ||= inserts && JSON.stringify(t.parameters).includes(bob.id);
         return t;
       });
       await host.engine.sendAsync(params);
       await KeptRepliesTests.keptAsync(host, 1);
+      await Promise.all(stopping);
     }
     await host.engine.shutdown();
 
