@@ -19,7 +19,7 @@ export class ChatFindParams {
     if (!Number.isInteger(limit) || limit < 1 || limit > Resources.maximumSearchLimit)
       throw new ArgumentException(Resources.searchLimitOutOfRange, Resources.limitField);
 
-    this.query = query.trim();
+    this.query = String.isNullOrWhitespace(query) ? String.empty : query;
     this.limit = limit;
   }
 

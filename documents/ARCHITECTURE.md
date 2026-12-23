@@ -542,7 +542,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   One that sets the model, effort, speed, mode or context window also names a new provider or the provider its sender read, as `expectedProviderId`, and Core refuses it with `Conflict` once the teammate is on another provider, so a model chosen under one provider never lands on another.
   A composer's model, effort or speed pick is read on the teammate's provider as the window shows it, or, when it was made during the window's own move and that move's save went through, on the provider it moved to, so such a pick lands after the move.
   When the save chain's fresh read finds any other provider, including the move's target reached by another writer's save, the pick names the shown one and Core refuses it.
-  An unavailable teammate never answers in the composer, so its row never shows a disabled or missing provider.
+  A chosen teammate that can't answer stays chosen, and no other teammate answers for it: while its provider is deleted, turned off or of a kind TeamRun doesn't know, the composer keeps the message with Send off (`SendHold.TeammateStopped`), says why beside its Providers button, and reads neither models nor plan usage for it; a signed-out provider is held as `SendHold.SignedOut` says.
+  The person signs in, picks another provider for the teammate, or chooses who answers, and the same message goes.
 - The composer's bar folds as its chat narrows, down to a document group's 13.75rem minimum: first the provider line beside the picker hides, then the composer's side insets shrink to a half step, except in a panel, where `inPanel` keeps its card a space-3 in from the sides and bottom at every width, then the picker shows who answers alone, with the same accessible name and menu, as the permission button shrinks to its minimum, then the context gauge shows its figure alone, "Context 86%", then the permission button shows its glyph alone, with the same accessible name and menu, then the context gauge hides and the picker's short label may shorten to about five characters with an ellipsis, keeping its full name in its tooltip and accessible name, and last, where even that doesn't fit, the permission button hides and a Permissions in this chat row heads the picker's menu, opening the same modes.
   While the permissions are in the picker's menu, the picker's tooltip, accessible name and menu name them too, and the focus moves with them: from the permission button to the picker as it hides, and from the row to the reopened menu as the button comes back.
   It folds by measurement, not by fixed widths, so it holds in every theme and text size: a ResizeObserver compares the composer's width with what the bar needs unfolded, Add files and Send, the provider line, the permission button's whole, minimum and glyph-alone widths, kept from before they fold, the picker's whole, short and shortest widths, and the gauge's whole and figure-alone widths, which the gauge measures from its label and track, its track kept laid out but hidden while it shows its figure alone.
@@ -1437,21 +1438,36 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before it, a reply's every later step appended the whole message again, and a busy install's feed grew by about 3 GB a day, 7.9 of its 8 GB in superseded `Message` updates.
   The `20261213110000_CoalescedChanges` migration deletes every `Update` row but each entity's latest, with `secure_delete` at `FAST` for that delete only, since deleting 1 GB of rows with it on wrote 1 GB of write-ahead log in 2.3 s on the Linux test machine, and with it at `FAST` 2 MB in 34 ms; it owes `vacuum`, and the next start's reclaim gives the freed pages back, 1 GB in 1.5 s there, and truncates every one, so nothing deleted stays in the file.
   The file shrinks because its database opens with `secure_delete` on, which zeroes a deleted row's bytes, and with incremental `auto_vacuum`: in the app, Noldova Desktop opens `teamrun.sqlite` that way and converts an earlier file once, and context's own SQLite connection, which only the core's tests open, does the same.
-  `MessageSearch` matches the text as one quoted phrase, case-insensitively, the last saved first by the index's rowid, so it stops at the result limit, and counts at most 1,001 matches from the same index: past 1,000 the total is 1,000 and `capped`, which Noldova Desktop will show as 1,000+.
+  `MessageSearch` matches the inner text as one quoted phrase, case-insensitively, the last saved first by the index's rowid, and returns at most the result limit.
+  Once the count passes 1,000 the total is 1,000 and `capped`, which Noldova Desktop will show as 1,000+.
   So typing reads the index rather than every message's JSON.
-  The phrase is the text as it was typed, with the spaces around it, which the index's trigrams hold like any other character, so `" AI "` finds the word on its own and not "main".
+  In chat titles and messages, the first and last spaces of a query each match a space, a line break (CR or LF) or the corresponding end of the text.
+  For example, `" AI "` finds "AI tools" and "Ask AI" and excludes "AI!" and "main".
+  Inner spaces remain literal.
+  If the case-expanded GLOB would exceed SQLite’s 50,000-byte pattern limit, the search returns no results and leaves the query intact.
+  A GLOB checks these boundaries on the text padded with one space at each end before applying the result and count limits.
+  If the query has at least three characters but the inner text has fewer, this check reads the index text directly.
+  Trigrams alone would miss a message containing only "AI".
+  For every query, `MessageSearch` reads batches below the previous batch's oldest rowid, newest first, and stops after the batch that passes the count cap.
+  The SQL casts the cursor to an integer so FTS5 can start at that row even when the driver binds a number as a floating-point value.
+  Each batch checks index readiness and releases the connection before yielding to the event loop without a timed wait, so replies and other reads can continue between batches.
+  A later insert above the cursor stays out of this search and a change to an older message can be visible in a later batch.
   `ChatSearch`, which the `teamrun search` command asks, reads the same index for a chat whose title doesn't match, with the open replies, which the index leaves out, and says search isn't ready while the index is owed.
   It takes the message of each chat updated last that has the text within one `Text` detail, since the index joins a message's details with spaces: `IX_messages_chatId_updatedAt` gives a chat's found messages in that order, so it reads the JSON of few of them.
   For a text of 1 or 2 characters it reads the index's whole text, with the GLOB below and no limit of rows, so it misses no older message; a person runs it once, where typing in the window searches at each character.
   A message's rowid follows the order it was saved in, which is its `createdAt` order, since each insert sets `createdAt` to its own time and no migration has rebuilt `messages`; they part only for messages saved within the same moment or after the clock went back, and then the order saved wins.
   A trigram is 3 characters, which the index can't match for a shorter text, so a text of 1 or 2 characters reads the text of the last 2,000 index rows, `Resources.shortSearchRows`, with a GLOB, the last saved first, and counts at most 1,001 of them the same way.
   Each character of the GLOB is a bracket of every character up to U+1FFFF that folds with it, `Resources.foldClassOf`: a character folds to the lower case of its upper case, or to its own lower case when its upper case is more than one character, such as ς with σ and Σ, µ with μ, ß with ẞ, ǅ with Ǆ and ǆ, or ᾈ with ᾀ, so it folds as the index does.
-  The table is made once, on the first short search, and over-folding, such as ı with i, only finds more, never less than a longer text.
+  The table is made once on first use and skips characters whose upper and lower case are both unchanged.
+  Over-folding, such as ı with i, only finds more, never less than a longer text.
   Among those rows it finds what a longer text finds and more; when the index has more rows, the result is `capped` with 1,000 as its total, since older ones went unread, so a longer text never counts more.
   Until Noldova Desktop shows `capped`, the window answers a capped search with at least 1,000, so the person never sees a short text count fewer than a longer one.
   The bound keeps a short text's answer in the tens of milliseconds whatever the history's size, since `ChatsService` answers on the runtime's one event loop: about 6 ms for 2,000 rows of 360 characters and 40 ms for 2,400 characters each on Linux x64, where reading all of 200,000 rows took about 1 second.
-  A search that finds fewer messages than its limit counts those it found and runs no count.
-  The window sends a message search only once the one before it has answered, and drops one typed over while it waited, so a slow answer never queues others behind it.
+  Each batch counts its own matches and reads only the messages still needed for the result page.
+  For a nonblank title query, `ChatFind` reads chats in descending rowid batches, counting matching titles and keeping the most recently updated matches across batches.
+  Typing another letter cancels the previous title or message search.
+  The window passes the cancellation signal through the dispatcher to Core, which stops before the next batch.
+  The window drops superseded queries while waiting for a pending request to finish.
   The index is keyed by a rowid `messages` doesn't fix, and SQLite allows a `VACUUM` to renumber such rowids, packing them, so the reclaim reads how many rowids below the largest one `messages` lacks before and after its `VACUUM`; when the count changed, the index is owed and the reclaim runs once more.
   It records the index as owed work right before the `VACUUM` and clears it in the transaction it begins right after, in the same turn of the connection, when the count didn't change, or at once when the `VACUUM` failed, so a crash in between leaves it owed, and no search queued meanwhile reads the old rowids.
   Only the reclaim makes the index again, `SearchIndexRebuild`, after the first window's loads, never as the database opens and never inside a search, so there's one owner of the work and it never holds a start.
@@ -1537,7 +1553,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A rewind that restores files puts back the whole folder when a message it removes can't be read, since the files that reply changed aren't known.
   The start ends the open replies it can read, then ends the ones it can't by their status alone and leaves their JSON as it is.
   Deletes and rewinds take the ids from the rows, not from the JSON.
-- `ChatFind` reads `chats` with a `LIKE` over each title, case-insensitively for ASCII, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
+- `ChatFind` reads `chats` with a case-insensitive GLOB over each padded title, as `ChatSearch` does, and adds each chat's teammates' names from `chatTeammates`.
 - A new chat is named after its first message, whoever sent it: while the chat still has the default title and no one chose one, `ChatEngine` gives it the message's first characters, or its first file's name, in the send's own transaction.
   `ChatTitles` then asks a model for a better title in a background session and returns at once, so asking never holds or fails the chat's turn.
   It asks the model of the Title model setting, `teamrun.titleModel`, whose value is the provider's id and the model's, when that provider still exists, is enabled and isn't signed out; then the model answering the first message, the first mentioned teammate's when there are several, and none when no one answers.
@@ -1704,6 +1720,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Between the name and the time it keeps "is waiting for your answer", or "waited for your answer" once nothing waits, in a clipped 1px span out of the flow, so a screen reader hears that the teammate waits while the line still shows only the name, a space-1 margin and the time.
   Each request's row under it is its toggle, with its Answer, Review, Allow or Deny right after it on the left: a permission's row keeps its heading, with the words of the oldest waiting one on lines of their own below it, and a question's row is its own words, whole while its card is open, then a 1rem arrow 0.25rem after them that points down while it's open.
   An answered request's row is one quiet line (`AnsweredRequest`): its words, without the shell a provider wraps around a command (`ShellCall`), a folder that isn't the chat's own, how it was answered, and the arrow; its card has the whole request and the time.
+  The optional `Approval.refusal` records why TeamRun refused a request or why it ended without an answer, separately from the option sent to the provider.
+  The line and card identify TeamRun for a mode refusal.
+  The card distinguishes a changed mode from an existing restriction and a stopped reply from a withdrawal.
+  Only a provider withdrawal names the teammate, since Desktop can also withdraw a module request when agents stop or a module is switched off.
+  For a module request, the answerer's abort signal identifies expiry or withdrawal only when its reason is the corresponding Desktop decision.
+  A generic `AbortError` from an older runtime leaves the cause unknown.
+  Unknown cancellations and answers saved without that field keep their original wording.
   Answered permissions in a row fold into one line that counts them by their answers (`AnswerLineGroup`) and lists them once opened, which the chat's `SourceChoices` keeps by any of its requests, so it stays open when an earlier one joins it or a card in it closes; a request that folds into a closed run without an answer from here passes its focus to the run's line; a question, and a request answered elsewhere first, stays on its own.
   In a history under 30rem wide the line leaves out the folder and "by you".
   The question card gets those words as `askedAbove`, so when its one question says the same, compared the way the row shows it, with unseen characters marked and line breaks joined, its text is clipped out of view, kept for its accessible name, and the card starts with the field.
