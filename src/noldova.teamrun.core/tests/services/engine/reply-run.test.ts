@@ -2814,7 +2814,7 @@ export class ReplyRunTests {
     const stopped = ReplyRunTests.subAgentStatus(await host.engine.cancelAsync(new MessageIdParams(id)));
 
     await listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.reject(new RangeError("still busy")), "a1"));
-    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Not the helper's", null, null, "other"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Not the helper's", null, null, "other"));
     const running = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
     await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
 
