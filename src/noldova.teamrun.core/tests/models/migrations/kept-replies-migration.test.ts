@@ -24,13 +24,13 @@ export class KeptRepliesMigrationTests {
     using database = new DatabaseSync(":memory:");
     for (const operation of builder.toOperations())
       database.exec(operation.render(new SQLiteDialect()));
-    database.prepare(Resources.keepReply).run("r1", 0, 1);
-    database.prepare(Resources.keepReply).run("r1", 2, 3);
-    database.prepare(Resources.keepReply).run("r2", 0, 1);
+    database.prepare(Resources.keepReply).run("r1", 0, 1, "r1", "{}");
+    database.prepare(Resources.keepReply).run("r1", 2, 3, "r0", "[]");
+    database.prepare(Resources.keepReply).run("r2", 0, 1, "r2", "{}");
     database.prepare(Resources.deleteKeptReply).run("r2");
 
-    Assert.areEqual("20261222220000_KeptReplies", migration.id);
+    Assert.areEqual("20261222230000_KeptReplies", migration.id);
     Assert.isTrue(migration.id > Resources.messageContentsMigrationId);
-    Assert.areEqual("r1 2 3", database.prepare(Resources.selectKeptReplies).all().map(t => Object.values(t).join(" ")).join());
+    Assert.areEqual("r1 2 3 r0 []", database.prepare(Resources.selectKeptReplies).all().map(t => Object.values(t).join(" ")).join());
   }
 }

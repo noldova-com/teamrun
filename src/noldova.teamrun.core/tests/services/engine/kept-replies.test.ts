@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { rmSync } from "node:fs";
 
 import "@noldova/context.core";
@@ -13,9 +14,9 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
-  type MessageSendResult, MessageStatus, ReplyAction, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback,
-  TeammateUpdateParams, WaitingMessageAddParams
+  type Approval, ApprovalDecideParams, ApprovalStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, CommandStartParams, DetailKind,
+  Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload,
+  ReplyAction, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -180,6 +181,7 @@ export class KeptRepliesTests {
     const chat = await host.createChatAsync();
     host.adapter.steps = [async () => {
       host.engine.prepareUpdate();
+      host.engine.noteProgramRefused(null, null);
       await host.engine.giveUpUpdateAsync();
       KeptRepliesTests.allow(host);
       throw new Error(KeptRepliesTests.RAW);
@@ -212,19 +214,291 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  public async leavesAFailureAfterAGivenUpUpdateAsItIsOnceTheReplyHadWorked(): Promise<void> {
+  @TestData(true, true)
+  @TestData(true, false)
+  @TestData(false, true)
+  @TestData(false, false)
+  public async leavesAFailureTheUpdateDidNotCauseWithItsOwnReason(worked: boolean, givenUp: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    host.adapter.steps = [new TurnDetail(DetailKind.Text, "Half of it", null, null), async () => {
+    host.adapter.steps = [...worked ? [new TurnDetail(DetailKind.Text, "Half of it", null, null)] : [], async () => {
       host.engine.prepareUpdate();
-      await host.engine.giveUpUpdateAsync();
-      throw new Error("The disk is full");
+      host.engine.noteProgramRefused("another", null);
+      host.engine.noteProgramRefused("fake", "another");
+      if (givenUp)
+        await host.engine.giveUpUpdateAsync();
+      throw new Error("The connection was lost");
     }];
     const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "Start me")).replies, 0);
     await host.engine.waitForIdle();
+    const ended = Listed.at(await KeptRepliesTests.chatAsync(host, chat), 1);
 
-    Assert.areEqual(MessageStatus.Failed, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(`${sent.id},Failed`, [ended.id, ended.status].join());
+    Assert.isTrue(ended.details.some(t => t.kind === DetailKind.Error && t.text.includes("The connection was lost")));
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async asksForAKeptMessageOfATeammateWhoMayDoLessAlsoAfterTheRestart(readable: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    await KeptRepliesTests.setModeAsync(host, first, alice, "ask");
+    await KeptRepliesTests.setModeAsync(host, second, bob, "bypass");
+    host.adapter.turnTexts = [["Asked."], ["Fixed."]];
+    host.adapter.holdTurn = async request => {
+      if (host.adapter.requests.length > 1)
+        return;
+      host.engine.prepareUpdate();
+      await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob fix it", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment)));
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.until("Alice's end", async () => Listed.at(await KeptRepliesTests.chatAsync(host, first), 1).status === MessageStatus.Completed);
+    await host.engine.shutdown();
+    if (!readable)
+      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE keptReplies SET senders = '{'"));
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    const card = await KeptRepliesTests.cardAsync(host, second);
+    const before = host.adapter.requests.length;
+    await engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "bypass"), card.summary);
+    Assert.areEqual(readable ? "Alice, in ask" : `${Resources.handOffSenderUnknown}, in ${Resources.handOffSenderModeUnknown}`,
+      PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual("1,2", [before, host.adapter.requests.length].join());
+    Assert.areEqual("Fixed.", KeptRepliesTests.textsOf(Listed.at(await KeptRepliesTests.chatAsync(host, second), -1)));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async asksForAHandOffThatJoinedAKeptReplyAndGivesItsTextAfterTheRestart(isGone: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    await KeptRepliesTests.setModeAsync(host, chat, alice, "ask");
+    await KeptRepliesTests.setModeAsync(host, chat, bob, "bypass");
+    host.adapter.turnTexts = [["@Bob check the second file"], ["Checked."]];
+    const holding = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async () => {
+      if (host.adapter.requests.length > 1)
+        return;
+      host.engine.prepareUpdate();
+      await holding.promise;
+    };
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], [alice.id, bob.id]));
+    await host.adapter.requested(1);
+    holding.resolve();
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.shutdown();
+    const lost = Listed.at(sent.replies, 0).id;
+    const findAsync = host.messages.findAsync.bind(host.messages);
+    if (isGone)
+      host.messages.findAsync = (id, transaction) => id === lost ? Promise.resolve(null) : findAsync(id, transaction);
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    const card = await KeptRepliesTests.cardAsync(host, chat);
+    await engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+
+    Assert.areEqual("Alice, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual(2, host.adapter.requests.length);
+    const { prompt } = Listed.at(host.adapter.requests, 1);
+    Assert.areEqual(!isGone, prompt.trimEnd().endsWith("@Bob check the second file"), prompt);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsAHandOffWhoseProgramWasRefusedOrThatTheStopEndedBeforeItsFirstStep(refused: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    for (const teammate of team)
+      await KeptRepliesTests.setModeAsync(host, chat, teammate, "bypass");
+    host.adapter.turnTexts = [["@Bob go on"], [], ["Done."]];
+    const updating = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async (_, signal) => {
+      if (host.adapter.requests.length !== 2)
+        return;
+      host.engine.prepareUpdate();
+      if (refused) {
+        host.engine.noteProgramRefused("fake", bob.providerId);
+        throw new Error(KeptRepliesTests.RAW);
+      }
+      const stopped = once(signal, "abort");
+      updating.resolve();
+      await stopped;
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await (refused ? KeptRepliesTests.keptAsync(host, 1) : updating.promise);
+    await host.engine.shutdown();
+    const waiting = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    await KeptRepliesTests.restartAsync(host);
+    const answered = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual(`${bob.id},Pending`, [waiting.teammateId, waiting.status].join());
+    Assert.areEqual(`${waiting.id},Completed,Done.`, [answered.id, answered.status, KeptRepliesTests.textsOf(answered)].join());
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async keepsAReplyThatWaitsAtTheCardBeforeItsHandOffAndAsksAgainAfterTheRestart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    await KeptRepliesTests.setModeAsync(host, chat, alice, "ask");
+    await KeptRepliesTests.setModeAsync(host, chat, bob, "bypass");
+    host.adapter.turnTexts = [["@Bob go on"], ["Done."]];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    const first = await KeptRepliesTests.cardAsync(host, chat);
+    host.engine.prepareUpdate();
+    await host.engine.shutdown();
+    const waiting = await KeptRepliesTests.statusAsync(host, Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1));
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    const second = await KeptRepliesTests.cardAsync(host, chat);
+    await engine.decideAsync(new ApprovalDecideParams(second.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+    const answered = Listed.at(await KeptRepliesTests.chatAsync(host, chat), -1);
+
+    Assert.areEqual(MessageStatus.Pending, waiting);
+    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(first.id))?.status);
+    Assert.areEqual("Completed,Done.", [answered.status, KeptRepliesTests.textsOf(answered)].join());
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async endsAReplyThePersonStopsWhileItGoesBackToWaiting(all: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    KeptRepliesTests.refuse(host, true);
+    const stops: Promise<unknown>[] = [];
+    let sent: Message;
+    {
+      using _ = new StatementTrap(host.context.database.connection, t => {
+        if (t.text === Resources.keepReply && stops.length === 0)
+          stops.push(all ? host.engine.stopAgentsAsync() : host.engine.cancelAsync(new MessageIdParams(String(t.parameters[0]))));
+        return t;
+      });
+      sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "Start me")).replies, 0);
+      await host.until("the stop", () => stops.length === 1);
+      await Promise.all(stops);
+    }
+    KeptRepliesTests.allow(host);
+    await host.engine.giveUpUpdateAsync();
+    await host.engine.resumeAgentsAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Cancelled, await KeptRepliesTests.statusAsync(host, sent));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async tellsTheTeammateThatWaitsWhenAKeptReplyCannotBeStarted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    const team = await KeptRepliesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    const lost: string[] = [];
+    host.adapter.holdTurn = async request => {
+      if (host.adapter.requests.length > 1)
+        return;
+      host.engine.prepareUpdate();
+      lost.push((await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob fix it", null, null, [], [bob.id], null,
+        SenderEnvironment.read(request.environment), true))).sent.id);
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.until("Alice's end", async () => Listed.at(await KeptRepliesTests.chatAsync(host, first), 1).status === MessageStatus.Completed);
+    await host.engine.shutdown();
+    const requireAsync = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = (id, transaction) => lost.includes(id) ? Promise.resolve(null) : requireAsync(id, transaction);
+
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    await host.adapter.requested(2);
+    await engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Interrupted, Listed.at(await KeptRepliesTests.chatAsync(host, second), -1).status);
+    Assert.areEqual(alice.id, Listed.at(await KeptRepliesTests.chatAsync(host, first), -1).teammateId);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await KeptRepliesTests.wakesAsync(host));
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async keepsTheNumberOfARefusedReplyAboveARunningOneAndAfterTheRestartStartsItBelowTheEndedOne(updated: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Zoe", "Alice", "Bob", "Carl");
+    const [zoe, alice, bob, carl] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2), Listed.at(team, 3)];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    await KeptRepliesTests.setModeAsync(host, first, zoe, "ask");
+    for (const teammate of [alice, bob])
+      await KeptRepliesTests.setModeAsync(host, second, teammate, "bypass");
+    await KeptRepliesTests.setModeAsync(host, second, carl, "ask");
+    const [ending, updating, sent] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async request => {
+      const at = host.adapter.requests.indexOf(request);
+      if (at === 0) {
+        const sender = SenderEnvironment.read(request.environment);
+        await host.engine.sendAsync(new MessageSendParams(second.id, "@Alice @Bob check it", null, null, [], [alice.id, bob.id], null, sender));
+        await updating.promise;
+        await host.engine.sendAsync(new MessageSendParams(second.id, "@Carl too", null, null, [], [carl.id], null, sender));
+        sent.resolve();
+      }
+      if (at === 1)
+        await ending.promise;
+      if (at === 2) {
+        host.engine.noteProgramRefused("fake", null);
+        throw new Error(KeptRepliesTests.RAW);
+      }
+    };
+    host.adapter.turnTexts = [["Sent."], ["Bob's."], [], ["One."], ["Two."]];
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Zoe go", null, null, [], [zoe.id]));
+    const cards = await KeptRepliesTests.cardsAsync(host, second, 2);
+    const replies = await KeptRepliesTests.chatAsync(host, second);
+    const cardOf = (teammate: Teammate): string =>
+      Listed.at(cards.filter(t => t.messageId === replies.find(u => u.teammateId === teammate.id)?.id), 0).id;
+    await host.engine.decideAsync(new ApprovalDecideParams(cardOf(bob), Resources.allowOnceOptionId));
+    await host.adapter.requested(2);
+    host.engine.prepareUpdate();
+    await host.engine.decideAsync(new ApprovalDecideParams(cardOf(alice), Resources.allowOnceOptionId));
+    await KeptRepliesTests.keptAsync(host, 1);
+    const during = await KeptRepliesTests.orderAsync(host, second, team);
+    updating.resolve();
+    await sent.promise;
+    ending.resolve();
+    await KeptRepliesTests.keptAsync(host, 2);
+    await host.until("Bob's end", async () =>
+      (await KeptRepliesTests.chatAsync(host, second)).some(t => t.teammateId === bob.id && t.status === MessageStatus.Completed));
+
+    if (updated)
+      await host.engine.shutdown();
+    else
+      await host.engine.giveUpUpdateAsync();
+    const engine = updated ? await KeptRepliesTests.startAgainAsync(host) : host.engine;
+    const [card] = await KeptRepliesTests.cardsAsync(host, second, 1);
+    Assert.isDefined(card);
+    await engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await engine.waitForIdle();
+
+    Assert.areEqual("Alice,Bob", during);
+    Assert.areEqual(updated ? "Bob,Alice,Carl" : "Alice,Bob,Carl", await KeptRepliesTests.orderAsync(host, second, team));
   }
 
   @TestMethod
@@ -362,7 +636,10 @@ export class KeptRepliesTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const bob = await KeptRepliesTests.sustainedAsync(host);
-    host.adapter.steps = [() => host.engine.prepareUpdate()];
+    host.adapter.steps = [() => {
+      host.engine.prepareUpdate();
+      host.engine.noteProgramRefused("fake", null);
+    }];
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.until("the reply that goes on", async () =>
       (await KeptRepliesTests.chatAsync(host, chat)).slice(1).map(t => t.status).join() === "Failed,Pending");
@@ -401,8 +678,10 @@ export class KeptRepliesTests {
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = KeptRepliesTests.RAW;
     host.adapter.steps = [() => {
-      if (host.adapter.requests.length === 2)
-        host.engine.prepareUpdate();
+      if (host.adapter.requests.length < 2)
+        return;
+      host.engine.prepareUpdate();
+      host.engine.noteProgramRefused("fake", null);
     }];
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
     await host.adapter.requested(2);
@@ -454,7 +733,10 @@ export class KeptRepliesTests {
   public async putsAReplyBackToWaitingWhenTheUpdateBeganWhileItWasStarting(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    host.adapter.steps = [() => { throw new Error(KeptRepliesTests.RAW); }];
+    host.adapter.steps = [() => {
+      host.engine.noteProgramRefused("fake", null);
+      throw new Error(KeptRepliesTests.RAW);
+    }];
     const updates: string[] = [];
     let sent: Message;
     {
@@ -540,6 +822,7 @@ export class KeptRepliesTests {
   private static refuse(host: CoreHost, throws: boolean, details: readonly TurnDetail[] = []): void {
     host.adapter.steps = [...details, () => {
       host.engine.prepareUpdate();
+      host.engine.noteProgramRefused("fake", null);
       if (throws)
         throw new Error(KeptRepliesTests.RAW);
     }];
@@ -556,10 +839,15 @@ export class KeptRepliesTests {
   }
 
   private static async restartAsync(host: CoreHost): Promise<ChatEngine> {
+    const engine = await KeptRepliesTests.startAgainAsync(host);
+    await engine.waitForIdle();
+    return engine;
+  }
+
+  private static async startAgainAsync(host: CoreHost): Promise<ChatEngine> {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events, null, undefined, host.log);
     await engine.reconcileAsync();
-    await engine.waitForIdle();
     return engine;
   }
 
@@ -593,6 +881,37 @@ export class KeptRepliesTests {
     for (const name of names)
       team.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
     return team;
+  }
+
+  private static async modedTeamAsync(host: CoreHost, ...names: string[]): Promise<Teammate[]> {
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    return KeptRepliesTests.teamAsync(host, ...names);
+  }
+
+  private static async setModeAsync(host: CoreHost, chat: Chat, teammate: Teammate, mode: string): Promise<void> {
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, mode));
+  }
+
+  private static async cardAsync(host: CoreHost, chat: Chat): Promise<Approval> {
+    return Listed.at(await KeptRepliesTests.cardsAsync(host, chat, 1), 0);
+  }
+
+  private static async cardsAsync(host: CoreHost, chat: Chat, count: number): Promise<readonly Approval[]> {
+    const listAsync = async (): Promise<readonly Approval[]> => {
+      const cards: Approval[] = [];
+      for (const reply of await KeptRepliesTests.chatAsync(host, chat))
+        cards.push(...await host.approvals.listPendingAsync(reply.id));
+      return cards;
+    };
+    await host.until("the card", async () => (await listAsync()).length === count);
+    return listAsync();
+  }
+
+  private static async orderAsync(host: CoreHost, chat: Chat, team: readonly Teammate[]): Promise<string> {
+    return (await KeptRepliesTests.chatAsync(host, chat)).flatMap(t => team.filter(u => u.id === t.teammateId)).map(t => t.name).join();
   }
 
   private static async statusAsync(host: CoreHost, reply: Message): Promise<string> {

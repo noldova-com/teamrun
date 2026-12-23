@@ -14,11 +14,11 @@ import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { LeftProcess } from "../../models/left-process.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
-import { ProcessCommand } from "../../models/process-command.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import type { StartedProcess } from "../process/started-process.js";
 import { LocalResources } from "./local-resources.js";
+import { LocalShell } from "./local-shell.js";
 import type { LocalSources } from "./local-sources.js";
 
 export class LocalCommand {
@@ -46,10 +46,7 @@ export class LocalCommand {
     this.text = text;
     this.sources = sources;
     this.listener = listener;
-    const shell = sources.platform === LocalResources.windowsPlatform
-      ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", text])
-      : new ProcessCommand(LocalResources.posixShell, ["-c", text]);
-    this.child = sources.starter.start(shell.inOwnGroup(), environment, folder);
+    this.child = sources.starter.start(LocalShell.commandOf(text, sources.platform).inOwnGroup(), environment, folder);
     this.child.stdin.end();
     for (const stream of [this.child.stdout, this.child.stderr]) {
       stream.setEncoding("utf8");

@@ -94,6 +94,7 @@ import type { WakeTurn } from "../../models/wake-turn.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
+import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
@@ -170,6 +171,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private gate: ModeGate | null = null;
   private updates: IPreparedUpdates | null = null;
   private lastUpdate: number = 0;
+  private work: ReplyWork | null = null;
   private following: boolean = false;
   private yielded: boolean = false;
   private gated: ModeGateItem | null = null;
@@ -253,6 +255,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get requested(): RequestedSettings {
     return this.provenance.requested;
+  }
+
+  public get running(): Provenance {
+    return this.provenance;
   }
 
   public get isRefused(): boolean {
@@ -405,8 +411,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.gate = gate;
   }
 
-  public followUpdates(updates: IPreparedUpdates): void {
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void {
     this.updates = updates;
+    this.work = work;
     this.lastUpdate = updates.lastUpdate;
   }
 
@@ -502,6 +509,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.leftPlan = false;
   }
 
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
+  }
+
   public onPlanLeft(helper: string | null = null): void {
     if (Object.isNull(helper))
       this.leftPlan = true;
@@ -555,7 +566,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async endStoppedAsync(): Promise<void> {
     await this.toolCalls;
-    await this.updateAsync(t => t.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    if (!this.run.isStoppedByUpdate || !await this.yieldToUpdateAsync(Resources.stoppedTurnKind))
+      await this.updateAsync(t => t.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
     this.finished = true;
   }
 
@@ -1335,16 +1347,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async yieldToUpdateAsync(kind: string): Promise<boolean> {
     const updates = this.updates;
     const isStopped = this.run.isStoppedByUpdate;
-    if (Object.isNull(updates) || this.run.isCancelled && !isStopped || !isStopped && !updates.hasPreparedSince(this.lastUpdate))
+    if (Object.isNull(updates) || this.run.isCancelled && !isStopped
+      || !isStopped && !updates.hasRefusedSince(this.lastUpdate, this.provenance.requested.kind, this.provenance.providerId))
       return false;
-    const isContinued = this.following || !Object.isNull(this.chain) && this.chain !== this.message.id;
-    if (!isContinued && this.message.details.every(t => t.kind === DetailKind.Note)) {
+    if (!this.following && this.work?.continuesWork !== true && this.message.details.every(t => t.kind === DetailKind.Note)) {
       this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
       this.yielded = true;
       return true;
     }
-    if (!isStopped && !updates.isUpdating)
-      return false;
     this.log?.write(Resources.formatReplyEndedByUpdate(this.provenance.requested.kind, kind));
     await this.appendDetailAsync(DetailKind.Note, Resources.replyInterruptedByUpdate, null);
     await this.updateAsync(t => t.withStatus(MessageStatus.Interrupted, ReplyRun.now()));
@@ -1447,6 +1457,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async saveMemberSessionAsync(): Promise<void> {
     if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return;
+    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
+    const opened = Object.isNull(first) ? this.message : first;
+    if (await ParticipantContext.isLeftByResetAsync(this.messages, opened))
+      return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
@@ -1455,8 +1469,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
-    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
-    if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
+    if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 

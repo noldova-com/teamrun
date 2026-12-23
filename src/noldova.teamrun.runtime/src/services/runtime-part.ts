@@ -101,6 +101,7 @@ import { HostedMigrations } from "./hosted-migrations.js";
 import { InProcessCliContext } from "./in-process-cli-context.js";
 import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
+import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
@@ -284,7 +285,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
-    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
+    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
+      origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
@@ -322,7 +324,8 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
+      TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -453,6 +456,7 @@ export class RuntimePart implements IRuntimePart {
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
+    tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
     tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)

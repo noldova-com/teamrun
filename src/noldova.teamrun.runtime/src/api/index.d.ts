@@ -868,6 +868,14 @@ export declare class Resources {
   public static readonly checkProviderDescription: string;
   /** A tool's description, for the agent. */
   public static readonly listTeammatesDescription: string;
+  /** The name of the tool that reads the caller's own running settings. */
+  public static readonly ownSettingsTool: string;
+  /** Its title. */
+  public static readonly ownSettingsTitle: string;
+  /** Its description. */
+  public static readonly ownSettingsDescription: string;
+  /** Its refusal once the calling turn has ended. */
+  public static readonly ownSettingsNoRunningTurn: string;
   /** A tool's description, for the agent. */
   public static readonly readContentDescription: string;
   /** A tool's description, for the agent. */
@@ -2205,6 +2213,11 @@ export declare class TeamRunTools {
   /** `teamrun_close_panel`: closes a panel, with the same arguments, risk and deadline as `openPanel`. */
   public static readonly closePanel: IToolDescriptor;
   /**
+   * `teamrun_own_settings`, which reads what the caller's running reply runs with.
+   */
+  public static readonly ownSettings: IToolDescriptor;
+
+  /**
    * `teamrun_organization_place`: reads the calling teammate's place in each organization, as `MethodName.OrganizationPlaceRead` gives it;
    * read-only, with no arguments, and refused to the default teammate.
    */
@@ -2808,6 +2821,27 @@ export declare class PersonFlagTool implements IToolHandler {
    * @returns The method's answer as JSON, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank argument and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a sixth flag.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_own_settings`: reads what the calling turn's reply runs with, through `MethodName.RunningSettingsRead`, and asks no one.
+ */
+export declare class OwnSettingsTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.RunningSettingsRead`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Reads the settings.
+   * @param call The call, which takes no arguments.
+   * @returns The provider, model, effort, speed and mode as JSON, without those that aren't set.
+   * @throws ToolFailureException `Refused` when the calling turn has ended.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
@@ -4431,8 +4465,9 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param context The part's context.
    * @param workFolder The working folder of a program that names none.
    * @param platform The platform the programs run on, as `process.platform`.
+   * @param onRefused Told whose program it was when Noldova Desktop refuses a start because it prepares an update; no one by default.
    */
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string);
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
    * Starts the program with the environment's variables as the request's own.

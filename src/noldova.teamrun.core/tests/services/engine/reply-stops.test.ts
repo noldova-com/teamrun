@@ -296,7 +296,7 @@ export class ReplyStopsTests {
     const wake = await listener.onWakeAsync(new TurnWake("item-1", "npm test"));
     Assert.isNotNull(wake);
     wake.onInterrupt(() => wake.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null)));
-    const woken = Listed.at(await host.messages.listOutlinesAsync(chat.id, Listed.at(sent.replies, 1).sequence), 0).id;
+    const woken = Listed.at(await host.messages.listOutlinesAsync(chat.id, Listed.at(sent.replies, 0).sequence), 0).id;
     await host.until("the running wake", async () => (await ReplyStopsTests.messageAsync(host, woken)).status === MessageStatus.Running, host.runs());
 
     const stopped = await host.engine.stopRunningAsync(new MessageIdsParams([woken]));

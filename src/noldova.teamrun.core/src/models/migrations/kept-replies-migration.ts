@@ -22,6 +22,8 @@ export class KeptRepliesMigration extends SqlMigration {
         table.addColumn(t => t.replyId, Resources.textColumnType);
         table.addColumn(t => t.hop, Resources.integerColumnType);
         table.addColumn(t => t.turns, Resources.integerColumnType);
+        table.addColumn(t => t.chain, Resources.textColumnType);
+        table.addColumn(t => t.senders, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.replyId));
   }

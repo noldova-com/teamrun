@@ -9,5 +9,5 @@
 export interface IPreparedUpdates {
   readonly isUpdating: boolean;
   readonly lastUpdate: number;
-  hasPreparedSince(update: number): boolean;
+  hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
 }

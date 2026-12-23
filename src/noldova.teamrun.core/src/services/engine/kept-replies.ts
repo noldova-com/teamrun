@@ -14,6 +14,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { KeptReply } from "../../models/kept-reply.js";
+import { KeptSenders } from "../../models/kept-senders.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -24,7 +25,7 @@ export class KeptReplies {
   private readonly messages: IMessagesService;
   private readonly events: IEventSink;
   private readonly log: ILog | null;
-  private readonly kept: Set<string> = new Set();
+  private readonly kept: Map<string, number> = new Map();
 
   public constructor(services: EngineServices) {
     this.context = services.context;
@@ -34,16 +35,16 @@ export class KeptReplies {
   }
 
   public async keepAsync(items: readonly ReplyWork[]): Promise<void> {
-    const added = items.filter(t => KeptReplies.canKeep(t) && !this.kept.has(t.message.id));
-    if (added.length === 0)
+    const changed = items.filter(t => KeptReplies.canKeep(t)).map(t => KeptReply.of(t)).filter(t => this.kept.get(t.replyId) !== t.senders.handOffs.length);
+    if (changed.length === 0)
       return;
     try {
       await this.context.database.connection.runInTransactionAsync(async transaction => {
-        for (const item of added)
-          await KeptReplies.insertAsync(item, transaction);
+        for (const reply of changed)
+          await KeptReplies.insertAsync(reply, transaction);
       });
-      for (const item of added)
-        this.kept.add(item.message.id);
+      for (const reply of changed)
+        this.kept.set(reply.replyId, reply.senders.handOffs.length);
     }
     catch (error) {
       this.log?.write(Resources.formatRepliesNotKept(Resources.formatFailureKind(error)));
@@ -51,11 +52,12 @@ export class KeptReplies {
   }
 
   public async keepAgainAsync(item: ReplyWork): Promise<void> {
+    const reply = KeptReply.of(item);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.messages.updateAsync(item.message, transaction);
-      await KeptReplies.insertAsync(item, transaction);
+      await KeptReplies.insertAsync(reply, transaction);
     });
-    this.kept.add(item.message.id);
+    this.kept.set(reply.replyId, reply.senders.handOffs.length);
     this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
   }
 
@@ -70,8 +72,9 @@ export class KeptReplies {
     const waiting = new Map(open.filter(t => t.status === MessageStatus.Pending).map(t => [t.id, t]));
     const found = new Map<Message, KeptReply>();
     for (const row of await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies))) {
-      const reply = new KeptReply(row.readString(Resources.replyIdColumn), row.readInteger(Resources.hopColumn), row.readInteger(Resources.turnsColumn));
-      this.kept.add(reply.replyId);
+      const reply = new KeptReply(row.readString(Resources.replyIdColumn), row.readInteger(Resources.hopColumn), row.readInteger(Resources.turnsColumn),
+        row.readString(Resources.chainColumn), KeptSenders.read(row.readString(Resources.sendersColumn)));
+      this.kept.set(reply.replyId, reply.senders.handOffs.length);
       const message = waiting.get(reply.replyId);
       if (Object.isUndefined(message))
         await this.startAsync(reply.replyId);
@@ -82,10 +85,11 @@ export class KeptReplies {
   }
 
   public static canKeep(item: ReplyWork): boolean {
-    return !item.isStarted && !item.isEnded && Object.isNull(item.wake) && Object.isNull(item.continued);
+    return !item.isStarted && !item.isEnded && !item.continuesWork;
   }
 
-  private static async insertAsync(item: ReplyWork, transaction: SqlTransaction): Promise<void> {
-    await transaction.executeAsync(new SqlQuery(Resources.keepReply, [item.message.id, item.hop, item.turns]));
+  private static async insertAsync(reply: KeptReply, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.keepReply,
+      [reply.replyId, reply.hop, reply.turns, reply.chain, JSON.stringify(reply.senders.toJson())]));
   }
 }

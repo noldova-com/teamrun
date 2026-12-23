@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
+import { RefusedProgram } from "../../models/refused-program.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 
 export class AgentStops implements IPreparedUpdates {
@@ -19,6 +20,7 @@ export class AgentStops implements IPreparedUpdates {
   private stopped: boolean = false;
   private updating: boolean = false;
   private updates: number = 0;
+  private refused: RefusedProgram[] = [];
 
   public get isStopped(): boolean {
     return !Object.isNull(this.resumed);
@@ -51,6 +53,7 @@ export class AgentStops implements IPreparedUpdates {
       return;
     this.updating = true;
     this.updates++;
+    this.refused = [];
     this.hold();
   }
 
@@ -59,8 +62,12 @@ export class AgentStops implements IPreparedUpdates {
     this.release();
   }
 
-  public hasPreparedSince(update: number): boolean {
-    return this.updates > update;
+  public noteRefused(kind: string | null, providerId: string | null): void {
+    this.refused.push(new RefusedProgram(this.updates, kind, providerId));
+  }
+
+  public hasRefusedSince(update: number, kind: string, providerId: string | null): boolean {
+    return this.refused.some(t => t.update > update && t.mayBeOf(kind, providerId));
   }
 
   public async waitAsync(): Promise<void> {

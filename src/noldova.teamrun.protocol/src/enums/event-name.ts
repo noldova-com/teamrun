@@ -11,6 +11,7 @@ export enum EventName {
   StateResyncRequested = "StateResyncRequested",
   MessageCreated = "MessageCreated",
   MessageUpdated = "MessageUpdated",
+  MessagesMoved = "MessagesMoved",
   DetailAppended = "DetailAppended",
   DetailUpdated = "DetailUpdated",
   ReplyThinking = "ReplyThinking",

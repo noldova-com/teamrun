@@ -357,6 +357,8 @@ export class ReplyTurns {
         senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
       else if (message.author === MessageAuthor.Provider && !Object.isNull(message.provenance))
         senders.push(this.senderOf(ReplyTurns.handOffNameOf(message.teammateName, message.provenance.requested.kind), message.provenance.requested, message));
+    if (item.hasUnknownSender)
+      senders.push(new HandOffSender(Resources.handOffSenderUnknown, Resources.handOffSenderModeUnknown, Resources.handOffReadOnlyLevel));
     return senders;
   }
 

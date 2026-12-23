@@ -122,6 +122,8 @@ export class Resources {
   public static readonly handOffFromLabel: string = "From";
   public static readonly handOffToLabel: string = "To";
   public static readonly handOffModeUnknown: string = "its provider's default mode";
+  public static readonly handOffSenderUnknown: string = "a sender TeamRun couldn't read after its update";
+  public static readonly handOffSenderModeUnknown: string = "an unknown mode";
   public static readonly handOffPlanningFirst: string = "its plan mode, until its plan is approved";
   public static readonly commandLineHandOffSide: string =
     "teamrun send, from a command line or a teammate's command without a sender token, so no one checked who sent it";
@@ -861,13 +863,19 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
-  public static readonly keptRepliesMigrationId: string = "20261222220000_KeptReplies";
+  public static readonly keptRepliesMigrationId: string = "20261222230000_KeptReplies";
   public static readonly keptRepliesTable: string = "keptReplies";
   public static readonly replyIdColumn: string = "replyId";
   public static readonly hopColumn: string = "hop";
   public static readonly turnsColumn: string = "turns";
-  public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns) VALUES (?, ?, ?)";
-  public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns FROM keptReplies";
+  public static readonly chainColumn: string = "chain";
+  public static readonly sendersColumn: string = "senders";
+  public static readonly handOffsField: string = "handOffs";
+  public static readonly standsForField: string = "standsFor";
+  public static readonly sentByField: string = "sentBy";
+  public static readonly hasUnknownField: string = "hasUnknown";
+  public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
+  public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
   public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
@@ -1086,11 +1094,12 @@ export class Resources {
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') IS NOT NULL `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE(`
     + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) "
-    + "AND sequence > COALESCE((SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
-    + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
-    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
-    + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
-    + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL)), -1) ORDER BY sequence DESC LIMIT 1`;
+    + `AND sequence > COALESCE(${Resources.formatLastDefaultReset()}, -1) `
+    + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') NOT IN (`
+    + `SELECT json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') FROM messages e WHERE e.chatId = ? `
+    + `AND json_extract(${Resources.formatStoredJson("e")}, '$.teammateId') IS NULL `
+    + `AND json_extract(${Resources.formatStoredJson("e")}, '$.provenance.nativeSessionId') IS NOT NULL `
+    + `AND e.sequence < ${Resources.formatLastDefaultReset()}) ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectMessageDigest: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", "(SELECT json_group_array(json(d.stored)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?)))`)} AS json FROM messages m `
@@ -1794,6 +1803,12 @@ export class Resources {
     + "json_extract(r.json, '$.provenance.usage') AS usage FROM chatTeammates m JOIN messages r ON r.id = (SELECT u.messageId FROM messageFacts u "
     + "WHERE u.chatId = m.chatId AND u.teammateId = +m.teammateId AND u.hasUsage = 1 ORDER BY u.sequence DESC LIMIT 1) "
     + "WHERE json_extract(r.json, '$.provenance.nativeSessionId') IS json_extract(m.json, '$.nativeSessionId') ORDER BY r.chatId, r.sequence";
+  public static readonly provenanceColumn: string = "provenance";
+  public static readonly selectLastProvenance: string =
+    "SELECT json_extract(r.json, '$.provenance') AS provenance FROM messages r WHERE r.id IN ("
+    + "(SELECT u.messageId FROM messageFacts u WHERE u.chatId = ? AND u.teammateId IS ? AND u.hasUsage = 1 ORDER BY u.sequence DESC LIMIT 1), "
+    + "(SELECT f.messageId FROM messageFacts f WHERE f.chatId = ? AND f.teammateId IS ? AND f.isFinished = 1 ORDER BY f.endedAt DESC LIMIT 1)) "
+    + "ORDER BY r.sequence DESC LIMIT 1";
   public static readonly selectTeammateChatFolders: string =
     "SELECT f.chatId, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
@@ -1812,7 +1827,23 @@ export class Resources {
   public static readonly selectOpenReplyByProvider: string =
     `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
-  public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ?, storedLength = ? WHERE id = ?";
+  public static readonly updateMessage: string =
+    "UPDATE messages SET status = ?, json = (SELECT iif(messages.sequence = ?, given, json_set(given, '$.sequence', messages.sequence)) FROM (SELECT ? AS given)), "
+    + "updatedAt = ?, storedLength = ? WHERE id = ?";
+  public static readonly triggerIdColumn: string = "triggerId";
+  public static readonly triggerSequenceColumn: string = "triggerSequence";
+  public static readonly selectWaitingRows: string =
+    `SELECT p.id, p.sequence, u.id AS triggerId, u.sequence AS triggerSequence FROM (SELECT id, chatId, sequence, json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS inReplyTo `
+    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND status = '${MessageStatus.Pending}') p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
+    + `AND json_extract(${Resources.formatStoredJson("u")}, '$.author') = '${MessageAuthor.User}' AND EXISTS (SELECT 1 FROM messages n WHERE n.chatId = u.chatId `
+    + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
+  public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
+  public static readonly moveMessage: string =
+    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', ?), json) WHERE id = ?";
+  public static readonly placeMovedMessages: string = "UPDATE messages SET sequence = -1 - sequence WHERE chatId = ? AND sequence < 0";
+  public static readonly moveMessageFacts: string = "UPDATE messageFacts SET sequence = ? WHERE messageId = ?";
+  public static readonly moveReadingPosition: string =
+    "UPDATE readingPositions SET json = json_set(json, '$.sequence', ?) WHERE chatId = ? AND json_extract(json, '$.messageId') = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string =
@@ -4292,6 +4323,14 @@ export class Resources {
     return `iif(json_valid(${prefix}json), ${prefix}json, '{}')`;
   }
 
+  private static formatLastDefaultReset(): string {
+    return "(SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
+      + `AND json_extract(${Resources.formatStoredJson("r")}, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("r")} d `
+      + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
+      + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
+      + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL))`;
+  }
+
   private static formatStoredSteps(row: string): string {
     return "(SELECT key, iif(type = 'object', value, '{}') AS value, iif(type IN ('object', 'array'), value, json_quote(value)) AS stored "
       + `FROM json_each(${Resources.formatStoredJson(row)}, '$.details'))`;
@@ -4356,9 +4395,12 @@ export class Resources {
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
           + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.";
       case InstructionKey.ReadTools:
-        return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-          + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, "
-          + "and its department and manager in each organization you are placed in.";
+        return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
+          + "each of its teammates uses there, which can differ from the teammate's own, "
+          + "and `teamrun_list_teammates` lists every teammate with its own provider, model, chats, usage, "
+          + "and its department and manager in each organization you are placed in. "
+          + "`teamrun_own_settings` gives the provider, model, effort, speed and mode you run with now: "
+          + "take the model and effort of a signature from it each time you sign.";
       case InstructionKey.Messages:
         return `\`teamrun_list_messages\` ${messages}`;
       case InstructionKey.SendTools:
@@ -4403,9 +4445,11 @@ export class Resources {
         return "When you tell the person about another chat, name it by its title, never by its id, which is only for the tools.";
       case InstructionKey.CommandLine:
         return ["TeamRun's command line reaches the teammates of other chats from your shell.",
-          `\`${command} list-chats\` lists each chat with its teammates and whether a reply is running, `
-            + `and \`${command} list-teammates\` lists every teammate with its provider, model, chats, usage, `
-            + "and its department and manager in each organization."].join("\n");
+          `\`${command} list-chats\` lists each chat with whether a reply is running and the provider, model, effort and mode `
+            + `each of its teammates uses there, which can differ from the teammate's own, and \`${command} list-teammates\` lists every teammate `
+            + "with its own provider, model, chats, usage, and its department and manager in each organization.",
+          `\`${command} own-settings\` gives the provider, model, effort, speed and mode you run with now: `
+            + "take the model and effort of a signature from it each time you sign."].join("\n");
       case InstructionKey.CommandMessages:
         return `\`${command} list-messages <chatId>\` ${messages}`;
       case InstructionKey.CommandSend:
