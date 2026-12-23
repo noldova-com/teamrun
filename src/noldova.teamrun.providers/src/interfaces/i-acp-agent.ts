@@ -62,7 +62,6 @@ export interface IAcpAgent {
   hasNoIsolatedAsk?(provider: Provider | null): boolean;
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: InstructionKey | null;
-  readonly answersPersonByTool?: boolean;
   readonly routedMcpTool: string | null;
   readonly awaitsTeamRunTools: boolean;
   readonly interactiveSignIn: boolean;

@@ -201,6 +201,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
   private hasUnansweredMessage: boolean = false;
+  private readonly queuedSteers: Map<TurnSteer, Promise<void>> = new Map();
 
   public readonly ceiling: ModeCeiling;
 
@@ -998,7 +999,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  public notePersonsMessage(): void {
+  public onSteerQueued(steer: TurnSteer, read: Promise<void>): void {
+    this.queuedSteers.set(steer, read);
+  }
+
+  public async notePersonsMessageAsync(steer: TurnSteer): Promise<void> {
+    await this.queuedSteers.get(steer);
     this.hasUnansweredMessage = true;
   }
 

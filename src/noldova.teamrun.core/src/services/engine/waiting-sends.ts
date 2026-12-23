@@ -519,9 +519,10 @@ export class WaitingSends {
         : await this.context.personFlags.promptOfAsync(waiting.chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
           waiting.message.answeredFlagIds);
       outcome = SteerOutcome.Unknown;
-      outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved, flags.length === 0));
+      const steer = new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved, flags.length === 0);
+      outcome = await run.steer(steer);
       if (outcome === SteerOutcome.Accepted)
-        run.notePersonsMessage();
+        void run.notePersonsMessageAsync(steer);
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(waiting.chatId, Resources.formatFailureKind(error)));

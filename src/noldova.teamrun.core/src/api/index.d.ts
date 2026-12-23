@@ -1524,6 +1524,13 @@ export interface ITurnListener {
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
+   * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
+   * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
+   * @param steer The steer the listener was offered a way to give.
+   * @param read Resolves once the model gets the message, and never when the turn ends before that.
+   */
+  onSteerQueued?(steer: TurnSteer, read: Promise<void>): void;
+  /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
    * `toolCallId` of an Agent Client Protocol step's, or by the detail's `providerItemId` when its payload has neither; absent on a listener that takes no move. The adapter withdraws it through
    * `onCommandSettled` once the command ends or moved on its own.
@@ -16643,6 +16650,27 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns What became of it; `SteerOutcome.Unknown`, which is logged, when the steer rejected.
    */
   public steer(steer: TurnSteer, isAllowed?: () => boolean): Promise<SteerOutcome>;
+
+  /**
+   * Keeps when the model gets a message that waits in the provider's queue.
+   * @param steer The message's steer.
+   * @param read Resolves once the model gets the message.
+   */
+  public onSteerQueued(steer: TurnSteer, read: Promise<void>): void;
+
+  /**
+   * Lets the turn answer a message of the person's that the provider took, once its model has it.
+   * @param steer The message's steer.
+   * @returns A promise that settles once the model has the message, and never for one it doesn't get.
+   */
+  public notePersonsMessageAsync(steer: TurnSteer): Promise<void>;
+
+  /**
+   * Adds the answer to the person's messages the model got since the last one to the reply, as a text.
+   * @param text The answer.
+   * @returns `false`, with nothing added, when no such message waits for an answer or the run has ended.
+   */
+  public answerPersonAsync(text: string): Promise<boolean>;
 
   /**
    * Keeps a command's move until it settles or moves; ignored after the run ends.

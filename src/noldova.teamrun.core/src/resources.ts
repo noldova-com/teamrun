@@ -675,7 +675,7 @@ export class Resources {
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
     [InstructionKey.Steered]: "Every turn of providers that take a message while a reply runs",
-    [InstructionKey.SteeredTool]: "In its place on Claude Code, Pi and fx, with TeamRun's tools",
+    [InstructionKey.SteeredTool]: "In its place on Claude Code and Pi, with TeamRun's tools",
     [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
     [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
     [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",

@@ -133,6 +133,44 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async letsEachMessageTheProviderQueuedGetItsOwnAnswerOnceItsModelGotIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reads: PromiseWithResolvers<void>[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      const read = Promise.withResolvers<void>();
+      reads.push(read);
+      host.adapter.lastListener?.onSteerQueued?.(t, read.promise);
+      return Promise.resolve(true);
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const token = SenderEnvironment.read(host.adapter.requests[0]?.environment ?? {}) ?? String.empty;
+    const refusals: (string | undefined)[] = [];
+    const answerAsync = async (text: string): Promise<void> => {
+      const response = await host.dispatcher.dispatch(new Request("r1", MethodName.PersonAnswer, new PersonAnswerParams(token, text).toJson()));
+      refusals.push(response.info?.name);
+    };
+    for (const text of ["One", "Two"])
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, text), MessageDelivery.Steer));
+    await host.until("both messages", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,One,Two");
+
+    await answerAsync("Too early.");
+    for (const [index, read] of reads.entries()) {
+      read.resolve();
+      await read.promise;
+      await answerAsync(`Answer ${String(index + 1)}`);
+      await answerAsync("Progress.");
+    }
+    release();
+    await host.engine.waitForIdle();
+
+    const reply = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, undefined, ErrorCode.Conflict, undefined, ErrorCode.Conflict]), JSON.stringify(refusals));
+    Assert.areEqual("Answer 1,Answer 2", reply?.details.filter(t => t.text.startsWith("Answer")).map(t => t.text).join());
+  }
+
+  @TestMethod
   public async keepsTheCallThatAnswersThePersonAndItsResultOutOfTheReplysSteps(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

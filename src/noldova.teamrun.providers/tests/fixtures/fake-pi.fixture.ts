@@ -234,6 +234,8 @@ export class FakePi {
         }
         answer();
         this.holding = false;
+        this.write({ type: "message_start", message: { role: "user", content: command["message"] } });
+        this.write({ type: "message_start", message: { role: "assistant", content: [] } });
         this.reply(command);
         this.write({ type: "agent_settled", aborted: false });
         return;
