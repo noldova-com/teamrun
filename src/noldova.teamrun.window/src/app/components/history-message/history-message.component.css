@@ -493,7 +493,7 @@
   margin-block-start: calc(var(--nol-space-2) + (1cap - var(--nol-line-label)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :has(.nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) .markdown-image-alone, .nol-markdown-item:last-child:not(.nol-markdown-blocks :not(:last-child) *) > .nol-markdown-image > .markdown-image-alone)) + .nol-message-part-line {
+:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :has(.nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) .markdown-image-alone, .nol-markdown-item:last-child:not(.nol-markdown-blocks :not(:last-child) *) > :is(a, em, s, span, strong) .markdown-image-alone)) + .nol-message-part-line {
   margin-block-start: calc(var(--nol-teamrun-part-gap) + (1cap - var(--nol-line-label)) / 2);
 }
 

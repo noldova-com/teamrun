@@ -61,6 +61,10 @@ describe("HistoryComponent's gap after a reply's end", () => {
   const picturesInText: readonly ReplyEnd[] = [
     new ReplyEnd("a picture in a list without blank lines", frame, [said(0, "- ![the chart](out/chart.png)\n- ![the other chart](out/other.png)")]),
     new ReplyEnd("a picture in a list inside a list", frame, [said(0, "- Visitors rose:\n  - ![the chart](out/chart.png)")]),
+    new ReplyEnd("a bold picture in a list without blank lines", frame, [said(0, "- **![the chart](out/chart.png)**")]),
+    new ReplyEnd("an emphasized picture in a numbered list without blank lines", frame, [said(0, "1. *![the chart](out/chart.png)*")]),
+    new ReplyEnd("a struck picture in a list inside a list", frame, [said(0, "- Visitors rose:\n  - ~~![the chart](out/chart.png)~~")]),
+    new ReplyEnd("a linked picture in a list without blank lines", frame, [said(0, "- [![the chart](out/chart.png)](https://example.com/chart)")]),
     new ReplyEnd("a picture in the text", frame, [said(0, "Visitors rose:\n\n![the chart](out/chart.png)")]),
     new ReplyEnd("a picture in a list", frame, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)")]),
     new ReplyEnd("a picture in a quote", frame, [said(0, "> Visitors rose:\n>\n> ![the chart](out/chart.png)")])];
@@ -117,7 +121,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
     feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
     feeds.push(feed);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
-    feed.view.element().style.height = "9000px";
+    feed.view.element().style.height = "12000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
     feed.context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
     feed.context.answer(MethodName.WrittenImageRead, t => JSON.stringify(t).includes("gone") ? Promise.reject(new Error("No image file."))
