@@ -184,10 +184,10 @@ describe("WakeLineComponent", () => {
     const reminder = new WakeTask(ProtocolResources.wakeReminderTask, new Date(due).toISOString(), "its provider is turned off", "Check the **runs**.");
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeNotStartedEnd, reminder));
     await part.toggleAsync();
+    await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Check the runs."]), MarkdownWait.coldImport);
 
-    expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"),
-      part.texts(".wake-reply-text").map(t => t.trim())]).toEqual([
-      "Reminder for 1:03 PM · Not started: its provider is turned off", Resources.wakeReminderLabel, ["Check the runs."]]);
+    expect([part.text(".wake-toggle"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label")]).toEqual([
+      "Reminder for 1:03 PM · Not started: its provider is turned off", Resources.wakeReminderLabel]);
   });
 
   it("shows a finished command's last lines in its own look", async () => {

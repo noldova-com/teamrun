@@ -13,7 +13,6 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
-import { CompactMessage } from "../../models/compact-message.js";
 import { MessageFacts } from "../../models/message-facts.js";
 import type { MessageMove } from "../../models/message-move.js";
 import { MessageQuery } from "../../models/message-query.js";
@@ -92,9 +91,9 @@ export class MessageTable {
   }
 
   public async insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
-    const stored = await this.storedAsync(message, json, transaction);
+    await this.markAsync(message, json, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage,
-      [message.id, message.chatId, message.sequence, message.status, stored.json, message.createdAt, message.createdAt, stored.storedLength]));
+      [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt, null]));
     await this.saveFactsAsync(message, transaction);
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
   }
@@ -173,9 +172,9 @@ export class MessageTable {
   }
 
   private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
-    const stored = await this.storedAsync(message, json, transaction);
+    await this.markAsync(message, json, transaction);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage,
-      [message.status, message.sequence, stored.json, new Date().toISOString(), stored.storedLength, message.id])) > 0;
+      [message.status, message.sequence, json, new Date().toISOString(), null, message.id])) > 0;
     if (!isFound)
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));
@@ -187,11 +186,13 @@ export class MessageTable {
     return isFound;
   }
 
-  private async storedAsync(message: Message, json: string, transaction: SqlTransaction): Promise<CompactMessage> {
-    if (!Resources.openMessageStatuses.includes(message.status))
-      return this.stored.compactAsync(message.id, json, transaction);
-    await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
-    return new CompactMessage(json);
+  private async markAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void> {
+    if (Resources.openMessageStatuses.includes(message.status) || !this.stored.mayShorten(json)) {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
+      return;
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.markUnshortened, [message.id]));
+    this.context.messageShortening.start();
   }
 
   private async recordAsync(messageId: string, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {
