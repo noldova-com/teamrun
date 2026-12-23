@@ -486,10 +486,11 @@ describe("HistoryComponent", () => {
 
         await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short]), EventName.MessageUpdated);
         await Wait.until(() => expect(steering.shownParts(texts)).toEqual(["Yes, short."]));
-        expect([SteeredMessage.isAbove(steering.steered(), steering.partOf("Yes, short.")), steering.replyHost()?.querySelector(".step-live-words")?.textContent])
-          .toEqual([true, expect.not.stringContaining("Yes, short.")]);
+        const liveSteps = (): readonly string[] => [...feed.element().querySelectorAll(".activity-step-title")].map(t => t.textContent.trim());
+        expect([SteeredMessage.isAbove(steering.steered(), steering.partOf("Yes, short.")), liveSteps()]).toEqual([true, []]);
 
         await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short, command(3, 20), second]), EventName.MessageUpdated);
+        await Wait.until(() => expect(liveSteps()).toEqual(["Second part."]));
         await steering.updateAsync(other, EventName.MessageCreated);
         await steering.updateAsync(SteeredMessage.reply(MessageStatus.Running, [first, SteeredMessage.command, short, command(3, 20), second, blue, command(6, 34)]),
           EventName.MessageUpdated);
@@ -514,6 +515,7 @@ describe("HistoryComponent", () => {
       });
 
       it("skips a text that counts as empty for the answer, and keeps no text for another teammate's urgent message", async () => {
+        context.changeSetting(Resources.emptyRepliesSetting, ["."]);
         const details = [first, SteeredMessage.command, SteeredMessage.text(2, ".", 16), command(3, 20), second, blue, command(6, 34), last];
         arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, details), SteeredMessage.steer());
         await steering.openAsync();

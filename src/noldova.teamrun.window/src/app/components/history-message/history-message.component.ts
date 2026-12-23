@@ -372,16 +372,11 @@ export class HistoryMessageComponent implements OnInit {
       return this.stepEntries();
 
     const emptyText = this.tools.emptyTextIn(running);
-    const segments = this.formatter.segments(running);
-    const { foldedKeys } = this.formatter.foldOf(running, segments, this.store.steersOf(running.id));
-    return segments.filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
+    const { foldedKeys } = this.foldOf(running);
+    return this.formatter.segments(running).filter(t => t.key !== emptyText).flatMap(t => t.kind === SegmentKind.Activity ? t.entries
       : this.isFolded() && foldedKeys.has(t.key) ? [new ActivityEntry(t.requiredDetail, null)] : []);
   });
-  private readonly isLineYielded: Signal<boolean> = computed(() => {
-    const message = this.message();
-    return !this.isFolded() && this.segments().at(-1)?.kind === SegmentKind.Text
-      && Object.isNull(this.formatter.runningStepTitleOf(message, this.rootPath(), this.rosterOf(message)));
-  });
+  private readonly isLineYielded: Signal<boolean> = computed(() => this.endsWithShownText(this.message(), this.segments(), this.isFolded() ? this.fold() : null));
   protected readonly latestStep: Signal<ActivityStep | null> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || !this.hasLiveLine())
@@ -389,6 +384,8 @@ export class HistoryMessageComponent implements OnInit {
     if (running === this.message())
       return this.isLineYielded() ? null : this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.areStepsGrowing(), this.rosterOf(running));
 
+    if (this.isFolded() && this.endsWithShownText(running, this.formatter.segments(running), this.foldOf(running)))
+      return null;
     return this.formatter.latestStepOf(running, this.runningEntries(), this.rootPath(), this.formatter.segments(running).at(-1)?.kind === SegmentKind.Activity,
       this.rosterOf(running));
   });
@@ -1666,6 +1663,16 @@ export class HistoryMessageComponent implements OnInit {
       const card = Object.isUndefined(nextId) ? null : this.host.querySelector<HTMLElement>(`[${Resources.approvalIdAttribute}="${nextId}"]`);
       (card?.querySelector<HTMLElement>(Resources.questionControlSelector) ?? card ?? this.host.closest<HTMLElement>(Resources.replyArticleSelector))?.focus();
     }, { injector: this.injector });
+  }
+
+  private foldOf(message: Message): ReplyFold {
+    return this.formatter.foldOf(message, this.formatter.segments(message), this.store.steersOf(message.id));
+  }
+
+  private endsWithShownText(message: Message, segments: readonly ReplySegment[], fold: ReplyFold | null): boolean {
+    const last = segments.at(-1);
+    return last?.kind === SegmentKind.Text && fold?.foldedKeys.has(last.key) !== true
+      && Object.isNull(this.formatter.runningStepTitleOf(message, this.rootPath(), this.rosterOf(message)));
   }
 
   private segmentBlocks(segment: ReplySegment, written: ReadonlySet<number>): readonly MessageBlock[] {
