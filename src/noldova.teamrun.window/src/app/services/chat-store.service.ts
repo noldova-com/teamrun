@@ -1322,9 +1322,9 @@ export class ChatStoreService {
       return TeammateStopReason.ProviderDeleted;
     if (!provider.enabled)
       return TeammateStopReason.ProviderTurnedOff;
-    if (provider.authStatus === AuthStatus.LoggedOut)
-      return TeammateStopReason.SignedOut;
-    return this.hasKind(provider.kind) ? null : TeammateStopReason.KindMissing;
+    if (this.isRetiredKind(provider.kind))
+      return TeammateStopReason.KindMissing;
+    return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
   public providerOf(teammate: Teammate): Provider {
