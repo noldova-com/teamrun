@@ -62,7 +62,7 @@ export class DailyBackupNote {
 
   private show(): void {
     if (!Object.isNull(this.backup))
-      this.context.setSettingNote?.(Resources.dailyBackupSetting, this.textOf(this.backup));
+      this.context.setSettingNote(Resources.dailyBackupSetting, this.textOf(this.backup));
   }
 
   private textOf(backup: DailyBackup): string {
