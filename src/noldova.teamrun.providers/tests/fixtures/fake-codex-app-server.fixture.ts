@@ -744,6 +744,10 @@ export class FakeCodexAppServer {
       setTimeout(() => this.handleTerminalList(id, { ...params, slowed: true }), 100);
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unnamed") {
+      this.respond(id, { data: [{ processId: "p-1", command: "npm run dev" }] });
+      return;
+    }
     if (params["cursor"] === undefined) {
       this.respond(id, { data: [], nextCursor: "page-2" });
       return;

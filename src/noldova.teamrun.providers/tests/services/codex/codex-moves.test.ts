@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { existsSync, writeFileSync } from "node:fs";
-import { JsonReader } from "@noldova/context.json";
+import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { type MovableCommand, Resources as CoreResources, TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -381,6 +381,24 @@ export class CodexMovesTests {
       const result = await running;
 
       Assert.areEqual(JSON.stringify([true, TurnOutcome.Completed, "turn-2"]), JSON.stringify([moved, result.outcome, result.nativeTurnId]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async leavesACommandWhereItIsWhenCodexsListCantBeReadAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "unnamed" });
+    const listener = new RecordingTurnListener();
+    const stop = new AbortController();
+    try {
+      const running = adapter.runTurn(host.createRequest("movable"), listener, stop.signal);
+      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await Assert.throwsAsync(() => this.offerOf(listener).move(), JsonException);
+      stop.abort();
+      const result = await running;
+
+      Assert.areEqual(JSON.stringify([0, "turn-1"]), JSON.stringify([listener.taskStarts.length, result.nativeTurnId]));
     }
     finally { await adapter.shutdown(); }
   }
