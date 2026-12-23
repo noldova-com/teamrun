@@ -39,7 +39,8 @@ export class WaitingCodex implements AsyncDisposable {
     model.answer = (_tools, conversation) => this.answerAsync(conversation);
     this.provider = this.host.createProvider().withServerAddress(model.address);
     this.adapter = this.host.createAdapter({ ...this.host.environment, PATH: process.env["PATH"] },
-      new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js")]), ProviderTimings.createDefault());
+      new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js"), "-c", "features.plugins=false"]),
+      ProviderTimings.createDefault());
     this.listener.wakeTurn = new WakeTurn({});
     this.woken = this.listener.wakeTurn.follow(this.follower, new AbortController().signal);
   }
