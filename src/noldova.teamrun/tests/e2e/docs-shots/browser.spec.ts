@@ -72,18 +72,6 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     await expect(lists.getByRole("button", { name: "Update now", exact: true })).toBeEnabled();
     await expect(lists.locator(".failure")).toBeEmpty();
     await DocsShot.takeAroundAsync(page, "browser-filter-lists", lists);
-    await ChatDocks.collapseDockAsync(page, "Left");
-    await ChatDocks.collapseDockAsync(page, "Right");
-    await DocsWindow.sizeAsync(app, DocsWindow.TALL);
-    await TeamRunApp.chooseSettingsPageAsync(page, "Browser");
-    const ads = settings.getByRole("region", { name: "Ads and trackers", exact: true });
-    await ads.scrollIntoViewIfNeeded();
-    if (!Object.isNull(DocsShot.folder))
-      await expect(ads, "the whole group, which the shot shows").toBeInViewport({ ratio: 1 });
-    await DocsShot.takeAroundAsync(page, "browser-ads-settings", ads);
-    await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT);
-    await ChatDocks.expandDockAsync(page, "Left");
-    await ChatDocks.expandDockAsync(page, "Right");
     const tab = page.getByRole("tab", { name: "Settings", exact: true });
     await tab.hover();
     await tab.getByRole("button", { name: "Close Settings", exact: true }).click();
@@ -98,8 +86,20 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     const shield = page.locator("button.nol-browser-toolbar-blocking");
     await expect(shield).toHaveAccessibleName(News.BLOCKED, { timeout: 60_000 });
     await shield.click();
-    await expect(page.locator(".nol-browser-site-details")).toContainText(News.BLOCKED);
+    const details = page.locator(".nol-browser-site-details");
+    await expect(details).toContainText(News.BLOCKED);
     await DocsShot.takeAsync(page, "browser-site-details");
+    await details.getByRole("button", { name: "Close site details", exact: true }).click();
+    await expect(details).toHaveCount(0);
+
+    await DocsWindow.sizeAsync(app, DocsWindow.TALL);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await TeamRunApp.chooseSettingsPageAsync(page, "Browser");
+    const ads = settings.getByRole("region", { name: "Ads and trackers", exact: true });
+    await ads.scrollIntoViewIfNeeded();
+    if (!Object.isNull(DocsShot.folder))
+      await expect(ads, "the whole group, which the shot shows").toBeInViewport({ ratio: 1 });
+    await DocsShot.takeAroundAsync(page, "browser-ads-settings", ads);
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {
