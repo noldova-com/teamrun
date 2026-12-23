@@ -4107,6 +4107,14 @@ export declare class Resources {
    */
   public static readonly lastHighSurrogate: number;
   /**
+   * The fields of a step whose strings are never cut to a preview, such as its command and its paths.
+   */
+  public static readonly wholeStepFields: readonly string[];
+  /**
+   * What the names of TeamRun's own tools start with.
+   */
+  public static readonly ownToolPrefix: string;
+  /**
    * Name of the field saying a list cut a background task's command: `commandCut`.
    */
   public static readonly commandCutField: string;
@@ -4958,6 +4966,56 @@ export declare class Event extends WireMessage {
    * @returns The `name` and `payload` fields.
    */
   protected override toJsonFields(): JsonObject;
+}
+
+/**
+ * Shortens a finished reply's steps, its commands, file changes and tool calls, to previews: each long string goes to its start, and the
+ * step's `clips` name what was cut, so a reader reads it back with `MessageContentRead`.
+ * @remarks
+ * A string of at most `Resources.contentShortPreviewLength` characters, a step's title line, a patch's first line and the fields
+ * `Resources.wholeStepFields` names stay whole. Steps of TeamRun's own tools are no steps here, since their texts are shown as messages.
+ */
+export declare class StepShortener {
+  /**
+   * Returns the details that are steps, the same objects in the same order.
+   * @param details The details' JSON.
+   */
+  public static stepsIn(details: readonly JsonValue[]): JsonObject[];
+
+  /**
+   * Returns the step with its long strings cut to a length, or the same object when none is longer. A string already cut keeps the full
+   * length its clip names.
+   * @param step The step's JSON.
+   * @param length The most characters a string keeps.
+   */
+  public static shortened(step: JsonObject, length: number): JsonObject;
+
+  /**
+   * Returns how many characters of a step's text always stay: its first line for a command or a file change, which is its title.
+   * @param step The step's JSON.
+   * @param text The step's text.
+   */
+  public static leastTextOf(step: JsonObject, text: JsonValue): number;
+
+  /**
+   * Returns how many characters of a string always stay: a patch's first line, and none of another string.
+   * @param value The string.
+   * @param segments The string's path in the step.
+   */
+  public static leastOf(value: string, segments: readonly (string | number)[]): number;
+
+  /**
+   * Returns whether the string at a path is never cut, as `Resources.wholeStepFields` names its field.
+   * @param segments The string's path in the step.
+   */
+  public static staysWhole(segments: readonly (string | number)[]): boolean;
+
+  /**
+   * Returns a string's start, one character shorter where it would split a surrogate pair.
+   * @param value The string.
+   * @param end The most characters the start may hold.
+   */
+  public static previewOf(value: string, end: number): string;
 }
 
 /**

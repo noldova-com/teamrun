@@ -320,6 +320,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.RequestedSettings);
     Assert.isDefined(api.Resources);
     Assert.isDefined(api.Response);
+    Assert.isDefined(api.StepShortener);
     Assert.isDefined(api.WireDecoder);
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);
