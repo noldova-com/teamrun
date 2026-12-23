@@ -5422,6 +5422,51 @@ describe("ComposerComponent", () => {
       expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
     });
 
+    it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {
+      const waiting = new DeferredResponse();
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? waiting.promise : answered());
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      const first = store.send("ship it", new ComposerSettings("codex", null, null, "a1"), "c1");
+      await render("c2");
+      await ready();
+      await type("and this");
+
+      const during = [store.isActingIn("c1"), store.isActingIn("c2"), store.isBusy(), holds(), sendButton()?.disabled];
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      waiting.resolve(answered());
+
+      expect([during, await first]).toEqual([[true, false, true, "", false], true]);
+    });
+
+    it("sends from a box that moved to another chat while the first chat's message waits, and holds it until its own message went", async () => {
+      const [first, second] = [new DeferredResponse(), new DeferredResponse()];
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? first.promise : second.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect([box().value, box().readOnly]).toEqual(["", false]));
+      await ready();
+      await type("and this");
+      const free = sendButton()?.disabled;
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      first.resolve(answered());
+      await Wait.until(() => expect(ChatStoreService.of(context).isActingIn("c1")).toBe(false));
+      await fixture.whenStable();
+      const held = box().readOnly;
+      second.resolve(answered());
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([free, held, box().value]).toEqual([false, true, ""]);
+    });
+
     it("offers no Stop for a send that ends within a second", async () => {
       const clock = new FakeClock(0);
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });

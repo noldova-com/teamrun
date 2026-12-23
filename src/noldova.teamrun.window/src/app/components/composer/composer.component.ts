@@ -513,7 +513,7 @@ export class ComposerComponent {
         .set(SendHold.Preparing, this.preparing())
         .set(SendHold.ReadsDraft, this.restoring())
         .set(SendHold.ReadsChat, store.isLoadingChat(this.conversationId()))
-        .set(SendHold.Acting, store.isActing())
+        .set(SendHold.Acting, this.fanOut()?.stopping() === true || store.isActingIn(this.conversationId()))
         .set(SendHold.NoKind, Object.isNull(this.kind()))
         .set(SendHold.ReadsModels, isNew && (this.modelsLoading() || this.recipientsLoading()))
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
@@ -523,7 +523,7 @@ export class ComposerComponent {
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
-    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStoppingIn(this.conversationId()))));
     this.startsUnprovided = computed(() => this.hasNoProvider() && Object.isNull(this.kind()) && Object.isNullOrUndefined(this.keptChoice()));
     this.unavailableReason = computed(() => {
       if (this.hasNoProvider())
@@ -1490,6 +1490,8 @@ export class ComposerComponent {
     this.close();
     this.shownConversationId = conversationId;
     this.draft = this.drafts.open(conversationId, this.draftView);
+    this.preparing.set(false);
+    this.sending = null;
     this.isArriving = this.draft.isReading;
     if (this.isArriving)
       this.flags.startReading(conversationId);
@@ -1610,9 +1612,11 @@ export class ComposerComponent {
     draft.startSending();
   }
 
-  private endSending(draft: IComposerDraft, isSent: boolean): void {
-    this.preparing.set(false);
-    this.sending = null;
+  private endSending(draft: IComposerDraft, isSent: boolean, shown: IComposerDraft = draft): void {
+    if (this.sending === shown) {
+      this.preparing.set(false);
+      this.sending = null;
+    }
     draft.endSending(isSent);
     this.showArrived();
   }
@@ -1688,6 +1692,7 @@ export class ComposerComponent {
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
     const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const shown = this.draft;
     let isSent = false;
     this.startSending(draft);
     try {
@@ -1730,7 +1735,7 @@ export class ComposerComponent {
     finally {
       if (!isSent)
         this.flags.answerAgain(conversationId, answered);
-      this.endSending(draft, isSent);
+      this.endSending(draft, isSent, shown);
       for (const attachment of prepared)
         await this.store.discardAttachment(attachment);
     }
