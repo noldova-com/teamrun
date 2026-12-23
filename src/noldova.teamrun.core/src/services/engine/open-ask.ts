@@ -9,6 +9,7 @@
 export class OpenAsk {
   public readonly id: string;
   public isOver: boolean;
+  public edits: number = 0;
 
   public constructor(id: string, isOver: boolean) {
     this.id = id;

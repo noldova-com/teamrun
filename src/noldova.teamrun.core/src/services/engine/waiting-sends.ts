@@ -154,7 +154,7 @@ export class WaitingSends {
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
     const isStopped = await this.savingSends.returnQueuedAsync(params.id);
-    let withdrew = false;
+    let asks: readonly OpenAsk[] = [];
     const { current, edited, dropped } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       if (params.message.chatId !== found.chatId)
@@ -165,10 +165,8 @@ export class WaitingSends {
       const free = found.withMessage(kept.message, found.fromOutside || fromOutside);
       const changed = isStopped ? free.withFailure(Resources.messageTakenBack) : free;
       await this.waiting.updateAsync(changed, transaction);
-      if (fromOutside) {
-        this.state.agentStops.withdraw(found.id);
-        withdrew = true;
-      }
+      if (fromOutside)
+        asks = this.state.agentStops.beginEdit(found.id);
       const held = AttachmentNames.waiting(found.chatId, found.id, kept.files.map(t => t.path));
       const dropped = AttachmentNames.waiting(found.chatId, found.id, found.message.attachments.map(t => t.path).filter(t => !Object.isNull(t)))
         .filter(t => !held.includes(t));
@@ -176,10 +174,12 @@ export class WaitingSends {
       await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, dropped, transaction);
       return new WaitingEdit(found, changed, dropped);
     }).catch((error: unknown) => {
-      if (withdrew)
-        this.state.agentStops.restore(params.id);
+      this.state.agentStops.endEdit(asks, false);
+      if (asks.some(t => !t.isOver))
+        this.track(params.message.chatId, this.deliverAgainAsync(params.message.chatId, params.id));
       throw error;
     });
+    this.state.agentStops.endEdit(asks, true);
     await this.removeWaitingFilesAsync(current, dropped);
     this.untaken.delete(edited.chatId);
     await this.showWaitingAsync(edited.chatId);
@@ -597,6 +597,11 @@ export class WaitingSends {
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotDelivered(message.chatId, Resources.formatFailureKind(error)));
     }
+  }
+
+  private async deliverAgainAsync(chatId: string, id: string): Promise<void> {
+    for (const message of (await this.listReadyAsync(chatId)).filter(t => t.id === id))
+      await this.deliverStoredAsync(message, false);
   }
 
   private async deliverWaitingAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
