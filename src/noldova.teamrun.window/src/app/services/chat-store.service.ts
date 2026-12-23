@@ -121,6 +121,7 @@ import {
   ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderKindListParams,
@@ -521,6 +522,10 @@ export class ChatStoreService {
 
   public static missingPathsOf(error: unknown): readonly string[] {
     return ChatStoreService.refusedIds(error, ErrorCode.NotFound);
+  }
+
+  public static isUnanswered(error: unknown): boolean {
+    return ChatStoreService.refusedIds(error, ErrorCode.Unavailable).length > 0;
   }
 
   public static refusesAttachmentLink(error: unknown): boolean {
@@ -1317,9 +1322,9 @@ export class ChatStoreService {
       return TeammateStopReason.ProviderDeleted;
     if (!provider.enabled)
       return TeammateStopReason.ProviderTurnedOff;
-    if (provider.authStatus === AuthStatus.LoggedOut)
-      return TeammateStopReason.SignedOut;
-    return this.hasKind(provider.kind) ? null : TeammateStopReason.KindMissing;
+    if (this.isRetiredKind(provider.kind))
+      return TeammateStopReason.KindMissing;
+    return provider.authStatus === AuthStatus.LoggedOut ? TeammateStopReason.SignedOut : null;
   }
 
   public providerOf(teammate: Teammate): Provider {
@@ -1770,16 +1775,16 @@ export class ChatStoreService {
     return isMoved;
   }
 
-  public async findChats(query: string): Promise<ChatFindResult> {
+  public async findChats(query: string, signal?: AbortSignal): Promise<ChatFindResult> {
     const params = new ChatFindParams(query, Resources.searchLimit);
-    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson()));
+    const found = ChatFindResult.fromJson(await this.request(MethodName.ChatFind, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new ChatFindResult(hits, found.total - (found.hits.length - hits.length));
   }
 
-  public async searchMessages(query: string): Promise<MessageSearchResult> {
+  public async searchMessages(query: string, signal?: AbortSignal): Promise<MessageSearchResult> {
     const params = new ChatSearchParams(query, Resources.searchLimit);
-    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson()));
+    const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedIds.has(t.chatId));
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }
@@ -2341,12 +2346,12 @@ export class ChatStoreService {
     return Object.isUndefined(installation) || installation.state === ProviderKindInstallState.Installed;
   }
 
-  public async installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
-    if (this.installationsSignal().get(kind)?.state === ProviderKindInstallState.Installing)
-      return;
-    await this.attempt(async () => {
-      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, new ProviderKindParams(kind).toJson())));
-    }, report);
+  public installKind(kind: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind), report);
+  }
+
+  public updateKind(kind: string, version: string): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind, version), this.kindFailed(ChatAction.InstallKind, kind));
   }
 
   public async readFirstLaunch(retry: () => Promise<unknown> = () => this.readFirstLaunch()): Promise<FirstLaunch | null> {
@@ -2843,6 +2848,14 @@ export class ChatStoreService {
       const same = t.find(u => u.kind === usage.kind && u.providerId === usage.providerId && u.pool === usage.pool);
       return !Object.isUndefined(same) && same.readAt > usage.readAt ? t : [...t.filter(u => u !== same), usage];
     });
+  }
+
+  private async requestInstall(params: ProviderKindInstallParams, report: (message: string) => void): Promise<void> {
+    if (this.installationsSignal().get(params.kind)?.state === ProviderKindInstallState.Installing)
+      return;
+    await this.attempt(async () => {
+      this.applyInstallation(ProviderKindInstallation.fromJson(await this.request(MethodName.ProviderKindInstall, params.toJson())));
+    }, report);
   }
 
   private applyInstallation(installation: ProviderKindInstallation): void {

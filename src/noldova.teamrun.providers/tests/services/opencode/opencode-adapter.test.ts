@@ -214,6 +214,7 @@ export class OpencodeAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, turn.outcome);
     Assert.areEqual(Resources.opencodeSignInHint, turn.error);
     Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
+    Assert.isTrue((await adapter.listModels(host.provider)).saysSignedOut);
     Assert.isTrue(Resources.opencodeSignInHint.includes("opencode auth login"));
   }
 

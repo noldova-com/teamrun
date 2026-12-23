@@ -12,7 +12,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
-  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallState, ProviderKindParams, ProviderListModelsParams, ProviderTool, RequestedSettings,
+  ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -22,7 +22,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeToolUpdateChecks } from "../../fixtures/fake-tool-update-checks.fixture.js";
 
-const params = new ProviderKindParams("agy");
+const params = new ProviderKindInstallParams("agy");
 
 @TestClass
 export class ProviderKindsServiceTests {
@@ -729,6 +729,73 @@ export class ProviderKindsServiceTests {
   }
 
   @TestMethod
+  public async keepsNewUsesWaitingWhileFilesAreReplacedInPlaceAndClosesTheKeptProgramsBeforeAndAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    installation.replacesFilesInPlace = true;
+    installation.versions = new ProviderKindVersions("2.1.211", "2.1.212");
+    await host.kinds.listInstallations();
+    await installation.read;
+    const steps: string[] = [];
+    const adapter = host.registry.get("agy");
+    adapter.retireProgramsAsync = () => {
+      steps.push(`closed after ${installation.installs}`);
+      return Promise.resolve();
+    };
+    const running = host.registry.uses.use("agy");
+
+    const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
+    const asking = host.registry.usingAsync(adapter, () => Promise.resolve(steps.push("asked")));
+    const isHeld = host.registry.uses.isHeld("agy");
+    installation.complete();
+    await updating;
+    await asking;
+    running[Symbol.dispose]();
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("closed after 0,closed after 1,asked", steps.join(","));
+    Assert.isFalse(host.registry.uses.isUsed("agy"));
+  }
+
+  @TestMethod
+  public async countsAnUpdateWhoseProgramsCannotBeClosedAsDoneAndLogsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    installation.versions = new ProviderKindVersions("2.1.211", "2.1.212");
+    await host.kinds.listInstallations();
+    await installation.read;
+    host.registry.get("agy").retireProgramsAsync = () => Promise.reject(new Error("still open"));
+
+    const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
+    installation.complete();
+    const updated = await updating;
+
+    Assert.isNull(updated.reason);
+    Assert.areEqual(Resources.formatProgramsNotClosed("agy", "Error"), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async checksOnItsOwnOnlyWhileTheUpdateChecksAllowIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    const checks = new FakeToolUpdateChecks(false);
+    const kinds = new ProviderKindsService(host.registry, host.providers, host.events, checks);
+
+    await kinds.checkUnaskedAsync();
+    const held = installation.reads;
+    checks.allows = true;
+    await kinds.checkUnaskedAsync();
+
+    Assert.areEqual(0, held);
+    Assert.areEqual("true", installation.checks.join(","));
+  }
+
+  @TestMethod
   public async clearsAFailedUpdatesReasonOnlyOnceTheVersionsReadShowItUpToDate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
@@ -837,13 +904,13 @@ export class ProviderKindsServiceTests {
   public async refusesAProviderItDoesntInstallOrThatCantBeInstalledHere(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const installation = ProviderKindsServiceTests.register(host);
-    const fake = new ProviderKindParams("fake");
+    const fake = new ProviderKindInstallParams("fake");
 
     for (const call of [() => host.kinds.install(fake), () => host.kinds.cancelInstall(fake)]) {
       const failure = Assert.throws(call, ServiceException);
       Assert.areEqual(`${ErrorCode.Unavailable} ${Resources.formatInstallUnavailable("Fake provider")}`, `${failure.info.name} ${failure.message}`);
     }
-    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindParams("nope")), ServiceException).info.name);
+    Assert.areEqual(ErrorCode.NotFound, Assert.throws(() => host.kinds.install(new ProviderKindInstallParams("nope")), ServiceException).info.name);
     installation.unavailable = "Installing needs unzip.";
     Assert.areEqual("Installing needs unzip.", Assert.throws(() => host.kinds.install(params), ServiceException).message);
     Assert.areEqual(0, installation.installs);

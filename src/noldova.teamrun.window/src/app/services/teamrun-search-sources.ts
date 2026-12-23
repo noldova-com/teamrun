@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { type IWindowPartContext, RuntimeRequestException, SearchAnswer, SearchResult, SearchSourceContribution, TextRange } from "@noldova/desktop.window";
+import { type IWindowPartContext, RuntimeRequestException, SearchAnswer, SearchResult, SearchSourceContribution } from "@noldova/desktop.window";
 import { type ChatFindHit, ChatSearchHit, ErrorCode, type MessageSearchHit } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { SearchMatch } from "../models/search-match";
 import { ChatStoreService } from "./chat-store.service";
 import { ConversationActions } from "./conversation-actions";
 import { FormatterService } from "./formatter.service";
@@ -27,7 +28,13 @@ export class TeamRunSearchSources {
         async (query, signal) => {
           if (!await TeamRunSearchSources.typingStoppedAsync(signal))
             return new SearchAnswer([], 0);
-          const found = await store().findChats(query);
+          const found = await store().findChats(query, signal).catch(error => {
+            if (signal.aborted)
+              return null;
+            throw error;
+          });
+          if (Object.isNull(found))
+            return new SearchAnswer([], 0);
           return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.chatResult(context, store(), t, query)), found.total);
         }),
       new SearchSourceContribution(Resources.messagesSearchSource, Resources.messagesSearchLabel, Resources.messagesPlaceholderName, Resources.messagesSearchHeading, null,
@@ -37,7 +44,7 @@ export class TeamRunSearchSources {
           await searching;
           if (signal.aborted)
             return new SearchAnswer([], 0);
-          const request = store().searchMessages(query);
+          const request = store().searchMessages(query, signal);
           searching = request.then(() => undefined, () => undefined);
           try {
             const found = await request;
@@ -46,6 +53,8 @@ export class TeamRunSearchSources {
             return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.messageResult(context, store(), t, query, now)), total);
           }
           catch (error) {
+            if (signal.aborted)
+              return new SearchAnswer([], 0);
             if (!(error instanceof RuntimeRequestException) || error.code !== ErrorCode.Unavailable)
               throw error;
             return new SearchAnswer([new SearchResult(Resources.messagesSearchUnavailable, Resources.messagesSearchUnavailableTitle, error.message, () => Promise.resolve())], 1);
@@ -79,7 +88,7 @@ export class TeamRunSearchSources {
     const detail = [project, teammates].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     return new SearchResult(hit.chatId, title, detail,
       () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, title, null, String.empty, hit.updatedAt)),
-      TeamRunSearchSources.rangeOf(title, query));
+      SearchMatch.rangeOf(title, query));
   }
 
   private static messageResult(context: IWindowPartContext, store: ChatStoreService, hit: MessageSearchHit, query: string, now: number): SearchResult {
@@ -90,18 +99,11 @@ export class TeamRunSearchSources {
       Resources.formatSince(Math.max(0, now - Date.parse(hit.createdAt))));
     return new SearchResult(hit.messageId, hit.snippet, detail,
       () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, chat, hit.messageId, hit.snippet, hit.createdAt, hit.sequence), query),
-      TeamRunSearchSources.rangeOf(hit.snippet, query));
+      SearchMatch.rangeOf(hit.snippet, query));
   }
 
   private static async open(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null = null): Promise<void> {
     if (!store.isDeleted(hit.chatId))
       await ConversationActions.show(context, store, hit, text);
-  }
-
-  private static rangeOf(text: string, query: string): TextRange | null {
-    if (query.length === 0)
-      return null;
-    const start = text.toLowerCase().indexOf(query.toLowerCase());
-    return start < 0 || start + query.length > text.length ? null : new TextRange(start, query.length);
   }
 }

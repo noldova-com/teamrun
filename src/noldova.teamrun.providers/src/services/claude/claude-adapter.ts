@@ -248,7 +248,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  public listModels(provider: Provider | null): Promise<ProviderModelList> {
+  public listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
       return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode, ToolThinking.claude);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
@@ -256,6 +256,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       const models = await Promise.race([query.supportedModels(), timeout]);
       const clean = models.filter(t => this.diagnostics.isClean(t.value)
         && (Object.isUndefined(t.resolvedModel) || this.diagnostics.isClean(t.resolvedModel)));
+      const isSignedIn = await Promise.race([signedIn, timeout]).catch(() => null);
+      const isOpen = isSignedIn === false && !Object.isNull(workingDirectory) && await this.signInReader.folderMaySignInAsync(workingDirectory);
       const list = new ProviderModelList(ClaudeModelRows.of(clean).map(({ id, name, info: t, resolvedModel, movingIds }) => {
         const levels = t.supportedEffortLevels ?? (t.supportsEffort === false ? [] : null);
         const reported = this.reportedEfforts.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null;
@@ -265,7 +267,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           t.supportsFastMode === true ? ClaudeAdapter.speeds : [], t.supportsFastMode === true ? Resources.claudeStandardSpeed : null,
           ClaudeAdapter.windowsOf(this.reportedWindows.get(ClaudeAdapter.effortKey(provider, t.resolvedModel ?? t.value)) ?? null), null, null, {}, movingIds);
       }),
-        await Promise.race([signedIn, timeout]).catch(() => null), false, null, false, ClaudeModes.all, Resources.acceptEditsPermissionMode);
+        isOpen ? null : isSignedIn, false, null, false, ClaudeModes.all, Resources.acceptEditsPermissionMode);
       this.listed.set(provider?.id ?? null, list.models);
       return list;
     });
@@ -555,6 +557,13 @@ export class ClaudeAdapter implements IProviderAdapter {
         }
       }
     return refused;
+  }
+
+  public async retireProgramsAsync(): Promise<void> {
+    const open = [...this.chats].filter(t => !t.isClosed);
+    for (const chat of open)
+      chat.retire();
+    await Promise.all(open.filter(t => t.isClosed).map(t => t.closing));
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {

@@ -67,6 +67,15 @@ describe("TeamRunSearchSources", () => {
     vi.useRealTimers();
   });
 
+  it("marks just the word at the beginning of a title and the end of a snippet", async () => {
+    await load();
+    const { chats, messages: source } = sources();
+    const [titles, texts] = await Promise.all([chats.searchAsync(" terminal ", signal), source.searchAsync(" terminal ", signal)]);
+
+    expect([titles.results[0]?.titleMatch, texts.results[0]?.titleMatch, texts.results.find(t => t.id === "m5")?.titleMatch])
+      .toEqual([new TextRange(0, 8), new TextRange(5, 8), new TextRange(14, 8)]);
+  });
+
   it("lists the latest chats before typing, each with its project and teammates, and an untitled one as Untitled", async () => {
     await load();
 
@@ -163,6 +172,46 @@ describe("TeamRunSearchSources", () => {
 
     expect([beforeTheDelay, searched(), answers.map(t => t.total)]).toEqual([[],
       [{ query: "term", limit: Resources.searchLimit }, { query: "term", limit: Resources.searchLimit }], [0, 0, 0, 7, 14]]);
+  });
+
+  it("cancels a pending title search and still reports other failures", async () => {
+    await load();
+    const first = new DeferredResponse();
+    context.answer(MethodName.ChatFind, () => first.promise);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const source = sources().chats;
+    const old = new AbortController();
+    const slow = source.searchAsync("A", old.signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    old.abort();
+    first.resolve(new ChatFindResult(chats, 7).toJson());
+
+    expect((await slow).total).toBe(0);
+    expect(context.cancelled.map(t => t.parameters)).toEqual([{ query: "A", limit: Resources.searchLimit }]);
+    context.answer(MethodName.ChatFind, () => Promise.reject(new Error("offline")));
+    const failure = expect(source.searchAsync("AI", signal)).rejects.toThrow("offline");
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    await failure;
+  });
+
+  it("cancels a running search when another letter is typed and starts the next without waiting for the old result", async () => {
+    await load();
+    const first = new DeferredResponse();
+    let calls = 0;
+    context.answer(MethodName.MessageSearch, () => calls++ === 0 ? first.promise : new MessageSearchResult(messages, 14, false).toJson());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const source = sources().messages;
+    const old = new AbortController();
+    const slow = source.searchAsync(" AI", old.signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    old.abort();
+    const next = source.searchAsync(" AIR", signal);
+    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
+    const sent = calls;
+    first.resolve(new MessageSearchResult(messages, 14, false).toJson());
+
+    expect(context.cancelled.map(t => t.parameters)).toEqual([{ query: " AI", limit: Resources.searchLimit }]);
+    expect([sent, (await slow).total, (await next).total]).toEqual([2, 0, 14]);
   });
 
   it("sends a message search only once the one before it has answered, and drops one typed over while it waited", async () => {

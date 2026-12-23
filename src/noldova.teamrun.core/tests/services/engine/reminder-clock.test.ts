@@ -284,6 +284,29 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async opensNoSessionWhileAnUpdateReplacesTheProvidersFilesAndTriesAgainOnceItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
+    const uses: boolean[] = [];
+    host.adapter.openSessionAsync = () => {
+      const openedAt = host.timer.now();
+      uses.push(host.registry.uses.isUsed("fake"));
+      host.adapter.sessionOpenedAt = () => openedAt;
+      return Promise.resolve();
+    };
+    const update = host.registry.uses.hold("fake");
+
+    await ReminderClockTests.passAsync(host, 7);
+    const during = uses.length;
+    update[Symbol.dispose]();
+    await ReminderClockTests.passAsync(host, 1);
+
+    Assert.areEqual("0,true,false", [during, ...uses, host.registry.uses.isUsed("fake")].join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   @TestData("dropped while the session started", true)
   @TestData("cancelled by the teammate", false)
   @TestData("due after the session started", false)

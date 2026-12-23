@@ -115,6 +115,8 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly openedFiles: string[] = [];
   public openFileFailure: string | null = null;
   public readonly saves: Set<() => Promise<void>> = new Set();
+  public readonly unsavedTexts: Set<symbol> = new Set();
+  public unsavedTextCount: number = 0;
   public readonly palettes: Type<unknown>[] = [];
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
@@ -185,6 +187,15 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     this.saves.add(save);
     return () => {
       this.saves.delete(save);
+    };
+  }
+
+  public registerUnsavedText(): () => void {
+    const registration = Symbol("unsaved text");
+    this.unsavedTexts.add(registration);
+    this.unsavedTextCount++;
+    return () => {
+      this.unsavedTexts.delete(registration);
     };
   }
 

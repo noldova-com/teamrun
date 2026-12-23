@@ -503,6 +503,20 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async failsAtTheSecondUnauthorizedRetryWithASubscriptionSignInAndOffersTheSignIn(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
+      SdkMessages.retry("s-1", 2, 401, "authentication_failed"), SdkMessages.failure("s-1", "error_during_execution", [])]);
+
+    await TurnFeed.consume(turn, query);
+
+    const result = turn.toResult();
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.claudeSignInRefused, ReplyAction.SignIn, 1]),
+      JSON.stringify([result.outcome, result.error, result.action, query.interruptCount]));
+  }
+
+  @TestMethod
   public async failsOnARefusalAnAssistantMessageReportsAndOnASucceededResultThatSaysItIsAnError(): Promise<void> {
     const refusedListener = new RecordingTurnListener();
     const refused = new ClaudeTurn(refusedListener, null, new DeltaStream(refusedListener, 1), null, undefined, undefined, undefined, undefined, null, null,

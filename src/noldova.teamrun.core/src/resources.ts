@@ -862,6 +862,28 @@ export class Resources {
   public static readonly cutMessageChanges: string = "UPDATE __changes SET payload = json_object('id', entityId) "
     + `WHERE sequence > ? AND sequence <= ? AND ${Resources.isMessageCopy} AND entityId IN (SELECT value FROM json_each(?))`;
   public static readonly messageContentsMigrationId: string = "20261221220000_MessageContents";
+  public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
+  public static readonly providerUpdatesTable: string = "providerUpdates";
+  public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
+  public static readonly saveProviderUpdate: string =
+    "INSERT INTO providerUpdates (kind, json) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET json = excluded.json";
+  public static formatProviderUpdateFailed(kind: string): string {
+    return `Looking after the providers' updates failed: ${kind}.`;
+  }
+
+  public static formatWaitsForUpdate(name: string): string {
+    return `${name} is being updated, so this reply starts when the update is done.`;
+  }
+
+  public static readonly providerUpdateWait: number = 24 * 60 * 60 * 1000;
+  public static readonly providerUpdateCheckInterval: number = 6 * 60 * 60 * 1000;
+  public static readonly newestVersionField: string = "version";
+  public static readonly providerUpdatedAtField: string = "updatedAt";
+  public static readonly seenAtField: string = "seenAt";
+  public static readonly offeredVersionField: string = "offeredVersion";
+  public static readonly failedVersionField: string = "failedVersion";
+  public static readonly cancelledVersionField: string = "cancelledVersion";
+  public static readonly updatedVersionField: string = "updatedVersion";
   public static readonly compactWork: string = "compact";
   public static readonly storedValuesField: string = "storedValues";
   public static readonly storedMarksField: string = "storedMarks";
@@ -874,12 +896,14 @@ export class Resources {
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
   public static readonly storedValueLength: number = 2048;
+  public static readonly directPreparationLength: number = 256 * 1024;
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedFields: readonly string[] = [Resources.storedValuesField, Resources.storedSizeField, Resources.storedHashField];
   public static readonly storedMarkers: readonly string[] = Resources.storedFields.map(t => `"${t}":`);
   public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
   public static readonly unblankPattern: RegExp = /[^ ]/;
+  public static readonly movedSequencePattern: RegExp = /("sequence":\d+)\.0(?=[,}])/;
   public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
   public static readonly surrogatePairPattern: RegExp = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
   public static readonly searchedTexts: readonly SearchedText[] = [
@@ -908,6 +932,17 @@ export class Resources {
   public static readonly selectMessageContentData: string = "SELECT hash, hex(data) AS data FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContentUses: string =
     "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
+  public static readonly markUnshortened: string = "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) VALUES (?, 0)";
+  public static readonly selectUnshortenedMessage: string = "SELECT messages.id, messages.json FROM messageContentUses u "
+    + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
+    + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) LIMIT 1`;
+  public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
+  public static readonly storedValuesModule: string = "./stored-values.js";
+  public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
+    + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
+  public static readonly storedLengthField: string = "storedLength";
+  public static readonly contentsField: string = "contents";
+  public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -917,7 +952,8 @@ export class Resources {
     + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
     + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
-    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
+    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id) "
+    + "AND NOT EXISTS (SELECT 1 FROM messageContentUses u WHERE u.messageId = messages.id AND u.contentId = 0)";
   public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
@@ -1573,23 +1609,30 @@ export class Resources {
     "Search isn't ready yet: TeamRun is making its search index again in the background. Try again in a few minutes.";
   public static readonly messagesRenumbered: string = "VACUUM renumbered the messages, so the reclaim makes the search index again; search isn't ready until then.";
   public static readonly messageTextRemade: string = "The reclaim made the search index again, so search is ready.";
-  public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
-    + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
-  public static readonly countMessagesMatching: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? LIMIT ?)";
-  public static readonly selectMessagesContaining: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM (SELECT rowid, text FROM messageText "
-    + "ORDER BY rowid DESC LIMIT ?) WHERE text GLOB ? ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId "
-    + "ORDER BY t.rowid DESC";
-  public static readonly countMessagesContaining: string = "SELECT count(*) AS count FROM (SELECT rowid FROM (SELECT rowid, text FROM messageText "
-    + "ORDER BY rowid DESC LIMIT ?) WHERE text GLOB ? LIMIT ?)";
-  public static readonly countLatestIndexed: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText ORDER BY rowid DESC LIMIT ?)";
+  public static readonly selectSearchStep: string =
+    "SELECT id, position, foundRows, json_array_length(foundRows) AS count FROM (SELECT min(id) AS id, count(*) AS position, "
+    + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
+    + "(SELECT rowid AS id, text FROM messageText WHERE rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0)";
+  public static readonly selectSearchHits: string =
+    "SELECT m.json, c.json AS chat FROM json_each(?) t JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId ORDER BY m.rowid DESC LIMIT ?";
+  public static readonly firstSearchStepRows: number = 64;
+  public static readonly maximumSearchStepRows: number = 512;
+  public static readonly selectEdgeStep: string =
+    "SELECT id, position, foundRows, json_array_length(foundRows) AS count FROM (SELECT min(id) AS id, count(*) AS position, "
+    + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
+    + "(SELECT rowid AS id, text FROM messageText WHERE messageText MATCH ? AND rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0)";
+  public static readonly selectPhraseStep: string =
+    "SELECT min(id) AS id, count(*) AS position, json_group_array(id) AS foundRows, count(*) AS count FROM "
+    + "(SELECT rowid AS id FROM messageText WHERE messageText MATCH ? AND rowid < CAST(? AS INTEGER) ORDER BY rowid DESC LIMIT ?) HAVING count(*) > 0";
+  public static readonly hasEarlierIndexRow: string = "SELECT EXISTS(SELECT 1 FROM messageText WHERE rowid < CAST(? AS INTEGER)) AS count";
   public static readonly selectLatestChats: string = "SELECT json FROM chats ORDER BY updatedAt DESC, rowid DESC LIMIT ?";
   public static readonly countChats: string = "SELECT count(*) AS count FROM chats";
-  public static readonly selectChatsByTitleLimited: string =
-    "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC, rowid DESC LIMIT ?";
-  public static readonly countChatsByTitle: string = "SELECT count(*) AS count FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\'";
+  public static readonly selectTitleStep: string = "SELECT rowid AS id, json, (' ' || json_extract(json, '$.title') || ' ') GLOB ? AS count "
+    + "FROM chats WHERE rowid < ? ORDER BY rowid DESC LIMIT ?";
   public static readonly selectTeammateNamesByChat: string =
     "SELECT json_extract(t.json, '$.name') AS name FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId WHERE m.chatId = ? ORDER BY m.joinedAt, m.rowid";
   public static readonly trigramLength: number = 3;
+  public static readonly maximumSearchPatternBytes: number = 50_000;
   public static readonly shortSearchRows: number = 2000;
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
@@ -1708,16 +1751,13 @@ export class Resources {
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
-    "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC";
+    "SELECT json FROM chats WHERE (' ' || json_extract(json, '$.title') || ' ') GLOB ? ORDER BY updatedAt DESC";
   public static readonly selectChatsMatching: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE messageText MATCH ?");
   public static readonly selectChatsContaining: string = Resources.formatChatsFound("SELECT rowid FROM messageText WHERE +text GLOB ?");
   public static readonly foundRowsColumn: string = "foundRows";
   public static readonly selectLatestHolding: string =
     `SELECT m.json FROM messages m WHERE m.chatId = ? AND +m.rowid IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d `
-    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND json_extract(d.value, '$.text') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
-  public static readonly likeEscapePattern: RegExp = /[\\%_]/g;
-  public static readonly likeEscapePrefix: string = "\\";
-  public static readonly likeWildcard: string = "%";
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' AND (' ' || json_extract(d.value, '$.text') || ' ') GLOB ?) ORDER BY m.updatedAt DESC, m.rowid DESC LIMIT 1`;
   public static readonly globWildcard: string = "*";
   public static readonly globSpecials: string = "*?[";
   public static readonly classSpecialsPattern: RegExp = /[\\\]^-]/g;
@@ -1848,6 +1888,8 @@ export class Resources {
   public static readonly selectOpenReplyByProvider: string =
     `SELECT chatId, ${Resources.readableProvider} AS readable FROM messages WHERE iif(${Resources.readableProvider}, json_extract(json, '$.provenance.providerId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
+  public static readonly addMessagePictureSizes: string = "UPDATE messages SET json = json_set(json, '$.pictureSizes', json(?)), "
+    + `storedLength = storedLength + ?, updatedAt = ? WHERE id = ? AND NOT (${Resources.isOpenReply}) AND json_type(json, '$.pictureSizes') IS NULL`;
   public static readonly updateMessage: string =
     "UPDATE messages SET status = ?, json = (SELECT iif(messages.sequence = ?, given, json_set(given, '$.sequence', messages.sequence)) FROM (SELECT ? AS given)), "
     + "updatedAt = ?, storedLength = ? WHERE id = ?";
@@ -1860,7 +1902,7 @@ export class Resources {
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
   public static readonly moveMessage: string =
-    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', ?), json) WHERE id = ?";
+    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', CAST(? AS INTEGER)), json) WHERE id = ?";
   public static readonly placeMovedMessages: string = "UPDATE messages SET sequence = -1 - sequence WHERE chatId = ? AND sequence < 0";
   public static readonly moveMessageFacts: string = "UPDATE messageFacts SET sequence = ? WHERE messageId = ?";
   public static readonly moveReadingPosition: string =
@@ -2061,8 +2103,10 @@ export class Resources {
   public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
   public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
   public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
-  public static readonly scratchReadsAtOnce: number = 8;
+  public static readonly scratchReadsAtOnce: number = 256;
   public static readonly scratchSizeKeptTime: number = 60_000;
+  public static readonly scratchStuckTime: number = 30_000;
+  public static readonly scratchCountStuck: string = "Counting a folder stopped, since its disk didn't answer for 30 seconds.";
   public static readonly scratchRulesPreference: string = "scratchRules";
   public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
   public static readonly scratchFollowedField: string = "followedAt";
@@ -2141,6 +2185,8 @@ export class Resources {
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
   public static readonly errorEvent: string = "error";
+  public static readonly messageEvent: string = "message";
+  public static readonly exitEvent: string = "exit";
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
@@ -2259,6 +2305,10 @@ export class Resources {
 
   public static formatCompactRefused(provider: string, reason: string): string {
     return `${provider} can't compact its context here: ${reason}.`;
+  }
+
+  public static formatProgramsNotClosed(kind: string, failure: string): string {
+    return `The ${kind} kind's programs couldn't all be closed for its update: ${failure}.`;
   }
 
   public static formatDescriptorNotRefreshed(kind: string, failure: string): string {
@@ -2646,6 +2696,10 @@ export class Resources {
     return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
   }
 
+  public static formatPictureSizesNotKept(chatId: string, failureKind: string): string {
+    return `The sizes of a reply's pictures in the chat ${chatId} weren't saved: ${failureKind}.`;
+  }
+
   public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
     return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
   }
@@ -2719,6 +2773,14 @@ export class Resources {
     return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
   }
 
+  public static formatMessagesNotShortened(reason: string): string {
+    return `New messages couldn't be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessageNotShortened(reason: string): string {
+    return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
+  }
+
   public static formatDiskRoomShort(needed: number, free: number): string {
     return `the disk has ${Resources.formatMegabytes(free)} free, and storing them needs ${Resources.formatMegabytes(needed)} left free`;
   }
@@ -2764,6 +2826,10 @@ export class Resources {
       return Resources.typeNameOf(error);
     const code = Resources.errorCodeOf(error);
     return Object.isNull(code) ? error.name : `${error.name} ${code}`;
+  }
+
+  public static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   public static formatFailureReason(error: unknown): string {
@@ -2846,6 +2912,10 @@ export class Resources {
 
   public static formatWrittenImageMissing(paths: readonly string[]): string {
     return `No image file is at ${Resources.pathListOf(paths)}.`;
+  }
+
+  public static formatWrittenImageUnanswered(path: string): string {
+    return `The drive of the image file "${path}" didn't answer in time.`;
   }
 
   private static pathListOf(paths: readonly string[]): string {
@@ -3046,13 +3116,8 @@ export class Resources {
     return `${Resources.quote}${query.replaceAll(Resources.quote, `${Resources.quote}${Resources.quote}`)}${Resources.quote}`;
   }
 
-  public static formatLikePattern(query: string): string {
-    const escaped = query.toLowerCase().replace(Resources.likeEscapePattern, match => `${Resources.likeEscapePrefix}${match}`);
-    return `${Resources.likeWildcard}${escaped}${Resources.likeWildcard}`;
-  }
-
   public static formatGlobPattern(query: string): string {
-    const characters = [...query].map(t => {
+    const characters = Resources.searchCharacters(query, t => {
       const cases = [...Resources.foldClassOf(t)];
       return cases.length > 1 || Resources.globSpecials.includes(t) ? `[${cases.join(String.empty)}]` : t;
     });
@@ -3071,9 +3136,12 @@ export class Resources {
   }
 
   private static createFoldTable(): ReadonlyMap<string, string> {
+    const changesCase = /[\p{Changes_When_Uppercased}\p{Changes_When_Lowercased}]/u;
     const table = new Map<string, string>();
     for (let code = 0; code <= Resources.lastFoldedCodePoint; code++) {
       const character = String.fromCodePoint(code);
+      if (!changesCase.test(character))
+        continue;
       const folded = Resources.foldOf(character);
       if (folded !== character)
         table.set(folded, `${table.get(folded) ?? folded}${character}`);
@@ -3083,8 +3151,8 @@ export class Resources {
 
   public static formatSnippet(text: string, query: string): string {
     const flat = text.replace(Resources.whitespacePattern, Resources.space).trim();
-    const found = text.search(Resources.formatFoldPattern(query));
-    const before = found < 0 ? String.empty : text.slice(0, found + query.length - query.trimStart().length);
+    const found = `${Resources.space}${text}${Resources.space}`.search(Resources.formatFoldPattern(query));
+    const before = found < 0 ? String.empty : text.slice(0, found - 1 + query.length - query.trimStart().length);
     const index = before.replace(Resources.whitespacePattern, Resources.space).trimStart().length;
     const start = Math.max(0, index - Resources.snippetLead);
     const end = Math.min(flat.length, start + Resources.snippetLength);
@@ -3094,8 +3162,13 @@ export class Resources {
     return `${lead}${flat.slice(start, end)}${tail}`;
   }
 
+  private static searchCharacters(query: string, render: (character: string) => string): string[] {
+    return [...query].map((character, index, characters) =>
+      character === Resources.space && (index === 0 || index === characters.length - 1) ? "[ \r\n]" : render(character));
+  }
+
   private static formatFoldPattern(query: string): RegExp {
-    const classes = [...query].map(t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
+    const classes = Resources.searchCharacters(query, t => `[${Resources.foldClassOf(t).replace(Resources.classSpecialsPattern, Resources.classSpecialEscaped)}]`);
     return new RegExp(classes.join(String.empty), "u");
   }
 
@@ -3880,8 +3953,20 @@ export class Resources {
     return `The provider "${providerId}" does not exist.`;
   }
 
+  public static formatVersionNotOffered(name: string, version: string): string {
+    return `${name} ${version} is no longer the version to update to, so TeamRun installed nothing.`;
+  }
+
+  public static formatVersionNotChecked(name: string, version: string): string {
+    return `TeamRun couldn't check that ${version} is still the newest version of ${name}, so it installed nothing.`;
+  }
+
   public static formatProviderDisabled(label: string): string {
     return `The provider "${label}" is disabled. Enable it on the Providers page first.`;
+  }
+
+  public static formatProviderNotSignedIn(kind: string): string {
+    return `${kind} isn't signed in. Choose Providers to connect one.`;
   }
 
   public static formatAttachedFolderId(hash: string): string {

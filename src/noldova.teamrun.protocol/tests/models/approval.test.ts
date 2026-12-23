@@ -16,6 +16,7 @@ import {
   ApprovalOption,
   ApprovalOutcome,
   ApprovalQuestion,
+  ApprovalRefusal,
   ApprovalScope,
   ApprovalStatus,
   ContentClip,
@@ -43,6 +44,20 @@ export class ApprovalTests {
     createdAt: "2026-09-08T09:00:03Z",
     decidedAt: "2026-09-08T09:00:04Z"
   };
+
+  @TestMethod
+  public keepsAutomaticRefusalsSeparateFromPersonalAndLegacyAnswers(): void {
+    const pending = ApprovalTests.createApproval(ApprovalStatus.Pending, null, null);
+    const denied = pending.withRefusal("decline", "t2", ApprovalRefusal.ModeChanged);
+
+    Assert.areEqual(ApprovalRefusal.ModeChanged, Approval.fromJson(denied.toJson()).refusal);
+    for (const reason of Object.values(ApprovalRefusal))
+      Assert.areEqual(reason, Approval.fromJson(pending.withRefusal(null, "t2", reason).toJson()).refusal);
+    Assert.isFalse(Object.hasOwn(pending.withDecision("decline", "t2").toJson(), "refusal"));
+    Assert.areEqual(null, Approval.fromJson(ApprovalTests.json).refusal);
+    Assert.throws(() => Approval.fromJson({ ...ApprovalTests.json, refusal: ApprovalRefusal.ModeChanged }), ArgumentException);
+    Assert.throws(() => pending.withRefusal("accept", "t2", ApprovalRefusal.ModeChanged), ArgumentException);
+  }
 
   @TestMethod
   public holdsAPendingRequestWithTheProvidersOptions(): void {

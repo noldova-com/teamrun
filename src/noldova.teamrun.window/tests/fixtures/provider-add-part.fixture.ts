@@ -9,11 +9,24 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { AuthStatus, MethodName, Provider, ProviderCreateParams } from "@noldova/teamrun.protocol";
+import {
+  AcpAgentEntry,
+  AcpAgentListing,
+  AuthStatus,
+  MethodName,
+  Provider,
+  ProviderCreateParams,
+  type ProviderKind,
+  ProviderKindInstallation,
+  ProviderKindInstallState
+} from "@noldova/teamrun.protocol";
+import { userEvent } from "vitest/browser";
 
 import { ProviderAddComponent } from "../../src/app/components/provider-add/provider-add.component";
 import { ProviderTerminalComponent } from "../../src/app/components/provider-terminal/provider-terminal.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { Resources } from "../../src/resources";
+import type { DeferredResponse } from "./deferred-response.fixture";
 import { FakeEmbeddedTerminals } from "./fake-embedded-terminals.fixture";
 import { FakeTerminalLauncher } from "./fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -93,11 +106,43 @@ export class ProviderAddPart {
     return part;
   }
 
+  public static createForAgentAsync(agent: ProviderKind, adding: DeferredResponse): Promise<ProviderAddPart> {
+    const kinds = [SampleData.codex, SampleData.claude];
+    return ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()))
+      .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry(agent.id, agent.displayName, "1.1.0", "Works through your tasks", null, null, false,
+        false)], [], null, SampleData.timestamp).toJson())
+      .answer(MethodName.AcpAgentIcon, () => null)
+      .answer(MethodName.AcpAgentAdd, async () => {
+        const answer = await adding.promise;
+        kinds.push(agent);
+        return answer;
+      })
+      .answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation(agent.id, ProviderKindInstallState.Installing, null, 0, 100).toJson()));
+  }
+
   public async reopenAsync(): Promise<ProviderAddPart> {
     this.fixture.destroy();
     const part = new ProviderAddPart(this.context, this.store, this.terminals, this.nextFolder);
     await Wait.until(() => expect(part.nameField.value).not.toBe(""));
     return part;
+  }
+
+  public async startAddingAsync(agent: ProviderKind): Promise<void> {
+    const card = this.card(Resources.acpCardName);
+    const add = `.nol-teamrun-acp-agent[data-agent="${agent.id}"] .nol-teamrun-acp-add`;
+    card.focus();
+    card.click();
+    await Wait.until(() => expect(document.querySelector(add)).not.toBeNull());
+    PartReads.buttonOf(document.querySelector(add)).click();
+    await Wait.until(() => expect(this.context.count(MethodName.AcpAgentAdd)).toBe(1));
+    await userEvent.keyboard("{Escape}");
+    await Wait.until(() => expect([document.querySelector("nol-teamrun-acp-agents-dialog"), document.activeElement]).toEqual([null, card]));
+  }
+
+  public async finishAddingAsync(agent: ProviderKind, adding: DeferredResponse): Promise<void> {
+    adding.resolve(null);
+    await Wait.until(() => expect(this.pressed).toEqual([agent.displayName]));
+    await this.fixture.whenStable();
   }
 
   public one(selector: string): HTMLElement {

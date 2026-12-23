@@ -1443,7 +1443,7 @@ describe("ConversationMembersComponent", () => {
         expect(getComputedStyle(folders.button()).color).not.toBe(plainColour);
     });
 
-    it("sets each folder's path on one muted mono line under its name, Replace's and Detach's labels under the folder's name, the folders' glyphs over Add's icon, each extra folder's close button on its name line at the menu's end, and cuts a long name and path with an ellipsis", async () => {
+    it("sets each folder's path on one muted line in the menu's own font under its name, Replace's and Detach's labels under the folder's name, the folders' glyphs over Add's icon, each extra folder's close button on its name line at the menu's end, and cuts a long name and path with an ellipsis", async () => {
       const long = `/home/ada/${"a-very-long-folder-name-".repeat(12)}end`;
       await create(t => folderChat.answerOn(t));
       await store.addFolder(SampleData.conversation.id, long);
@@ -1462,10 +1462,8 @@ describe("ConversationMembersComponent", () => {
       const caption = PartReads.one(menu, ".nol-menu-label");
       const actionLabels = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel)].map(t => PartReads.one(t, ".nol-menu-item-label"));
       const addIcon = PartReads.one(menuItem(Resources.addFolderLabel), ".nol-menu-item-icon");
-      const mono = document.body.appendChild(document.createElement("span"));
-      mono.style.fontFamily = "var(--nol-font-mono)";
-      const monoFamily = getComputedStyle(mono).fontFamily;
-      mono.remove();
+      const paths = [...menu.querySelectorAll(".nol-teamrun-folder-path")];
+      const family = getComputedStyle(name).fontFamily;
       const face = AppearanceFixture.measureLook("icon-button");
       const end = AppearanceFixture.measureLook("menu-item-inset") + AppearanceFixture.measureLook("menu-item-padding");
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -1481,8 +1479,9 @@ describe("ConversationMembersComponent", () => {
       AppearanceFixture.expectPixels(remove.right - (remove.width - face) / 2, box(extraRow).right - end);
       expect(box(extraName).right).toBeLessThanOrEqual(remove.left + (remove.width - face) / 2 + 0.5);
       AppearanceFixture.expectPixels(box(extraRow).height, box(mainRow).height);
-      expect([getComputedStyle(path).fontFamily, getComputedStyle(path).fontSize, getComputedStyle(longPath).textOverflow, getComputedStyle(longPath).whiteSpace])
-        .toEqual([monoFamily, `${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
+      expect(paths.map(t => getComputedStyle(t).fontFamily)).toEqual([family, family, family]);
+      expect([getComputedStyle(path).fontSize, getComputedStyle(longPath).textOverflow, getComputedStyle(longPath).whiteSpace])
+        .toEqual([`${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
       if (forcedColors === "none")
         expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
       expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height])
