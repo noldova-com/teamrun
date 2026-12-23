@@ -466,6 +466,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It also has Messages from other chats (`teamrun.otherChatMessages`, Folded or Open, Folded by default), which folds or opens a sent message's line and a wake row that brought no reply back.
   Messages from other chats also controls the initial fold of a message another chat's teammate sends and each reply a chat's wake brings back.
   The sender's place opens its chat when available.
+  A chat's name in a line, and a `teamrun-chat:` link in a text, opens a preview tab through `ConversationActions.openClicked`, whose `SecondClick` keeps the tab on a double-click and takes that click from the chat that has just opened; Ctrl+Enter or Cmd+Enter keeps it too, and so does any other than a plain click on a link (#2199).
   The chevron toggles the text under the sender's name, with a `reply` tag on a wake's reply.
   Only the person's own words offer Rewind.
   An opened incoming message keeps each text detail's sequence so its preview can show the same loading status and Retry control as a clipped answer.

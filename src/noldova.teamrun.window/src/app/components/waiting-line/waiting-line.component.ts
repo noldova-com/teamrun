@@ -36,12 +36,13 @@ import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
   selector: "nol-teamrun-waiting-line",
-  imports: [ButtonComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
+  imports: [ButtonComponent, KeepsTabDirective, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
   providers: [ApprovalContentService.provider, ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./waiting-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "./waiting-line.component.css"],
@@ -307,7 +308,11 @@ export class WaitingLineComponent {
   }
 
   protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keep(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected openLink(opened: LinkOpenEvent): void {
