@@ -30,19 +30,21 @@ class DiskLooks implements Disposable {
   private readonly entries = mock.method(fs, "lstatSync");
   private readonly states = mock.method(fs, "statSync");
   private readonly contents = mock.method(fs, "readFileSync");
-  private readonly realPaths = mock.method(fs.realpathSync, "native");
+  private readonly opened = mock.method(fs, "openSync");
+  private readonly nativeRealPaths = mock.method(fs.realpathSync, "native");
+  private readonly realPaths = mock.method(fs, "realpathSync");
 
   public constructor() {
     syncBuiltinESMExports();
   }
 
   public at(isMeant: (path: string) => boolean): string {
-    return [this.exists, this.entries, this.states, this.contents, this.realPaths]
+    return [this.exists, this.entries, this.states, this.contents, this.opened, this.nativeRealPaths, this.realPaths]
       .flatMap(t => t.mock.calls.map(u => String(u.arguments[0]))).filter(isMeant).join("|");
   }
 
   public [Symbol.dispose](): void {
-    for (const look of [this.exists, this.entries, this.states, this.contents, this.realPaths])
+    for (const look of [this.exists, this.entries, this.states, this.contents, this.opened, this.nativeRealPaths, this.realPaths])
       look.mock.restore();
     syncBuiltinESMExports();
   }

@@ -14,32 +14,38 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ToolPaths } from "@noldova/teamrun.core";
+import { ToolPaths, TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AcpRequestException, AcpTerminals, CursorImageReader, GrokHome, GrokImageReader, Resources, ScratchFolder, StartedProcess } from "@noldova/teamrun.providers";
+import { ApprovalKind, AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AcpRequestException, AcpTerminals, AppServerClientInfo, CursorImageReader, GrokHome, GrokImageReader, LocalAdapter, Resources, ScratchFolder, StartedProcess }
+  from "@noldova/teamrun.providers";
 
+import { LocalChatServer } from "../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../fixtures/recording-turn-listener.fixture.js";
 import { SettledProcessTree } from "../fixtures/settled-process-tree.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
+import { TrackedProcessStarter } from "../fixtures/tracked-process-starter.fixture.js";
 
 class DiskLooks implements Disposable {
   private readonly exists = mock.method(fs, "existsSync");
   private readonly entries = mock.method(fs, "lstatSync");
   private readonly states = mock.method(fs, "statSync");
   private readonly contents = mock.method(fs, "readFileSync");
-  private readonly realPaths = mock.method(fs.realpathSync, "native");
+  private readonly opened = mock.method(fs, "openSync");
+  private readonly nativeRealPaths = mock.method(fs.realpathSync, "native");
+  private readonly realPaths = mock.method(fs, "realpathSync");
 
   public constructor() {
     syncBuiltinESMExports();
   }
 
   public at(isMeant: (path: string) => boolean): string {
-    return [this.exists, this.entries, this.states, this.contents, this.realPaths]
+    return [this.exists, this.entries, this.states, this.contents, this.opened, this.nativeRealPaths, this.realPaths]
       .flatMap(t => t.mock.calls.map(u => String(u.arguments[0]))).filter(isMeant).join("|");
   }
 
   public [Symbol.dispose](): void {
-    for (const look of [this.exists, this.entries, this.states, this.contents, this.realPaths])
+    for (const look of [this.exists, this.entries, this.states, this.contents, this.opened, this.nativeRealPaths, this.realPaths])
       look.mock.restore();
     syncBuiltinESMExports();
   }
@@ -124,6 +130,30 @@ export class LeftAlonePathsTests {
       AcpRequestException);
 
     Assert.areEqual(Resources.formatAcpTerminalOutside("Agent", away.path), refused.message);
+    Assert.areEqual(String.empty, away.looks);
+  }
+
+  @TestMethod
+  public async asksBeforeALocalModelReadsAFolderLeftAloneAndListsItsNameWithoutLookingAtItAsync(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using profile = new TemporaryDirectory();
+    LeftAlonePathsTests.folder(directory.resolve("near"));
+    using away = new LeftAloneFolder(LeftAlonePathsTests.folder(directory.resolve("away")));
+    await using server = await LocalChatServer.start();
+    server.answer({ calls: [{ name: "list_files", arguments: { path: "." } }, { name: "read_file", arguments: { path: "away/a.txt" } }] });
+    const adapter = new LocalAdapter({}, new TrackedProcessStarter(), new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"));
+    const provider = new Provider("p1", "local", "Fake", profile.path, AuthStatus.LoggedIn, null, null, null, null, "2026-12-10T00:00:00Z", true, false, null, null,
+      server.address);
+    const listener = new RecordingTurnListener();
+    listener.decisions.push("deny");
+
+    await adapter.runTurn(new TurnRequest(provider, directory.path, "Go.", new RequestedSettings("local", null, null, null, "ask"), null), listener,
+      new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "read_file"]]), JSON.stringify(listener.asks.map(t => [t.kind, t.nativeKind])));
+    Assert.areEqual(JSON.stringify([["away", "near/"], ["The person denied this."]]),
+      JSON.stringify(server.messages(1).slice(-2).map(t => String(t["content"]).split("\n").sort())));
     Assert.areEqual(String.empty, away.looks);
   }
 

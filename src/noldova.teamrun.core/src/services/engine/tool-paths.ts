@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { lstatSync, readlinkSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { win32 } from "node:path";
 
 import "@noldova/context.core";
@@ -18,12 +18,16 @@ export class ToolPaths {
   private readonly root: string;
   private readonly platform: string;
   private readonly linkOf: (path: string) => string | null;
+  private readonly realPathOf: (path: string) => string;
   private readonly plain: Set<string> = new Set();
+  private realRoot: string | null = null;
 
-  public constructor(root: string, platform: string = process.platform, linkOf: (path: string) => string | null = ToolPaths.readLink) {
+  public constructor(root: string, platform: string = process.platform, linkOf: (path: string) => string | null = ToolPaths.readLink,
+    realPathOf: (path: string) => string = realpathSync.native) {
     this.root = platform === Resources.windowsPlatform ? win32.resolve(root) : root;
     this.platform = platform;
     this.linkOf = linkOf;
+    this.realPathOf = realPathOf;
   }
 
   public reach(path: string): string | null {
@@ -77,7 +81,23 @@ export class ToolPaths {
 
   private isNear(path: string): boolean {
     const share = ToolPaths.shareOf(path);
-    return Object.isNull(share) || share === ToolPaths.shareOf(this.root);
+    return Object.isNull(share) || share === ToolPaths.shareOf(this.root) || share === ToolPaths.shareOf(this.realRootPath());
+  }
+
+  private realRootPath(): string {
+    this.realRoot ??= this.readRealRoot();
+    return this.realRoot;
+  }
+
+  private readRealRoot(): string {
+    try {
+      return win32.resolve(this.realPathOf(this.root));
+    }
+    catch (error) {
+      if (!FileSystemErrors.isFileSystemError(error))
+        throw error;
+      return this.root;
+    }
   }
 
   private static shareOf(path: string): string | null {

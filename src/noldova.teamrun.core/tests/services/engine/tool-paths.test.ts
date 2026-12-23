@@ -63,6 +63,35 @@ export class ToolPathsTests {
   }
 
   @TestMethod
+  @TestData("Z:\\repo")
+  @TestData("C:\\linked")
+  public reachesTheShareThatTheFolderReallyLiesOnAndResolvesTheFolderOnce(root: string): void {
+    const resolved: string[] = [];
+    const paths = new ToolPaths(root, "win32", ToolPathsTests.links({ [`${root}\\up`]: "\\\\nas\\work\\up" }), t => {
+      resolved.push(t);
+      return "\\\\nas\\work\\repo";
+    });
+
+    Assert.areEqual(`${root}\\a.txt`, paths.reach(`${root}\\a.txt`));
+    Assert.areEqual(0, resolved.length);
+    Assert.areEqual("\\\\NAS\\Work\\repo\\a.txt", paths.reach("\\\\NAS\\Work\\repo\\a.txt"));
+    Assert.areEqual("\\\\nas\\work\\up\\a.txt", paths.reach(`${root}\\up\\a.txt`));
+    Assert.isNull(paths.reach("\\\\nas\\other\\a.txt"));
+    Assert.areEqual(root, resolved.join("|"));
+  }
+
+  @TestMethod
+  public comparesWithTheFolderAsWrittenWhenItCannotBeResolvedAndRethrowsAnyOtherFailure(): void {
+    const missing = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT", syscall: "realpath" });
+    const failing = (error: Error): ToolPaths => new ToolPaths("Z:\\repo", "win32", ToolPathsTests.links({}), () => {
+      throw error;
+    });
+
+    Assert.isNull(failing(missing).reach("\\\\nas\\work\\a.txt"));
+    Assert.throws(() => failing(new TypeError("other")).reach("\\\\nas\\work\\a.txt"), TypeError);
+  }
+
+  @TestMethod
   public followsEachLinkItselfAndStopsBeforeOneThatLeadsToTheNetwork(): void {
     const read: string[] = [];
     const paths = new ToolPaths("C:\\repo", "win32", ToolPathsTests.links({
