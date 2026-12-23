@@ -322,6 +322,7 @@ export class Resources {
   public static readonly piTextDelta: string = "text_delta";
   public static readonly piThinkingDelta: string = "thinking_delta";
   public static readonly piAssistantRole: string = "assistant";
+  public static readonly piUserRole: string = "user";
   public static readonly piErrorStopReason: string = "error";
   public static readonly piHandledDisposition: string = "handled";
   public static readonly piImageType: string = "image";

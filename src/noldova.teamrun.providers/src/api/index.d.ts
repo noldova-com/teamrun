@@ -7039,6 +7039,7 @@ export declare class Resources {
   public static readonly piTextDelta: string;
   public static readonly piThinkingDelta: string;
   public static readonly piAssistantRole: string;
+  public static readonly piUserRole: string;
   public static readonly piErrorStopReason: string;
   public static readonly piHandledDisposition: string;
   public static readonly piImageType: string;
@@ -9717,6 +9718,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * `true`: its turns take TeamRun's tools.
    */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /**
    * The `claude` provider, its profile's usual folder, which is also its one person folder, decided from TeamRun's own environment
    * until `refreshDescriptorAsync` decides it from the environment Claude Code is given.
@@ -15672,6 +15675,8 @@ export declare class PiAdapter implements IProviderAdapter {
   public readonly planMode: string | null;
   /** `true`: TeamRun's extension adds TeamRun's MCP server to a turn's Pi through `pi.registerMcpServer`, with the turn's tools token. */
   public readonly takesTeamRunTools: boolean;
+  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
+  public readonly answersPersonByTool: boolean;
   /** `null`: Pi has no sub-agents of its own. */
   public readonly backgroundSubAgentsNote: InstructionKey | null;
 
@@ -15910,6 +15915,15 @@ export declare class PiTurn {
    * after it are still handled.
    */
   public handle(event: JsonReader): Promise<void>;
+
+  /**
+   * Keeps a steer about to go into Pi's queue and reports it to the listener. Pi's `message_start` of a user message, after the prompt's own, says its
+   * model got the oldest one still kept.
+   */
+  public queueSteer(steer: TurnSteer): void;
+
+  /** Drops a steer Pi refused. */
+  public dropSteer(steer: TurnSteer): void;
 }
 
 /**

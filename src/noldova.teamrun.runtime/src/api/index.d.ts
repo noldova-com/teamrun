@@ -1082,6 +1082,18 @@ export declare class Resources {
   public static readonly moveCommandChatIdDescription: string;
   /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
   public static readonly moveCommandNoRunningTurn: string;
+  /** The title of `teamrun_answer_person`. */
+  public static readonly answerPersonTitle: string;
+  /** The description of `teamrun_answer_person`. */
+  public static readonly answerPersonDescription: string;
+  /** The description of `teamrun_answer_person`'s `text`. */
+  public static readonly answerPersonTextDescription: string;
+  /** What `teamrun_answer_person` answers once the person has the text. */
+  public static readonly answerPersonShown: string;
+  /** The refusal of `teamrun_answer_person` when its turn has ended. */
+  public static readonly answerPersonNoRunningTurn: string;
+  /** The `_meta` of a tool that Claude Code puts into a session's first request instead of loading it on demand. */
+  public static readonly alwaysLoadedMeta: JsonObject;
   /** The name of the tool that raises a flag for the person. */
   public static readonly flagTool: string;
   /** The title of `teamrun_flag_for_person`. */
@@ -2247,6 +2259,11 @@ export declare class TeamRunTools {
    * read-only, with no arguments, and refused to the default teammate.
    */
   public static readonly organizationPlace: IToolDescriptor;
+  /**
+   * `teamrun_answer_person`: shows the person the calling turn's answer to a message they sent while its reply runs; read-only, since it writes
+   * only into that reply, so it also works in a read-only mode, and listed only to a turn whose adapter `answersPersonByTool`.
+   */
+  public static readonly answerPerson: IToolDescriptor;
 
   /**
    * `teamrun_read_organization`: reads the whole of each organization the calling teammate is placed in, or of the one `organization_id` names;
@@ -2818,6 +2835,29 @@ export declare class CommandMoveTool implements IToolHandler {
    * @returns The reply's message, marked with the tool's origin.
    * @throws ToolFailureException `Refused` for a blank `teammate_id` or `chat_id` and once the calling turn has ended; the method's failure as
    * `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report or a reply with nothing to move.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_answer_person`: shows the person the calling turn's answer to the messages they sent into its reply, through
+ * `MethodName.PersonAnswer` with the calling turn's token.
+ */
+export declare class AnswerPersonTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.PersonAnswer`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Shows `text` to the person.
+   * @param call The call.
+   * @returns That the answer was shown, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank `text` and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it when no message of the person's waits for an answer.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

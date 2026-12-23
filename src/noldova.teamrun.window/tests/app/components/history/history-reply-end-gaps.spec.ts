@@ -122,7 +122,8 @@ describe("HistoryComponent's gap after a reply's end", () => {
       : new AttachmentContent("chart.png", "image/png", 4, JSON.stringify(t).includes("wide") ? widePicture : picture).toJson());
     return feed;
   };
-  const endsOf = (id: string, end: ReplyEnd): readonly HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=${id}] ${end.edge}`);
+  const endsOf = (id: string, end: ReplyEnd): readonly HTMLElement[] =>
+    feed.all(`nol-teamrun-history-message[data-message-id=${id}] ${end.edge}`).filter(t => Object.isNull(t.closest(".steered-message")));
   const isSeen = (element: Element): boolean => {
     const box = element.getBoundingClientRect();
     return box.width > 1 && box.height > 1 && element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
@@ -195,6 +196,22 @@ describe("HistoryComponent's gap after a reply's end", () => {
 
         expect(gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding))).toEqual([]);
       });
+
+  it.each(GapCase.all)(
+    "is the same before a message sent into the reply as before an ordinary one, at $width and $size px, with only the last text shown: $isLastTextOnly",
+    async ({ width, size, isLastTextOnly }) => {
+      chat(width, size, isLastTextOnly);
+      const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
+      for (const end of [text, ...cards, ...others]) {
+        const id = add(end, ends.size + 2);
+        ends.set(id, end);
+        feed.steer("Thanks.", ends.size + 1, id);
+      }
+      await feed.own("Go.", 40).openAsync();
+      await readyAsync(ends);
+
+      expectEven(ends, gapAfter(plain, text));
+    });
 
   for (const end of [text, ...cards])
     it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async ({ width, size }) => {

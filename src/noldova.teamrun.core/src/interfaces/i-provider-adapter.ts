@@ -33,6 +33,7 @@ export interface IProviderAdapter {
   readonly subAgentUnavailable?: string | undefined;
   readonly backgroundSubAgentsNote?: InstructionKey | null;
   readonly takesTeamRunTools?: boolean;
+  readonly answersPersonByTool?: boolean;
   readonly planMode?: string | null;
   readonly planExitKind?: string | null;
 

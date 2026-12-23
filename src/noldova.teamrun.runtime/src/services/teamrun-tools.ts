@@ -8,6 +8,7 @@
 
 import { type IToolDescriptor, ToolRisk } from "@noldova/desktop.runtime";
 import type { JsonObject } from "@noldova/context.json";
+import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { PanelName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { TeamRunTool } from "../models/teamrun-tool.js";
@@ -81,6 +82,9 @@ export class TeamRunTools {
 
   public static readonly readOrganization: IToolDescriptor = TeamRunTools.reading(Resources.readOrganizationTool, Resources.readOrganizationTitle,
     Resources.readOrganizationDescription, { [Resources.organizationIdArgument]: { type: "string", minLength: 1, description: Resources.readOrganizationIdDescription } });
+
+  public static readonly answerPerson: IToolDescriptor = TeamRunTools.reading(CoreResources.answerPersonTool, Resources.answerPersonTitle,
+    Resources.answerPersonDescription, { [Resources.textArgument]: TeamRunTools.text(Resources.answerPersonTextDescription) }, [Resources.textArgument]);
 
   private static reading(name: string, title: string, description: string, properties: JsonObject, required: readonly string[] = []): IToolDescriptor {
     return {
