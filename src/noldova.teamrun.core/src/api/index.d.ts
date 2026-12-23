@@ -2546,9 +2546,10 @@ export interface IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
@@ -2889,6 +2890,12 @@ export interface IApprovalsService {
    * @param transaction The transaction to work in; a new one when left out.
    */
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -4228,6 +4235,10 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** Who the card names as the sender when an update's restart couldn't read who sent a reply's work. */
+  public static readonly handOffSenderUnknown: string;
+  /** The mode that card names for such a sender. */
+  public static readonly handOffSenderModeUnknown: string;
   /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
   public static readonly commandLineHandOffSide: string;
   /**
@@ -5199,6 +5210,14 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
+  /** The id of {@link KeptRepliesMigration}. */
+  public static readonly keptRepliesMigrationId: string;
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  public static readonly keepReply: string;
+  /** Reads the replies that wait for an update. */
+  public static readonly selectKeptReplies: string;
+  /** Lets go of a kept reply by its id, as it starts. */
+  public static readonly deleteKeptReply: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -6923,6 +6942,19 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+  /** The note of a reply that an update ended after it had done something. */
+  public static readonly replyInterruptedByUpdate: string;
+  /**
+   * The log's line for replies that couldn't be kept for the start after an update.
+   * @param failure The kind of the failure.
+   */
+  public static formatRepliesNotKept(failure: string): string;
+  /**
+   * The log's line for a chat's kept replies that couldn't start after an update.
+   * @param chatId The chat.
+   * @param failure The kind of the failure.
+   */
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -9846,6 +9878,27 @@ export declare class ActiveRun {
    * @param stop The stop.
    */
   public noteStopper(stop: ReplyStop): void;
+
+  /**
+   * True once {@link stopForUpdate} ended the run, unless it was cancelled before.
+   */
+  public get isStoppedByUpdate(): boolean;
+
+  /**
+   * Cancels the run because an update stops the runtime.
+   */
+  public stopForUpdate(): void;
+
+  /**
+   * True once the run was cancelled for another reason than an update that stops the runtime, such as the person's Stop.
+   */
+  public get isStoppedByPerson(): boolean;
+
+  /**
+   * Stops the run of the reply that takes this one's work over, for the same reason this run was stopped, and leaves it alone when this run wasn't.
+   * @param next The run of the reply that takes over.
+   */
+  public passStopTo(next: ActiveRun): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -13555,9 +13608,10 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  public endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -13667,6 +13721,12 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  public updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -16017,6 +16077,22 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
+/** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+export interface IPreparedUpdates {
+  /** Whether one is being prepared now. */
+  readonly isUpdating: boolean;
+  /** The number of the last one that is over, for {@link hasRefusedSince}. */
+  readonly lastUpdate: number;
+  /**
+   * Whether one that began to be prepared after another, also one that was given up, refused a program that may be a provider's, so that a reply's
+   * failure is the update's and not its own.
+   * @param update The {@link lastUpdate} read before.
+   * @param kind The kind of the reply's provider.
+   * @param providerId The reply's provider, or null for its kind's own account.
+   */
+  hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
+}
+
 export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
@@ -16176,6 +16252,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
+
+  /**
+   * Whether an update ended the run before it did anything, so its reply is still running in the database and goes back to waiting.
+   */
+  public get hasYielded(): boolean;
+
+  /**
+   * Follows the updates that Noldova Desktop prepares from now on. A failure after one refused the provider's program, and the stop for one, end the
+   * reply as interrupted, or leave it to wait again when it hasn't done anything; a used-up limit and a failure that names an action stay failures.
+   * Any other failure than a refused program's keeps its own reason too.
+   * @param updates The updates being prepared.
+   * @param work The reply's work, which tells whether it can run again.
+   */
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -16809,6 +16899,26 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * start again.
    */
   public resumeAgentsAsync(): Promise<void>;
+
+  /**
+   * Holds every reply that hasn't started, whoever asked for it, because an update is being prepared and no program can start until it is over. Running
+   * replies go on. A held reply stays pending and is kept in the database, so that the next start answers it once. {@link shutdown} during the update
+   * ends a running reply that has done something as interrupted, and keeps one that hasn't as it keeps a held one.
+   */
+  public prepareUpdate(): void;
+
+  /**
+   * Records that the update being prepared refused to start a program, so that a reply of that provider that fails then waits for the update, or ends
+   * as interrupted by it once it has done something, instead of showing the provider's own words. Any other failure keeps its own reason.
+   * @param kind The kind of the provider whose program it was, or null when it isn't known.
+   * @param providerId The provider whose program it was, or null when it isn't known.
+   */
+  public noteProgramRefused(kind: string | null, providerId: string | null): void;
+
+  /**
+   * Lets everything that waited since {@link prepareUpdate} go, in each chat's usual order, because the update was given up.
+   */
+  public giveUpUpdateAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -19021,6 +19131,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
+export declare class KeptRepliesMigration extends SqlMigration {
+  /** Uses the fixed kept replies migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -20709,6 +20828,10 @@ export declare class ReplyWork {
    * The turn the provider began on its own that this reply shows, or `null` for a reply to a message.
    */
   public readonly wake: WakeTurn | null;
+  /**
+   * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
+   */
+  public readonly chain: string;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
@@ -20818,6 +20941,32 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Whether a sender of this reply's work can't be told, as after a restart that couldn't read it, so that the person is asked as for a sender that
+   * may only read.
+   */
+  public get hasUnknownSender(): boolean;
+
+  /**
+   * Whether this reply takes up work that was done before it or read more than its own message, so that it can't simply run again: it continues
+   * another reply, follows a turn its provider began, or read an urgent message.
+   */
+  public get continuesWork(): boolean;
+
+  /**
+   * Whether this reply keeps its place in its chat, because it had started before an update sent it back to waiting.
+   */
+  public get keepsPlace(): boolean;
+
+  /**
+   * Gives this reply the senders it had before a restart.
+   * @param handOffs The hand-offs that had joined it.
+   * @param standsFor The replies and hand-offs it stood in for.
+   * @param sentBy The replies its message was sent by.
+   * @param hasUnknown Whether some of them can't be told.
+   */
+  public takeSenders(handOffs: readonly Message[], standsFor: readonly Message[], sentBy: readonly Message[], hasUnknown: boolean): void;
+
+  /**
    * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
    */
   public get takenIn(): readonly Message[];
@@ -20840,6 +20989,12 @@ export declare class ReplyWork {
    * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
+
+  /**
+   * The same work with its reply pending again and a run of its own, for a reply that an update ended before it did anything.
+   * @returns The work, not started.
+   */
+  public again(): ReplyWork;
 
   /**
    * Marks the reply's turn as started.
@@ -21343,6 +21498,13 @@ export declare class ParticipantContext {
    * @param transaction The transaction to read in; none by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.

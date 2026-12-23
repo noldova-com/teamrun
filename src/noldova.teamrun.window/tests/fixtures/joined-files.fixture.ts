@@ -9,7 +9,6 @@
 import { ContentClip, DetailKind, type FileChangeSummary, Message, MessageAuthor, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { CardGaps } from "./card-gaps.fixture";
-import { MessageGlyphs } from "./message-glyphs.fixture";
 import type { OtherChatsFeed } from "./other-chats-feed.fixture";
 import { ReplyMoment } from "./reply-moment.fixture";
 import { Required } from "./required.fixture";
@@ -46,7 +45,7 @@ export class JoinedFiles {
     const message = Required.of(card.closest("nol-message"));
     const { top, bottom } = card.getBoundingClientRect();
     return new CardGaps(top - Required.of(above.at(-1)).getBoundingClientRect().bottom,
-      Required.of(message.querySelector(".nol-message-footer")).getBoundingClientRect().top - bottom, MessageGlyphs.textGapOf(message));
+      Required.of(message.querySelector(".nol-message-footer")).getBoundingClientRect().top - bottom);
   }
 
   public static edit(path: string, diff: string, kind: string = "update", sequence: number = 0): MessageDetail {

@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.35",
+  "version": "0.0.36",
   "description": "Desktop app for working with AI agents as a team",
   "workspaces": [
     "src/noldova.teamrun.window.app"
@@ -161,7 +161,9 @@
       },
       "typeOnlyPeers": {
         "@anthropic-ai/claude-agent-sdk@0.3.354": {
-          "peers": ["@anthropic-ai/sdk"],
+          "peers": [
+            "@anthropic-ai/sdk"
+          ],
           "reason": "The Agent SDK's type declarations name it, as TeamRun's own code does, and no script of either loads it."
         }
       }
@@ -186,7 +188,7 @@
     "start": "noldova-desktop-build start"
   },
   "dependencies": {
-    "@noldova/browser": "0.0.14",
+    "@noldova/browser": "0.0.15",
     "@noldova/checkpoints": "0.0.21",
     "@noldova/computer-use": "0.0.7",
     "@noldova/context.collections": "0.0.20",
@@ -205,7 +207,7 @@
     "@noldova/git": "0.0.62",
     "@noldova/git.azure-devops": "0.0.62",
     "@noldova/git.github": "0.0.62",
-    "@noldova/teamrun": "0.0.35",
+    "@noldova/teamrun": "0.0.36",
     "@noldova/terminal": "0.0.27"
   },
   "devDependencies": {

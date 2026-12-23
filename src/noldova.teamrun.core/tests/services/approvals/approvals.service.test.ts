@@ -72,6 +72,26 @@ export class ApprovalsServiceTests {
   }
 
   @TestMethod
+  public async updatesAPendingRequestOnlyWhileItWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    const [waiting, decided] = ["a1", "a2"].map(t => ApprovalsServiceTests.approval(t, "m1"));
+    Assert.isDefined(waiting, "The first request is missing.");
+    Assert.isDefined(decided, "The second request is missing.");
+    await host.approvals.insertAsync(waiting);
+    await host.approvals.insertAsync(decided);
+    await host.approvals.updateAsync(decided.withDecision("accept", "t2"));
+
+    const updated = [await host.approvals.updatePendingAsync(waiting.withCancellation("t3")), await host.approvals.updatePendingAsync(decided.withCancellation("t3")),
+      await host.approvals.updatePendingAsync(ApprovalsServiceTests.approval("gone", "m1"))];
+
+    Assert.areEqual("true,false,false", updated.join());
+    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync("a1"))?.status);
+    Assert.areEqual(ApprovalStatus.Approved, (await host.approvals.findAsync("a2"))?.status);
+  }
+
+  @TestMethod
   public async keepsTypedTextOnlyInARequestThatWaitsAndNeverInTheChangeFeed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

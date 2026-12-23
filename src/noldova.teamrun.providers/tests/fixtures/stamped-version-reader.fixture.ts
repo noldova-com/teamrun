@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CommandRunner, ExecutableVersionReader, type ProcessCommand } from "@noldova/teamrun.providers";
+import type { ProcessCommand } from "@noldova/teamrun.providers";
 
 import { CountWaiter } from "./count-waiter.fixture.js";
+import { UntimedVersionReader } from "./untimed-version-reader.fixture.js";
 import { WatchingProcessStarter } from "./watching-process-starter.fixture.js";
 
-export class StampedVersionReader extends ExecutableVersionReader {
+export class StampedVersionReader extends UntimedVersionReader {
   private readonly starter: WatchingProcessStarter;
   private readonly ending: CountWaiter = new CountWaiter();
 
@@ -23,7 +24,7 @@ export class StampedVersionReader extends ExecutableVersionReader {
   public beforeAnswerAsync: (() => Promise<void>) | null = null;
 
   public constructor(starter: WatchingProcessStarter = new WatchingProcessStarter(() => undefined)) {
-    super(new CommandRunner(starter), 5000);
+    super(starter);
     this.starter = starter;
   }
 

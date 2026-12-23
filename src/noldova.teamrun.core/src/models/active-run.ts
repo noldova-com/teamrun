@@ -28,6 +28,7 @@ export class ActiveRun {
   private firstStart: string | null = null;
   private stopText: string | null = null;
   private stoppedBy: ReplyStop | null = null;
+  private updated: boolean = false;
 
   public readonly messageId: string;
 
@@ -74,6 +75,26 @@ export class ActiveRun {
   public noteStopper(stop: ReplyStop): void {
     if (!this.cancelled)
       this.stoppedBy = stop;
+  }
+
+  public get isStoppedByUpdate(): boolean {
+    return this.updated;
+  }
+
+  public stopForUpdate(): void {
+    this.updated ||= !this.cancelled;
+    this.cancel();
+  }
+
+  public get isStoppedByPerson(): boolean {
+    return this.cancelled && !this.updated;
+  }
+
+  public passStopTo(next: ActiveRun): void {
+    if (this.updated)
+      next.stopForUpdate();
+    else if (this.cancelled)
+      next.cancel();
   }
 
   public get isOpen(): boolean {

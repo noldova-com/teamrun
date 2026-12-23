@@ -8,11 +8,12 @@
 
 import path from "node:path";
 
-import { type IRuntimePartContext, type OwnedProcess, ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
+import { type IRuntimePartContext, type OwnedProcess, ProcessRequest, SecretInput, UpdatePreparingException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { type IProcessStarter, InvalidOperationException, type ProcessCommand, Resources as ProvidersResources, SharedMcpLauncher, StartedProcess }
-  from "@noldova/teamrun.providers";
+import {
+  type IProcessStarter, InvalidOperationException, type ProcessCommand, type ProcessOrigin, Resources as ProvidersResources, SharedMcpLauncher, StartedProcess
+} from "@noldova/teamrun.providers";
 
 import { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
 import { Resources } from "../resources.js";
@@ -21,11 +22,13 @@ export class RuntimeProcessStarter implements IProcessStarter {
   private readonly context: IRuntimePartContext;
   private readonly workFolder: string;
   private readonly platform: string;
+  private readonly onRefused: ((origin: ProcessOrigin | null) => void) | null;
 
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string) {
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused: ((origin: ProcessOrigin | null) => void) | null = null) {
     this.context = context;
     this.workFolder = workFolder;
     this.platform = platform;
+    this.onRefused = onRefused;
   }
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null,
@@ -44,6 +47,8 @@ export class RuntimeProcessStarter implements IProcessStarter {
       owned => RuntimeProcessStarter.attach(started, owned),
       (error: unknown) => {
         this.context.log.write(Resources.formatProgramNotStarted(path.basename(command.executable), command.origin, CoreResources.formatFailureKind(error)));
+        if (error instanceof UpdatePreparingException)
+          this.onRefused?.(command.origin);
         RuntimeProcessStarter.refuse(started, error instanceof Error ? error : new ProcessNotStartedException(path.basename(command.executable), error));
       });
 
