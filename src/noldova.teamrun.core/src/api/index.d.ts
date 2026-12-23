@@ -5824,6 +5824,14 @@ export declare class Resources {
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
+  /**
+   * Formats the log line of a sent message's files that couldn't be removed.
+   * @param chatId The message's chat.
+   * @param reason Why, as {@link formatFailureReason} gives it.
+   * @returns The line.
+   */
+  public static formatSentFilesNotRemoved(chatId: string, reason: string): string;
+
   /** The log line for a waiting message's files that couldn't be removed; the message's own change goes on. */
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string;
   /** The log line for a deleted chat's waiting files that couldn't be removed; the delete goes on. */
