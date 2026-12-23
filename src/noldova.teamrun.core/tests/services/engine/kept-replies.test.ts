@@ -15,9 +15,9 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
-  ChatMemberModeParams, ChatMemberParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload, ReplyAction, RequestedSettings, SenderEnvironment, type Teammate,
-  TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
+  ChatMemberModeParams, ChatMemberParams, ChatSessionResetParams, CommandStartParams, DetailKind, Harness, type Message, MessageDelivery,
+  MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload, ReplyAction, RequestedSettings,
+  SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -628,6 +628,7 @@ export class KeptRepliesTests {
     host.engine.prepareUpdate();
     await host.engine.decideAsync(new ApprovalDecideParams(cardOf(alice), Resources.allowOnceOptionId));
     await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(second.id, carl.id));
     const during = await KeptRepliesTests.orderAsync(host, second, team);
     updating.resolve();
     await sent.promise;
