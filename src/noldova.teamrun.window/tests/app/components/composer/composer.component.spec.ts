@@ -2305,7 +2305,7 @@ describe("ComposerComponent", () => {
       expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
     });
 
-    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+    it("puts the name under a quote with a lone backtick, which hides nothing outside its line, so the answer still goes to the teammate who raised the flag", async () => {
       SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
       await prepare();
       await render();
@@ -2315,7 +2315,7 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f8"]));
-      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Use `npm test?\n\n@Alice\n\nYes.", ["alice"]]);
     });
 
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
@@ -3587,8 +3587,9 @@ describe("ComposerComponent", () => {
       const marks = (): (string | null)[] => [...root().querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.replaceAll("\u200b", "").trim() ?? null);
 
       await quote();
-      document.execCommand("insertText", false, "@Alice");
-      await fixture.whenStable();
+      document.execCommand("insertText", false, "@Ali");
+      await Wait.until(() => expect(names()).toContain("Alice"));
+      await key("Enter");
       const under = marks();
       await type("> Ask @Alice first.\n\nAgreed.");
       expect([under, marks()]).toEqual([["@Alice"], []]);
@@ -3598,16 +3599,39 @@ describe("ComposerComponent", () => {
       expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Ask @Alice first.\n\nAgreed.", []]);
     });
 
-    it("keeps the quote for the box while its unsent message is still read", async () => {
-      const stored = new StoredDrafts(context);
-      const read = stored.holdRead();
+    it("shows a teammate picked from the list in a quoted line as plain text and doesn't start them", async () => {
+      new TeammateFixture(context);
       await prepare();
       await render();
+      await ready();
+
+      await type("> @Ali");
+      await Wait.until(() => expect(names()).toContain("Alice"));
+      await key("Enter");
+      const picked = [box().value.trimEnd(), root().querySelectorAll(".nol-mention-chip").length];
+      await type(`${box().value.trimEnd()}\n\nAgreed.`);
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(picked).toEqual(["> @Alice", 0]);
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> @Alice\n\nAgreed.", []]);
+    });
+
+    it("takes a quote while the chat's unsent message is still read, and keeps both", async () => {
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "Typed before.");
+      const read = stored.holdRead();
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
 
       CommandTargetsService.of(context).quote("c1", "One.");
+      const early = box().value.trim();
       read.resolve(null);
+      await fixture.whenStable();
 
-      await Wait.until(() => expect(box().value.trim()).toBe("> One."));
+      expect([early, box().value.trimEnd()]).toEqual(["> One.", "Typed before.\n\n> One."]);
     });
   });
 

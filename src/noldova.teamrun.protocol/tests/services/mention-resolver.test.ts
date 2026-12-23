@@ -48,6 +48,15 @@ export class MentionResolverTests {
   }
 
   @TestMethod
+  public tellsWhetherTheLineAtAPositionIsQuoted(): void {
+    const text = "\n> one\n   > two\n    > code\nso 2 > 1";
+    const quoted = [...text].map((_, index) => MentionResolver.isQuoted(text, index) ? "q" : "-").join(String.empty);
+    Assert.areEqual(`-${"q".repeat(6)}${"q".repeat(9)}${"-".repeat(19)}`, quoted);
+    Assert.isTrue(MentionResolver.isQuoted("> one", 5));
+    Assert.isFalse(MentionResolver.isQuoted("> one\n", 6));
+  }
+
+  @TestMethod
   public readsANameInQuotesInATeammatesTextAsTextAndKeepsTheMessageRulesElsewhere(): void {
     const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
     for (const text of ["\"@Alice\"", "'@Alice hi'", "“@Alice”", "‘@Alice’", "„@Alice“", "„@Alice”",

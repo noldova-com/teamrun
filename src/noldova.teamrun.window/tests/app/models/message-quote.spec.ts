@@ -26,4 +26,9 @@ describe("MessageQuote", () => {
   ])("starts a line of its own at %s", (_name, text, position, expected) => {
     expect(MessageQuote.at(text, position, "> a")).toBe(expected);
   });
+
+  it("takes the marks off names in quoted lines and keeps the others", () => {
+    expect(MessageQuote.withoutMentions("[@Bob](mention:b)\n> ask [@Alice](mention:a)\n[@Alice](mention:a)")).toBe("[@Bob](mention:b)\n> ask @Alice\n[@Alice](mention:a)");
+    expect(["", "> @Alice", "[@Alice](mention:a) > 1"].map(t => MessageQuote.withoutMentions(t))).toEqual(["", "> @Alice", "[@Alice](mention:a) > 1"]);
+  });
 });

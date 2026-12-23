@@ -43,6 +43,12 @@ export class MentionResolver {
     return MentionResolver.findIn(text, available, false);
   }
 
+  public static isQuoted(text: string, position: number): boolean {
+    const quotedLine = new RegExp(Resources.mentionQuotedLinePattern.source, Resources.mentionQuotedLinePattern.flags);
+    quotedLine.lastIndex = text.slice(0, position).lastIndexOf(Resources.lineSeparator) + 1;
+    return quotedLine.test(text);
+  }
+
   public static rewrite(text: string, nameOf: (token: MentionToken) => string): string {
     let result = String.empty;
     let last = 0;

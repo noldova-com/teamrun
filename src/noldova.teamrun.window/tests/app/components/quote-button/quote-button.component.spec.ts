@@ -8,6 +8,7 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { QuoteButtonComponent } from "../../../../src/app/components/quote-button/quote-button.component";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
@@ -31,6 +32,7 @@ describe("QuoteButtonComponent", () => {
   const leaves = (): Promise<void> => Wait.until(() => expect(button()).toBeNull());
 
   beforeEach(async () => {
+    AppearanceFixture.apply(FixtureTheme.theme);
     context = new RecordingWindowPartContext();
     quoted = [];
     CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => false, () => undefined, () => false, t => quoted.push(t));
@@ -54,6 +56,7 @@ describe("QuoteButtonComponent", () => {
     fixture.destroy();
     area.remove();
     outside.remove();
+    AppearanceFixture.reset();
   });
 
   it("appears under the text selected in a message, inside the messages' area, and leaves with the selection", async () => {

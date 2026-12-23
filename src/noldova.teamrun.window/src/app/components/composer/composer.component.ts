@@ -1065,10 +1065,7 @@ export class ComposerComponent {
     const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
     const unnamed = Resources.formatFlagAnswer(quotes, undefined, body);
     const name = this.flaggerToNameIn(unnamed, flag);
-    if (Object.isUndefined(name))
-      return unnamed;
-    const named = Resources.formatFlagAnswer(quotes, name, body);
-    return this.reaches(flag, named) ? named : Resources.formatMention(name) + Resources.paragraphSeparator + unnamed;
+    return Object.isUndefined(name) ? unnamed : Resources.formatFlagAnswer(quotes, name, body);
   }
 
   protected cancelEditing(): void {
@@ -1533,7 +1530,7 @@ export class ComposerComponent {
     if (this.isArriving)
       this.flags.startReading(conversationId);
     const { text, attachments } = this.draft.take();
-    this.value.set(text);
+    this.value.set(MessageQuote.withoutMentions(text));
     if (!this.isArriving && this.flags.isReading(conversationId))
       this.flags.endReading(conversationId, this.text());
     this.attachments.set(attachments);
@@ -1565,7 +1562,7 @@ export class ComposerComponent {
 
   private fill(value: string): void {
     const before = this.text();
-    this.value.set(value);
+    this.value.set(MessageQuote.withoutMentions(value));
     this.flags.dropRemoved(this.shownConversationId, before, this.text());
   }
 

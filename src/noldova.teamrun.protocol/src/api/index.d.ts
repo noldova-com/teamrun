@@ -18838,6 +18838,12 @@ export declare class MentionResolver {
    */
   public static find(text: string, available: readonly TeammateMention[]): readonly MentionSpan[];
   /**
+   * Whether the line at a position is a quoted one, which begins with `>` after at most three spaces, so a mention there names no one.
+   * @param text The text the position is in.
+   * @param position The UTF-16 offset of a character of the line, or of its end.
+   */
+  public static isQuoted(text: string, position: number): boolean;
+  /**
    * Writes each mention token outside code and escapes, one in a quoted line too, as `@` and the name the caller gives for it, and leaves
    * the rest of the text as it is.
    * @param text The text with mention tokens.
