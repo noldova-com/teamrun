@@ -361,6 +361,28 @@ export class StartedProcessTests {
   }
 
   @TestMethod
+  public async knowsWhenItEndedBeforeItsLastOutputIsReadAndItsExitIsTold(): Promise<void> {
+    const started = new StartedProcess();
+    started.attach(42, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+    const exited = once(started, "exit");
+    const running = started.endedAt;
+    const before = Date.now();
+
+    started.end(0, null);
+    const endedAt = started.endedAt;
+    const after = Date.now();
+    let now = after;
+    while (now === after)
+      now = Date.now();
+    await exited;
+
+    Assert.isNull(running);
+    Assert.isNotNull(endedAt);
+    Assert.isTrue(before <= endedAt && endedAt <= after);
+    Assert.areEqual(endedAt, started.endedAt);
+  }
+
+  @TestMethod
   public async hasEndedAfterAStartThatFailedAndEndedWithoutAnExitCodeSoAStopAfterItReturns(): Promise<void> {
     const started = new StartedProcess();
     const events: string[] = [];

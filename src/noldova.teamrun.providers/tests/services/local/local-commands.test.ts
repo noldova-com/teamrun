@@ -793,7 +793,7 @@ export class LocalCommandsTests {
     const started = Date.now();
     await Wait.until(() => Date.now() > started, "The clock stood still.");
     if (exited)
-      shell?.emit(Resources.exitEvent, 0, null);
+      shell?.end(0, null);
     await chat.listener.taskStarts[0]?.stop();
 
     Assert.areEqual(JSON.stringify([...exited ? [] : ["endOwnTree"], "endLeftovers"]), JSON.stringify(tree.asked));

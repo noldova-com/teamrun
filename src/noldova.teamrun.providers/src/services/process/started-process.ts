@@ -25,7 +25,7 @@ export class StartedProcess extends EventEmitter {
   private signal: NodeJS.Signals | null = null;
   private holdsOutput: boolean = false;
   private wasKilled: boolean = false;
-  private ended: boolean = false;
+  private endTime: number | null = null;
 
   public readonly stdin: PassThrough = new PassThrough();
   public readonly stdout: PassThrough = new PassThrough();
@@ -56,8 +56,12 @@ export class StartedProcess extends EventEmitter {
     return this.holdsOutput;
   }
 
+  public get endedAt(): number | null {
+    return this.endTime;
+  }
+
   public get hasExited(): boolean {
-    return this.ended;
+    return !Object.isNull(this.endTime);
   }
 
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void {
@@ -90,7 +94,7 @@ export class StartedProcess extends EventEmitter {
   }
 
   public end(code: number | null, signal: NodeJS.Signals | null): void {
-    this.ended = true;
+    this.endTime = Date.now();
     this.code = code;
     this.signal = signal;
     this.stdin.destroy();

@@ -14857,6 +14857,12 @@ export declare class StartedProcess extends EventEmitter {
   public get isOutputHeld(): boolean;
 
   /**
+   * When the program ended, in milliseconds since the epoch, once it has. `exit` comes later, after the program's last output was read, so
+   * whoever tells the program's own children from later programs goes by this time.
+   */
+  public get endedAt(): number | null;
+
+  /**
    * Whether the program has ended.
    */
   public get hasExited(): boolean;

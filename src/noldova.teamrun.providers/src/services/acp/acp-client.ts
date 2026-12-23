@@ -43,7 +43,6 @@ export class AcpClient {
   private nextId: number = 0;
   private buffered: string = String.empty;
   private stopping: boolean = false;
-  private exited: number | null = null;
   private stopped: Promise<void> | null = null;
   private left: Promise<void> | null = null;
   private startsTools: boolean = false;
@@ -83,15 +82,13 @@ export class AcpClient {
     child.stderr.on(Resources.dataEvent, (chunk: string) => this.stderrTail.push(chunk));
     child.stdin.on(Resources.errorEvent, () => this.failPending(new AcpConnectionException(Resources.formatAcpDisconnected(this.stderrTail.toString()))));
     child.once(Resources.errorEvent, (error: Error) => this.failPending(error));
-    child.once(Resources.exitEvent, () => { this.exited ??= Date.now(); });
     child.once(Resources.closeEvent, () => {
-      this.exited ??= Date.now();
       this.failPending(new AcpConnectionException(Resources.formatAcpDisconnected(this.stderrTail.toString())));
       this.closed.resolve();
       if (this.stopping)
         return;
       const listener = this.listener;
-      void this.endLeftovers().then(() => this.enqueue(() => this.reportExit(listener)));
+      void this.endLeftovers(child).then(() => this.enqueue(() => this.reportExit(listener)));
     });
   }
 
@@ -100,7 +97,7 @@ export class AcpClient {
   }
 
   public get isConnected(): boolean {
-    return !this.stopping && Object.isNull(this.exited) && !Object.isNull(this.child) && !this.child.stdin.destroyed;
+    return !this.stopping && !Object.isNull(this.child) && !this.child.hasExited && !this.child.stdin.destroyed;
   }
 
   public get isStopping(): boolean {
@@ -167,7 +164,7 @@ export class AcpClient {
       return;
     this.failPending(new AcpConnectionException(Resources.acpDisconnected));
     const processId = child.pid ?? null;
-    if (!Object.isNull(this.tree) && !Object.isNull(processId) && Object.isNull(this.exited) && this.startsTools)
+    if (!Object.isNull(this.tree) && !Object.isNull(processId) && !child.hasExited && this.startsTools)
       await this.sweep(this.tree.endDescendants(processId));
     child.stdin.end();
     if (!await this.waitForClose(this.timings.stopGrace)) {
@@ -175,15 +172,16 @@ export class AcpClient {
       if (!await this.waitForClose(this.timings.killWait))
         throw new AcpConnectionException(Resources.acpDidNotStop);
     }
-    await this.endLeftovers();
+    await this.endLeftovers(child);
     this.ended = true;
   }
 
-  private endLeftovers(): Promise<void> {
-    const processId = this.processId;
-    if (Object.isNull(this.tree) || Object.isNull(processId) || Object.isNull(this.launched) || Object.isNull(this.exited) || !this.startsTools)
+  private endLeftovers(child: StartedProcess): Promise<void> {
+    const processId = child.pid;
+    const endedAt = child.endedAt;
+    if (Object.isNull(this.tree) || Object.isUndefined(processId) || Object.isNull(this.launched) || Object.isNull(endedAt) || !this.startsTools)
       return Promise.resolve();
-    this.left ??= this.sweep(this.tree.endLeftovers(processId, this.launched, this.exited));
+    this.left ??= this.sweep(this.tree.endLeftovers(processId, this.launched, endedAt));
     return this.left;
   }
 
