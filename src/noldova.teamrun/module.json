@@ -47,7 +47,7 @@
       "teamrun.showOrganization", "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
       "teamrun.newConversation", "teamrun.openProject", "teamrun.openBrowser", "teamrun.searchConversations", "teamrun.focusComposer", "teamrun.openChatPage",
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
-      "teamrun.chooseDefaultTeammate", "teamrun.showDataFolder", "teamrun.openChat", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
+      "teamrun.chooseDefaultTeammate", "teamrun.showDataFolder", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
     ],
     "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
     "views": ["teamrun.projects", "teamrun.changes", "teamrun.chatChanges", "teamrun.backgroundTasks", "teamrun.activity", "teamrun.plan", "teamrun.subAgents", "teamrun.pages"],
