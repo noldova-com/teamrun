@@ -2333,7 +2333,7 @@ export class Resources {
     + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
     + "'notebook_path', json_extract(d.value, '$.payload.input.notebook_path'))))))) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
-    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}'))) AS json, `
+    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json, `
     + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
     + "FROM ";
   private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
