@@ -416,14 +416,15 @@ describe("ScratchDialogComponent", () => {
       range.selectNodeContents(part(selector));
       return range.getBoundingClientRect();
     };
-    const openAsync = async (count: number, height: number, size: number = 13): Promise<void> => {
+    const openItemsAsync = async (configure: () => void = fill, height: number = 700, size: number = 13): Promise<void> => {
       await page.viewport(1100, height);
       AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light, size);
-      await createAsync(() => {
-        chat.items = Array.from({ length: count }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
-      });
+      await createAsync(configure);
       await ScratchDialogPart.countedAsync();
     };
+    const openAsync = (count: number, height: number, size: number = 13): Promise<void> => openItemsAsync(() => {
+      chat.items = Array.from({ length: count }, (_, t) => ScratchChat.file(`${t}.txt`, 1000 - t));
+    }, height, size);
     const expectInside = (selector: string): void => {
       const [inner, outer] = [box(selector), box("nol-dialog")];
       expect(inner.top, selector).toBeGreaterThanOrEqual(outer.top);
@@ -546,6 +547,51 @@ describe("ScratchDialogComponent", () => {
       finally {
         await EmulatedMediaFixture.resetAsync();
       }
+    });
+
+    it("leaves a clear and a ticked box as it is at the end of a drag in its row or of a selection, and takes the next click", async () => {
+      await openItemsAsync();
+      const box = ScratchDialogPart.box("photos");
+      const row = box.closest<HTMLElement>(".nol-teamrun-scratch-item")!;
+      const inRow = (selector: string): HTMLElement => PartReads.one(row, selector);
+      const label = inRow(".nol-teamrun-scratch-label");
+      const letter = document.createRange();
+      letter.setStart(document.createTreeWalker(label, NodeFilter.SHOW_TEXT).nextNode()!, 0);
+      letter.setEnd(letter.startContainer, 1);
+      const middle = letter.getBoundingClientRect().left + letter.getBoundingClientRect().width / 2 - label.getBoundingClientRect().left;
+      const dragAsync = (from: string, fromX: number, to: string, toX: number): Promise<void> =>
+        userEvent.dragAndDrop(inRow(from), inRow(to), { sourcePosition: { x: fromX, y: 8 }, targetPosition: { x: toX, y: 8 } });
+      const gestures = new Map<string, () => Promise<void>>([
+        ["across a name", () => dragAsync(".nol-teamrun-scratch-label", 1, ".nol-teamrun-scratch-label", label.getBoundingClientRect().width - 2)],
+        ["across one letter", () => dragAsync(".nol-teamrun-scratch-label", middle - 1.5, ".nol-teamrun-scratch-label", middle + 1.5)],
+        ["from the name to the size", () => dragAsync(".nol-teamrun-scratch-label", 1, ".nol-teamrun-scratch-size", 20)],
+        ["from the date to the name", () => dragAsync(".nol-teamrun-scratch-changed", 20, ".nol-teamrun-scratch-label", 10)],
+        ["from the box to the name", () => dragAsync("input", 8, ".nol-teamrun-scratch-label", 10)],
+        ["three clicks that select the name", () => userEvent.tripleClick(label, { delay: 50 })]]);
+
+      for (const [name, gesture] of gestures)
+        for (const isTicked of [false, true]) {
+          await gesture();
+          expect([name, box.checked]).toEqual([name, isTicked]);
+          await userEvent.click(label);
+          await Wait.until(() => expect([name, box.checked]).toEqual([name, !isTicked]));
+        }
+    });
+
+    it("takes a click whose pointer moves a little in its row, and one without a pointer after a drag", async () => {
+      await openItemsAsync();
+      const box = ScratchDialogPart.box("photos");
+      const name = PartReads.one(box.closest<HTMLElement>(".nol-teamrun-scratch-item")!, ".nol-teamrun-scratch-name");
+      const end = name.getBoundingClientRect().width;
+      const dragAsync = (from: number, to: number): Promise<void> =>
+        userEvent.dragAndDrop(name, name, { sourcePosition: { x: from, y: 8 }, targetPosition: { x: to, y: 8 } });
+
+      await dragAsync(end - 8, end - 6);
+      await Wait.until(() => expect(box.checked).toBe(true));
+      await dragAsync(end - 30, end - 6);
+      expect(box.checked).toBe(true);
+      name.click();
+      await Wait.until(() => expect(box.checked).toBe(false));
     });
 
     it("writes the folder's path in the dialog's own font", async () => {
