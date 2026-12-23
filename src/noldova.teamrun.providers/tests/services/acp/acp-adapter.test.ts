@@ -521,6 +521,15 @@ export class AcpAdapterTests {
 
   @TestMethod
   public async runsTheLevelTheListingShowsOnAResumedSessionLeftOnAnotherWhenNoLevelIsChosen(): Promise<void> {
+    await AcpAdapterTests.assertResumesOnTheShownLevelAsync("flash");
+  }
+
+  @TestMethod
+  public async runsTheLevelTheListingShowsForTheDefaultModelOnAResumedSessionWhenNeitherAModelNorALevelIsChosen(): Promise<void> {
+    await AcpAdapterTests.assertResumesOnTheShownLevelAsync(null);
+  }
+
+  private static async assertResumesOnTheShownLevelAsync(chosen: string | null): Promise<void> {
     await using host = new GrokTestHost();
     const family = { id: "model", name: "Model", category: "model", type: "select", currentValue: "flash-high", options: [
       { value: "flash-low", name: "Flash (Low)" }, { value: "flash-high", name: "Flash (High)" }] };
@@ -533,7 +542,7 @@ export class AcpAdapterTests {
 
     const low = await AcpAdapterTests.run(adapter, host.request("complete", null, "flash", "flash-low"));
     const shown = (await adapter.listModels(null)).models.find(t => t.id === "flash")?.configuredEffort;
-    const next = await adapter.runTurn(host.request("methods", low.nativeSessionId, "flash"), resumed, new AbortController().signal);
+    const next = await adapter.runTurn(host.request("methods", low.nativeSessionId, chosen), resumed, new AbortController().signal);
 
     Assert.areEqual("flash-low|flash-high", `${String(low.observed.effort)}|${String(shown)}`);
     Assert.areEqual(TurnOutcome.Completed, next.outcome, next.error ?? "");
