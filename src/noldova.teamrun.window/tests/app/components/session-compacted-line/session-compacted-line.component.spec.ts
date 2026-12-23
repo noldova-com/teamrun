@@ -170,7 +170,7 @@ describe("SessionCompactedLineComponent", () => {
   ] as const)
     it(`writes when, and up to when the summary covers the chat, in the person's format, with ${clock}, with the date when that is another day`, async () => {
       const at = new Date(2026, 9, 12, 14, 5).toISOString();
-      const showAsync = async (throughAt: string): Promise<string> => {
+      const showAsync = async (throughAt: string): Promise<string | undefined> => {
         fixture.componentRef.setInput("note", new SessionCompactedNote(message.chatId, message.id, "Alice", summary, "Compacted.", at, throughAt));
         await fixture.whenStable();
         return PartReads.text(root, ".nol-teamrun-session-compacted-text");
