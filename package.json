@@ -17,6 +17,7 @@
     "src/noldova.teamrun.docs"
   ],
   "scripts": {
+    "angular-times": "node scripts/angular-times.ts",
     "build": "node scripts/installs/root-install.ts && node scripts/build.ts",
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
