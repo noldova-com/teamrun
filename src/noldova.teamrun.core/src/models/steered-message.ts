@@ -6,14 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Message, PersonFlagsPayload } from "@noldova/teamrun.protocol";
+import type { PersonFlagsPayload } from "@noldova/teamrun.protocol";
+
+import type { PlacedMessage } from "./placed-message.js";
 
 export class SteeredMessage {
-  public readonly message: Message;
+  public readonly placed: PlacedMessage;
   public readonly flags: PersonFlagsPayload | null;
 
-  public constructor(message: Message, flags: PersonFlagsPayload | null) {
-    this.message = message;
+  public constructor(placed: PlacedMessage, flags: PersonFlagsPayload | null) {
+    this.placed = placed;
     this.flags = flags;
   }
 }

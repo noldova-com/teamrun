@@ -13,6 +13,7 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
+import { EmulatedMediaFixture } from "../fixtures/emulated-media.fixture";
 import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
@@ -37,6 +38,8 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
   let fixture: ComponentFixture<ActivityViewComponent>;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
 
   beforeEach(() => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
@@ -63,6 +66,8 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
+
+  afterAll(() => EmulatedMediaFixture.resetAsync());
 
   it("opens the menu of Open and the system's folder item on the chip of a file a thought links to, in light and dark", async () => {
     const store = ChatStoreService.of(context);

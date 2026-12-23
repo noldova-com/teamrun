@@ -15,7 +15,8 @@ import { ChangeEntity } from "../../enums/change-entity.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { CompactMessage } from "../../models/compact-message.js";
 import { MessageFacts } from "../../models/message-facts.js";
-import type { MessageQuery } from "../../models/message-query.js";
+import type { MessageMove } from "../../models/message-move.js";
+import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { SavedReply } from "../../models/saved-reply.js";
 import { SteppedReply } from "../../models/stepped-reply.js";
@@ -113,6 +114,19 @@ export class MessageTable {
     return isAdded;
   }
 
+  public async moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void> {
+    for (const { messageId, to } of moves) {
+      this.saved.delete(messageId);
+      await this.executeAsync(new MessageQuery(Resources.moveMessage, [-1 - to, to, messageId], MessageReach.ofMessage(messageId)), transaction);
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.placeMovedMessages, [chatId]));
+    for (const { messageId, to } of moves) {
+      await transaction.executeAsync(new SqlQuery(Resources.moveMessageFacts, [to, messageId]));
+      await transaction.executeAsync(new SqlQuery(Resources.moveReadingPosition, [to, chatId, messageId]));
+      await this.recordAsync(messageId, ChangeOperation.Update, transaction);
+    }
+  }
+
   public async updateOpenAsync(message: Message): Promise<void> {
     const reply = new SavedReply(message);
     this.stepped.set(message.id, new SteppedReply(message.id, message.chatId));
@@ -171,7 +185,7 @@ export class MessageTable {
   private async writeWholeAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
     const stored = await this.storedAsync(message, json, transaction);
     const isFound = await transaction.executeAsync(new SqlQuery(Resources.updateMessage,
-      [message.status, stored.json, new Date().toISOString(), stored.storedLength, message.id])) > 0;
+      [message.status, message.sequence, stored.json, new Date().toISOString(), stored.storedLength, message.id])) > 0;
     if (!isFound)
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [message.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplySteps, [message.id]));

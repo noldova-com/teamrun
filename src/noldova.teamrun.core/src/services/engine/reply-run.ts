@@ -75,6 +75,7 @@ import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
+import type { ReminderReport } from "../../models/reminder-report.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
@@ -157,6 +158,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
+  private readonly keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -208,8 +210,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
     releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
-    pool: string | null = null) {
+    pool: string | null = null,
+    keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null = null) {
     this.pool = pool;
+    this.keepReminders = keepReminders;
     this.message = message.withProvenance(provenance);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
@@ -248,6 +252,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public get requested(): RequestedSettings {
     return this.provenance.requested;
+  }
+
+  public get running(): Provenance {
+    return this.provenance;
   }
 
   public get isRefused(): boolean {
@@ -485,6 +493,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -844,6 +856,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         unrecorded.push(name);
     }
     return new CommandMoveResult(moved, ended, failed, skipped, unrecorded, false);
+  }
+
+  public async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.keepReminders?.(this.message, report);
+  }
+
+  public closeQuietly(): void {
+    this.finished = true;
   }
 
   public onWakeOwed(taskId: string | null): void {
@@ -1408,6 +1428,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async saveMemberSessionAsync(): Promise<void> {
     if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return;
+    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
+    const opened = Object.isNull(first) ? this.message : first;
+    if (await ParticipantContext.isLeftByResetAsync(this.messages, opened))
+      return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
@@ -1416,8 +1440,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
-    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
-    if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
+    if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 

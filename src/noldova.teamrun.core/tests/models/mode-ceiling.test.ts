@@ -112,6 +112,51 @@ export class ModeCeilingTests {
     Assert.areEqual(JSON.stringify([[0, "plan", true], [2, "edits", false], [0, "plan", true]]), JSON.stringify(steps));
   }
 
+  @TestMethod
+  public namesTheModeATurnThatChosePlanDirectlyLeftItForAndKeepsItsCeilingReadOnly(): void {
+    const direct = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "plan"));
+    const noted = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "plan"));
+    const steps: (readonly (number | string | boolean)[])[] = [];
+    const read = (ceiling: ModeCeiling): number => steps.push([ceiling.runningName, ...ModeCeilingTests.read(ceiling)]);
+
+    read(direct);
+    direct.leavePlan("gone", direct.grantLeave());
+    direct.leavePlan("plan", direct.grantLeave());
+    read(direct);
+    direct.leavePlan("ask", direct.grantLeave());
+    read(direct);
+    const stale = direct.grantLeave();
+    direct.planFirst();
+    direct.leavePlan("ask", stale);
+    direct.noteMode("ask", stale);
+    read(direct);
+    noted.noteMode("plan", noted.grantLeave());
+    noted.noteMode("gone", noted.grantLeave());
+    read(noted);
+    noted.noteMode("edits", noted.grantLeave());
+    noted.noteMode("bypass", noted.grantLeave());
+    read(noted);
+
+    Assert.areEqual(JSON.stringify([["plan", 0, "plan", false], ["plan", 0, "plan", false], ["ask", 0, "plan", false], ["plan", 0, "plan", true],
+      ["plan", 0, "plan", false], ["edits", 0, "plan", false]]), JSON.stringify(steps));
+  }
+
+  @TestMethod
+  public namesTheModeATurnThatPlansFirstRunsInWithoutLiftingItsCeilingForAModeItsSessionOnlyNames(): void {
+    const planned = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
+    const working = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "edits"));
+    const kept = new ModeCeiling(2, "edits");
+
+    planned.noteMode("ask", planned.grantLeave());
+    const noted = [planned.runningName, ...ModeCeilingTests.read(planned)];
+    planned.leavePlan("edits", planned.grantLeave());
+    working.noteMode("ask", working.grantLeave());
+    kept.planFirst();
+
+    Assert.areEqual(JSON.stringify([["ask", 0, "plan", true], ["edits", 2, "edits", false], ["edits", 2, "edits", false], ["edits", 2, "edits", false]]),
+      JSON.stringify([noted, ...[planned, working, kept].map(t => [t.runningName, ...ModeCeilingTests.read(t)])]));
+  }
+
   private static read(ceiling: ModeCeiling): readonly (number | string | boolean)[] {
     return [ceiling.level, ceiling.name, ceiling.isPlanning];
   }

@@ -13,7 +13,7 @@ import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
   AccountInfo, EffortLevel, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions,
-  SDKMessage, SDKUserMessage, Settings
+  PostToolUseHookInput, SDKMessage, SDKUserMessage, SessionCronSummary, StopHookInput, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -24,6 +24,8 @@ import type {
   ForkRequest,
   IAcpAgentCatalog,
   ILog,
+  ReminderReport,
+  TurnReminder,
   IProviderAdapter,
   IProviderApiKeys,
   IProviderKindInstallation,
@@ -1302,13 +1304,51 @@ export interface IProcessTree {
    * `exited`, so not the child of a later process the system gave that id, and what those started, in rounds as {@link endTree} ends a tree.
    * Elsewhere, `SIGKILL` to every process of its process group, which it led since its command {@link ProcessCommand.ownsGroup}, whose start, as
    * `ps` tells it up to two seconds early, may be no earlier than `launched`, unless a process with its id is listed again; a group's id isn't
-   * given to another process while the group has a process, so that includes what its processes started after it exited. It then waits, at most
-   * the grace, until those have ended.
+   * given to another process while the group has a process, so that includes what its processes started after it exited, but only while one of them
+   * started no later than `exited`: else the group may be a later process's. It then waits, at most the grace, until those have ended.
    * @param processId The process that exited.
    * @param launched A time no later than the process's start, in milliseconds since the epoch.
    * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
    */
   endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+}
+
+/**
+ * A process that has exited and may have left others running.
+ */
+export declare class LeftProcess {
+  /**
+   * The process's id.
+   */
+  public readonly processId: number;
+
+  /**
+   * A time no later than the process's start, in milliseconds since the epoch.
+   */
+  public readonly launched: number;
+
+  /**
+   * A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public readonly exited: number;
+
+  /**
+   * @param processId The process's id.
+   * @param launched A time no later than the process's start, in milliseconds since the epoch.
+   * @param exited A time no earlier than the process's exit, in milliseconds since the epoch.
+   */
+  public constructor(processId: number, launched: number, exited: number);
+}
+
+/**
+ * Ends what many exited processes left running, with one listing.
+ */
+export interface ILeftoverSweep {
+  /**
+   * Ends what each of the processes left running, as {@link IProcessTree.endLeftovers} does for one, also long after they exited.
+   * @param exits The processes that exited.
+   */
+  endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 }
 
 /**
@@ -5449,6 +5489,8 @@ export declare class Resources {
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
   public static readonly preToolUseHookEvent: "PreToolUse";
+  public static readonly postToolUseHookEvent: "PostToolUse";
+  public static readonly stopHookEvent: "Stop";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -6783,6 +6825,23 @@ export declare class Resources {
   public static readonly claudeToolTimeout: number;
   public static readonly claudeToolGateLimit: number;
   public static readonly claudeToolGateHookSeconds: number;
+  /** The tools Claude sets and cancels its reminders with, the end of a prompt Claude Code cut, and how long a session stays open for a reminder. */
+  public static readonly claudeCronCreateTool: string;
+  public static readonly claudeCronDeleteTool: string;
+  public static readonly claudeWakeupTool: string;
+  public static readonly claudeReminderTools: string;
+  public static readonly claudeCronIdKey: string;
+  public static readonly claudeCronPromptKey: string;
+  public static readonly claudeCronRecurringKey: string;
+  public static readonly claudeCronScheduleKey: string;
+  public static readonly claudeCutPrompt: RegExp;
+  /** For how long Claude Code keeps a repeating reminder: 30 days from this version on, 7 days when an earlier one set it. */
+  public static readonly claudeLongRemindersVersion: string;
+  public static readonly reminderLifetime: number;
+  public static readonly earlierReminderLifetime: number;
+  public static readonly reminderOpenWindow: number;
+  public static readonly reminderOnceGrace: number;
+  public static readonly reminderRepeatGrace: number;
   /**
    * What the own-MCP-servers switch covers for Codex beyond the servers it lists: the apps connected to the account.
    */
@@ -8432,6 +8491,14 @@ export declare class Resources {
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
 
   /**
+   * The log line for a session's waiting reminders that weren't stored.
+   * @param sessionId The chat's Claude session.
+   * @param reason The error.
+   * @returns The text.
+   */
+  public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string;
+
+  /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
    * @param sessionId The chat's Claude session.
    * @returns The text.
@@ -9785,6 +9852,18 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
+   * Resumes a session without a message and keeps it open for its reminder, which Claude Code then starts the turn of.
+   * @param asked What a turn in the session would start with; its prompt isn't sent.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   * @param signal Gives up the opening.
+   */
+  public openSessionAsync(asked: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
+
+  /** @inheritdoc */
+  public sessionOpenedAt(nativeSessionId: string): number | null;
+
+  /**
    * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
    * own, when a background task ends, runs in plan mode from its start; a chat whose switch is refused or times out is logged and its session returned,
    * for the engine to stop its reply.
@@ -10167,6 +10246,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
   public onPlanReturned(): void;
+  /** Passes the reminders on, with the keys in their prompts hidden. */
+  public onRemindersAsync(report: ReminderReport): Promise<void>;
+  public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -10183,6 +10265,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    * @param diagnostics Masks the result the wake ends with.
    */
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public override onRemindersAsync(report: ReminderReport): Promise<void>;
 }
 
 /**
@@ -10767,6 +10850,40 @@ export interface IClaudeSubAgent {
 }
 
 /**
+ * The reminders that wait in one Claude session, as Claude Code's hooks report them.
+ */
+export declare class ClaudeReminders {
+  public constructor();
+
+  public get waiting(): readonly TurnReminder[];
+
+  /** Follows the version of Claude Code, which decides for how long it keeps the repeating reminders that Claude sets now. */
+  public noteVersion(version: string): void;
+
+  /** Sets the reminder that a resumed session is opened for. */
+  public expect(reminder: TurnReminder): void;
+
+  /**
+   * Follows a call of one of Claude's reminder tools.
+   * @param name The tool.
+   * @param input What Claude passed.
+   * @param response What the tool answered.
+   * @param now The time in milliseconds since 1970.
+   * @returns Whether the waiting reminders changed.
+   */
+  public noteTool(name: string, input: unknown, response: unknown, now: number): boolean;
+
+  /** Hands over the ids of the reminders that Claude cancelled since the last call. */
+  public takeRemoved(): readonly string[];
+
+  /** Takes over the reminders that Claude Code lists at the end of a turn, with the whole prompt where it cut one. */
+  public read(crons: readonly SessionCronSummary[], now: number): void;
+
+  /** Tells for how many milliseconds an idle session stays open for its reminders, 0 when none is due within 70 minutes. */
+  public openFor(now: number): number;
+}
+
+/**
  * Maps Claude Code's sub-agents in one chat's query to `SubAgent` details: each starts with its tool call, takes its model from its own frames, its
  * usage from its task's progress, and its end from its tool's result or its task's notification, and reports each change to the listener of the turn
  * that started it, under the same item id. A sub-agent that has ended is forgotten, with its turn, except its description for its task's notification.
@@ -10976,11 +11093,12 @@ export declare class ClaudeChat {
    * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
    * None by default, for a chat whose wakes all run.
    * @param stepLimit The most steps each of the query's replies may take, wakes included, or `null`, the default, for no limit.
+   * @param resumedId The session the query resumes, or `null`, the default, for a new one.
    */
   public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
     requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
-    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null);
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null, resumedId?: string | null);
 
   /**
    * What the query was started with.
@@ -11066,8 +11184,15 @@ export declare class ClaudeChat {
   public revokeToken(endpoint: McpEndpoint): void;
 
   /**
-   * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
-   * still take it later, so its mode is unknown, and a plan-first turn or a push to plan sends `plan` again.
+   * The permission mode the chat's query is in: the last one it was started in, switched to or named in a status message of Claude Code, whichever
+   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, until a later switch is confirmed, whatever
+   * its status messages name meanwhile; and once a plan chosen directly is approved without a status message that named another mode, until one does.
+   */
+  public get workingMode(): string | null;
+
+  /**
+   * Whether the chat's query is known to be in its plan mode (`workingMode`); a plan-first turn reuses only such a query, and a plan-first turn or a
+   * push to plan sends `plan` again to any other.
    */
   public get isPlanning(): boolean;
 
@@ -11149,7 +11274,8 @@ export declare class ClaudeChat {
 
   /**
    * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
-   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * returned to plan mode during it; nothing when TeamRun didn't put the query in plan mode or the mode is plan mode itself. A query that then still
+   * counts as planning, since no status message has named the mode it left its plan for, has an unknown mode until one does.
    * @param mode The mode the turn runs in.
    * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
    * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
@@ -11292,6 +11418,26 @@ export declare class ClaudeChat {
    * Ends the input and closes the query, tolerating one that already ended.
    */
   public close(): void;
+
+  /** The session the chat holds: the one its process reported, or before that the one it was started to resume. */
+  public get heldSessionId(): string | null;
+
+  /** When the chat's process was started, in milliseconds since 1970. */
+  public readonly openedAt: number;
+
+  /**
+   * Follows a resumed session that got no message, and stays open until its reminder has started its turn.
+   * @param sessionId The session.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   */
+  public waitForReminder(sessionId: string, reminder: TurnReminder, listener: ITurnListener): void;
+
+  /** Keeps a reminder that Claude just set, or forgets one that it just cancelled, and reports what waits. */
+  public noteReminderToolAsync(input: PostToolUseHookInput): Promise<void>;
+
+  /** Reports the reminders that wait at the end of a turn. */
+  public noteRemindersAsync(input: StopHookInput): Promise<void>;
 }
 
 /**
@@ -11313,7 +11459,9 @@ export declare class ClaudeTurn {
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
    * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
-   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it. With `null`, as when Plan was chosen
+   * directly, the turn reports the chat's mode (`workingModeOf`) to its listener's `onWorkingMode`, then and with each later status message that
+   * names a mode.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -11335,11 +11483,14 @@ export declare class ClaudeTurn {
    * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
    * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
    * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
+   * @param workingModeOf Gives the permission mode the chat knows Claude Code is in (`ClaudeChat.workingMode`), so the turn keeps none of its own;
+   * unknown by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null,
+    workingModeOf?: () => string | null);
 
   /**
    * Where the turn reports.
@@ -14274,7 +14425,7 @@ export declare class ProcessTerminator {
  * the grace, it holds what is left still the same way, new children included, and sends `SIGKILL` to each. A process whose signal fails, such as
  * one that has already ended, is skipped.
  */
-export declare class ProcessTree implements IProcessTree, IOrphanSweep {
+export declare class ProcessTree implements IProcessTree, IOrphanSweep, ILeftoverSweep {
   /**
    * @param platform The platform, as `process.platform`.
    * @param runner Runs the listing.
@@ -14305,6 +14456,9 @@ export declare class ProcessTree implements IProcessTree, IOrphanSweep {
 
   /** @inheritdoc */
   public endLeftovers(processId: number, launched: number, exited: number): Promise<void>;
+
+  /** @inheritdoc */
+  public endAllLeftoversAsync(exits: readonly LeftProcess[]): Promise<void>;
 
   /** @inheritdoc */
   public endOrphaned(processId: number, isRunning: () => boolean, threadIds: readonly string[], stop: () => Promise<void>): Promise<readonly number[]>;
@@ -15177,16 +15331,19 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
-   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
-   * two minutes by default.
+   * @param commandTimeout How long, in milliseconds, a turn waits for one of the model's commands before the command goes on in the
+   * background and the model is told so; two minutes by default, and the model may ask for up to ten.
    * @param connectTimeout How long, in milliseconds, a turn waits for its shared MCP servers to connect and list their tools before it goes on
    * without those that didn't; 30 seconds by default.
    * @param timer Tells the time a command has run, for `commandTimeout`, the time servers have had to connect, for `connectTimeout`,
    * and the time a chat has had no turn, for `idleLimit`; a `NodeTimer` by default.
    * @param idleLimit How long, in milliseconds, a chat's shared MCP servers stay connected with no turn; {@link Resources.idleLimit} by default.
+   * @param tree Ends what the model's commands started: all of it when a command is stopped, and what an ended one left when its chat closes; a
+   * {@link ProcessTree} on `starter` by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, clientInfo: AppServerClientInfo, platform?: string,
-    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number);
+    serverCommand?: ProcessCommand | null, startTimeout?: number, commandTimeout?: number, connectTimeout?: number, timer?: ITimer, idleLimit?: number,
+    tree?: (IProcessTree & ILeftoverSweep) | null);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -15214,11 +15371,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    */
   public savedSecretsUnavailable(): SharedMcpRefusal | null;
   /**
-   * Closes the shared MCP servers the sessions' chats keep connected.
+   * Closes the shared MCP servers the sessions' chats keep connected and stops their background commands.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
   /**
-   * Stops `llama-server` and closes every chat's shared MCP servers.
+   * Stops `llama-server`, closes every chat's shared MCP servers and stops their background commands.
    */
   public shutdown(): Promise<void>;
 }

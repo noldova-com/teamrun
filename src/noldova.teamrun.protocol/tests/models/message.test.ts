@@ -156,6 +156,18 @@ export class MessageTests {
   }
 
   @TestMethod
+  public movesToAnotherPlaceWithEverythingElseAsItWas(): void {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Running, [MessageTests.text], provenance, "t", "start", null).withAwaited();
+    const moved = whole.withSequence(5);
+
+    Assert.areEqual(JSON.stringify({ ...whole.toJson(), sequence: 5 }), JSON.stringify(moved.toJson()));
+    Assert.areEqual(1, whole.sequence);
+    Assert.isTrue(whole.withSequence(1) === whole);
+    Assert.throws(() => whole.withSequence(-1), ArgumentOutOfRangeException);
+  }
+
+  @TestMethod
   public keepsThatAnotherChatStartedItAcrossCopies(): void {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
