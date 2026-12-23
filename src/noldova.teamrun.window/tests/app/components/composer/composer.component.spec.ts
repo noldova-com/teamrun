@@ -5519,7 +5519,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
 
       expect([early, box().value, context.noticeText(), context.count(MethodName.RunningRepliesStop)]).toEqual([null, "ship it", null, 0]);
-      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1" });
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
     });
 
     it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {

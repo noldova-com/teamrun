@@ -508,8 +508,8 @@ export class Resources {
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
     + "a new turn tells you by itself when a reply to it fails or is stopped, and why; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
-  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it. "
-    + "Answers with the id and the teammate of each reply it stopped, without their steps.";
+  public static readonly cancelRepliesDescription: string = "Stops a chat's working replies and the helpers that work on after an ended one; another chat's only after the person allows it. "
+    + "Answers with the id and the teammate of each reply it stopped, and in helpersStopped of each ended reply whose helpers it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
     + "what is left out stays.";
@@ -827,6 +827,7 @@ export class Resources {
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
   public static readonly stoppedField: string = "stopped";
+  public static readonly helpersStoppedField: string = "helpersStopped";
   public static readonly toolTextBytes: number = 256 * 1024;
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;

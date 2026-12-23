@@ -40,6 +40,7 @@ import type {
   ChatRewindParams,
   ChatRewindResult,
   ChatRewindScope,
+  ChatStoppedReply,
   LinkedFolderListParams,
   LinkedFileReadParams,
   LinkedFile,
@@ -85,7 +86,7 @@ export interface IChatEngine {
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   answerPersonAsync(params: PersonAnswerParams): Promise<void>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
-  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
   takeUnsentBack(params: ChatIdParams): void;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
