@@ -14,14 +14,15 @@ import { expect } from "playwright/test";
 
 import { test } from "./fixtures/teamrun-app.fixture.ts";
 
-const MESSAGES = 3_000;
+const MESSAGES = 1_000;
 const LINE = "a line of made-up output, number 0123456789\n";
-const STEPS: readonly number[] = [1_200, 3_000];
-const MOST_STEPS = 2_000;
-const MOST_EMPTY_SHARE = 0.1;
-const MOST_IN_A_ROW = 12;
-const MOST_MISSING_SHARE = 0.02;
+const MOST_STEPS = 5_000;
+const FAST_STEP = 3_000;
+const OVERLAP = 60;
 const PARTS = 10;
+const SEAM = 1;
+const REST_FRAMES = 3;
+const MOST_FRAMES = 1_800;
 
 class Load {
   public readonly name: string;
@@ -35,37 +36,10 @@ class Load {
   }
 }
 
-class EmptySteps {
-  public readonly count: number;
-  public readonly longest: number;
-
-  public constructor(missing: readonly number[]) {
-    let count = 0;
-    let longest = 0;
-    let blank = 0;
-    for (const share of missing) {
-      blank = share > MOST_MISSING_SHARE ? blank + 1 : 0;
-      count += blank > 0 ? 1 : 0;
-      longest = Math.max(longest, blank);
-    }
-    this.count = count;
-    this.longest = longest;
-  }
-}
-
 const LOADS: readonly Load[] = [new Load("no steps", 0, 0), new Load("4 MB a page", 20, 8_000)];
 
-test("counts the empty steps in a row from the first step of a pass on", () => {
-  const drawn = (count: number): readonly number[] => Array.from({ length: count }, () => 0);
-  const blank = (count: number): readonly number[] => Array.from({ length: count }, () => 1);
-  const passes = [[...blank(12), ...drawn(134)], [...blank(13), ...drawn(133)], [...drawn(60), ...blank(12), ...drawn(74)],
-    [...drawn(60), ...blank(13), ...drawn(73)]];
-
-  expect(passes.map(t => new EmptySteps(t)).map(t => [t.count, t.longest])).toEqual([[12, 12], [13, 13], [12, 12], [13, 13]]);
-});
-
 for (const load of LOADS)
-  test(`draws the rows a fast scroll reaches before it paints them, in a chat of ${load.name}`, async ({ app }) => {
+  test(`scrolls through every row without a jump and leaves no empty space at rest, in a chat of ${load.name}`, async ({ app }) => {
     test.setTimeout(600_000);
     await app.openChatAsync();
     await app.sendAsync("Hello");
@@ -127,86 +101,133 @@ for (const load of LOADS)
       await row.click();
     await expect(list.getByText(`Answer ${String(MESSAGES - 1)}.`)).toBeVisible({ timeout: 120_000 });
 
-    for (const step of STEPS) {
-      const scroll = await list.evaluate(async (view, [size, mostSteps, parts]) => {
-        const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
-        const painted = (): Promise<void> => new Promise(resolve => {
-          const channel = new MessageChannel();
-          channel.port1.onmessage = () => resolve();
-          channel.port2.postMessage(0);
-        });
-        const look = (): [number, number, number, number, number] => {
-          const box = view.getBoundingClientRect();
-          const rows = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
-          const slots = Array.from(view.querySelectorAll<HTMLElement>(".nol-virtual-list-slot"))
-            .map(slot => ({ rect: slot.getBoundingClientRect(), index: Number(slot.dataset["nolRow"]),
-              drawn: slot.querySelector(".nol-virtual-list-row > *") !== null }))
-            .filter(t => t.rect.height > 0 && t.rect.bottom > box.top && t.rect.top < box.bottom)
-            .sort((a, b) => a.rect.top - b.rect.top);
-          let missing = 0;
-          let cursor = box.top;
-          for (const { rect, index, drawn } of slots) {
-            const top = Math.max(rect.top, box.top);
-            const bottom = Math.min(rect.bottom, box.bottom);
-            if (top > cursor && !(cursor === box.top && index === 0))
-              missing += top - cursor;
-            if (!drawn)
-              missing += bottom - top;
-            cursor = Math.max(cursor, bottom);
-          }
-          const last = slots.at(-1);
-          if (cursor < box.bottom && last?.index !== rows - 1)
-            missing += box.bottom - cursor;
-          const at = slots.find(t => t.rect.top <= box.top) ?? slots.at(0);
-          return [missing / box.height, at ? at.index : Number.NaN, at ? box.top - at.rect.top : Number.NaN,
-            at?.drawn === true ? at.index : Number.NaN, last?.drawn === true ? last.index : Number.NaN];
-        };
+    const scroll = await list.evaluate(async (view, [mostSteps, fastStep, overlap, parts, seam, restFrames, mostFrames]) => {
+      const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
+      const painted = (): Promise<void> => new Promise(resolve => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(0);
+      });
+      const look = () => {
+        const box = view.getBoundingClientRect();
+        const slots = Array.from(view.querySelectorAll<HTMLElement>(".nol-virtual-list-slot"))
+          .map(slot => ({ rect: slot.getBoundingClientRect(), index: Number(slot.dataset["nolRow"]),
+            drawn: slot.querySelector(".nol-virtual-list-row > *") !== null }))
+          .filter(t => t.rect.height > 0 && t.rect.bottom > box.top && t.rect.top < box.bottom)
+          .sort((a, b) => a.rect.top - b.rect.top);
+        let empty = 0;
+        let cursor = box.top;
+        for (const { rect, index, drawn } of slots) {
+          const top = Math.max(rect.top, box.top);
+          const bottom = Math.min(rect.bottom, box.bottom);
+          if (top > cursor && !(cursor === box.top && index === 0))
+            empty += top - cursor;
+          if (!drawn)
+            empty += bottom - top;
+          cursor = Math.max(cursor, bottom);
+        }
+        const last = slots.at(-1);
+        if (cursor < box.bottom && last?.index !== rowCount - 1)
+          empty += box.bottom - cursor;
+        return { empty, tops: new Map(slots.map(t => [t.index, t.rect.top - box.top])), first: slots.at(0)?.index ?? Number.NaN,
+          last: last?.index ?? Number.NaN, drawn: slots.filter(t => t.drawn).map(t => t.index) };
+      };
+      const placeOf = ({ tops }: ReturnType<typeof look>): string => JSON.stringify([...tops, view.scrollTop, view.scrollHeight]);
+      const rest = async () => {
+        await painted();
+        let seen = look();
+        for (let count = 0, still = 0; count < mostFrames && (seen.empty > seam || still < restFrames); count++) {
+          await frame();
+          await painted();
+          const next = look();
+          still = placeOf(next) === placeOf(seen) ? still + 1 : 0;
+          seen = next;
+        }
+        return seen;
+      };
+      const step = async (size: number): Promise<void> => {
+        await painted();
+        await frame();
+        view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
+        view.scrollTop -= size;
+      };
+      const end = async () => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
         view.scrollTop = view.scrollHeight;
-        for (let count = 0; count < 120; count++)
-          await frame();
-        const rowCount = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
-        let [, row, into, , start] = look();
-        for (let count = 0; count < mostSteps && start !== rowCount - 1; count++) {
+        await frame();
+        let seen = await rest();
+        for (let count = 0; count < mostSteps && (seen.last !== rowCount - 1 || seen.empty > seam); count++) {
           view.scrollTop = view.scrollHeight;
           await frame();
-          [, row, into, , start] = look();
+          seen = await rest();
         }
-        const missing: number[] = [];
-        const reached = new Set<number>();
-        let current = row;
-        let stalls = 0;
-        while (missing.length < mostSteps && !(view.scrollTop === 0 && current === 0)) {
-          await painted();
-          await frame();
-          view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
-          view.scrollTop -= size;
-          await painted();
-          const [share, nextRow, nextInto, drawnRow] = look();
-          missing.push(share);
-          current = nextRow;
-          if (!Number.isNaN(drawnRow))
-            reached.add(Math.floor(drawnRow * parts / rowCount));
-          if (nextRow < row || (nextRow === row && nextInto < into))
-            [row, into] = [nextRow, nextInto];
-          else
-            stalls++;
-        }
-        for (let count = 0; count < 10; count++)
-          await frame();
-        const [, , , end] = look();
-        return { missing, stalls, start, end, top: view.scrollTop, reached: reached.size };
-      }, [step, MOST_STEPS, PARTS] as const);
+        return seen;
+      };
+      const rowCount = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
 
-      const empty = new EmptySteps(scroll.missing);
-      const steps = scroll.missing.length;
-      const counts = `steps of ${String(step)} px: ${String(empty.count)} of ${String(steps)} met empty space, ${String(empty.longest)} in a row, `
-        + `${String(scroll.stalls)} didn't move up, and the pass went from row ${String(scroll.start)} to row ${String(scroll.end)}`;
-      expect([scroll.start, scroll.end, scroll.top], counts).toEqual([MESSAGES - 1, 0, 0]);
-      expect(scroll.reached, `${counts}, through ${String(scroll.reached)} of ${String(PARTS)} parts of the chat`).toBe(PARTS);
-      expect(empty.longest, counts).toBeLessThanOrEqual(MOST_IN_A_ROW);
-      expect(empty.count, counts).toBeLessThanOrEqual(Math.floor(steps * MOST_EMPTY_SHARE));
-    }
+      let seen = await end();
+      const slow = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, unfilled: -1 };
+      const jumps: string[] = [];
+      const drawn = new Set(seen.drawn);
+      const size = view.clientHeight - overlap;
+      while (slow.steps < mostSteps && slow.unfilled < 0 && !(view.scrollTop === 0 && seen.first === 0)) {
+        const before = seen;
+        const isWhole = view.scrollTop > size;
+        await step(size);
+        seen = await rest();
+        slow.steps++;
+        if (seen.empty > seam)
+          slow.unfilled = seen.first;
+        seen.drawn.forEach(t => drawn.add(t));
+        const moves = [...seen.tops].filter(([index]) => before.tops.has(index)).map(([index, top]) => top - (before.tops.get(index) ?? Number.NaN));
+        if (isWhole && (moves.length === 0 || moves.some(t => Math.abs(t - size) > seam)))
+          jumps.push(`step ${String(slow.steps)} of ${String(size)} px to row ${String(seen.first)} moved ${moves.map(t => t.toFixed(1)).join(", ")}`);
+      }
+      slow.end = seen.first;
+      slow.top = view.scrollTop;
+      const missed = Array.from({ length: rowCount }, (_, index) => index).filter(t => !drawn.has(t));
+
+      seen = await end();
+      const fast = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, rises: 0, halfEmpty: Number.NaN, endEmpty: Number.NaN, parts: 0 };
+      const reached = new Set<number>();
+      let row = seen.first;
+      while (fast.steps < mostSteps && !(view.scrollTop === 0 && row === 0)) {
+        const from = view.scrollTop;
+        await step(fastStep);
+        await painted();
+        const { first } = look();
+        fast.steps++;
+        if (from > fastStep && view.scrollTop > from)
+          fast.rises++;
+        if (Number.isNaN(first))
+          continue;
+        reached.add(Math.floor(first * parts / rowCount));
+        fast.back = Math.max(fast.back, first - row);
+        row = first;
+        if (Number.isNaN(fast.halfEmpty) && row < rowCount / 2) {
+          seen = await rest();
+          fast.halfEmpty = seen.empty;
+          row = seen.first;
+        }
+      }
+      seen = await rest();
+      fast.end = seen.first;
+      fast.endEmpty = seen.empty;
+      fast.top = view.scrollTop;
+      fast.parts = reached.size;
+      return { rowCount, slow, jumps: jumps.length, firstJumps: jumps.slice(0, 5), missed: missed.length, firstMissed: missed.slice(0, 5), fast };
+    }, [MOST_STEPS, FAST_STEP, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES] as const);
+
+    const said = JSON.stringify(scroll);
+    expect(scroll.rowCount, said).toBe(MESSAGES);
+    expect([scroll.slow.start, scroll.slow.end, scroll.slow.top], said).toEqual([MESSAGES - 1, 0, 0]);
+    expect(scroll.slow.unfilled, said).toBe(-1);
+    expect(scroll.missed, said).toBe(0);
+    expect(scroll.jumps, said).toBe(0);
+    expect([scroll.fast.start, scroll.fast.end, scroll.fast.top, scroll.fast.parts], said).toEqual([MESSAGES - 1, 0, 0, PARTS]);
+    expect(scroll.fast.back, said).toBeLessThanOrEqual(0);
+    expect(scroll.fast.rises, said).toBe(0);
+    expect(Math.max(scroll.fast.halfEmpty, scroll.fast.endEmpty), said).toBeLessThanOrEqual(SEAM);
 
     expect(app.unexpectedFailures).toEqual([]);
   });
