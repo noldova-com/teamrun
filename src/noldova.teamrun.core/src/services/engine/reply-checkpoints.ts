@@ -14,6 +14,7 @@ import {
   type CaptureResult,
   type Change,
   ChangeStatus,
+  CompareMethod,
   CompareRequest,
   DeleteFolderRequest,
   ListRequest,
@@ -134,7 +135,7 @@ export class ReplyCheckpoints {
       isComplete &&= !leftOut;
       changes.push(new WorkingTreeChange(ReplyCheckpoints.pathOf(workFolder, change), ReplyCheckpoints.kindOf(change), ReplyCheckpoints.diffOf(read)));
     }
-    return ReplyEvidence.compared(changes, isComplete, ignored.isChecked);
+    return ReplyEvidence.compared(changes, isComplete, ignored.isChecked, compared.changes.length, compared.method.value === CompareMethod.Watch.value);
   }
 
   private async readAsync(folder: FolderReference, checkpoint: string, change: Change, limit: number, signal: AbortSignal): Promise<ReadResult> {

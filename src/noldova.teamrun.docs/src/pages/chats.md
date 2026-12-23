@@ -40,13 +40,18 @@ In both searches, a space before or after a word matches a space, a line break o
 For example, `" AI "` finds “AI tools” and “Ask AI” and skips “main” and “AI!”.
 Spaces inside the phrase match exactly.
 
+A search takes up to 256 characters.
+When you paste more, it says so and looks for nothing; your text stays in the field, and the search goes on once you shorten it.
+
+![The search open with a long paste in its field, and below it: Search takes up to 256 characters](/screenshots/chats-search-too-long.png)
+
 A search of one or two characters looks only through the latest 2,000 messages, and counts stop at 1,000.
 
 ![The search open on Messages, with three results showing their snippet, who wrote it and their chat](/screenshots/chats-search.png)
 
 ## Open a chat
 
-Click a chat to preview it in a tab; double-click it to keep its tab open.
+Click a chat to preview it in a tab; double-click it to [keep its tab open](window.md#chats-and-projects).
 The tab's breadcrumb shows where the chat lives: its project, or **Chats**, with the name of a folder you attached.
 A chat opens where you left it.
 
@@ -101,7 +106,7 @@ The docks around the chat show its **Background tasks**, **Pages**, **Git**, **P
 ## Follow a reply
 
 While a teammate works, its latest step shows under its newest text or step, and **Working for** on its name row counts the time.
-It keeps counting while a background command or task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
+It keeps counting while a background task that the reply started still runs, and says **Worked for** with the reply's time once all of them ended.
 While a step runs, it stands in place of the row of steps it belongs to.
 Once that row holds more than one step, select the running step to open the row's list; a single step opens its own details.
 The latest step stays there until the reply writes a text or ends, and then the row's summary, such as **Ran 2 commands**, takes its place at the same height.

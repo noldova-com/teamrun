@@ -322,6 +322,7 @@ export class Resources {
   public static readonly piTextDelta: string = "text_delta";
   public static readonly piThinkingDelta: string = "thinking_delta";
   public static readonly piAssistantRole: string = "assistant";
+  public static readonly piUserRole: string = "user";
   public static readonly piErrorStopReason: string = "error";
   public static readonly piHandledDisposition: string = "handled";
   public static readonly piImageType: string = "image";
@@ -1702,6 +1703,8 @@ export class Resources {
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
   public static readonly codexPollQuiet: number = 5_000;
+  public static readonly codexListPause: number = 25;
+  public static readonly codexListPauseLimit: number = 1_000;
   public static readonly stopReportWait: number = 60_000;
   public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
@@ -2556,6 +2559,8 @@ export class Resources {
       "TeamRun declined its MCP tool call without asking, since the reply had ended.")]
   ]);
   public static readonly unsupportedServerRequestCode: number = -32601;
+  public static readonly unknownMethodCode: number = -32601;
+  public static readonly codexInvalidRequestCode: number = -32600;
   public static readonly serverRequestFailedCode: number = -32000;
 
   public static readonly claudeAllowDecision: string = "allow";
@@ -3336,11 +3341,11 @@ export class Resources {
   public static readonly grokStopSubAgentAbility: string = "x.ai/subagent/cancel";
   public static readonly opencodeStopSubAgentAbility: string = "TeamRun gets no sub-agent rows from it";
   public static readonly cursorStopSubAgentAbility: string = "it offers no way to stop one; the reply's Stop ends the whole turn";
-  public static readonly copilotBackgroundCommandsAbility: string = "it holds its turn open until a background command ends";
+  public static readonly copilotBackgroundCommandsAbility: string = "it holds its turn open until a background task ends";
   public static readonly opencodeBackgroundCommandsAbility: string = "its shell tool has no background mode";
   public static readonly cursorBackgroundCommandsAbility: string = "it ends its turn and names nothing to follow or stop";
-  public static readonly antigravityBackgroundCommandsAbility: string = "it holds its turn open until a background command ends";
-  public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
+  public static readonly antigravityBackgroundCommandsAbility: string = "it holds its turn open until a background task ends";
+  public static readonly piBackgroundCommandsAbility: string = "it has no background tasks";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
   public static readonly codexMoveCommandAbility: string = "its turn is interrupted, which leaves the command running, and goes on in the same reply";
@@ -3504,7 +3509,7 @@ export class Resources {
   public static readonly musePlanChecklistAbility: string = "TeamRun can show its plan steps, but hasn't seen it send any yet";
   public static readonly musePlanLimitsAbility: string = "it offers no plan usage";
   public static readonly museSubAgentRowsAbility: string = "it offers no sub-agents";
-  public static readonly museBackgroundCommandsAbility: string = "it offers no background commands";
+  public static readonly museBackgroundCommandsAbility: string = "it offers no background tasks";
   public static readonly museGeneratedImagesAbility: string = "TeamRun can show an image in its reply, but hasn't seen it send one yet";
   public static readonly museTeamRunToolsAbility: string = "TeamRun offers it its tools, but hasn't seen it use them yet";
   public static readonly museSharedServersAbility: string = "TeamRun gives it the shared servers when a chat starts, but hasn't seen it use them yet";
@@ -3558,6 +3563,10 @@ export class Resources {
 
   public static formatAppServerError(method: string, message: string, code: number): string {
     return `${method}: ${message} (code ${code})`;
+  }
+
+  public static formatCodexUnknownMethod(method: string): string {
+    return `unknown variant \`${method}\``;
   }
 
   public static formatAppServerNotRunning(method: string): string {

@@ -226,7 +226,7 @@ export class ProviderKindTests {
 
   @TestMethod
   public carriesItsAbilitiesOrNullForAKindThatStatesNone(): void {
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
+    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp).toJson()])) }).cells;
     const grok = new ProviderKind("grok", "Grok", true, false, null, null, false, null, false, null, false, null,
       new ProviderAbilities({ ...cells, [ProviderAbility.Fork]: AbilityCell.works(AbilitySource.AcpAddition, "x.ai/session/fork") }));
 
@@ -241,7 +241,7 @@ export class ProviderKindTests {
 
   @TestMethod
   public takesResumeForkAndItsOwnServersSwitchFromItsAbilitiesOverItsJson(): void {
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp)])) as Record<ProviderAbility, AbilityCell>;
+    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Acp).toJson()])) }).cells;
     const refused = new ProviderAbilities({ ...cells, [ProviderAbility.Resume]: AbilityCell.notBuilt("Not yet."), [ProviderAbility.Fork]: AbilityCell.cannot("ACP names no fork."),
       [ProviderAbility.OwnServersSwitch]: AbilityCell.cannot("it always reads them") });
     const offered = new ProviderAbilities({ ...cells, [ProviderAbility.Resume]: AbilityCell.notChecked("Never seen.") });
@@ -263,7 +263,7 @@ export class ProviderKindTests {
   @TestData("cannot", false)
   public takesAMessageIntoARunningTurnUnlessItsAbilitySaysItCant(answer: string, takes: boolean): void {
     const works = AbilityCell.works(AbilitySource.Acp);
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
+    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
     const cell = answer === "works" ? works : answer === "notChecked" ? AbilityCell.notChecked("Never seen.")
       : answer === "notBuilt" ? AbilityCell.notBuilt("Not yet.") : AbilityCell.cannot("No way in.");
     const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.SteerTurn]: cell });

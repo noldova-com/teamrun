@@ -15,16 +15,19 @@ import { ChatIdParams, DetailKind, type Event, EventName, Message, MessageAuthor
 import type { INotificationContext } from "../interfaces/i-notification-context.js";
 import type { IShownChats } from "../interfaces/i-shown-chats.js";
 import { Resources } from "../resources.js";
+import type { WrittenTimes } from "./written-times.js";
 
 export class ReplyFailureNotices implements IEventListener, Disposable {
   private readonly context: INotificationContext;
   private readonly windows: IShownChats;
+  private readonly times: WrittenTimes;
   private readonly posted: Map<string, NotificationHandle> = new Map();
   private readonly stopShown: () => void;
 
-  public constructor(context: INotificationContext, windows: IShownChats) {
+  public constructor(context: INotificationContext, windows: IShownChats, times: WrittenTimes) {
     this.context = context;
     this.windows = windows;
+    this.times = times;
     this.stopShown = windows.onShown(t => this.dismiss(t));
   }
 
@@ -48,7 +51,8 @@ export class ReplyFailureNotices implements IEventListener, Disposable {
     const kind = Resources.formatQualifiedName(this.context.moduleId, Resources.replyFailedNotice);
     const open = new CommandRun(QualifiedName.parse(Resources.formatQualifiedName(this.context.moduleId, Resources.openChatCommand)),
       { [Resources.openChatIdArgument]: message.chatId });
-    const error = message.details.findLast(t => t.kind === DetailKind.Error)?.text ?? null;
+    const failure = message.details.findLast(t => t.kind === DetailKind.Error);
+    const error = Object.isUndefined(failure) ? null : this.times.textOf(failure);
     try {
       this.posted.set(message.chatId, this.context.postNotification(new NotificationPost(QualifiedName.parse(kind), message.chatId,
         Resources.formatReplyFailed(message.teammateName), String.isNullOrWhitespace(error) ? null : error, NotificationSeverity.Error, open, [], null)));

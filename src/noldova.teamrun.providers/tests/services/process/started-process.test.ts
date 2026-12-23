@@ -12,8 +12,12 @@ import { PassThrough, Writable } from "node:stream";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
+import { Wait } from "../../fixtures/wait.fixture.js";
+
 @TestClass
 export class StartedProcessTests {
+  private static readonly WRITES: number = 1000;
+
   @TestMethod
   public async passesInputAndOutputThroughOnceAttachedAndClosesAfterTheEnd(): Promise<void> {
     const started = new StartedProcess();
@@ -49,23 +53,84 @@ export class StartedProcessTests {
   }
 
   @TestMethod
-  public async closesOnlyOnceTheOutputBeingReadHasEnded(): Promise<void> {
+  public async closesWithAllThatItWroteWhileAnotherProgramHoldsItsOutputAndGoesOnTakingWhatThatOneWrites(): Promise<void> {
     const started = new StartedProcess();
     const output = new PassThrough();
-    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
-    started.stdout.resume();
-    let isClosed = false;
-    started.once("close", () => isClosed = true);
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    let read = 0;
+    let isWhole = false;
+    started.stdout.on("data", (chunk: Buffer) => {
+      read += chunk.length;
+      isWhole = chunk.toString().endsWith("END");
+    });
+    started.stderr.resume();
+    output.write("x".repeat(100_000));
+    const readBefore = read;
 
-    started.end(1, null);
-    await new Promise(resolve => setImmediate(resolve));
-    const wasClosedEarly = isClosed;
     const closed = once(started, "close");
-    output.end();
+    started.end(1, null);
+    for (let index = 1; index < 50; index++)
+      output.write("x".repeat(100_000));
+    output.write("END");
+    const [code] = await closed;
+    const isHeld = !output.readableEnded && !errors.readableEnded;
+    output.write("y".repeat(1_000_000));
+    await once(output, "drain");
+
+    Assert.areEqual(JSON.stringify([1, 100_000, 5_000_003, true, true]), JSON.stringify([code, readBefore, read, isWhole, isHeld]));
+  }
+
+  @TestMethod
+  @TestData("stdout")
+  @TestData("stderr")
+  public async closesWithItsLastOutputWhileAnotherProgramWritesToItInEveryPassOfTheEventLoop(held: string): Promise<void> {
+    const started = new StartedProcess();
+    const pipes = { stdout: new PassThrough(), stderr: new PassThrough() };
+    const pipe = held === "stdout" ? pipes.stdout : pipes.stderr;
+    started.attach(42, new PassThrough(), pipes.stdout, pipes.stderr, () => Promise.resolve());
+    let read = "";
+    for (const stream of [started.stdout, started.stderr])
+      stream.on("data", (chunk: Buffer) => read += chunk.toString());
+    let isClosed = false;
+    let written = 0;
+    const write = (): void => {
+      pipe.write("y");
+      written++;
+      if (!isClosed && written < StartedProcessTests.WRITES)
+        setImmediate(write);
+    };
+
+    const closed = once(started, "close").then(() => { isClosed = true; });
+    pipe.write("END");
+    started.end(0, null);
+    write();
+    await closed;
+    const writtenAtClose = written;
+    Assert.isTrue(writtenAtClose < StartedProcessTests.WRITES, "The output was read until the other program stopped writing.");
+    await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
+
+    Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
+  }
+
+  @TestMethod
+  public async closesOnceTheReaderHasTakenOutputThatHadEndedBefore(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    let read = "";
+    started.stdout.on("data", (chunk: Buffer) => read += chunk.toString());
+    started.stderr.resume();
+    output.end("last");
+    errors.end();
+    await once(output, "end");
+
+    const closed = once(started, "close");
+    started.end(0, null);
     await closed;
 
-    Assert.isFalse(wasClosedEarly);
-    Assert.isTrue(isClosed);
+    Assert.areEqual("last", read);
   }
 
   @TestMethod

@@ -1712,6 +1712,8 @@ export class ComposerComponent {
     const answered = this.flags.takeAnswered(conversationId, text).map(t => t.id);
     let isSent = false;
     this.startSending(draft);
+    if (Object.isNull(editing))
+      CommandTargetsService.of(this.context).messageSent();
     try {
       const heldBack = this.isReading() ? await this.waitForReads() : null;
       if (!Object.isNull(heldBack)) {

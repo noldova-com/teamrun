@@ -19,6 +19,7 @@ export class ChatDetails {
   private static readonly tokenCountsShown: WritableSignal<boolean> = signal(Resources.defaultShowTokenCounts);
   private static readonly lastTextOnlyShown: WritableSignal<boolean> = signal(Resources.defaultShowLastTextOnly);
   private static readonly failedStepsOpened: WritableSignal<boolean> = signal(Resources.defaultOpenFailedSteps);
+  private static readonly finishedTasksShown: WritableSignal<boolean> = signal(Resources.defaultShowFinishedTasks);
   private static readonly otherChatsShownOpen: WritableSignal<boolean> = signal(false);
   private static readonly emptyReplyTexts: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private static readonly groupedMinutes: WritableSignal<number> = signal(Resources.defaultGroupMinutes);
@@ -30,6 +31,7 @@ export class ChatDetails {
   public static readonly tokenCounts: Signal<boolean> = ChatDetails.tokenCountsShown.asReadonly();
   public static readonly lastTextOnly: Signal<boolean> = ChatDetails.lastTextOnlyShown.asReadonly();
   public static readonly openFailedSteps: Signal<boolean> = ChatDetails.failedStepsOpened.asReadonly();
+  public static readonly showFinishedTasks: Signal<boolean> = ChatDetails.finishedTasksShown.asReadonly();
   public static readonly otherChatsOpen: Signal<boolean> = ChatDetails.otherChatsShownOpen.asReadonly();
   public static readonly emptyReplies: Signal<ReadonlySet<string>> = ChatDetails.emptyReplyTexts.asReadonly();
   public static readonly groupMinutes: Signal<number> = ChatDetails.groupedMinutes.asReadonly();
@@ -42,6 +44,7 @@ export class ChatDetails {
       ChatDetails.follow(context, Resources.showTokenCountsSetting, ChatDetails.tokenCountsShown, Resources.defaultShowTokenCounts),
       ChatDetails.follow(context, Resources.showLastTextOnlySetting, ChatDetails.lastTextOnlyShown, Resources.defaultShowLastTextOnly),
       ChatDetails.follow(context, Resources.openFailedStepsSetting, ChatDetails.failedStepsOpened, Resources.defaultOpenFailedSteps),
+      ChatDetails.follow(context, Resources.showFinishedTasksSetting, ChatDetails.finishedTasksShown, Resources.defaultShowFinishedTasks),
       ChatDetails.followOpen(context),
       ChatDetails.followEmptyReplies(context),
       ChatDetails.followNumber(context, Resources.groupMinutesSetting, ChatDetails.groupedMinutes, 0, Resources.defaultGroupMinutes),
@@ -58,6 +61,7 @@ export class ChatDetails {
     ChatDetails.tokenCountsShown.set(Resources.defaultShowTokenCounts);
     ChatDetails.lastTextOnlyShown.set(Resources.defaultShowLastTextOnly);
     ChatDetails.failedStepsOpened.set(Resources.defaultOpenFailedSteps);
+    ChatDetails.finishedTasksShown.set(Resources.defaultShowFinishedTasks);
     ChatDetails.otherChatsShownOpen.set(false);
     ChatDetails.emptyReplyTexts.set(new Set());
     ChatDetails.groupedMinutes.set(Resources.defaultGroupMinutes);

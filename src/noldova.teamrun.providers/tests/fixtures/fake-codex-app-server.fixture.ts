@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -51,6 +53,9 @@ export class FakeCodexAppServer {
   private readonly unsubscribes: string[] = [];
   private readonly terminates: unknown[] = [];
   private readonly terminals: Map<string, Json[]> = new Map();
+  private lateTerminals: Json[] | null = null;
+  private hasJoined: boolean = false;
+  private hasHeldList: boolean = false;
   private endsTerminal: boolean = false;
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
@@ -113,6 +118,12 @@ export class FakeCodexAppServer {
     }
     if (process.env["TEAMRUN_FAKE_CODEX_STDERR"] === "1")
       process.stderr.write("fake stderr line\n");
+    if (process.env["TEAMRUN_FAKE_CODEX_LEAVES_HOLDER"] === "1") {
+      const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { cwd: tmpdir(), detached: true,
+        stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
+      holder.unref();
+      appendFileSync(join(process.env["CODEX_HOME"] ?? ".", "holders"), `${holder.pid}\n`);
+    }
 
     const lines = createInterface({ input: process.stdin });
     lines.on("line", line => this.handleLine(line));
@@ -743,6 +754,36 @@ export class FakeCodexAppServer {
       setTimeout(() => this.handleTerminalList(id, { ...params, slowed: true }), 100);
       return;
     }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unknown") {
+      this.fail(id, -32600, "Invalid request: unknown variant `thread/backgroundTerminals/list`, expected one of `initialize`");
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "broken" && params["cursor"] !== undefined) {
+      this.fail(id, -32600, "Invalid request: the list broke");
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "joined" && !this.hasJoined) {
+      this.hasJoined = true;
+      const listed = this.terminals.get(threadId) ?? [];
+      const turn = { threadId, turnId: this.holding.get(threadId) };
+      process.stdout.write([
+        { method: "turn/plan/updated", params: { ...turn, explanation: null, plan: [{ step: "Run the tests", status: "inProgress" }] } },
+        { method: "item/started", params: { ...turn, item: { id: "tests", type: "commandExecution", command: "/bin/bash -lc 'npm test'", processId: "p-2",
+          source: "agent", status: "inProgress" } } },
+        { id, result: { data: listed } }
+      ].map(t => JSON.stringify(t) + "\n").join(""));
+      this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "held" && !this.hasHeldList) {
+      this.hasHeldList = true;
+      FakeCodexAppServer.holdUntilReleased("list", threadId, () => this.respond(id, { data: this.terminals.get(threadId) ?? [] }));
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unnamed") {
+      this.respond(id, { data: [{ processId: "p-1", command: "npm run dev" }] });
+      return;
+    }
     if (params["cursor"] === undefined) {
       this.respond(id, { data: [], nextCursor: "page-2" });
       return;
@@ -750,6 +791,8 @@ export class FakeCodexAppServer {
     const answer = (): Json => ({ id, result: { data: this.terminals.get(threadId) ?? [] } });
     if (!this.endsTerminal) {
       this.write(answer());
+      if (this.lateTerminals !== null)
+        this.terminals.set(threadId, this.lateTerminals);
       return;
     }
     this.endsTerminal = false;
@@ -981,9 +1024,16 @@ export class FakeCodexAppServer {
     }
     this.notify("item/started", { ...turn, item: { id: "server", type: "commandExecution", command: "/bin/bash -lc 'npm run dev'", processId: "p-1",
       source: "agent", status: "inProgress" } });
-    this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+    const terminals = [{ itemId: "server", processId: "p-1", command: "npm run dev" }];
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "late")
+      this.lateTerminals = terminals;
+    else
+      this.terminals.set(threadId, terminals);
     this.holding.set(threadId, turnId);
     this.beforeInterrupted = (): void => {
+      if (!this.terminals.has(threadId))
+        this.notify("item/completed", { ...turn, item: { id: "server", type: "commandExecution", command: "npm run dev", processId: "p-1", status: "failed",
+          exitCode: null, aggregatedOutput: "" } });
       if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] !== "endsUncounted")
         this.notify("thread/tokenUsage/updated", { ...turn, tokenUsage: { total: { totalTokens: 12 } } });
       if (process.env["TEAMRUN_FAKE_CODEX_MOVE"] === "polledDuring")

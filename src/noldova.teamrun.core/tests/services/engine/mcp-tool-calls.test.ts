@@ -21,6 +21,7 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatMemberParams,
+  ChatMoveParams,
   ChatResponder,
   ChatResponderParams,
   DetailKind,
@@ -909,6 +910,20 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
+  public async opensAMovedChatsSessionWithTheBrowserWorkspacesItHadBefore(): Promise<void> {
+    const tools = new FakeTurnToolSessions();
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    const [from, to] = [await host.openProjectAsync("from"), await host.openProjectAsync("to")];
+    const chat = await host.createChatAsync(from);
+    await host.chats.moveAsync(new ChatMoveParams(chat.id, to.id));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([[to.id, [from.id]]]), JSON.stringify(tools.opened.map((t, i) => [tools.openings[i]?.projectId, t.formerPageWorkspaces])));
+  }
+
+  @TestMethod
   public async opensAWakeTurnsOwnSessionWhichTheEarlierTurnsHostReaches(): Promise<void> {
     const tools = new FakeTurnToolSessions();
     await using host = await McpToolCallsTests.hostAsync(tools);
@@ -1123,6 +1138,24 @@ export class McpToolCallsTests {
       JSON.stringify([stopped?.details.at(-1)?.kind, stopped?.details.at(-1)?.text]));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(McpToolCallsTests.replyOf(next).messageId))?.status);
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify(tools.opened.map(t => t.ends)));
+  }
+
+  @TestMethod
+  public async stopsAMovedChatsTurnByItsSessionForTheBrowserWorkspaceTheChatHadBefore(): Promise<void> {
+    const tools = new FakeTurnToolSessions();
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    host.adapter.holdUntilAbort = true;
+    const [from, to] = [await host.openProjectAsync("from"), await host.openProjectAsync("to")];
+    const chat = await host.createChatAsync(from);
+    await host.chats.moveAsync(new ChatMoveParams(chat.id, to.id));
+    const reply = McpToolCallsTests.replyOf(await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null),
+      (await host.providerOfAsync()).id)));
+    await host.adapter.requested(1);
+
+    await host.engine.stopSessionAsync(`session-1 ${from.id}`, "Agent control stopped it.");
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(reply.messageId))?.status);
   }
 
   @TestMethod

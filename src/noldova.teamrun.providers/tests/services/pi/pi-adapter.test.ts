@@ -30,6 +30,7 @@ import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -1517,7 +1518,7 @@ export class PiAdapterTests {
   public async forgetsAKeptPiWhoseCloseFailsOnceItsIdleLimitPassesAndResumesTheSessionInANewPi(): Promise<void> {
     await using host = PiTestHost.withProcesses({ TEAMRUN_FAKE_PI_STAY: "1" });
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const adapter = host.createAdapter(undefined, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 50, 500, 200, 1, 20), undefined, undefined, new NodeProcessStarter(terminator));
     const stayed: number[] = [];
     try {
@@ -1536,7 +1537,7 @@ export class PiAdapterTests {
     finally {
       await adapter.shutdown();
       for (const processId of stayed.filter(t => !host.programs.ended.includes(t))) {
-        process.kill(processId);
+        TestProgram.end(processId);
         await host.programs.endOf(processId);
       }
     }
@@ -1624,12 +1625,14 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  public async answersFalseToASteerPiRefusesWhileTheTurnRuns(): Promise<void> {
+  public async answersFalseToASteerPiRefusesWhileTheTurnRunsAndReportsOnlyTheTakenOneAsRead(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
     listener.onSteerable = t => offers.push(t);
+    const read: string[] = [];
+    listener.onSteerQueued = (steer, given): void => void given.then(() => read.push(steer.text));
 
     const running = adapter.runTurn(host.createRequest("Hi"), listener, new AbortController().signal);
     await Wait.untilOrSettled(() => offers.length === 1, running);
@@ -1640,6 +1643,7 @@ export class PiAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual("true|false", answers.join("|"));
     Assert.areEqual(2, host.commands("steer").length);
+    Assert.areEqual("Look again", read.join());
   }
 
   @TestMethod

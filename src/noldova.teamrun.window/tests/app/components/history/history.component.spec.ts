@@ -585,7 +585,7 @@ describe("HistoryComponent", () => {
       const first = Required.of(feed.element().querySelector('[data-message-id="before"]'));
       const time = first.querySelector(".nol-message-time")?.textContent;
       if (isLastTextOnly)
-        expect(first.querySelector(".name-text")?.textContent).toContain("1 background task");
+        expect(first.querySelector(".name-text")?.textContent).toContain("1 task finished");
       await steering.updateAsync(SteeredMessage.steer().withSequence(3), EventName.MessageCreated);
       await feed.settleAsync();
       expect(names()).toHaveLength(count);
@@ -598,7 +598,7 @@ describe("HistoryComponent", () => {
       await steering.updateAsync(reply(MessageStatus.Completed), EventName.MessageUpdated);
       await feed.settleAsync();
       if (isLastTextOnly) {
-        expect(first.querySelector(".name-text")?.textContent).toContain("1 background task");
+        expect(first.querySelector(".name-text")?.textContent).toContain("1 task finished");
         Required.of(first.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
         await Wait.until(() => expect(steering.replyHost()?.querySelector(".earlier-section .run-toggle")).not.toBeNull());
       }
@@ -1316,8 +1316,8 @@ describe("HistoryComponent", () => {
       ]), SteeredMessage.steer());
       await steering.openAsync();
       const host = Required.of(steering.replyHost());
-      await Wait.until(() => expect(host.querySelector(".earlier-section .name-text")?.textContent).toContain("1 background task"));
-      expect([...host.querySelectorAll(".name-text")].filter(t => t.textContent?.includes("1 background task"))).toHaveLength(1);
+      await Wait.until(() => expect(host.querySelector(".earlier-section .name-text")?.textContent).toContain("1 task finished"));
+      expect([...host.querySelectorAll(".name-text")].filter(t => t.textContent?.includes("1 task finished"))).toHaveLength(1);
     });
 
     it("flashes inside the reply it went into, in view, when a search hit or a focus names it, and not its hidden row", async () => {
@@ -2976,7 +2976,7 @@ describe("HistoryComponent", () => {
       await feed.store().attachFolder("c3", "/work/site");
       await Wait.until(() => expect(rows.openFolderButton()).toBeNull());
       expect(feed.element().querySelector(".nol-teamrun-history-empty-text")?.textContent?.trim()).toBe(Resources.emptyHistoryText);
-      await feed.store().detachFolder("c3");
+      await feed.store().detachFolder("c3", "/work/site");
       await Wait.until(() => expect(rows.openFolderButton()).not.toBeNull());
 
       Required.of(rows.openFolderButton()).click();
@@ -3812,10 +3812,10 @@ describe("HistoryComponent", () => {
       expect(["Started the build.", "The build passed.", "One more task ended."].map(t => rows.replyOf(t)?.classList.contains("in-work-line")))
         .toEqual([false, false, false]);
       expect(["Started the build.", "The build passed."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim()))
-        .toEqual([`${Resources.formatWorkedFor(Resources.formatDuration(90_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
+        .toEqual([`${Resources.formatWorkedFor(Resources.formatDuration(90_000))}${isLastTextOnly ? " \u00b7 1 task finished" : ""}`, undefined]);
       expect([ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""), line.querySelectorAll(".work-dot").length,
         line.querySelectorAll(".work-stop").length,
-        feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["2 commands"], 1, 1, 0]);
+        feed.element().querySelectorAll("nol-teamrun-history-message .activity-dot").length]).toEqual([["1 task finished"], 1, 1, 0]);
     });
 
     it.each([["every step folded", false], ["only a reply's last text shown", true]])(
@@ -3848,7 +3848,7 @@ describe("HistoryComponent", () => {
       expect([[...feed.element().querySelectorAll("nol-teamrun-history-message")].map(t => t.getAttribute("data-message-id")),
         ReplyRows.textOf(line, ".sent-toggle .work-fixed").filter(t => t !== ""),
         line.querySelectorAll(".work-dot").length, line.querySelectorAll(".work-stop").length,
-        rows.replyOf("Started the build.")?.querySelector(".activity-dot") ?? null]).toEqual([["q0", "r1"], ["2 commands"], 1, 1, null]);
+        rows.replyOf("Started the build.")?.querySelector(".activity-dot") ?? null]).toEqual([["q0", "r1"], ["1 task finished"], 1, 1, null]);
       Required.of(line.querySelector<HTMLElement>(".work-open")).click();
       await Wait.until(() => expect(ReplyRows.textOf(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line") ?? undefined,
         ".work-text > span:first-child"))
@@ -3859,7 +3859,7 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
       expect([feed.element().querySelectorAll("nol-teamrun-line-work").length,
         ...["Started the build.", "The tests are running."].map(t => rows.replyOf(t)?.querySelector(".name-text")?.textContent?.trim())])
-        .toEqual([0, `${Resources.formatWorkedFor(Resources.formatDuration(100_000))}${isLastTextOnly ? " \u00b7 1 background task" : ""}`, undefined]);
+        .toEqual([0, `${Resources.formatWorkedFor(Resources.formatDuration(100_000))}${isLastTextOnly ? " \u00b7 1 task finished" : ""}`, undefined]);
     });
 
     it.each([
@@ -4126,7 +4126,7 @@ describe("HistoryComponent", () => {
       expect([heads, lines().map(t => ReplyRows.textOf(t, ".work-text").map(u => u.replaceAll(/\s+/gu, " "))),
         lines().map(t => ReplyRows.textOf(t, ".work-body").map(u => u.replaceAll(/\s+/gu, " ")))])
         .toEqual([[["6 messages from Bob"]],
-          [[lost, deleted, "From Bob", "A sub-agent or background command of this chat ended", lost, deleted, "From Bob · Done."]], [[]]]);
+          [[lost, deleted, "From Bob", "A sub-agent or background task of this chat ended", lost, deleted, "From Bob · Done."]], [[]]]);
       expect(feed.element().textContent)
         .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
     });
@@ -4185,9 +4185,9 @@ describe("HistoryComponent", () => {
         row.click();
       await feed.settleAsync();
 
-      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["7 tasks · 2 failed"]]);
+      expect([rows.wakeLines().length, feed.element().querySelectorAll("nol-teamrun-work-line").length, head]).toEqual([0, 1, ["3 tasks finished · 4 sub-agents · 2 failed"]]);
       expect([ReplyRows.textOf(line, ".work-text").map(t => t.replaceAll(/\s+/gu, " ")), arrows]).toEqual([["Search", "Run the tests · Failed (exit code 1)",
-        "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background command · Stopped", "Sub-agent · Stopped"],
+        "Build · Stopped", "Plan · Stopped", "Quiet · Failed", "Background task · Stopped", "Sub-agent · Stopped"],
         ["false", "false", "false", "false", null, "false", "false"]]);
       expect(ReplyRows.textOf(line, ".work-body:not(:has(.raw-output)), .work-body .nol-tool-call-output"))
         .toEqual(["Found 3 files.", "1 failed\n2 passed", "TeamRun restarted before it ended, so it was stopped.",

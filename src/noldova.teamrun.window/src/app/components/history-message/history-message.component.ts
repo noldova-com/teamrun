@@ -156,6 +156,7 @@ import { ReplyPart } from "../../models/reply-part";
 import { ReplySection } from "../../models/reply-section";
 import { ReplyTools } from "../../models/reply-tools";
 import { PaintPacerService } from "../../services/paint-pacer.service";
+import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { ViewedImage } from "../../models/viewed-image";
@@ -167,6 +168,7 @@ import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
@@ -188,7 +190,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     FileBadgeComponent,
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
-    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    InlineTerminalComponent, KeepsTabDirective, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
@@ -216,6 +218,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
   private readonly clock: ClockService = inject(ClockService);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
@@ -877,7 +880,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityLabel: Signal<string> = computed(() =>
     this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
-  protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() => FormatterService.wakeReceivedOf(this.message()));
+  protected readonly wakeReceived: Signal<WakeReceived | null> = computed(() =>
+    FormatterService.wakeReceivedOf(this.message()) ?? this.formatter.providerWakeOf(this.message()));
   private readonly endsWithThought: Signal<boolean> = computed(() => this.stepEntries().at(-1)?.detail.kind === DetailKind.Reasoning);
   private readonly lastStepTitle: Signal<string | null> = computed(() => {
     const message = this.message();
@@ -1201,6 +1205,7 @@ export class HistoryMessageComponent implements OnInit {
       titles.forEach((_, key) => this.shownSteps.add(key));
       this.stepFrame.update(t => t + 1);
     });
+    effect(() => this.letGoOfEarlierReplies());
     effect(() => {
       this.hasStepLine();
       this.isGroupActive();
@@ -1568,7 +1573,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected openSenderChat(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keepSenderChat(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected cancel(): void {
@@ -1597,6 +1606,10 @@ export class HistoryMessageComponent implements OnInit {
   protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
     void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
+  }
+
+  protected errorTextOf(detail: MessageDetail): string {
+    return this.times.writtenText(detail.text, detail.payload, detail.createdAt);
   }
 
   protected usedUpNote(segment: ReplySegment): string | null {
@@ -1828,6 +1841,13 @@ export class HistoryMessageComponent implements OnInit {
 
   private keyOf(message: Message): string {
     return this.store.steersOf(message.id).findLast(MessageHeaders.isOwnWords)?.id ?? message.id;
+  }
+
+  private letGoOfEarlierReplies(): void {
+    this.lineCarrier();
+    this.lineRow();
+    this.groupLive();
+    this.liveCall();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {

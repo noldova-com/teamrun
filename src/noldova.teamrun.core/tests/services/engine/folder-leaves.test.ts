@@ -77,9 +77,9 @@ export class FolderLeavesTests {
     const attached = FolderLeavesTests.released(host);
     host.checkpoints.releases.length = 0;
 
-    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(first.id).toJson());
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(first.id, site).toJson());
     const kept = host.checkpoints.releases.length;
-    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(second.id).toJson());
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatFolderAttachParams(second.id, site).toJson());
 
     Assert.areEqual(`${first.id},${second.id} 0 ${WorkFolder.attached(site).id} ${site}`,
       `${attached} ${kept} ${FolderLeavesTests.released(host)} ${host.checkpoints.releases[0]?.folder.path}`);
@@ -137,7 +137,7 @@ export class FolderLeavesTests {
     let answers: readonly Response[];
     try {
       const detaching = [1, 2].map(() => host.dispatcher.dispatch(new Request("r", MethodName.ChatFolderDetach,
-        JsonReader.toJsonValue(new ChatIdParams(chat.id).toJson()))));
+        JsonReader.toJsonValue(new ChatFolderAttachParams(chat.id, site).toJson()))));
       await host.until("both waits for the rewind", () => waits.mock.callCount() >= 2);
       activity.leave(rewind);
       answers = await Promise.all(detaching);
@@ -164,7 +164,7 @@ export class FolderLeavesTests {
     const appends = mock.method(feed, "appendAsync");
     let detached: string | null;
     try {
-      detached = (await host.chats.detachFolderAsync(new ChatIdParams(chat.id), async () => {
+      detached = (await host.chats.detachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), async () => {
         await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(second)), check);
         await host.chats.renameAsync(new ChatRenameParams(chat.id, "Back again"));
         await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, String(first)), check);

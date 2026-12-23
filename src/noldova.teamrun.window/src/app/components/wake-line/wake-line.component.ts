@@ -19,6 +19,7 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { OutputStartDirective } from "../output-start.directive";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
@@ -38,7 +39,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
+  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
@@ -104,7 +105,8 @@ export class WakeLineComponent {
     const rows = this.taskRows();
     const [first] = rows;
     if (!Object.isUndefined(first))
-      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length);
+      return rows.length === 1 ? first.label : Resources.formatTasksWakeLabel(rows.length, rows.filter(t => t.task.hasFailed).length,
+        rows.filter(t => t.task.kind === ProtocolResources.wakeSubAgentTask).length, rows.filter(t => t.task.kind === ProtocolResources.wakeReminderTask).length);
     if (chats.length > 0)
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
@@ -173,7 +175,11 @@ export class WakeLineComponent {
   }
 
   protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keep(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected viewsOf(call: ToolCall): ToolCallViews {

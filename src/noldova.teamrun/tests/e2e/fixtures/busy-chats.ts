@@ -45,15 +45,6 @@ export class BusyChats {
       Array.from({ length: BusyChats.STEPS }, (__, step) => BusyChats.stepOf(t, round, step))).flat()).toSorted();
   }
 
-  public get titles(): readonly string[] {
-    return BusyChats.TITLES;
-  }
-
-  public repliesHeldTwice(title: string, texts: HeapTexts): readonly number[] {
-    return Array.from({ length: BusyChats.ROUNDS }, (_, round) => round)
-      .filter(t => Array.from({ length: BusyChats.STEPS }, (_, step) => BusyChats.stepOf(title, t, step)).some(name => texts.copiesOf(name).length > 1));
-  }
-
   public async replyAsync(): Promise<void> {
     while (this.round < BusyChats.ROUNDS) {
       for (const title of BusyChats.TITLES)

@@ -8,6 +8,7 @@
 
 import { once } from "node:events";
 import { PassThrough, Writable } from "node:stream";
+import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { TimeoutException } from "@noldova/teamrun.core";
@@ -19,14 +20,33 @@ import { CopilotTestHost } from "../../fixtures/copilot-test-host.fixture.js";
 import { CountingAcpClientListener } from "../../fixtures/counting-acp-client-listener.fixture.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
+import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import { HeldAcpClientListener } from "../../fixtures/held-acp-client-listener.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
+import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class AcpClientTests {
   private static readonly TIMINGS: ProviderTimings = new ProviderTimings(2000, 2000, 2000, 2000, 100, 100, 100, 250, 100, 1, 10);
+
+  @TestMethod
+  public async disconnectsWithItsAgentWhileAProgramTheAgentLeftHoldsItsOutput(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const starter = new HeldProcessStarter();
+    const client = new AcpClient(host.command, host.environment, host.directory.path, starter, AcpClientTests.TIMINGS, host.timer,
+      MessageFraming.Lines, new SettledProcessTree());
+    client.start();
+    const waiting = Assert.throwsAsync(() => client.request("echo", {}, null), AcpConnectionException);
+    await once(starter.started, "spawn");
+
+    starter.end(3, String.empty, "The last words.");
+    const failure = await waiting;
+    await client.stop();
+
+    Assert.areEqual(Resources.formatAcpDisconnected("The last words."), failure.message);
+  }
 
   @TestMethod
   public async framesEachMessageByItsLengthInBytes(): Promise<void> {
@@ -322,7 +342,7 @@ export class AcpClientTests {
   public async boundsShutdownWhenTheProcessCannotBeTerminated(): Promise<void> {
     await using host = new GrokTestHost();
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.ignores = true;
+    terminator.leavesRunning = true;
     const timings = AcpClientTests.TIMINGS;
     const timer = new ManualTimer();
     const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_STAY_OPEN: "1" }, host.directory.path, host.programs.wrap(new NodeProcessStarter(terminator)), timings, timer);
@@ -353,7 +373,7 @@ export class AcpClientTests {
       Assert.areEqual(Resources.acpDidNotStop, failure.message);
     }
     finally {
-      terminator.ignores = false;
+      terminator.leavesRunning = false;
       const stopped = client.stop().catch(() => undefined);
       timer.advance(timings.stopGrace);
       await stopped;
@@ -367,7 +387,7 @@ export class AcpClientTests {
   public async retainsTheProtocolFailureWhenInitialTerminationFails(mode: string): Promise<void> {
     await using host = new GrokTestHost();
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_STAY_OPEN: "1", TEAMRUN_FAKE_ACP_INIT: mode }, host.directory.path, host.programs.wrap(new NodeProcessStarter(terminator)), host.stayOpenTimings, host.timer);
     client.start();
     try {

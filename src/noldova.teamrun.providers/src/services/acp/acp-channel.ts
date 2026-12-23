@@ -93,6 +93,11 @@ export class AcpChannel implements IAcpClientListener {
     this.keep(this.turn);
   }
 
+  public adoptLeft(earlier: AcpChannel): void {
+    if (!Object.isNull(earlier.terminals))
+      this.terminals?.adoptLeft(earlier.terminals);
+  }
+
   public async stopTasks(): Promise<void> {
     await Promise.all([this.tasks?.stopAll(), this.terminals?.stopAll(), ...this.turns.map(t => t.stopSubAgents())]);
   }
@@ -194,7 +199,7 @@ export class AcpChannel implements IAcpClientListener {
     try {
       const { taskId, command, compaction, description, precedesReply, waitsItsTurn, endedTaskIds } = expected.wake;
       const target = await this.listener!.onWakeAsync(new TurnWake(taskId, command, compaction, description, precedesReply, waitsItsTurn, endedTaskIds,
-        this.last.isStopped));
+        this.last.isStopped, expected.wake.endedSubAgentIds, expected.wake.endedTaskNames));
       if (!Object.isNull(target)) {
         target.onInterrupt(reason => {
           stopped.abort(reason);

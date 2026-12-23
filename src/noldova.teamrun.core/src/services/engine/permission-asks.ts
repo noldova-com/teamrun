@@ -160,7 +160,7 @@ export class PermissionAsks {
   }
 
   public async askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
-    const turn = this.state.sessions.find(t => t.session.id === session);
+    const turn = this.state.sessions.find(t => t.session.isSession(session));
     if (Object.isUndefined(turn)) {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
       return PermissionAnswer.Denied;

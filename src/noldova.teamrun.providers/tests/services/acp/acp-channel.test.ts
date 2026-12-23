@@ -162,7 +162,8 @@ export class AcpChannelTests {
     run.close();
     await AcpChannelTests.chunkAsync(channel, "woken", { _meta: { promptId: ended === "a sub-agent" ? "subagent-completed-a1" : "task-completed-t" } });
 
-    Assert.areEqual(JSON.stringify([[ended === "a sub-agent" ? "a1" : "t", isStopped]]), JSON.stringify(person.wakes.map(t => [t.taskId, t.followsStop])));
+    Assert.areEqual(JSON.stringify([[ended === "a sub-agent" ? "a1" : "t", isStopped, ended === "a sub-agent"]]),
+      JSON.stringify(person.wakes.map(t => [t.taskId, t.followsStop, t.isSubAgent])));
   }
 
   @TestMethod

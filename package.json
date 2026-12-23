@@ -17,6 +17,7 @@
     "src/noldova.teamrun.docs"
   ],
   "scripts": {
+    "angular-times": "node scripts/angular-times.ts",
     "build": "node scripts/installs/root-install.ts && node scripts/build.ts",
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
@@ -61,10 +62,10 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.67",
-    "@noldova/desktop.protocol": "0.0.67",
-    "@noldova/desktop.runtime": "0.0.67",
-    "@noldova/terminal.protocol": "0.0.27",
+    "@noldova/desktop.cli": "0.0.68",
+    "@noldova/desktop.protocol": "0.0.68",
+    "@noldova/desktop.runtime": "0.0.68",
+    "@noldova/terminal.protocol": "0.0.28",
     "parse5": "8.1.1"
   },
   "devDependencies": {

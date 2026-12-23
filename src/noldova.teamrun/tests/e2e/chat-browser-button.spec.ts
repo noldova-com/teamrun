@@ -19,7 +19,7 @@ interface IBox {
 
 const ACTION: string = "nol-window-row [data-nol-item=\"teamrun.chatPage\"]";
 const END_ACTIONS: string = "nol-window-row .nol-window-row-actions";
-const CONTROLS: string = "nol-window-row nol-window-controls";
+const AFTER_ACTIONS: string = "nol-window-row .nol-window-row-elevated, nol-window-row nol-window-controls";
 const SEARCH_FIELD: string = "nol-window-row .nol-window-row-search";
 const SEARCH_PANE: string = ".cdk-overlay-container .nol-search-pane";
 const OFFERED: string = "Open the chat's Browser page";
@@ -46,11 +46,11 @@ const expectAt = (actual: number, expected: number, what: string): void => {
 const rowEndOf = (page: Page): Promise<number> => page.evaluate(selector => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const row = document.querySelector("nol-window-row");
-  const controls = document.querySelector(selector);
+  const next = document.querySelector(selector);
   if (row === null)
     throw new Error("The window row isn't shown.");
-  return (controls === null ? row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight) : controls.getBoundingClientRect().left) / rem;
-}, CONTROLS);
+  return (next === null ? row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight) : next.getBoundingClientRect().left) / rem;
+}, AFTER_ACTIONS);
 
 const focusLookOf = (locator: Locator): Promise<string[]> => locator.evaluate((t, properties) => [getComputedStyle(t), getComputedStyle(t, "::before")]
   .flatMap(u => properties.map(v => u.getPropertyValue(v))), FOCUS_PROPERTIES);
@@ -113,13 +113,12 @@ const runCommandAsync = async (page: Page, title: string): Promise<void> => {
   await page.keyboard.press("Enter");
 };
 
-test("the top bar's Browser button stands alone at the row's end, sized and focused like the row's Layout button in light, dark and forced colors, and with its command opens the chat's Browser page or brings it forward, and says why it can't with no chat open",
+test("the top bar's Browser button stands alone at the row's end, sized and focused like the row's Settings button in light, dark and forced colors, and with its command opens the chat's Browser page or brings it forward, and says why it can't with no chat open",
   async ({ app }, testInfo) => {
     const page = await app.openChatAsync();
     const action = page.locator(ACTION);
     const end = page.locator(END_ACTIONS);
     const row = page.locator("nol-window-row");
-    const layout = row.getByRole("button", { name: "Layout", exact: true });
     const settings = row.getByRole("button", { name: "Settings", exact: true });
     await expect(action).toBeEnabled({ timeout: 30_000 });
     await expect(action).toHaveAccessibleName(OFFERED);
@@ -128,20 +127,20 @@ test("the top bar's Browser button stands alone at the row's end, sized and focu
 
     for (const look of LOOKS) {
       await page.emulateMedia({ colorScheme: look.colorScheme, forcedColors: look.forcedColors });
-      const [mine, theirs, edge] = await Promise.all([boxOf(action), boxOf(layout), rowEndOf(page)]);
+      const [mine, theirs, edge] = await Promise.all([boxOf(action), boxOf(settings), rowEndOf(page)]);
       expectAt(mine.right - mine.left, theirs.right - theirs.left, `${look.name}: the Browser button's width`);
       expectAt(mine.bottom - mine.top, theirs.bottom - theirs.top, `${look.name}: the Browser button's height`);
       expectAt(mine.top, theirs.top, `${look.name}: the Browser button's top`);
-      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end or its window controls`);
+      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end, its Administrator mark or its window controls`);
       const unfocused = await focusLookOf(action);
       await page.locator(SEARCH_FIELD).focus();
       await page.keyboard.press("Tab");
       await expect(action).toBeFocused();
       const focused = await focusLookOf(action);
-      await settings.focus();
+      await page.locator(SEARCH_FIELD).focus();
       await page.keyboard.press("Shift+Tab");
-      await expect(layout).toBeFocused();
-      expect(focused, `${look.name}: the Browser button's focus`).toEqual(await focusLookOf(layout));
+      await expect(settings).toBeFocused();
+      expect(focused, `${look.name}: the Browser button's focus`).toEqual(await focusLookOf(settings));
       expect(focused, `${look.name}: the Browser button's focus shows`).not.toEqual(unfocused);
       await testInfo.attach(`top-bar-${look.name.replace(" ", "-")}`, { body: await page.screenshot(), contentType: "image/png" });
     }
@@ -166,11 +165,18 @@ test("the top bar's Browser button stands alone at the row's end, sized and focu
     expect(app.unexpectedFailures).toEqual([]);
   });
 
-test("at 200% zoom the top bar's Browser button keeps its place at the row's end and the Layout button's size, inside the window, overlapping no other button of the row, in light, dark and forced colors, and opens the chat's Browser page",
+test("the top bar shows the Layout button on Windows and Linux, and none on macOS, where the menu bar's View menu lists the docks and panels", async ({ app }) => {
+  const row = (await app.openChatAsync()).locator("nol-window-row");
+  await expect(row.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Layout", exact: true })).toHaveCount(process.platform === "darwin" ? 0 : 1);
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("at 200% zoom the top bar's Browser button keeps its place at the row's end and the Settings button's size, inside the window, overlapping no other button of the row, in light, dark and forced colors, and opens the chat's Browser page",
   async ({ app }, testInfo) => {
     const page = await app.openChatAsync();
     const action = page.locator(ACTION);
-    const layout = page.locator("nol-window-row").getByRole("button", { name: "Layout", exact: true });
+    const settings = page.locator("nol-window-row").getByRole("button", { name: "Settings", exact: true });
     await expect(action).toBeEnabled({ timeout: 30_000 });
     const width: number = await page.evaluate(() => innerWidth);
     await app.electronApp.evaluate(({ BrowserWindow }) => {
@@ -181,11 +187,11 @@ test("at 200% zoom the top bar's Browser button keeps its place at the row's end
 
     for (const look of LOOKS) {
       await page.emulateMedia({ colorScheme: look.colorScheme, forcedColors: look.forcedColors });
-      const { mine, theirs, edge, shown } = await settledLayoutAsync(page, action, layout);
+      const { mine, theirs, edge, shown } = await settledLayoutAsync(page, action, settings);
       expectAt(mine.right - mine.left, theirs.right - theirs.left, `${look.name}: the Browser button's width`);
       expectAt(mine.bottom - mine.top, theirs.bottom - theirs.top, `${look.name}: the Browser button's height`);
       expectAt(mine.top, theirs.top, `${look.name}: the Browser button's top`);
-      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end or its window controls`);
+      expectAt(mine.right, edge, `${look.name}: the Browser button's right edge against the row's end, its Administrator mark or its window controls`);
       expect([mine.left >= -TOLERANCE_REM, mine.top >= -TOLERANCE_REM, mine.right <= shown.width + TOLERANCE_REM, mine.bottom <= shown.height + TOLERANCE_REM,
         shown.buttons.filter(t => overlaps(t, mine)).length], `${look.name}: the Browser button inside the window on all four edges, over only itself`).toEqual([true, true, true, true, 1]);
       await testInfo.attach(`top-bar-200-${look.name.replace(" ", "-")}`, { body: await page.screenshot(), contentType: "image/png" });

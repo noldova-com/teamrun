@@ -862,6 +862,11 @@ export declare class AppServerException extends ProvidersException {
    * @param error The error the server returned.
    */
   public constructor(method: string, error: JsonRpcError);
+
+  /**
+   * Whether the server doesn't know the request's method, as an older Codex, which answers it as a request it can't read.
+   */
+  public get isUnknownMethod(): boolean;
 }
 
 /**
@@ -5748,6 +5753,15 @@ export declare class Resources {
    */
   public static readonly codexPollQuiet: number;
   /**
+   * Milliseconds a move waits before it asks Codex again for the list of its running commands, when the list lacks one that would move; each further wait
+   * is twice as long, up to `codexListPauseLimit`.
+   */
+  public static readonly codexListPause: number;
+  /**
+   * The longest a move waits before it asks Codex again for the list of its running commands, in milliseconds.
+   */
+  public static readonly codexListPauseLimit: number;
+  /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
   public static readonly stopReportWait: number;
@@ -6658,6 +6672,14 @@ export declare class Resources {
    */
   public static readonly codexChildRequestAnswers: ReadonlyMap<string, CodexChildAnswer>;
   public static readonly unsupportedServerRequestCode: number;
+  /**
+   * `-32601`, the JSON-RPC code of a request whose method the server doesn't know.
+   */
+  public static readonly unknownMethodCode: number;
+  /**
+   * `-32600`, with which Codex answers a request it can't read, such as one whose method its version doesn't have.
+   */
+  public static readonly codexInvalidRequestCode: number;
   public static readonly serverRequestFailedCode: number;
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
@@ -7017,6 +7039,7 @@ export declare class Resources {
   public static readonly piTextDelta: string;
   public static readonly piThinkingDelta: string;
   public static readonly piAssistantRole: string;
+  public static readonly piUserRole: string;
   public static readonly piErrorStopReason: string;
   public static readonly piHandledDisposition: string;
   public static readonly piImageType: string;
@@ -8252,6 +8275,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatAppServerError(method: string, message: string, code: number): string;
+
+  /**
+   * Formats the words in which Codex says that it doesn't know a method: "unknown variant" and the method between backticks.
+   * @param method The method.
+   * @returns The text.
+   */
+  public static formatCodexUnknownMethod(method: string): string;
 
   /**
    * Formats the message for a request made while the app-server is not running.
@@ -12771,6 +12801,14 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   public silence(ids: readonly string[]): void;
 
   /**
+   * Reads which commands Codex lists as background terminals. Codex reports a command a moment before it lists it, and ends one it doesn't list yet with the
+   * turn it interrupts.
+   * @param signal Ends the reading before its next page, as when the command it is for ended.
+   * @returns The listed commands' item ids, or `null` when this Codex has no such list; any other refusal rejects.
+   */
+  public readListedAsync(signal: AbortSignal): Promise<ReadonlySet<string> | null>;
+
+  /**
    * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
    * once {@link startMovedAsync} ran; a poll that ends before that was cut off by the move.
    * @param ids The commands' item ids.
@@ -12799,16 +12837,22 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
  * Offers to move the command a Codex turn waits on to the background, which Codex itself can't: a command from its start until its first wait ends, and
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
  * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
- * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since going on would cut that off.
+ * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since
+ * going on would cut that off, and until Codex lists each of those commands or their first wait ends, since an interruption ends one it doesn't list yet.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
    * @param turn The turn, whose asks it watches.
    * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param timer Spaces the readings of Codex's list.
    * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
+   * @param readListed Reads the item ids of the commands Codex lists as background terminals, or `null` when this Codex has no such list; its signal aborts
+   * once the answer no longer matters. A move fails with its error, and the command stays where it is.
+   * @param catchUp Resolves once every notification that came so far has been handled, so a move decides on what Codex has already said.
    * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
    */
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
+  public constructor(turn: CodexTurn, listener: ITurnListener, timer: ITimer, createQuiet: (elapsed: () => void) => Deadline,
+    readListed: (signal: AbortSignal) => Promise<ReadonlySet<string> | null>, catchUp: () => Promise<void>,
     goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
 
   /**
@@ -14403,7 +14447,8 @@ export declare class CommandRunner {
 }
 
 /**
- * Starts programs as child processes of this one, and stops them through a `ProcessTerminator`.
+ * Starts programs as child processes of this one, and stops them with `ProcessTerminator.stopAsync`, so a stop ends only once the program has exited,
+ * or fails when it still runs.
  */
 export declare class NodeProcessStarter implements IProcessStarter {
   /**
@@ -14463,7 +14508,8 @@ export declare class ProcessTerminator {
   /**
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
-   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
+   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, and how long `taskkill` may run, in milliseconds;
+   * `Resources.processStopGrace` by default.
    * @param timer Waits out that grace; the system's by default.
    */
   public constructor(platform: string, stopGrace?: number, timer?: ITimer);
@@ -14807,7 +14853,8 @@ export declare class SharedMcpCommand {
  * Its input takes data before the program has started and passes it on once it has. Its output arrives as soon as it is connected, which
  * can be before `spawn`.
  * It emits `spawn` when the program has started, `error` when it could not start, `exit` with the exit code and
- * signal when it ended, and `close` with them once its output has been read to the end and every stop asked for before has finished.
+ * signal when it ended, and `close` with them once all that the program itself wrote has been read and every stop asked for before has
+ * finished. A program it left behind that keeps the output open doesn't hold `close` back.
  */
 export declare class StartedProcess extends EventEmitter {
   /**
@@ -14848,6 +14895,12 @@ export declare class StartedProcess extends EventEmitter {
   public get killed(): boolean;
 
   /**
+   * Whether another program still held the output open once the program itself had ended, such as a server it left running; known when
+   * `close` is emitted.
+   */
+  public get isOutputHeld(): boolean;
+
+  /**
    * Whether the program has ended.
    */
   public get hasExited(): boolean;
@@ -14857,8 +14910,8 @@ export declare class StartedProcess extends EventEmitter {
    * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
    * @param input The program's input.
-   * @param output The program's output.
-   * @param errors The program's error output.
+   * @param output The program's output, the pipe itself, as `ProgramOutput.readRestAsync` needs it.
+   * @param errors The program's error output, the pipe itself too.
    * @param stop Stops the program.
    */
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void;
@@ -14867,8 +14920,8 @@ export declare class StartedProcess extends EventEmitter {
    * Connects the program's output, without emitting `spawn`, so that what it writes is kept also when it ends before its input is connected.
    * Call it once, as soon as the program runs and before {@link StartedProcess.attachInput}; its output can then arrive before `spawn`.
    * When the input is never connected, call {@link StartedProcess.end} only once both streams have ended.
-   * @param output The program's output.
-   * @param errors The program's error output.
+   * @param output The program's output, the pipe itself, as `ProgramOutput.readRestAsync` needs it.
+   * @param errors The program's error output, the pipe itself too.
    */
   public listen(output: Readable, errors: Readable): void;
 
@@ -14890,8 +14943,8 @@ export declare class StartedProcess extends EventEmitter {
   public fail(error: Error): void;
 
   /**
-   * Reports that the program ended, emitting `exit`, then `close` once its output has been read to the end and every stop asked for before has
-   * finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
+   * Reports that the program ended, emitting `exit`, then `close` once all that the program itself wrote has been read and every stop asked for before
+   * has finished, also when it failed, so that on Windows each `taskkill` that was to end the program has ended too.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
    */
@@ -15862,6 +15915,15 @@ export declare class PiTurn {
    * after it are still handled.
    */
   public handle(event: JsonReader): Promise<void>;
+
+  /**
+   * Keeps a steer about to go into Pi's queue and reports it to the listener. Pi's `message_start` of a user message, after the prompt's own, says its
+   * model got the oldest one still kept.
+   */
+  public queueSteer(steer: TurnSteer): void;
+
+  /** Drops a steer Pi refused. */
+  public dropSteer(steer: TurnSteer): void;
 }
 
 /**
@@ -16682,11 +16744,6 @@ export interface IAcpAgent {
    */
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: InstructionKey | null;
-  /**
-   * Whether the agent's turns get `teamrun_answer_person`, for one that can run a model whose texts between two steps come as thinking only; absent
-   * for one that can't, or that takes no message into a running turn.
-   */
-  readonly answersPersonByTool?: boolean;
   /**
    * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
    * turns them off when it delegates nothing, or one without them.
@@ -17706,11 +17763,6 @@ export declare class AcpAdapter implements IProviderAdapter {
   /** The native kind of the card that approves a plan, its `plans` reader's, or `null` when the agent has none. */
   public readonly planExitKind: string | null;
   /**
-   * The agent's own `answersPersonByTool`; `false` when it has none.
-   */
-  public get answersPersonByTool(): boolean;
-
-  /**
    * The agent's own `backgroundSubAgentsNote`, the instruction its teammates' instructions add on background sub-agents past the turn, or `null`
    * when they need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
@@ -18527,8 +18579,6 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: InstructionKey | null;
-  /** `true`: a Claude model's text between two steps can come as thinking only, so its turns get `teamrun_answer_person`. */
-  public readonly answersPersonByTool: boolean;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -20714,6 +20764,13 @@ export declare class AcpTerminals {
   public handles(method: string): boolean;
 
   /**
+   * Takes over what an earlier turn's ended commands left running, such as a server, for a turn on a kept session, so that it ends with the
+   * session and not with the turn.
+   * @param earlier The earlier turn's commands, which end nothing of it any more.
+   */
+  public adoptLeft(earlier: AcpTerminals): void;
+
+  /**
    * Answers requests for the session from now on, and calls settle when a command ends so the channel can tell it is idle; before, and for another session, requests are refused.
    * A task's start, its output while the start is still being taken, and its end reach the listener one at a time in that order; when the
    * listener fails the output or end a command's own events report, fail receives the error.
@@ -20739,12 +20796,13 @@ export declare class AcpTerminals {
   public followRunningAsync(): Promise<void>;
 
   /**
-   * Stops every running command, as shutdown does.
+   * Stops every running command, and what a command that ended left running with its output open, as shutdown does.
    */
   public stopAll(): Promise<void>;
 
   /**
-   * Stops every running command without waiting, as when the agent's process ends.
+   * Stops every running command, and what a command that ended left running with its output open, without waiting, as when the agent's
+   * process ends.
    */
   public endAll(): void;
 }
@@ -20906,6 +20964,9 @@ export declare class AcpKeptSession {
   /** Revokes the kept token. */
   public readonly revoke: () => void;
 
+  /** The channel of the turn that used the session last; the next turn's channel takes over what that turn's commands left running. */
+  public readonly channel: AcpChannel;
+
   /** The commands the agent listed for the session, which the next turn takes over. */
   public readonly commands: AcpCommands;
 
@@ -21004,6 +21065,12 @@ export declare class AcpChannel implements IAcpClientListener {
    * `subagent-completed-` and its id.
    */
   public follow(sessionId: string, observed: ObservedSettings): void;
+
+  /**
+   * Takes over what the commands of an earlier turn's channel left running, for a turn on a kept session.
+   * @param earlier The channel the session's earlier turn used.
+   */
+  public adoptLeft(earlier: AcpChannel): void;
 
   /**
    * Stops the running tasks it can and cancels the kept sub-agents, as shutdown does before the process stops.

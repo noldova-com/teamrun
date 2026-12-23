@@ -73,7 +73,7 @@ describe("the messages page's docs shot of a reply's pictures", () => {
         : [OrganizationChats.bob, OrganizationChats.alice].map(u => u.toJson()))
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()])
       .answer(MethodName.ApprovalList, () => [])
-      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite").toJson())
+      .answer(MethodName.DataFolderRead, () => new DataFolder("/data", "/data/teamrun.sqlite", "/home/ada").toJson())
       .answer(MethodName.WrittenImageRead, () => new AttachmentContent("visitors.png", "image/png", 4, url.slice(url.indexOf(",") + 1)).toJson())
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
       .answer(MethodName.MessagePage, () => SampleData.page([asked, replied], false, false).toJson());

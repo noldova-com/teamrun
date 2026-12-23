@@ -21,11 +21,11 @@ export class ResourcesTests {
     const command = Resources.formatRunningCommand("npm test");
     const helper = Resources.formatRunningHelper("Check the tests");
 
-    Assert.areEqual("This chat can't move to a project while the background command \"npm test\" is still running in its folder. "
+    Assert.areEqual("This chat can't move to a project while the background task \"npm test\" is still running in its folder. "
       + "Stop it or wait for it to end, then try again.", Resources.formatChatWorkRunning(Resources.chatMoveChange, [command]));
-    Assert.areEqual("This chat can't detach its folder while the background command \"npm test\" and the helper \"Check the tests\" are still running in "
+    Assert.areEqual("This chat can't detach its folder while the background task \"npm test\" and the helper \"Check the tests\" are still running in "
       + "its folder. Stop them or wait for them to end, then try again.", Resources.formatChatWorkRunning(Resources.chatDetachChange, [command, helper]));
-    Assert.areEqual("This chat can't attach a folder while the background command \"npm test\", the helper \"Check the tests\" and a teammate's background "
+    Assert.areEqual("This chat can't attach a folder while the background task \"npm test\", the helper \"Check the tests\" and a teammate's background "
       + "work are still running in its folder. Stop them or wait for them to end, then try again.",
       Resources.formatChatWorkRunning(Resources.chatAttachChange, [command, helper, Resources.runningReplyWork]));
   }
@@ -163,6 +163,10 @@ export class ResourcesTests {
       Resources.formatCheckpointNotTaken("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
     Assert.areEqual("The checkpoints module couldn't compare the files the reply ending in \"23456789abcd\" changed: Error.",
       Resources.formatChangesNotCompared("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
+    Assert.areEqual("The checkpoints module found 1 changed file for the reply ending in \"23456789abcd\", from Git's watch of the folder.",
+      Resources.formatChangesFound("0192f3a4-5b6c-7d8e-9f01-23456789abcd", 1, true));
+    Assert.areEqual("The checkpoints module found 5 changed files for the reply ending in \"23456789abcd\", by reading the whole folder.",
+      Resources.formatChangesFound("0192f3a4-5b6c-7d8e-9f01-23456789abcd", 5, false));
   }
 
   @TestMethod
@@ -391,6 +395,7 @@ export class ResourcesTests {
       Resources.formatSubAgentInstructions("Review.", scratch, extras));
     Assert.areEqual(`${Resources.subAgentInstructions} ${Resources.subAgentLimits}\n${named}`, Resources.formatSubAgentInstructions(null, null, extras));
     Assert.areEqual("The folder \"/gone\" is missing, can't be read or didn't answer in time, so it wasn't added.", Resources.formatFolderNotAdded("/gone"));
+    Assert.areEqual("This chat no longer works in the folder \"/site\" but in \"/docs\", so no folder was detached.", Resources.formatFolderNotDetached("/site", "/docs"));
   }
 
   @TestMethod

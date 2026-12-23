@@ -102,7 +102,7 @@
     {
       "name": "teamrun.listMessages",
       "summary": "Lists a chat's messages.",
-      "description": "Prints the chat's latest messages, or those before a sequence number, each with its number, author, status and text. The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat, such as @Alice in chat \"Release\" (c41a), or the default teammate (Codex) in chat \"Release\" (c41a).",
+      "description": "Prints the chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat, such as @Alice in chat \"Release\" (c41a), or the default teammate (Codex) in chat \"Release\" (c41a). A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.",
       "arguments": [
         { "name": "chatId", "description": "The id of the chat." }
       ],
