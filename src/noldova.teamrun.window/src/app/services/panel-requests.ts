@@ -47,7 +47,6 @@ export class PanelRequests {
   private readonly store: ChatStoreService;
   private readonly windowId: string;
   private readonly subscriptions: readonly (() => void)[];
-  private typedAt: number = Number.NEGATIVE_INFINITY;
 
   private constructor(context: IWindowPartContext, store: ChatStoreService) {
     this.context = context;
@@ -56,7 +55,7 @@ export class PanelRequests {
     const focus = (): void => this.report(store.shownConversationId(), true);
     const typed = (): void => {
       if (document.hasFocus())
-        this.typedAt = Date.now();
+        CommandTargetsService.of(context).keyPressed();
     };
     globalThis.addEventListener("focus", focus);
     document.addEventListener("keydown", typed, true);
@@ -119,7 +118,7 @@ export class PanelRequests {
   }
 
   private isTyping(): boolean {
-    return Date.now() - this.typedAt < Resources.typingSettleTime || CommandTargetsService.of(this.context).isTypingInAnyChat();
+    return CommandTargetsService.of(this.context).isTyping();
   }
 
   private carryOut(payload: PanelRequestedPayload): PanelOutcome {

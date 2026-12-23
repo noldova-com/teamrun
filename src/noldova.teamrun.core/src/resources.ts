@@ -1624,6 +1624,7 @@ export class Resources {
   public static readonly selectMessageRowidGaps: string = "SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages";
   public static readonly searchNotReady: string =
     "Search isn't ready yet: TeamRun is making its search index again in the background. Try again in a few minutes.";
+  public static readonly searchTooLong: string = "TeamRun can't look for this much text at once. Search for a shorter part of it.";
   public static readonly messagesRenumbered: string = "VACUUM renumbered the messages, so the reclaim makes the search index again; search isn't ready until then.";
   public static readonly messageTextRemade: string = "The reclaim made the search index again, so search is ready.";
   public static readonly selectSearchStep: string =

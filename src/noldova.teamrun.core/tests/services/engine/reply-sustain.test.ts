@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -283,6 +283,8 @@ export class ReplySustainTests {
     const payloads = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error))
       .map(t => ReplySustainTests.objectOf(t.payload));
     Assert.areEqual("true,true", payloads.map(t => String(t[Resources.sustainStoppedField])).join(","));
+    const marked = ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), Resources.formatUsageLimitResets(`<${reset}>`)));
+    Assert.areEqual([marked, marked].join("|"), (await ReplySustainTests.markedErrorsAsync(host, chat)).join("|"));
   }
 
   @TestMethod
@@ -530,6 +532,7 @@ export class ReplySustainTests {
       Resources.formatSustainEntryReset(ReplySustainTests.stopped("Spare"), null, now, false),
       Resources.formatSustainEntryReset(ReplySustainTests.stopped("Other"), reset, now, false)]);
     Assert.areEqual(allOut, (await ReplySustainTests.errorsAsync(host, chat)).at(-1));
+    Assert.areEqual(allOut.replaceAll(Resources.formatSustainResetTime(reset, now), `<${reset}>`), (await ReplySustainTests.markedErrorsAsync(host, chat)).at(-1));
     const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id);
     Assert.areEqual(`${MessageStatus.Failed},${MessageStatus.Failed},${MessageStatus.Failed}`, replies.map(t => t.status).join(","));
     Assert.isTrue(host.adapter.requests[2]?.prompt.endsWith(Resources.formatSustainContinued("Working")) ?? false);
@@ -1806,6 +1809,11 @@ export class ReplySustainTests {
 
   private static async errorsAsync(host: CoreHost, chat: Chat): Promise<readonly string[]> {
     return (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error).map(d => d.text));
+  }
+
+  private static async markedErrorsAsync(host: CoreHost, chat: Chat): Promise<readonly string[]> {
+    return (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error)
+      .map(d => WrittenTime.rewrite(d.text, WrittenTime.ofPayload(d.payload), u => `<${u.at}>`)));
   }
 
   private static failuresPublished(host: CoreHost, teammateId: string): number {
