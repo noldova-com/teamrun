@@ -298,6 +298,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A model whose choice takes the `thought_level` option away, as Muse Code's `muse-wonder-1.0` does, runs without a level, even when the teammate has one.
   Each session's `model` and `thought_level` options, with their choices' values, names and groups only, are written to TeamRun's log.
 - The daily backup is Noldova Desktop's, which `DailyBackupSetting` turns on or off as `teamrun.dailyBackup` says.
+  A stored value whose row is gone passes SQLite's check, so after each new backup Desktop runs `MissingValuesRepair.script` on it in a process of its own, before the older backup goes.
+  The script lists each value a message names and `messageContents` lacks, and `DailyBackupRepair` reads those from the older backup and writes them into the running database.
+  Each value is written in a transaction of its own, which reads the message and the value again first, so a crash leaves it whole or missing, a value written meanwhile stays, and a deleted message stays deleted.
+  Only bytes that unpack to the text of the value's SHA-256 are written, so a damaged value in the backup isn't used; the log says how many values were missing, brought back and not repairable.
+  While the older backup holds a missing value only damaged, or the repair fails, Desktop keeps that backup and tries again after the next one, up to seven times.
   `DailyBackupRead` answers how it stands, `DailyBackupChanged` follows each try, and the window part's `DailyBackupNote` writes the line under the setting with `setSettingNote`.
 - After a restore, the part settles the database before anything of it can start: `ChatEngine.settleRestoredAsync` ends open replies, holds waiting messages and settles wakes and passed reminders in one transaction, whose last step is the database's `settleRestored`, so a stop midway leaves the mark and the next start does all of it again.
 - On TeamRun's Settings page, the Data folder row's Show in folder shows the module's database file, selected, in the system's file manager, at the path the runtime part gives.

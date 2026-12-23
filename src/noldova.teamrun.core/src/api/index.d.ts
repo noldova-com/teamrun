@@ -237,6 +237,18 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 /**
+ * What came of bringing one of a message's stored values back.
+ */
+export declare enum ValueReturn {
+  /** The database holds the value already, or the message no longer uses it. */
+  Whole = "Whole",
+  /** The value was missing and is written. */
+  Back = "Back",
+  /** The value is missing, and there is nothing to write. */
+  Lost = "Lost"
+}
+
+/**
  * The kinds of record TeamRun writes to the change feed, as the feed's entity names.
  */
 export declare enum ChangeEntity {
@@ -5285,6 +5297,12 @@ export declare class Resources {
   public static readonly contentsField: string;
   /** Says that a worker thread ended before it answered. */
   public static readonly workerEndedUnanswered: string;
+  /** The field with the missing values in what `MissingValuesRepair.script` writes. */
+  public static readonly valuesField: string;
+  /** Lists the messages whose JSON may name stored values: `id`, `json`. */
+  public static readonly selectMessagesWithValues: string;
+  /** Counts the rows that hold the value of a hash, one or none: `count`. */
+  public static readonly countMessageContent: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -9023,6 +9041,19 @@ export declare class Resources {
   public static formatMessagesNotShortened(reason: string): string;
 
   /**
+   * Makes the program that lists the stored values a database lacks.
+   * @param module The address of the module with `StoredValues`.
+   * @returns The program, for `node -e`.
+   */
+  public static formatMissingValuesScript(module: string): string;
+  /**
+   * Says how a repair from an older backup went, without any content.
+   * @param backCount How many values it brought back.
+   * @param lostCount How many are still missing.
+   * @returns The line.
+   */
+  public static formatMissingValues(backCount: number, lostCount: number): string;
+  /**
    * Composes the log line for one message whose short form couldn't be made.
    * @param reason What went wrong.
    * @returns The line.
@@ -11271,6 +11302,45 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
+/** Where missing stored values are read from, such as an older backup. */
+export interface IStoredContentSource {
+  /**
+   * Reads a value's stored bytes.
+   * @param hash The SHA-256 of the value's text.
+   * @returns The bytes as hexadecimal digits, or `null` when the source doesn't hold the value.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
+   */
+  read(hash: string): string | null;
+}
+
+/**
+ * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ */
+export declare class MissingValuesRepair {
+  /**
+   * @param table The messages table.
+   * @param pace Rests after each value, so a running reply's saves don't wait.
+   * @param log Where the counts go, without any content.
+   */
+  public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
+
+  /**
+   * The program that lists what is missing: `node -e` runs it with a database's path in `process.argv[1]`, which it opens only to read. It writes
+   * an object with `Resources.valuesField`, one `Resources.messageIdColumn` and `Resources.hashColumn` for each value a message lacks, or nothing.
+   */
+  public static get script(): string;
+
+  /**
+   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
+   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * @param missing What `script` wrote.
+   * @param source Where to read the values. One counts only when it unpacks to the text of its hash.
+   * @param signal Stops before the next value.
+   * @returns A promise of `false` when it was stopped or the source holds a missing value only damaged, so that a later run may do better.
+   */
+  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<boolean>;
+}
+
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
@@ -11383,6 +11453,28 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the hashes of the stored values a message's JSON names, each once. */
+  public static hashesOf(json: string): readonly string[];
+
+  /**
+   * Reads whether stored bytes are the value of a hash.
+   * @param hash The SHA-256 of the value's text.
+   * @param packed The bytes as hexadecimal digits.
+   * @returns What to store, or `null` when the bytes don't unpack to the text of the hash.
+   */
+  public static restored(hash: string, packed: string): PreparedContent | null;
+
+  /**
+   * Writes a value a message uses and the database lacks, and has the message use the values its JSON names and no other.
+   * @param messageId The message's id.
+   * @param json The message's JSON, read in the same transaction.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @param transaction The transaction to write in.
+   * @returns A promise of what came of it. A value the database holds is never written again.
+   */
+  public static bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null, transaction: SqlTransaction): Promise<ValueReturn>;
 
   /**
    * Stops a message from using any stored value but those its JSON names.
@@ -12480,6 +12572,15 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * so an owed reclaim doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
+
+  /**
+   * Runs `MissingValuesRepair.runAsync` on this database.
+   * @param missing What `MissingValuesRepair.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise of whether nothing is left that a later run could do better.
+   */
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<boolean>;
 
   /**
    * Waits for the reclaim that runs, and the one requested after it, to end.
@@ -19340,6 +19441,14 @@ export declare class MessageTable {
    * one's `Update` to the change feed. The caller gives each sequence to one message only.
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
+  /**
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * @param messageId The message's id.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @returns A promise of what came of it; `Whole` when the message is gone.
+   */
+  public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */

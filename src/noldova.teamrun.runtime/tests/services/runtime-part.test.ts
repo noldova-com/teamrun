@@ -318,6 +318,7 @@ export class RuntimePartTests {
 
     Assert.areEqual(0, started);
     Assert.isTrue(listed.includes(ReportingAdapter.task) && listed.includes(ReportingAdapter.answer), listed);
+    Assert.areEqual(1, context.dailyBackup.callsOf("repairWith").length);
     Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
     Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
     Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);

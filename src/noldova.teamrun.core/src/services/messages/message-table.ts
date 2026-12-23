@@ -12,11 +12,13 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { type Message, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
+import { ValueReturn } from "../../enums/value-return.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import { MessageFacts } from "../../models/message-facts.js";
 import type { MessageMove } from "../../models/message-move.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
+import type { PreparedContent } from "../../models/prepared-content.js";
 import { SavedReply } from "../../models/saved-reply.js";
 import { SteppedReply } from "../../models/stepped-reply.js";
 import { Resources } from "../../resources.js";
@@ -146,6 +148,18 @@ export class MessageTable {
     }
     await transaction.executeAsync(new SqlQuery(Resources.removeChangedMessageText, [message.id, facts.text]));
     await transaction.executeAsync(new SqlQuery(Resources.addMissingMessageText, [facts.text, message.id]));
+  }
+
+  public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn> {
+    return this.context.database.connection.runInTransactionAsync(async t => {
+      const [record] = await t.queryAsync(new SqlQuery(Resources.selectMessageById, [messageId]));
+      if (Object.isUndefined(record))
+        return ValueReturn.Whole;
+      const result = await StoredValues.bringBackAsync(messageId, record.readString(Resources.jsonColumn), hash, content, t);
+      if (result === ValueReturn.Back)
+        await this.recordAsync(messageId, ChangeOperation.Update, t);
+      return result;
+    });
   }
 
   public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {

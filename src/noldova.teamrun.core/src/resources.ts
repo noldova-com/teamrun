@@ -943,6 +943,9 @@ export class Resources {
   public static readonly storedLengthField: string = "storedLength";
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
+  public static readonly valuesField: string = "values";
+  public static readonly selectMessagesWithValues: string = `SELECT id, json FROM messages WHERE instr(json, '"${Resources.storedValuesField}":') > 0`;
+  public static readonly countMessageContent: string = "SELECT count(*) AS count FROM messageContents WHERE hash = ?";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -2777,6 +2780,23 @@ export class Resources {
 
   public static formatMessagesNotShortened(reason: string): string {
     return `New messages couldn't be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMissingValuesScript(module: string): string {
+    return "const { DatabaseSync } = require('node:sqlite'); "
+      + `import(${JSON.stringify(module)}).then(({ StoredValues }) => { `
+      + "const database = new DatabaseSync(process.argv[1], { readOnly: true }); "
+      + `const count = database.prepare(${JSON.stringify(Resources.countMessageContent)}); `
+      + "const values = []; "
+      + `for (const { id, json } of database.prepare(${JSON.stringify(Resources.selectMessagesWithValues)}).iterate()) `
+      + "for (const hash of StoredValues.hashesOf(json)) "
+      + `if (count.get(hash).count === 0) values.push({ ${Resources.messageIdColumn}: id, ${Resources.hashColumn}: hash }); `
+      + "database.close(); "
+      + `if (values.length > 0) process.stdout.write(JSON.stringify({ ${Resources.valuesField}: values })); });`;
+  }
+
+  public static formatMissingValues(backCount: number, lostCount: number): string {
+    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.`;
   }
 
   public static formatMessageNotShortened(reason: string): string {

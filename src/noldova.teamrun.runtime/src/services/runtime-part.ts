@@ -91,6 +91,7 @@ import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
 import { DailyBackupMethod } from "./daily-backup-method.js";
+import { DailyBackupRepair } from "./daily-backup-repair.js";
 import { DailyBackupSetting } from "./daily-backup-setting.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -449,6 +450,7 @@ export class RuntimePart implements IRuntimePart {
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
     this.subscriptions.push(events.subscribe(waiting));
+    context.dailyBackup.repairWith(new DailyBackupRepair(database));
     this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);
     void lasting.refresh();
     void waiting.refresh();

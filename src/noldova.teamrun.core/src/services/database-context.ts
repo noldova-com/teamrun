@@ -18,6 +18,7 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../interfaces/i-log.js";
+import type { IStoredContentSource } from "../interfaces/i-stored-content-source.js";
 import type { ITimer } from "../interfaces/i-timer.js";
 import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
@@ -37,6 +38,7 @@ import { OwedRemovalStore } from "./removals/owed-removal-store.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
 import { MessageShortening } from "./messages/message-shortening.js";
+import { MissingValuesRepair } from "./messages/missing-values-repair.js";
 import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
@@ -127,6 +129,10 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public reclaimOwedSpace(): void {
     this.reclaimSpace();
     this.messageShortening.start();
+  }
+
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<boolean> {
+    return new MissingValuesRepair(this.messageTable, this.pace, this.log).runAsync(missing, source, signal);
   }
 
   public async whenReclaimedAsync(): Promise<void> {

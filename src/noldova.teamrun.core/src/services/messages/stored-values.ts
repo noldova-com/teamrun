@@ -14,6 +14,7 @@ import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/cont
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, JsonDepth, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ValueReturn } from "../../enums/value-return.js";
 import { CompactMessage } from "../../models/compact-message.js";
 import { ExpandedRecord } from "../../models/expanded-record.js";
 import { LongValue } from "../../models/long-value.js";
@@ -50,15 +51,42 @@ export class StoredValues {
       ? [Resources.unreadableField, Resources.missingField].map(t => StoredValues.kept(detail, t)) : [detail];
   }
 
-  public static async keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void> {
+  public static hashesOf(json: string): readonly string[] {
     const hashes = new Set<string>();
     if (StoredValues.isStored(json))
       StoredValues.collectHashes(StoredValues.detailsOf(StoredValues.messageOf(json)), hashes);
-    if (hashes.size === 0) {
+    return [...hashes];
+  }
+
+  public static restored(hash: string, packed: string): PreparedContent | null {
+    const value = StoredValues.contentOf(packed, hash);
+    return Object.isUndefined(value) ? null : new PreparedContent(hash, JSON.stringify(value).length, packed);
+  }
+
+  public static async bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null,
+    transaction: SqlTransaction): Promise<ValueReturn> {
+    if (!StoredValues.hashesOf(json).includes(hash))
+      return ValueReturn.Whole;
+    const query = new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([hash])]);
+    const isHeld = StoredValues.idsOf(await transaction.queryAsync(query)).has(hash);
+    if (!isHeld) {
+      if (Object.isNull(content))
+        return ValueReturn.Lost;
+      await transaction.executeAsync(new SqlQuery(Resources.insertMessageContent, [content.hash, content.length, content.data]));
+    }
+    const used = JSON.stringify([...StoredValues.idsOf(await transaction.queryAsync(query)).values()]);
+    await transaction.executeAsync(new SqlQuery(Resources.insertMessageContentUses, [messageId, used]));
+    await StoredValues.keepOnlyAsync(messageId, json, transaction);
+    return isHeld ? ValueReturn.Whole : ValueReturn.Back;
+  }
+
+  public static async keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void> {
+    const hashes = StoredValues.hashesOf(json);
+    if (hashes.length === 0) {
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [messageId]));
       return;
     }
-    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([...hashes])])));
+    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify(hashes)])));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherMessageContentUses, [messageId, JSON.stringify([...ids.values()])]));
   }
 

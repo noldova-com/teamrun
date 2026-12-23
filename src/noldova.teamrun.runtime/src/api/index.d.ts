@@ -7,6 +7,7 @@
  */
 
 import type { Server } from "node:http";
+import type { DatabaseSync } from "node:sqlite";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -15,6 +16,7 @@ import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
+  IDailyBackupRepair,
   IMethodHandler,
   IModuleDailyBackup,
   IModuleDatabase,
@@ -73,6 +75,7 @@ import type {
   IProviderApiKeys,
   IProvidersService,
   IRememberedAppGrants,
+  IStoredContentSource,
   ISenderCommands,
   ISenderSends,
   ISenderTokens,
@@ -3676,6 +3679,28 @@ export declare class DailyBackupMethod implements IMethodHandler {
    * @throws Whatever the read throws.
    */
   public handleAsync(): Promise<JsonValue>;
+}
+
+/**
+ * Reads stored values from an older backup of TeamRun's database.
+ */
+export declare class BackupContents implements IStoredContentSource {
+  /** @param database The backup, opened only to read. */
+  public constructor(database: DatabaseSync);
+  /** @inheritdoc */
+  public read(hash: string): string | null;
+}
+
+/**
+ * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
+ */
+export declare class DailyBackupRepair implements IDailyBackupRepair {
+  /** `MissingValuesRepair.script`. */
+  public readonly script: string;
+  /** @param database TeamRun's running database. */
+  public constructor(database: DatabaseContext);
+  /** @inheritdoc */
+  public repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<boolean>;
 }
 
 /**
