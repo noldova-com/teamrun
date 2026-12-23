@@ -78,6 +78,13 @@ On a Mac, the smaller database and deleted chats free little space while Noldova
 That space comes back once a later version changes the database again: Noldova Desktop then makes a new copy, checks it and removes the old one.
 To make room before that, delete or move other files.
 
+**The database is damaged.**
+When TeamRun can't read its database, the message in its place offers **Restore the backup**, if there is a backup that passed its check.
+The question says when that backup was made: everything after it is gone from TeamRun, and the damaged database is kept in a folder beside it.
+After the restore, nothing starts by itself.
+Replies that were running show as stopped, waiting messages show as not sent and wait for you to send them, and reminders whose time passed show as not started; later reminders stay on.
+[Daily backup](settings.md#data) keeps that backup no older than a day or so.
+
 **TeamRun didn't start: there wasn't enough disk space.**
 Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.
 On a Mac the copy usually takes almost no space at first, and grows to about the database's size while TeamRun stores older chats compactly.

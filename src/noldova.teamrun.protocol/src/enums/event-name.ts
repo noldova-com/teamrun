@@ -53,5 +53,6 @@ export enum EventName {
   OrganizationRemoved = "OrganizationRemoved",
   OrganizationLayoutUpdated = "OrganizationLayoutUpdated",
   MessageSending = "MessageSending",
-  MessageSendAbandoned = "MessageSendAbandoned"
+  MessageSendAbandoned = "MessageSendAbandoned",
+  DailyBackupChanged = "DailyBackupChanged"
 }

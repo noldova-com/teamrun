@@ -361,6 +361,44 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async settlesARestoredDatabaseOnceBeforeAnythingOfItStarts(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(before);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    await part.deactivateAsync();
+    const send = new MessageSendParams(chat.id, "Waits", new RequestedSettings("stub", null, null), "provider-gone", [], []);
+    database.run("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES ('w1', ?, ?, 't')", chat.id,
+      JSON.stringify({ id: "w1", chatId: chat.id, delivery: MessageDelivery.Queue, message: send.toJson(), createdAt: "t" }));
+    const backup = new Date("2026-12-21T09:30:00Z");
+    const failures: (string | null)[] = [];
+    const statements: string[] = [];
+
+    for (const restoredFrom of [backup, null]) {
+      database.restoredFrom = restoredFrom;
+      database.statements.length = 0;
+      const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+      await part.activateAsync(after);
+      const listed = await RuntimePartTests.callAsync(after, "teamrun.waitingMessageList", { chatId: chat.id });
+      failures.push(...WaitingMessagesPayload.fromJson(listed).messages.map(t => t.failure));
+      statements.push(...database.statements.filter(t => t === "settled" || t === "COMMIT").slice(0, 2));
+      if (!Object.isNull(restoredFrom))
+        Assert.areEqual(Resources.beginStatement, database.statements.slice(0, database.statements.indexOf("settled"))
+          .findLast(t => [Resources.beginStatement, "COMMIT", "ROLLBACK"].includes(t)));
+      await part.deactivateAsync();
+    }
+
+    Assert.isTrue(part.settlesRestore);
+    Assert.areEqual(1, statements.filter(t => t === "settled").length);
+    const told = Resources.formatWaitingMessageRestored(backup);
+    Assert.areEqual(JSON.stringify([told, told]), JSON.stringify(failures));
+  }
+
+  @TestMethod
   public async asksGitHubsAccessServiceWhenItListsAServerThatSignsInWithGitHub(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

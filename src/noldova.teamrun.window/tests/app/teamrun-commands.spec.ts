@@ -18,6 +18,7 @@ import {
   ChatResponderParams,
   ChatMember,
   ChatMemberParams,
+  DailyBackup,
   DataFolder,
   ErrorCode,
   EventName,
@@ -596,6 +597,20 @@ describe("TeamRun's commands", () => {
 
     expect(context.count(MethodName.DataFolderRead)).toBe(1);
     expect(context.shownInFolder).toEqual(["/data/modules/teamrun/teamrun.sqlite"]);
+  });
+
+  it("shows the newest daily backup, selected, in the system's file manager, and the database's folder while there is none", async () => {
+    const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
+    await load(t => t.answer(MethodName.DataFolderRead, () => folder.toJson())
+      .answer(MethodName.DailyBackupRead, () => new DailyBackup("/data/backups/b.sqlite", "2026-12-22T17:20:00.000Z", 1, null).toJson()));
+    const show = command(Resources.showBackupsFolderCommand);
+    expect(show.isEnabled(null)).toBe(true);
+
+    await expect(show.runAsync(null)).resolves.toBeNull();
+    context.answer(MethodName.DailyBackupRead, () => new DailyBackup(null, null, null, null).toJson());
+    await expect(show.runAsync(null)).resolves.toBeNull();
+
+    expect(context.shownInFolder).toEqual(["/data/backups/b.sqlite", "/data/modules/teamrun/teamrun.sqlite"]);
   });
 
   it("fails with the runtime's reason and shows nothing when the folder can't be read, and with the file manager's when it can't show the file", async () => {

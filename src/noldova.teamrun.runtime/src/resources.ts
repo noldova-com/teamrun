@@ -48,6 +48,7 @@ export class Resources {
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
+  public static readonly dailyBackupSetting: string = "teamrun.dailyBackup";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
   public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
   public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";

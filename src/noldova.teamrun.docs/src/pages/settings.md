@@ -192,6 +192,13 @@ See [Outside agents](outside-sessions.md).
 The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
+**Daily backup** is on unless you turn it off.
+Once a day, while TeamRun runs, it copies its database, checks the copy and then removes the older daily backup, so one good backup is always there.
+The line under it says when the last backup was made and how large it is, or why the last try made none.
+A backup is about as large as the database; when the disk has no room for it, the older one stays.
+**Backups folder** shows the newest daily backup in your system's file manager.
+If the database is ever damaged, [TeamRun offers to restore a backup](troubleshooting.md#teamruns-database).
+
 ## Instructions
 
 Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives.

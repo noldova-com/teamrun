@@ -54,6 +54,8 @@ export class TeamRunCommands {
         () => done(() => TeamRunCommands.chooseDefaultTeammate(context, store()))),
       new CommandContribution(Resources.showDataFolderCommand, Resources.showDataFolderTitle, Resources.dataFolderIcon, null,
         () => done(async () => context.showInFolderAsync((await store().readDataFolder()).databaseFile))),
+      new CommandContribution(Resources.showBackupsFolderCommand, Resources.showBackupsFolderTitle, Resources.dataFolderIcon, null,
+        () => done(async () => context.showInFolderAsync((await store().readDailyBackup()).file ?? (await store().readDataFolder()).databaseFile))),
       new CommandContribution(Resources.openChatCommand, Resources.openChatTitle, Resources.openChatIcon, null,
         t => done(() => TeamRunCommands.openChat(context, store(), TeamRunCommands.chatIdOf(t))),
         t => !Object.isNull(TeamRunCommands.chatIdOf(t))),

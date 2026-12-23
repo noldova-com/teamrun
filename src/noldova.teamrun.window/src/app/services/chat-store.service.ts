@@ -66,6 +66,7 @@ import {
   ChatFindResult,
   MessageSearchResult,
   CommandMoveParams,
+  DailyBackup,
   DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -680,6 +681,10 @@ export class ChatStoreService {
 
   public async readDataFolder(): Promise<DataFolder> {
     return DataFolder.fromJson(await this.request(MethodName.DataFolderRead, null));
+  }
+
+  public async readDailyBackup(): Promise<DailyBackup> {
+    return DailyBackup.fromJson(await this.request(MethodName.DailyBackupRead, null));
   }
 
   public learnDataFolder(): Promise<void> {

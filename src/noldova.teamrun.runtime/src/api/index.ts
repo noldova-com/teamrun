@@ -56,6 +56,8 @@ export { WireContent } from "../services/wire-content.js";
 export { FileShareMethod } from "../services/file-share-method.js";
 export { GrantedAttachmentMethod } from "../services/granted-attachment-method.js";
 export { HopLimitSetting } from "../services/hop-limit-setting.js";
+export { DailyBackupMethod } from "../services/daily-backup-method.js";
+export { DailyBackupSetting } from "../services/daily-backup-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";
 export { ReplyStepLimitSetting } from "../services/reply-step-limit-setting.js";
 export { ClaudeMemorySetting } from "../services/claude-memory-setting.js";

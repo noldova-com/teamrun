@@ -326,6 +326,9 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
+  public static readonly fileField: string = "file";
+  public static readonly madeAtField: string = "madeAt";
+  public static readonly problemField: string = "problem";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
   public static readonly attachmentImageSizeInvalid: string = "An image's width and height are both positive whole numbers, or both unknown.";

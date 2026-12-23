@@ -130,6 +130,7 @@ export { LinkedPaths } from "../models/linked-paths.js";
 export { CommandMoveResult } from "../models/command-move-result.js";
 export { LinkedFileReadParams } from "../models/methods/linked-file-read-params.js";
 export { LinkedFile } from "../models/linked-file.js";
+export { DailyBackup } from "../models/daily-backup.js";
 export { DataFolder } from "../models/data-folder.js";
 export { FirstLaunch } from "../models/first-launch.js";
 export { Draft } from "../models/draft.js";

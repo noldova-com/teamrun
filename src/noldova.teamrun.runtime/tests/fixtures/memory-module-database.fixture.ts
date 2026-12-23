@@ -27,6 +27,7 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
   private readonly waiters: StatementWaiter[] = [];
   private readonly emptyWaiters: StatementWaiter[] = [];
   public failsCommit: boolean = false;
+  public restoredFrom: Date | null = null;
 
   public constructor(migrations: readonly Migration[] = [], location: string = ":memory:") {
     this.connection = new DatabaseSync(location);
@@ -82,6 +83,11 @@ export class MemoryModuleDatabase implements IModuleDatabase, Disposable {
       this.connection.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  public settleRestored(): void {
+    this.statements.push("settled");
+    this.restoredFrom = null;
   }
 
   public async reclaimSpaceAsync(): Promise<void> {

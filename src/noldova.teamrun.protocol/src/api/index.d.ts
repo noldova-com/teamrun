@@ -1580,7 +1580,11 @@ export declare enum MethodName {
    * Reads what the reply of a running turn runs with, as the names a person sees. Parameters: `RunningSettingsParams`. Result: `RunningSettings`.
    * Fails with `Unauthorized` for a token of no running turn.
    */
-  RunningSettingsRead = "RunningSettingsRead"
+  RunningSettingsRead = "RunningSettingsRead",
+  /**
+   * Reads how the daily backup of TeamRun's database stands. Parameters: none. Result: `DailyBackup`.
+   */
+  DailyBackupRead = "DailyBackupRead"
 }
 
 /**
@@ -1796,7 +1800,9 @@ export declare enum EventName {
    * A send that `MessageSending` announced ended without a message: it was refused, cancelled or failed.
    * Payload: `MessageSendAbandonedPayload`.
    */
-  MessageSendAbandoned = "MessageSendAbandoned"
+  MessageSendAbandoned = "MessageSendAbandoned",
+  /** A try to make the daily backup ended, so `DailyBackupRead` can answer something else. Payload: none. */
+  DailyBackupChanged = "DailyBackupChanged"
 }
 
 /**
@@ -15484,6 +15490,30 @@ export declare class AttachmentShare {
    * Encodes the share.
    * @returns The grant wire field, and the width's and the height's when there are some.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How the daily backup of TeamRun's database stands.
+ */
+export declare class DailyBackup {
+  /** The newest daily backup that passed its check, or `null` when there is none. */
+  public readonly file: string | null;
+  /** When that backup was made, as an ISO 8601 time, or `null` when there is none. */
+  public readonly madeAt: string | null;
+  /** That backup's size in bytes, or `null` when there is none. */
+  public readonly size: number | null;
+  /** Why the last try since the app started made no backup, in words for the person, or `null`. */
+  public readonly problem: string | null;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the file, time or problem is given but blank.
+   * @throws ArgumentOutOfRangeException when the size is negative.
+   */
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): DailyBackup;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 

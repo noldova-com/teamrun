@@ -16,6 +16,7 @@ import type {
   ClientClosure,
   EventChannel,
   IMethodHandler,
+  IModuleDailyBackup,
   IModuleDatabase,
   IModuleLog,
   IModuleSecrets,
@@ -3660,6 +3661,38 @@ export declare class TitleModelSetting {
 }
 
 /**
+ * Answers `DailyBackupRead` with how the daily backup of TeamRun's database stands.
+ */
+export declare class DailyBackupMethod implements IMethodHandler {
+  /**
+   * Initializes the method.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   */
+  public constructor(backup: IModuleDailyBackup);
+
+  /**
+   * Reads the status.
+   * @returns A `DailyBackup`'s JSON.
+   * @throws Whatever the read throws.
+   */
+  public handleAsync(): Promise<JsonValue>;
+}
+
+/**
+ * Follows `teamrun.dailyBackup`, whether Noldova Desktop makes a daily backup of TeamRun's database.
+ */
+export declare class DailyBackupSetting {
+  /**
+   * Turns the daily backup on or off as the setting says, now and at each change, and publishes `DailyBackupChanged` after each try.
+   * @param settings The module's settings.
+   * @param backup The daily backup of the module's database.
+   * @param events Where to publish.
+   * @returns Stops the publishing.
+   */
+  public static follow(settings: IModuleSettings, backup: IModuleDailyBackup, events: IEventSink): () => void;
+}
+
+/**
  * Reads `teamrun.idleCompaction`, whether a provider may compact an idle chat's live session before its prompt cache expires.
  */
 export declare class IdleCompactionSetting {
@@ -4457,6 +4490,11 @@ export declare class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[];
 
   /**
+   * Always true: the part settles a restored database before anything of it can start.
+   */
+  public readonly settlesRestore: boolean;
+
+  /**
    * Initializes the part; it only sets fields.
    * @param registries Builds the providers; by default from this process's environment and programs.
    * @param productVersion The app's version; by default the runtime's build's.
@@ -4478,7 +4516,8 @@ export declare class RuntimePart implements IRuntimePart {
 
   /**
    * Composes the chat engine over the module's database, with the hand-off limit `HopLimitSetting` reads at each hand-off,
-   * finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
+   * settles what waited when the database came back from a backup, so that nothing of it starts by itself, turns the daily backup on or
+   * off through `DailyBackupSetting`, finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
    * Noldova Desktop's tool registry, each running its command-line command in this process. Each teammate's turn opens its own agent
    * session of the registry, which every provider reaches through TeamRun's MCP endpoint.
    * `teamrun.approvalDecide` answers only the app's main process, through `MainProcessMethod`, and so do

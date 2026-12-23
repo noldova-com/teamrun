@@ -306,6 +306,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.moveRowDown", "Move row down", "arrow_downward", "Mod+Shift+ArrowDown"],
       ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
+      ["teamrun.showBackupsFolder", "Show backups folder", "folder_open", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
       ["teamrun.updateProvider", "Update provider", "download", undefined],
@@ -516,6 +517,19 @@ describe("TeamRun's window part", () => {
       "Where TeamRun keeps its database. The command-line client uses the same folder.",
       { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "TeamRun", "Data"]);
     expect(context.commands.map(t => t.name)).toContain("teamrun.showDataFolder");
+  });
+
+  it("declares the daily backup, on until the person turns it off, and the Backups folder row after the Data folder", async () => {
+    const context = new RecordingWindowPartContext();
+    await createPart().activateAsync(context);
+    const rows = settings.settings.filter(t => t.group === "Data");
+
+    expect(rows.map(t => [t.title, t.type, t.default, t.locality])).toEqual([
+      ["Data folder", { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "Shared"],
+      ["Daily backup", { kind: "Boolean" }, true, "Shared"],
+      ["Backups folder", { kind: "Action", command: "teamrun.showBackupsFolder", label: "Show in folder" }, null, "Shared"]
+    ]);
+    expect(context.commands.map(t => t.name)).toContain("teamrun.showBackupsFolder");
   });
 
   it("declares the Default teammate row on the TeamRun page, a button that runs a command TeamRun registers", async () => {

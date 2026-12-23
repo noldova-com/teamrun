@@ -1801,6 +1801,10 @@ export class Resources {
   public static readonly showDataFolderCommand: string = "teamrun.showDataFolder";
   public static readonly showDataFolderTitle: string = "Show data folder";
   public static readonly dataFolderIcon: IconName = "folder_open";
+  public static readonly showBackupsFolderCommand: string = "teamrun.showBackupsFolder";
+  public static readonly showBackupsFolderTitle: string = "Show backups folder";
+  public static readonly dailyBackupSetting: string = "teamrun.dailyBackup";
+  public static readonly noDailyBackup: string = "No backup yet.";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";
   public static readonly newChatTerminalIcon: IconName = "terminal";
@@ -3669,6 +3673,10 @@ export class Resources {
 
   public static formatScratchMoved(count: number): string {
     return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+  }
+
+  public static formatDailyBackup(time: string, size: string): string {
+    return `Last backup: ${time}, ${size}.`;
   }
 
   public static formatFileSize(bytes: number): string {

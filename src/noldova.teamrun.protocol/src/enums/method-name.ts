@@ -201,5 +201,6 @@ export enum MethodName {
   TeammateWorkRead = "TeammateWorkRead",
   TeammateChatSettingsList = "TeammateChatSettingsList",
   ChatReplySettingsList = "ChatReplySettingsList",
-  RunningSettingsRead = "RunningSettingsRead"
+  RunningSettingsRead = "RunningSettingsRead",
+  DailyBackupRead = "DailyBackupRead"
 }

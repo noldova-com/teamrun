@@ -119,6 +119,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
   public readonly grownViewDocks: GrownViewDock[] = [];
+  public readonly settingNotes: Map<string, string | null> = new Map();
   public readonly badges: Map<string, ViewBadge | null> = new Map();
   public paletteHost: (<T>(type: Type<T>) => IWindowPalette<T> | null) | null = null;
   public chosenFolder: string | null = null;
@@ -319,6 +320,12 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public refreshSettingOptions(setting: string): void {
     this.refreshedSettings.push(setting);
+  }
+
+  public setSettingNote(setting: string, note: string | null): void {
+    if (!declaration.contributes.settings.includes(setting))
+      throw new Error(`TeamRun's module.json does not declare the setting ${setting}.`);
+    this.settingNotes.set(setting, note);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {
