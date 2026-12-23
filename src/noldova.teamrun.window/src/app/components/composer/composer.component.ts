@@ -105,6 +105,7 @@ import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
 import type { MembersReads } from "../../models/members-reads";
+import { MessageQuote } from "../../models/message-quote";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
@@ -851,7 +852,7 @@ export class ComposerComponent {
     effect(onCleanup => {
       const conversationId = this.conversationId();
       onCleanup(untracked(() => CommandTargetsService.of(this.context).provideComposer(conversationId, () => this.focusBox(), () => this.isFresh(conversationId),
-        () => this.openSettings(), () => this.isTyping())));
+        () => this.openSettings(), () => this.isTyping(), t => this.quote(t))));
     });
     effect(() => {
       if (!this.shown() || !this.focusOnShow())
@@ -993,15 +994,31 @@ export class ComposerComponent {
   }
 
   private suggest(suggestion: AnswerSuggestion): void {
+    this.insert(suggestion.inserted, suggestion.position, suggestion.start, suggestion.end);
+  }
+
+  private quote(markdown: string): void {
+    const quote = MessageQuote.of(markdown, this.teammateMentions());
+    this.focusBox();
+    if (!this.canCompose() || !untracked(this.shown)) {
+      this.chatDrafts.append(new ComposerDraft(this.conversationId(), quote, []));
+      return;
+    }
+    const position = this.box().nativeElement.selectionEnd;
+    const inserted = MessageQuote.at(this.text(), position, quote);
+    this.insert(inserted, position, position + inserted.length, position + inserted.length);
+  }
+
+  private insert(inserted: string, position: number, start: number, end: number): void {
     const box = this.box().nativeElement;
-    box.setSelectionRange(suggestion.position, suggestion.position);
-    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, suggestion.inserted)) {
-      box.setRangeText(suggestion.inserted, suggestion.position, suggestion.position, Resources.selectionEnd);
+    box.setSelectionRange(position, position);
+    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, inserted)) {
+      box.setRangeText(inserted, position, position, Resources.selectionEnd);
       box.dispatchEvent(new Event(Resources.inputEvent, { bubbles: true }));
     }
-    box.setSelectionRange(suggestion.start, suggestion.end);
+    box.setSelectionRange(start, end);
     box.dispatchEvent(new KeyboardEvent(Resources.keyUpEvent));
-    box.scrollTop = ComposerComponent.heightTo(box, suggestion.end) - box.clientHeight;
+    box.scrollTop = ComposerComponent.heightTo(box, end) - box.clientHeight;
   }
 
   private static heightTo(box: HTMLTextAreaElement, end: number): number {

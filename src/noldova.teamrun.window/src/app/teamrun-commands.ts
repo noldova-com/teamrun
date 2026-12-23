@@ -11,15 +11,19 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandContribution, type IWindowPartContext, LinkPlace } from "@noldova/desktop.window";
 
 import { Resources } from "../resources";
+import { FolderShowLabel } from "./models/folder-show-label";
 import { BrowserAvailability } from "./services/browser-availability";
 import { ChatStoreService } from "./services/chat-store.service";
 import { CommandTargetsService } from "./services/command-targets.service";
 import { ConversationActions } from "./services/conversation-actions";
+import { SelectedFiles } from "./services/selected-files";
+import { SelectionQuotes } from "./services/selection-quotes";
 
 export class TeamRunCommands {
   public static of(context: IWindowPartContext): readonly CommandContribution[] {
     const store = (): ChatStoreService => ChatStoreService.of(context);
     const targets = CommandTargetsService.of(context);
+    const isOnFile = (commandArguments: JsonValue): boolean => !Object.isNull(SelectedFiles.pathOf(context, store(), TeamRunCommands.selectedUrlOf(commandArguments)));
     const done = async (action: () => Promise<void> | void): Promise<null> => {
       await action();
       return null;
@@ -38,6 +42,16 @@ export class TeamRunCommands {
         () => done(async () => { await context.runCommandAsync(Resources.desktopSearchCommand, { [Resources.sourceArgument]: Resources.chatsSearchSource }); })),
       new CommandContribution(Resources.focusComposerCommand, Resources.focusComposerTitle, Resources.focusComposerIcon, Resources.focusComposerKey,
         () => done(() => TeamRunCommands.focus(context, store(), targets)), () => !Object.isNull(store().screenConversationId())),
+      new CommandContribution(Resources.quoteCommand, Resources.quoteLabel, Resources.quoteIcon, null,
+        t => done(() => TeamRunCommands.withMarkdown(t, u => SelectionQuotes.quote(context, store(), u))), t => TeamRunCommands.isOnSelection(t), null,
+        t => TeamRunCommands.isOnSelection(t) && SelectionQuotes.canQuote(context, store())),
+      new CommandContribution(Resources.quoteInNewChatCommand, Resources.quoteInNewChatLabel, Resources.quoteInNewChatIcon, null,
+        t => done(() => TeamRunCommands.withMarkdown(t, u => SelectionQuotes.quoteInNewChatAsync(context, store(), u))), t => TeamRunCommands.isOnSelection(t), null,
+        t => TeamRunCommands.isOnSelection(t)),
+      new CommandContribution(Resources.openSelectedFileCommand, Resources.fileMenuOpenLabel, Resources.openSelectedFileIcon, null,
+        t => done(() => SelectedFiles.open(context, store(), TeamRunCommands.selectedUrlOf(t))), t => isOnFile(t), null, t => isOnFile(t)),
+      new CommandContribution(Resources.showSelectedFileCommand, FolderShowLabel.of(navigator.platform), Resources.showSelectedFileIcon, null,
+        t => done(() => SelectedFiles.show(context, store(), TeamRunCommands.selectedUrlOf(t))), t => isOnFile(t), null, t => isOnFile(t)),
       new CommandContribution(Resources.openChatPageCommand, Resources.openChatPageTitle, Resources.openChatPageIcon, null,
         () => done(() => TeamRunCommands.showChatPage(store())), () => !Object.isNull(store().shownConversationId())),
       new CommandContribution(Resources.stopReplyCommand, Resources.stopReplyTitle, Resources.stopReplyIcon, Resources.stopReplyKey,
@@ -70,6 +84,20 @@ export class TeamRunCommands {
         t => done(() => store().reloadIn(TeamRunCommands.textOf(t, Resources.windowIdArgument), TeamRunCommands.textOf(t, Resources.noticeKeyArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.windowIdArgument)) || store().hasFailedLoads())
     ];
+  }
+
+  private static isOnSelection(commandArguments: JsonValue): boolean {
+    return Object.isObject(commandArguments) && Resources.selectionLengthArgument in commandArguments;
+  }
+
+  private static selectedUrlOf(commandArguments: JsonValue): string | null {
+    return TeamRunCommands.isOnSelection(commandArguments) ? TeamRunCommands.textOf(commandArguments, Resources.linkUrlArgument) : null;
+  }
+
+  private static async withMarkdown(commandArguments: JsonValue, act: (markdown: string) => Promise<void> | void): Promise<void> {
+    const markdown = TeamRunCommands.textOf(commandArguments, Resources.markdownArgument);
+    if (!Object.isNull(markdown))
+      await act(markdown);
   }
 
   private static chooseDefaultTeammate(context: IWindowPartContext, store: ChatStoreService): void {

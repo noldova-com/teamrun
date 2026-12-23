@@ -56,6 +56,7 @@ import { ChatPages } from "../../src/app/services/pages/chat-pages";
 import { ChatPagesResources } from "../../src/app/services/pages/chat-pages-resources";
 import { PageDocuments } from "../../src/app/services/pages/page-documents";
 import { TitleModelOptions } from "../../src/app/services/title-model-options";
+import { FolderShowLabel } from "../../src/app/models/folder-show-label";
 import { OrganizationLayout } from "../../src/app/models/organization-layout";
 import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import { OrganizationLayoutState } from "../../src/app/services/organization-layout-state";
@@ -298,6 +299,10 @@ describe("TeamRun's window part", () => {
       ["teamrun.openBrowser", "Open browser", "language", undefined],
       ["teamrun.searchConversations", "Search chats", "search", undefined],
       ["teamrun.focusComposer", "Go to the message box", "edit_note", "Mod+L"],
+      ["teamrun.quote", "Quote", "format_quote", undefined],
+      ["teamrun.quoteInNewChat", "Quote in a new chat", "add_comment", undefined],
+      ["teamrun.openSelectedFile", "Open", "description", undefined],
+      ["teamrun.showSelectedFile", FolderShowLabel.of(navigator.platform), "folder_open", undefined],
       ["teamrun.openChatPage", "Open the chat's Browser page", "language", undefined],
       ["teamrun.stopReply", "Stop the running reply", "stop", "Mod+Period"],
       ["teamrun.previousConversation", "Previous recent chat", "arrow_upward", "Alt+ArrowUp"],

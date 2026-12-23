@@ -85,6 +85,30 @@
           "command": "teamrun.openDocumentation"
         }
       ]
+    },
+    {
+      "name": "teamrun.quoting",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.quote"
+        },
+        {
+          "command": "teamrun.quoteInNewChat"
+        }
+      ]
+    },
+    {
+      "name": "teamrun.selectedFile",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.openSelectedFile"
+        },
+        {
+          "command": "teamrun.showSelectedFile"
+        }
+      ]
     }
   ]
 }

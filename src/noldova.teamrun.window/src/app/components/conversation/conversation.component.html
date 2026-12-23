@@ -9,5 +9,6 @@ LICENSE file in the root directory of this source tree.
 <nol-teamrun-conversation-members class="members" [conversationId]="instance()" />
 <div #historyBox class="history">
   <ng-container *ngComponentOutlet="history; inputs: historyInputs(); environmentInjector: environment" />
+  <nol-teamrun-quote-button [area]="historyBox" [conversationId]="instance()" />
 </div>
 <nol-teamrun-composer class="composer" [conversationId]="instance()" />

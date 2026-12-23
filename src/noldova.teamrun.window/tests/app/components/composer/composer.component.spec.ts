@@ -3540,6 +3540,70 @@ describe("ComposerComponent", () => {
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
   });
 
+  describe("quoting selected text", () => {
+    const quoteIn = async (markdown: string, conversationId: string = "c1"): Promise<void> => {
+      CommandTargetsService.of(context).quote(conversationId, markdown);
+      await fixture.whenStable();
+    };
+
+    it("puts the quote at the caret on a line of its own, the caret under it, and one Undo takes it out", async () => {
+      await prepare();
+      await render();
+      await ready();
+      await type("Before after");
+      box().setSelectionRange(7, 7);
+
+      await quoteIn("One.\n\nTwo.");
+      const quoted = [box().value, box().selectionStart, box().selectionEnd, document.activeElement === box(), sent().length];
+      document.execCommand("undo");
+      await fixture.whenStable();
+
+      const head = "Before \n> One.\n> \n> Two.\n\n";
+      expect(quoted).toEqual([`${head}after`, head.length, head.length, true, 0]);
+      expect(box().value).toBe("Before after");
+    });
+
+    it("keeps an earlier quote when a second one comes, and the text typed under them", async () => {
+      await prepare();
+      await render();
+      await ready();
+
+      await quoteIn("One.");
+      await quoteIn("Two.");
+      document.execCommand("insertText", false, "Both.");
+      await fixture.whenStable();
+
+      expect(box().value).toBe("> One.\n\n> Two.\n\nBoth.");
+    });
+
+    it("starts no one for a teammate named in the quoted text", async () => {
+      new TeammateFixture(context);
+      await prepare();
+      await render();
+      await ready();
+
+      await quoteIn("Ask @Alice first.");
+      document.execCommand("insertText", false, "Agreed.");
+      await fixture.whenStable();
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Ask \\@Alice first.\n\nAgreed.", []]);
+    });
+
+    it("keeps the quote for the box while its unsent message is still read", async () => {
+      const stored = new StoredDrafts(context);
+      const read = stored.holdRead();
+      await prepare();
+      await render();
+
+      CommandTargetsService.of(context).quote("c1", "One.");
+      read.resolve(null);
+
+      await Wait.until(() => expect(box().value.trim()).toBe("> One."));
+    });
+  });
+
   describe("with Send held back", () => {
     const models = (takesImages: boolean = true): JsonValue => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, takesImages)]);
     const write = (text: string): void => {

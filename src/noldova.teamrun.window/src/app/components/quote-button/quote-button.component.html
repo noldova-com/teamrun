@@ -1,0 +1,12 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (place(); as place) {
+  <button type="button" nol-button class="quote" [variant]="variant" [icon]="resources.quoteIcon" [style.--nol-teamrun-quote-start.px]="place.start"
+    [style.--nol-teamrun-quote-top.px]="place.top" (mousedown)="$event.preventDefault()" (click)="quote()">{{ resources.quoteLabel }}</button>
+}

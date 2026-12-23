@@ -71,6 +71,45 @@ describe("CommandTargetsService", () => {
     expect(focused).toEqual(["c1"]);
   });
 
+  it("quotes into the composer of the chat asked for, and into one that isn't open yet once it appears, only once", async () => {
+    const targets = CommandTargetsService.of(new RecordingWindowPartContext());
+    const quoted: string[] = [];
+    const provide = (id: string): () => void => targets.provideComposer(id, () => undefined, () => false, () => undefined, () => false, t => quoted.push(`${id}: ${t}`));
+    provide("c1");
+
+    targets.quote("c1", "open");
+    targets.quote("c2", "early");
+    targets.provideComposer("c3", () => undefined);
+    targets.quote("c3", "ignored");
+    const before = [...quoted];
+    const withdraw = provide("c2");
+    await Wait.until(() => expect(quoted).toEqual(["c1: open", "c2: early"]));
+    withdraw();
+    provide("c2");
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect([before, quoted]).toEqual([["c1: open"], ["c1: open", "c2: early"]]);
+  });
+
+  it("passes a file to the chat's latest conversation, and to none once it is withdrawn", () => {
+    const targets = CommandTargetsService.of(new RecordingWindowPartContext());
+    const asked: string[] = [];
+    const provide = (name: string): () => void => targets.provideFiles("c1", (path, messageId) => asked.push(`${name} opens ${path} of ${messageId}`),
+      path => asked.push(`${name} shows ${path}`));
+    const withdrawFirst = provide("first");
+    const withdrawSecond = provide("second");
+    withdrawFirst();
+
+    const offered = targets.canOpenFiles("c1");
+    targets.openFile("c1", "a.md", "m1");
+    targets.showFile("c1", "a.md");
+    withdrawSecond();
+    targets.openFile("c1", "b.md", null);
+    targets.showFile("c1", "b.md");
+
+    expect([offered, targets.canOpenFiles("c1"), asked]).toEqual([true, false, ["second opens a.md of m1", "second shows a.md"]]);
+  });
+
   it("leaves a chat with no composer to the runtime's answer, and counts one with a composer as fresh as its composer says", () => {
     const targets = CommandTargetsService.of(new RecordingWindowPartContext());
     let isFresh = true;

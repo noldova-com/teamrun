@@ -56,6 +56,7 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { Resources } from "../../../../src/resources";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -133,6 +134,42 @@ describe("ConversationComponent", () => {
     expect(box.top).toBeGreaterThanOrEqual(history?.bottom ?? Number.NaN);
     expect(box.bottom).toBeCloseTo(element().getBoundingClientRect().bottom, 0);
     expect(box.width).toBeCloseTo(element().getBoundingClientRect().width, 0);
+  });
+
+  it("offers Quote beside text selected in a message and puts it into the message box as a quote", async () => {
+    shown.set(true);
+    await Wait.until(() => expect(element().querySelector(".history strong")?.textContent).toBe("all"), MarkdownWait.coldImport);
+    await settle();
+    const button = (): HTMLButtonElement | null => element().querySelector("nol-teamrun-quote-button button");
+
+    document.getSelection()?.selectAllChildren(Required.of(element().querySelector(".history strong")));
+    await Wait.until(() => expect(button()).not.toBeNull());
+    Required.of(button()).click();
+
+    await Wait.until(() => expect(element().querySelector("textarea")?.value.trim()).toBe("> **all**"));
+    expect(element().getAttribute(Resources.conversationAttribute)).toBe("c1");
+    document.getSelection()?.removeAllRanges();
+  });
+
+  it("opens a file asked for from the selection's menu in its chat, with its message or without, and shows it in its folder", async () => {
+    await Wait.until(() => expect(store().isHistoryLoaded("c1")).toBe(true));
+    await settle();
+    const opened: unknown[] = [];
+    vi.spyOn(ReplyLinksService.prototype, "openFile").mockImplementation((path, message) => opened.push(["message", path, message.id]));
+    vi.spyOn(ReplyLinksService.prototype, "openChatFile").mockImplementation((path, chatId) => opened.push(["chat", path, chatId]));
+    vi.spyOn(ReplyLinksService.prototype, "showInFolder").mockImplementation((path, chatId) => opened.push(["show", path, chatId]));
+    const targets = CommandTargetsService.of(context);
+
+    targets.openFile("c1", "a.md", "m2");
+    targets.openFile("c1", "a.md", "gone");
+    targets.openFile("c1", "a.md", null);
+    targets.showFile("c1", "a.md");
+    vi.restoreAllMocks();
+    fixture.componentRef.setInput("instance", "c2");
+    await settle();
+
+    expect(opened).toEqual([["message", "a.md", "m2"], ["chat", "a.md", "c1"], ["chat", "a.md", "c1"], ["show", "a.md", "c1"]]);
+    expect([targets.canOpenFiles("c1"), targets.canOpenFiles("c2")]).toEqual([false, true]);
   });
 
   it("keeps the Plans view's selection on a press on a plan block, and clears it on a press anywhere else in the chat: a message, the composer or the empty area", async () => {

@@ -19,6 +19,12 @@ export class CommandTargetsService {
     readonly isFresh: () => boolean;
     readonly openSettings: () => void;
     readonly isTyping: () => boolean;
+    readonly quote: (markdown: string) => void;
+  }> = new Map();
+  private readonly pendingQuotes: Map<string, string> = new Map();
+  private readonly files: Map<string, {
+    readonly open: (path: string, messageId: string | null) => void;
+    readonly show: (path: string) => void;
   }> = new Map();
   private rowMover: { readonly canMove: () => boolean; readonly move: (step: number) => void } | null = null;
   private pendingFocus: string | null = null;
@@ -35,12 +41,17 @@ export class CommandTargetsService {
   }
 
   public provideComposer(conversationId: string, focus: () => void, isFresh: () => boolean = () => false, openSettings: () => void = () => undefined,
-    isTyping: () => boolean = () => false): () => void {
-    const composer = { focus, isFresh, openSettings, isTyping };
+    isTyping: () => boolean = () => false, quote: (markdown: string) => void = () => undefined): () => void {
+    const composer = { focus, isFresh, openSettings, isTyping, quote };
     this.composers.set(conversationId, composer);
     if (this.pendingFocus === conversationId) {
       this.pendingFocus = null;
       requestAnimationFrame(() => focus());
+    }
+    const quoted = this.pendingQuotes.get(conversationId);
+    if (!Object.isUndefined(quoted)) {
+      this.pendingQuotes.delete(conversationId);
+      requestAnimationFrame(() => quote(quoted));
     }
     return () => {
       if (this.composers.get(conversationId) === composer)
@@ -84,6 +95,35 @@ export class CommandTargetsService {
       this.pendingFocus = conversationId;
     else
       composer.focus();
+  }
+
+  public quote(conversationId: string, markdown: string): void {
+    const composer = this.composers.get(conversationId);
+    if (Object.isUndefined(composer))
+      this.pendingQuotes.set(conversationId, markdown);
+    else
+      composer.quote(markdown);
+  }
+
+  public provideFiles(conversationId: string, open: (path: string, messageId: string | null) => void, show: (path: string) => void): () => void {
+    const files = { open, show };
+    this.files.set(conversationId, files);
+    return () => {
+      if (this.files.get(conversationId) === files)
+        this.files.delete(conversationId);
+    };
+  }
+
+  public canOpenFiles(conversationId: string): boolean {
+    return this.files.has(conversationId);
+  }
+
+  public openFile(conversationId: string, path: string, messageId: string | null): void {
+    this.files.get(conversationId)?.open(path, messageId);
+  }
+
+  public showFile(conversationId: string, path: string): void {
+    this.files.get(conversationId)?.show(path);
   }
 
   public openComposerSettings(conversationId: string): void {

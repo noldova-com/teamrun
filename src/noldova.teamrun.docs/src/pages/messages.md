@@ -23,6 +23,19 @@ If you type again after the error, the next close starts over.
 If the window has stopped responding and holds text that isn't saved yet, TeamRun waits 5 seconds and then asks whether to close it.
 **Keep open** keeps the window and your text, and **Close anyway** closes without that text.
 
+## Quote a part of a chat
+
+Select text in a message and choose **Quote** beside it.
+The text goes into the message box as a quote, with its formatting, and you write your answer under it.
+Quote as often as you like before you send.
+A teammate named in the quoted text isn't asked; mention it under the quote if you want its answer.
+
+Right-click selected text for more:
+
+- **Copy** copies the text, and **Copy as Markdown** copies it with its formatting, such as headings, lists and code.
+- **Quote** puts it into the message box, also from another panel, such as the output of a command.
+- **Quote in a new chat** starts a chat in the same project with the quote in its message box.
+
 ## Who answers
 
 - **Mention a teammate:** type `@` and the start of its name, and pick it from the list.

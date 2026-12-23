@@ -774,7 +774,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected showMenuFile(target: FileMenuTarget): void {
-    this.links.showInFolder(target.path, this.message());
+    this.links.showInFolder(target.path, this.message().chatId);
   }
 
   protected openLink(opened: LinkOpenEvent): void {

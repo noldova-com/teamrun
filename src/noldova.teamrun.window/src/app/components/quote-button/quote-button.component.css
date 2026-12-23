@@ -1,0 +1,26 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.quote {
+  --nol-teamrun-quote-width: 6rem;
+
+  position: absolute;
+  top: min(var(--nol-teamrun-quote-top) + var(--nol-space-1), 100% - var(--nol-button-height) - var(--nol-space-1));
+  left: clamp(var(--nol-space-1), var(--nol-teamrun-quote-start), 100% - var(--nol-teamrun-quote-width) - var(--nol-space-1));
+  max-width: var(--nol-teamrun-quote-width);
+  box-shadow: var(--nol-shadow-large);
+  pointer-events: auto;
+}

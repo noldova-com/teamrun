@@ -41,11 +41,13 @@ import { BrowserAvailability } from "../../src/app/services/browser-availability
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ConversationActions } from "../../src/app/services/conversation-actions";
 import { CommandTargetsService } from "../../src/app/services/command-targets.service";
+import { SelectedFiles } from "../../src/app/services/selected-files";
 import { TeamRunCommands } from "../../src/app/teamrun-commands";
 import { Resources } from "../../src/resources";
 import { BrowserPartContext } from "../fixtures/browser-part-context.fixture";
 import { DeferredResponse } from "../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
@@ -73,6 +75,115 @@ describe("TeamRun's commands", () => {
 
   afterEach(() => {
     ChatStoreService.release(context);
+  });
+
+  describe("quoting selected text", () => {
+    const selection = { length: 4 };
+    const pressed = { length: 4, text: "Ship", markdown: "**Ship**" };
+    let place: HTMLElement;
+
+    beforeEach(() => {
+      place = document.body.appendChild(document.createElement("div"));
+      place.innerHTML = '<div data-nol-teamrun-conversation="c2"><p id="in-chat">Ship it.</p></div><p id="elsewhere">Ship it.</p>';
+    });
+
+    afterEach(() => {
+      document.getSelection()?.removeAllRanges();
+      place.remove();
+      vi.restoreAllMocks();
+    });
+
+    const quotesOf = (id: string): string[] => {
+      const quoted: string[] = [];
+      CommandTargetsService.of(context).provideComposer(id, () => undefined, () => false, () => undefined, () => false, t => quoted.push(t));
+      return quoted;
+    };
+    const select = (selector: string): void => {
+      const chosen = place.querySelector(selector);
+      if (!Object.isNull(chosen))
+        document.getSelection()?.selectAllChildren(chosen);
+    };
+
+    it("quotes into the chat the text is selected in, and text from another panel into the chat shown", async () => {
+      await load(withConversations);
+      await store.conversationInView("c1");
+      const [first, second] = [quotesOf("c1"), quotesOf("c2")];
+      const quote = command(Resources.quoteCommand);
+
+      select("#in-chat");
+      await quote.runAsync(pressed);
+      select("#elsewhere");
+      await quote.runAsync({ ...pressed, markdown: "Else" });
+
+      expect([first, second]).toEqual([["Else"], ["**Ship**"]]);
+    });
+
+    it("offers Quote only on a selection and with a message box to quote into, and a new chat on any selection", async () => {
+      await load(withConversations);
+      const [quote, fresh] = [command(Resources.quoteCommand), command(Resources.quoteInNewChatCommand)];
+      const offers = (): boolean[] => [quote.isApplicable(selection), fresh.isApplicable(selection)];
+
+      const without = offers();
+      select("#in-chat");
+      quotesOf("c2");
+
+      expect([without, offers(), quote.isApplicable(null), fresh.isApplicable(null)]).toEqual([[false, true], [true, true], false, false]);
+    });
+
+    it("does nothing without the selected text, which comes with the press", async () => {
+      await load(withConversations);
+      select("#in-chat");
+      const quoted = quotesOf("c2");
+
+      await command(Resources.quoteCommand).runAsync(selection);
+
+      expect(quoted).toEqual([]);
+    });
+
+    it("quotes into a new chat in the project of the chat the text is selected in", async () => {
+      await load(withConversations);
+      const started = vi.spyOn(ConversationActions, "start").mockResolvedValueOnce(SampleData.conversation).mockResolvedValueOnce(null);
+      const quoted = quotesOf("c1");
+      select("#in-chat");
+
+      await command(Resources.quoteInNewChatCommand).runAsync(pressed);
+      await command(Resources.quoteInNewChatCommand).runAsync(pressed);
+
+      expect([started.mock.calls.map(t => t[2]), quoted]).toEqual([["p1", "p1"], ["**Ship**"]]);
+    });
+
+    it("opens and shows the file of a link in the selection, from the message it's in, and offers neither for a web address or without a chat's folder", async () => {
+      await load(withConversations);
+      const [open, show] = [command(Resources.openSelectedFileCommand), command(Resources.showSelectedFileCommand)];
+      const asked: unknown[] = [];
+      const on = (url: string): { length: number; url: string } => ({ length: 4, url });
+      Required.of(place.querySelector("#in-chat")).setAttribute(Resources.messageIdAttribute, "m1");
+      select("#in-chat");
+      const offers = (url: string): boolean[] => [open, show].map(t => t.isApplicable(on(url)));
+
+      const closed = offers("docs/guide.md");
+      await open.runAsync(on("docs/guide.md"));
+      CommandTargetsService.of(context).provideFiles("c2", (path, messageId) => asked.push(["open", path, messageId]), path => asked.push(["show", path]));
+      const path = SelectedFiles.pathOf(context, store, "docs/guide.md");
+      await open.runAsync(on("docs/guide.md"));
+      await show.runAsync(on("docs/guide.md"));
+      await show.runAsync(on("https://example.com/guide.md"));
+
+      expect([closed, offers("docs/guide.md"), offers("https://example.com/guide.md"), open.isApplicable({ url: "docs/guide.md" })])
+        .toEqual([[false, false], [true, true], [false, false], false]);
+      expect(path).toMatch(/guide\.md$/);
+      expect(asked).toEqual([["open", path, "m1"], ["show", path]]);
+    });
+
+    it("quotes into a new chat of the selected project while no chat is shown", async () => {
+      await load();
+      const started = vi.spyOn(ConversationActions, "start").mockResolvedValue(null);
+      document.getSelection()?.removeAllRanges();
+
+      await command(Resources.quoteInNewChatCommand).runAsync(pressed);
+
+      expect(started.mock.calls.map(t => t[2])).toEqual([store.selectedProjectId()]);
+    });
   });
 
   describe("bringing forward an empty chat for a teammate it adds", () => {
