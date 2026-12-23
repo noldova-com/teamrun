@@ -25,7 +25,7 @@ export class LocalAnswersResult extends LocalToolResult {
 
   public override textWithin(length: number, notes: readonly string[]): string {
     let text = LocalAnswersResult.write(this.questions, this.answers, Number.POSITIVE_INFINITY, notes);
-    for (let part = length; text.length > length && part >= 1; part = Math.floor(part / 2))
+    for (let part = Math.max(length, LocalResources.answerPartLength); text.length > length && part >= LocalResources.answerPartLength; part = Math.floor(part / 2))
       text = LocalAnswersResult.write(this.questions, this.answers, part, notes);
     return text;
   }
@@ -38,9 +38,14 @@ export class LocalAnswersResult extends LocalToolResult {
   }
 
   private static tell(question: ApprovalQuestion, answer: QuestionAnswer | undefined, part: number): JsonObject {
-    const text = LocalResources.shorten(question.text, part);
+    const text = LocalAnswersResult.cut(question.text, part);
     return Object.isUndefined(answer) ? { question: text, answered: false }
-      : { question: text, answered: true, chosen: answer.choices.map(t => LocalResources.shorten(t, part)),
-        written: Object.isNull(answer.text) ? null : LocalResources.shorten(answer.text, part) };
+      : { question: text, answered: true, chosen: answer.choices.map(t => LocalAnswersResult.cut(t, part)),
+        written: Object.isNull(answer.text) ? null : LocalAnswersResult.cut(answer.text, part) };
+  }
+
+  private static cut(text: string, part: number): string {
+    const shorter = LocalResources.shorten(text, part);
+    return shorter.length < text.length ? shorter : text;
   }
 }

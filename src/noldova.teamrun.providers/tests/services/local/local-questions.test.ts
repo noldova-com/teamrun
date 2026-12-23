@@ -11,8 +11,9 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
-import { QuestionAnswer } from "@noldova/teamrun.protocol";
+import { ApprovalQuestion, QuestionAnswer, QuestionOption } from "@noldova/teamrun.protocol";
 
+import { LocalAnswersResult } from "../../../src/models/local-answers-result.js";
 import { LocalSession } from "../../../src/services/local/local-session.js";
 import { SharedChat } from "../../fixtures/shared-chat.fixture.js";
 import { SharedMcpAnswers } from "../../fixtures/shared-mcp-answers.fixture.js";
@@ -204,6 +205,24 @@ export class LocalQuestionsTests {
     Assert.isTrue(told.length <= 4096, String(told.length));
     Assert.isTrue(/^First\n[^]*\n\[\d+ characters are left out here\.\]\n[^]*last$/u.test(String(long)), long);
     Assert.areEqual("Atlas", short);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public keepsShortAnswersWholeThatTogetherAreTooLong(hasLongOne: boolean): void {
+    const ids = Array.from({ length: 14 }, (_, index) => String(index + 1));
+    const questions = ids.map(t => new ApprovalQuestion(t, String.empty, `Is step number ${t.padStart(2, "0")} of the whole plan done now?`, [new QuestionOption("Yes", String.empty)], false, true, false));
+    const written = (id: string): string => hasLongOne && id === "3" ? `First ${"long ".repeat(400)}last` : "No";
+    const result = new LocalAnswersResult(questions, ids.map(t => new QuestionAnswer(t, ["Yes"], written(t))));
+
+    const text = result.textWithin(256 * 4, []);
+
+    const told = JsonReader.parse(text).readObjectArray("answers");
+    Assert.areEqual(JSON.stringify(questions.map(t => [t.text, "Yes"])), JSON.stringify(told.map(t => [t.readString("question"), ...t.readStringArray("chosen")])));
+    Assert.areEqual(JSON.stringify(ids.filter(t => !hasLongOne || t !== "3").map(() => "No")),
+      JSON.stringify(told.filter((_, index) => !hasLongOne || index !== 2).map(t => t.readString("written"))));
+    Assert.isTrue(hasLongOne ? /^First long long \n\[\d+ characters are left out here\.\]\ng long long last$/u.test(told[2]?.readString("written") ?? "") : text === result.output, text);
   }
 
   @TestMethod

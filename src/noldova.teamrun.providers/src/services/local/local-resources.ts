@@ -182,6 +182,7 @@ export class LocalResources {
   public static readonly llamaModalitiesField: string = "modalities";
   public static readonly llamaVisionField: string = "vision";
   public static readonly answeredLength: number = 600;
+  public static readonly answerPartLength: number = 32;
   public static readonly modelField: string = "model";
   public static readonly messagesField: string = "messages";
   public static readonly streamField: string = "stream";
