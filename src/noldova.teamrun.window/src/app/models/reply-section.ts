@@ -13,13 +13,22 @@ import { FormatterService } from "../services/formatter.service";
 import { MessageHeaders } from "./message-headers";
 
 export class ReplySection {
-  private constructor(public readonly key: string, public readonly reply: Message, public readonly steers: readonly Message[], public readonly end: Message | null) {
+  private constructor(public readonly preceding: Message | null, public readonly reply: Message,
+    public readonly steers: readonly Message[], public readonly end: Message | null) {
+  }
+
+  public get key(): string {
+    return this.preceding?.id ?? this.reply.id;
+  }
+
+  public get prompts(): readonly Message[] {
+    return Object.isNull(this.preceding) ? this.steers : [this.preceding, ...this.steers];
   }
 
   public static of(reply: Message, steers: readonly Message[]): readonly ReplySection[] {
     const sections: ReplySection[] = [];
     const pending: Message[] = [];
-    let key = reply.id;
+    let preceding: Message | null = null;
     let from = 0;
     let start = reply.startedAt;
     for (const steer of steers.toSorted((a, b) => FormatterService.steeredAtOf(a) - FormatterService.steeredAtOf(b))) {
@@ -31,12 +40,12 @@ export class ReplySection {
       const previous = from;
       for (let next = reply.details.at(from); !Object.isUndefined(next) && Date.parse(next.createdAt) <= at; next = reply.details.at(from))
         from++;
-      sections.push(new ReplySection(key, ReplySection.between(reply, previous, from, start, end), pending.splice(0), steer));
-      key = steer.id;
+      sections.push(new ReplySection(preceding, ReplySection.between(reply, previous, from, start, end), pending.splice(0), steer));
+      preceding = steer;
       start = end;
     }
     const last = sections.length === 0 ? reply : ReplySection.between(reply, from, reply.details.length, start, null);
-    return [...sections, new ReplySection(key, last, pending, null)];
+    return [...sections, new ReplySection(preceding, last, pending, null)];
   }
 
   private static between(reply: Message, from: number, to: number, start: string | null, end: string | null): Message {

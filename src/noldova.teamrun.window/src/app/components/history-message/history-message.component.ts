@@ -246,6 +246,11 @@ export class HistoryMessageComponent implements OnInit {
   private filePaths: readonly string[] = [];
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
+  public readonly startsJoined: InputSignal<boolean> = input(false);
+  protected readonly joinsBeforeSteer: Signal<boolean> = computed(() => {
+    const before = this.rows()?.shownBefore(this.sourceMessage());
+    return !ChatDetails.lastTextOnly() && !Object.isNullOrUndefined(before) && !this.headers.startsName(before, this.sourceMessage());
+  });
   public readonly sectionFolds: InputSignal<NameFolds | null> = input<NameFolds | null>(null);
   public readonly section: InputSignal<ReplySection | null> = input<ReplySection | null>(null);
   private readonly sections: Signal<readonly ReplySection[]> = computed(() => {
@@ -344,7 +349,10 @@ export class HistoryMessageComponent implements OnInit {
     const folds = this.nameFolds();
     return Object.isNull(folds) ? this.state().activityChoice() === true : folds.isOpen(this.message());
   });
-  private readonly foldable: Signal<ReplyFold> = computed(() => this.formatter.foldOf(this.message(), this.segments(), this.steers()));
+  private readonly foldable: Signal<ReplyFold> = computed(() => {
+    const part = this.section() ?? this.sections().at(-1);
+    return this.formatter.foldOf(this.message(), this.segments(), part?.prompts ?? [], Object.isNull(this.section()));
+  });
   protected readonly fold: Signal<ReplyFold> = linkedSignal<ReplyFoldSource, ReplyFold>({
     source: () => new ReplyFoldSource(this.message().id, this.foldable(), this.isReaderAtEnd(), this.segments().at(-1)?.key ?? -1),
     computation: (source, previous) => source.isReaderAtEnd || Object.isUndefined(previous) || previous.source.id !== source.id
@@ -604,7 +612,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly continued: Signal<boolean> = computed(() => !Object.isNull(this.head()));
   protected readonly isEmptyReply: Signal<boolean> = computed(() => this.rows()?.isEmptyReply(this.message()) === true);
   private readonly emptyText: Signal<number | null> = computed(() => this.tools.unshownTextOf(this.message()));
-  protected readonly grouped: Signal<boolean> = computed(() => this.isEmptyReply() || this.joins(this.message()));
+  protected readonly grouped: Signal<boolean> = computed(() => this.startsJoined() || this.isEmptyReply() || this.joins(this.message()));
   private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || this.hasRunningWork() || this.isOutside() || this.isUrgent());
   private readonly part: Signal<ReplyPart> = computed(() =>
     this.headerGroups()?.partOf(this.message()) ?? new ReplyPart([this.message()], [this.message()]), { equal: (a, b) => a.equals(b) });
@@ -627,7 +635,7 @@ export class HistoryMessageComponent implements OnInit {
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
   private readonly namesPart: Signal<boolean> = computed(() => this.part().isNamedBy(this.message()));
-  protected readonly followsText: Signal<boolean> = computed(() => !this.part().isNamedBy(this.message()));
+  protected readonly followsText: Signal<boolean> = computed(() => this.startsJoined() || !this.part().isNamedBy(this.message()));
   protected readonly isFollowed: Signal<boolean> = computed(() => this.isSharing() && !this.holdsFooter());
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
   protected readonly groupHasActivity: Signal<boolean> = computed(() => !this.isPerson()

@@ -378,6 +378,11 @@ describe("HistoryComponent", () => {
       expect(second.top - steered.top).toBeCloseTo(first.top - ordinary.top, 1);
       const times = [...Required.of(steering.replyHost()).querySelectorAll(".name-work .name-text")].map(t => t.textContent);
       expect(times).toEqual(["Worked for 11s", "Worked for 28s"]);
+      if (isLastTextOnly) {
+        expect(steering.shownParts(["First part."])).toEqual([]);
+        Required.of(steering.replyHost()?.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+        await Wait.until(() => expect(steering.shownParts(["First part."])).toEqual(["First part."]));
+      }
       expect(SteeredMessage.isAbove(names.item(0), steering.partOf("First part."))).toBe(true);
       expect(SteeredMessage.isAbove(steering.partOf("First part."), steering.steered())).toBe(true);
       expect(SteeredMessage.isAbove(steering.steered(), names.item(1))).toBe(true);
@@ -471,7 +476,7 @@ describe("HistoryComponent", () => {
     it("keeps the text in view while a steer arrives and either name opens or closes", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const text = Array.from({ length: 70 }, (_, index) => `Paragraph ${index}.`).join("\n\n");
-      const reply = SteeredMessage.reply(MessageStatus.Running, [SteeredMessage.text(0, text, 2), SteeredMessage.command]);
+      const reply = SteeredMessage.reply(MessageStatus.Running, [new MessageDetail(0, DetailKind.Text, text, { answersPerson: true }, WakeChat.at(2)), SteeredMessage.command]);
       arrived.push(SteeredMessage.asked, reply);
       await steering.openAsync();
       const original = Required.of(steering.replyHost()?.querySelector<HTMLElement>(".name-work .activity-toggle"));
@@ -618,7 +623,8 @@ describe("HistoryComponent", () => {
         SteeredMessage.text(6, "Yes, in blue.", 32), SteeredMessage.text(8, "Last part.", 38)];
       const other = SteeredMessage.said("s3", 3, "And in blue?", 28);
       const openNameAsync = async (): Promise<void> => {
-        Required.of(feed.element().querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+        for (const arrow of feed.element().querySelectorAll<HTMLElement>(".name-work .activity-toggle"))
+          arrow.click();
         await fixture.whenStable();
         fixture.detectChanges();
       };

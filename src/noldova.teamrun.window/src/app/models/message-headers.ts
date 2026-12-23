@@ -39,9 +39,12 @@ export class MessageHeaders {
   }
 
   public keepsName(before: Message, message: Message): boolean {
+    return this.store.steersOf(message.id).some(MessageHeaders.isOwnWords) || this.startsName(before, message);
+  }
+
+  public startsName(before: Message, message: Message): boolean {
     return message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message)) || message.sender?.outside === true
-      || !this.isSameAuthor(before, message) || !MessageHeaders.isSameRun(before, message)
-      || this.store.steersOf(message.id).some(MessageHeaders.isOwnWords);
+      || !this.isSameAuthor(before, message) || !MessageHeaders.isSameRun(before, message);
   }
 
   public isSameAuthor(before: Message, message: Message): boolean {
