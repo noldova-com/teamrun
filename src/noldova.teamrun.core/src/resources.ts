@@ -2326,7 +2326,8 @@ export class Resources {
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
   private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json("
-    + `iif(json_type(d.value, '$.payload.changes') = 'array' OR ${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
+    + "iif(json_type(d.value, '$.payload.changes') = 'array' OR "
+    + `${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
     + "json_object('sequence', json_extract(d.value, '$.sequence'), 'kind', json_extract(d.value, '$.kind'), 'text', '', "
     + "'createdAt', json_extract(d.value, '$.createdAt'), 'payload', json_object('tool', json_extract(d.value, '$.payload.tool'), "
     + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
