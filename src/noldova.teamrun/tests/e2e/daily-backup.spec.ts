@@ -53,7 +53,7 @@ test("the daily backup shows when it was made, and restores the chats when the d
   await TeamRunApp.chooseSettingsPageAsync(page, "TeamRun");
   const daily = page.locator("[data-setting='teamrun.dailyBackup']");
   await daily.scrollIntoViewIfNeeded();
-  await expect(daily.getByRole("switch")).toBeChecked();
+  await expect(daily.getByRole("checkbox")).toBeChecked();
   await expect(daily.locator(".nol-setting-row-note")).toHaveText(NOTE, { timeout: 60_000 });
   await expect(page.locator("[data-setting='teamrun.backupsFolder']").getByRole("button", { name: "Show in folder", exact: true })).toBeVisible();
   for (const look of LOOKS) {
