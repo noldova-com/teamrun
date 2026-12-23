@@ -16,7 +16,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
 import { ContentClip, ContentRange, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
   PlanStep, PlanStepStatus, Provenance, ReplyPanel,
-  ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
+  ReplyPlan, ReplySummary, ReplyUsage, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -63,6 +63,9 @@ describe("ReplyHistoryRowComponent", () => {
   const measured = (status: MessageStatus): Message => SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
     new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null, new ReplyUsage(48_000, 1_250, 0.37, null)),
     SampleData.timestamp, SampleData.timestamp, null), status, [new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, SampleData.timestamp)]);
+  const agentSteps = (own: readonly MessageDetail[]): readonly MessageDetail[] => [
+    new MessageDetail(0, DetailKind.SubAgent, "Read the page", new SubAgent("ta", "Explore", "Read the page", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 1200).toJson(), SampleData.timestamp),
+    ...own, new MessageDetail(5, DetailKind.Note, "The page is fine.", { toolUseId: "ta" }, SampleData.timestamp)];
   const openFile = (message: Message): void => {
     const identity = ReplySummary.fromMessage(message).files[0]?.past.identity as string;
     history.expansionOf(message.id).files.set(new Set([identity]));
@@ -183,6 +186,34 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(t.height, 30);
       AppearanceFixture.expectPixels(t.top - Required.of(rows[0]).top, index * 35);
     });
+  });
+
+  it.each([
+    { content: "a command's output", first: ".nol-tool-call-section-label", last: ".nol-tool-call-output", step: [new MessageDetail(0, DetailKind.Command, "> make\nbuilt", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp)] },
+    { content: "a thought", first: ".nol-markdown-paragraph", last: ".nol-markdown-paragraph", step: [new MessageDetail(0, DetailKind.Reasoning, "Check the build.\n\nThen the tests.", null, SampleData.timestamp)] },
+    { content: "a sub-agent's text", first: ".nol-tool-call-section-label", last: ".sub-agent-output .nol-markdown-paragraph", step: agentSteps([]) },
+    { content: "a sub-agent's own steps", first: ".nol-tool-call-section-label", last: ".nol-tool-call-children > :last-child .nol-tool-call-header", step: agentSteps([
+      new MessageDetail(1, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0)]) }
+  ])("starts $content as far under its open step as any other, and leaves half a rem from its end to the next step", async ({ first, last, step }) => {
+    const next = new MessageDetail(9, DetailKind.Command, "> make test\npassed", { tool: "Bash", toolUseId: "t9" }, SampleData.timestamp);
+    const reply = SampleData.withStatus(running(0), MessageStatus.Completed, [...step, next]);
+    AppearanceFixture.apply();
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    element().style.setProperty("--nol-row-height", "1.5rem");
+    element().style.setProperty("--nol-row-gap", "0.125rem");
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(last)).not.toBeNull(), MarkdownWait.coldImport);
+    const box = (selector: string): DOMRect => Required.of([...element().querySelectorAll(selector)].at(-1)).getBoundingClientRect();
+    const start = within(element(), first);
+    const [row, following] = [...element().querySelectorAll("button.call-row")].map(t => t.getBoundingClientRect());
+    const line = start.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(start).lineHeight) / 2;
+    const measured = [line - Required.of(row).bottom, Required.of(following).top - box(last).bottom];
+    const expected = [AppearanceFixture.measureLook("button-compact-height") / 2, AppearanceFixture.measureLook("space-2")];
+    AppearanceFixture.reset();
+
+    expect(measured).toEqual(expected.map(t => expect.closeTo(t, 0)));
   });
 
   it("sets a reply's steps half a rem inside its header and its end", async () => {

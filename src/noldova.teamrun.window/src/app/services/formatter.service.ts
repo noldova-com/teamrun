@@ -567,7 +567,7 @@ export class FormatterService {
         ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, detail.sequence, clips.filter(t => t !== detail.sequence)) }
           : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
-        ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: Resources.formatExitCode(exitCode) }),
+        ...(Object.isNull(exitCode) || exitCode === 0 ? {} : { error: detail.isNested ? Resources.formatNestedExitCode(exitCode) : Resources.formatExitCode(exitCode) }),
         ...(Object.isNull(browser) || Object.isNull(browser.storedPath ?? browser.pageUrl) ? {} : { hasOutputControl: true }),
         ...(isAsked ? { note: Resources.stepWaitingNote } : FormatterService.hasMoved(entry) ? { note: Resources.stepDetachedNote } : {}), ...(detail.isNested && this.isNoteAlone(detail) ? { showsState: false } : {}) });
   }

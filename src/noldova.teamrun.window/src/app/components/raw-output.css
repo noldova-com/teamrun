@@ -61,6 +61,10 @@
   padding: 0;
 }
 
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-kind {
+  margin-inline-end: calc(var(--nol-space-2) - var(--nol-space-1));
+}
+
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-twistie {
   order: 3;
 }
@@ -75,11 +79,6 @@
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-body {
   padding: 0;
-  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
   border-top: 0;
-}
-
-:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state.nol-tool-call-succeeded,
-:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state > :is(.nol-tool-call-status-glyph, .nol-tool-call-spinner, .nol-tool-call-duration, .nol-tool-call-depth, .nol-tool-call-nested) {
-  display: none;
 }

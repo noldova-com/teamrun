@@ -689,8 +689,12 @@ describe("ActivityBlockComponent", () => {
     const root = PartReads.elementOf(agent.nativeElement);
     await click(agent, new CallRows(root).toggle(0));
 
-    const shownStates = childrenOf(root).map(t => [...t.querySelectorAll<HTMLElement>(".nol-tool-call-state > *")].filter(u => u.checkVisibility()).map(u => u.textContent.trim()));
-    expect(shownStates).toEqual([[], ["Failed"]]);
+    const shown = childrenOf(root).map(t => [...t.querySelectorAll<HTMLElement>(".nol-tool-call-ending, .nol-tool-call-state > :not(.nol-tool-call-hidden-text)")].map(u => u.textContent.trim()));
+    const icons = childrenOf(root).map(t => [".nol-tool-call-kind", ".nol-tool-call-title"].map(u => Required.of(t.querySelector(u)))).map(([icon, title]) =>
+      [getComputedStyle(Required.of(icon)).color === getComputedStyle(Required.of(title)).color, Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
+    const own = [".call-glyph", ".call-title"].map(t => Required.of(root.querySelector(t)).getBoundingClientRect());
+    expect(shown).toEqual([[], ["· Failed (exit code 1)"]]);
+    expect(icons).toEqual(icons.map(() => [true, expect.closeTo(Required.of(own[1]).left - Required.of(own[0]).right, 1)]));
   });
 
   describe("in the reply history, which reads a reply's steps once one opens", () => {

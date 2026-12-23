@@ -4684,6 +4684,10 @@ export class Resources {
     return `Exited with code ${code}`;
   }
 
+  public static formatNestedExitCode(code: number): string {
+    return `exit code ${code}`;
+  }
+
   public static formatNoProviderYet(found: readonly string[]): string {
     const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
     return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
