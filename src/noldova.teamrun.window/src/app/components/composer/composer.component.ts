@@ -248,6 +248,10 @@ export class ComposerComponent {
     computed(() => this.viewer.openMode() === ImageOpenMode.Popup ? ImageOpenMode.Tab : ImageOpenMode.Popup);
   protected readonly value: WritableSignal<string> = signal(String.empty);
   private readonly editingSignal: WritableSignal<WaitingMessage | null> = signal(null);
+  private readonly holdsEdit: Signal<boolean> = computed(() => {
+    const editing = this.editingSignal();
+    return !Object.isNull(editing) && !String.isNullOrWhitespace(this.value()) && this.value().trim() !== editing.message.text.trim();
+  });
   protected readonly editing: Signal<WaitingMessage | null> = computed(() => {
     const editing = this.editingSignal();
     return !Object.isNull(editing) && this.store.waitingOf(this.conversationId()).some(t => t.id === editing.id) ? editing : null;
@@ -741,6 +745,10 @@ export class ComposerComponent {
         this.value.set(String.empty);
         this.chatDrafts.append(new ComposerDraft(this.shownConversationId, text, []));
       });
+    });
+    effect(onCleanup => {
+      if (this.holdsEdit())
+        onCleanup(this.context.registerUnsavedText());
     });
     effect(() => {
       const offer = store.rewoundDraft();

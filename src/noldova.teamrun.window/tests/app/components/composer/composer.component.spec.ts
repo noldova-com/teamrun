@@ -6173,6 +6173,30 @@ describe("ComposerComponent", () => {
       expect([editingNote(), box().value, stored.textOf("c1"), edited()]).toEqual([undefined, "first, changed", "first, changed", []]);
     });
 
+    it("registers a waiting message's edit as unsaved text while its words differ, and releases it when it is emptied, cancelled or saved", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      const started = context.unsavedTexts.size;
+      await type("first, changed");
+      const changed = context.unsavedTexts.size;
+      await type("first");
+      const typedBack = context.unsavedTexts.size;
+      await type("first, changed again");
+      const again = context.unsavedTexts.size;
+      await type("");
+      const emptied = context.unsavedTexts.size;
+      await type("first, changed at last");
+      await escape();
+      const cancelled = context.unsavedTexts.size;
+
+      await key("ArrowUp");
+      await write("first, saved");
+      await fixture.whenStable();
+
+      expect([started, changed, typedBack, again, emptied, cancelled, edited(), context.unsavedTexts.size]).toEqual([0, 1, 0, 1, 0, 0, ["w1:first, saved:0"], 0]);
+    });
+
     it("waits at closing for an edit that is being saved, and keeps its words as the unsent message when that save fails", async () => {
       const stored = new StoredDrafts(context);
       const saving = new DeferredResponse();
