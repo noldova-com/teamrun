@@ -88,7 +88,7 @@ async function afterShotAsync(page: Page): Promise<readonly [string | null, bool
   });
 }
 
-test("a docs shot of a whole element fails only in a look that cuts it off, and leaves the window's texts and look as they were either way", async ({ app }) => {
+test("a docs shot of a whole element fails only in a look that cuts it off, and always leaves the window's texts and look as they were", async ({ app }) => {
   const page = await app.openChatAsync();
   const row = page.locator("nol-window-row").first();
   await expect(row).toBeVisible({ timeout: 60_000 });
