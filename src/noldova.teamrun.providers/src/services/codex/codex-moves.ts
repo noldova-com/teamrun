@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { type ITurnListener, MovableCommand } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnListener, MovableCommand } from "@noldova/teamrun.core";
 
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
 import { CodexTurnCommand } from "../../models/codex-turn-command.js";
@@ -20,8 +20,10 @@ import type { CodexTurn } from "./codex-turn.js";
 export class CodexMoves implements INotificationHandler {
   private readonly turn: CodexTurn;
   private readonly listener: ITurnListener;
+  private readonly timer: ITimer;
   private readonly quiet: Deadline;
-  private readonly readListed: () => Promise<ReadonlySet<string> | null>;
+  private readonly readListed: (signal: AbortSignal) => Promise<ReadonlySet<string> | null>;
+  private readonly catchUp: () => Promise<void>;
   private readonly goOn: (commands: ReadonlyMap<string, string>) => Promise<void>;
   private readonly open: Set<string> = new Set();
   private readonly commands: Map<string, CodexTurnCommand> = new Map();
@@ -34,12 +36,15 @@ export class CodexMoves implements INotificationHandler {
   private isPolling: boolean = false;
   private isClosed: boolean = false;
 
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
-    readListed: () => Promise<ReadonlySet<string> | null>, goOn: (commands: ReadonlyMap<string, string>) => Promise<void>) {
+  public constructor(turn: CodexTurn, listener: ITurnListener, timer: ITimer, createQuiet: (elapsed: () => void) => Deadline,
+    readListed: (signal: AbortSignal) => Promise<ReadonlySet<string> | null>, catchUp: () => Promise<void>,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>) {
     this.turn = turn;
     this.listener = listener;
+    this.timer = timer;
     this.quiet = createQuiet(() => this.noteQuiet());
     this.readListed = readListed;
+    this.catchUp = catchUp;
     this.goOn = goOn;
     turn.watchAsks(() => this.stir());
   }
@@ -170,25 +175,58 @@ export class CodexMoves implements INotificationHandler {
   }
 
   private async moveAsync(id: string): Promise<boolean> {
-    while (this.commands.has(id) && !this.moved.has(id) && !this.isClosed) {
+    let pause = Resources.codexListPause;
+    while (await this.isRunningAsync(id)) {
       if (!Object.isNull(this.going))
         await this.going;
       else if (this.isBusy)
         await this.changed.promise;
-      else if (this.togetherWith(id).some(([, t]) => !t.isKept))
-        await this.noteListedAsync();
-      else
+      else if (this.areKept(id))
         await this.goOnAsync(id);
+      else {
+        await this.noteListedAsync(id);
+        if (!this.areKept(id)) {
+          await this.pauseAsync(pause);
+          pause *= 2;
+        }
+      }
     }
     return this.moved.has(id);
+  }
+
+  private isRunning(id: string): boolean {
+    return this.commands.has(id) && !this.moved.has(id) && !this.isClosed;
+  }
+
+  private async isRunningAsync(id: string): Promise<boolean> {
+    await Promise.race([this.catchUp(), this.untilAsync(() => !this.isRunning(id))]);
+    return this.isRunning(id);
+  }
+
+  private async untilAsync(isMet: () => boolean): Promise<ReadonlySet<string>> {
+    while (!isMet())
+      await this.changed.promise;
+    return new Set();
+  }
+
+  private areKept(id: string): boolean {
+    return this.togetherWith(id).every(([, t]) => t.isKept);
+  }
+
+  private async pauseAsync(limit: number): Promise<void> {
+    const ended = new AbortController();
+    await Promise.race([this.timer.delayAsync(limit, ended.signal), this.changed.promise]);
+    ended.abort();
   }
 
   private togetherWith(id: string): readonly (readonly [string, CodexTurnCommand])[] {
     return [...this.commands].filter(([key, t]) => key === id || t.isWaitedOn);
   }
 
-  private async noteListedAsync(): Promise<void> {
-    const listed = await this.readListed();
+  private async noteListedAsync(id: string): Promise<void> {
+    const ended = new AbortController();
+    const listed = await Promise.race([this.readListed(ended.signal), this.untilAsync(() => !this.isRunning(id) || this.areKept(id))]);
+    ended.abort();
     for (const [key, command] of this.commands)
       if (Object.isNull(listed) || listed.has(key))
         command.noteListed();

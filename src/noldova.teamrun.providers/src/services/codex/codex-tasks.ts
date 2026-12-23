@@ -116,15 +116,18 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       this.silenced.add(id);
   }
 
-  public async readListedAsync(): Promise<ReadonlySet<string> | null> {
+  public async readListedAsync(signal: AbortSignal): Promise<ReadonlySet<string> | null> {
     const listed = new Set<string>();
     try {
-      for await (const terminals of this.readPagesAsync())
+      for await (const terminals of this.readPagesAsync()) {
         for (const terminal of terminals)
           listed.add(terminal.readNonBlankString(Resources.itemIdField));
+        if (signal.aborted)
+          break;
+      }
     }
     catch (error) {
-      if (error instanceof AppServerException)
+      if (error instanceof AppServerException && error.isUnknownMethod)
         return null;
       throw error;
     }

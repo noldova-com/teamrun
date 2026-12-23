@@ -52,6 +52,7 @@ export class FakeCodexAppServer {
   private readonly terminates: unknown[] = [];
   private readonly terminals: Map<string, Json[]> = new Map();
   private lateTerminals: Json[] | null = null;
+  private hasJoined: boolean = false;
   private endsTerminal: boolean = false;
   private pendingResume: (() => void) | null = null;
   private beforeInterrupted: (() => void) | null = null;
@@ -742,6 +743,23 @@ export class FakeCodexAppServer {
     }
     if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "slow" && params["slowed"] !== true) {
       setTimeout(() => this.handleTerminalList(id, { ...params, slowed: true }), 100);
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unknown") {
+      this.fail(id, -32600, "Invalid request: unknown variant `thread/backgroundTerminals/list`, expected one of `initialize`");
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "broken" && params["cursor"] !== undefined) {
+      this.fail(id, -32600, "Invalid request: the list broke");
+      return;
+    }
+    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "joined" && !this.hasJoined) {
+      this.hasJoined = true;
+      const listed = this.terminals.get(threadId) ?? [];
+      this.notify("item/started", { threadId, turnId: this.holding.get(threadId), item: { id: "tests", type: "commandExecution",
+        command: "/bin/bash -lc 'npm test'", processId: "p-2", source: "agent", status: "inProgress" } });
+      this.respond(id, { data: listed });
+      this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
       return;
     }
     if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "unnamed") {

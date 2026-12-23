@@ -862,6 +862,11 @@ export declare class AppServerException extends ProvidersException {
    * @param error The error the server returned.
    */
   public constructor(method: string, error: JsonRpcError);
+
+  /**
+   * Whether the server doesn't know the request's method, as an older Codex, which answers it as a request it can't read.
+   */
+  public get isUnknownMethod(): boolean;
 }
 
 /**
@@ -5748,6 +5753,11 @@ export declare class Resources {
    */
   public static readonly codexPollQuiet: number;
   /**
+   * Milliseconds a move waits before it asks Codex again for the list of its running commands, when the list lacks one that would move; each further wait
+   * is twice as long.
+   */
+  public static readonly codexListPause: number;
+  /**
    * Milliseconds a stopped ACP turn may take to settle before the session log names the step it still waits on: a minute, past the interrupt grace.
    */
   public static readonly stopReportWait: number;
@@ -6658,6 +6668,14 @@ export declare class Resources {
    */
   public static readonly codexChildRequestAnswers: ReadonlyMap<string, CodexChildAnswer>;
   public static readonly unsupportedServerRequestCode: number;
+  /**
+   * `-32601`, the JSON-RPC code of a request whose method the server doesn't know.
+   */
+  public static readonly unknownMethodCode: number;
+  /**
+   * `-32600`, with which Codex answers a request it can't read, such as one whose method its version doesn't have.
+   */
+  public static readonly codexInvalidRequestCode: number;
   public static readonly serverRequestFailedCode: number;
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;
@@ -8252,6 +8270,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatAppServerError(method: string, message: string, code: number): string;
+
+  /**
+   * Formats the words in which Codex says that it doesn't know a method: "unknown variant" and the method between backticks.
+   * @param method The method.
+   * @returns The text.
+   */
+  public static formatCodexUnknownMethod(method: string): string;
 
   /**
    * Formats the message for a request made while the app-server is not running.
@@ -12771,9 +12796,10 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
   /**
    * Reads which commands Codex lists as background terminals. Codex reports a command a moment before it lists it, and ends one it doesn't list yet with the
    * turn it interrupts.
-   * @returns The listed commands' item ids, or `null` when Codex refuses to list them.
+   * @param signal Ends the reading before its next page, as when the command it is for ended.
+   * @returns The listed commands' item ids, or `null` when this Codex has no such list; any other refusal rejects.
    */
-  public readListedAsync(): Promise<ReadonlySet<string> | null>;
+  public readListedAsync(signal: AbortSignal): Promise<ReadonlySet<string> | null>;
 
   /**
    * Notes that commands are moving to the background, so the turn's stop doesn't end them and their ends wake the teammate, unless the model polls them again
@@ -12805,18 +12831,22 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
  * then the one polled last, or else started last, once the turn has reported nothing for `Resources.codexPollQuiet` while no item of it runs. It offers
  * nothing while the turn waits for the person or for a command an earlier turn started, which is in the background already, and a command that moved only
  * once the turn polls it again. A move takes every command still in its first wait along, and waits while the turn runs another item or asks the person, since
- * going on would cut that off, and until Codex lists each of those commands, since an interruption ends one it doesn't list yet.
+ * going on would cut that off, and until Codex lists each of those commands or their first wait ends, since an interruption ends one it doesn't list yet.
  */
 export declare class CodexMoves implements INotificationHandler {
   /**
    * @param turn The turn, whose asks it watches.
    * @param listener Receives each offer and its withdrawal, keyed by the command's item id.
+   * @param timer Spaces the readings of Codex's list.
    * @param createQuiet Creates the deadline that calls back once the turn has been quiet long enough.
-   * @param readListed Reads the item ids of the commands Codex lists as background terminals, or `null` when it can't list them.
+   * @param readListed Reads the item ids of the commands Codex lists as background terminals, or `null` when this Codex has no such list; its signal aborts
+   * once the answer no longer matters. A move fails with its error, and the command stays where it is.
+   * @param catchUp Resolves once every notification that came so far has been handled, so a move decides on what Codex has already said.
    * @param goOn Interrupts the turn, which leaves the commands running, and goes on in the same reply; takes each moved command's text by its item id.
    */
-  public constructor(turn: CodexTurn, listener: ITurnListener, createQuiet: (elapsed: () => void) => Deadline,
-    readListed: () => Promise<ReadonlySet<string> | null>, goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
+  public constructor(turn: CodexTurn, listener: ITurnListener, timer: ITimer, createQuiet: (elapsed: () => void) => Deadline,
+    readListed: (signal: AbortSignal) => Promise<ReadonlySet<string> | null>, catchUp: () => Promise<void>,
+    goOn: (commands: ReadonlyMap<string, string>) => Promise<void>);
 
   /**
    * The command past its first wait that the turn waits on, as far as Codex tells: the one polled last, also one an earlier turn started, or else the
