@@ -418,6 +418,7 @@ export class Resources {
   public static readonly generatedImageLimit: number = 32;
   public static readonly imageReadLimit: number = 16;
   public static readonly imageShareLifetime: number = 9 * 60 * 1000;
+  public static readonly unansweredImageLifetime: number = 60 * 1000;
   public static readonly imageByteLimit: number = 48 * 1024 * 1024;
   public static readonly clipboardImageMediaType: string = "image/png";
   public static readonly canvasContext: "2d" = "2d";

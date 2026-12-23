@@ -1781,6 +1781,20 @@ export interface IProjectsService {
   readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
 
   /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+
+  /**
    * Finds a project by id.
    * @param projectId The project id.
    * @param transaction The transaction to read in, or none.
@@ -3283,7 +3297,7 @@ export interface IChatEngine {
    * draw, link, save or store the path, no folder has a file at it, naming every path tried,
    * or `ProjectImageReader` refuses the file, such as a missing file or one whose bytes aren't an
    * image, read within the project folder or, for a stored copy, within the `images` folder; `ErrorCode.TooLarge` above
-   * `maximumAttachmentReadBytes`.
+   * `maximumAttachmentReadBytes`; `ErrorCode.Unavailable`, naming the file, when its folder's drive doesn't answer in time.
    */
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
 
@@ -8867,6 +8881,11 @@ export declare class Resources {
   public static formatPictureSizesNotKept(chatId: string, failureKind: string): string;
 
   /**
+   * Composes the refusal of a reply's image whose folder's drive didn't answer in time.
+   */
+  public static formatWrittenImageUnanswered(path: string): string;
+
+  /**
    * Composes the log line for a background task whose note, saying why TeamRun ended it, wasn't saved.
    * @param chatId The chat.
    * @param failureKind The kind of the failure.
@@ -12663,6 +12682,41 @@ export declare class FolderProbe {
    * @throws Error what the read throws that is no file system error, such as a fault in the reader.
    */
   public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
+}
+
+/**
+ * Counts the steps a file read has ended, so its reader's caller can tell a slow drive from one that doesn't answer.
+ */
+export declare class ReadProgress {
+  /**
+   * How many steps have ended.
+   */
+  public get steps(): number;
+  /**
+   * Counts one more ended step.
+   */
+  public advance(): void;
+  /**
+   * Waits for a step and counts it once it ends well.
+   * @param step The step.
+   * @returns What the step gave.
+   * @throws Error what the step throws, as it is and uncounted.
+   */
+  public afterAsync<T>(step: Promise<T>): Promise<T>;
 }
 
 /**
@@ -12702,10 +12756,11 @@ export declare class FileWithin {
    * folder, and at most `Resources.maximumLinkHops` of them.
    * @param root The folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended; nobody is told by default.
    * @returns The file's real path, or `null` when the path leads outside, to anything but a regular file, or can't be read.
    * @throws Error what a file call throws that is no file system error.
    */
-  public static findAsync(root: string, path: string): Promise<string | null>;
+  public static findAsync(root: string, path: string, progress?: ReadProgress): Promise<string | null>;
   /**
    * Tells whether a path lies in a folder by the two paths alone.
    * @param folder The folder.
@@ -12945,6 +13000,20 @@ export declare class ProjectsService implements IProjectsService {
    * @throws Error what the read throws that is no file system error.
    */
   public readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead>;
+
+  /**
+   * Reads a whole file in a chat's folder, such as a picture a reply wrote, off the caller's turn. One such read runs at a time, and it may take as
+   * long as it needs while it advances; it is given up once the timings' deadline passes without a step, or when the runtime stops.
+   * No read starts in a folder that has a read past its deadline unanswered, nor while `Resources.maximumLinkedFolderChecks` reads are.
+   * It takes one of the turns of `checkLinkedAsync`, which it waits for no longer than the deadline.
+   * @param within The folder the file lies in.
+   * @param readAsync Reads the file, and tells of each step that ended.
+   * @param stopping Ends the wait at once when the runtime stops; the read itself can't be ended.
+   * @returns What the read gave, or `undefined` when the folder didn't answer.
+   * @throws Error what the read throws, as it is.
+   */
+  public readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined>;
 
   /**
    * Finds a project by id.
@@ -17117,7 +17186,7 @@ export declare class RequestDispatcher {
 }
 
 /**
- * Reads an image file inside a project folder, for a reply's written images.
+ * Reads an image file inside a project folder, for a reply's written images, off the caller's thread.
  */
 export declare class ProjectImageReader {
   /**
@@ -17125,25 +17194,27 @@ export declare class ProjectImageReader {
    * The file is opened without blocking, read whole, and judged by its content; a file that changes while it is read is refused.
    * @param rootPath The project folder.
    * @param path The file's absolute path.
+   * @param progress Counts each file call that ended, the bytes at most 1 MiB a call; nobody is told by default.
    * @returns The file's name, media type, size and base64 bytes.
    * @throws ServiceException `ErrorCode.NotFound` for a relative path, a path or link that leads outside the folder, a file that is gone,
    * changed or not a regular file, or one that is not a PNG, JPEG, GIF or WebP image; `ErrorCode.TooLarge` above `maximumAttachmentReadBytes`;
    * any error a file call raises that is not the file system's, as it is.
    */
-  public static read(rootPath: string, path: string): AttachmentContent;
+  public static readAsync(rootPath: string, path: string, progress?: ReadProgress): Promise<AttachmentContent>;
   /**
-   * Reads an image file as `read` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
+   * Reads an image file as `readAsync` does, and readies a PNG, JPEG, GIF or WebP image for a share with a window's page.
    * @param rootPath The folder the file must lie inside.
    * @param path The file's absolute path.
    * @param copies Where a copy of the checked bytes is kept and shared, or `null` to share the file itself, for a file already in the data folder.
+   * @param progress Counts each file call that ended, as `readAsync` does.
    * @returns The file's name, media type and size, and the path to share: the copy's, or the file's real path.
-   * @throws ServiceException as `read` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
+   * @throws ServiceException as `readAsync` does, `ErrorCode.NotFound` for an SVG image, and what `SharedImages.keep` throws.
    */
-  public static share(rootPath: string, path: string, copies: SharedImages | null): MessageAttachment;
+  public static shareAsync(rootPath: string, path: string, copies: SharedImages | null, progress?: ReadProgress): Promise<MessageAttachment>;
 }
 
 /**
- * Keeps the copies of written images that `ProjectImageReader.share` shares with a window's page, in one folder of the data folder.
+ * Keeps the copies of written images that `ProjectImageReader.shareAsync` shares with a window's page, in one folder of the data folder.
  * Each copy is named by the SHA-256 of its bytes and its kind's extension, so two different images never share a name, and an image shared
  * again reuses its copy. A copy is in use until a share's lifetime after it was written or last shared, and is never removed while in use.
  */

@@ -188,6 +188,7 @@ import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
 import { WakeReach } from "../../models/wake-reach.js";
 import { WakeStart } from "../../models/wake-start.js";
+import { ReadProgress } from "../../models/read-progress.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
 import { WrittenImagePlaces } from "../../models/written-image-places.js";
 import { TurnDetail } from "../../models/turn-detail.js";
@@ -289,6 +290,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly wakeTurns: WakeTurns;
   private readonly workFolders: WorkFolders;
   private readonly replyPictures: ReplyPictures;
+  private readonly stoppingReads: AbortController = new AbortController();
   private readonly chosenModes: Map<string, Map<string, ProviderMode | null>> = new Map();
   private readonly sendingChats: Set<string> = new Set();
   private readonly refusedSends: Set<string> = new Set();
@@ -554,25 +556,31 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent> {
-    const folder = await this.writtenImageFolderOfAsync(params);
-    return ProjectImageReader.read(folder.path, folder.target);
+    return await this.readWrittenImageFileAsync(params, (folder, progress) => ProjectImageReader.readAsync(folder.path, folder.target, progress));
   }
 
   public async locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment> {
-    const folder = await this.writtenImageFolderOfAsync(params);
-    return ProjectImageReader.share(folder.path, folder.target, folder.isStored ? null : this.sharedImages);
+    return await this.readWrittenImageFileAsync(params,
+      (folder, progress) => ProjectImageReader.shareAsync(folder.path, folder.target, folder.isStored ? null : this.sharedImages, progress));
   }
 
-  private async writtenImageFolderOfAsync(params: WrittenImageReadParams): Promise<WrittenImageFolder> {
+  private async readWrittenImageFileAsync<T extends object>(params: WrittenImageReadParams,
+    readAsync: (folder: WrittenImageFolder, progress: ReadProgress) => Promise<T>): Promise<T> {
     const chat = await this.requireChatAsync(params.chatId);
     const places = await this.writtenImagePlacesOfAsync(chat);
     const message = await this.messages.findAsync(params.messageId);
     if (Object.isNull(message) || message.chatId !== chat.id)
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageNotFound(params.path), [params.path]);
     const folders = this.writtenImageFoldersOf(message, params.path, places);
-    for (const folder of folders)
-      if (folder.isStored || !Object.isNull(await FileWithin.findAsync(folder.path, folder.target)))
-        return folder;
+    for (const folder of folders) {
+      if (folder.isStored)
+        return await readAsync(folder, new ReadProgress());
+      const found = await this.projects.readFileInTurnAsync(folder.path, t => ChatEngine.readWithinAsync(folder, t, readAsync), this.stoppingReads.signal);
+      if (Object.isUndefined(found))
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatWrittenImageUnanswered(folder.target), [folder.target]);
+      if (!Object.isNull(found))
+        return found;
+    }
     throw new ServiceException(ErrorCode.NotFound, Resources.formatWrittenImageMissing(folders.map(t => t.target)), folders.map(t => t.target));
   }
 
@@ -1229,6 +1237,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   public async shutdown(): Promise<void> {
     this.state.closing = true;
     this.replyPictures.close();
+    this.stoppingReads.abort();
     this.folderLeaves.close();
     this.owedWakes.clear();
     this.context.projectActivity.releaseWaiting();
@@ -2533,6 +2542,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private static lastTextOf(reply: Message): MessageDetail | null {
     const last = reply.details.findLast(t => t.kind === DetailKind.Text);
     return Object.isUndefined(last) || String.isNullOrWhitespace(last.text) ? null : last;
+  }
+
+  private static async readWithinAsync<T extends object>(folder: WrittenImageFolder, progress: ReadProgress,
+    readAsync: (folder: WrittenImageFolder, progress: ReadProgress) => Promise<T>): Promise<T | null> {
+    return Object.isNull(await FileWithin.findAsync(folder.path, folder.target, progress)) ? null : await readAsync(folder, progress);
   }
 
   private static triedPathsOf(main: string, extras: readonly string[], path: string): readonly string[] {
