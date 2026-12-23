@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
-import { Component, computed, effect, inject, input, type InputSignal, LOCALE_ID, type Signal, untracked } from "@angular/core";
+import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type LinkOpenEvent, MarkdownLinkSchemes } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -19,6 +18,7 @@ import type { SessionCompactedNote } from "../../models/session-compacted-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
+import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-session-compacted-line",
@@ -35,7 +35,7 @@ export class SessionCompactedLineComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
-  private readonly locale: string = inject(LOCALE_ID);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly fallback: MessageControlState = new MessageControlState();
   protected readonly controls: Signal<MessageControlState> = computed(() => {
@@ -45,10 +45,10 @@ export class SessionCompactedLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.controls().summaryOpen());
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
-    const time = formatDate(note.createdAt, Resources.noteLineTimeFormat, this.locale);
+    const time = this.times.time(note.createdAt);
     if (Object.isNull(note.summary))
       return Resources.formatSessionCompactionFailedLine(note.text, time);
-    const through = Object.isNull(note.throughAt) ? null : formatDate(note.throughAt, Resources.noteLineTimeFormat, this.locale);
+    const through = Object.isNull(note.throughAt) ? null : this.times.timeOn(note.throughAt, note.createdAt);
     return Resources.formatSessionCompactedLine(note.teammateName, through, time, note.newSession);
   });
 

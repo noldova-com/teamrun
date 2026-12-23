@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { type JsonObject, JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
@@ -2390,11 +2390,11 @@ export class ChatStoreService {
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {
-    await this.context.runCommandAsync(Resources.browserOpenPageCommand, this.chatPageOf(conversationId));
+    await this.runPageCommandAsync(Resources.browserOpenPageCommand, conversationId);
   }
 
   public async closeChatPageAsync(conversationId: string): Promise<void> {
-    await this.context.runCommandAsync(Resources.browserClosePageCommand, this.chatPageOf(conversationId));
+    await this.runPageCommandAsync(Resources.browserClosePageCommand, conversationId);
   }
 
   public showChatPage(conversationId: string): void {
@@ -2516,11 +2516,19 @@ export class ChatStoreService {
     return ProviderModelList.fromJson(payload);
   }
 
-  private chatPageOf(conversationId: string): JsonObject {
-    return {
-      [Resources.browserProfileKeyField]: this.conversation(conversationId)?.projectId ?? ProtocolResources.projectlessPageProfile,
-      [Resources.browserInstanceField]: conversationId
-    };
+  private async runPageCommandAsync(command: string, conversationId: string): Promise<void> {
+    const chat = this.conversation(conversationId);
+    const workspaces = [chat?.pageWorkspace ?? ProtocolResources.projectlessPageProfile, ...chat?.pageWorkspaces ?? []];
+    for (const [index, workspace] of workspaces.entries()) {
+      try {
+        await this.context.runCommandAsync(command, { [Resources.browserProfileKeyField]: workspace, [Resources.browserInstanceField]: conversationId });
+        return;
+      }
+      catch (error) {
+        if (index === workspaces.length - 1 || !(error instanceof Error) || error.name !== Resources.browserOtherWorkspaceError)
+          throw error;
+      }
+    }
   }
 
   private fileShareOf(answer: JsonValue): FileShare {

@@ -322,7 +322,7 @@ export class AcpClientTests {
   public async boundsShutdownWhenTheProcessCannotBeTerminated(): Promise<void> {
     await using host = new GrokTestHost();
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.ignores = true;
+    terminator.leavesRunning = true;
     const timings = AcpClientTests.TIMINGS;
     const timer = new ManualTimer();
     const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_STAY_OPEN: "1" }, host.directory.path, host.programs.wrap(new NodeProcessStarter(terminator)), timings, timer);
@@ -353,7 +353,7 @@ export class AcpClientTests {
       Assert.areEqual(Resources.acpDidNotStop, failure.message);
     }
     finally {
-      terminator.ignores = false;
+      terminator.leavesRunning = false;
       const stopped = client.stop().catch(() => undefined);
       timer.advance(timings.stopGrace);
       await stopped;
@@ -367,7 +367,7 @@ export class AcpClientTests {
   public async retainsTheProtocolFailureWhenInitialTerminationFails(mode: string): Promise<void> {
     await using host = new GrokTestHost();
     const terminator = new ControlledProcessTerminator(process.platform);
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const client = new AcpClient(host.command, { ...host.environment, TEAMRUN_FAKE_ACP_STAY_OPEN: "1", TEAMRUN_FAKE_ACP_INIT: mode }, host.directory.path, host.programs.wrap(new NodeProcessStarter(terminator)), host.stayOpenTimings, host.timer);
     client.start();
     try {

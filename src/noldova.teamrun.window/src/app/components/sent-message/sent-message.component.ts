@@ -25,10 +25,11 @@ import { ImageViewerService } from "../../services/image-viewer.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 
 @Component({
   selector: "nol-teamrun-sent-message",
-  imports: [MarkdownViewComponent],
+  imports: [KeepsTabDirective, MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./sent-message.component.html",
   styleUrls: ["../fold-line.css", "./sent-message.component.css"]
@@ -71,7 +72,11 @@ export class SentMessageComponent {
   }
 
   protected open(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keep(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected linked(text: string): string {

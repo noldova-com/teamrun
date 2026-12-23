@@ -43,10 +43,12 @@ import { ViewedImage } from "../models/viewed-image";
 import { Resources } from "../../resources";
 import { ChatDetails } from "./chat-details";
 import type { ClippedContentService } from "./clipped-content.service";
+import { TimeFormatService } from "./time-format.service";
 
 @Injectable({ providedIn: "root" })
 export class FormatterService {
   private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
+  private static readonly times: TimeFormatService = new TimeFormatService();
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
@@ -239,18 +241,18 @@ export class FormatterService {
         const status = t[ProtocolResources.statusField];
         const text = t[ProtocolResources.textField];
         return Object.isString(name) && FormatterService.isMessageStatus(status)
-          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t))] : [];
+          ? [new WakeReply(name, status, Object.isString(text) ? text : null, FormatterService.wakeEndingOf(t, message.createdAt))] : [];
       })), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
   }
 
-  private static wakeEndingOf(reply: JsonObject): WakeEnding | null {
+  private static wakeEndingOf(reply: JsonObject, sentAt: string): WakeEnding | null {
     if (!Object.isString(reply[ProtocolResources.endingField]))
       return null;
     const reason = reply[ProtocolResources.reasonField];
     const stop = reply[ProtocolResources.stopField];
     const stoppedBy = reply[ProtocolResources.stoppedByField];
     const asked = reply[ProtocolResources.askedField];
-    return new WakeEnding(Object.isString(reason) ? reason : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
+    return new WakeEnding(Object.isString(reason) ? FormatterService.times.writtenText(reason, reply, sentAt) : null, Object.isString(stop) ? stop : null, Object.isString(stoppedBy) ? stoppedBy : null,
       Object.isString(asked) ? [new AskedMessage(asked, reply[ProtocolResources.unreadField] === true)] : []);
   }
 

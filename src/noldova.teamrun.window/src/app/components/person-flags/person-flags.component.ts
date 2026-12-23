@@ -17,16 +17,18 @@ import { ChatAction } from "../../enums/chat-action";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { MessageFocus } from "../../models/message-focus";
 import { OtherChatFlag } from "../../models/other-chat-flag";
+import { SecondClick } from "../../models/second-click";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { Resources } from "../../../resources";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 
 @Component({
   selector: "nol-teamrun-person-flags",
-  imports: [ButtonComponent, NgTemplateOutlet, TeammateStatusComponent, TooltipDirective],
+  imports: [ButtonComponent, KeepsTabDirective, NgTemplateOutlet, TeammateStatusComponent, TooltipDirective],
   templateUrl: "./person-flags.component.html",
   styleUrls: ["../gutter-inset.css", "./person-flags.component.css"]
 })
@@ -65,7 +67,12 @@ export class PersonFlagsComponent {
   }
 
   protected showElsewhere(flag: PersonFlag): Promise<void> {
+    SecondClick.watch(document, () => void this.keepElsewhere(flag));
     return ConversationActions.showNewestFlagAsync(this.context, this.store, [flag]);
+  }
+
+  protected keepElsewhere(flag: PersonFlag): Promise<void> {
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, [flag], false);
   }
 
   protected async endAsync(flag: PersonFlag): Promise<void> {

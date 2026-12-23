@@ -12,7 +12,7 @@ export class GapCase {
   public readonly isLastTextOnly: boolean;
   public readonly follower: string;
 
-  public constructor(width: string, size: number, isLastTextOnly: boolean = false, follower: string = "") {
+  public constructor(width: string, size: number, isLastTextOnly: boolean = false, follower: string = String.empty) {
     this.width = width;
     this.size = size;
     this.isLastTextOnly = isLastTextOnly;

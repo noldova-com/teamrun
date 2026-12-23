@@ -60,6 +60,8 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
+- **Show finished tasks**, on by default, shows the tasks that ended under **Finished** in **Background tasks**.
+  Off, every chat lists only its running tasks; the finished ones and their output are kept, and show again when you turn it on.
 - **Messages from other chats** sets how the **Reply to** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for the lines that messages and answers from another chat fold into: **Open** shows each line's rows, while a long message in it still opens on its own.
   One you opened or folded yourself keeps that state while its chat is open.
@@ -82,7 +84,7 @@ A note that a teammate's earlier session couldn't be resumed, and a note that a 
 
 ![A request, then Builder's reply that ended on a thought, folded to its name row: Worked for 9s and 1 message to Bob](/screenshots/settings-last-text-only.png)
 
-![Background tasks with npm test failed and folded, its failed mark on its line, under a finished npm run build and above a running npm run dev](/screenshots/settings-failed-task.png)
+![Background tasks with npm run dev under Running and, under Finished, npm test failed and folded, with a red exclamation mark at its end, above npm run build with a green check](/screenshots/settings-failed-task.png)
 
 ## Composer
 
@@ -245,6 +247,7 @@ See [What each provider can do](provider-features.md).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
+  The times in a usage limit's note, in its notification and in the chat's own lines, such as a reset context, follow them too.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.

@@ -50,6 +50,7 @@ import type {
   ScratchRulesResult,
   ScratchRulesRunParams,
   BackgroundTask,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   BackgroundTaskPage,
@@ -233,7 +234,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -2275,6 +2277,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * conversation first.
    * @param params The text and the most hits.
    * @returns The hits.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
   /**
@@ -2283,6 +2286,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
@@ -2291,6 +2295,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @param params The text and the most messages.
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
@@ -2732,12 +2737,13 @@ export interface IBackgroundTasksService {
   listRunning(): readonly BackgroundTask[];
 
   /**
-   * Forgets a conversation's finished tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared` when it forgot any; a task its provider reports again stays forgotten.
-   * @param params The conversation.
-   * @returns The conversation and the ids of the tasks forgotten.
+   * Forgets a conversation's tasks that had ended by the given time, keeping its running ones,
+   * those that ended later and every sub-agent's record, and publishes `BackgroundTasksCleared` when it forgot any; a task its
+   * provider reports again stays forgotten.
+   * @param params The conversation and the end of the newest task to forget.
+   * @returns The conversation, that end, and how many tasks were forgotten.
    */
-  clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
@@ -3858,6 +3864,13 @@ export interface ITurnToolSession extends IMcpToolHost {
   readonly id: string;
 
   /**
+   * Whether an id is one of this session's: its own, or that of a session it calls the Browser in for a page the chat opened before it moved.
+   * @param id The id a permission request names.
+   * @returns Whether the request belongs to this session's turn.
+   */
+  isSession(id: string): boolean;
+
+  /**
    * The names of the session's tools that the modules registering them declare as only reading. A turn in a read-only mode is offered only these,
    * and a call of any other is refused with `Resources.readOnlyModeCode`, whatever the hint its listing carries.
    * @returns The names, as the session lists them.
@@ -3893,10 +3906,11 @@ export interface ITurnToolSessions {
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
+   * @param formerPageWorkspaces The Browser workspaces the chat had before it moved, where its open page may still be; none by default.
    * @returns The open session.
    */
   open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }
 
 /**
@@ -5720,6 +5734,8 @@ export declare class Resources {
   public static readonly selectMessageRowidGaps: string;
   /** The message of a search refused while the search index is owed, which says it isn't ready yet and to try again in a few minutes. */
   public static readonly searchNotReady: string;
+  /** The message of a search refused because its pattern would be over `maximumSearchPatternBytes`, which says to search for a shorter part. */
+  public static readonly searchTooLong: string;
   /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim makes the search index again. */
   public static readonly messagesRenumbered: string;
   /** The log line for a reclaim that made the search index again. */
@@ -7094,6 +7110,8 @@ export declare class Resources {
   public static readonly transcriptUserPrefix: string;
   public static readonly transcriptAssistantPrefix: string;
   public static readonly transcriptSeparator: string;
+  public static readonly steeredLabel: string;
+  public static readonly replyGoesOnLabel: string;
   /**
    * What a turn answering a message whose send asked for a wake, `teamrun_send_message` with `wake_when_done` or any `teamrun_message_report`, reads after
    * the message: the sender gets its reply by itself when its turn ends, so it only replies.
@@ -13407,6 +13425,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text and the most hits.
    * @returns The hits.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
@@ -13417,6 +13436,7 @@ export declare class ChatsService implements IChatsService {
    * @param params The text, possibly blank, and the most chats.
    * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
@@ -13434,6 +13454,7 @@ export declare class ChatsService implements IChatsService {
    * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
+   * @throws ServiceException with `ErrorCode.TooLarge` and `Resources.searchTooLong` when the text is too long to match.
    */
   public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
@@ -13808,7 +13829,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
+  public clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * @inheritdoc
@@ -14377,8 +14398,12 @@ export declare class HandoverTurn {
    * Whether it holds tool calls, each written as one line.
    */
   public readonly tools: boolean;
+  /**
+   * The sequence numbers of the messages its text shows inside it, those sent into the reply.
+   */
+  public readonly placed: readonly number[];
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[]);
 }
 
 /**
@@ -16180,10 +16205,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
-   * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
+   * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
    * @returns A promise that settles once the stopped line is stored.
    */
-  public noteAllOutAsync(entries: string): Promise<void>;
+  public noteAllOutAsync(entries: TimedText): Promise<void>;
 
   /**
    * Whether its launch gate refused the start, so no provider turn ran.
@@ -19335,6 +19360,46 @@ export declare class MovedMessages {
   public placeOf(place: number): number;
 }
 
+/**
+ * A text TeamRun writes, with the times that stand in it, so whoever shows it can write them in the person's own format.
+ */
+export declare class TimedText {
+  /**
+   * The text, with its times in 24 hours.
+   */
+  public readonly text: string;
+  /**
+   * The times it holds, in the order they stand.
+   */
+  public readonly times: readonly WrittenTime[];
+  /**
+   * Initializes the text.
+   * @param text The text.
+   * @param times The times it holds; none when absent.
+   */
+  public constructor(text: string, times?: readonly WrittenTime[]);
+  /**
+   * Notes the last time of a text.
+   * @param text The text.
+   * @param words The time's words, whose last place in the text is the time's.
+   * @param at The time, in ISO form.
+   * @returns The text with that one time, or with none when the time can't be read.
+   */
+  public static endingWith(text: string, words: string, at: string): TimedText;
+  /**
+   * Places the text at the end of a longer one.
+   * @param text The longer text, whose last occurrence of this text is this one.
+   * @returns The longer text, with the times at their places in it.
+   */
+  public within(text: string): TimedText;
+  /**
+   * Gives a longer text that starts with this one.
+   * @param text The longer text.
+   * @returns The longer text, with the same times.
+   */
+  public followedBy(text: string): TimedText;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -21436,6 +21501,12 @@ export declare class ParticipantContext {
    * prompt in the same way.
    */
   public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked?: boolean, handOffs?: readonly Message[]): Promise<string>;
+
+  /**
+   * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the
+   * note that asks a continuation to go on from there.
+   */
+  public createContinuedAsync(stopped: Message): Promise<string>;
 
   /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes

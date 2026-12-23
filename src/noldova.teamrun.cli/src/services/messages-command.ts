@@ -9,7 +9,7 @@
 import { CliCommandResult } from "@noldova/desktop.cli";
 import {
   ContentClip, Chat, ChatListParams, DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus, MessagePage, MessagePageParams, MethodName, ProjectListing,
-  Resources as ProtocolResources
+  ReplyDivision, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -32,7 +32,10 @@ export class MessagesCommand extends TeamRunCommand {
     const page = await this.shownAsync(params, signal);
     const titles = page.messages.some(t => !Object.isNull(t.sender)) ? await this.chatTitles(signal) : new Map<string, string>();
     const known = [...page.messages, ...await this.followingAsync(params.chatId, page, signal)];
-    return new CliCommandResult(page.toJson(), Resources.formatList(page.messages.map(t => MessagesCommand.describe(t, known, titles, this.powerShell))));
+    const listed = new Set(page.messages.map(t => t.id));
+    const lines = page.messages.filter(t => !listed.has(ReplyDivision.steeredIntoOf(t) ?? String.empty))
+      .flatMap(t => MessagesCommand.linesOf(t, listed, known, titles, this.powerShell));
+    return new CliCommandResult(page.toJson(), Resources.formatList(lines));
   }
 
   private async shownAsync(params: MessagePageParams, signal: AbortSignal): Promise<MessagePage> {
@@ -76,17 +79,40 @@ export class MessagesCommand extends TeamRunCommand {
     return titles;
   }
 
-  private static describe(message: Message, known: readonly Message[], titles: ReadonlyMap<string, string>, powerShell: boolean): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
-      .map(t => MessagesCommand.textOf(message.id, t, powerShell))
-      .join(Resources.wordSeparator);
+  private static linesOf(message: Message, listed: ReadonlySet<string>, known: readonly Message[], titles: ReadonlyMap<string, string>,
+    powerShell: boolean): readonly string[] {
     const sender = message.sender;
     const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
-    const notes = message.details.flatMap(t => MessagesCommand.notesOf(message.id, t, powerShell));
-    return Resources.formatMessage(message, MessagesCommand.statusOf(message, known), author, [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator));
+    const lines: string[] = [];
+    let status = MessagesCommand.statusOf(message, known);
+    let start = message.startedAt ?? message.createdAt;
+    for (const { details, steer } of ReplyDivision.partsOf(message, known)) {
+      const text = MessagesCommand.describe(message.id, details, powerShell);
+      const end = Object.isNull(steer) ? message.endedAt : ReplyDivision.steeredAtOf(steer);
+      if (lines.length === 0 || text.length > 0)
+        lines.push(Resources.formatMessage(message, status, author, Resources.formatPeriod(start, end), text));
+      if (Object.isNull(steer))
+        break;
+      lines.push(...listed.has(steer.id) ? MessagesCommand.linesOf(steer, listed, known, titles, powerShell)
+        : [Resources.formatSteerElsewhere(steer.sequence)]);
+      status = Resources.continuedStatus;
+      start = ReplyDivision.steeredAtOf(steer);
+    }
+    return lines;
+  }
+
+  private static describe(messageId: string, details: readonly MessageDetail[], powerShell: boolean): string {
+    const text = details.filter(t => t.kind === DetailKind.Text || t.kind === DetailKind.Error)
+      .map(t => MessagesCommand.textOf(messageId, t, powerShell))
+      .join(Resources.paragraphSeparator);
+    const notes = details.flatMap(t => MessagesCommand.notesOf(messageId, t, powerShell));
+    return [text, ...notes].filter(t => t.length > 0).join(Resources.wordSeparator);
   }
 
   private static statusOf(message: Message, known: readonly Message[]): string {
+    const into = ReplyDivision.steeredIntoOf(message);
+    if (!Object.isNull(into))
+      return Resources.formatSteeredStatus(message.status, known.find(t => t.id === into)?.sequence ?? null);
     const replies = message.author === MessageAuthor.User ? known.filter(t => t.inReplyTo === message.id && Object.isNull(t.startedAt)) : [];
     if (replies.some(t => t.status === MessageStatus.Pending))
       return Resources.waitingStatus;

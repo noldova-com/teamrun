@@ -51,12 +51,15 @@ describe("the approving page's Background tasks docs shot", () => {
     vi.useRealTimers();
   });
 
-  it("shows a running task named by what it's for beside one named by its command, under a finished one, in light and dark", async () => {
+  it("shows a running task named by what it's for beside one named by its command, above a finished one, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
-      .toEqual(["npm run build", "Run the browser tests", "npm run dev"]));
+      .toEqual(["Run the browser tests", "npm run dev"]));
+    host.querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
+      .toEqual(["Run the browser tests", "npm run dev", "npm run build"]));
     await DocsShot.takeAsync("approving-background-tasks", host);
   });
 });

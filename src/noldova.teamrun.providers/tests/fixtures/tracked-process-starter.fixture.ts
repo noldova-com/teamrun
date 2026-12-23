@@ -33,7 +33,7 @@ export class TrackedProcessStarter implements IProcessStarter {
     const started = this.endsCommands && !isServer ? this.ended()
       : this.playsCommands && !isServer ? new PlayedCommand(String(command.arguments.at(-1)).replace(LocalShell.modules, String.empty), t => this.signalOf(t).promise)
         : this.inner.start(command, environment, directory);
-    this.open.add(started);
+    this.open.add(started, command.executable, command.arguments);
     this.started.push(command);
     this.processes.push(started);
     this.directories.push(directory);
@@ -44,6 +44,10 @@ export class TrackedProcessStarter implements IProcessStarter {
 
   public signal(name: string): void {
     this.signalOf(name).resolve();
+  }
+
+  public stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {
+    return this.open.stoppedAsync(stops);
   }
 
   public closedAsync(): Promise<void> {
