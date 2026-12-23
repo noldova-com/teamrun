@@ -23,9 +23,19 @@ export class WaitingGapCase {
       OrderedSteps.said(4, "The guide is right.", 2)],
       "nol-teamrun-history-message .nol-markdown-paragraph")
   ];
+  public static readonly withNoneToo: readonly WaitingGapCase[] = WaitingGapCase.all.flatMap(t => t.count === 1 ? [t.holding(0), t] : [t]);
+  public static readonly afterRead: readonly WaitingGapCase[] = [
+    WaitingGapCase.reading("a text", false, [...OrderedSteps.ran(0, "Check the guide", 1), OrderedSteps.said(2, "The guide is right.", 2)]),
+    WaitingGapCase.reading("its steps", false, WaitingGapCase.twoSteps()),
+    WaitingGapCase.reading("its opened steps", true, WaitingGapCase.twoSteps())
+  ];
 
   public constructor(public readonly name: string, public readonly count: number, public readonly onlyLast: boolean, public readonly opened: boolean,
     public readonly details: readonly MessageDetail[], public readonly last: string) {
+  }
+
+  public holding(count: number): WaitingGapCase {
+    return new WaitingGapCase(this.name, count, this.onlyLast, this.opened, this.details, this.last);
   }
 
   private static folded(count: number): WaitingGapCase {
@@ -42,5 +52,14 @@ export class WaitingGapCase {
 
   private static steps(): readonly MessageDetail[] {
     return [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.runs(2, "Check the build", 2)];
+  }
+
+  private static twoSteps(): readonly MessageDetail[] {
+    return [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.ran(2, "Check the links", 2)];
+  }
+
+  private static reading(name: string, opened: boolean, before: readonly MessageDetail[]): WaitingGapCase {
+    return new WaitingGapCase(name, 0, false, opened, [...before, ...OrderedSteps.ran(4, "Check the map", 4), ...OrderedSteps.runs(6, "Check the build", 4)],
+      ".activity-step-title");
   }
 }

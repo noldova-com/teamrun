@@ -962,21 +962,21 @@ span.sender-place {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * (var(--nol-text-message) - var(--nol-text-label)));
 }
 
-:host(.nol-teamrun-column.before-waiting) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   height: 0 !important;
   margin-block: calc((var(--nol-pointer-target) - 0.727 * var(--nol-text-message)) / 2) 0 !important;
 }
 
-:host(.nol-teamrun-column.before-waiting) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part:not(:empty) ~ .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
-:host(.nol-teamrun-column.before-waiting:not(.folds-line)) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part:not(:empty) ~ .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
+:host(.nol-teamrun-column.before-waiting:not(.folds-line)) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2) !important;
 }
 
-:host(.nol-teamrun-column.before-waiting) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: 0 !important;
 }
 
-:host(.nol-teamrun-column.last-row) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) {
+:host(.nol-teamrun-column.last-row) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) {
   margin-block-end: calc(var(--nol-teamrun-before-bubble, 0) * (0.727 * var(--nol-text-label) - var(--nol-pointer-target)) / 2);
 }
 
