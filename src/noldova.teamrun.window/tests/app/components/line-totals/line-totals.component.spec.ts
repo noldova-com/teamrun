@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Component, input, type InputSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -15,29 +16,31 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 
+@Component({
+  selector: "nol-test-line-of-text",
+  template: `<span class="line">3 files, <nol-teamrun-line-totals [added]="added()" [removed]="removed()" /></span>`,
+  styles: ".line { position: fixed; white-space: nowrap; color: var(--nol-text-muted); font-variant-numeric: tabular-nums; }",
+  imports: [LineTotalsComponent]
+})
+class LineOfTextComponent {
+  public readonly added: InputSignal<number> = input.required<number>();
+  public readonly removed: InputSignal<number> = input.required<number>();
+}
+
 describe("LineTotalsComponent", () => {
-  let line: HTMLElement;
-  let fixture: ComponentFixture<LineTotalsComponent>;
+  let fixture: ComponentFixture<LineOfTextComponent>;
 
   const show = (added: number, removed: number): HTMLElement => {
-    fixture = TestBed.createComponent(LineTotalsComponent);
+    fixture = TestBed.createComponent(LineOfTextComponent);
     fixture.componentRef.setInput("added", added);
     fixture.componentRef.setInput("removed", removed);
     fixture.autoDetectChanges();
-    const element = PartReads.elementOf(fixture.nativeElement);
-    line.append("3 files, ", element);
-    return element;
+    return PartReads.one(PartReads.elementOf(fixture.nativeElement), ".line");
   };
-
-  beforeEach(() => {
-    line = document.body.appendChild(document.createElement("span"));
-    line.style.cssText = "position: fixed; white-space: nowrap; color: var(--nol-text-muted); font-variant-numeric: tabular-nums";
-  });
 
   afterEach(() => {
     getSelection()?.removeAllRanges();
     fixture.destroy();
-    line.remove();
   });
 
   describe.each([
@@ -54,8 +57,8 @@ describe("LineTotalsComponent", () => {
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
     it.each([[41, 7], [18, 0], [0, 5]])("colors +%i and −%i, or keeps the text's color when forced, and leaves the words before them muted", (added, removed) => {
-      const element = show(added, removed);
-      const colors = [".added", ".removed"].map(t => getComputedStyle(PartReads.one(element, t)).color);
+      const line = show(added, removed);
+      const colors = [".added", ".removed"].map(t => getComputedStyle(PartReads.one(line, t)).color);
       const text = getComputedStyle(line).color;
 
       expect(colors).toEqual(forcedColors === "active" ? [text, text] : ["--nol-added", "--nol-removed"].map(t => TokenColor.read(t, line)));
@@ -63,15 +66,16 @@ describe("LineTotalsComponent", () => {
     });
 
     it("reads, copies and measures as the same text in one color does", () => {
-      show(12_345, 67_890);
-      const plain = document.body.appendChild(document.createElement("span"));
-      plain.style.cssText = line.style.cssText;
+      const line = show(12_345, 67_890);
+      const plain = PartReads.elementOf(line.cloneNode());
+      line.after(plain);
       plain.textContent = "3 files, +12345 −67890";
       getSelection()?.selectAllChildren(line);
+      const copied = getSelection()?.toString();
       const [box, plainBox] = [line.getBoundingClientRect(), plain.getBoundingClientRect()];
       plain.remove();
 
-      expect([line.textContent, getSelection()?.toString()]).toEqual(["3 files, +12345 −67890", "3 files, +12345 −67890"]);
+      expect([line.textContent, copied]).toEqual(["3 files, +12345 −67890", "3 files, +12345 −67890"]);
       AppearanceFixture.expectPixels(box.width, plainBox.width);
       AppearanceFixture.expectPixels(box.height, plainBox.height);
     });
