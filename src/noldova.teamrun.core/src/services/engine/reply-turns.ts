@@ -89,6 +89,7 @@ export class ReplyTurns {
   private readonly track: IEngineCallbacks["track"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
+  private readonly waitAgainAsync: IReplyTurnsCallbacks["waitAgainAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
@@ -124,6 +125,7 @@ export class ReplyTurns {
     this.track = callbacks.track;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.releaseAdopted = turns.releaseAdopted;
+    this.waitAgainAsync = turns.waitAgainAsync;
   }
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
@@ -232,13 +234,18 @@ export class ReplyTurns {
           if (run.isSignInRefused && !Object.isNull(item.provider))
             this.track(reply.chatId, this.noteSignInRefusedAsync(item.provider.id));
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
-          if (!compacts)
+          if (!compacts && !run.hasYielded)
             this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
         }
       }
+    }
+    if (run.hasYielded) {
+      this.state.continuing.delete(reply.id);
+      await this.waitAgainAsync(item, work);
+      return;
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
       if (chat.sessionReset) {
@@ -407,6 +414,8 @@ export class ReplyTurns {
         senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
       else if (message.author === MessageAuthor.Provider && !Object.isNull(message.provenance))
         senders.push(this.senderOf(ReplyTurns.handOffNameOf(message.teammateName, message.provenance.requested.kind), message.provenance.requested, message));
+    if (item.hasUnknownSender)
+      senders.push(new HandOffSender(Resources.handOffSenderUnknown, Resources.handOffSenderModeUnknown, Resources.handOffReadOnlyLevel));
     return senders;
   }
 

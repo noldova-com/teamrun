@@ -531,6 +531,21 @@ describe("HistoryComponent with the work of replies to other chats on their line
     expect(Math.abs(isAnswerShown ? answer.top - answerAt : head().top - pressedAt)).toBeLessThan(1);
   });
 
+  it("keeps the time beside shortened names when both fit on a wide working line", async () => {
+    feed.view.element().style.width = "76rem";
+    feed.from("Bartholomew Featherstonehaugh", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
+      .from("Alexandria of the second team", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2)
+      .from("Maximilian Montgomery-Wolfe", "Third.", 3).replyWith(at(LineSteps.ran, 3), 3, MessageStatus.Running);
+    await feed.openAsync();
+
+    const label = Required.of(feed.all(".work-head .sent-toggle")[0]).getBoundingClientRect();
+    const time = Required.of(feed.all(".work-head .work-time")[0]).getBoundingClientRect();
+    expect(feed.all(".work-names")[0]?.textContent).toContain("…");
+    expect(time.height).toBeGreaterThan(0);
+    expect(time.top).toBeLessThan(label.bottom);
+    expect(time.left).toBeGreaterThanOrEqual(label.right);
+  });
+
   describe.each([12, 13, 18])("with Message text size %d", size => {
     it.each([60, 40, 38, 37, 33, 31, 30, 29.5, 22])("keeps the words whole and the line as high in a chat %s rem wide, cuts the names before the sent count and puts the arrow after what shows", async width => {
       SizedChat.paint(TextSizeCase.default.withMessage(size));

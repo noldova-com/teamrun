@@ -4594,8 +4594,9 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param context The part's context.
    * @param workFolder The working folder of a program that names none.
    * @param platform The platform the programs run on, as `process.platform`.
+   * @param onRefused Told whose program it was when Noldova Desktop refuses a start because it prepares an update; no one by default.
    */
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string);
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
    * Starts the program with the environment's variables as the request's own.

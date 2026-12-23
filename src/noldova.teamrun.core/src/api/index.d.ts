@@ -32,6 +32,7 @@ import type {
   ApprovalContentReadParams,
   ApprovalDecideParams,
   ApprovalKind,
+  ApprovalRefusal,
   ApprovalOption,
   HiddenRequest,
   ApprovalQuestion,
@@ -2287,16 +2288,18 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Finds chats for the window's search: with a blank text the latest updated, else those whose title contains it
    * (case-insensitively for ASCII), the latest updated first, each with its teammates' names, and how many match in all.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
   /**
    * Finds messages whose text contains a text as it was typed, with any spaces around it, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many match in all.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    */
-  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -2550,9 +2553,10 @@ export interface IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, whether or not the reply has ended.
@@ -2893,6 +2897,12 @@ export interface IApprovalsService {
    * @param transaction The transaction to work in; a new one when left out.
    */
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -4248,6 +4258,10 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** Who the card names as the sender when an update's restart couldn't read who sent a reply's work. */
+  public static readonly handOffSenderUnknown: string;
+  /** The mode that card names for such a sender. */
+  public static readonly handOffSenderModeUnknown: string;
   /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
   public static readonly commandLineHandOffSide: string;
   /**
@@ -5219,6 +5233,14 @@ export declare class Resources {
   public static readonly cutMessageChanges: string;
   /** The message contents migration's fixed id: `20261221220000_MessageContents`. */
   public static readonly messageContentsMigrationId: string;
+  /** The id of {@link KeptRepliesMigration}. */
+  public static readonly keptRepliesMigrationId: string;
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  public static readonly keepReply: string;
+  /** Reads the replies that wait for an update. */
+  public static readonly selectKeptReplies: string;
+  /** Lets go of a kept reply by its id, as it starts. */
+  public static readonly deleteKeptReply: string;
   /** The work of storing older messages' long values once and compressed, owed once by the message contents migration and cleared by `MessageCompaction`. */
   public static readonly compactWork: string;
   /** A stored detail's field that lists its values kept in `messageContents`: each value's path in the detail and the hash of its text. */
@@ -5726,28 +5748,28 @@ export declare class Resources {
   /** The log line for a reclaim that made the search index again. */
   public static readonly messageTextRemade: string;
   /**
-   * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
+   * Reads the next batch below an exclusive rowid. Returns its oldest rowid as `id`, rows read as `position`,
+   * matching rowids as `foundRows` and their number as `count`. Takes a GLOB pattern, rowid and batch size.
    */
-  public static readonly selectMessagesMatching: string;
+  public static readonly selectSearchStep: string;
   /**
-   * Counts the messages whose text matches an FTS5 phrase, at most a limit, as `count`.
+   * Reads the matching messages and chats for a JSON array of rowids, newest first, up to the remaining result limit.
    */
-  public static readonly countMessagesMatching: string;
+  public static readonly selectSearchHits: string;
   /**
-   * Selects, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, each with its chat's
-   * JSON as `chat`, the last saved first by the index's rowid, at most a limit; for a text shorter than a trigram, which the index
-   * can't match.
+   * Number of rows in the first batch of a search.
    */
-  public static readonly selectMessagesContaining: string;
+  public static readonly firstSearchStepRows: number;
   /**
-   * Counts, among the last saved index rows up to a number, the messages whose text matches a GLOB pattern, at most a limit, as
-   * `count`.
+   * Maximum rows per batch as the search adapts to the time each read takes.
    */
-  public static readonly countMessagesContaining: string;
-  /**
-   * Counts the last saved index rows, at most a limit, as `count`.
-   */
-  public static readonly countLatestIndexed: string;
+  public static readonly maximumSearchStepRows: number;
+  /** Reads a batch of phrase candidates below a rowid and keeps those matching the boundary GLOB. */
+  public static readonly selectEdgeStep: string;
+  /** Reads a batch of phrase rowids below a cursor, newest first. */
+  public static readonly selectPhraseStep: string;
+  /** Returns 1 as count when an older index row remains, otherwise 0. */
+  public static readonly hasEarlierIndexRow: string;
   /**
    * Selects the latest updated chats, at most a limit.
    */
@@ -5756,14 +5778,8 @@ export declare class Resources {
    * Counts every chat, as `count`.
    */
   public static readonly countChats: string;
-  /**
-   * Selects the chats whose title matches a LIKE pattern, the latest updated first, at most a limit.
-   */
-  public static readonly selectChatsByTitleLimited: string;
-  /**
-   * Counts the chats whose title matches a LIKE pattern, as `count`.
-   */
-  public static readonly countChatsByTitle: string;
+  /** Reads a batch of chats below a rowid, with their rowid as id and 1 as count when the title matches. */
+  public static readonly selectTitleStep: string;
   /**
    * Selects the names of a chat's teammates, in the order they joined.
    */
@@ -5773,6 +5789,8 @@ export declare class Resources {
    * index's text.
    */
   public static readonly trigramLength: number;
+  /** Maximum UTF-8 bytes in a search pattern accepted by SQLite GLOB. */
+  public static readonly maximumSearchPatternBytes: number;
   /**
    * The most index rows a text shorter than a trigram reads, the last saved: 2,000, so its answer stays in the tens of
    * milliseconds whatever the history's size; past them its result is `capped`.
@@ -6562,7 +6580,7 @@ export declare class Resources {
    */
   public static readonly selectPlacedChats: string;
   /**
-   * Selects the conversations whose title matches a LIKE pattern, the latest first.
+   * Selects the conversations whose title, padded with a space at each end, matches a GLOB pattern, the latest first.
    */
   public static readonly selectChatsByTitle: string;
   /**
@@ -6580,21 +6598,9 @@ export declare class Resources {
   public static readonly foundRowsColumn: string;
   /**
    * Selects the message updated last in a chat, among the found rowids, that has a `Text` detail matching a GLOB pattern on its own: the
-   * chat's id, the rowids as a JSON array, and the pattern.
+   * chat's id, the rowids as a JSON array, and the pattern. Each detail is padded with a space at each end.
    */
   public static readonly selectLatestHolding: string;
-  /**
-   * The characters a LIKE pattern escapes: the backslash, the percent sign, the underscore.
-   */
-  public static readonly likeEscapePattern: RegExp;
-  /**
-   * The LIKE escape character: a backslash.
-   */
-  public static readonly likeEscapePrefix: string;
-  /**
-   * The LIKE wildcard: a percent sign.
-   */
-  public static readonly likeWildcard: string;
   /**
    * The GLOB wildcard: an asterisk.
    */
@@ -6959,6 +6965,19 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+  /** The note of a reply that an update ended after it had done something. */
+  public static readonly replyInterruptedByUpdate: string;
+  /**
+   * The log's line for replies that couldn't be kept for the start after an update.
+   * @param failure The kind of the failure.
+   */
+  public static formatRepliesNotKept(failure: string): string;
+  /**
+   * The log's line for a chat's kept replies that couldn't start after an update.
+   * @param chatId The chat.
+   * @param failure The kind of the failure.
+   */
+  public static formatKeptReplyNotStarted(chatId: string, failure: string): string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -7149,13 +7168,21 @@ export declare class Resources {
    */
   public static readonly scratchNameInvalid: string;
   /**
-   * How many items of a scratch folder are read at a time: 8.
+   * How many items of a scratch folder are read at a time: 256.
    */
   public static readonly scratchReadsAtOnce: number;
   /**
    * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
    */
   public static readonly scratchSizeKeptTime: number;
+  /**
+   * How long a count waits for a disk that answers nothing before it fails, in milliseconds: 30,000.
+   */
+  public static readonly scratchStuckTime: number;
+  /**
+   * The failure of a count whose disk answered nothing for that long.
+   */
+  public static readonly scratchCountStuck: string;
   /**
    * The preference that keeps the cleanup rules: `scratchRules`.
    */
@@ -9462,12 +9489,6 @@ export declare class Resources {
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
 
-  /**
-   * Renders a query as a case-insensitive LIKE pattern with its wildcards escaped.
-   * @param query The text to find.
-   * @returns The pattern.
-   */
-  public static formatLikePattern(query: string): string;
 
   /**
    * Renders the SQL condition that a message is settled: it isn't pending, running or waiting for an approval.
@@ -9558,7 +9579,7 @@ export declare class Resources {
 
   /**
    * Renders a text as a GLOB pattern that finds it anywhere, each character that folds with others as a bracket of its fold class,
-   * and each GLOB special in brackets, so it matches case-insensitively as the trigram index does.
+   * and each GLOB special in brackets. An outer space matches a space, CR or LF, including padding at the ends of the text.
    * @param query The text to find.
    * @returns The pattern.
    */
@@ -9880,6 +9901,27 @@ export declare class ActiveRun {
    * @param stop The stop.
    */
   public noteStopper(stop: ReplyStop): void;
+
+  /**
+   * True once {@link stopForUpdate} ended the run, unless it was cancelled before.
+   */
+  public get isStoppedByUpdate(): boolean;
+
+  /**
+   * Cancels the run because an update stops the runtime.
+   */
+  public stopForUpdate(): void;
+
+  /**
+   * True once the run was cancelled for another reason than an update that stops the runtime, such as the person's Stop.
+   */
+  public get isStoppedByPerson(): boolean;
+
+  /**
+   * Stops the run of the reply that takes this one's work over, for the same reason this run was stopped, and leaves it alone when this run wasn't.
+   * @param next The run of the reply that takes over.
+   */
+  public passStopTo(next: ActiveRun): void;
 
   /**
    * True once {@link cancel} was called after {@link afterTurn}, so the stop came after the provider's turn returned.
@@ -13375,8 +13417,8 @@ export declare class ChatsService implements IChatsService {
   public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Finds the conversations whose title contains a text, with SQLite's `LIKE`, or whose messages do, through the `messageText` index as
-   * `searchMessagesAsync` reads it, a text of fewer than 3 characters in the last 2,000 index rows only: one hit per conversation, the title
+   * Finds the conversations whose title or messages contain the text. An outer space matches a space, a line break or a text edge.
+   * Even a short query looks through the entire index, with one hit per conversation, the title
    * when it matches and else the last saved matching message with a snippet, the latest conversation first, at most the limit, read in one
    * transaction. While the index is owed it reads nothing and starts `DatabaseContext.reclaimOwedSpace`, as `searchMessagesAsync` does.
    * @param params The text and the most hits.
@@ -13386,28 +13428,31 @@ export declare class ChatsService implements IChatsService {
   public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
   /**
-   * Finds chats for the window's search through SQLite's `LIKE` over each chat's title: with a blank text the latest updated
+   * Finds chats for the window's search by matching a GLOB against each padded title: with a blank text the latest updated
    * chats, else those whose title contains it, the latest updated first, at most the limit, each with the names of its
    * teammates in the order they joined, and a count of every chat that matches.
    * @param params The text, possibly blank, and the most chats.
+   * @param signal Stops a superseded title search before its next batch.
    * @returns The chats and their total.
    */
-  public findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
+  public findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
 
   /**
-   * Finds messages whose text details contain a text, as it was typed with any spaces around it, through the `messageText` FTS5 trigram index,
-   * which indexes spaces as it does other characters, as one quoted phrase, so a
-   * search reads the index rather than every message's JSON: the newest first, at most the limit, each with its chat, its
+   * Finds messages through the `messageText` index. An outer space matches a space, a line break or an end of the text.
+   * Each batch reads the index in its own
+   * transaction and releases the connection between batches. An older row can change before its batch is read.
+   * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
    * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says in the same transaction, it reads nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.
+   * @param signal Stops a superseded search before its next batch.
    * @returns The messages and their total.
    * @throws ServiceException with unavailable and `Resources.searchNotReady` while the index is owed.
    */
-  public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  public searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }
 
 /**
@@ -13586,9 +13631,10 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Ends every reply still open, its JSON left as it is: at the start, once each open reply that can be read has ended, the ones that can't.
+   * @param keptIds The ids of the replies an update kept waiting, which stay open.
    * @param transaction The transaction the start ends the replies in.
    */
-  public endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  public endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
 
   /**
    * Lists every message with a `SubAgent` detail still running, across conversations, oldest first.
@@ -13698,6 +13744,12 @@ export declare class ApprovalsService implements IApprovalsService {
    * @inheritdoc
    */
   public updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Stores a request's new state only while the stored one is still pending; returns whether it did, so an answer that
+   * arrived meanwhile stays.
+   */
+  public updatePendingAsync(approval: Approval): Promise<boolean>;
 }
 
 /**
@@ -16048,6 +16100,22 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
+/** Tells whether an update of the app is being prepared, and whether one was since a point a caller remembers. */
+export interface IPreparedUpdates {
+  /** Whether one is being prepared now. */
+  readonly isUpdating: boolean;
+  /** The number of the last one that is over, for {@link hasRefusedSince}. */
+  readonly lastUpdate: number;
+  /**
+   * Whether one that began to be prepared after another, also one that was given up, refused a program that may be a provider's, so that a reply's
+   * failure is the update's and not its own.
+   * @param update The {@link lastUpdate} read before.
+   * @param kind The kind of the reply's provider.
+   * @param providerId The reply's provider, or null for its kind's own account.
+   */
+  hasRefusedSince(update: number, kind: string, providerId: string | null): boolean;
+}
+
 export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
@@ -16207,6 +16275,20 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the run's turn or wake has reached its provider.
    */
   public get isDispatched(): boolean;
+
+  /**
+   * Whether an update ended the run before it did anything, so its reply is still running in the database and goes back to waiting.
+   */
+  public get hasYielded(): boolean;
+
+  /**
+   * Follows the updates that Noldova Desktop prepares from now on. A failure after one refused the provider's program, and the stop for one, end the
+   * reply as interrupted, or leave it to wait again when it hasn't done anything; a used-up limit and a failure that names an action stay failures.
+   * Any other failure than a refused program's keeps its own reason too.
+   * @param updates The updates being prepared.
+   * @param work The reply's work, which tells whether it can run again.
+   */
+  public followUpdates(updates: IPreparedUpdates, work: ReplyWork): void;
 
   /**
    * Sets the gate the run's mode must pass right before its turn or wake reaches the provider.
@@ -16840,6 +16922,26 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * start again.
    */
   public resumeAgentsAsync(): Promise<void>;
+
+  /**
+   * Holds every reply that hasn't started, whoever asked for it, because an update is being prepared and no program can start until it is over. Running
+   * replies go on. A held reply stays pending and is kept in the database, so that the next start answers it once. {@link shutdown} during the update
+   * ends a running reply that has done something as interrupted, and keeps one that hasn't as it keeps a held one.
+   */
+  public prepareUpdate(): void;
+
+  /**
+   * Records that the update being prepared refused to start a program, so that a reply of that provider that fails then waits for the update, or ends
+   * as interrupted by it once it has done something, instead of showing the provider's own words. Any other failure keeps its own reason.
+   * @param kind The kind of the provider whose program it was, or null when it isn't known.
+   * @param providerId The provider whose program it was, or null when it isn't known.
+   */
+  public noteProgramRefused(kind: string | null, providerId: string | null): void;
+
+  /**
+   * Lets everything that waited since {@link prepareUpdate} go, in each chat's usual order, because the update was given up.
+   */
+  public giveUpUpdateAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -19057,6 +19159,15 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
+export declare class KeptRepliesMigration extends SqlMigration {
+  /** Uses the fixed kept replies migration id. */
+  public constructor();
+
+  /** Creates the table. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the tables that keep long message values once and their triggers, adds `storedLength`, replaces the search index's update trigger, and owes `Resources.compactWork` for the messages already stored. */
 export declare class MessageContentsMigration extends SqlMigration {
   /** Uses the fixed message contents migration id. */
@@ -19958,7 +20069,12 @@ export declare class ScratchActivity {
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
 export declare class ScratchMeter {
-  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  /** Creates a meter that waits by a timer, Node's own unless another is given. */
+  public constructor(timer?: ITimer);
+  /**
+   * Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing.
+   * A count whose disk answers nothing for 30 seconds fails with `Unavailable`, and the next one starts.
+   */
   public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
   /** Reads what is at a path, a link itself, or `null` when it can't be read. */
   public static statAsync(path: string): Promise<Stats | null>;
@@ -20740,6 +20856,10 @@ export declare class ReplyWork {
    * The turn the provider began on its own that this reply shows, or `null` for a reply to a message.
    */
   public readonly wake: WakeTurn | null;
+  /**
+   * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
+   */
+  public readonly chain: string;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
@@ -20849,6 +20969,32 @@ export declare class ReplyWork {
   public sendFrom(origin: ReplyWork): void;
 
   /**
+   * Whether a sender of this reply's work can't be told, as after a restart that couldn't read it, so that the person is asked as for a sender that
+   * may only read.
+   */
+  public get hasUnknownSender(): boolean;
+
+  /**
+   * Whether this reply takes up work that was done before it or read more than its own message, so that it can't simply run again: it continues
+   * another reply, follows a turn its provider began, or read an urgent message.
+   */
+  public get continuesWork(): boolean;
+
+  /**
+   * Whether this reply keeps its place in its chat, because it had started before an update sent it back to waiting.
+   */
+  public get keepsPlace(): boolean;
+
+  /**
+   * Gives this reply the senders it had before a restart.
+   * @param handOffs The hand-offs that had joined it.
+   * @param standsFor The replies and hand-offs it stood in for.
+   * @param sentBy The replies its message was sent by.
+   * @param hasUnknown Whether some of them can't be told.
+   */
+  public takeSenders(handOffs: readonly Message[], standsFor: readonly Message[], sentBy: readonly Message[], hasUnknown: boolean): void;
+
+  /**
    * The urgent messages of other teammates that this reply read while it ran, in the order it read them.
    */
   public get takenIn(): readonly Message[];
@@ -20871,6 +21017,12 @@ export declare class ReplyWork {
    * @param teammateIds The teammates the send starts.
    */
   public recordSend(teammateIds: readonly string[]): void;
+
+  /**
+   * The same work with its reply pending again and a run of its own, for a reply that an update ended before it did anything.
+   * @returns The work, not started.
+   */
+  public again(): ReplyWork;
 
   /**
    * Marks the reply's turn as started.
@@ -21034,6 +21186,10 @@ export declare class ModeGate {
  */
 export declare class ModeGateVerdict {
   /**
+   * The reason to record when this verdict refuses an approval.
+   */
+  public readonly refusalReason: ApprovalRefusal;
+  /**
    * The refusal, or `null` when the item passes.
    */
   public readonly refusal: string | null;
@@ -21051,8 +21207,9 @@ export declare class ModeGateVerdict {
    * @param refusal The refusal, or `null` when the item passes.
    * @param stops Whether the refusal stops the run.
    * @param generation The generation the check read, or empty when nothing was checked.
+   * @param refusalReason The reason to record for a refusal, by default a mode change.
    */
-  public constructor(refusal: string | null, stops: boolean, generation?: string);
+  public constructor(refusal: string | null, stops: boolean, generation?: string, refusalReason?: ApprovalRefusal);
 }
 
 /**
@@ -21369,6 +21526,13 @@ export declare class ParticipantContext {
    * @param transaction The transaction to read in; none by default.
    */
   public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.

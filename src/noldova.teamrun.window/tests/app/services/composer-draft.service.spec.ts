@@ -676,4 +676,19 @@ describe("ComposerDraftService", () => {
 
     await Wait.until(() => expect([drafts.count, stored.textOf("c1")]).toEqual([0, "hello"]));
   });
+
+  it("registers a waiting message's edit as unsaved while it is saved, and its words as the chat's draft until that is saved when the edit's save fails", async () => {
+    const drafts = services.provide();
+    const edits = new EditWatch(drafts);
+    edits.start("c1", true);
+    edits.start("c2", true);
+    const saving = context.unsavedTexts.size;
+
+    edits.answer("c1", false);
+    edits.answer("c2", true);
+    await Wait.until(() => expect(stored.textOf("c1")).toBe("changed"));
+    await Wait.until(() => expect(context.unsavedTexts.size).toBe(0));
+
+    expect([saving, context.unsavedTextCount]).toEqual([2, 2]);
+  });
 });

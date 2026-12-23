@@ -106,6 +106,47 @@ export class ReplyWorkTests {
   }
 
   @TestMethod
+  public givesItsSendersItsChainAndItsPlaceToTheReplyThatStartsAgain(): void {
+    const [reply, asked, handOff, stood, sender] = ["m", "t", "h", "s", "o"].map((id, index) =>
+      new Message(id, "c", index, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    Assert.isDefined(reply);
+    Assert.isDefined(asked);
+    Assert.isDefined(handOff);
+    Assert.isDefined(stood);
+    Assert.isDefined(sender);
+    const work = new ReplyWork(reply, null, "role", asked, 2, null, "chain", null, 5);
+    work.takeSenders([handOff], [stood], [sender], true);
+    work.moveToPlace(7);
+    const again = work.again();
+    const next = new ReplyWork(asked, null, null, asked, 0);
+    next.standIn(again);
+    const sent = new ReplyWork(asked, null, null, asked, 0);
+    sent.sendFrom(again);
+    for (const item of [work, again, next, sent])
+      item.run.close();
+
+    Assert.areEqual("h|s|o", [again.handOffs, again.standsFor, again.sentBy].map(t => t.map(u => u.id).join()).join("|"));
+    Assert.areEqual("|s,h,m|o", [next.handOffs, next.standsFor, next.sentBy].map(t => t.map(u => u.id).join()).join("|"));
+    Assert.areEqual("chain,2,5,7,Pending", [again.chain, again.hop, again.turns, again.place, again.message.status].join());
+    Assert.areEqual("false,true", [work, again].map(t => t.keepsPlace).join());
+    Assert.areEqual("true,true,true", [again, next, sent].map(t => t.hasUnknownSender).join());
+  }
+
+  @TestMethod
+  public continuesWorkOnceItReadAnUrgentMessageOrGoesOnFromAnEarlierReply(): void {
+    const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, null, message, 0);
+    const urgent = new ReplyWork(message, null, null, message, 0);
+    const before = work.continuesWork;
+    work.takeIn(urgent);
+    const goesOn = new ReplyWork(message, null, null, message, 0, null, null, message);
+    for (const item of [work, urgent, goesOn])
+      item.run.close();
+
+    Assert.areEqual("false,true,true", [before, work.continuesWork, goesOn.continuesWork].join());
+  }
+
+  @TestMethod
   public refusesToReadTheProvenanceOfAReplyWhoseMessageHoldsNone(): void {
     const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
     const trigger = new Message("t", "c", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
