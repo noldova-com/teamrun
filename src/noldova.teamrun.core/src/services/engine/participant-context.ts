@@ -133,7 +133,7 @@ export class ParticipantContext {
         const steered = steers.get(message.id) ?? [];
         const steerLines = new Map<string, string>();
         for (const steer of steered) {
-          const line = lines.get(steer.sequence) ?? String.empty;
+          const line = String(lines.get(steer.sequence));
           steerLines.set(steer.id, line);
           lines.delete(steer.sequence);
           remaining += line.length + Resources.transcriptSeparator.length;
