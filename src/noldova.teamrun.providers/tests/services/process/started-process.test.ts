@@ -76,8 +76,8 @@ export class StartedProcessTests {
     output.write("END");
     const [code] = await closed;
     const isHeld = !output.readableEnded && !errors.readableEnded;
-    output.write("y".repeat(1_000_000));
-    await once(output, "drain");
+    if (!output.write("y".repeat(1_000_000)))
+      await once(output, "drain");
 
     Assert.areEqual(JSON.stringify([1, 100_000, 5_000_003, true, true]), JSON.stringify([code, readBefore, read, isWhole, isHeld]));
   }
