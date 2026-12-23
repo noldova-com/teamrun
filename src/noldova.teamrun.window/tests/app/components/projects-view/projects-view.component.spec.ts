@@ -262,6 +262,7 @@ describe("ProjectsViewComponent", () => {
   };
   const holdDragAsync = async (handle: Element, target: Element, share: number = 0.25): Promise<() => Promise<void>> => {
     const start = pointAt(handle, 0.5);
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientX: start.clientX, clientY: start.clientY }));
     handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, buttons: 1, detail: 1, clientX: start.clientX, clientY: start.clientY }));
     return moveHeldAsync(start, pointAt(target, share));
   };
@@ -1716,6 +1717,25 @@ describe("ProjectsViewComponent", () => {
 
       await dropThirdOnFirstAsDeletedAsync(nested, "p1");
     });
+  });
+
+  it("stays scrolled to its end when a drag starts there, and drops the chat on the row under the pointer", async () => {
+    conversations = Array.from({ length: 4 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    element().style.height = "160px";
+    await settle();
+    const view = part(element(), ".nol-teamrun-projects");
+    view.scrollTop = view.scrollHeight;
+    await settle();
+    const top = view.scrollTop;
+
+    const release = await holdDragAsync(dragItemOf(conversationRow("Note 0")), dragItemOf(conversationRow("Note 2")));
+    const held = view.scrollTop;
+    await release();
+    await dropFinished();
+
+    expect([top > 0, held]).toEqual([true, top]);
+    await Wait.until(() => expect(chats()).toEqual(["Note 3", "Note 0", "Note 2", "Note 1"]));
   });
 
   it("keeps the rows as they are while one is dragged, then shows a chat started meanwhile and leaves the dragged one where it was dropped", async () => {

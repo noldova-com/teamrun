@@ -85,6 +85,7 @@ export class ProjectsViewComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
+  private pressedTop: number = 0;
   private readonly treeItems: Signal<readonly TreeItemDirective[]> = viewChildren(TreeItemDirective);
 
   protected readonly pinsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
@@ -414,7 +415,12 @@ export class ProjectsViewComponent {
     return [...place, this.times.dateTime(conversation.updatedAt)].join(Resources.titleSeparator);
   }
 
-  protected holdRows(): void {
+  protected keepScroll(menu: HTMLElement): void {
+    this.pressedTop = menu.scrollTop;
+  }
+
+  protected holdRows(menu: HTMLElement): void {
+    menu.scrollTop = this.pressedTop;
     this.isArranging.set(true);
     this.changes.detach();
     this.changes.detectChanges();
