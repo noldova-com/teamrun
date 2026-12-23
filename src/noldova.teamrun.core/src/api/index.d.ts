@@ -4111,7 +4111,7 @@ export declare class Resources {
   public static readonly senderTokenBytes: number;
   /** The line every teammate's instructions start with, after its role: keep work of several steps in its own plan tool, which TeamRun shows as the reply's live plan, and never type the plan as a checklist. */
   public static readonly planToolInstructions: string;
-  /** What a teammate does with a message the person sends into its running reply: answer it in a short text of its own before the next step, then go on. */
+  /** What a teammate does with a message the person sends into its running reply: answer it in a short message of its own, not in its thinking, before the next step, then go on. */
   public static readonly steeredInstructions: string;
   /** How many random bytes a member's MCP token holds before base64url: 32. */
   public static readonly mcpTokenBytes: number;

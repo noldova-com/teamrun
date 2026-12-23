@@ -316,8 +316,9 @@ export class ResourcesTests {
     const steered = Resources.steeredInstructions;
     const edits = new Map<string, string>([[InstructionKey.Steered, "Answer at once."]]);
 
-    Assert.areEqual("When the person sends a message while your reply is running, answer it first, before your next step, in a short text of its own, "
-      + "then go on with the work; don't keep the answer for the reply's end. If the answer needs work first, say so in one line right away. "
+    Assert.areEqual("When the person sends a message while your reply is running, answer it first, before your next step, in a short message of its own, "
+      + "then go on with the work; don't keep the answer for the reply's end. Write the answer as normal text: the person doesn't get what stays in your thinking, "
+      + "so an answer you only thought isn't given yet. If the answer needs work first, say so in one line right away. "
       + "If the message changes the work, say what changes.", steered);
     Assert.areEqual(`${Resources.planToolInstructions}\n${steered}`,
       Resources.formatTeammateInstructions(null, null, false, null, null, [], Resources.noInstructionEdits, true));
