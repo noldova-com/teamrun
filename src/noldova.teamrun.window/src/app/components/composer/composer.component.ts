@@ -249,7 +249,7 @@ export class ComposerComponent {
   private readonly editingSignal: WritableSignal<WaitingMessage | null> = signal(null);
   private readonly holdsEdit: Signal<boolean> = computed(() => {
     const editing = this.editingSignal();
-    return !Object.isNull(editing) && this.value().trim() !== editing.message.text.trim();
+    return !Object.isNull(editing) && !String.isNullOrWhitespace(this.value()) && this.value().trim() !== editing.message.text.trim();
   });
   protected readonly editing: Signal<WaitingMessage | null> = computed(() => {
     const editing = this.editingSignal();

@@ -62,6 +62,10 @@ export class BlockedWindow {
     return this.application.evaluate(() => globalThis.askedAtClose ?? []);
   }
 
+  public openWindowsAsync(): Promise<number> {
+    return this.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  }
+
   public async closeAsync(isQuitting: boolean): Promise<void> {
     await this.application.evaluate(({ BrowserWindow, app }, quits) => {
       if (quits)
