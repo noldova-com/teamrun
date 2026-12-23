@@ -2146,6 +2146,8 @@ export declare class Resources {
   public static readonly defaultResponderField: string;
   /** Name of a chat's field for the folder TeamRun keeps for it: `ownFolder`. */
   public static readonly ownFolderField: string;
+  /** Name of a chat's field for the Browser workspaces of the projects it moved away from: `pageWorkspaces`. */
+  public static readonly pageWorkspacesField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -5980,6 +5982,11 @@ export declare class Chat {
    * It is never an attached folder or an organization's. Written only when set.
    */
   public readonly ownFolder: string | null;
+  /**
+   * The Browser workspaces the chat had before it moved, the latest first, since a page that was open then stays in the workspace it was opened in.
+   * It never holds `pageWorkspace`. Written only when there are any.
+   */
+  public readonly pageWorkspaces: readonly string[];
 
   /**
    * Initializes the chat.
@@ -6006,8 +6013,9 @@ export declare class Chat {
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
+   * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate or a GitHub account is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6031,7 +6039,13 @@ export declare class Chat {
     allowedGitHubAccounts?: readonly string[],
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
-    ownFolder?: string | null);
+    ownFolder?: string | null,
+    pageWorkspaces?: readonly string[]);
+
+  /**
+   * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
+   */
+  public get pageWorkspace(): string;
 
   /**
    * Reads a chat from untrusted JSON.

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { windowPart } from "@noldova/browser.window";
 import browserPackage from "@noldova/browser.window/package.json";
 import {
@@ -261,6 +261,61 @@ describe("PanelRequests", () => {
     expect(context.closedDocuments).toEqual([]);
     expect(context.openedDocuments).toEqual([]);
     expect([...answers()].sort((a, b) => a[0].localeCompare(b[0]))).toEqual(["r1", "r2", "r3"].map(t => [t, windowOf(), PanelOutcome.Done]));
+  });
+
+  it("opens and closes a moved chat's page in the workspace that page was opened in, and tries no other workspace when it fails for another reason", async () => {
+    const chat = SampleData.conversation.withProjectId("p2", SampleData.timestamp).withProjectId("p3", SampleData.timestamp);
+    vi.spyOn(store, "conversation").mockReturnValue(chat);
+    const elsewhere = new Error("The page c1 is open on another workspace.");
+    elsewhere.name = Resources.browserOtherWorkspaceError;
+    const asked: JsonValue[] = [];
+    let failure = elsewhere;
+    let workspace = "p1";
+    vi.spyOn(context, "runCommandAsync").mockImplementation((name, commandArguments) => {
+      const profileKey = JsonReader.fromValue(commandArguments).readString("profileKey");
+      asked.push([name, profileKey]);
+      return profileKey === workspace ? Promise.resolve(null) : Promise.reject(failure);
+    });
+
+    request(PanelName.Page, chat.id, true, "r1");
+    await Wait.until(() => expect(answers()).toHaveLength(1));
+    request(PanelName.Page, chat.id, false, "r2");
+    await Wait.until(() => expect(answers()).toHaveLength(2));
+    workspace = "p9";
+    request(PanelName.Page, chat.id, true, "r3");
+    await Wait.until(() => expect(answers()).toHaveLength(3));
+    failure = new Error("No Browser module.");
+    request(PanelName.Page, chat.id, true, "r4");
+    await Wait.until(() => expect(answers()).toHaveLength(4));
+
+    expect(asked).toEqual([...["browser.openPage", "browser.closePage", "browser.openPage"].flatMap(t => ["p3", "p2", "p1"].map(u => [t, u])), ["browser.openPage", "p3"]]);
+    expect(answers().map(t => t[2])).toEqual([PanelOutcome.Done, PanelOutcome.Done, PanelOutcome.Failed, PanelOutcome.Failed]);
+  });
+
+  it("opens again and closes the page a chat had open in the Browser itself before it moved into a project and on to another one", async () => {
+    const id = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    let chat = new Chat(id, null, "First", SampleData.timestamp, SampleData.timestamp);
+    vi.spyOn(store, "conversation").mockImplementation(() => chat);
+    const browser = new BrowserPartContext();
+    vi.spyOn(browser, "requestAsync").mockImplementation(method => method === "browser.claimPage"
+      ? Promise.resolve({ isClaimed: true, isHere: false, record: null, agentName: null }) : Promise.reject(new Error("No answer.")));
+    vi.spyOn(browser, "listOpenDocumentsAsync").mockResolvedValue([id]);
+    await windowPart.activateAsync(browser);
+    vi.spyOn(context, "runCommandAsync").mockImplementation((name, commandArguments) =>
+      browser.commands.find(t => t.name === name)?.runAsync(commandArguments ?? null) ?? Promise.reject(new Error(`No command ${name}.`)));
+
+    request(PanelName.Page, id, true, "r1");
+    await Wait.until(() => expect(answers()).toHaveLength(1));
+    chat = chat.withProjectId("0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", SampleData.timestamp).withProjectId("0199a1b2-c3d4-7e5f-8a9b-2c1d2e3f4a5b", SampleData.timestamp);
+    request(PanelName.Page, id, true, "r2");
+    await Wait.until(() => expect(answers()).toHaveLength(2));
+    request(PanelName.Page, id, false, "r3");
+    await Wait.until(() => expect(answers()).toHaveLength(3));
+
+    expect(answers().map(t => t[2])).toEqual([PanelOutcome.Done, PanelOutcome.Done, PanelOutcome.Done]);
+    expect(browser.openedDocuments.map(t => t.instance)).toEqual([id, id]);
+    expect(browser.closedDocuments.map(t => t.instance)).toEqual([id]);
+    await windowPart.deactivateAsync();
   });
 
   it("opens and closes a chat's page with arguments the Browser's own commands take, for a chat in a project and one outside projects", async () => {

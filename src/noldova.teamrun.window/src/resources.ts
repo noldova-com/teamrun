@@ -323,6 +323,7 @@ export class Resources {
   public static readonly browserOpenPageCommand: string = "browser.openPage";
   public static readonly browserClosePageCommand: string = "browser.closePage";
   public static readonly browserProfileKeyField: string = "profileKey";
+  public static readonly browserOtherWorkspaceError: string = "PageOnOtherWorkspaceException";
   public static readonly browserInstanceField: string = "instance";
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
