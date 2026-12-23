@@ -10,4 +10,5 @@ import type { ReplyWork } from "../models/reply-work.js";
 
 export interface IReplyTurnsCallbacks {
   releaseAdopted(item: ReplyWork): void;
+  waitAgainAsync(item: ReplyWork, work: ReplyWork[]): Promise<void>;
 }

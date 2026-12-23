@@ -261,6 +261,32 @@ export declare enum ApprovalScope {
 }
 
 /**
+ * Why a request ended without a person's decision.
+ */
+export declare enum ApprovalRefusal {
+  /**
+   * The permission mode changed while the request was waiting.
+   */
+  ModeChanged = "ModeChanged",
+  /**
+   * The permission mode already prevented the grant.
+   */
+  Restricted = "Restricted",
+  /**
+   * Nobody answered before the deadline.
+   */
+  Expired = "Expired",
+  /**
+   * The reply stopped while the request was waiting.
+   */
+  Stopped = "Stopped",
+  /**
+   * The request was withdrawn. A module request does not identify who withdrew it.
+   */
+  Withdrawn = "Withdrawn"
+}
+
+/**
  * Where an approval request stands.
  */
 export declare enum ApprovalStatus {
@@ -273,7 +299,7 @@ export declare enum ApprovalStatus {
    */
   Approved = "Approved",
   /**
-   * The user refused it.
+   * The request was denied.
    */
   Denied = "Denied",
   /**
@@ -3637,6 +3663,10 @@ export declare class Resources {
    */
   public static readonly decisionField: string;
   /**
+   * Optional reason for an automatic refusal.
+   */
+  public static readonly refusalField: string;
+  /**
    * Name of an approval option's outcome field: `outcome`.
    */
   public static readonly outcomeField: string;
@@ -4061,6 +4091,10 @@ export declare class Resources {
    * Message for an approval whose decision timestamp contradicts its status.
    */
   public static readonly approvalDecisionMismatch: string;
+  /**
+   * Message for a refusal reason on a pending or approved request.
+   */
+  public static readonly approvalRefusalMismatch: string;
   /**
    * Message for an approval with no options or with duplicate option ids.
    */
@@ -4981,6 +5015,10 @@ export declare class Approval {
    */
   public readonly hidden: HiddenRequest | null;
   /**
+   * Reason for an automatic refusal, or `null` for other requests and older records.
+   */
+  public readonly refusal: ApprovalRefusal | null;
+  /**
    * The strings cut to a preview on the way to a window, each with its path in the approval and its full length; empty when nothing
    * was cut. The engine keeps the whole request, and the tool gets all of it.
    */
@@ -5017,6 +5055,7 @@ export declare class Approval {
    * @param clips The strings cut to a preview; empty by default; copied.
    * @param cuts The arrays and objects cut from their ends; empty by default; copied.
    * @param hidden What replaces the summary and the payload once the request has ended, without the clips and cuts; `null`, the default, when nothing does.
+   * @param refusal Why the request was denied or cancelled automatically, or `null` by default.
    * @throws ArgumentException when a request that isn't pending has a hidden version; when the id, message id, native kind, summary, or creation timestamp
    * is blank; when no option is offered or two share an id; when a pending approval has a decision
    * time or a decided one has none; when an approved or denied approval names no decision or a
@@ -5042,7 +5081,8 @@ export declare class Approval {
     isSummaryWhole?: boolean,
     clips?: readonly ContentClip[],
     cuts?: readonly ContentClip[],
-    hidden?: HiddenRequest | null);
+    hidden?: HiddenRequest | null,
+    refusal?: ApprovalRefusal | null);
 
   /**
    * Whether anything of the request was clipped to a preview or cut from its end on the way to a window.
@@ -5083,6 +5123,16 @@ export declare class Approval {
    * don't fit the approval's questions.
    */
   public withDecision(optionId: string, decidedAt: string, answers?: readonly QuestionAnswer[] | null): Approval;
+
+  /**
+   * Records an automatic refusal, removing hidden typed text as for a personal decision.
+   * @param optionId The denial option delivered to the provider, or `null` for cancellation.
+   * @param decidedAt ISO 8601 timestamp of the refusal.
+   * @param refusal Why the request ended.
+   * @returns The ended copy.
+   * @throws ArgumentException when the option is not a denial.
+   */
+  public withRefusal(optionId: string | null, decidedAt: string, refusal: ApprovalRefusal): Approval;
 
   /**
    * Returns a cancelled copy, with the hidden version's summary and payload when it has one, for a request whose reply ended first.
@@ -11381,7 +11431,7 @@ export declare class ChatSearchResult {
  */
 export declare class ChatFindParams {
   /**
-   * The text to find, trimmed; blank for the latest chats.
+   * The text as typed, or empty for the latest chats.
    */
   public readonly query: string;
   /**
@@ -11391,7 +11441,7 @@ export declare class ChatFindParams {
 
   /**
    * Initializes the parameters.
-   * @param query The text to find, which is trimmed; blank for the latest chats.
+   * @param query The text as typed. Whitespace alone asks for the latest chats.
    * @param limit How many chats at most; an integer from 1 to 100.
    * @throws ArgumentException when the limit is outside 1–100.
    */

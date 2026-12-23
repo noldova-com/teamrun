@@ -27,6 +27,7 @@ import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplyFold } from "../models/reply-fold";
 import { ReplySegment } from "../models/reply-segment";
+import { SearchMatch } from "../models/search-match";
 import { SentMessage } from "../models/sent-message";
 import { StepRoster } from "../models/step-roster";
 import { StepCuts } from "../models/step-cuts";
@@ -136,11 +137,10 @@ export class FormatterService {
   }
 
   public textStepOf(message: Message, phrase: string | null): number | null {
-    const wanted = phrase?.trim().toLowerCase() ?? String.empty;
-    if (wanted.length === 0)
+    if (String.isNullOrWhitespace(phrase))
       return null;
-    const text = message.details.find(t => t.kind === DetailKind.Text && t.text.toLowerCase().includes(wanted));
-    return (text ?? this.sentOf(message, this.activity(message)).find(t => t.text.toLowerCase().includes(wanted)))?.sequence ?? null;
+    const text = message.details.find(t => t.kind === DetailKind.Text && !Object.isNull(SearchMatch.rangeOf(t.text, phrase)));
+    return (text ?? this.sentOf(message, this.activity(message)).find(t => !Object.isNull(SearchMatch.rangeOf(t.text, phrase))))?.sequence ?? null;
   }
 
   public isGeneratedImage(detail: MessageDetail): boolean {

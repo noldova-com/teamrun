@@ -9,12 +9,12 @@
 import "@noldova/context.core";
 
 export class FileSystemHook {
-  public readonly name: "readSync" | "openSync" | "realpathSync";
+  public readonly name: "read" | "open" | "realpath";
   public readonly call: number;
   public readonly before: (() => void) | null;
   public readonly after: (() => void) | null;
 
-  public constructor(name: "readSync" | "openSync" | "realpathSync", call: number, before: (() => void) | null, after: (() => void) | null) {
+  public constructor(name: "read" | "open" | "realpath", call: number, before: (() => void) | null, after: (() => void) | null) {
     this.name = name;
     this.call = call;
     this.before = before;

@@ -654,9 +654,10 @@ export class AgentStopsTests {
   }
 
   @TestMethod
-  @TestData(false, "")
-  @TestData(true, "A stopped reply couldn't be ended cleanly: ServiceException")
-  public async stopsASubAgentLeftByAReplyThatIsStoppedWhileItsFinishedTurnIsSaved(refuses: boolean, logged: string): Promise<void> {
+  @TestData(false, false, "")
+  @TestData(true, false, "A stopped reply couldn't be ended cleanly: ServiceException")
+  @TestData(false, true, "A stopped reply couldn't be ended cleanly: RangeError")
+  public async stopsASubAgentLeftByAReplyThatIsStoppedWhileItsFinishedTurnIsSaved(refuses: boolean, failsRead: boolean, logged: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const stopped: string[] = [];
@@ -673,12 +674,22 @@ export class AgentStopsTests {
         stops.push(host.engine.stopAgentsAsync());
       await update(message, transaction);
     };
+    const listPending = host.approvals.listPendingAsync.bind(host.approvals);
+    const failures: string[] = [];
+    host.approvals.listPendingAsync = async (messageId, transaction) => {
+      if (failsRead && stops.length > 0 && failures.length === 0) {
+        failures.push(messageId);
+        throw new RangeError("The disk is full.");
+      }
+      return listPending(messageId, transaction);
+    };
 
     await AgentStopsTests.askAsync(host, chat, "Go");
     await host.engine.waitForIdle();
     await Promise.all(stops);
 
     Assert.areEqual(1, stops.length);
+    Assert.areEqual(failsRead ? 1 : 0, failures.length);
     Assert.areEqual("agent-1", stopped.join());
     Assert.areEqual(logged, host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
   }

@@ -243,8 +243,9 @@ export class LocalMcpServersTests {
     await chat.runAsync(servers, { mode: "allow-all", resume: first.nativeSessionId, key: "another-value" });
 
     Assert.areEqual(JSON.stringify(["count 1", "count 2", "count 1"]), JSON.stringify([1, 3, 5].map(t => chat.toldAt(t))));
-    const [earlier, later] = StdioMcpServer.startsOf(chat.record);
-    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([earlier, later].map(t => StdioMcpServer.isRunning(Number(t)))));
+    await chat.lives.endedAsync(0);
+    Assert.areEqual(2, StdioMcpServer.startsOf(chat.record).length);
+    Assert.isTrue(chat.lives.isRunning(1));
   }
 
   @TestMethod
@@ -256,7 +257,7 @@ export class LocalMcpServersTests {
 
     Assert.areEqual(JSON.stringify([LocalMcpServersTests.TOOLS.length, 0]),
       JSON.stringify([0, 1].map(t => chat.server.toolNames(t).filter(name => name.startsWith("mcp__")).length)));
-    Assert.isFalse(StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])));
+    await chat.lives.endedAsync(0);
   }
 
   @TestMethod
@@ -266,14 +267,15 @@ export class LocalMcpServersTests {
 
     const first = await chat.runAsync(servers);
     chat.timer.advance(Resources.idleLimit - 1);
-    const kept = StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0]));
+    const kept = chat.lives.isRunning(0);
     chat.timer.advance(1);
-    await Wait.until(() => !StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])), "The idle server didn't end.", 20_000);
+    await chat.lives.endedAsync(0);
     await chat.runAsync(servers, { resume: first.nativeSessionId });
     await chat.adapter.closeSessions([String(first.nativeSessionId), "unknown"]);
 
     Assert.isTrue(kept);
-    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(StdioMcpServer.startsOf(chat.record).map(t => StdioMcpServer.isRunning(t))));
+    await chat.lives.endedAsync(1);
+    Assert.areEqual(2, StdioMcpServer.startsOf(chat.record).length);
     Assert.areEqual(0, chat.timer.pending);
   }
 
@@ -284,7 +286,7 @@ export class LocalMcpServersTests {
     await chat.runAsync([StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.DEAF)]);
     await chat.adapter.shutdown();
 
-    Assert.isFalse(StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])));
+    await chat.lives.endedAsync(0);
   }
 
   @TestMethod
@@ -347,7 +349,8 @@ export class LocalMcpServersTests {
     Assert.areEqual(JSON.stringify([["p1", "Fake", "notes", SharedMcpFailureKind.Connection]]),
       JSON.stringify(chat.listener.sharedFailures.map(t => [t.providerId, t.providerLabel, t.server, t.kind])));
     await chat.adapter.shutdown();
-    Assert.isFalse(StdioMcpServer.startsOf(chat.record).some(t => StdioMcpServer.isRunning(t)));
+    for (const index of StdioMcpServer.startsOf(chat.record).keys())
+      await chat.lives.endedAsync(index);
   }
 
   @TestMethod
@@ -430,7 +433,7 @@ export class LocalMcpServersTests {
     stop.abort();
 
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
-    await Wait.until(() => !StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])), "The server went on after Stop.", 20_000);
+    await chat.lives.endedAsync(0);
   }
 
   @TestMethod
@@ -550,24 +553,46 @@ export class LocalMcpServersTests {
 
   @TestMethod
   public async triesASilentServerAgainBesideLaterTurnsUntilItsValueChangesAsync(): Promise<void> {
+    await using web = await HttpMcpServer.startAsync();
     await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, ...Array.from({ length: 5000 }, () => ({ text: "Done." })));
-    const servers = [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)];
+    const servers = [web.definitionOf("web")];
+    const asked = (): readonly string[] => web.callers.filter((_, i) => web.requests[i] === "initialize");
+    const openTries = (): string => web.requests.flatMap((t, i) => t === "initialize" ? [i] : [])
+      .flatMap((t, i) => web.droppedRequests.includes(t) ? [] : [i + 1]).join(" ");
+    web.heldMethod = "initialize";
+
+    const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => asked().length === 1);
+    await Wait.until(() => asked().length === 2, "The second try didn't start.");
+    LocalMcpServersTests.passLimit(chat);
+    await Wait.until(() => openTries() === String.empty, "The second try didn't end.");
+    const end = Date.now() + 5000;
+    while (asked().length < 3 && Date.now() < end)
+      await chat.runAsync(servers, { resume: first.nativeSessionId });
+    const beforeChange = [asked().length, openTries(), chat.listener.sharedFailures.length];
+    const changed = chat.runAsync(servers, { resume: first.nativeSessionId, token: "another-token" });
+    await Wait.until(() => openTries() === "4", "The change didn't end the third try, or the changed server wasn't asked.");
+    LocalMcpServersTests.passLimit(chat);
+    await changed;
+    await Wait.until(() => openTries() === "5", "The changed server wasn't tried again.");
+
+    Assert.areEqual(JSON.stringify([3, "3", 1]), JSON.stringify(beforeChange));
+    Assert.areEqual(2, chat.listener.sharedFailures.length);
+    Assert.areEqual(JSON.stringify(["saved", "saved", "saved", "another", "another"].map(t => `Bearer ${t}-token blue`)), JSON.stringify(asked()));
+  }
+
+  @TestMethod
+  public async endsASilentServersProcessOnceItsSecondTryPassesTheLimitAsync(): Promise<void> {
+    await using chat = await SharedChat.startWithConnectLimitAsync(LocalMcpServersTests.CONNECT_LIMIT, { text: "Done." });
     const starts = (): readonly number[] => StdioMcpServer.startsOf(chat.record);
 
-    const first = await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => starts().length === 1);
+    await LocalMcpServersTests.runPastLimitAsync(chat, [StdioMcpServer.definitionOf("notes", chat.record, StdioMcpServer.SILENT)], () => starts().length === 1);
     await Wait.until(() => starts().length === 2, "The second try didn't start.", 20_000);
+    const wasRunning = chat.lives.isRunning(1);
     LocalMcpServersTests.passLimit(chat);
-    await Wait.until(() => !StdioMcpServer.isRunning(Number(starts()[1])), "The second try didn't end.", 20_000);
-    const end = Date.now() + 20_000;
-    while (starts().length < 3 && Date.now() < end)
-      await chat.runAsync(servers, { resume: first.nativeSessionId });
-    const failures = chat.listener.sharedFailures.length;
-    const tried = starts().length;
-    await LocalMcpServersTests.runPastLimitAsync(chat, servers, () => starts().length > tried, { resume: first.nativeSessionId, key: "another-value" });
+    await chat.lives.endedAsync(1);
 
-    Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify([failures, chat.listener.sharedFailures.length]));
-    Assert.isTrue(starts().length >= 3, "No third try started.");
-    Assert.isFalse(StdioMcpServer.isRunning(Number(starts()[2])));
+    Assert.isTrue(wasRunning);
+    Assert.areEqual(2, starts().length);
   }
 
   @TestMethod
@@ -599,7 +624,7 @@ export class LocalMcpServersTests {
 
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
     Assert.areEqual(0, chat.listener.sharedFailures.length);
-    Assert.isFalse(StdioMcpServer.isRunning(Number(StdioMcpServer.startsOf(chat.record)[0])));
+    await chat.lives.endedAsync(0);
   }
 
   @TestMethod

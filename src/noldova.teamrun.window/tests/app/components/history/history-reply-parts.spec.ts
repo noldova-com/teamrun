@@ -15,6 +15,7 @@ import { userEvent } from "vitest/browser";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import type { EarlierRead } from "../../../fixtures/earlier-read.fixture";
+import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
@@ -228,6 +229,51 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     expect(feed.shownTexts(".work-entry .work-text").filter(t => t.includes("Bob")).length).toBe(1);
   });
 
+  it.each([false, true].flatMap(running => ["Copy", "Show stats", "the stats panel"].map(control => [running, control] as const)))(
+    "keeps keyboard focus when joined work changes from running: %s with focus on %s", async (running, control) => {
+      const steps = LineSteps.timed(LineSteps.ran, 2);
+      feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
+        .from("Alice", "Second.", 2).put(5, "m4", steps, running ? MessageStatus.Running : MessageStatus.Completed, 2)
+        .from("Carol", "Third.", 3).reply("All done.", 3).measured(12_000, 3_400);
+      await feed.openAsync();
+      const button = (): HTMLElement => Required.of(feed.all(control === "Copy" ? ".work-copy" : ".work-stats")[0]);
+      const original = button();
+      const expectPosition = (working: boolean): void => {
+        const copy = Required.of(feed.all(".work-copy")[0]).getBoundingClientRect();
+        const stats = Required.of(feed.all(".work-stats")[0]).getBoundingClientRect();
+        expect(copy.right).toBeLessThanOrEqual(stats.left);
+        if (working)
+          expect(stats.right).toBeLessThanOrEqual(Required.of(feed.all(".work-stop")[0]).getBoundingClientRect().left);
+        else {
+          const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
+          const check = Required.of(feed.all(".work-checks")[0]).getBoundingClientRect();
+          expect(check.left).toBeCloseTo(arrow.right, 1);
+          expect(copy.left).toBeCloseTo(check.right, 1);
+          expect(copy.top + copy.height / 2).toBeCloseTo(arrow.top + arrow.height / 2, 1);
+        }
+      };
+      expectPosition(running);
+      original.focus();
+      if (control === "the stats panel") {
+        await userEvent.keyboard("{Enter}");
+        await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats")?.contains(document.activeElement)).toBe(true));
+      }
+
+      await feed.putAsync(5, "m4", steps, running ? MessageStatus.Completed : MessageStatus.Running, 2);
+      expect(feed.all(".work-stop")).toHaveLength(running ? 0 : 1);
+      if (control === "the stats panel") {
+        await userEvent.keyboard("{Escape}");
+        await feed.view.settleAsync();
+        await Wait.until(() => expect(document.querySelector("nol-teamrun-reply-stats")).toBeNull());
+      }
+      expectPosition(!running);
+      expect(button() === original).toBe(true);
+      expect(document.activeElement === original).toBe(true);
+      Required.of(feed.all(".work-open")[0]).focus();
+      await Wait.until(() => expect(Object.isNull(original.closest(".work-live"))).toBe(running));
+      expect(button() === original).toBe(true);
+    });
+
   it("keeps the stats opened from a line open while another reply under it runs, and counts that reply once it ends", async () => {
     await chatLine().reply("First.", 3).reply("Second.", 4).openAsync();
     const rows = (): number => document.querySelectorAll("nol-teamrun-reply-stats .stats-replies .stats-row").length;
@@ -394,7 +440,11 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     it("copies every reply below from the line, and keeps its stats open, with no reply drawn", async () => {
       await openAsync(MessageStatus.Completed);
       const notes = await notesAsync();
+      const stats = Required.of(feed.all(".work-stats").at(-1));
+      const top = stats.getBoundingClientRect().top;
       await feed.scrollByAsync(40);
+
+      expect(stats.getBoundingClientRect().top).toBeCloseTo(top, 1);
 
       expect([notes, document.querySelectorAll("nol-teamrun-reply-stats").length]).toEqual([[Resources.noTokensReportedByAnyText], 1]);
       expect(await copiedAsync()).toBe("All parts are in.\n\nThey're checked.");

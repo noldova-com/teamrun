@@ -55,12 +55,16 @@ test("the getting started and providers pages' shots: a provider found before it
     await expect(providers.locator(".nol-teamrun-found-item .nol-teamrun-found-state").first()).toContainText("Connected", { timeout: 60_000 });
     await DocsShot.takeAsync(page, "getting-started-welcome");
 
-    await ChatDocks.collapseDockAsync(page, "Left");
-    await ChatDocks.collapseDockAsync(page, "Right");
     await providers.getByRole("button", { name: "Add provider", exact: true }).click();
     const panel = providers.locator("nol-teamrun-provider-add");
     await panel.locator(".nol-teamrun-kind-card[data-kind='codex']").click();
-    await expect(panel.getByRole("textbox", { name: "Name" })).not.toHaveValue("");
+    const name = panel.getByRole("textbox", { name: "Name" });
+    await expect(name).not.toHaveValue("");
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(panel.locator(".nol-teamrun-add-save")).toBeInViewport({ ratio: 1 });
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
     await DocsShot.takeAsync(page, "getting-started-add-provider", panel.locator(".nol-teamrun-add-panel"));
     await DocsShot.takeAsync(page, "providers-add", panel.locator(".nol-teamrun-add-panel"));
     await panel.locator(".nol-teamrun-add-cancel").click();

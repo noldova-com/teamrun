@@ -19,6 +19,7 @@ import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
 import { LinkedFileTurn } from "../../models/linked-file-turn.js";
 import { PictureRead } from "../../models/picture-read.js";
 import { PictureTurn } from "../../models/picture-turn.js";
+import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
 import { LinkedFileHead } from "./linked-file-head.js";
 import { PictureFile } from "./picture-file.js";
@@ -32,9 +33,11 @@ export class FolderProbe {
   private readonly timer: ITimer;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
   private readonly pictures: Map<string, PictureTurn> = new Map();
+  private readonly stuckFolders: Set<string> = new Set();
   private readonly linkedTurns: (() => void)[] = [];
   private linkedRunning: number = 0;
   private linkedStuck: number = 0;
+  private lastFileRead: Promise<void> = Promise.resolve();
 
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat,
@@ -94,6 +97,8 @@ export class FolderProbe {
   }
 
   public async readPictureAsync(path: string, within: string, stopping: AbortSignal): Promise<PictureRead> {
+    if (this.stuckFolders.has(within))
+      return PictureRead.unread;
     for (let ahead = this.pictures.get(within); !Object.isUndefined(ahead); ahead = this.pictures.get(within))
       if (ahead.isLate || !await this.withinAsync(ahead.ended.promise.then(() => true), this.timings.deadline, false, stopping))
         return PictureRead.unread;
@@ -107,6 +112,20 @@ export class FolderProbe {
         this.endPicture(within, turn);
       else
         void turn.read.then(() => this.endPicture(within, turn), () => this.endPicture(within, turn));
+    }
+  }
+
+  public async readFileInTurnAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined> {
+    const ahead = this.lastFileRead;
+    const turn = Promise.withResolvers<void>();
+    this.lastFileRead = turn.promise;
+    await ahead;
+    try {
+      return await this.readWhileItAdvancesAsync(within, readAsync, stopping);
+    }
+    finally {
+      turn.resolve();
     }
   }
 
@@ -147,6 +166,48 @@ export class FolderProbe {
       void turn.read.then(() => this.endStuck(), () => this.endStuck());
     }
     return undefined;
+  }
+
+  private async readWhileItAdvancesAsync<T extends object | null>(within: string, readAsync: (progress: ReadProgress) => Promise<T>,
+    stopping: AbortSignal): Promise<T | undefined> {
+    if (this.isFolderStuck(within) || this.linkedStuck >= Resources.maximumLinkedFolderChecks || !await this.takeFileTurnAsync(stopping))
+      return undefined;
+    if (stopping.aborted || this.isFolderStuck(within)) {
+      this.passLinkedTurn();
+      return undefined;
+    }
+    const progress = new ReadProgress();
+    const read = readAsync(progress).finally(() => this.passLinkedTurn());
+    let steps = -1;
+    while (!stopping.aborted && progress.steps > steps) {
+      steps = progress.steps;
+      const result = await this.withinAsync<T | undefined>(read, this.timings.deadline, undefined, stopping);
+      if (!Object.isUndefined(result))
+        return result;
+    }
+    this.linkedStuck += 1;
+    this.stuckFolders.add(within);
+    void read.then(() => this.endStuckFolder(within), () => this.endStuckFolder(within));
+    return undefined;
+  }
+
+  private async takeFileTurnAsync(stopping: AbortSignal): Promise<boolean> {
+    if (this.takeLinkedTurn())
+      return true;
+    const turn = this.waitLinkedTurnAsync();
+    if (await this.withinAsync(turn.then(() => true), this.timings.deadline, false, stopping))
+      return true;
+    void turn.then(() => this.passLinkedTurn());
+    return false;
+  }
+
+  private isFolderStuck(within: string): boolean {
+    return this.stuckFolders.has(within) || this.pictures.get(within)?.isLate === true;
+  }
+
+  private endStuckFolder(within: string): void {
+    this.stuckFolders.delete(within);
+    this.endStuck();
   }
 
   private startInTurn<T>(turn: LinkedFileTurn, readAsync: () => Promise<T>): Promise<T> {
