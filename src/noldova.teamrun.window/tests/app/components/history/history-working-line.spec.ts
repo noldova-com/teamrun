@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import { CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -304,6 +304,26 @@ describe("HistoryComponent's line of a group of replies", () => {
         "Dave · Interrupted", "Carol · Failed", "From Erin · Done."]);
       await Wait.until(() => expect(feed.shownTexts(".work-entry:nth-child(3) .work-body")).toEqual(["Half of the tests ran."]), MarkdownWait.coldImport);
       expect(feed.view.element().textContent).not.toMatch(/gone-chat|\(c2\)|wake-1/);
+    });
+
+    it("counts an ended task beside a reminder separately", async () => {
+      await feed.taskEnded("command", 1, "m0", []).reminded(2, 2, "Check the links.", []).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toEqual(["1 task finished · 1 reminder"]);
+    });
+
+    it("does not count a lone foreground step without output as another finished task", async () => {
+      await feed.taskEnded("command", 1, "m0", [WorkingGroup.testing], running).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task finished");
+    });
+
+    it("calls a running task a task when none has ended", async () => {
+      const task = new BackgroundTask("b1", "c1", "m1", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(1), null, "");
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
+      await feed.put(1, "m0", [WorkingGroup.woke], running, 1).openAsync();
+
+      expect(feed.shownTexts(".work-open .work-fixed")).toContain("1 task running");
     });
 
     it("counts a line's sub-agents, commands and both as tasks, and opens a lost one to why it ended", async () => {

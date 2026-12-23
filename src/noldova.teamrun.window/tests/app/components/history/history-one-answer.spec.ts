@@ -111,6 +111,18 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(answer.getBoundingClientRect().top);
   });
 
+  it("keeps a provider sub-agent separate from a provider task in the count and opened reply", async () => {
+    asked();
+    const task = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t1", command: "Build" }, at);
+    const agent = new MessageDetail(0, DetailKind.Note, "Woken.", { source: "wake", taskId: "t2", command: "Search", kind: "subAgent" }, at);
+    await feed.put(2, "m1", [task, text(1, "Built.")], MessageStatus.Completed, 1)
+      .put(3, "m1", [agent, text(1, "Found it.")], MessageStatus.Completed, 2).openAsync();
+
+    expect(named()).toEqual(["Worked for 3s · 1 task finished · 1 sub-agent"]);
+    await openAsync();
+    expect(feed.shownTexts(".wake-label")).toEqual(["Background task \"Build\" · Finished", "Sub-agent \"Search\" · Finished"]);
+  });
+
   it("counts each task that came in one turn on the name row, and the failed ones after them", async () => {
     asked();
     const tasks = [{ kind: "command", name: "Run the tests" }, { kind: "command", name: "Build", ending: "exited with code 1" }, { kind: "subAgent", name: "Search" }]
