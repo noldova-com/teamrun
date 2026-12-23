@@ -1389,9 +1389,10 @@ export interface ILeftGit {
    * Sends `SIGTERM`, and never `SIGKILL`, to each `git` still running in the exited process's own group, such as the one that downloads Codex's
    * plugins, and waits for none of them. A `git` that is killed while it refreshes the plugins leaves its `shallow.lock` in their folder: every
    * later `git fetch` there is refused then, so Codex may keep its old plugins for good. Asked to stop, `git` removes the lock itself.
-   * On Windows, which has no such request, it does nothing and the `git` runs to its end. It never removes a lock, since another Codex may use
+   * On Windows, which has no such request, it does nothing and leaves the `git` running. It never removes a lock, since another Codex may use
    * the folder. What a chat's commands and MCP servers started isn't in this group: Codex starts each of them in a group of its own.
-   * It asks nothing when the processes can't be listed, or when the id or the group may be a later process's.
+   * It asks nothing when the processes can't be listed whole, or when the id, the group or the `git` itself may be a later process's.
+   * This is only what TeamRun asks: the host that started the exited process may end what it left by its own rules, and may kill it.
    * @param left The process that exited, which led its process group.
    */
   askToStopAsync(left: LeftProcess): Promise<void>;
@@ -1690,6 +1691,10 @@ export declare class CommandResult {
    * Whether the command was terminated because it exceeded its timeout.
    */
   public readonly timedOut: boolean;
+  /**
+   * Whether an output reached the most that is kept, so more of it may be missing.
+   */
+  public readonly isCut: boolean;
 
   /**
    * Initializes the result.
@@ -1698,8 +1703,9 @@ export declare class CommandResult {
    * @param stdout The standard output.
    * @param stderr The standard error.
    * @param timedOut Whether the command timed out.
+   * @param isCut Whether an output reached the most that is kept; false by default.
    */
-  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean);
+  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean, isCut?: boolean);
 
   /**
    * Whether the command exited with code zero without timing out.
@@ -4942,6 +4948,11 @@ export declare class Resources {
    * and the pattern of the names of `git` and the programs it starts, such as `git-remote-https`.
    */
   public static readonly psProcessNameArguments: readonly string[];
+  /**
+   * The same listing of one process, whose id follows, which `LeftGit` runs right before it asks that `git`, and what it logs when it can't list them all.
+   */
+  public static readonly psOneProcessNameArguments: readonly string[];
+  public static readonly leftGitNotListed: string;
   public static readonly processNamePattern: RegExp;
   public static readonly gitProgramPattern: RegExp;
   public static readonly powershellExecutable: string;
@@ -8708,6 +8719,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexFailedStartStopFailed(kind: string): string;
+
+  /**
+   * Formats the log line for a `git` Codex left running that couldn't be checked again right before it would have been asked to stop.
+   * @param processId The process's id.
+   * @returns The text.
+   */
+  public static formatLeftGitNotChecked(processId: string): string;
 
   /**
    * Formats the log line for a Codex app-server that TeamRun retired, closed when idle or let go after its last lease, and which then did not stop.
@@ -14510,21 +14528,24 @@ export declare class ProcessTerminator {
 }
 
 /**
- * Asks the `git` programs an exited Codex left behind to stop, through one listing of the processes' groups and programs.
+ * Asks the `git` programs an exited Codex left behind to stop, through listings of the processes' groups, starts and programs.
  */
 export declare class LeftGit implements ILeftGit {
   /**
    * @param platform The platform; on Windows it does nothing.
    * @param runner Runs the listing.
    * @param environment The listing's environment.
-   * @param timeout How long the listing may take, in milliseconds.
+   * @param timeout How long each listing may take, in milliseconds.
+   * @param log Where a listing that fails is written; none by default.
    * @param kill Sends a signal to a process, throwing when it has gone; `process.kill` by default.
    */
-  public constructor(platform: string, runner: CommandRunner, environment: NodeJS.ProcessEnv, timeout: number,
+  public constructor(platform: string, runner: CommandRunner, environment: NodeJS.ProcessEnv, timeout: number, log?: ILog | null,
     kill?: (processId: number, signal: NodeJS.Signals) => void);
 
   /**
-   * Asks each `git` left in the exited process's group to stop, as `ILeftGit` describes; a listing or a signal that fails is passed over.
+   * Asks each `git` left in the exited process's group to stop, as `ILeftGit` describes, one after another. Right before each it lists that process
+   * again, and asks it only while its id, group and start are the ones listed first and it still is a `git`. A listing that fails, runs out of
+   * time or is cut is tried once more and then written to the log, and nothing is asked. A `git` that has gone is passed over.
    * @param left The process that exited, which led its process group.
    */
   public askToStopAsync(left: LeftProcess): Promise<void>;

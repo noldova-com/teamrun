@@ -38,8 +38,8 @@ export class CommandRunnerTests {
     const capped = await CommandRunnerTests.runner.run(command, process.env, 10_000);
     const whole = await raised.run(command, process.env, 10_000);
 
-    Assert.areEqual(JSON.stringify([512 * 1024, 512 * 1024, 600 * 1024, 600 * 1024, true]),
-      JSON.stringify([capped.stdout.length, capped.stderr.length, whole.stdout.length, whole.stderr.length, whole.succeeded]));
+    Assert.areEqual(JSON.stringify([512 * 1024, 512 * 1024, 600 * 1024, 600 * 1024, true, true, false]),
+      JSON.stringify([capped.stdout.length, capped.stderr.length, whole.stdout.length, whole.stderr.length, whole.succeeded, capped.isCut, whole.isCut]));
   }
 
   @TestMethod

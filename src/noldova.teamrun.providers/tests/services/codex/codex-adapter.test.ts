@@ -504,6 +504,22 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsTheInstalledAndADownloadedAppServerInAProcessGroupOfItsOwn(isDownloaded: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const program = isDownloaded ? new ChosenAppServerProgram(host.command.withArguments("app-server"), "/downloads/codex-app-server") : null;
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer, undefined, null, null, undefined, undefined, host.idleTimer, program));
+
+    await adapter.listModels(null);
+    const servers = starter.started.filter(t => t.arguments.includes("app-server"));
+
+    Assert.areEqual("true", servers.map(t => String(t.ownsGroup)).join(","));
+  }
+
+  @TestMethod
   public async asksWhatAnAppServerLeftToStopWhenItShutsDown(): Promise<void> {
     await using host = new CodexTestHost();
     let asked = 0;

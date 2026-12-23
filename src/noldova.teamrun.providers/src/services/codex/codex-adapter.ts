@@ -224,7 +224,7 @@ export class CodexAdapter implements IProviderAdapter {
     idleTimer: ITimer = new NodeTimer(),
     serverProgram: CodexAppServerProgram | null = null,
     apiKeys: IProviderApiKeys | null = null,
-    leftGit: ILeftGit = new LeftGit(platform, new CommandRunner(starter), process.env, Resources.processListTimeout)) {
+    leftGit: ILeftGit = new LeftGit(platform, new CommandRunner(starter), process.env, Resources.processListTimeout, log)) {
     this.log = log;
     this.leftGit = leftGit;
     this.apiKeys = apiKeys;
@@ -1911,8 +1911,8 @@ export class CodexAdapter implements IProviderAdapter {
     this.delivery.checkStart(start);
     const server = choice.command.withArguments(...route);
     const client = new AppServerClient(
-      (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
-      this.starter, this.timings, this.log, this.timer, this.leftGit);
+      (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin).inOwnGroup(),
+      environment, this.clientInfo, this.starter, this.timings, this.log, this.timer, this.leftGit);
     start.add(client);
     this.checks.set(client, new CodexVersionCheck(this.versionReader.readStamp(command)));
     client.setServerRequestHandler(this.router);
