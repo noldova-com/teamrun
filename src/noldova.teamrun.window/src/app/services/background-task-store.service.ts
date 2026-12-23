@@ -21,8 +21,7 @@ import {
   BackgroundTasksClearedPayload,
   ChatIdParams,
   EventName,
-  MethodName,
-  Resources as ProtocolResources
+  MethodName
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -223,6 +222,7 @@ export class BackgroundTaskStoreService {
   public async loadMore(conversationId: string): Promise<void> {
     const after = this.nexts.get(conversationId);
     const ticket = this.loads.get(conversationId);
+    const isWanted = (): boolean => this.loads.get(conversationId) === ticket && this.nexts.get(conversationId) === after;
     if (Object.isUndefined(after) || this.loadingMoreSignal().has(conversationId))
       return;
     this.loadingMoreSignal.update(t => new Set([...t, conversationId]));
@@ -231,7 +231,7 @@ export class BackgroundTaskStoreService {
     try {
       const page = BackgroundTaskPage.fromJson(await this.request(MethodName.BackgroundTaskList,
         new BackgroundTaskListParams(conversationId, after, Resources.backgroundTaskPageSize).toJson()));
-      if (this.loads.get(conversationId) !== ticket)
+      if (!isWanted())
         return;
       const tasks = this.tasksOf(conversationId);
       const listed = new Set(tasks.map(t => t.id));
@@ -239,7 +239,7 @@ export class BackgroundTaskStoreService {
       this.paged(conversationId, page);
     }
     catch (error) {
-      if (this.loads.get(conversationId) === ticket) {
+      if (isWanted()) {
         this.pagesFailed.add(conversationId);
         this.loadErrorsSignal.update(t => new Map([...t, [conversationId, error instanceof Error ? error.message : String(error)]]));
       }
@@ -254,18 +254,30 @@ export class BackgroundTaskStoreService {
     this.loads.set(conversationId, ticket);
     this.pagesFailed.delete(conversationId);
     this.loadErrorsSignal.update(t => BackgroundTaskStoreService.without(t, conversationId));
-    const limit = Math.min(Math.max(this.finishedOf(conversationId).length, Resources.backgroundTaskPageSize), ProtocolResources.maximumPageSize);
     try {
-      const value = await this.request(MethodName.BackgroundTaskList, new BackgroundTaskListParams(conversationId, null, limit).toJson());
+      const value = await this.request(MethodName.BackgroundTaskList,
+        new BackgroundTaskListParams(conversationId, null, Resources.backgroundTaskPageSize).toJson());
       if (this.loads.get(conversationId) !== ticket)
         return;
-      const page = Object.isNull(value) ? BackgroundTaskStoreService.empty : BackgroundTaskPage.fromJson(value);
+      let page = Object.isNull(value) ? BackgroundTaskStoreService.empty : BackgroundTaskPage.fromJson(value);
       const held = new Map(this.tasksOf(conversationId).filter(t => !Object.isNull(t.output)).map(t => [t.id, t]));
+      const listed = new Set(page.tasks.map(t => t.id));
+      const older = this.endedOf(conversationId);
+      const known = new Set(older.map(t => t.id));
       const tasks = page.tasks.map(t => {
         const kept = held.get(t.id);
         return !Object.isUndefined(kept) && !kept.isRunning ? kept : t;
       });
-      this.tasksSignal.update(t => new Map([...t, [conversationId, tasks]]));
+      this.tasksSignal.update(t => new Map([...t, [conversationId, [...tasks, ...older.filter(u => !listed.has(u.id))]]]));
+      while (page.hasLater && known.size > 0 && !page.tasks.some(t => known.has(t.id))) {
+        const after = page.tasks.at(-1)!.id;
+        page = BackgroundTaskPage.fromJson(await this.request(MethodName.BackgroundTaskList,
+          new BackgroundTaskListParams(conversationId, after, Resources.backgroundTaskPageSize).toJson()));
+        if (this.loads.get(conversationId) !== ticket)
+          return;
+        this.insertAfter(conversationId, after, page);
+      }
+      this.trim(conversationId, page.count);
       this.paged(conversationId, page);
       for (const task of tasks.filter(t => Object.isNull(t.output) && held.has(t.id)))
         void this.readOutput(task);
@@ -277,12 +289,29 @@ export class BackgroundTaskStoreService {
   }
 
   private paged(conversationId: string, page: BackgroundTaskPage): void {
-    if (page.hasLater)
-      this.nexts.set(conversationId, page.tasks.at(-1)!.id);
+    const listed = this.endedOf(conversationId);
+    if (page.hasLater && page.count > listed.length)
+      this.nexts.set(conversationId, listed.at(-1)!.id);
     else
       this.nexts.delete(conversationId);
-    const listed = this.commandsOf(conversationId).filter(t => !t.isRunning).length;
-    this.unlistedSignal.update(t => new Map([...t, [conversationId, page.count - listed]]));
+    this.unlistedSignal.update(t => new Map([...t, [conversationId, page.count - listed.length]]));
+  }
+
+  private endedOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => !t.isRunning);
+  }
+
+  private insertAfter(conversationId: string, taskId: string, page: BackgroundTaskPage): void {
+    const tasks = this.tasksOf(conversationId);
+    const listed = new Set(tasks.map(t => t.id));
+    const at = tasks.findIndex(t => t.id === taskId) + 1;
+    this.tasksSignal.update(t => new Map([...t, [conversationId,
+      [...tasks.slice(0, at), ...page.tasks.filter(u => !listed.has(u.id)), ...tasks.slice(at)]]]));
+  }
+
+  private trim(conversationId: string, count: number): void {
+    const gone = new Set(this.endedOf(conversationId).slice(count));
+    this.tasksSignal.update(t => new Map([...t, [conversationId, this.tasksOf(conversationId).filter(u => !gone.has(u))]]));
   }
 
   private reload(): void {
@@ -337,12 +366,14 @@ export class BackgroundTaskStoreService {
     const tasks = this.tasksSignal().get(payload.chatId);
     if (Object.isUndefined(tasks))
       return;
-    if (this.unlistedOf(payload.chatId) > 0 && !this.finishedOf(payload.chatId).some(t => String(t.endedAt) <= payload.clearedAt)) {
+    if (this.unlistedOf(payload.chatId) > 0 && !this.endedOf(payload.chatId).some(t => String(t.endedAt) <= payload.clearedAt)) {
       void this.load(payload.chatId);
       return;
     }
-    const gone = new Set(tasks.filter(t => !Object.isNull(t.endedAt) && t.endedAt <= payload.clearedAt).map(t => t.id));
+    const gone = new Set(tasks.filter(t => Object.isNull(t.subAgentId) && !Object.isNull(t.endedAt) && t.endedAt <= payload.clearedAt).map(t => t.id));
     this.nexts.delete(payload.chatId);
+    if (this.pagesFailed.delete(payload.chatId))
+      this.loadErrorsSignal.update(t => BackgroundTaskStoreService.without(t, payload.chatId));
     this.tasksSignal.update(t => new Map([...t, [payload.chatId, tasks.filter(u => !gone.has(u.id))]]));
     this.unlistedSignal.update(t => BackgroundTaskStoreService.without(t, payload.chatId));
     this.stopErrorsSignal.update(t => new Map([...t].filter(([id]) => !gone.has(id))));

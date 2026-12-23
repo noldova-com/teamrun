@@ -924,6 +924,43 @@ describe("BackgroundTasksViewComponent", () => {
     expect([document.activeElement === rowToggle("job 9"), titles(finished()).at(-1)]).toEqual([true, "job 9"]);
   });
 
+  it("keeps the task being read, its output and the focus past the first page as the list is read again", async () => {
+    tasks = finishedJobs(Resources.backgroundTaskPageSize);
+    const count = Resources.backgroundTaskPageSize + 11;
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, count)
+      : SampleData.tasks(finishedJobs(11, "old", -200), false, count));
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    while (!Object.isNull(finished().querySelector(".tasks-more"))) {
+      moreButton().click();
+      await settle();
+    }
+    rowToggle("old 10").click();
+    rowToggle("old 10").focus();
+    await settle();
+
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(3));
+    await settle();
+
+    expect([document.activeElement === rowToggle("old 10"), texts(".nol-tool-call-output", row("old 10")), titles(finished()).at(-1), texts(".tasks-count")])
+      .toEqual([true, ["old 10 done"], "old 10", [`${count}`]]);
+  });
+
+  it("says there are no tasks once a clear follows a page that failed", async () => {
+    tasks = finishedJobs(10);
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40)
+      : Promise.reject(new Error("The runtime is busy.")));
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    moreButton().click();
+    await settle();
+    expect(texts(".tasks-error")).toEqual(["The runtime is busy."]);
+
+    context.emit(EventName.BackgroundTasksCleared, cleared(0, 40).toJson());
+    await settle();
+
+    expect([texts(".tasks-error"), element().querySelector(".tasks-failure"), texts(".tasks-empty")]).toEqual([[], null, [Resources.noBackgroundTasksText]]);
+  });
+
   it("lets the last finished task go as a newer one ends when nobody reads it, also while Finished is folded", async () => {
     tasks = finishedJobs(12);
     await create();

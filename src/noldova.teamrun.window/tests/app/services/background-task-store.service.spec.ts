@@ -17,8 +17,7 @@ import {
   BackgroundTasksClearedPayload,
   ChatIdParams,
   EventName,
-  MethodName,
-  Resources as ProtocolResources
+  MethodName
 } from "@noldova/teamrun.protocol";
 
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
@@ -360,22 +359,89 @@ describe("BackgroundTaskStoreService", () => {
       .toEqual([["t2", "t5"], 2, new BackgroundTaskClearParams("c1", at).toJson()]);
   });
 
-  it("lists as many finished tasks as it held when it reads a chat again, up to the largest page", async () => {
-    const held = Array.from({ length: ProtocolResources.maximumPageSize + 1 }, (_, i) =>
-      new BackgroundTask(`h${i}`, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null));
+  it("keeps the older tasks it held when it reads a chat again, as many as the chat still has, and goes on after the last of them", async () => {
+    const held = Array.from({ length: 5 }, (_, i) => new BackgroundTask(`h${i}`, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null));
     context.answer(MethodName.BackgroundTaskList, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId)
-      ? SampleData.tasks(held.slice(0, 100), true, held.length) : SampleData.tasks(held.slice(100), false, held.length));
+      ? SampleData.tasks(held.slice(0, 2), true, 6) : SampleData.tasks(held.slice(2), true, 6));
+    const read = async (listed: readonly BackgroundTask[], count: number): Promise<readonly [readonly string[], number]> => {
+      const asked = context.count(MethodName.BackgroundTaskList);
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(listed, true, count));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect([context.count(MethodName.BackgroundTaskList), tasks.tasksOf("c1")[0]?.id]).toEqual([asked + 1, listed[0]?.id]));
+      return [tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1")];
+    };
     tasks.watch("c1");
-    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(100));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(2));
     await tasks.loadMore("c1");
-    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(held.slice(0, 150), true, held.length));
 
-    context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(150));
-    context.emit(EventName.StateInvalidated, null);
+    const whole = await read([later, ...held.slice(0, 1)], 7);
+    await tasks.loadMore("c1");
+    const fewer = await read([done, later], 4);
 
+    expect([whole, fewer]).toEqual([[["t4", "h0", "h1", "h2", "h3", "h4"], 1], [["t1", "t4", "h0", "h1"], 0]]);
     expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
-      .map(t => BackgroundTaskListParams.fromJson(t.parameters).limit)).toEqual([100, 100, ProtocolResources.maximumPageSize, 150]);
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)).toEqual([null, "h1", null, "h4", null]);
+  });
+
+  it("reads on to the tasks it held when more ended meanwhile than a page lists, and drops those the chat no longer has", async () => {
+    const ended = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null);
+    const lists = new HeldAnswers();
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    tasks.watch("c1");
+    lists.resolve(0, SampleData.tasks([ended("h0"), ended("h1"), ended("h2")], false, 3));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(1, SampleData.tasks([running, ended("n0"), ended("n1")], true, 6));
+    await asked(3);
+    context.emit(EventName.BackgroundTaskUpdated, ended("t2").toJson());
+    lists.resolve(2, SampleData.tasks([ended("n2"), ended("h0")], true, 6));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2", "n0", "n1", "n2", "h0", "h1"]));
+    const joined = tasks.unlistedOf("c1");
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(3, SampleData.tasks([ended("m0")], true, 2));
+    await asked(5);
+    lists.resolve(4, SampleData.tasks([ended("m1")], false, 2));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["m0", "m1"]));
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(5, SampleData.tasks([ended("o0")], true, 9));
+    await asked(7);
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(7, SampleData.tasks([ended("p0")], true, 2));
+    await asked(9);
+    lists.resolve(6, SampleData.tasks([ended("o1")], false, 9));
+    lists.resolve(8, SampleData.tasks([ended("p1")], false, 2));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["p0", "p1"]));
+
+    expect([joined, tasks.unlistedOf("c1")]).toEqual([0, 0]);
+  });
+
+  it("drops a page's failure, or a page still on its way, with the tasks a clear removed", async () => {
+    const lists = new HeldAnswers();
+    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    tasks.watch("c1");
+    lists.resolve(0, SampleData.tasks([done], true, 3));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(1));
+    const failing = tasks.loadMore("c1");
+    lists.reject(1, new Error("No page"));
+    await failing;
+    const before = [tasks.loadErrorOf("c1"), tasks.isPageFailed("c1")];
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 3).toJson());
+    const after = [tasks.loadErrorOf("c1"), tasks.isPageFailed("c1")];
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(2, SampleData.tasks([done], true, 3));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(1));
+    const pending = tasks.loadMore("c1");
+    context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 3).toJson());
+    lists.reject(3, new Error("No page"));
+    await pending;
+
+    expect([before, after, tasks.loadErrorOf("c1"), tasks.isPageFailed("c1"), tasks.loadingMore().has("c1"), tasks.tasksOf("c1")])
+      .toEqual([["No page", true], [null, false], null, false, false, []]);
   });
 
   it("words a failure that isn't an error by its own text, and clears a stop's failure when stopped again", async () => {
@@ -441,23 +507,23 @@ describe("BackgroundTaskStoreService", () => {
     context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([later], false, 3));
     tasks.retry("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(4));
-    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done], true, 2));
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, done], true, 3));
     tasks.retry("c1");
-    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2", "t1"]));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2", "t1", "t4"]));
 
     context.fail(MethodName.BackgroundTaskList, "No page");
     await tasks.loadMore("c1");
     const failed = tasks.loadErrorOf("c1");
     context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, done], true, 3));
     context.emit(EventName.StateInvalidated, null);
-    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(4));
     const reloaded = tasks.loadErrorOf("c1");
     context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running], false, 0));
     tasks.retry("c1");
 
     await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2"]));
     expect([failed?.includes("No page"), reloaded, context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskList))
-      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)]).toEqual([true, null, [null, "t1", "t1", null, "t1", null, null]]);
+      .map(t => BackgroundTaskListParams.fromJson(t.parameters).afterTaskId)]).toEqual([true, null, [null, "t1", "t1", null, "t4", null, null]]);
   });
 
   it("forgets a deleted chat's failures and count, and lists it afresh when retried", async () => {

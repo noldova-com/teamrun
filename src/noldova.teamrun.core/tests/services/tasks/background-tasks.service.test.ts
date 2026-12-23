@@ -377,6 +377,19 @@ export class BackgroundTasksServiceTests {
   }
 
   @TestMethod
+  public async keepsAFinishedSubAgentsRecordWhenTheFinishedTasksAreCleared(): Promise<void> {
+    const { service } = BackgroundTasksServiceTests.create();
+    await service.startAsync("conv-1", "msg-1", "claude", new TaskStart("item-1", "npm test", () => Promise.resolve()));
+    await service.startAsync("conv-1", "msg-1", "claude", new TaskStart("item-2", "Explore", () => Promise.resolve(), "toolu_1"));
+    await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
+    await service.endAsync("msg-1", new TaskEnd("item-2", BackgroundTaskStatus.Completed, 0));
+
+    const cleared = await service.clearFinishedAsync(new BackgroundTaskClearParams("conv-1", BackgroundTasksServiceTests.later));
+
+    Assert.areEqual("1:Explore", `${cleared.count}:${(await service.listAsync(new ChatIdParams("conv-1"))).map(t => t.command).join(",")}`);
+  }
+
+  @TestMethod
   public async keepsAClearedTaskForgottenWhenAnotherChatIsDeleted(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create();
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm test", () => Promise.resolve()));

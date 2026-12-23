@@ -2715,8 +2715,8 @@ export interface IBackgroundTasksService {
   listRunning(): readonly BackgroundTask[];
 
   /**
-   * Forgets a conversation's tasks that had ended by the given time, keeping its running ones and
-   * those that ended later, and publishes `BackgroundTasksCleared` when it forgot any; a task its
+   * Forgets a conversation's tasks that had ended by the given time, keeping its running ones,
+   * those that ended later and every sub-agent's record, and publishes `BackgroundTasksCleared` when it forgot any; a task its
    * provider reports again stays forgotten.
    * @param params The conversation and the end of the newest task to forget.
    * @returns The conversation, that end, and how many tasks were forgotten.
