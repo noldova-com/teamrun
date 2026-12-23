@@ -19,8 +19,6 @@ const MESSAGES = 3_000;
 const LINE = "a line of made-up output, number 0123456789\n";
 const STEPS: readonly number[] = [1_200, ...Array.from({ length: Number(process.env["PASSES"] ?? "10") }, () => 3_000)];
 const MOST_STEPS = 2_000;
-const MOST_EMPTY_SHARE = 0.1;
-const MOST_IN_A_ROW = 12;
 const MOST_MISSING_SHARE = 0.02;
 const PARTS = 10;
 
