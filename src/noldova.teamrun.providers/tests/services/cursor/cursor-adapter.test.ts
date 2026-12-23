@@ -381,6 +381,21 @@ export class CursorAdapterTests {
   }
 
   @TestMethod
+  @TestData(true, "agent")
+  @TestData(false, "")
+  public async namesTheModeCursorLeavesPlanForWhenPlanIsAlsoTheChosenModeAndNoneWhileItStaysInPlan(planFirst: boolean, expected: string): Promise<void> {
+    await using host = new CursorTestHost();
+    const listener = new RecordingTurnListener();
+    listener.decisions.push(Resources.acpApprovePlanOption);
+    const asked = host.request("cursor-plan", Resources.cursorPlanMode);
+
+    const turn = await host.createAdapter().runTurn(asked.withRequested(asked.requested.withPlanFirst(planFirst)), listener, new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+    Assert.areEqual(expected, listener.workingModes.join(","));
+  }
+
+  @TestMethod
   public async runsInItsProfilesFoldersWithoutThePersonsKeysOrCursorSettings(): Promise<void> {
     await using host = new CursorTestHost();
     const listener = new RecordingTurnListener();

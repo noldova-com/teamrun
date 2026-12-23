@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { type ProviderContextWindows, type ProviderMode, ProviderModel, type ProviderSpeed, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ModelNames, type ProviderContextWindows, type ProviderMode, ProviderModel, type ProviderSpeed,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
@@ -24,11 +25,13 @@ export class ModelCatalog {
   public readonly defaultTakesListedEfforts: boolean;
 
   public readonly planMode: string | null;
+  private readonly names: ModelNames;
 
   public constructor(models: readonly ProviderModel[], fetchedAt: number, failed: boolean, signedIn: boolean | null = null, empty: boolean = false,
     planName: string | null = null, awaitsTurn: boolean = false, modes: readonly ProviderMode[] = [], defaultMode: string | null = null,
     defaultTakesListedEfforts: boolean = false, planMode: string | null = null) {
     this.models = [...models];
+    this.names = new ModelNames(this.models);
     this.fetchedAt = fetchedAt;
     this.failed = failed;
     this.signedIn = signedIn;
@@ -70,7 +73,7 @@ export class ModelCatalog {
   }
 
   public modelOf(model: string | null): ProviderModel | undefined {
-    return ProviderModel.findIn(this.models, model) ?? this.familyOf(model);
+    return this.names.modelOf(model);
   }
 
   public isChosen(model: ProviderModel, chosen: string | null): boolean {
@@ -78,7 +81,7 @@ export class ModelCatalog {
   }
 
   public familyOf(model: string | null): ProviderModel | undefined {
-    return Object.isNull(model) || this.models.some(t => t.matches(model)) ? undefined : this.models.find(t => t.effortLevels?.includes(model) === true);
+    return this.names.familyOf(model);
   }
 
   public effortLevelsOf(model: string | null): readonly string[] {
@@ -91,8 +94,7 @@ export class ModelCatalog {
   }
 
   public selectedEffortOf(model: string | null): string | null {
-    const listed = this.modelOf(model);
-    return listed?.configuredEffort ?? listed?.defaultEffort ?? null;
+    return this.names.selectedEffortOf(model);
   }
 
   public static effortNameIn(catalog: ModelCatalog | null | undefined, model: string | null, effort: string | null): string {
@@ -100,9 +102,7 @@ export class ModelCatalog {
   }
 
   public effortName(model: string | null, effort: string | null): string {
-    const listed = this.modelOf(model);
-    const level = effort ?? (Object.isUndefined(this.familyOf(model)) ? this.selectedEffortOf(model) : model);
-    return Object.isNull(level) ? Resources.formatEffort(null) : listed?.effortNames[level] ?? Resources.formatEffort(level);
+    return this.names.effortName(model, effort) ?? Resources.formatEffort(null);
   }
 
   public effortNote(model: string | null, effort: string): string | null {

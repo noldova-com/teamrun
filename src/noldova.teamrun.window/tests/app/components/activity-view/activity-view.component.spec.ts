@@ -22,6 +22,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -35,6 +36,8 @@ describe("ActivityViewComponent", () => {
     [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt follows the **architecture**.", null, SampleData.timestamp)]);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ActivityViewComponent>;
+
+  beforeAll(() => EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce"));
 
   beforeEach(async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
@@ -57,6 +60,8 @@ describe("ActivityViewComponent", () => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
+
+  afterAll(() => EmulatedMediaFixture.resetAsync());
 
   it("shows a thought's text in Markdown once its step opens, as the chat's reply does", async () => {
     const root = PartReads.elementOf(fixture.nativeElement);

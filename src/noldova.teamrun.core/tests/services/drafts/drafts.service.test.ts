@@ -294,7 +294,8 @@ export class DraftsServiceTests {
 
     Assert.areEqual(1, host.log.lines.length);
     Assert.isFalse(existsSync(dirname(DraftsServiceTests.pathOf(saved, 0))));
-    Assert.areEqual(basename(DraftsServiceTests.pathOf(held, 0)), readdirSync(dirname(DraftsServiceTests.pathOf(held, 0))).join(","));
+    Assert.areEqual([basename(DraftsServiceTests.pathOf(held, 0)), "left-by-a-crash.txt"].sort().join(","),
+      readdirSync(dirname(DraftsServiceTests.pathOf(held, 0))).sort().join(","));
   }
 
   @TestMethod
@@ -318,9 +319,8 @@ export class DraftsServiceTests {
       syncBuiltinESMExports();
     }
 
-    const tail = chat.id.slice(-12);
-    Assert.areEqual(`The draft files of the chat ending in "${tail}" were not removed: EBUSY.\n`
-      + `The draft files of the chat ending in "${tail}" were not removed: string.`, host.log.lines.join("\n"));
+    Assert.areEqual(`The draft files of the chat ending in "${chat.id.slice(-12)}" were not removed: EBUSY.\n`
+      + "Files that go with an earlier delete were not all removed, and the next start tries again: string.", host.log.lines.join("\n"));
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(first, 0)));
   }
 
@@ -347,7 +347,7 @@ export class DraftsServiceTests {
   }
 
   @TestMethod
-  public async sweepsPastAnUnreadableDraftAndKeepsItsFiles(): Promise<void> {
+  public async discardsADraftItCannotReadAndKeepsItsFilesAndEveryFileNoDeleteWroteDown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
@@ -356,35 +356,30 @@ export class DraftsServiceTests {
     mkdirSync(stray);
     writeFileSync(join(stray, "b.txt"), "b");
 
+    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, saved.revision));
     await host.drafts.sweepAsync();
 
+    Assert.isNull(await host.drafts.readAsync(new ChatIdParams(chat.id)));
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(saved, 0)));
-    Assert.isFalse(existsSync(stray));
+    Assert.isTrue(existsSync(stray));
     Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, host.log.lines.join("\n"));
   }
 
   @TestMethod
-  public async sweepsPastEachDraftWhoseSelectFailsKeepingItsFilesAndStillSweepsTheSentFiles(): Promise<void> {
+  public async removesNothingAndLogsWhyWhenItCannotReadWhatDeletesWroteDown(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const first = await host.createChatAsync();
-    const second = await host.createChatAsync();
-    const saved = await host.drafts.saveAsync(new DraftSaveParams(first.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
-    const kept = await host.drafts.saveAsync(new DraftSaveParams(second.id, "Keep", [DraftsServiceTests.upload("b.txt", "b")]));
-    const stray = join(host.directory.path, "attachments", "stray.txt");
-    writeFileSync(stray, "left by a crash");
-    await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE drafts RENAME TO draftsGone"));
+    const chat = await host.createChatAsync();
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    await host.context.database.connection.executeAsync(new SqlQuery("ALTER TABLE owedRemovals RENAME TO removalsGone"));
 
     await host.drafts.sweepAsync();
 
     Assert.isTrue(existsSync(DraftsServiceTests.pathOf(saved, 0)));
-    Assert.isTrue(existsSync(DraftsServiceTests.pathOf(kept, 0)));
-    Assert.isFalse(existsSync(stray));
-    Assert.areEqual([first.id, second.id].map(t => `The draft of the chat ending in "${t.slice(-12)}" was not read, so its files were kept: ERR_SQLITE_ERROR.`).sort().join("\n"),
-      [...host.log.lines].sort().join("\n"));
+    Assert.areEqual("Files that go with an earlier delete were not all removed, and the next start tries again: ERR_SQLITE_ERROR.", host.log.lines.join("\n"));
   }
 
   @TestMethod
-  public async sweepKeepsADraftsFilesAfterItsDataFolderMoved(): Promise<void> {
+  public async discardsADraftsFilesAfterItsDataFolderMoved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
@@ -394,9 +389,45 @@ export class DraftsServiceTests {
       [], saved.revision, saved.updatedAt);
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE drafts SET json = ? WHERE chatId = ?",
       [JSON.stringify(moved.toJson()), chat.id]));
-    writeFileSync(join(dirname(DraftsServiceTests.pathOf(saved, 0)), "left-by-a-crash.txt"), "c");
+
+    await host.drafts.discardAsync(new DraftDiscardParams(chat.id, saved.revision));
+
+    Assert.isFalse(existsSync(DraftsServiceTests.pathOf(saved, 0)));
+    Assert.areEqual(0, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async keepsADraftsFileThatAFailedRemovalLeftOnceTheDraftHoldsItAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const first = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    const remove = mock.method(fs, "rmSync", (): void => {
+      throw new BusyFileError("Simulated busy file", null);
+    });
+    syncBuiltinESMExports();
+    try {
+      await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Without it", []));
+    }
+    finally {
+      remove.mock.restore();
+      syncBuiltinESMExports();
+    }
+    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "With it", first.attachments.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path))));
 
     await host.drafts.sweepAsync();
+
+    Assert.isTrue(existsSync(DraftsServiceTests.pathOf(first, 0)));
+  }
+
+  @TestMethod
+  public async leavesTheDraftsKeptFileWhenASaveFailsAndRemovesOnlyTheOneItWrote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const saved = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")]));
+    await host.context.database.connection.executeAsync(new SqlQuery("CREATE TRIGGER failDraftUpdate BEFORE UPDATE ON drafts BEGIN SELECT RAISE(ABORT, 'boom'); END"));
+
+    await Assert.throwsAsync(() => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Changed",
+      [...saved.attachments.map(t => new AttachmentInput(t.name, t.mediaType, null, t.path)), DraftsServiceTests.upload("b.txt", "b")])), Error);
 
     Assert.areEqual(basename(DraftsServiceTests.pathOf(saved, 0)), readdirSync(dirname(DraftsServiceTests.pathOf(saved, 0))).join(","));
   }

@@ -201,6 +201,14 @@ export class Message {
       this.isAwaited, this.isChatStarted);
   }
 
+  public withSequence(sequence: number): Message {
+    if (sequence === this.sequence)
+      return this;
+    return new Message(this.id, this.chatId, sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited, this.isChatStarted);
+  }
+
   public withAwaited(): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
       this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,

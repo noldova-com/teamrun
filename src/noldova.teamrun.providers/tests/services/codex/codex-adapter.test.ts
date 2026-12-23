@@ -1002,7 +1002,8 @@ export class CodexAdapterTests {
   public async runsAKeyedProviderOnAnAppServerPerKeyThatGetsTheKeyOnlyInItsLoginRequestAndKeepsItInMemoryAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const starter = new WatchingProcessStarter(() => undefined);
-    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(starter));
+    const environment = { PATH: host.environment["PATH"], SystemRoot: host.environment["SystemRoot"] };
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), environment, host.programs.wrap(starter));
     const keyed = host.createProvider().withApiKey("k1");
     const listener = new RecordingTurnListener();
     try {
@@ -1020,8 +1021,10 @@ export class CodexAdapterTests {
       Assert.areEqual(NamedApiKeys.valueOf("k1"), echoed.readString("loginApiKey"));
       Assert.isNull(echoed.readNullableString("apiKey"));
       Assert.areEqual([keyedServer, keyedServer, "app-server -c features.apps=false"].join(","), servers.join(","));
-      Assert.isFalse(servers.some(t => t.includes("placeholder-")));
-      Assert.isFalse(starter.environments.some(t => Object.values(t).some(value => String(value).includes("placeholder-"))));
+      for (const key of [NamedApiKeys.valueOf("k1"), NamedApiKeys.valueOf("k2")]) {
+        Assert.isFalse(servers.some(t => t.includes(key)));
+        Assert.isFalse(starter.environments.some(t => Object.values(t).some(value => value?.includes(key) === true)));
+      }
     }
     finally {
       await adapter.shutdown();

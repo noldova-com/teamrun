@@ -337,6 +337,8 @@ export class ComposerComponent {
   private readonly isReading: Signal<boolean>;
   protected readonly canSend: Signal<boolean>;
   protected readonly unavailableReason: Signal<string | null>;
+  protected readonly startsUnprovided: Signal<boolean>;
+  private readonly hasNoProvider: Signal<boolean>;
   protected readonly unlistedReason: Signal<string | null>;
   protected readonly defaultModelName: Signal<string | null>;
   protected readonly defaultModelLabel: Signal<string>;
@@ -366,6 +368,7 @@ export class ComposerComponent {
     const store = this.store;
     this.teammateMentions = computed(() => Object.isNull(this.teammateId()) && !this.isFanOut() ? store.teammates().map(t => new TeammateMention(t.id, t.name)) : []);
     this.ownChoice = computed(() => this.choices.choiceOf(this.conversationId()), { equal: (a, b) => a === b || (!Object.isNull(a) && a.equals(b)) });
+    this.hasNoProvider = computed(() => store.loaded() && store.providers().length === 0);
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
@@ -456,7 +459,7 @@ export class ComposerComponent {
     this.chosenProfileDir = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.profileDir ?? null);
     this.defaultLabel = computed(() => {
       const disabled = store.providers().find(t => t.id === this.chosenProvider() && !t.enabled);
-      return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? Resources.teamRunLabel
+      return Object.isUndefined(disabled) ? this.selectedProvider()?.fullLabel ?? store.kinds().find(t => t.id === this.kind())?.displayName ?? this.unnamedLabel()
         : Resources.formatDisabledProviderOption(ProviderChoice.ofProvider(disabled, store.kinds()).fullLabel);
     });
     this.chatContext = computed(() => this.several() ? null : store.contextOf(this.conversationId(), this.settingsId()));
@@ -519,7 +522,10 @@ export class ComposerComponent {
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
     this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStopping())));
+    this.startsUnprovided = computed(() => this.hasNoProvider() && Object.isNull(this.kind()) && Object.isNullOrUndefined(this.keptChoice()));
     this.unavailableReason = computed(() => {
+      if (this.hasNoProvider())
+        return Resources.formatNoProviderYet(store.foundKindNames());
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
         return null;
@@ -621,7 +627,7 @@ export class ComposerComponent {
       if (this.several())
         return this.addressed().map(t => Resources.formatMention(t.name)).join(Resources.teammateNamesSeparator);
       const responder = this.responder();
-      return Object.isNull(responder) ? this.chosenDescriptor()?.displayName ?? Resources.teamRunLabel : Resources.formatMention(responder.name);
+      return Object.isNull(responder) ? this.chosenDescriptor()?.displayName ?? this.unnamedLabel() : Resources.formatMention(responder.name);
     });
     this.buttonLabel = computed(() => this.several() ? this.who()
       : [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
@@ -662,27 +668,33 @@ export class ComposerComponent {
       untracked(() => this.loadModels());
     });
     effect(() => {
+      if (this.hasNoProvider() && store.kinds().length > 0)
+        untracked(() => void store.searchFoundKinds());
+    });
+    effect(() => {
       const kinds = store.kinds();
       const own = this.ownChoice();
       const kept = this.keptChoice();
       const conversationId = this.conversationId();
       const preferred = store.defaultTeammate();
       const only = store.onlyTeammateChoice();
+      const starting = store.startingKind();
       untracked(() => {
-        const first = kinds.at(0);
-        if (Object.isUndefined(first))
+        if (kinds.length === 0)
           return;
         const follows = !Object.isNullOrUndefined(kept) && (conversationId !== this.keptConversationId || !ComposerComponent.sameResponder(kept, this.lastKept));
         const fresh = Object.isNullOrUndefined(kept) ? ComposerSettings.startingWith(preferred, null) ?? only : null;
         const current = this.currentSettings();
         const carried = Object.isNull(current) ? this.defaults.defaultChoice()
           : conversationId === this.keptConversationId ? null : current.withResponder(null);
-        const found = own ?? fresh ?? carried?.withMode(null) ?? null;
+        const found = own ?? store.inheritedChoiceOf(fresh ?? carried?.withMode(null) ?? null);
+        if (Object.isNull(found) && Object.isNullOrUndefined(kept) && conversationId !== this.keptConversationId)
+          this.applySettings(null);
         const opens = Object.isNull(own) && Object.isNullOrUndefined(kept) && (!Object.isNull(found) || Object.isNull(this.kind()));
         const local = opens ? this.store.startingChoiceOf(this.store.membersOf(conversationId).map(t => t.teammateId), found) : found;
         const listed = Object.isNull(local) || !kinds.some(t => t.id === local.kind) ? null : local;
-        const base = listed ?? this.currentSettings() ?? new ComposerSettings(first.id, null, null, null);
-        const remembered = follows ? base.following(kept) : local;
+        const base = listed ?? this.currentSettings() ?? (Object.isNull(starting) ? null : new ComposerSettings(starting, null, null, null));
+        const remembered = !follows ? local : Object.isNull(base) ? ComposerSettings.fromResponder(kept) : base.following(kept);
         const applies = !Object.isNull(remembered) && kinds.some(t => t.id === remembered.kind);
         if (applies) {
           if (!remembered.equals(this.currentSettings()))
@@ -690,8 +702,8 @@ export class ComposerComponent {
           if (follows && !remembered.equals(own))
             this.choices.remember(conversationId, remembered);
         }
-        else if (Object.isNull(this.kind()))
-          this.selectKind(first.id, false);
+        else if (Object.isNull(this.kind()) && !Object.isNull(starting))
+          this.selectKind(starting, false);
         if (!follows || applies) {
           this.keptConversationId = conversationId;
           this.lastKept = kept;
@@ -1607,6 +1619,10 @@ export class ComposerComponent {
     return this.isFanOut() ? this.keptDrafts : this.chatDrafts;
   }
 
+  private unnamedLabel(): string {
+    return this.hasNoProvider() ? Resources.noProviderAddedLabel : Resources.teamRunLabel;
+  }
+
   private viewedImages(): readonly ViewedImage[] {
     const conversationId = this.conversationId();
     return this.attachments().map(t => t.viewedImageIn(conversationId)).filter(t => !Object.isNull(t));
@@ -1630,15 +1646,15 @@ export class ComposerComponent {
     return a === b || (!Object.isNullOrUndefined(a) && !Object.isNullOrUndefined(b) && JSON.stringify(a.toJson()) === JSON.stringify(b.toJson()));
   }
 
-  private applySettings(settings: ComposerSettings): void {
+  private applySettings(settings: ComposerSettings | null): void {
     this.reconcileProvider = null;
-    this.kind.set(settings.kind);
-    this.model.set(settings.model);
-    this.effort.set(settings.effort);
-    this.speed.set(settings.speed);
-    this.mode.set(settings.mode);
-    this.providerId.set(settings.providerId);
-    this.responderId.set(settings.responderTeammateId);
+    this.kind.set(settings?.kind ?? null);
+    this.model.set(settings?.model ?? null);
+    this.effort.set(settings?.effort ?? null);
+    this.speed.set(settings?.speed ?? null);
+    this.mode.set(settings?.mode ?? null);
+    this.providerId.set(settings?.providerId ?? null);
+    this.responderId.set(settings?.responderTeammateId ?? null);
   }
 
   private async send(delivery: MessageDelivery | null = null): Promise<void> {
