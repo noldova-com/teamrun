@@ -346,7 +346,7 @@ Open the line for a row for each of them, and open a row for what that one left.
 
 ![The failed build's row opened too, with the build's output under it](/screenshots/messages-notices-failed.png)
 
-Each one's menu, which shows when you point at the message, has:
+Each one's menu, which shows when you point at the message, and always when the message couldn't be sent, has:
 
 - **Edit:** change its text.
   (Up in an empty box edits the last one.)
