@@ -238,7 +238,7 @@ export class ChangeSignalTests {
     const stop = new AbortController();
     const waited = host.until("the install", () => installation.installs === 1);
 
-    const install = installation.install(() => undefined, stop.signal, () => undefined);
+    const install = installation.install(() => undefined, stop.signal, () => undefined, () => undefined);
 
     await waited;
     stop.abort();

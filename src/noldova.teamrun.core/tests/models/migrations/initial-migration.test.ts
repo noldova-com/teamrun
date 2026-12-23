@@ -52,11 +52,11 @@ export class InitialMigrationTests {
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierPushes", "handoverSummaries", "instructionEdits",
       "messageContentUses", "messageContents", "messageFacts", "messageText", "messageText_config",
       "messageText_content", "messageText_data", "messageText_docsize", "messageText_idx", "messages", "openReplySteps", "organizations", "owedPushes", "owedReclaims",
-      "owedRemovals", "personFlags", "preferences", "projects",
-      "providers", "pullRequestPushes", "readingPositions", "removedApiKeyDigests", "runOutputs", "sharedMcpServers", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
+      "owedRemovals", "personFlags", "preferences", "projects", "providerUpdates",
+      "providers", "pullRequestPushes", "readingPositions", "removedApiKeyDigests", "runOutputs", "sessionReminders", "sharedMcpServers", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
       "teammates", "waitingMessages"
     ].join(","), tables.join(","));
-    Assert.areEqual(30, indexes.filter(t => t.startsWith("IX_")).length);
+    Assert.areEqual(31, indexes.filter(t => t.startsWith("IX_")).length);
     Assert.areEqual("UX_messages_chatId_sequence,UX_projects_rootPath,UX_sharedMcpServers_name,UX_teammates_name", indexes.filter(t => t.startsWith("UX_")).join(","));
     const orphan = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c', 'missing', '{}', 't', 't')";
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery(orphan)), Error);

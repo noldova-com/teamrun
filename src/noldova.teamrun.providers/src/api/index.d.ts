@@ -13,7 +13,7 @@ import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
   AccountInfo, EffortLevel, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions,
-  SDKMessage, SDKUserMessage, Settings
+  PostToolUseHookInput, SDKMessage, SDKUserMessage, SessionCronSummary, StopHookInput, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -24,6 +24,8 @@ import type {
   ForkRequest,
   IAcpAgentCatalog,
   ILog,
+  ReminderReport,
+  TurnReminder,
   IProviderAdapter,
   IProviderApiKeys,
   IProviderKindInstallation,
@@ -2645,7 +2647,8 @@ export declare class AcpAgentInstaller implements IProviderKindInstallation {
    * be read; without it, the latest is `null` and the registry isn't read.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -4584,9 +4587,7 @@ export declare class Resources {
   public static readonly npmRegistryAddress: string;
   public static readonly npmLatestSuffix: string;
   public static readonly npmVersionField: string;
-  public static readonly npmDistTagsPrefix: string;
-  public static readonly npmDistTagsSuffix: string;
-  public static readonly npmLatestTag: string;
+  public static readonly npmDeprecatedField: string;
   public static readonly npmVersionsField: string;
   public static readonly npmAbbreviatedContentType: string;
   public static readonly opencodeNpmMajor: string;
@@ -4594,6 +4595,11 @@ export declare class Resources {
   public static readonly npmGlobalModulesSegments: readonly string[];
   public static readonly npmGlobalInstallArguments: readonly string[];
   public static readonly npmUpdateTimeout: number;
+  public static readonly npmNoticePattern: RegExp;
+  public static readonly npmErrorPattern: RegExp;
+  public static readonly npmFieldPattern: RegExp;
+  public static readonly npmTagPattern: RegExp;
+  public static readonly npmSentencePattern: RegExp;
   public static readonly codexNpmPackage: string;
   public static readonly claudeNpmPackage: string;
   public static readonly copilotNpmPackage: string;
@@ -5487,6 +5493,8 @@ export declare class Resources {
   public static readonly allowBehavior: "allow";
   public static readonly denyBehavior: "deny";
   public static readonly preToolUseHookEvent: "PreToolUse";
+  public static readonly postToolUseHookEvent: "PostToolUse";
+  public static readonly stopHookEvent: "Stop";
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -6821,6 +6829,23 @@ export declare class Resources {
   public static readonly claudeToolTimeout: number;
   public static readonly claudeToolGateLimit: number;
   public static readonly claudeToolGateHookSeconds: number;
+  /** The tools Claude sets and cancels its reminders with, the end of a prompt Claude Code cut, and how long a session stays open for a reminder. */
+  public static readonly claudeCronCreateTool: string;
+  public static readonly claudeCronDeleteTool: string;
+  public static readonly claudeWakeupTool: string;
+  public static readonly claudeReminderTools: string;
+  public static readonly claudeCronIdKey: string;
+  public static readonly claudeCronPromptKey: string;
+  public static readonly claudeCronRecurringKey: string;
+  public static readonly claudeCronScheduleKey: string;
+  public static readonly claudeCutPrompt: RegExp;
+  /** For how long Claude Code keeps a repeating reminder: 30 days from this version on, 7 days when an earlier one set it. */
+  public static readonly claudeLongRemindersVersion: string;
+  public static readonly reminderLifetime: number;
+  public static readonly earlierReminderLifetime: number;
+  public static readonly reminderOpenWindow: number;
+  public static readonly reminderOnceGrace: number;
+  public static readonly reminderRepeatGrace: number;
   /**
    * What the own-MCP-servers switch covers for Codex beyond the servers it lists: the apps connected to the account.
    */
@@ -7806,9 +7831,14 @@ export declare class Resources {
   public static formatNpmUpdateNoNpm(name: string): string;
 
   /**
-   * Explains that npm's global install of a tool's newer version failed or ran out of time, with what npm printed.
+   * Says why npm's global install of a tool's newer version failed: that it ran out of time without an exit code, else npm's own reason, else the exit code.
    */
-  public static formatNpmUpdateFailed(name: string, version: string, exitCode: number | null, output: string): string;
+  public static formatNpmUpdateFailed(exitCode: number | null, reason: string | null): string;
+
+  /**
+   * The log's lines for npm's global install that failed or ran out of time, with all npm printed.
+   */
+  public static formatNpmUpdateOutput(name: string, version: string, exitCode: number | null, output: string): string;
 
   /**
    * Explains that npm finished, but the package in its prefix isn't the version it was asked for.
@@ -8468,6 +8498,14 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
+
+  /**
+   * The log line for a session's waiting reminders that weren't stored.
+   * @param sessionId The chat's Claude session.
+   * @param reason The error.
+   * @returns The text.
+   */
+  public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string;
 
   /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
@@ -9823,6 +9861,18 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
+   * Resumes a session without a message and keeps it open for its reminder, which Claude Code then starts the turn of.
+   * @param asked What a turn in the session would start with; its prompt isn't sent.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   * @param signal Gives up the opening.
+   */
+  public openSessionAsync(asked: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
+
+  /** @inheritdoc */
+  public sessionOpenedAt(nativeSessionId: string): number | null;
+
+  /**
    * Returns each open chat of these sessions that isn't in plan mode, or is still leaving it for an approved plan, to it now, so a turn one starts on its
    * own, when a background task ends, runs in plan mode from its start; a chat whose switch is refused or times out is logged and its session returned,
    * for the engine to stop its reply.
@@ -9838,6 +9888,11 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns At once; the chats close on their own.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
 
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
@@ -10205,6 +10260,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanLeavingAsync(): Promise<boolean>;
   public onPlanLeft(): void;
   public onPlanReturned(): void;
+  /** Passes the reminders on, with the keys in their prompts hidden. */
+  public onRemindersAsync(report: ReminderReport): Promise<void>;
+  public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
 }
@@ -10221,6 +10279,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    * @param diagnostics Masks the result the wake ends with.
    */
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public override onRemindersAsync(report: ReminderReport): Promise<void>;
 }
 
 /**
@@ -10805,6 +10864,40 @@ export interface IClaudeSubAgent {
 }
 
 /**
+ * The reminders that wait in one Claude session, as Claude Code's hooks report them.
+ */
+export declare class ClaudeReminders {
+  public constructor();
+
+  public get waiting(): readonly TurnReminder[];
+
+  /** Follows the version of Claude Code, which decides for how long it keeps the repeating reminders that Claude sets now. */
+  public noteVersion(version: string): void;
+
+  /** Sets the reminder that a resumed session is opened for. */
+  public expect(reminder: TurnReminder): void;
+
+  /**
+   * Follows a call of one of Claude's reminder tools.
+   * @param name The tool.
+   * @param input What Claude passed.
+   * @param response What the tool answered.
+   * @param now The time in milliseconds since 1970.
+   * @returns Whether the waiting reminders changed.
+   */
+  public noteTool(name: string, input: unknown, response: unknown, now: number): boolean;
+
+  /** Hands over the ids of the reminders that Claude cancelled since the last call. */
+  public takeRemoved(): readonly string[];
+
+  /** Takes over the reminders that Claude Code lists at the end of a turn, with the whole prompt where it cut one. */
+  public read(crons: readonly SessionCronSummary[], now: number): void;
+
+  /** Tells for how many milliseconds an idle session stays open for its reminders, 0 when none is due within 70 minutes. */
+  public openFor(now: number): number;
+}
+
+/**
  * Maps Claude Code's sub-agents in one chat's query to `SubAgent` details: each starts with its tool call, takes its model from its own frames, its
  * usage from its task's progress, and its end from its tool's result or its task's notification, and reports each change to the listener of the turn
  * that started it, under the same item id. A sub-agent that has ended is forgotten, with its turn, except its description for its task's notification.
@@ -11014,11 +11107,12 @@ export declare class ClaudeChat {
    * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
    * None by default, for a chat whose wakes all run.
    * @param stepLimit The most steps each of the query's replies may take, wakes included, or `null`, the default, for no limit.
+   * @param resumedId The session the query resumes, or `null`, the default, for a new one.
    */
   public constructor(launch: ClaudeLaunch, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
     refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
     requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[], signal: AbortSignal) => Promise<boolean>) | null,
-    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null);
+    timer?: ITimer, silenceLimit?: number, idleLimit?: number, reach?: LaunchReach, stepLimit?: number | null, resumedId?: string | null);
 
   /**
    * What the query was started with.
@@ -11104,8 +11198,15 @@ export declare class ClaudeChat {
   public revokeToken(endpoint: McpEndpoint): void;
 
   /**
-   * Whether the chat's query is known to be in its plan mode; a plan-first turn reuses only such a query. A query whose mode switch timed out may
-   * still take it later, so its mode is unknown, and a plan-first turn or a push to plan sends `plan` again.
+   * The permission mode the chat's query is in: the last one it was started in, switched to or named in a status message of Claude Code, whichever
+   * came last. `null` while it is unknown: after a switch that timed out, which Claude Code may still take, until a later switch is confirmed, whatever
+   * its status messages name meanwhile; and once a plan chosen directly is approved without a status message that named another mode, until one does.
+   */
+  public get workingMode(): string | null;
+
+  /**
+   * Whether the chat's query is known to be in its plan mode (`workingMode`); a plan-first turn reuses only such a query, and a plan-first turn or a
+   * push to plan sends `plan` again to any other.
    */
   public get isPlanning(): boolean;
 
@@ -11187,7 +11288,8 @@ export declare class ClaudeChat {
 
   /**
    * Switches the attached query out of its plan mode into the mode, as `leavePlan`, for a turn that doesn't plan first but whose chat Plan first
-   * returned to plan mode during it; nothing when the chat isn't in plan mode or the mode is plan mode itself.
+   * returned to plan mode during it; nothing when TeamRun didn't put the query in plan mode or the mode is plan mode itself. A query that then still
+   * counts as planning, since no status message has named the mode it left its plan for, has an unknown mode until one does.
    * @param mode The mode the turn runs in.
    * @returns The mode, once Claude Code took it, or `null` when the chat switched nothing.
    * @throws Error when Claude Code refuses it or doesn't take it within the request timeout, as `setPermissionMode`.
@@ -11330,6 +11432,26 @@ export declare class ClaudeChat {
    * Ends the input and closes the query, tolerating one that already ended.
    */
   public close(): void;
+
+  /** The session the chat holds: the one its process reported, or before that the one it was started to resume. */
+  public get heldSessionId(): string | null;
+
+  /** When the chat's process was started, in milliseconds since 1970. */
+  public readonly openedAt: number;
+
+  /**
+   * Follows a resumed session that got no message, and stays open until its reminder has started its turn.
+   * @param sessionId The session.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   */
+  public waitForReminder(sessionId: string, reminder: TurnReminder, listener: ITurnListener): void;
+
+  /** Keeps a reminder that Claude just set, or forgets one that it just cancelled, and reports what waits. */
+  public noteReminderToolAsync(input: PostToolUseHookInput): Promise<void>;
+
+  /** Reports the reminders that wait at the end of a turn. */
+  public noteRemindersAsync(input: StopHookInput): Promise<void>;
 }
 
 /**
@@ -11351,7 +11473,9 @@ export declare class ClaudeTurn {
    * @param leavePlan Leaves Claude Code's plan mode once the person allowed the reply's own `ExitPlanMode` call and it succeeded, a failure
    * or a wait past `requestTimeout` becoming a note, and the turn's result waits for it; `null`, the default, for a turn that never leaves plan
    * mode. Only once it resolves with a mode within `requestTimeout` does the turn report that mode to its listener's `onPlanLeftAsync`, so a
-   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it; `null` reports nothing.
+   * session that stays in plan mode, or whose switch is still unanswered, is never reported as out of it. With `null`, as when Plan was chosen
+   * directly, the turn reports the chat's mode (`workingModeOf`) to its listener's `onWorkingMode`, then and with each later status message that
+   * names a mode.
    * @param chosenWindow The context window the person chose, which the context use reports when it is smaller than Claude Code's; `null`, the
    * default, for Claude Code's own.
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
@@ -11373,11 +11497,14 @@ export declare class ClaudeTurn {
    * @param planAgainAsync Returns Claude Code to its plan mode, which it leaves by itself once its `ExitPlanMode` call is allowed, when the
    * listener's `onPlanLeavingAsync` then keeps the turn planning, unless the turn was stopped; the turn takes Claude Code's next message only once
    * it settled. `null`, the default, for a turn that leaves Claude Code where it is.
+   * @param workingModeOf Gives the permission mode the chat knows Claude Code is in (`ClaudeChat.workingMode`), so the turn keeps none of its own;
+   * unknown by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<string | null>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null);
+    diagnostics?: ClaudeDiagnostics, stepLimit?: number | null, planAgainAsync?: ((turn: ClaudeTurn) => Promise<void>) | null,
+    workingModeOf?: () => string | null);
 
   /**
    * Where the turn reports.
@@ -11934,6 +12061,11 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @returns At once; the threads release on their own.
    */
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
 
   /**
    * Forks a thread through a turn into a new thread (`thread/fork` with `lastTurnId`, the source
@@ -15522,6 +15654,11 @@ export declare class PiAdapter implements IProviderAdapter {
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
+
+  /**
    * Forks after the turn: `fork` at the next user message, or `clone` when the turn was the last, and answers the new session file.
    */
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
@@ -17686,6 +17823,11 @@ export declare class AcpAdapter implements IProviderAdapter {
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * @inheritdoc
+   */
+  public retireProgramsAsync(): Promise<void>;
+
+  /**
    * Forks a session through a prompt with the agent's `forkMethods`, trying each name while the agent answers that the method is unknown,
    * in a process that starts and ends for the fork; the turn id is the prompt index the agent's echo of the prompt carried, kept with its reply.
    * @param request What to fork.
@@ -18794,6 +18936,11 @@ export declare class CursorInstaller implements IProviderKindInstallation {
   public readonly missingTool: string | null;
 
   /**
+   * `true`: each TeamRun release pins the version.
+   */
+  public readonly comesWithTeamRun: boolean;
+
+  /**
    * Whether `locate` finds Cursor, wherever it was installed from.
    */
   public readonly isInstalled: boolean;
@@ -18820,7 +18967,8 @@ export declare class CursorInstaller implements IProviderKindInstallation {
    * written, the build can't be settled or the version's folder can't be put in place, or the Cursor `locate` finds isn't the one installed; with
    * `Resources.formatInstallCancelled` when the signal is aborted before the folder moves into place.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * The command that runs the launcher at a path: the launcher itself with no arguments, or, for Windows' `cursor-agent.cmd`, the `node.exe`
@@ -18895,7 +19043,8 @@ export declare class AntigravityInstallation implements IProviderKindInstallatio
    * The person's own CLI's version, and no latest, since it updates itself, while it is accepted; else TeamRun's own versions, read with `checksLatest`.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void,
+    chosen: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -18948,7 +19097,8 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
    * fails or doesn't finish within its time limit, or the archive holds no `antigravity` file; with `Resources.formatInstallCancelled` when the
    * signal is aborted, whichever step it stopped.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, _commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -19002,6 +19152,19 @@ export declare class NpmGlobalPackage {
 }
 
 /**
+ * What npm printed to its error output.
+ */
+export declare class NpmOutput {
+  public constructor(text: string);
+
+  /**
+   * The one line that says why npm failed, without npm's own prefix: its first whole sentence, else its first line that isn't a warning or a field such as
+   * `code` or `path`, else `null`.
+   */
+  public get reason(): string | null;
+}
+
+/**
  * The installation of a program TeamRun doesn't install, such as OpenCode or Pi, for `NpmFoundInstallation` to update when it is a global npm install:
  * installed, with its path as `foundPath`, while `locate` finds it; its versions unknown; and an install that fails with
  * `Resources.formatInstallLeftToPerson`.
@@ -19024,11 +19187,12 @@ export declare class FoundProgramInstallation implements IProviderKindInstallati
 export declare class NpmFoundInstallation implements IProviderKindInstallation {
   /**
    * @param major The major version the kind's own npm command pins, such as OpenCode's `1`, or `null`, the default, for none: with one, the latest is
-   * the package's `latest` dist-tag when it is in that major, else its `latest-<major>` dist-tag, read from `-/package/<package>/dist-tags`; with none,
-   * `<package>/latest`.
+   * the package's `latest` version when it is in that major, else the newest release of that major that isn't deprecated; with none, `latest`.
+   * @param log Where all npm printed goes when its install fails.
    */
   public constructor(inner: IProviderKindInstallation, displayName: string, packageName: string, platform: string, locateNpm: () => LocatedExecutable | null,
-    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null);
+    runner: CommandRunner, environment: NodeJS.ProcessEnv, registry: string, installTimeout: number, registryTimeout: number, major?: string | null,
+    log?: ILog | null);
 
   /**
    * Whether the program the inner installation found is a global npm install of the package, read afresh.
@@ -19040,10 +19204,17 @@ export declare class NpmFoundInstallation implements IProviderKindInstallation {
   public get isInstalled(): boolean;
   public get foundPath(): string | null;
   public get notInstalledReason(): string | null;
+  public get comesWithTeamRun(): boolean;
+
+  /**
+   * Whether npm updates it, so its files are replaced where they are.
+   */
+  public get replacesFilesInPlace(): boolean;
+  public get updatesWhenUnused(): boolean;
 
   /**
    * Reads the versions: for an npm install, the installed one from the kind's own reading, else the package's manifest, and, when
-   * `checksLatest`, npm's latest, `null` when the registry can't be read.
+   * `checksLatest`, npm's latest, `null` when the registry can't be read, withdrawn when npm marks it deprecated.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
@@ -19052,7 +19223,8 @@ export declare class NpmFoundInstallation implements IProviderKindInstallation {
    * then checks the manifest names that version; otherwise the kind's own install.
    * @returns The program's path.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 }
 
 /**
@@ -19236,6 +19408,11 @@ export declare class GrokInstaller implements IProviderKindInstallation {
   public readonly missingTool: string | null;
 
   /**
+   * `true`: each TeamRun release pins the version.
+   */
+  public readonly comesWithTeamRun: boolean;
+
+  /**
    * Whether `locate` finds Grok, wherever it was installed from.
    */
   public readonly isInstalled: boolean;
@@ -19261,7 +19438,8 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * isn't the one installed; with `Resources.formatInstallCancelled` when the signal is aborted before the program moves into place, and with
    * the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a build's program by its path, with no arguments of its own.
@@ -19327,7 +19505,8 @@ export declare class ClaudeInstaller implements IProviderKindInstallation {
    * fails its checks, or the setup fails, is stopped from outside, or leaves no Claude Code to find; with `Resources.formatInstallCancelled`
    * when the signal is aborted before the setup, and with the setup's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a downloaded Claude Code build by its path, with no arguments of its own.
@@ -19557,6 +19736,11 @@ export declare class CodexInstaller implements IProviderKindInstallation {
   public readonly missingTool: string | null;
 
   /**
+   * `true`: its files can't be replaced safely while Codex runs.
+   */
+  public readonly updatesWhenUnused: boolean;
+
+  /**
    * Whether `locate` finds Codex, wherever it was installed from.
    */
   public readonly isInstalled: boolean;
@@ -19584,7 +19768,8 @@ export declare class CodexInstaller implements IProviderKindInstallation {
    * isn't a link or an empty folder, or the Codex `locate` finds isn't the one installed; with `Resources.formatInstallCancelled` when the
    * signal is aborted before the release is moved into place, and with the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a release's program by its path, with no arguments of its own.
@@ -19670,7 +19855,8 @@ export declare class CopilotInstaller implements IProviderKindInstallation {
    * Copilot `locate` finds isn't the one installed; with `Resources.formatInstallCancelled` when the signal is aborted before the release is
    * moved into place, and with the step's own reason when it is aborted after.
    */
-  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void): Promise<string>;
+  public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
+    chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
    * Runs a release's program by its path, with no arguments of its own.

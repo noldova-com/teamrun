@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
-  MessageStatus, MethodName, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
@@ -90,6 +90,9 @@ export class Resources {
   public static readonly statsRowSelector: string = "nol-message, nol-teamrun-work-line";
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
+  public static readonly waitingListSelector: string = ".nol-teamrun-waiting";
+  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages";
+  public static readonly aboveMessageBoxProperty: string = "--nol-teamrun-above-message-box";
   public static readonly rowStartRowSelector: string = ".nol-message-header";
   public static readonly rowStartClass: string = "starts-row";
   public static readonly rowStartShiftProperty: string = "--nol-teamrun-row-start-shift";
@@ -772,6 +775,7 @@ export class Resources {
   public static readonly closeIcon: IconName = "close";
   public static readonly providerMenuIcon: IconName = "more_horiz";
   public static readonly enableProviderIcon: IconName = "check_circle";
+  public static readonly updateProviderIcon: IconName = "download";
   public static readonly approvalRequesterKind: string = "Teammate";
   public static readonly approvalDecidedBy: string = "You";
   public static readonly approvalHeadings: Readonly<Record<ApprovalKind, string>> = {
@@ -1014,6 +1018,7 @@ export class Resources {
     ["teamrun_list_providers", new ToolStepWords("Listing the providers", "Listed the providers", "list the providers")],
     ["teamrun_check_provider", new ToolStepWords("Checking a provider's sign-in", "Checked a provider's sign-in", "check a provider's sign-in")],
     ["teamrun_list_teammates", new ToolStepWords("Listing the teammates", "Listed the teammates", "list the teammates")],
+    ["teamrun_own_settings", new ToolStepWords("Reading its own settings", "Read its own settings", "read its own settings")],
     ["teamrun_open_panel", new ToolStepWords("Opening a panel", "Opened a panel", "open a panel")],
     ["teamrun_close_panel", new ToolStepWords("Closing a panel", "Closed a panel", "close a panel")],
     ["teamrun_open_project", new ToolStepWords("Opening a project", "Opened a project", "open a project")],
@@ -1120,6 +1125,7 @@ export class Resources {
   public static readonly wakeTasksLabel: string = "The background work that ended";
   public static readonly wakeCommandOutputLabel: string = "The command's last lines";
   public static readonly wakeSubAgentResultLabel: string = "The sub-agent's summary";
+  public static readonly wakeReminderLabel: string = "The reminder";
   public static readonly wakeTaskLostLabel: string = "Why it didn't end";
   public static readonly thinkingLabel: string = "Thinking…";
   public static readonly savingCheckpointLabel: string = "Saving a checkpoint…";
@@ -1879,6 +1885,10 @@ export class Resources {
   public static readonly openChatIcon: IconName = "chat";
   public static readonly enableProviderCommand: string = "teamrun.enableProvider";
   public static readonly enableProviderTitle: string = "Enable provider";
+  public static readonly updateProviderCommand: string = "teamrun.updateProvider";
+  public static readonly updateProviderTitle: string = "Update provider";
+  public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly reloadCommand: string = "teamrun.reload";
   public static readonly reloadTitle: string = "Load TeamRun's data again";
   public static readonly reloadIcon: IconName = "refresh";
@@ -2189,6 +2199,7 @@ export class Resources {
   public static readonly acpCardName: string = "ACP agent";
   public static readonly acpCardNote: string = "From the ACP registry";
   public static readonly kindInstalledNote: string = "Installed";
+  public static readonly updateWaitsNote: string = "Updating once nothing uses it";
   public static readonly kindInstallingNote: string = "Installing…";
   public static readonly kindOwnInstallNote: string = "Not installed · TeamRun installs it";
   public static readonly providerChecksAtOnce: number = 3;
@@ -2201,6 +2212,7 @@ export class Resources {
   public static readonly spareProviderName: string = "Spare";
   public static readonly providerNames: readonly string[] = ["Personal", "Work", "Lab", Resources.spareProviderName];
   public static readonly megabyte: number = 1_048_576;
+  public static readonly noProviderAddedLabel: string = "No provider";
   public static readonly noProviderLabel: string = "No provider chosen";
   public static readonly addAProviderLabel: string = "Add a provider";
   public static readonly welcomeTitle: string = "Welcome to TeamRun";
@@ -3175,6 +3187,8 @@ export class Resources {
   }
 
   public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
+    if (kind === ProtocolResources.wakeReminderTask)
+      return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;
     const work = Object.isNull(name) ? `${command ? "A background command" : "A sub-agent"} of this chat` : `${command ? "Background command" : "Sub-agent"} "${name}"`;
     const words = Object.isNull(ending) && !command ? Resources.workDidNotComeBack : Resources.formatWorkEnding(ending);
@@ -4372,10 +4386,14 @@ export class Resources {
   }
 
   public static formatInstalling(installation: ProviderKindInstallation): string {
+    if (installation.waits)
+      return Resources.updateWaitsNote;
     return `${Resources.installActionOf(installation)} ${Resources.installProgressOf(installation)}`;
   }
 
   public static formatKindInstalling(kind: string, installation: ProviderKindInstallation): string {
+    if (installation.waits)
+      return Resources.formatKindWaits(kind);
     const action = Object.isNull(installation.version) ? "Installing" : "Updating";
     return `${action} ${kind}… ${Resources.installProgressOf(installation)}`;
   }
@@ -4395,6 +4413,14 @@ export class Resources {
 
   public static formatUpdateTo(version: string): string {
     return `Update to ${version}`;
+  }
+
+  public static formatKindWaits(kind: string): string {
+    return `Updating ${kind} once nothing uses it`;
+  }
+
+  public static formatUpdatedNote(version: string, date: string): string {
+    return `updated to ${version} on ${date}`;
   }
 
   public static formatKindUpdate(version: string): string {
@@ -4637,6 +4663,11 @@ export class Resources {
     return `Exited with code ${code}`;
   }
 
+  public static formatNoProviderYet(found: readonly string[]): string {
+    const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
+    return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
+  }
+
   public static formatProviderNeeded(kind: string): string {
     return `Choose a ${kind} provider for this chat in the Provider menu, or add one on the Providers page.`;
   }
@@ -4667,7 +4698,7 @@ export class Resources {
   }
 
   public static formatEffort(effort: string | null): string {
-    return Object.isNull(effort) ? Resources.modelDefaultEffort : effort.charAt(0).toUpperCase() + effort.slice(1);
+    return Object.isNull(effort) ? Resources.modelDefaultEffort : ModelNames.levelName(effort);
   }
 
   public static formatWithPlanChange(note: string, kind: string, profileDir: string | null): string {
@@ -4964,6 +4995,10 @@ export class Resources {
 
   public static formatWorkCommands(count: number): string {
     return `${count} ${count === 1 ? "command" : "commands"}`;
+  }
+
+  public static formatWorkReminders(count: number): string {
+    return `${count} ${count === 1 ? "reminder" : "reminders"}`;
   }
 
   public static formatWorkSubAgents(count: number): string {

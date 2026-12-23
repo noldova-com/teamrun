@@ -73,6 +73,9 @@ export class TeamRunTools {
   public static readonly openPanel: IToolDescriptor = TeamRunTools.panel(Resources.openPanelTool, Resources.openPanelTitle, Resources.openPanelDescription);
   public static readonly closePanel: IToolDescriptor = TeamRunTools.panel(Resources.closePanelTool, Resources.closePanelTitle, Resources.closePanelDescription);
 
+  public static readonly ownSettings: IToolDescriptor = TeamRunTools.reading(Resources.ownSettingsTool, Resources.ownSettingsTitle,
+    Resources.ownSettingsDescription, {});
+
   public static readonly organizationPlace: IToolDescriptor = TeamRunTools.reading(Resources.organizationPlaceTool, Resources.organizationPlaceTitle,
     Resources.organizationPlaceDescription, {});
 

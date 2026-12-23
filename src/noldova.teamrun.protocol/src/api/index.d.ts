@@ -1569,7 +1569,18 @@ export declare enum MethodName {
    * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
    * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
    */
-  TeammateChatSettingsList = "TeammateChatSettingsList"
+  TeammateChatSettingsList = "TeammateChatSettingsList",
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, with the provider a limit moves it to. Parameters: `ChatListParams`.
+   * Result: an array of `ChatReplySettings`: one for each teammate in a chat whose provider can run, and one for a chat's default teammate once it
+   * was chosen there.
+   */
+  ChatReplySettingsList = "ChatReplySettingsList",
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees. Parameters: `RunningSettingsParams`. Result: `RunningSettings`.
+   * Fails with `Unauthorized` for a token of no running turn.
+   */
+  RunningSettingsRead = "RunningSettingsRead"
 }
 
 /**
@@ -1594,6 +1605,12 @@ export declare enum EventName {
    * A message's status, provenance, or end time changed. Payload: `Message`.
    */
   MessageUpdated = "MessageUpdated",
+  /**
+   * Messages of a chat took new sequences, because something was written before replies that still wait, or a waiting reply
+   * started before others. It names every message from the first changed place to the chat's end, also a new one, whose
+   * `MessageCreated` follows. Payload: `MessagesMovedPayload`.
+   */
+  MessagesMoved = "MessagesMoved",
   /**
    * A detail was added to a message. Payload: `DetailEventPayload`.
    */
@@ -2376,6 +2393,8 @@ export declare class Resources {
   /**
    * Name of the field carrying, for a sub-agent's or background command's wake, what the person sees of it: its `kind`, `subAgent` or
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
+   * A reminder's wake has the `kind` `reminder`, the time it was due as its `name`, why it started no reply, or null, as its `ending`,
+   * and the reminder itself as its `text`.
    */
   public static readonly wakeTaskField: string;
   public static readonly wakeTasksField: string;
@@ -2392,6 +2411,10 @@ export declare class Resources {
    * The `kind` of a background command's wake in `wakeTask`: `command`.
    */
   public static readonly wakeCommandTask: string;
+  /**
+   * The `kind` of the wake of a reminder a teammate set for itself in `wakeTask`: `reminder`.
+   */
+  public static readonly wakeReminderTask: string;
   /**
    * Name of the field carrying how a sub-agent or background command ended, in words: `ending`.
    */
@@ -2420,6 +2443,10 @@ export declare class Resources {
    * The `wakeEnd` of a wake whose chat was deleted before the work sent there ended: `chatDeleted`.
    */
   public static readonly wakeChatDeletedEnd: string;
+  /**
+   * The `wakeEnd` of a reminder that is shown in its chat without starting a reply: `notStarted`.
+   */
+  public static readonly wakeNotStartedEnd: string;
   /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
@@ -3274,6 +3301,8 @@ export declare class Resources {
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
+  public static readonly waitsField: string;
+  public static readonly updatedVersionField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
    */
@@ -3476,6 +3505,10 @@ export declare class Resources {
    * Name of the field referencing a provider: `providerId`.
    */
   public static readonly providerIdField: string;
+  /**
+   * Name of a provider field, by which a chat's reply settings mark a provider set in that chat: `provider`.
+   */
+  public static readonly providerField: string;
   /**
    * Name of the field saying whether a provider is enabled: `enabled`.
    */
@@ -6359,6 +6392,14 @@ export declare class Message {
    * @returns The copy.
    */
   public withFiles(files: readonly FileChangeSummary[] | null): Message;
+
+  /**
+   * Returns the message at another place in its chat.
+   * @param sequence The place's sequence; must not be negative.
+   * @returns A copy at that place, or this message when it's there already.
+   * @throws ArgumentOutOfRangeException when `sequence` is negative.
+   */
+  public withSequence(sequence: number): Message;
 
   /**
    * A copy that says another chat waits for this reply's answer.
@@ -12151,6 +12192,51 @@ export declare class ChatRewoundPayload {
   public toJson(): JsonObject;
 }
 
+/**
+ * Payload of `MessagesMoved`: a chat's last messages, as they stand after the move.
+ *
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class MessagesMovedPayload {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The sequence of the first message.
+   */
+  public readonly fromSequence: number;
+  /**
+   * Every message from the first changed place to the chat's end, in sequence order without a gap.
+   */
+  public readonly messages: readonly Message[];
+
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param messages The messages, copied on construction; at least one, in sequence order without a gap.
+   * @throws ArgumentException when `chatId` is blank, or `messages` is empty or has a gap.
+   */
+  public constructor(chatId: string, messages: readonly Message[]);
+
+  /**
+   * Reads the payload from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `messages`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The payload.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): MessagesMovedPayload;
+
+  /**
+   * Renders the payload.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
 /** Which retry of a request a running reply's provider is on, and why the request failed. */
 export declare class ReplyRetryingPayload {
   /** The reply's id. */
@@ -13840,7 +13926,42 @@ export declare class ProviderUpdateParams {
 }
 
 /**
- * Parameters of `ProviderKindInstall` and `ProviderKindInstallCancel`: the provider to install.
+ * Parameters of `ProviderKindInstall`: the provider to install, and the one version to install, if only that one will do.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ProviderKindInstallParams {
+  /**
+   * The id of the registered kind.
+   */
+  public readonly kind: string;
+
+  /**
+   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   */
+  public readonly version: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when `kind` is blank.
+   */
+  public constructor(kind: string, version?: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON carrying `kind` and, for one version alone, `version`.
+   * @throws JsonException when a field is invalid or `kind` is missing; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): ProviderKindInstallParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts, without `version` when it is `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ProviderKindInstallCancel`: the provider whose install to stop.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -13956,17 +14077,31 @@ export declare class ProviderKindInstallation {
    * What the person should know about how TeamRun runs the kind while `Installed`, such as a failed check for updates; `null` otherwise.
    */
   public readonly notice: string | null;
+  /**
+   * Whether an update waits, while `Installing`, until nothing uses the program.
+   */
+  public readonly waits: boolean;
+  /**
+   * The version TeamRun last updated the kind to on this computer, while `Installed`; `null` otherwise, or when it never did.
+   */
+  public readonly updatedVersion: string | null;
+  /**
+   * When TeamRun last updated it, as an ISO 8601 time; `null` when `updatedVersion` is.
+   */
+  public readonly updatedAt: string | null;
 
   /**
    * Initializes the installation.
    * @throws ArgumentException when `kind` is blank.
    */
   public constructor(kind: string, state: ProviderKindInstallState, reason?: string | null, received?: number, total?: number, version?: string | null,
-    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null);
+    update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null, waits?: boolean,
+    updatedVersion?: string | null, updatedAt?: string | null);
 
   /**
    * Reads the installation from untrusted JSON carrying `kind`, `state`, the nullable `reason`, `received`, `total`, the nullable `version` and
-   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath` and `notice`; a missing one, as from a sender before it, reads as `null`.
+   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion` and `updatedAt`; a missing one, as from
+   * a sender before it, reads as `null`, and a missing `waits` as `false`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderKindInstallation;
@@ -18316,6 +18451,187 @@ export declare class ContextUsage {
    * @throws ArgumentException when the count isn't a non-negative safe integer.
    */
   public static throwIfNotCount(value: number, name: string): void;
+}
+
+/**
+ * What a teammate's next reply in one chat will use, as `ChatReplySettingsList` returns it.
+ */
+export declare class ChatReplySettings {
+  /**
+   * The chat's id.
+   */
+  public readonly chatId: string;
+  /**
+   * The `Teammate` id, or null for the chat's default teammate.
+   */
+  public readonly teammateId: string | null;
+  /**
+   * The id of the provider the reply will run on, or null for the usual account of its kind.
+   */
+  public readonly providerId: string | null;
+  /**
+   * The settings the reply will ask its provider for.
+   */
+  public readonly requested: RequestedSettings;
+  /**
+   * The names of the fields of `requested` that are set in this chat; the others come from the teammate, or from the fallback a limit moves it to.
+   */
+  public readonly chosen: readonly string[];
+  /**
+   * Whether the provider's last read list of models no longer has the model.
+   */
+  public readonly unavailableModel: boolean;
+  /**
+   * The model and effort the running reply runs with, or else the last one ran with, when they differ from the next reply's; null when they are the
+   * same or unknown.
+   */
+  public readonly ran: ChatMemberSettings | null;
+
+  /**
+   * Initializes what the teammate's next reply in the chat will use.
+   * @throws ArgumentException when the chat's id or a given id is blank.
+   */
+  public constructor(chatId: string, teammateId: string | null, providerId: string | null, requested: RequestedSettings, chosen: readonly string[],
+    unavailableModel?: boolean, ran?: ChatMemberSettings | null);
+
+  /**
+   * Reads what the teammate's next reply in the chat will use from untrusted JSON.
+   * @param value The untrusted value, as `toJson` writes it.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or has another type.
+   */
+  public static fromJson(value: unknown, path?: string): ChatReplySettings;
+
+  /**
+   * Whether a field of `requested` is set in this chat.
+   * @param field The field's name, such as `model`.
+   */
+  public isChosen(field: string): boolean;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The names a person sees for the models of one provider, with their efforts and speeds.
+ */
+export declare class ModelNames {
+  /**
+   * Initializes the names.
+   * @param models The provider's models.
+   */
+  public constructor(models: readonly ProviderModel[]);
+
+  /**
+   * The name of an effort or speed no model names: its id with a capital first letter.
+   */
+  public static levelName(level: string): string;
+
+  /**
+   * Finds a model, or the one that lists the given id among its efforts; the provider's default for null.
+   */
+  public modelOf(model: string | null): ProviderModel | undefined;
+
+  /**
+   * Finds the model that lists the given id among its efforts, when no model has that id.
+   */
+  public familyOf(model: string | null): ProviderModel | undefined;
+
+  /**
+   * The effort a model runs with when none is chosen: the one the provider is configured with, or else the model's default; null when it isn't known.
+   */
+  public selectedEffortOf(model: string | null): string | null;
+
+  /**
+   * A model's name, or its id when no model has it; null for a provider's default that isn't known.
+   */
+  public modelName(model: string | null): string | null;
+
+  /**
+   * The name of an effort of a model; for null, that of the one the model then runs with, or null when it isn't known.
+   */
+  public effortName(model: string | null, effort: string | null): string | null;
+
+  /**
+   * The name of a speed of a model.
+   */
+  public speedName(model: string | null, speed: string): string;
+}
+
+/**
+ * What a running reply runs with, as the names a person sees, as `RunningSettingsRead` returns it.
+ */
+export declare class RunningSettings {
+  /**
+   * The provider's name.
+   */
+  public readonly provider: string;
+  /**
+   * The model's name, or null when the provider hasn't said which one it is.
+   */
+  public readonly model: string | null;
+  /**
+   * The effort's name, or null when the model has none or the provider hasn't said.
+   */
+  public readonly effort: string | null;
+  /**
+   * The speed's name, or null when none is chosen.
+   */
+  public readonly speed: string | null;
+  /**
+   * The permission mode's name, or null when the provider has none.
+   */
+  public readonly mode: string | null;
+
+  /**
+   * Initializes what the reply runs with.
+   * @throws ArgumentException when the provider's name is blank.
+   */
+  public constructor(provider: string, model: string | null, effort: string | null, speed: string | null, mode: string | null);
+
+  /**
+   * Reads what the reply runs with from untrusted JSON.
+   * @param value The untrusted value; a field that isn't set is left out.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field has another type.
+   */
+  public static fromJson(value: unknown, path?: string): RunningSettings;
+
+  /**
+   * Returns the JSON form, without the fields that are null.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `RunningSettingsRead`.
+ */
+export declare class RunningSettingsParams {
+  /**
+   * The running turn's sender token.
+   */
+  public readonly senderToken: string;
+
+  /**
+   * Initializes the parameters.
+   * @throws ArgumentException when the token is blank.
+   */
+  public constructor(senderToken: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `senderToken`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when the token is missing or blank.
+   */
+  public static fromJson(value: unknown, path?: string): RunningSettingsParams;
+
+  /**
+   * Returns the JSON form.
+   */
+  public toJson(): JsonObject;
 }
 
 /**

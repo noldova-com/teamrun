@@ -319,8 +319,9 @@ export class KeptSessions {
   private async removeFromAsync(chatId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
     const history = await this.messages.listOutlinesAsync(chatId, null);
     const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-    const last = kept[kept.length - 1];
-    const isReset = !Object.isUndefined(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
+    const newest = kept[kept.length - 1];
+    const last = Object.isUndefined(newest) ? null : await this.messages.findAsync(newest.id);
+    const isReset = !Object.isNull(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
     const forked = isReset ? null : await this.tryForkAsync(workingDirectory, last, going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
       const members = going.some(t => KeptSessions.isUnreadable(t))
@@ -338,7 +339,7 @@ export class KeptSessions {
     });
   }
 
-  private async tryForkAsync(workingDirectory: string, kept: Message | undefined, removed: readonly Message[]): Promise<ForkedSession | null> {
+  private async tryForkAsync(workingDirectory: string, kept: Message | null, removed: readonly Message[]): Promise<ForkedSession | null> {
     const provenance = kept?.provenance;
     if (Object.isNullOrUndefined(provenance) || Object.isNull(provenance.nativeSessionId) || Object.isNull(provenance.nativeTurnId))
       return null;
@@ -351,7 +352,8 @@ export class KeptSessions {
       return null;
     try {
       const request = new ForkRequest(provider, workingDirectory, provenance.nativeSessionId, provenance.nativeTurnId, provenance.requested);
-      const forked = await this.registry.get(provenance.requested.kind).forkSession(request);
+      const adapter = this.registry.get(provenance.requested.kind);
+      const forked = await this.registry.usingAsync(adapter, () => adapter.forkSession(request));
       return new ForkedSession(provenance.requested.kind, provenance.providerId, forked.nativeSessionId, forked.resumeAt);
     }
     catch {

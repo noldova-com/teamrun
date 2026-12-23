@@ -110,6 +110,7 @@ export class DamagedPagesTests {
     await host.messages.insertAsync(new Message("reply", chatId, 0, MessageAuthor.Provider, null, MessageStatus.Completed, outputs.map((output, index) =>
       new MessageDetail(index, DetailKind.Command, "cat notes.txt", { command: "cat notes.txt", output }, "t")),
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t"));
+    await host.context.messageShortening.whenEndedAsync();
     const contents = await host.context.database.connection.queryAsync(
       new SqlQuery("SELECT hex(substr(data, 1, 64)) AS data FROM messageContents ORDER BY id"));
     await DamagedPages.breakAsync(host, "messageContents", Buffer.from(contents[1]?.readString("data") ?? "", "hex"));

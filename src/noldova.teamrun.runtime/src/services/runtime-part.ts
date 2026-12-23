@@ -57,6 +57,7 @@ import {
   type ProviderKindRegistry,
   AcpAgentsService,
   ProviderKindsService,
+  ProviderUpdates,
   ReadingPositionsService,
   RequestDispatcher,
   Resources as CoreResources,
@@ -101,12 +102,15 @@ import { HostedMigrations } from "./hosted-migrations.js";
 import { InProcessCliContext } from "./in-process-cli-context.js";
 import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
+import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
+import { ProviderUpdateNotices } from "./provider-update-notices.js";
+import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -178,11 +182,13 @@ export class RuntimePart implements IRuntimePart {
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
+  private providers: ProvidersService | null = null;
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
   private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
+  private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -219,6 +225,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
       method.close();
@@ -242,6 +249,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.updates?.[Symbol.dispose]();
+    this.updates = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -274,6 +283,7 @@ export class RuntimePart implements IRuntimePart {
           this.database = null;
           this.engine = null;
           this.registry = null;
+          this.providers = null;
           this.awaited = [];
           this.sweepStop = null;
           this.recorder = null;
@@ -303,12 +313,14 @@ export class RuntimePart implements IRuntimePart {
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
     const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
+    this.providers = providers;
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+    const updateChecks = new ToolUpdateChecks(context.settings);
+    const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,
       TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
@@ -322,7 +334,8 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
+      TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -410,6 +423,10 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
+    this.updates = updates;
+    await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
@@ -453,6 +470,7 @@ export class RuntimePart implements IRuntimePart {
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
+    tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
     tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)

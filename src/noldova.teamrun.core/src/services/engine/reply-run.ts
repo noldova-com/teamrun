@@ -75,6 +75,7 @@ import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
+import type { ReminderReport } from "../../models/reminder-report.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../../models/task-end.js";
@@ -95,6 +96,7 @@ import type { WorkFolder } from "../../models/work-folder.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import { Resources } from "../../resources.js";
+import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
@@ -157,6 +159,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
+  private readonly keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -167,6 +170,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private memberBefore: ChatMember | null | undefined = undefined;
   private followed: Promise<void> = Promise.resolve();
   private gate: ModeGate | null = null;
+  private uses: ProviderUseGate = new ProviderUseGate();
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
   private leaveGrant: number;
@@ -208,8 +212,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     owedWakes: OwedWakes | null = null,
     ceiling: ModeCeiling = ModeCeiling.readOnly(),
     releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
-    pool: string | null = null) {
+    pool: string | null = null,
+    keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null = null) {
     this.pool = pool;
+    this.keepReminders = keepReminders;
     this.message = message.withProvenance(provenance);
     this.provenanceStored = message.provenance === provenance;
     this.ceiling = ceiling;
@@ -250,6 +256,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.provenance.requested;
   }
 
+  public get running(): Provenance {
+    return this.provenance;
+  }
+
   public get isRefused(): boolean {
     return this.refused;
   }
@@ -278,6 +288,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         : { source: Resources.sustainSource, [Resources.sustainHandoverField]: handover.prompt, [Resources.sustainCarriedField]: [...handover.carried],
           ...Object.isNull(handover.reads) ? {} : { [Resources.sustainReadsField]: handover.reads } }, early);
       await this.noteServersAsync(notes);
+      await this.enterUseAsync(adapter);
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
       const gate = this.launchGate;
@@ -332,6 +343,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void> {
+    this.keepUse(this.uses.use(adapter.descriptor.id));
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -393,6 +405,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public guardMode(gate: ModeGate): void {
     this.gate = gate;
+  }
+
+  public countUses(uses: ProviderUseGate): void {
+    this.uses = uses;
+  }
+
+  private async enterUseAsync(adapter: IProviderAdapter): Promise<void> {
+    const kind = adapter.descriptor.id;
+    if (this.uses.isHeld(kind))
+      await this.appendDetailAsync(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null);
+    this.keepUse(await this.uses.enterAsync(kind, this.run.signal));
+  }
+
+  private keepUse(use: Disposable): void {
+    void this.run.released.then(() => use[Symbol.dispose]());
   }
 
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
@@ -485,6 +512,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;
+  }
+
+  public onWorkingMode(mode: string): void {
+    this.ceiling.noteMode(mode, this.leaveGrant);
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -844,6 +875,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         unrecorded.push(name);
     }
     return new CommandMoveResult(moved, ended, failed, skipped, unrecorded, false);
+  }
+
+  public async onRemindersAsync(report: ReminderReport): Promise<void> {
+    await this.keepReminders?.(this.message, report);
+  }
+
+  public closeQuietly(): void {
+    this.finished = true;
   }
 
   public onWakeOwed(taskId: string | null): void {
@@ -1408,6 +1447,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async saveMemberSessionAsync(): Promise<void> {
     if (Object.isNull(this.chats) || Object.isNull(this.message.teammateId))
       return;
+    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
+    const opened = Object.isNull(first) ? this.message : first;
+    if (await ParticipantContext.isLeftByResetAsync(this.messages, opened))
+      return;
     const params = new ChatMemberParams(this.message.chatId, this.message.teammateId);
     const current = await this.chats.findMemberAsync(params);
     if (Object.isUndefined(this.memberBefore))
@@ -1416,8 +1459,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
-    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
-    if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
+    if (await ParticipantContext.isResetSinceAsync(this.messages, opened))
       await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 

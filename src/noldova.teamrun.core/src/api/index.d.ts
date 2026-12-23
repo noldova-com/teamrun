@@ -12,7 +12,7 @@ import type { FileReadResult } from "node:fs/promises";
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -62,6 +62,10 @@ import type {
   ChatCreateParams,
   ChatIdParams,
   ChatListParams,
+ ChatReplySettings,
+ ProviderModel,
+ RunningSettings,
+ RunningSettingsParams,
   ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -143,6 +147,7 @@ import type {
   ProviderUpdateParams,
   ProviderEnabledParams,
   ProviderKind,
+  ProviderKindInstallParams,
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
@@ -491,6 +496,46 @@ export declare enum SessionCarry {
 }
 
 /**
+ * Whether TeamRun updates the providers by itself.
+ */
+export declare enum ProviderUpdateChoice {
+  /**
+   * TeamRun installs a provider's new version itself, once it has been the newest for a day.
+   */
+  Automatically = "Automatically",
+
+  /**
+   * TeamRun shows a notification with an Update button and installs nothing on its own.
+   */
+  Ask = "Ask"
+}
+
+/**
+ * How an update TeamRun started by itself ended when it didn't fail.
+ */
+export declare enum ProviderUpdateOutcome {
+  /**
+   * The new version is installed.
+   */
+  Updated = "Updated",
+
+  /**
+   * The person cancelled it.
+   */
+  Cancelled = "Cancelled",
+
+  /**
+   * It installed nothing, as the person wants to be asked, or turned the update checks off, while it waited or downloaded.
+   */
+  Dropped = "Dropped",
+
+  /**
+   * It installed nothing, as another version is the newest by now, the version was withdrawn or couldn't be read, or an install was already running.
+   */
+  Superseded = "Superseded"
+}
+
+/**
  * What a check of a folder found.
  */
 export declare enum FolderState {
@@ -558,6 +603,21 @@ export declare class DiskRoomException extends CoreException {
 
   /**
    * @param message The space the disk has and the space the work needs, for the middle of a sentence.
+   */
+  public constructor(message: string);
+}
+
+/**
+ * The worker thread that prepares a message ended without an answer, so the message stays whole.
+ */
+export declare class MessageWorkerException extends CoreException {
+  /**
+   * The exception's name, `"MessageWorkerException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param message What happened.
    */
   public constructor(message: string);
 }
@@ -907,6 +967,31 @@ export interface IProviderAdapter {
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
+   * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
+   * version installed now. Absent when the adapter keeps none.
+   * @returns A promise that resolves once the idle ones are closed.
+   */
+  retireProgramsAsync?(): Promise<void>;
+
+  /**
+   * Opens a session again without a message, so that the provider starts the turn of a reminder the session keeps, and keeps the session open for it.
+   * Does nothing when the session is open already.
+   * @param request What a turn in the session would start with; its prompt isn't sent.
+   * @param reminder The reminder that is due.
+   * @param listener What the reminder's turn is asked from.
+   * @param signal Gives up the opening.
+   * @returns A promise that settles once the session is open.
+   */
+  openSessionAsync?(request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
+
+  /**
+   * Tells when the session that is open now was opened. A session counts as open from the moment it starts to open.
+   * @param nativeSessionId The session.
+   * @returns The time in milliseconds since 1970, or null when the session isn't open.
+   */
+  sessionOpenedAt?(nativeSessionId: string): number | null;
+
+  /**
    * Reads the summary the provider wrote when it last compacted a session, for a Sustain handover from it.
    * @param provider The account whose profile holds the session, or null for the provider's own.
    * @param nativeSessionId The session.
@@ -976,6 +1061,66 @@ export interface IProviderAdapter {
 }
 
 /**
+ * What the person chose about the providers' updates.
+ */
+export interface IProviderUpdateSettings {
+  /**
+   * Whether TeamRun installs an update or asks.
+   */
+  readonly choice: ProviderUpdateChoice;
+
+  /**
+   * Whether TeamRun may install or offer an update without the person asking: `false` while the update checks are off.
+   */
+  readonly allowsUnasked: boolean;
+
+  /**
+   * Calls a listener each time one of them changes.
+   */
+  onChanged(listener: () => void): void;
+}
+
+/**
+ * What an update nobody asked for by hand needs while it runs.
+ */
+export interface IUnaskedUpdate {
+  /**
+   * Whether it may still install.
+   */
+  readonly isWanted: boolean;
+
+  /**
+   * Declares the install as work, until what it returns is disposed.
+   */
+  beginWork(): Disposable;
+}
+
+/**
+ * What shows the person what happened with a provider's new version.
+ */
+export interface IProviderUpdateNotices {
+  /**
+   * Offers a version the person can install, one notice for each kind.
+   */
+  offer(kind: string, name: string, version: string): void;
+
+  /**
+   * Takes back a kind's offer, if one is up.
+   */
+  withdraw(kind: string): void;
+
+  /**
+   * Says a provider was updated.
+   */
+  updated(kind: string, name: string, version: string): void;
+
+  /**
+   * Says a provider couldn't be updated, with the reason.
+   */
+  failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Whether TeamRun may look for newer versions of the providers' programs without the person asking, as the app's Check for updates setting
  * chooses.
  */
@@ -1026,6 +1171,22 @@ export interface IProviderKindInstallation {
   readonly notInstalledReason?: string | null;
 
   /**
+   * Whether each TeamRun release brings the version an install takes, so TeamRun doesn't update it by itself; `false` or absent otherwise.
+   */
+  readonly comesWithTeamRun?: boolean;
+
+  /**
+   * Whether an update replaces the program's files where they are, as npm does, so nothing may start it until the update is done; `false` or absent
+   * otherwise.
+   */
+  readonly replacesFilesInPlace?: boolean;
+
+  /**
+   * Whether an update has to wait until nothing uses the program; `false` or absent otherwise. Nothing starts it until the update is done.
+   */
+  readonly updatesWhenUnused?: boolean;
+
+  /**
    * Reads the installed program's version and the version an install would bring now, each `null` when it can't be read; it never throws, and
    * settles within its own time limits, as Core reads no other versions of the kind until it does.
    * @param checksLatest Whether it may ask the network for the version an install would bring; without it, the latest version is `null`, or
@@ -1039,10 +1200,13 @@ export interface IProviderKindInstallation {
    * @param progress Called with the bytes received so far and the download's size.
    * @param commit Called once the install can no longer be stopped, such as when a setup that must run to its end starts; `signal` is then
    * never aborted.
+   * @param chosen Called with the version it read and is about to install, and whether that one was pulled back, before it changes anything; when it
+   * throws, the install ends with that error.
    * @returns The installed program's path.
    * @throws Error with the one-line reason when it fails.
    */
-  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
+  install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void, chosen: (version: string, isWithdrawn?: boolean) => void)
+    : Promise<string>;
 }
 
 /**
@@ -1300,6 +1464,12 @@ export interface ITurnListener {
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
 
   /**
+   * Reports the reminders that wait in the turn's session, each time they may have changed.
+   * @param report The session's waiting reminders.
+   */
+  onRemindersAsync?(report: ReminderReport): Promise<void>;
+
+  /**
    * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
    * who asked to be woken when this reply ends waits for that turn; called before the end itself is reported. Absent on a listener whose provider
    * starts no such turn.
@@ -1382,6 +1552,13 @@ export interface ITurnListener {
    * is checked as one from planning; never called when the switch failed or timed out. Absent on a listener that doesn't track it.
    */
   onPlanReturned?(): void;
+
+  /**
+   * Notes the mode the turn's session says it works in once it left its plan mode by itself. It only names the mode: what the turn and its
+   * sub-agents may do doesn't change, which `onPlanLeftAsync` alone does. Absent on a listener that doesn't track it.
+   * @param mode The id of the mode, as the adapter lists it.
+   */
+  onWorkingMode?(mode: string): void;
 }
 
 /**
@@ -2312,6 +2489,13 @@ export interface IMessagesService {
   listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * Finds what a teammate's last reply in a chat ran with, without loading the reply.
+   * @param teammateId The teammate, or null for the chat's default one.
+   * @returns The provenance of its latest reply there that completed or reports usage, or null without one.
+   */
+  findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat.
    */
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
@@ -2362,6 +2546,27 @@ export interface IMessagesService {
    * @returns The next sequence.
    */
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * Finds the place before a chat's waiting replies: those still `Pending`, each with the person's or another chat's message it answers
+   * while none of that message's replies has started.
+   * @param chatId The conversation id.
+   * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
+   * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
+   * @param transaction The transaction to read in.
+   * @returns The place; the chat's end when nothing waits.
+   */
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
+   * sequence in its row, its stored form, its facts and the chat's reading position, and logs an update.
+   * @param place The place `findWaitingPlaceAsync` gave in the same transaction.
+   * @param count How many messages the caller inserts at the place.
+   * @param transaction The transaction to work in.
+   * @returns What moved; empty when nothing had to.
+   */
+  makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * Inserts a message and logs the insert.
@@ -2750,7 +2955,8 @@ export interface IProvidersService {
    * Runs the adapter's sign-in for the provider, for at most the service's sign-in timeout, then
    * checks the provider as `checkAsync` does. A cancel, the signal, deleting the provider or the timeout
    * stops it; one that comes after the adapter's sign-in finished still checks the provider. A page
-   * the adapter asks to open is published as `SignInLink`.
+   * the adapter asks to open is published as `SignInLink`. Once a sign-in that stopped or failed has ended, a provider that was
+   * never checked is checked on its own, so it is recorded as signed out rather than unknown; `ProviderUpdated` says so.
    * Publishes `ProviderSignInsChanged` when the sign-in starts, and when it ends, after that
    * check.
    * @param params The provider id.
@@ -2829,9 +3035,26 @@ export interface IProvidersService {
 }
 
 /**
+ * The models of the providers: those last read, or read now.
+ */
+export interface IKnownModels {
+  /**
+   * The models of a provider's last whole list, without asking the provider.
+   * @param providerId The provider, or null for the usual account of a kind, whose list isn't kept.
+   * @returns The models; none before the first read.
+   */
+  knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
+   * Reads a provider's models, efforts and modes now.
+   */
+  modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+}
+
+/**
  * The provider methods of the catalog over the registered adapters.
  */
-export interface IProviderKindsService {
+export interface IProviderKindsService extends IKnownModels {
   /**
    * Lists the registered kinds, each saying whether it can name a chat.
    * @returns Their descriptors.
@@ -2896,13 +3119,15 @@ export interface IProviderKindsService {
   /**
    * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
    * with the same result.
+   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
    * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds.
+   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
+   * newest, was pulled back or couldn't be checked.
    */
-  install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * Stops the provider's running install, if any, for every request that joined it, unless the install can no longer be stopped.
@@ -3544,6 +3769,22 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn.
    */
   runningReplyOf(senderToken: string): Message;
+
+  /**
+   * Lists what the next reply of each teammate in each chat of a project will use, taken as a new reply takes it, a limit's fallback included.
+   * @param params The project, or null for the chats without one.
+   * @param models The providers' models.
+   * @returns One entry for a chat's default teammate once it was chosen there, and one for each teammate in a chat whose provider can run.
+   */
+  listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * Reads what the reply of a running turn runs with, as the names a person sees.
+   * @param params The turn's sender token.
+   * @param models The providers' models, read now for a provider whose list isn't kept.
+   * @throws ServiceException `Unauthorized` for a token of no running turn.
+   */
+  readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 }
 
 /**
@@ -3604,6 +3845,25 @@ export interface ITurnToolSessions {
  * names, and the service messages.
  */
 export declare class Resources {
+  public static readonly providerUpdatesMigrationId: string;
+  public static readonly providerUpdatesTable: string;
+  public static readonly selectProviderUpdates: string;
+  public static readonly saveProviderUpdate: string;
+  /** The line for a failure while looking after the providers' updates. */
+  public static formatProviderUpdateFailed(kind: string): string;
+  /** The note of a reply that waits for its provider's update. */
+  public static formatWaitsForUpdate(name: string): string;
+  /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
+  public static readonly providerUpdateWait: number;
+  /** The longest time between two checks TeamRun starts by itself, in milliseconds: 6 hours. */
+  public static readonly providerUpdateCheckInterval: number;
+  public static readonly newestVersionField: string;
+  public static readonly providerUpdatedAtField: string;
+  public static readonly seenAtField: string;
+  public static readonly offeredVersionField: string;
+  public static readonly failedVersionField: string;
+  public static readonly cancelledVersionField: string;
+  public static readonly updatedVersionField: string;
   /**
    * database version unsupported used when the database opens.
    */
@@ -4910,6 +5170,8 @@ export declare class Resources {
   public static readonly dataColumn: string;
   /** The fewest characters a string, or the JSON of a list of strings or of objects, needs to be kept in `messageContents`. */
   public static readonly storedValueLength: number;
+  /** The most bytes of JSON a message may have for `MessagePreparer` to prepare it on the calling thread. */
+  public static readonly directPreparationLength: number;
   /** The characters of a stored value its message keeps in its place. */
   public static readonly storedHeadLength: number;
   /** The zstd level stored values are compressed at. */
@@ -4920,6 +5182,8 @@ export declare class Resources {
   public static readonly storedMarkers: readonly string[];
   /** Finds a character other than a space, as SQLite's `trim` does. */
   public static readonly unblankPattern: RegExp;
+  /** Finds a message number that a move stored with a fraction, such as `3.0`, and captures it without the fraction. */
+  public static readonly movedSequencePattern: RegExp;
   /** Finds the first half of a surrogate pair at a text's end. */
   public static readonly halfPairPattern: RegExp;
   /** Finds each surrogate pair, which SQLite's `length` counts as one character. */
@@ -4952,6 +5216,22 @@ export declare class Resources {
   public static readonly selectMessageContentData: string;
   /** Records that a message uses each stored value in a JSON array of ids. */
   public static readonly insertMessageContentUses: string;
+  /** Marks a message as stored whole after its last save, with the content id 0, which no stored value has, until `MessageShortening` takes it. */
+  public static readonly markUnshortened: string;
+  /** Reads one settled message marked by `markUnshortened`, except those whose ids a JSON array holds. */
+  public static readonly selectUnshortenedMessage: string;
+  /** Finds a message that still has the same JSON: `id`, `json`. */
+  public static readonly selectSameMessage: string;
+  /** The module with `StoredValues`, beside `WorkerMessagePreparer`. */
+  public static readonly storedValuesModule: string;
+  /** The program of the worker that makes a message's short form: it loads `workerData.module` and answers with what `prepare` returns. */
+  public static readonly storedValuesWorkerScript: string;
+  /** A prepared message's field with how long the whole message is, in the worker's answer. */
+  public static readonly storedLengthField: string;
+  /** A prepared message's field with the values it leaves out, in the worker's answer. */
+  public static readonly contentsField: string;
+  /** Says that a worker thread ended before it answered. */
+  public static readonly workerEndedUnanswered: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -5046,6 +5326,7 @@ export declare class Resources {
    * @returns The refusal.
    */
   public static formatRewindNotSavedAfterRestore(reason: string): string;
+  public static formatProgramsNotClosed(kind: string, failure: string): string;
   public static formatDescriptorNotRefreshed(kind: string, failure: string): string;
   public static formatAcpAgentNotOpened(kind: string, reason: string): string;
   public static formatAcpAgentAlreadyAdded(id: string): string;
@@ -5055,6 +5336,37 @@ export declare class Resources {
   public static formatAcpAgentInstalling(name: string): string;
   public static formatAcpAgentSecretKept(kind: string, reason: string): string;
   public static readonly chatWakesTable: string;
+  /** The session reminders migration, its table and its fields, and the times and texts of the reminders a session keeps. */
+  public static readonly sessionRemindersTable: string;
+  public static readonly insertSessionReminder: string;
+  public static readonly updateSessionReminder: string;
+  public static readonly selectSessionReminders: string;
+  public static readonly selectChatReminders: string;
+  public static readonly deleteSessionReminder: string;
+  public static readonly deleteMemberReminders: string;
+  public static readonly deleteSessionReminders: string;
+  public static readonly teammateIdField: string;
+  public static readonly sessionIdField: string;
+  public static readonly reportedAtField: string;
+  public static readonly reminderIdField: string;
+  public static readonly setByMessageIdField: string;
+  public static readonly scheduleField: string;
+  public static readonly repeatsField: string;
+  public static readonly restoredField: string;
+  public static readonly dueAtField: string;
+  public static readonly lifetimeField: string;
+  public static readonly missedField: string;
+  public static readonly heldField: string;
+  public static readonly reminderCheckInterval: number;
+  public static readonly reminderLead: number;
+  public static readonly reminderEarliness: number;
+  public static readonly reminderLateness: number;
+  public static readonly reminderLateAfter: number;
+  public static readonly reminderRunWait: number;
+  public static readonly reminderChatWait: number;
+  public static readonly reminderNote: string;
+  public static readonly reminderReplyStopped: string;
+  public static readonly reminderProviderOff: string;
   /**
    * The waiting messages migration's fixed id, and the table it creates: one waiting message per row, keyed by id, with its chat and JSON.
    */
@@ -5623,7 +5935,7 @@ export declare class Resources {
    */
   public static readonly nativeSessionIdColumn: string;
   /**
-   * Selects the latest compatible native session using the conversation sequence index.
+   * Selects the latest compatible native session of the default teammate after its latest reset, none that a reply before the reset used.
    */
   public static readonly selectResumableSession: string;
   /**
@@ -7088,6 +7400,10 @@ export declare class Resources {
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
+  /** The event a worker thread and its port emit for each message. */
+  public static readonly messageEvent: string;
+  /** The event a worker thread emits once it has ended. */
+  public static readonly exitEvent: string;
   /**
    * The event a process emits once it has ended and its streams have closed.
    */
@@ -7447,6 +7763,19 @@ export declare class Resources {
    * @param command The task's command, or `null` when the provider named none.
    */
   public static formatWakeNote(description: string | null, command: string | null): string;
+
+  /** The message that starts the turn of a reminder that came due while its session was closed. */
+  public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
+  /** The message that shows a reminder whose turn didn't start, with the reason. */
+  public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string;
+  /** Says, in the log, that a session wasn't opened for its reminder. */
+  public static formatReminderSessionNotOpened(chatId: string, reason: string): string;
+  /** Says, in the log, that a stored reminder wasn't read. */
+  public static formatReminderSkipped(id: string, reason: string): string;
+  /** Says, in the log, that a check of the waiting reminders failed. */
+  public static formatRemindersNotChecked(reason: string): string;
+  /** The time a reminder was due, such as `07:03`, with the day when it isn't the day of `now`. */
+  public static formatReminderTime(dueAt: number, now: Date): string;
 
   /**
    * The note at the top of a reply that a chat's wake started: the chat the work went to, with no ID.
@@ -8621,6 +8950,20 @@ export declare class Resources {
   public static formatDiskRoomShort(needed: number, free: number): string;
 
   /**
+   * Composes the log line for new messages that stay whole until the next start.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessagesNotShortened(reason: string): string;
+
+  /**
+   * Composes the log line for one message whose short form couldn't be made.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatMessageNotShortened(reason: string): string;
+
+  /**
    * The log's line for the older messages a compaction kept whole because they couldn't be read.
    * @param count How many there are.
    * @returns The line.
@@ -8670,6 +9013,11 @@ export declare class Resources {
    * value's type; never its message, which a provider may fill with what it was sent.
    */
   public static formatFailureKind(error: unknown): string;
+
+  /**
+   * An error's message, or the thrown value's text when it isn't an error.
+   */
+  public static messageOf(error: unknown): string;
 
   /**
    * Names a file removal's failure for a log line: the error's code when it has one, else its name, or the thrown value's type.
@@ -8811,6 +9159,16 @@ export declare class Resources {
    * Composes the message refusing a sign-in check, a sign-in or a send on a disabled provider.
    */
   public static formatProviderDisabled(label: string): string;
+
+  /**
+   * Composes why nothing was installed when the version offered is no longer the one to update to.
+   */
+  public static formatVersionNotOffered(name: string, version: string): string;
+
+  /**
+   * Composes why nothing was installed when the newest version couldn't be read.
+   */
+  public static formatVersionNotChecked(name: string, version: string): string;
 
   /**
    * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
@@ -9743,14 +10101,19 @@ export declare class ProviderKindVersions {
    * What the person should know about how TeamRun runs the installed program, or `null`; the installation's `notice` while it's `Installed`.
    */
   public readonly notice: string | null;
+  /**
+   * Whether the version an install would bring was withdrawn, as npm marks a deprecated one; `update` is then `null`.
+   */
+  public readonly isWithdrawn: boolean;
 
   /**
    * Initializes the versions.
    * @param installed The installed version, or `null`.
    * @param latest The version an install would bring now, or `null`.
    * @param notice What the person should know about how TeamRun runs the installed program, or `null`, the default.
+   * @param isWithdrawn Whether `latest` was withdrawn; `false` by default.
    */
-  public constructor(installed: string | null, latest: string | null, notice?: string | null);
+  public constructor(installed: string | null, latest: string | null, notice?: string | null, isWithdrawn?: boolean);
 
   /**
    * `latest` when both are known and it is newer than `installed` by semantic versioning's precedence: their dot-separated release numbers in order, each
@@ -10802,6 +11165,91 @@ export declare class CompactMessage {
   public constructor(json: string, storedLength?: number | null);
 }
 
+/** A long value of a message, compressed and ready to be stored. */
+export declare class PreparedContent {
+  /** The SHA-256 of the value's JSON text. */
+  public readonly hash: string;
+  /** How many characters the text has. */
+  public readonly length: number;
+  /** The compressed text, in the upper-case hexadecimal SQLite's `hex` gives. */
+  public readonly data: string;
+  public constructor(hash: string, length: number, data: string);
+}
+
+/** A message's JSON as its row can keep it, with the values it leaves out; the whole JSON and no values when it has to stay whole. */
+export declare class PreparedMessage extends CompactMessage {
+  /** The values, each once. */
+  public readonly contents: readonly PreparedContent[];
+  public constructor(json: string, storedLength?: number | null, contents?: readonly PreparedContent[]);
+}
+
+/** Prepares messages to be stored short, one at a time. */
+export interface IMessagePreparer {
+  /**
+   * Does the work of `StoredValues.prepare`.
+   * @param json The message's whole JSON.
+   * @param signal Ends the wait at once.
+   * @returns A promise of what to store; it rejects when the work fails or is stopped.
+   */
+  prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
+export declare class WorkerMessagePreparer implements IMessagePreparer {
+  /**
+   * @param threshold The fewest characters a value needs to be stored.
+   */
+  public constructor(threshold: number);
+  /**
+   * @throws {MessageWorkerException} As the rejection of the promise, when the worker ended without an answer.
+   * @throws {JsonException} As the rejection of the promise, when its answer isn't a prepared message.
+   */
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/**
+ * Prepares a message of up to `Resources.directPreparationLength` bytes of JSON on the calling thread, which takes less than starting a worker does, and
+ * hands a longer one on.
+ */
+export declare class MessagePreparer implements IMessagePreparer {
+  /**
+   * @param stored What prepares the messages that aren't handed on.
+   * @param worker What prepares the longer ones.
+   */
+  public constructor(stored: StoredValues, worker: IMessagePreparer);
+  public prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
+}
+
+/**
+ * Stores the long values of new messages apart, after their save. A settled message is saved whole, with a mark in `messageContentUses` in the same
+ * transaction; this then takes the marked messages one at a time, prepares each, a long one on another thread, and swaps the short form in, in a
+ * small transaction of its own, when the message still has the bytes that were prepared. One that changed is done again. The swap changes no time,
+ * writes no change and tells no window. A message whose work failed, or was cut off by a quit, stays whole and marked, so the next start finds it
+ * by its mark.
+ */
+export declare class MessageShortening implements AsyncDisposable {
+  /**
+   * @param connection The connection the messages are on.
+   * @param stored What stores the values.
+   * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
+   * @param log Where a failure is told; by default nowhere.
+   * @param pace What rests after each swap; by default real time.
+   * @param createPreparer Creates what prepares the messages, for each run; by default a `MessagePreparer` with a
+   *   `WorkerMessagePreparer` for the long ones.
+   */
+  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log?: ILog | null, pace?: StepPace,
+    createPreparer?: () => IMessagePreparer);
+
+  /** Takes every marked message; a call while it runs makes it look once more. It does nothing after disposal. */
+  public start(): void;
+
+  /** Waits for the run to end; it never rejects. */
+  public whenEndedAsync(): Promise<void>;
+
+  /** Stops the run without waiting for the worker, and waits only for a swap that has begun. */
+  public [Symbol.asyncDispose](): Promise<void>;
+}
+
 /** A text a SQL statement looks for anywhere in a message's JSON. */
 export declare class SearchedText {
   /** Finds the text as the statement does. */
@@ -10825,6 +11273,48 @@ export declare class StoredValues {
   /** @param threshold The fewest characters a value needs to be stored; by default `Resources.storedValueLength`. */
   public constructor(threshold?: number);
 
+  /** The fewest characters a value needs to be stored. */
+  public readonly threshold: number;
+
+  /** Reads whether a message's JSON is long enough to hold a value to store. */
+  public mayShorten(json: string): boolean;
+
+  /**
+   * Takes the long values out of a message, compresses them, and puts them back to compare with the message. It uses no database, so it can run on
+   * any thread.
+   * @param json The message's whole JSON.
+   * @returns The short form with its values, or the whole JSON when it holds none, wouldn't read back the same or wouldn't be shorter.
+   */
+  public prepare(json: string): PreparedMessage;
+
+  /**
+   * Stores the values of a prepared message, records that it uses them and stops using any other. It reads the stored bytes back: each value has to be
+   * the prepared one byte for byte, or, when the database held that value before, unpack to the text of its hash.
+   * @param messageId The message's id.
+   * @param prepared What `prepare` gave.
+   * @param transaction The transaction the message is written in.
+   * @returns A promise of whether to write the short form; when not, the message uses no value.
+   */
+  public storeAsync(messageId: string, prepared: PreparedMessage, transaction: SqlTransaction): Promise<boolean>;
+
+  /** Reads a message's JSON as an object without fields when it isn't one. */
+  public static messageOf(json: string): JsonObject;
+
+  /**
+   * Gives what a read can give for a step it can't put together.
+   * @param detail The step's stored JSON value.
+   * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
+   */
+  public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /**
+   * Stops a message from using any stored value but those its JSON names.
+   * @param messageId The message's id.
+   * @param json The JSON the message is written with.
+   * @param transaction The transaction the message is written in.
+   */
+  public static keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void>;
+
   /** Reads whether a message's JSON may keep stored values. */
   public static isStored(json: string): boolean;
 
@@ -10832,8 +11322,7 @@ export declare class StoredValues {
   public static hasStored(record: DataRecord): boolean;
 
   /**
-   * Stores a message's long values, records which it uses and stops using any other. It reads the values back before it answers, and keeps the
-   * message whole when they don't give the same text, or when the short text isn't shorter.
+   * Runs `prepare` and `storeAsync` on this thread.
    * @param messageId The message's id.
    * @param json The message's whole JSON.
    * @param transaction The transaction the message is written in.
@@ -10860,6 +11349,28 @@ export declare class StoredValues {
    * @param transaction The transaction the detail was read in.
    */
   public static expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue>;
+}
+
+/** The steps of a stored message, to put back in the place of the notes a read gives for those it can't read. */
+export declare class UnreadableSteps {
+  /**
+   * @param stored The message's JSON as its row keeps it.
+   * @param expanded The same JSON as it was read, with its stored values put back.
+   */
+  public constructor(stored: string, expanded: string);
+
+  /**
+   * Tells whether every note of a message that stands for something unreadable is one of these steps, or the whole message.
+   * @param message The message to save.
+   */
+  public knows(message: Message): boolean;
+
+  /**
+   * Writes a message with each step it couldn't read as it is stored.
+   * @param message The message to save.
+   * @returns Its JSON, or null when the message stands for a row that can't be read at all.
+   */
+  public putBack(message: Message): string | null;
 }
 
 /**
@@ -11383,6 +11894,8 @@ export declare class WakeTurn implements ITurnListener {
   public onPlanLeft(): void;
   /** @inheritdoc */
   public onPlanReturned(): void;
+  /** @inheritdoc */
+  public onWorkingMode(mode: string): void;
 
   /**
    * @inheritdoc
@@ -11404,6 +11917,8 @@ export declare class WakeTurn implements ITurnListener {
   public onTaskOutput(taskId: string, text: string): void;
   /** @inheritdoc */
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  /** @inheritdoc */
+  public onRemindersAsync(report: ReminderReport): Promise<void>;
   /** @inheritdoc */
   public onWakeOwed(taskId: string | null): void;
   /** @inheritdoc */
@@ -11773,6 +12288,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly branchPushes: BranchPushStore;
   /**
+   * What TeamRun knows about each provider's newest version and its last update.
+   */
+  public readonly providerUpdates: ProviderUpdateStore;
+  /**
    * The files each delete left to remove.
    */
   public readonly owedRemovals: OwedRemovalStore;
@@ -11780,6 +12299,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The messages table, through which everything reads and writes messages, so no read shows a running reply without its newest steps.
    */
   public readonly messageTable: MessageTable;
+
+  /** Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole. */
+  public readonly messageShortening: MessageShortening;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
 
@@ -11889,7 +12411,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public whenReclaimedAsync(): Promise<void>;
 
   /**
-   * Stops a running reclaim after its current step, waits for it, then closes the connection.
+   * Stops `messageShortening` without waiting for its worker and a running reclaim after its current step, waits for it, then closes the connection.
    * @returns A promise that resolves once the connection is closed.
    */
   public override [Symbol.asyncDispose](): Promise<void>;
@@ -12780,6 +13302,11 @@ export declare class MessagesService implements IMessagesService {
   public listTeammateUsageAsync(): Promise<readonly TeammateUsage[]>;
 
   /**
+   * See {@link IMessagesService.findLastProvenanceAsync}.
+   */
+  public findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
+
+  /**
    * Lists each teammate's latest completed reply that has text, in any chat, by the end of the reply and then the latest saved.
    * @returns One entry per teammate that has such a reply, by teammate id.
    * @remarks One query over `messages`, reading each reply's text from the `messageText` index rather than its JSON, or from its JSON while
@@ -12843,6 +13370,16 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+
+  /**
+   * @inheritdoc
+   */
+  public makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
 
   /**
    * @inheritdoc
@@ -13056,12 +13593,26 @@ export declare class WindowsService implements IWindowsService {
  */
 export declare class ProviderKindRegistry {
   /**
+   * Which kinds' programs are in use, and which are being updated.
+   */
+  public readonly uses: ProviderUseGate;
+
+  /**
    * Registers an adapter under its descriptor's id, with how TeamRun finds its command-line tool when the person installs one.
    * @param adapter The adapter.
    * @param tool How TeamRun finds the provider's command-line tool; `null` by default, for a provider without one or one TeamRun installs.
    * @throws ArgumentException when the provider is already registered.
    */
   public register(adapter: IProviderAdapter, tool?: IProviderTool | null): void;
+
+  /**
+   * Asks an adapter something that starts its program, counted as a use of it, once no update of the program holds it.
+   * @param adapter The adapter.
+   * @param ask What to ask.
+   * @param signal Ends the wait for an update; none by default.
+   * @returns What `ask` returns.
+   */
+  public usingAsync<T>(adapter: IProviderAdapter, ask: () => Promise<T>, signal?: AbortSignal | null): Promise<T>;
 
   /**
    * Returns whether a provider is registered.
@@ -13114,6 +13665,154 @@ export declare class ProviderKindRegistry {
 }
 
 /**
+ * Counts what uses each provider's program, and keeps new uses waiting while the program is updated.
+ */
+export declare class ProviderUseGate {
+  /**
+   * Whether an update holds a kind's program.
+   */
+  public isHeld(kind: string): boolean;
+
+  /**
+   * Whether anything uses a kind's program.
+   */
+  public isUsed(kind: string): boolean;
+
+  /**
+   * Counts a use once no update holds the program.
+   * @param signal Ends the wait.
+   * @returns The use, which its disposal ends.
+   * @throws The signal's reason when it aborts first.
+   */
+  public enterAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+
+  /**
+   * Counts a use of a program that already runs, without waiting.
+   */
+  public use(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update, while what uses it goes on.
+   */
+  public hold(kind: string): Disposable;
+
+  /**
+   * Holds a program for an update once nothing uses it; what starts meanwhile doesn't wait.
+   * @param signal Ends the wait.
+   * @throws The signal's reason when it aborts first.
+   */
+  public holdWhenIdleAsync(kind: string, signal: AbortSignal): Promise<Disposable>;
+}
+
+/**
+ * A kind whose newest version was read, with the version it can be updated to.
+ */
+export declare class CheckedKind {
+  public readonly kind: string;
+  public readonly name: string;
+  /**
+   * The version to update to, or `null` when the kind isn't installed or has none newer.
+   */
+  public readonly update: string | null;
+  /**
+   * Whether TeamRun may act on it by itself, as its own check found it, and not only the person's.
+   */
+  public readonly isUnasked: boolean;
+  public constructor(kind: string, name: string, update: string | null, isUnasked: boolean);
+}
+
+/**
+ * What TeamRun knows about a provider's newest version, since when, and what it did about it, and its last update.
+ */
+export declare class ProviderUpdateRecord {
+  public readonly kind: string;
+  /**
+   * The newest version, which the installed one can be updated to, or `null` when there is none.
+   */
+  public readonly version: string | null;
+  /**
+   * When TeamRun first saw that version as the newest, in milliseconds since 1970.
+   */
+  public readonly seenAt: number;
+  public readonly offeredVersion: string | null;
+  public readonly failedVersion: string | null;
+  public readonly cancelledVersion: string | null;
+  public readonly updatedVersion: string | null;
+  public readonly updatedAt: number | null;
+  public constructor(kind: string, version?: string | null, seenAt?: number, offeredVersion?: string | null, failedVersion?: string | null,
+    cancelledVersion?: string | null, updatedVersion?: string | null, updatedAt?: number | null);
+  public static fromReader(reader: JsonReader): ProviderUpdateRecord;
+  public toJson(): JsonObject;
+
+  /**
+   * The record after a check: itself when the newest version is the same, else one whose day starts now. A time first seen in the future, as after the
+   * clock was set back, starts the day again.
+   */
+  public seen(version: string | null, now: number): ProviderUpdateRecord;
+
+  /**
+   * When the version has been the newest for a day, or `null` when there is none.
+   */
+  public dueAt(): number | null;
+  public isDue(now: number): boolean;
+  public offered(): ProviderUpdateRecord;
+  public failed(): ProviderUpdateRecord;
+  public cancelled(): ProviderUpdateRecord;
+  public updated(version: string, now: number): ProviderUpdateRecord;
+}
+
+/**
+ * Keeps each provider's update record in the database.
+ */
+export declare class ProviderUpdateStore {
+  public constructor(context: DatabaseContext);
+  public listAsync(): Promise<readonly ProviderUpdateRecord[]>;
+  public saveAsync(record: ProviderUpdateRecord): Promise<void>;
+}
+
+/**
+ * Updates the installed providers, or offers their updates, once a version has been the newest for a day.
+ */
+export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
+  /**
+   * @param store Where each provider's record is kept.
+   * @param kinds What reads the versions and installs them.
+   * @param settings Whether to update or to ask, and whether TeamRun may do either by itself.
+   * @param notices What the person sees.
+   * @param timer Tells the time, and waits for the next check.
+   * @param log Where a record that couldn't be kept is written, or `null`.
+   * @param declareWork Declares that a provider installs, until what it returns is disposed.
+   */
+  public constructor(store: ProviderUpdateStore, kinds: ProviderKindsService, settings: IProviderUpdateSettings, notices: IProviderUpdateNotices, timer: ITimer,
+    log: ILog | null, declareWork: () => Disposable);
+
+  /**
+   * Whether TeamRun may install an update by itself now: it isn't disposed, the update checks aren't off, and the person doesn't want to be asked.
+   */
+  public get isWanted(): boolean;
+
+  /**
+   * Reads the records, then follows every check, and checks by itself each `Resources.providerUpdateCheckInterval` and when a version's day ends.
+   */
+  public startAsync(): Promise<void>;
+
+  /**
+   * Resolves once what the checks so far brought is kept.
+   */
+  public whenIdleAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public beginWork(): Disposable;
+
+  /**
+   * Stops checking; an install that runs goes on.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * `IProviderKindsService` over the registry, the providers and the event sink.
  */
 export declare class ProviderKindsService implements IProviderKindsService {
@@ -13156,6 +13855,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
 
   /**
+   * See {@link IKnownModels.knownModelsOf}.
+   */
+  public knownModelsOf(providerId: string | null): readonly ProviderModel[];
+
+  /**
    * @inheritdoc
    */
   public exactModelAsync(providerId: string, model: string | null): Promise<string | null>;
@@ -13171,6 +13875,39 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public checkInstallationsAsync(): Promise<readonly ProviderKindInstallation[]>;
 
   /**
+   * Reads each installed kind's versions again, when the update checks allow one that nobody asked for.
+   */
+  public checkUnaskedAsync(): Promise<void>;
+
+  /**
+   * Calls a listener each time a kind's newest version was read.
+   */
+  public onChecked(listener: (checked: CheckedKind) => void): void;
+
+  /**
+   * Calls a listener each time an update of an installed kind ended without failing, with the version, or `null` when the person cancelled it.
+   */
+  public onEnded(listener: (kind: string, version: string | null) => void): void;
+
+  /**
+   * Takes a kind's record, whose last update the kind's installation carries.
+   */
+  public noteUpdated(record: ProviderUpdateRecord): void;
+
+  /**
+   * Updates a kind to a version nobody asked for by hand, if it is still the newest once the program may be replaced.
+   * @param unasked Says after the wait whether it is still wanted, and declares the install as work.
+   * @returns How it ended.
+   * @throws ServiceException named `ErrorCode.Unavailable` with the reason when it fails.
+   */
+  public updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome>;
+
+  /**
+   * Ends each update `updateAsync` started that can still be stopped; an install the person started goes on.
+   */
+  public dropUnasked(): void;
+
+  /**
    * @inheritdoc
    */
   public listTools(): Promise<readonly ProviderTool[]>;
@@ -13178,7 +13915,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public install(params: ProviderKindParams): Promise<ProviderKindInstallation>;
+  public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
   /**
    * @inheritdoc
@@ -13803,6 +14540,12 @@ export declare class ProvidersService implements IProvidersService {
    * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
    */
   public releaseAllAsync(): Promise<void>;
+
+  /**
+   * Keeps every check from saving its result from now on, and from starting, when TeamRun closes: a check that fails only because its
+   * tool is stopped then says nothing about the provider.
+   */
+  public stopChecks(): void;
 
   /**
    * @inheritdoc
@@ -14710,6 +15453,224 @@ export declare class OwedWake {
 }
 
 /**
+ * A schedule of five fields (minute, hour, day of the month, month, day of the week) in the computer's local time.
+ */
+export declare class CronSchedule {
+  private constructor();
+
+  /**
+   * Reads a schedule.
+   * @param text The five fields.
+   * @returns The schedule, or `null` when the text isn't one.
+   */
+  public static parse(text: string): CronSchedule | null;
+
+  /**
+   * Finds the next time it names.
+   * @param time A time in milliseconds since 1970.
+   * @returns The first time after it, or `null` when there is none within five years.
+   */
+  public nextAfter(time: number): number | null;
+}
+
+/**
+ * A reminder that waits in a provider's session: the prompt it starts a turn with, and when.
+ */
+export declare class TurnReminder {
+  /**
+   * Initializes the reminder.
+   * @param id The provider's id of it.
+   * @param schedule Its five-field schedule.
+   * @param repeats Whether it stays after it ran.
+   * @param prompt Its prompt.
+   * @param isRestored Whether the provider keeps it when the session is closed and opened again.
+   * @param dueAt When it is next due, in milliseconds since 1970.
+   * @param lifetime For how many milliseconds after it was set the provider keeps it, or `null`, the default, for no limit.
+   */
+  public constructor(id: string, schedule: string, repeats: boolean, prompt: string, isRestored: boolean, dueAt: number, lifetime?: number | null);
+
+  public readonly id: string;
+  public readonly schedule: string;
+  public readonly repeats: boolean;
+  public readonly prompt: string;
+  public readonly isRestored: boolean;
+  public readonly dueAt: number;
+  public readonly lifetime: number | null;
+}
+
+/**
+ * The reminders that wait in a session at one time.
+ */
+export declare class ReminderReport {
+  /**
+   * Initializes the report.
+   * @param sessionId The session.
+   * @param openedAt When the session was opened, in milliseconds since 1970.
+   * @param reportedAt When they were read.
+   * @param reminders The reminders.
+   * @param readyAt When the session had started, `openedAt` by default: a one-time reminder due between the two is one that no session ran.
+   * @param isWhole Whether these are all that wait, as by default; otherwise the reminders the session held before the change aren't listed.
+   * @param removedIds The provider's ids of the reminders that the teammate cancelled; none by default.
+   */
+  public constructor(sessionId: string, openedAt: number, reportedAt: number, reminders: readonly TurnReminder[], readyAt?: number, isWhole?: boolean,
+    removedIds?: readonly string[]);
+
+  public readonly sessionId: string;
+  public readonly openedAt: number;
+  public readonly reportedAt: number;
+  public readonly reminders: readonly TurnReminder[];
+  public readonly readyAt: number;
+  public readonly isWhole: boolean;
+  public readonly removedIds: readonly string[];
+}
+
+/**
+ * A waiting reminder as TeamRun stores it, with the chat, the teammate and the session it belongs to.
+ */
+export declare class SessionReminder {
+  /**
+   * Initializes the stored reminder.
+   * @param id Its own id.
+   * @param chatId The chat.
+   * @param teammateId The teammate, or `null` for the chat's default.
+   * @param kind The provider kind.
+   * @param sessionId The session it waits in.
+   * @param sourceMessageId The reply that reported it last.
+   * @param setByMessageId The reply that set it.
+   * @param hop The hop its turns run at.
+   * @param turns The turns its chain has run.
+   * @param createdAt When it was first reported, in milliseconds since 1970.
+   * @param reportedAt When it was reported last.
+   * @param reminder The reminder.
+   * @param isMissed Whether its turn was turned down when the provider started it, so TeamRun handles it.
+   * @param isHeld Whether the person stopped the teammate's reply, and the teammate hasn't run since.
+   */
+  public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
+    hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean);
+
+  /** Reads a stored reminder. */
+  public static fromJson(value: unknown): SessionReminder;
+
+  public readonly id: string;
+  public readonly chatId: string;
+  public readonly teammateId: string | null;
+  public readonly kind: string;
+  public readonly sessionId: string;
+  public readonly sourceMessageId: string;
+  public readonly setByMessageId: string;
+  public readonly hop: number;
+  public readonly turns: number;
+  public readonly createdAt: number;
+  public readonly reportedAt: number;
+  public readonly reminder: TurnReminder;
+  public readonly isMissed: boolean;
+  public readonly isHeld: boolean;
+
+  public get dueAt(): number;
+
+  /**
+   * Tells whether an open session will start this reminder's turn itself; one opened after a repeating reminder's lifetime doesn't bring it back.
+   * @param sessionId The open session.
+   * @param openedAt When it was opened.
+   */
+  public isHeldBy(sessionId: string, openedAt: number): boolean;
+
+  /**
+   * Tells whether TeamRun leaves this reminder's turn to an open session: as {@link isHeldBy}, except for a repeating reminder's run that was
+   * missed before the session was opened, which the session has two minutes to start.
+   * @param sessionId The open session.
+   * @param openedAt When it was opened.
+   * @param now The time in milliseconds since 1970.
+   */
+  public isAwaitedFrom(sessionId: string, openedAt: number, now: number): boolean;
+
+  /**
+   * Tells whether the provider dropped this one-time reminder, whose time passed while its session was starting.
+   * @param openedAt When the session was opened.
+   * @param readyAt When it had started.
+   */
+  public isDroppedBy(openedAt: number, readyAt: number): boolean;
+
+  /** Tells whether its next run comes after the time for which the provider keeps it, which makes that run its last. */
+  public get isExpired(): boolean;
+
+  /**
+   * The reminder after a newer report of it: it keeps its own id, the reply that set it, its whole prompt, its lifetime, a one-time reminder's due
+   * time and that of a repeating one's run that was missed before the session was opened, or that came due since then and hasn't started yet.
+   * @param next The reminder as reported.
+   * @param openedAt When the session that reported it was opened.
+   */
+  public replacedBy(next: SessionReminder, openedAt: number): SessionReminder;
+
+  /** The reminder once its turn was turned down. */
+  public missed(): SessionReminder;
+
+  /** The reminder once the person stopped the teammate's reply. */
+  public held(): SessionReminder;
+
+  /** A repeating reminder at its first time after both `now` and its own due time, or `null` when there is none or its lifetime is over by then. */
+  public nextRun(now: number): SessionReminder | null;
+
+  public toJson(): JsonObject;
+}
+
+/**
+ * Stores the reminders that wait in the chats' sessions.
+ */
+export declare class SessionReminders {
+  /**
+   * Initializes the store.
+   * @param context The database.
+   * @param messages The messages, whose dividers tell whether a session was reset.
+   * @param log Where a reminder that can't be read is noted once.
+   * @param changed Called after reminders were reported.
+   */
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void);
+
+  public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
+  public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
+
+  /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
+  public firedAsync(source: Message, now: number): Promise<SessionReminder | null>;
+
+  /**
+   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed. One
+   * whose time passed while the session was starting stays, as missed.
+   */
+  public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
+
+  /** Marks a teammate's reminders in a chat as held, until the teammate runs again. */
+  public holdAsync(chatId: string, teammateId: string | null): Promise<void>;
+  public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
+
+  /** Moves a repeating reminder to its next run, and removes a one-time one. */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction?: SqlTransaction): Promise<void>;
+
+  /** Stores a reminder as missed, also when it was removed already. */
+  public keepMissedAsync(reminder: SessionReminder): Promise<void>;
+
+  /** Removes a teammate's reminders in a chat. */
+  public forgetAsync(chatId: string, teammateId: string | null, transaction: SqlTransaction): Promise<void>;
+  public removeAsync(id: string, transaction?: SqlTransaction): Promise<void>;
+}
+
+/**
+ * Creates the `sessionReminders` table: each reminder that waits in a chat's session, keyed by id, with its chat (deleted with it), its teammate,
+ * its JSON and its update time, and an index on the chat.
+ */
+export declare class SessionRemindersMigration extends SqlMigration {
+  /**
+   * Uses the fixed session reminders migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table and its chat index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
  * Holds the replies whose provider said it will start a turn on its own once it reads a background sub-agent's or task's end, so a sender
  * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn, or says it won't start it.
  */
@@ -14891,7 +15852,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     owedWakes?: OwedWakes | null,
     ceiling?: ModeCeiling,
     releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null,
-    pool?: string | null);
+    pool?: string | null,
+    keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -14902,6 +15864,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * The settings the reply's turn launched with, on the provider it runs on, which after a Sustain move is not the one its message names.
    */
   public get requested(): RequestedSettings;
+
+  /**
+   * What the reply runs with as of now: the settings it launched with, and what its provider has said it uses.
+   */
+  public get running(): Provenance;
 
   /**
    * How much the reply's turn may do now: read only while it plans, else the level of the mode it works in, which is the one the person chose when the reply left its
@@ -15085,6 +16052,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * exit as one from planning, and that exit leaves plan mode again.
    */
   public onPlanReturned(): void;
+
+  /**
+   * Notes the mode the reply's session says it left its plan mode for, as `ModeCeiling.noteMode`, without lifting its mode ceiling.
+   * @param mode The id of the mode.
+   */
+  public onWorkingMode(mode: string): void;
 
   /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
@@ -15285,6 +16258,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * An end reported while the task's start is still being recorded waits for that start, so the task ends after it starts.
    */
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+
+  /** @inheritdoc */
+  public onRemindersAsync(report: ReminderReport): Promise<void>;
+
+  /**
+   * Ends the run without a change to its message, for a run that only stands in for a finished reply.
+   */
+  public closeQuietly(): void;
 
   /**
    * @inheritdoc
@@ -15848,6 +16829,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.runningReplyOf}.
    */
   public runningReplyOf(senderToken: string): Message;
+
+  /**
+   * See {@link IChatEngine.listReplySettingsAsync}.
+   */
+  public listReplySettingsAsync(params: ChatListParams, models: IKnownModels): Promise<readonly ChatReplySettings[]>;
+
+  /**
+   * See {@link IChatEngine.readRunningSettingsAsync}.
+   */
+  public readRunningSettingsAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings>;
 
   /**
    * @inheritdoc
@@ -16792,6 +17783,12 @@ export declare class ModeCeiling {
   public get name(): string;
 
   /**
+   * The name of the mode the turn works in now: the plan mode while it plans, whether Plan was chosen directly or it plans first, then the mode it
+   * left it for. It differs from `name` for a turn that left a plan mode chosen directly, whose ceiling stays read-only.
+   */
+  public get runningName(): string;
+
+  /**
    * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
    * none of the adapters is, is read-only.
    * @param adapters The registered provider kinds.
@@ -16828,11 +17825,20 @@ export declare class ModeCeiling {
    * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
    * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
-   * doesn't list, so the ceiling stays read-only.
+   * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public leavePlan(mode: string, grant: number): void;
+
+  /**
+   * Notes the mode the turn's session says it left its plan mode for, which changes `runningName` alone and never the level. Nothing when the
+   * turn already runs in another mode than the plan mode, Plan first was turned on again since the grant, or the mode is the plan mode or one the
+   * provider doesn't list.
+   * @param mode The id of the mode.
+   * @param grant The grant `grantLeave` gave when the plan exit was granted.
+   */
+  public noteMode(mode: string, grant: number): void;
 
   /**
    * Tells the watcher each time the ceiling drops.
@@ -17930,6 +18936,51 @@ export declare class MessageReach {
   public includes(reply: SteppedReply): boolean;
 }
 
+/** A message's place in its chat. */
+export declare class MessageRow {
+  public readonly messageId: string;
+  public readonly sequence: number;
+  public constructor(messageId: string, sequence: number);
+}
+
+/** A message's move from one sequence to another. */
+export declare class MessageMove {
+  public readonly messageId: string;
+  public readonly from: number;
+  public readonly to: number;
+  public constructor(messageId: string, from: number, to: number);
+}
+
+/** The place before a chat's waiting replies, where whatever overtakes them goes. */
+export declare class WaitingPlace {
+  public readonly chatId: string;
+  /** The sequence the first message inserted at the place takes. */
+  public readonly sequence: number;
+  /**
+   * @param chatId The conversation id.
+   * @param first The sequence of the first of the rows, or the chat's next one when there are none.
+   * @param settled The rows from there on that don't wait, in the order they keep.
+   * @param waiting The rows that wait, in the order they keep.
+   */
+  public constructor(chatId: string, first: number, settled?: readonly MessageRow[], waiting?: readonly MessageRow[]);
+  /** The moves that put the waiting rows last, with room for `count` messages before them; a row that stays is left out. */
+  public movesFor(count: number): readonly MessageMove[];
+}
+
+/** What a move of a chat's waiting replies changed. */
+export declare class MovedMessages {
+  public readonly chatId: string;
+  /** The stored messages from the first changed place to the chat's end, without the ones the caller inserts. */
+  public readonly messages: readonly Message[];
+  /** Whether nothing moved. */
+  public readonly isEmpty: boolean;
+  public constructor(chatId: string, moves: readonly MessageMove[], messages: readonly Message[]);
+  /** The message at its new sequence, or the message itself when it didn't move. */
+  public placed(message: Message): Message;
+  /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
+  public placeOf(place: number): number;
+}
+
 /** A statement on the messages table, with the replies it can meet while they still run. */
 export declare class MessageQuery {
   public readonly query: SqlQuery;
@@ -18013,12 +19064,13 @@ export declare class MessageTable {
    * @returns The number of rows changed.
    */
   public executeAsync(query: MessageQuery, transaction?: SqlTransaction): Promise<number>;
-  /** Adds a message with its JSON, and its `Insert` to the change feed. */
+  /** Adds a message with its JSON, whole, and its `Insert` to the change feed, and marks a settled one for `MessageShortening`. */
   public insertAsync(message: Message, json: string, transaction: SqlTransaction): Promise<void>;
   /**
    * Writes a message whole with its JSON, deletes its rows of `openReplySteps` and, when the message is still there, adds its `Update` to the
-   * change feed.
-   * @returns Whether the message is still there.
+   * change feed. A step the message shows as unreadable stays in its row as it was stored, with its stored values, and a row that can't be read
+   * at all isn't written.
+   * @returns Whether the message was written.
    */
   public updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean>;
   /**
@@ -18032,6 +19084,11 @@ export declare class MessageTable {
    * from its stored JSON. Every write of a message goes through here, and one that leaves the text as it was leaves the search index alone.
    */
   public saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a chat's messages to other sequences, in their rows, their stored forms, their facts and the chat's reading position, and adds each
+   * one's `Update` to the change feed. The caller gives each sequence to one message only.
+   */
+  public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -18099,6 +19156,15 @@ export declare class PersonFlagStore {
 export declare class BranchPushesMigration extends SqlMigration {
   public constructor();
   /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `providerUpdates` table, with what TeamRun knows about each provider's newest version and its last update.
+ */
+export declare class ProviderUpdatesMigration extends SqlMigration {
+  public constructor();
+  /** Creates the table. */
   public override apply(builder: MigrationBuilder): void;
 }
 
@@ -19484,6 +20550,12 @@ export declare class ReplyWork {
   public get sentTo(): ReadonlySet<string>;
 
   /**
+   * Takes the new sequences of the reply, of the message it answers and of its place after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
@@ -19952,7 +21024,8 @@ export declare class ParticipantContext {
    * to them, with the reader as `you` and named only beside others. A teammate that another teammate's reply hands work to gets a close that
    * names that teammate and quotes the parts of the reply addressed to it: from each line that addresses it to the next line that addresses
    * anyone, or the whole reply when no line addresses it. A close that quotes the whole reply leaves it out of the transcript above, and a
-   * prompt with no other new message is the close alone.
+   * prompt with no other new message is the close alone. A message steered into a reply of the session it resumes is left out, whatever
+   * waited or ran since, as the provider has it.
    * @param handOffs The other teammates' replies that handed work to this reply's teammate before it started, each closing the
    * prompt in the same way.
    */
@@ -20016,13 +21089,22 @@ export declare class ParticipantContext {
   public compactedAsync(reply: Message, continued: Message | null): Promise<boolean>;
 
   /**
-   * Whether the reply's teammate had its session in the reply's chat reset after the reply was created, by a divider later in the chat, so a
-   * turn that was running or queued when the reset landed doesn't save its session.
+   * Whether the reply's teammate had its session in the reply's chat reset after the reply that opened the session, by a divider later in the
+   * chat, so a turn that was running when the reset landed doesn't save its session. A background task's reply goes on in the session of the
+   * reply it continues, so that one's place counts.
    * @param messages The messages to read the chat's later dividers from.
    * @param reply The reply whose teammate's reset is looked for.
    * @param before Only dividers before this sequence count; every later one by default.
+   * @param transaction The transaction to read in; none by default.
    */
-  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number): Promise<boolean>;
+  public static isResetSinceAsync(messages: IMessagesService, reply: Message, before?: number, transaction?: SqlTransaction): Promise<boolean>;
+
+  /**
+   * Whether the reply is a background task's that goes on in a session its teammate has left by a reset, so nothing of that session is saved.
+   * @param messages The messages to read the reply's opener and the chat's later dividers from.
+   * @param reply The reply to check.
+   */
+  public static isLeftByResetAsync(messages: IMessagesService, reply: Message): Promise<boolean>;
 
   /**
    * Whether the message is TeamRun's divider for a reset of the teammate's session, null for the default teammate.

@@ -10,21 +10,24 @@ import "@noldova/context.core";
 import type { ITurnListener, TurnRequest, TurnResult } from "@noldova/teamrun.core";
 
 import { LocalChatCommands } from "./local-chat-commands.js";
+import { LocalModuleSearch } from "./local-module-search.js";
 import type { LocalSources } from "./local-sources.js";
 import { LocalWakes } from "./local-wakes.js";
 
 export class LocalCommands {
   private readonly sources: LocalSources;
   private readonly run: (request: TurnRequest, listener: ITurnListener, signal: AbortSignal) => Promise<TurnResult>;
+  private readonly search: LocalModuleSearch;
   private readonly chats: Map<string, LocalChatCommands> = new Map<string, LocalChatCommands>();
 
   public constructor(sources: LocalSources, run: (request: TurnRequest, listener: ITurnListener, signal: AbortSignal) => Promise<TurnResult>) {
     this.sources = sources;
     this.run = run;
+    this.search = new LocalModuleSearch(sources);
   }
 
   public beginTurn(sessionId: string, request: TurnRequest, listener: ITurnListener): LocalChatCommands {
-    const chat = this.chats.get(sessionId) ?? new LocalChatCommands(this.sources, new LocalWakes(sessionId, this.run), request, listener);
+    const chat = this.chats.get(sessionId) ?? new LocalChatCommands(this.sources, this.search, new LocalWakes(sessionId, this.run), request, listener);
     this.chats.set(sessionId, chat);
     chat.beginTurn(request, listener);
     return chat;
@@ -46,6 +49,7 @@ export class LocalCommands {
   }
 
   public closeAllAsync(): Promise<void> {
+    this.search.stop();
     return this.closeAsync([...this.chats.keys()]);
   }
 }
