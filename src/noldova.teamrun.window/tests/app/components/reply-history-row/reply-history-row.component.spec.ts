@@ -148,6 +148,43 @@ describe("ReplyHistoryRowComponent", () => {
     expect(element().querySelector("nol-tool-call")).toBeNull();
   });
 
+  it.each([ThemeMode.Light, ThemeMode.Dark])("fills a step's input and output in the Activity panel in %s as an open row, apart from the panel", async mode => {
+    const reply = running(1);
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelector("button.call-row")).not.toBeNull());
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
+    const probe = element().appendChild(document.createElement("div"));
+    const [open, panel] = ["var(--nol-hover)", "var(--nol-window)"].map(t => {
+      probe.style.backgroundColor = t;
+      return getComputedStyle(probe).backgroundColor;
+    });
+    const fills = [".nol-tool-call-code", ".nol-tool-call-output"].map(t => getComputedStyle(within(element(), t)).backgroundColor);
+    AppearanceFixture.reset();
+
+    expect(fills).toEqual([open, open]);
+    expect(open).not.toBe(panel);
+  });
+
+  it("gives a reply's steps in the Activity panel the kit's height and gap of a row", async () => {
+    const reply = running(3);
+    AppearanceFixture.apply();
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    element().style.setProperty("--nol-row-height", "30px");
+    element().style.setProperty("--nol-row-gap", "5px");
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(3));
+    const rows = [...element().querySelectorAll("button.call-row")].map(t => t.getBoundingClientRect());
+    AppearanceFixture.reset();
+
+    rows.forEach((t, index) => {
+      AppearanceFixture.expectPixels(t.height, 30);
+      AppearanceFixture.expectPixels(t.top - Required.of(rows[0]).top, index * 35);
+    });
+  });
+
   it("sets a reply's steps half a rem inside its header and its end", async () => {
     const reply = edited("r1", "D:\\repo\\a.ts");
     AppearanceFixture.apply();

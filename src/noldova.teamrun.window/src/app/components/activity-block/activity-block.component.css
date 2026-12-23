@@ -20,7 +20,7 @@
 .calls {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
-  row-gap: var(--nol-space-1);
+  row-gap: var(--nol-row-gap);
   margin: 0;
   padding: 0;
   padding-inline-start: var(--nol-space-3);
@@ -40,7 +40,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-width: 0;
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-row-height);
   padding: 0;
   border: 0;
   background: none;
@@ -89,7 +89,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 
 .call-note .call-row {
   align-items: start;
-  padding-block: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2);
+  padding-block: calc((var(--nol-row-height) - var(--nol-line-label)) / 2);
 }
 
 .call-note .call-glyph {
@@ -143,7 +143,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 }
 
 .step-unreadable {
-  padding-block: calc((var(--nol-pointer-target) - max(var(--nol-line-label), var(--nol-icon))) / 2);
+  padding-block: calc((var(--nol-row-height) - max(var(--nol-line-label), var(--nol-icon))) / 2);
 }
 
 .sub-agent-output {

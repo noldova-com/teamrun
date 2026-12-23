@@ -227,8 +227,8 @@ describe("ActivityBlockComponent", () => {
     expect(parseFloat(style.borderInlineStartWidth)).toBe(0);
     AppearanceFixture.expectPixels(parseFloat(style.paddingInlineStart), AppearanceFixture.measureLook("space-3"));
     expect(style.color).toBe(muted);
-    AppearanceFixture.expectPixels(between!.top - first!.bottom, AppearanceFixture.measureLook("space-1"));
-    AppearanceFixture.expectPixels(last!.top - between!.bottom, AppearanceFixture.measureLook("space-1"));
+    AppearanceFixture.expectPixels(between!.top - first!.bottom, AppearanceFixture.measureLook("row-gap"));
+    AppearanceFixture.expectPixels(last!.top - between!.bottom, AppearanceFixture.measureLook("row-gap"));
     for (const anchor of anchors())
       anchor.click();
     expect([links, files]).toEqual([["https://example.com/docs"], ["src/a.ts"]]);

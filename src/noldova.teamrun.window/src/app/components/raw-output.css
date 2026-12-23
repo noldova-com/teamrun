@@ -40,7 +40,7 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children {
-  gap: var(--nol-space-1);
+  gap: var(--nol-row-gap);
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call {
@@ -50,7 +50,7 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-header {
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-row-height);
   padding: 0;
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
