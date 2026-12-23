@@ -1048,14 +1048,15 @@ describe("ActivityBlockComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("puts the steps' rows the kit's row gap apart and gives that gap to a row, so no click between two steps is lost", () => {
-      const rows = [...(render(new ReplyExpansion(), steps).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li > button.call-row")];
+    it("puts the steps' rows the kit's row gap apart, and gives the gap over a step that opens to a row, so no click there is lost", () => {
+      const rows = [...(render(new ReplyExpansion(), steps).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li > .call-row")];
+      const opening = rows.slice(1).filter(t => t.matches("button"));
 
-      expect(rows.length).toBeGreaterThan(1);
-      for (const [index, row] of rows.slice(1).entries()) {
+      for (const [index, row] of rows.slice(1).entries())
         RowSize.expectGap(rows[index]!, row);
-        RowSize.expectGapAnswers(rows[index]!, row);
-      }
+      expect(opening.length).toBeGreaterThan(0);
+      for (const row of opening)
+        RowSize.expectGapAnswers(rows[rows.indexOf(row) - 1]!, row);
     });
 
     it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
