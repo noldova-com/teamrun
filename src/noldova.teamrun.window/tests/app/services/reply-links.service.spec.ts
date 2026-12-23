@@ -61,6 +61,12 @@ describe("ReplyLinksService", () => {
       .toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
   });
 
+  it.each([LinkGesture.Modified, LinkGesture.Middle])("keeps the tab of a chat whose link was opened with the %s gesture", gesture => {
+    links.openLink(`${Resources.chatLinkPrefix}c1`, gesture);
+
+    expect(context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c1", false]]);
+  });
+
   it("hands a Git host's own link to Git with the chat's folder, and any link Git doesn't open, or any link without a folder, to the window", () => {
     const references = new FakeGitLinkReferences(new FakeLinkReferenceSource());
     const withdraw = GitLinkReferences.provide(references);

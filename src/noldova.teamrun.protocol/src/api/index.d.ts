@@ -1384,8 +1384,9 @@ export declare enum MethodName {
    */
   BackgroundTaskStop = "BackgroundTaskStop",
   /**
-   * Forgets a chat's finished background tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared`. Parameters: `ChatIdParams`. Result: `BackgroundTasksClearedPayload`.
+   * Forgets a chat's background tasks that had ended by a time, keeping its running ones and those
+   * that ended later, and publishes `BackgroundTasksCleared`. Parameters: `BackgroundTaskClearParams`.
+   * Result: `BackgroundTasksClearedPayload`.
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
   /**
@@ -5378,6 +5379,49 @@ export declare class BackgroundTask {
    * @throws ArgumentException when `status` is `Running`.
    */
   public withEnd(status: BackgroundTaskStatus, exitCode: number | null, endedAt: string, endReason?: string | null): BackgroundTask;
+}
+
+/**
+ * Parameters of `BackgroundTaskClearFinished`: a chat, and the end up to which its finished tasks are
+ * forgotten. A window names the newest end it knew when it asked the person, so a task that ends while
+ * the question is open, or before the request arrives, is kept.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class BackgroundTaskClearParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The `endedAt` of the newest `BackgroundTask` to forget, an ISO 8601 time.
+   */
+  public readonly endedAt: string;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param endedAt The `endedAt` of the newest `BackgroundTask` to forget.
+   * @throws ArgumentException when `chatId` or `endedAt` is blank.
+   */
+  public constructor(chatId: string, endedAt: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `endedAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): BackgroundTaskClearParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `endedAt`.
+   */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -12779,7 +12823,7 @@ export declare class MessageSendAbandonedPayload {
 
 /**
  * The payload of `BackgroundTasksCleared` and the result of `BackgroundTaskClearFinished`: the
- * finished background tasks a chat forgot, named by the chat and the time of the clear rather than
+ * finished background tasks a chat forgot, named by the chat and the end the clear went up to rather than
  * by their ids, so the payload stays small however many tasks a clear removes.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -12791,7 +12835,7 @@ export declare class BackgroundTasksClearedPayload {
    */
   public readonly chatId: string;
   /**
-   * When the clear ran, as an ISO 8601 time from the same clock as a task's `endedAt`: every
+   * The end the clear went up to, as an ISO 8601 time from the same clock as a task's `endedAt`: every
    * `BackgroundTask` of the chat that had ended by then is forgotten, and one that ends later is kept.
    */
   public readonly clearedAt: string;
@@ -12803,7 +12847,7 @@ export declare class BackgroundTasksClearedPayload {
   /**
    * Initializes the payload.
    * @param chatId The `Chat` id.
-   * @param clearedAt When the clear ran.
+   * @param clearedAt The end the clear went up to.
    * @param count How many `BackgroundTask`s were forgotten.
    * @throws ArgumentException when `chatId` or `clearedAt` is blank.
    * @throws ArgumentOutOfRangeException when `count` isn't a non-negative safe integer.

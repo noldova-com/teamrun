@@ -10,11 +10,11 @@ LICENSE file in the root directory of this source tree.
   @let call = calls().get(task.id);
   @let isOpen = !!call && viewsOf(task, call).isExpanded(call);
   <div class="task" [class.task-marked]="marked().has(task.id)" [style.animation-duration.ms]="resources.taskMarkMilliseconds"
-    [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="task.description === null || isOpen"
-    [nolTooltipBeside]="resources.taskHeaderSelector">
+    [attr.data-nol-teamrun-task]="task.id" [nolTooltip]="commandOf(task)" [nolTooltipDisabled]="isOpen" [nolTooltipBeside]="resources.taskHeaderSelector">
     @if (call) {
-      <nol-tool-call [call]="call" [compact]="true" [titleTooltip]="task.description === null && !isOpen ? above : null" [views]="viewsOf(task, call)"
-        (viewsChange)="remember(task, call, $event)" (cancel)="stop(task)" (outputRequest)="tasks.readOutput(task)" />
+      <nol-tool-call [call]="call" [quiet]="true" [inputLines]="resources.taskCommandLines" [outputLines]="resources.taskOutputLines" [titleTooltip]="null"
+        [cancelLabel]="resources.stopLabel" [views]="viewsOf(task, call)" (viewsChange)="remember(task, call, $event)" (cancel)="stop(task)"
+        (outputRequest)="tasks.readOutput(task)" />
     }
     @if (tasks.stopErrors().get(task.id); as error) {
       <p class="task-error" role="alert">{{ error }}</p>
@@ -22,53 +22,57 @@ LICENSE file in the root directory of this source tree.
   </div>
 </ng-template>
 
-@if (conversationId(); as conversation) {
-  @if (hasTasks()) {
-    <section class="tasks-group" [attr.aria-labelledby]="id + '-finished'">
-      <div class="tasks-header">
-        <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel">
-          <button #finishedToggle type="button" class="tasks-toggle" [id]="id + '-finished'" [attr.aria-expanded]="isFinishedOpen()" [attr.aria-controls]="id + '-finished-list'"
-            (click)="toggleFinished()">
-            <span class="tasks-twistie material-symbols-rounded" aria-hidden="true">{{ isFinishedOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
-            <span class="tasks-title">{{ resources.finishedTasksTitle }}</span><span class="tasks-count">{{ finishedCountOf(conversation) }}</span>
-          </button>
-        </span>
-        <button #clearButton type="button" nol-icon-button class="tasks-clear" [icon]="resources.clearFinishedTasksIcon" [label]="resources.clearFinishedTasksLabel"
-          [nolTooltip]="resources.clearFinishedTasksLabel" [disabled]="finishedCountOf(conversation) === 0 || tasks.clearing().has(conversation)" (click)="clear(conversation)"></button>
-      </div>
-      @if (tasks.clearErrors().get(conversation); as error) {
-        <p class="tasks-error tasks-clear-error" role="alert">{{ error }}</p>
-      }
-      <div #finishedList class="tasks-list" [id]="id + '-finished-list'" [hidden]="!isFinishedOpen()">
-        @if (isFinishedOpen()) {
-          @if (shownFinished().length < finishedCountOf(conversation)) {
-            <button type="button" nol-button class="tasks-more" [variant]="text" [disabled]="tasks.loadingMore().has(conversation)"
-              (click)="showMore(conversation)">{{ resources.showMoreTasksLabel }}</button>
-          }
-          @for (task of shownFinished(); track task.id) {
-            <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
-          }
+<div #content class="tasks-content">
+  @if (conversationId(); as conversation) {
+    @if (running().length > 0) {
+      <section class="tasks-group tasks-running" [attr.aria-labelledby]="id + '-running'">
+        <div class="tasks-header">
+          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-running'">
+            <span class="tasks-title">{{ resources.runningTasksTitle }}</span><span class="tasks-count">{{ runningCount() }}</span>
+          </span>
+        </div>
+        @for (task of running(); track task.id) {
+          <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
         }
+      </section>
+    }
+    @if (showsFinished()) {
+      <section class="tasks-group tasks-finished" [attr.aria-labelledby]="id + '-finished'">
+        <div class="tasks-header">
+          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel">
+            <button #finishedToggle type="button" class="tasks-toggle" [id]="id + '-finished'" [attr.aria-expanded]="isFinishedOpen()" [attr.aria-controls]="id + '-finished-list'"
+              (click)="toggleFinished()">
+              <span class="tasks-title">{{ resources.finishedTasksTitle }}</span><span class="tasks-count">{{ finishedCount() }}</span>
+              <span class="tasks-twistie material-symbols-rounded" aria-hidden="true">{{ isFinishedOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+            </button>
+          </span>
+          <button #deleteButton type="button" nol-icon-button class="tasks-delete" [icon]="resources.deleteFinishedTasksIcon" [label]="resources.deleteFinishedTasksLabel"
+            [nolTooltip]="resources.deleteFinishedTasksLabel" [disabled]="tasks.clearing().has(conversation)" (click)="confirmDelete(conversation)"></button>
+        </div>
+        @if (tasks.clearErrors().get(conversation); as error) {
+          <p class="tasks-error tasks-delete-error" role="alert">{{ error }}</p>
+        }
+        <div class="tasks-list" [id]="id + '-finished-list'" [hidden]="!isFinishedOpen()">
+          @if (isFinishedOpen()) {
+            @for (task of shownFinished(); track task.id) {
+              <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
+            }
+            @if (hasMore()) {
+              <button type="button" nol-button class="tasks-more" [variant]="text" [disabled]="tasks.loadingMore().has(conversation)"
+                (click)="showMore(conversation)">{{ resources.showMoreTasksLabel }}</button>
+            }
+          }
+        </div>
+      </section>
+    }
+    @if (loadError(); as error) {
+      <div class="tasks-failure">
+        <p class="tasks-error" role="alert">{{ error }}</p>
+        <button type="button" nol-button [variant]="text" (click)="retry(conversation)">{{ resources.replyHistoryRetry }}</button>
       </div>
-    </section>
-    <section class="tasks-group" [attr.aria-labelledby]="id + '-running'">
-      <div class="tasks-header">
-        <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-running'">
-          <span class="tasks-title">{{ resources.runningTasksTitle }}</span><span class="tasks-count">{{ running().length }}</span>
-        </span>
-      </div>
-      @for (task of running(); track task.id) {
-        <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
-      }
-    </section>
+    }
   }
-  @if (loadError(); as error) {
-    <div class="tasks-failure">
-      <p class="tasks-error" role="alert">{{ error }}</p>
-      <button type="button" nol-button [variant]="text" (click)="retry(conversation)">{{ resources.replyHistoryRetry }}</button>
-    </div>
+  @if (isEmpty()) {
+    <p class="tasks-empty" tabindex="-1">{{ emptyText() }}</p>
   }
-}
-@if (isEmpty()) {
-  <p class="tasks-empty">{{ emptyText() }}</p>
-}
+</div>

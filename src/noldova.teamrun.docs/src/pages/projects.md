@@ -65,7 +65,7 @@ The folder button at the end of the chat's members row says how much its scratch
 ![The folder menu of a chat: Add a folder…, then its scratch folder with 22.3 GB in 7 items, its path, Show contents… and Open containing folder](/screenshots/projects-scratch-menu.png)
 
 **Show contents…** there lists what is in it, biggest first, and **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
-Choose items and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
 A link moves alone, and what it points to stays where it is.
 
 ![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)

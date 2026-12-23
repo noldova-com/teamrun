@@ -74,6 +74,10 @@ nol-dialog {
   isolation: isolate;
 }
 
+.nol-teamrun-scratch-item:not(:has([aria-disabled="true"])) {
+  cursor: pointer;
+}
+
 .nol-teamrun-scratch-item::before {
   content: "";
   position: absolute;

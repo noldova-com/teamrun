@@ -36,6 +36,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   const url = "https://github.com/octocat/hello-world/pull/42";
   const page = SamplePages.page("p1", "Launch checklist");
   const picture = ImagePixels.png(160, 90, "teal");
+  const widePicture = ImagePixels.png(280, 60, "teal");
   const said = (sequence: number, text: string = "I checked it."): MessageDetail => SampleData.detail(sequence, DetailKind.Text, text);
   const noted = (sequence: number, text: string, payload: MessageDetail["payload"]): MessageDetail => new MessageDetail(sequence, DetailKind.Note, text, payload, SampleData.timestamp);
   const failed = (text: string, payload: MessageDetail["payload"]): MessageDetail => new MessageDetail(1, DetailKind.Error, text, payload, SampleData.timestamp);
@@ -48,7 +49,8 @@ describe("HistoryComponent's gap after a reply's end", () => {
   const textsAfterPictures: readonly ReplyEnd[] = [
     new ReplyEnd("a text after a picture in a list", paragraph, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)\n\nI checked it.")], true),
     new ReplyEnd("a text after a picture in a quote", paragraph, [said(0, "> Visitors rose:\n>\n> ![the chart](out/chart.png)\n\nI checked it.")], true),
-    new ReplyEnd("a list's text after a picture in it", paragraph, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)\n\n2. I checked it.")], true)];
+    new ReplyEnd("a list's text after a picture in it", paragraph, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)\n\n2. I checked it.")], true),
+    new ReplyEnd("a list's text after a picture in it, without blank lines", ".nol-markdown-item", [said(0, "- ![the chart](out/chart.png)\n- I checked it.")], true)];
   const cards: readonly ReplyEnd[] = [
     new ReplyEnd("a files card", "nol-teamrun-edited-files", [JoinedFiles.edit("a.ts", "@@ -1 +1 @@\n-one\n+two\n"), said(1)]),
     new ReplyEnd("a plan", "nol-teamrun-plan-card",
@@ -57,6 +59,12 @@ describe("HistoryComponent's gap after a reply's end", () => {
     new ReplyEnd("a page card", "nol-teamrun-page-card",
       [noted(0, `MCP tool teamrun/teamrun_show_page\n${JSON.stringify(page.toJson())}`, { server: "teamrun", tool: "teamrun_show_page", status: "completed" }), said(1)])];
   const picturesInText: readonly ReplyEnd[] = [
+    new ReplyEnd("a picture in a list without blank lines", frame, [said(0, "- ![the chart](out/chart.png)\n- ![the other chart](out/other.png)")]),
+    new ReplyEnd("a picture in a list inside a list", frame, [said(0, "- Visitors rose:\n  - ![the chart](out/chart.png)")]),
+    new ReplyEnd("a bold picture in a list without blank lines", frame, [said(0, "- **![the chart](out/chart.png)**")]),
+    new ReplyEnd("an emphasized picture in a numbered list without blank lines", frame, [said(0, "1. *![the chart](out/chart.png)*")]),
+    new ReplyEnd("a struck picture in a list inside a list", frame, [said(0, "- Visitors rose:\n  - ~~![the chart](out/chart.png)~~")]),
+    new ReplyEnd("a linked picture in a list without blank lines", frame, [said(0, "- [![the chart](out/chart.png)](https://example.com/chart)")]),
     new ReplyEnd("a picture in the text", frame, [said(0, "Visitors rose:\n\n![the chart](out/chart.png)")]),
     new ReplyEnd("a picture in a list", frame, [said(0, "1. Visitors rose:\n\n   ![the chart](out/chart.png)")]),
     new ReplyEnd("a picture in a quote", frame, [said(0, "> Visitors rose:\n>\n> ![the chart](out/chart.png)")])];
@@ -113,11 +121,11 @@ describe("HistoryComponent's gap after a reply's end", () => {
     feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
     feeds.push(feed);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
-    feed.view.element().style.height = "9000px";
+    feed.view.element().style.height = "12000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
     feed.context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
-    feed.context.answer(MethodName.WrittenImageRead, t => JSON.stringify(t).includes("gone.png") ? Promise.reject(new Error("No image file."))
-      : new AttachmentContent("chart.png", "image/png", 4, picture).toJson());
+    feed.context.answer(MethodName.WrittenImageRead, t => JSON.stringify(t).includes("gone") ? Promise.reject(new Error("No image file."))
+      : new AttachmentContent("chart.png", "image/png", 4, JSON.stringify(t).includes("wide") ? widePicture : picture).toJson());
     return feed;
   };
   const endsOf = (id: string, end: ReplyEnd): readonly HTMLElement[] => feed.all(`nol-teamrun-history-message[data-message-id=${id}] ${end.edge}`);
@@ -235,6 +243,27 @@ describe("HistoryComponent's gap after a reply's end", () => {
     }
 
     expect(gaps).toEqual(gaps.map(() => expect.closeTo(Required.of(gaps[0]), 0)));
+  });
+
+  it.each(GapCase.sizes.filter(t => t.width === "900px").map(t => new GapCase("360px", t.size)))("keeps one space between two rows of written pictures, with names or not readable, at $size px", async ({ width, size }) => {
+    const named = ["D:\\repo\\out\\wide-1.png", "D:\\repo\\out\\wide-2.png"];
+    const gone = ["D:\\repo\\out\\gone-visitors-per-month-and-country-1.png", "D:\\repo\\out\\gone-visitors-per-month-and-country-2.png"];
+    const edges = "figcaption, .nol-teamrun-image-failed";
+    const gaps: number[] = [];
+    for (const paths of [named, [Required.of(gone[0]), Required.of(named[1])], [Required.of(named[0]), Required.of(gone[1])], gone]) {
+      const written = new MessageDetail(0, DetailKind.FileChange, "Wrote two charts", { changes: paths.map(path => ({ path, kind: "add" })) }, SampleData.timestamp);
+      chat(width, size, false).own("Go.", 1).replyWith([written, said(1, "Done.")], 1);
+      await feed.openAsync();
+      const previews = (): readonly HTMLElement[] => feed.all(".written-images > nol-teamrun-image-preview");
+      await Wait.until(() => expect(previews().map(t => t.querySelector(edges)?.className)).toEqual(paths.map(t => named.includes(t) ? "nol-teamrun-image-caption" : "nol-teamrun-image-failed")),
+        MarkdownWait.coldImport);
+      await feed.view.settleAsync();
+      const above = VisibleText.lastEdgesOf(Required.of(Required.of(previews()[0]).querySelector<HTMLElement>(edges)));
+      gaps.push(Required.of(previews()[1]).getBoundingClientRect().top - above.baseline);
+    }
+
+    expect(gaps[0]).toBeGreaterThan(12);
+    expect(gaps.filter(t => Math.abs(t - Required.of(gaps[0])) > rounding)).toEqual([]);
   });
 
   it("is the same under a card whose reply stands under an opened line of work", async () => {

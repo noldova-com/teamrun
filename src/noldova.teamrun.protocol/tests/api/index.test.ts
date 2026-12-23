@@ -132,6 +132,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.SubAgentWaitResult);
     Assert.isDefined(api.BackgroundTask);
     Assert.isDefined(api.BackgroundTaskIdParams);
+    Assert.isDefined(api.BackgroundTaskClearParams);
     Assert.isDefined(api.BackgroundTaskListParams);
     Assert.isDefined(api.BackgroundTaskPage);
     Assert.isDefined(api.BackgroundTaskOutputPayload);

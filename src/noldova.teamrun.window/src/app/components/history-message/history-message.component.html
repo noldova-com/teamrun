@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   @if (senderChat(); as chat) {
     <button type="button" nolMessageHeader class="sender-place sent-chat" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="below"
-      (click)="openSenderChat(chat)">{{ senderLine() }}</button>
+      (click)="openSenderChat(chat)" (nolTeamrunKeepsTab)="keepSenderChat(chat)">{{ senderLine() }}</button>
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
