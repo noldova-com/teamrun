@@ -20,51 +20,53 @@ LICENSE file in the root directory of this source tree.
     }
   </p>
 }
-@for (group of groups(); track group.key) {
-  <section class="group" [attr.aria-label]="group.name">
-    @if (!isHeadless()) {
-      <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
-        @if (group.isChat) {
-          <span class="chat material-symbols-rounded" aria-hidden="true">{{ resources.workChatIcon }}</span>
-        } @else {
-          <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
-        }
-        <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
-        <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
-        @if (!isOpen(group)) {
-          <span class="counts" aria-hidden="true">
-            @if (group.unread.length > 0) {
-              <span class="unread material-symbols-rounded">{{ resources.pullRequestsUnreadIcon }}</span>
-            }
-            @if (!group.isPending && group.failing > 0) {
-              <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
-            }
-            @if (!group.isPending && group.total > 0) {
-              <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
-            }
-          </span>
-        }
-      </button>
-    }
-    @if (isHeadless() || isOpen(group)) {
-      <ul class="rows" [class.is-headless]="isHeadless()">
-        @for (item of group.items; track item.item.url) {
-          <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
-        }
-        @for (item of group.numbered; track item.url) {
-          <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>
-        }
-      </ul>
-      @for (failure of group.unread; track failure.key) {
-        <p class="note is-failure in-group">{{ failure.text }}
-          @if (failure.retry; as retry) {
-            <button type="button" class="action" [attr.aria-label]="retryLabelOf(group, failure)" (click)="retry()">{{ resources.tryAgainLabel }}</button>
+<div class="groups">
+  @for (group of groups(); track group.key) {
+    <section class="group" [class.is-open]="isOpen(group)" [attr.aria-label]="group.name">
+      @if (!isHeadless()) {
+        <button type="button" class="head" [attr.aria-label]="labelOf(group)" [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
+          @if (group.isChat) {
+            <span class="chat material-symbols-rounded" aria-hidden="true">{{ resources.workChatIcon }}</span>
+          } @else {
+            <nol-teamrun-teammate-avatar [teammate]="group.teammate" [size]="byline" [decorative]="true" />
           }
-        </p>
+          <span class="name" data-truncates [nolTooltip]="group.name" [nolTooltipTruncated]="true">{{ group.name }}</span>
+          <span class="arrow material-symbols-rounded" aria-hidden="true">{{ isOpen(group) ? resources.expandedIcon : resources.collapsedIcon }}</span>
+          @if (!isOpen(group)) {
+            <span class="counts" aria-hidden="true">
+              @if (group.unread.length > 0) {
+                <span class="unread material-symbols-rounded">{{ resources.pullRequestsUnreadIcon }}</span>
+              }
+              @if (!group.isPending && group.failing > 0) {
+                <span class="count is-failing"><span class="icon" [style.mask-image]="failedMask"></span>{{ resources.formatFailedCount(group.failing) }}</span>
+              }
+              @if (!group.isPending && group.total > 0) {
+                <span class="count"><span class="icon" [style.mask-image]="openMask"></span>{{ group.total }}</span>
+              }
+            </span>
+          }
+        </button>
       }
-    }
-  </section>
-}
+      @if (isHeadless() || isOpen(group)) {
+        <ul class="rows" [class.is-headless]="isHeadless()">
+          @for (item of group.items; track item.item.url) {
+            <li><nol-teamrun-pull-request-row [item]="item" [hasLines]="true" /></li>
+          }
+          @for (item of group.numbered; track item.url) {
+            <li><nol-teamrun-numbered-pull-request-row [item]="item" /></li>
+          }
+        </ul>
+        @for (failure of group.unread; track failure.key) {
+          <p class="note is-failure in-group">{{ failure.text }}
+            @if (failure.retry; as retry) {
+              <button type="button" class="action" [attr.aria-label]="retryLabelOf(group, failure)" (click)="retry()">{{ resources.tryAgainLabel }}</button>
+            }
+          </p>
+        }
+      }
+    </section>
+  }
+</div>
 @if (lines().length > 0) {
   <section class="uncommitted" [class.is-headless]="isHeadless()" [attr.aria-label]="resources.chatUncommittedHeading">
     <h3 class="heading">{{ isAllChats() ? resources.workUncommittedThisChatHeading : resources.chatUncommittedHeading }}</h3>

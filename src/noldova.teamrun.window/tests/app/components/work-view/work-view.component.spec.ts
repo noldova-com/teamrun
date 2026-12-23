@@ -634,6 +634,29 @@ describe("WorkViewComponent", () => {
       RowSize.expectGap(first, second);
     });
 
+    it.each([["20rem", "space-4"], ["70rem", "space-2"]])("stands folded groups the kit's row gap apart as rows of one list, and an opened one further from the next, in a panel of %s",
+      async (width, end) => {
+        const shown = await showAsync();
+        shown.element.style.width = width;
+        await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7", "First: Change 5, Change 6"]));
+        await Wait.until(() => expect(shown.element.querySelectorAll(".repositories > li")).toHaveLength(1));
+        const [scout, first] = [headOf(shown, "Scout"), headOf(shown, "First")];
+        const gapBelow = (upper: string, lower: string): number =>
+          PartReads.one(shown.element, lower).getBoundingClientRect().top - PartReads.one(shown.element, upper).getBoundingClientRect().bottom;
+
+        AppearanceFixture.expectPixels(gapBelow(".group[aria-label=\"Scout\"]", ".group[aria-label=\"First\"]"), AppearanceFixture.measureLook(end));
+        first.click();
+        scout.click();
+        await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: 1 failed, 1", "First: 2"]));
+
+        for (const head of [scout, first])
+          RowSize.expectHeight(head);
+        RowSize.expectGap(scout, first);
+        RowSize.expectGapAnswers(scout, first);
+        AppearanceFixture.expectPixels(gapBelow(".scopes", ".groups"), AppearanceFixture.measureLook("space-4"));
+        AppearanceFixture.expectPixels(gapBelow(".groups", ".uncommitted"), AppearanceFixture.measureLook("space-4"));
+      });
+
     it.each(["20rem", "70rem"])("stands two repositories with uncommitted changes the kit's row gap apart, each at its row height, in a panel of %s", async width => {
       const folders = [folder, `${folder}-docs`];
       context.answerModule("git.scanRepositories", t => new GitRepositoryScan(ScanEnd.Repository, [GitFolderParams.fromJson(t).folder]).toJson())
