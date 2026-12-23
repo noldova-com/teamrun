@@ -55,6 +55,15 @@ button.call-row {
   cursor: pointer;
 }
 
+div.call-row:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 .calls > li + li > button.call-row::before {
   position: absolute;
   inset-block-end: 100%;

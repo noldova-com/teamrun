@@ -311,12 +311,14 @@ export class ActivityBlockComponent implements OnInit {
     if (Object.isNull(this.bareStep))
       return;
     const row = this.rowOf(this.bareStep);
-    if (isPartial)
+    const expansion = this.expansion();
+    const isPlain = !Object.isNull(row) && !(row instanceof HTMLButtonElement);
+    if (isPartial || isPlain && expansion.activity().size + expansion.files().size > 0)
       this.bareStep = null;
     const owner = this.host.ownerDocument;
     if (Object.isNull(row) || owner.activeElement !== owner.body)
       return;
-    if (!(row instanceof HTMLButtonElement))
+    if (isPlain)
       row.tabIndex = -1;
     row.focus({ preventScroll: true });
   }
