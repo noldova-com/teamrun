@@ -131,6 +131,7 @@ export class ReplyWork {
 
   public standIn(outgoing: ReplyWork): void {
     this.stood.push(...outgoing.standsFor, ...outgoing.handOffs, outgoing.message);
+    this.sending.push(...outgoing.sentBy);
     this.unknown ||= outgoing.hasUnknownSender;
   }
 
