@@ -587,6 +587,9 @@ It only reports: it ends no test and adds no time limit.
 The spec files that run in one browser session share its page's pointer, which stays where the last test left it, and whatever the next test draws under it shows its hover colours (#1501).
 So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer off the page before every test, and `pointer-away.setup.spec.ts` beside it fails when a test starts with the pointer over the page.
 
+They share its focus too: once a test has left the specs' frame without the focus, the next Tab goes past that frame instead of into it, and only the one after it reaches the test's page (#1990).
+So `src/noldova.teamrun.window/tests/page-focus.setup.ts` gives the frame the focus before every test, and `page-focus.setup.spec.ts` beside it fails when a test's first Tab doesn't reach its button.
+
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
 `DailyPathsTests` starts TeamRun on a small database, opens, scrolls, searches, sends, streams and deletes, records each SQL statement those steps run, and asks SQLite for its plan with `EXPLAIN QUERY PLAN`.
 It fails on a statement that reads all of `messages`, `messageText`, `__changes`, `approvals`, `backgroundTasks`, `chatWakes`, `pages`, `pageVersions` or `runOutputs`, through an index or not, and names the step, the table and the statement.
