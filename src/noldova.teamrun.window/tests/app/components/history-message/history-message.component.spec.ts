@@ -2757,6 +2757,22 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(shown()).toEqual([line("Work resets at 18:05, Spare on 12 Oct, 09:00."), old, "Back at 18:05."]));
   });
 
+  for (const [clock, format, shown] of [["24 hours", "HH:mm", "18:05"], ["AM and PM", "h:mm a", "6:05 PM"]] as const)
+    it(`copies a limit's note with its time as the chat shows it, with ${clock}`, async () => {
+      TimeFormatService.register(context);
+      context.changeSetting("desktop.timeFormat", format);
+      const limit = "Stopped: Claude · Work reached its usage limit. It resets at 18:05.";
+      const at = new Date(new Date(SampleData.timestamp).setHours(18, 5, 0, 0)).toISOString();
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Read the client."),
+        detail(1, DetailKind.Error, limit, { stopped: true, times: [{ start: limit.indexOf("at 18:05"), text: "at 18:05", at }] })]));
+      await fixture.whenStable();
+      const writer = clipboard();
+
+      await click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-copy")));
+
+      await Wait.until(() => expect(writer.texts).toEqual([`Read the client.\n\nStopped: Claude · Work reached its usage limit. It resets at ${shown}.`]));
+    });
+
   it("shows a failed reply's error in its place in the error colour with no Failed chip above it and no retry it cannot offer, says Failed only with no error, and marks stopped replies", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(0, DetailKind.Text, "Partial."), detail(1, DetailKind.Error, "The provider refused.")]));
     await Wait.until(() => expect(element().textContent).toContain("Partial."));
