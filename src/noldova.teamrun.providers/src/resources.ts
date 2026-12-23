@@ -2771,6 +2771,7 @@ export class Resources {
   public static readonly exitEvent: string = "exit";
   public static readonly endEvent: string = "end";
   public static readonly drainEvent: string = "drain";
+  public static readonly pauseEvent: string = "pause";
   public static readonly abortEvent: string = "abort";
   public static readonly pathVariable: string = "PATH";
   public static readonly parentDirectory: string = "..";

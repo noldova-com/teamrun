@@ -140,6 +140,105 @@ export class StartedProcessTests {
   }
 
   @TestMethod
+  public async givesTheRestOfALineAndOfAnErrorBeforeItsExitWhenItEndsInTheSameTurn(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
+    const read = { stdout: "", stderr: "" };
+    started.stdout.on("data", (chunk: Buffer) => read.stdout += chunk.toString());
+    started.stderr.on("data", (chunk: Buffer) => read.stderr += chunk.toString());
+    const atExit = once(started, "exit").then(() => JSON.stringify(read));
+
+    output.write("{\"answer\":");
+    output.write("42}\n");
+    errors.write("the last ");
+    errors.write("error\n");
+    started.end(1, null);
+    const hasExited = started.hasExited;
+
+    Assert.areEqual(JSON.stringify({ stdout: "{\"answer\":42}\n", stderr: "the last error\n" }), await atExit);
+    Assert.isTrue(hasExited);
+  }
+
+  @TestMethod
+  @TestData("stdout")
+  @TestData("stderr")
+  public async keepsTheTailForAPausedReaderAndNothingAnotherProgramWritesAfterTheClose(held: string): Promise<void> {
+    const started = new StartedProcess();
+    const pipes = { stdout: new PassThrough(), stderr: new PassThrough() };
+    const pipe = held === "stdout" ? pipes.stdout : pipes.stderr;
+    started.attach(42, new PassThrough(), pipes.stdout, pipes.stderr, () => Promise.resolve());
+    const stream = held === "stdout" ? started.stdout : started.stderr;
+    let read = "";
+    stream.on("data", (chunk: Buffer) => read += chunk.toString());
+    stream.once("data", () => stream.pause());
+    const closed = once(started, "close");
+
+    pipe.write("first ");
+    const isPaused = stream.isPaused();
+    pipe.write("tail");
+    started.end(0, null);
+    await closed;
+    const readAtClose = read;
+    const isEnded = stream.writableEnded;
+    pipe.write(" later");
+    const ended = once(stream, "end");
+    stream.resume();
+
+    Assert.areEqual(JSON.stringify([true, "first ", true]), JSON.stringify([isPaused, readAtClose, isEnded]));
+    await ended;
+    Assert.areEqual("first tail", read);
+  }
+
+  @TestMethod
+  public async exitsWhileAReaderPausesAndClosesOnceItHasReadOn(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const events: string[] = [];
+    started.stdout.on("data", (chunk: Buffer) => {
+      events.push(chunk.toString());
+      started.stdout.pause();
+    });
+    started.on("exit", () => events.push("exit"));
+    started.on("close", () => events.push("close"));
+    const exited = once(started, "exit");
+    const closed = once(started, "close");
+
+    started.stdout.resume();
+    started.end(0, null);
+    output.write("one ");
+    output.write("two");
+    await exited;
+    await new Promise(resolve => setImmediate(resolve));
+    events.push("read on");
+    started.stdout.on("pause", () => setImmediate(() => started.stdout.resume()));
+    started.stdout.resume();
+    await closed;
+
+    Assert.areEqual("one ,exit,read on,two,close", events.join(","));
+  }
+
+  @TestMethod
+  public async exitsAndClosesWhenItsReaderDestroyedAnOutput(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const events: string[] = [];
+    started.on("exit", () => events.push("exit"));
+    const closed = once(started, "close");
+    started.stdout.resume();
+    output.write("unread");
+    started.stdout.destroy();
+
+    started.end(0, null);
+    await closed;
+
+    Assert.areEqual("exit", events.join(","));
+  }
+
+  @TestMethod
   public async closesOnceTheReaderHasTakenOutputThatHadEndedBefore(): Promise<void> {
     const started = new StartedProcess();
     const output = new PassThrough();
