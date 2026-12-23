@@ -130,9 +130,10 @@ describe("HistoryComponent with the running tasks of a line", () => {
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
+      const chipOnName = ".nol-message-header .nol-teamrun-running-tasks";
       if (hasTask)
-        await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
-      const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chip} button`] : []].map(t => feed.all(t));
+        await Wait.until(() => expect(feed.shownTexts(chipOnName)).toEqual(["1 task running"]));
+      const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chipOnName} button`] : []].map(t => feed.all(t));
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
@@ -143,8 +144,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
         const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
         expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
         AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
-        const end = hasTask ? Required.of(feed.all(chip)[0]).getBoundingClientRect() : Required.of(stop);
-        AppearanceFixture.expectPixels(end.right, live.getBoundingClientRect().right);
+        AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
       }
       expect(feed.all(checks)).toEqual([]);
       expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-live .work-dot, .work-live .work-dot-place"), ...buttons.flat()])).toEqual([]);

@@ -356,27 +356,27 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect([closed, stepsShown()]).toEqual([1, 1]);
   });
 
-  it("keeps a joined reply's controls together at the right while its background task continues", async () => {
+  it("keeps a joined line's controls still on hover while the task count stays on the name row", async () => {
     const task = new BackgroundTask("b1", "c1", "m3", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(3), null, "");
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
     await feed.reply(texts[0], 1).from("Bob", "More?", 2)
-      .put(3, "m2", OrderedSteps.ran(0, "Run tests", 3), MessageStatus.Completed, 3)
+      .put(3, "m2", OrderedSteps.ran(0, "Run tests", 3), MessageStatus.Running, 3)
       .from("Carol", "Third.", 4).reply("All done.", 4).openAsync();
-    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-work-line .nol-chip")).toEqual(["1 task running"]));
+    const chip = ".nol-message-header .nol-teamrun-running-tasks";
+    await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
     const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
     const part = (selector: string): HTMLElement => Required.of(line.querySelector<HTMLElement>(selector));
-    const boxes = (): DOMRect[] => [".sent-chevron", ".work-copy", ".work-stats", ".work-running"].map(t => part(t).getBoundingClientRect());
+    const boxes = (): DOMRect[] => [Required.of(feed.all(chip)[0]), part(".sent-chevron"), part(".work-copy"), part(".work-stats"), part(".work-stop")]
+      .map(t => t.getBoundingClientRect());
     for (const width of ["1100px", "440px"]) {
       feed.view.element().style.width = width;
       await userEvent.hover(Required.of(rowOf("m0").querySelector(".nol-markdown-paragraph")));
       await feed.view.settleAsync();
       const before = boxes();
-      const [copy, stats, running] = before.slice(1);
       await userEvent.hover(part(".work-copy"));
       expect(boxes()).toEqual(before);
-      expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
-      expect(Required.of(running).left - Required.of(stats).right).toBeCloseTo(parseFloat(getComputedStyle(part(".work-live")).columnGap), 1);
-      expect(Required.of(running).right).toBeCloseTo(part(".work-live").getBoundingClientRect().right, 1);
+      expect(part(".work-stats").getBoundingClientRect().right + parseFloat(getComputedStyle(part(".work-live")).columnGap))
+        .toBeCloseTo(part(".work-stop").getBoundingClientRect().left, 1);
     }
   });
 
