@@ -1728,8 +1728,6 @@ export class HistoryMessageComponent implements OnInit {
     this.lineCarrier();
     this.lineRow();
     this.groupLive();
-    this.nameLive();
-    this.stoppable();
     this.liveCall();
   }
 
