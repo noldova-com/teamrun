@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { PassThrough } from "node:stream";
 import type { JsonReader } from "@noldova/context.json";
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PiRpcClient, PiRpcException, ProcessCommand, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
+import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -160,6 +163,22 @@ export class PiRpcClientTests {
 
     Assert.areEqual(3, exit.code);
     Assert.areEqual(Resources.formatPiExited(3, null, client.stderr), failure.message);
+  }
+
+  @TestMethod
+  public async exitsWithPiWhileAProgramPiLeftHoldsItsOutput(): Promise<void> {
+    const starter = new HeldProcessStarter();
+    const client = new PiRpcClient(new ProcessCommand("pi", []), {}, null, starter, 50);
+    client.start(null);
+    const waiting = Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
+    await once(starter.started, "spawn");
+
+    starter.end(3, String.empty, "The last words.");
+    const exit = await client.waitForExit();
+    const failure = await waiting;
+
+    Assert.areEqual(3, exit.code);
+    Assert.areEqual(Resources.formatPiExited(3, null, "The last words."), failure.message);
   }
 
   @TestMethod

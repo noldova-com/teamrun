@@ -8,6 +8,7 @@
 
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
@@ -7496,17 +7497,17 @@ export declare class Resources {
    */
   public static readonly dataEvent: string;
   /**
+   * How many passes of the event loop `ProgramOutput` reads for at most: 16 reads of 64 KB are 1 MB, more than a pipe holds on any system.
+   */
+  public static readonly programOutputPasses: number;
+  /**
    * The event a process or stream emits when it fails.
    */
   public static readonly errorEvent: string;
   /** The event a worker thread and its port emit for each message. */
   public static readonly messageEvent: string;
-  /** The event a worker thread emits once it has ended. */
+  /** The event a worker thread or a process emits once it has ended. */
   public static readonly exitEvent: string;
-  /**
-   * The event a process emits once it has ended and its streams have closed.
-   */
-  public static readonly closeEvent: string;
   /**
    * The most cells, the changed lines of the old text times those of the new, a command write's diff compares line by line; past them,
    * texts of as many lines are compared line against line, and others keep one hunk from the first change to the last.
@@ -15466,6 +15467,22 @@ export declare class ReplyCheckpoints {
    * @throws {Error} When the module refuses the release, or the signal aborts it.
    */
   public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
+}
+
+/**
+ * Reads the end of an ended program's output without waiting for the output to close, which a program it left behind can keep open.
+ */
+export declare class ProgramOutput {
+  /**
+   * Reads on until all that the ended program wrote has arrived. A program that has ended writes nothing more, so all it wrote is in the
+   * pipe already, and the pipe is empty once a whole pass of the event loop brings nothing. There is no fixed wait.
+   * A program it left behind may write to the same pipe without a pause. Each pass empties the pipe or reads at least 64 KB of it, so after
+   * `Resources.programOutputPasses` passes all that was in it at the end has been read, whatever that program writes since.
+   * The stream stays open and flowing afterwards, so a program that still writes to it isn't harmed.
+   * @param stream The pipe of the program's output or error output itself, as `child_process` gives it, whose `data` listeners receive the rest.
+   * A stream behind the pipe, such as a `Transform`, can hold its last bytes back over a quiet pass, so they could be missed.
+   */
+  public static readRestAsync(stream: Readable): Promise<void>;
 }
 
 /**
