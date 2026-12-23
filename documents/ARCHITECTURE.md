@@ -1984,7 +1984,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Behind the arrow, `LineWorkComponent` shows the newest working reply's state, such as stopping or trying again, else the text it writes while Show the live step is on, else its step, or that it thinks before its first one, with the status dot and the line's one Stop, which stops as a reply group's Stop does, or the running tasks no name row counts, without a dot; a line with one message has the same part, and grows in place as more join it.
   On a joined line, the gap from the arrow to the running dot matches the gap after the dot.
   Copy and Show stats stay hidden while any reply in the group runs.
-  With work still on the line, the buttons go at the right end before Stop when available. Otherwise they sit beside the arrow.
+  With work still on the line, the buttons go at the right end before Stop when available.
+  Otherwise they sit beside the arrow.
+  While the stats panel is open, its button stays in the same place so the panel keeps focus.
   Showing them on hover or focus leaves the rest of the line in place.
   A step or status label takes at most half of the chat's width, as the accepted look has them, while the text the reply writes fills the rest of the row up to Stop; while a reply works in a chat narrower than 38rem, or 46.75em at a larger Message text size, the group's time is left out and its label is cut with an ellipsis, so the label beside it never runs under it.
   A reply in the line whose steps or lines the person opened keeps the group open.

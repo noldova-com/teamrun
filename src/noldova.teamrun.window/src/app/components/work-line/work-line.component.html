@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()" [class.has-check]="checked().length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null && !toolsAtEnd()" [class.has-check]="checked().length > 0">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -32,15 +32,15 @@ LICENSE file in the root directory of this source tree.
   @if (checked().length > 0) {
     <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
   }
-  @if (!showsWork()) {
+  @if (!toolsAtEnd()) {
     <ng-container [ngTemplateOutlet]="replyTools" />
   }
   </div>
 }
-@if (showsWork()) {
+@if (showsWork() || toolsAtEnd()) {
   <nol-teamrun-line-work class="work-live" [replies]="working()" [counted]="counted()" [waiting]="waiting()" [isWaitingOpen]="lines().isWaitingOpen(waiting())" [isListed]="isListed()"
     [line]="run().entries.length > 0 ? host : null" (waitingToggled)="lines().toggleWaiting(waiting())">
-    @if (run().entries.length > 0) {
+    @if (run().entries.length > 0 && toolsAtEnd()) {
       <ng-container [ngTemplateOutlet]="replyTools" />
     }
   </nol-teamrun-line-work>

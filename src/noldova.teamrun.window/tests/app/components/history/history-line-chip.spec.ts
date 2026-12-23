@@ -26,7 +26,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
   const checks = "nol-teamrun-empty-reply-check, .empty-reply";
   const agent = (sequence: number): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, "Search the code",
     new SubAgent(`a${String(sequence)}`, "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(2));
-  const task = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "m4", "codex", "npm test",
+  const task = (id: string, messageId: string = "m4"): BackgroundTask => new BackgroundTask(id, "c1", messageId, "codex", "npm test",
     BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
   const kinds: ReadonlyMap<string, readonly [readonly BackgroundTask[], readonly MessageDetail[], readonly string[]]> = new Map([
     ["1 task running", [[task("b1")], [], [Resources.backgroundTasksViewName]]],
@@ -117,9 +117,12 @@ describe("HistoryComponent with the running tasks of a line", () => {
   });
 
   it.each([...extras.keys()].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
-    .flatMap(width => [false, true].map(isOpen => [extra, width, isOpen] as const))))(
-    "keeps Stop in reach and no check in a reply that works with no running task and %s, %s wide, opened: %s", async (extra, width, isOpen) => {
+    .flatMap(width => [false, true].flatMap(isOpen => (extra.startsWith("Copy") ? [false, true] : [false])
+      .map(hasTask => [extra, width, isOpen, hasTask] as const)))))(
+    "keeps Stop in reach and no check in a reply that works with %s, %s wide, opened: %s, running task: %s", async (extra, width, isOpen, hasTask) => {
       feed.view.element().style.width = width;
+      if (hasTask)
+        feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1", "m5")]));
       feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
         .set(Resources.showTokenCountsSetting, extra === "Copy and the token counts").own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
         .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
@@ -127,7 +130,9 @@ describe("HistoryComponent with the running tasks of a line", () => {
       await feed.openAsync();
       if (isOpen)
         await feed.clickAsync(".work-open");
-      const buttons = [".work-stop", ...partsOf(extra, isOpen)].map(t => feed.all(t));
+      if (hasTask)
+        await Wait.until(() => expect(feed.shownTexts(chip)).toEqual(["1 task running"]));
+      const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chip} button`] : []].map(t => feed.all(t));
       const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
@@ -138,10 +143,11 @@ describe("HistoryComponent with the running tasks of a line", () => {
         const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
         expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
         AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
-        AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
+        const end = hasTask ? Required.of(feed.all(chip)[0]).getBoundingClientRect() : Required.of(stop);
+        AppearanceFixture.expectPixels(end.right, live.getBoundingClientRect().right);
       }
       expect(feed.all(checks)).toEqual([]);
-      expect(covered([...words, ...feed.all(".work-head .sent-chevron"), ...buttons.flat()])).toEqual([]);
+      expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-live .work-dot, .work-live .work-dot-place"), ...buttons.flat()])).toEqual([]);
     });
 
   it.each([...kinds.keys()].flatMap(label => besideChip.flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
