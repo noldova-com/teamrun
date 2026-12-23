@@ -56,7 +56,7 @@ export class Resources {
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
-  public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, td, th";
+  public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, .nol-markdown-item, td, th";
   public static readonly markdownCellSelector: string = "td, th";
   public static readonly markdownImageSelector: string = ".nol-markdown-image";
   public static readonly flashedEntrySelector: string = ".work-entry-flashed";
@@ -1599,6 +1599,10 @@ export class Resources {
   public static readonly scratchTodayLabel: string = "Today";
   public static readonly scratchShowContentsLabel: string = "Show contents…";
   public static readonly scratchChatLimit: number = 10;
+  public static readonly checkboxSelector: string = "nol-checkbox";
+  public static readonly scratchBoxSelector: string = "input[type=checkbox]";
+  public static readonly clickMoveLimit: number = 4;
+  public static readonly rangeSelectionType: string = "Range";
   public static readonly scratchRowLimit: number = 200;
   public static readonly scratchFolderTitle: string = "Scratch folder";
   public static readonly scratchExplanation: string = "Teammates keep the scripts, notes and other files they make for themselves in this chat here. "
