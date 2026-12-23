@@ -31,6 +31,7 @@ export class SharedChat implements AsyncDisposable {
   public readonly timer: ManualTimer = new ManualTimer();
   public readonly adapter: LocalAdapter;
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
+  private readonly records: TemporaryDirectory = new TemporaryDirectory();
 
   private constructor(server: LocalChatServer, lives: ServerLives, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined,
     tree: (IProcessTree & ILeftoverSweep) | null = null) {
@@ -42,7 +43,7 @@ export class SharedChat implements AsyncDisposable {
   }
 
   public get record(): string {
-    return this.directory.resolve("starts.txt");
+    return this.records.resolve("starts.txt");
   }
 
   public static async startAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
@@ -95,6 +96,7 @@ export class SharedChat implements AsyncDisposable {
     await this.starter.closedAsync();
     await this.server[Symbol.asyncDispose]();
     await this.lives[Symbol.asyncDispose]();
+    this.records[Symbol.dispose]();
     this.directory[Symbol.dispose]();
     this.models[Symbol.dispose]();
   }
