@@ -15,7 +15,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
@@ -648,10 +648,12 @@ export class ProvidersServiceTests {
     Assert.areEqual(provider.id, host.providers.listSignIns().providerIds.join(","));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
     const stopped = await signing;
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
 
     Assert.areEqual(AuthStatus.Unknown, stopped.authStatus);
     Assert.isFalse(stopped.enabled);
-    Assert.areEqual(0, host.adapter.checkedProviders.length);
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
     Assert.areEqual(0, host.providers.listSignIns().providerIds.length);
   }
 
@@ -1052,23 +1054,28 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
-  public async refusesASecondSignInAndLeavesACancelledOneUnchecked(): Promise<void> {
+  public async refusesASecondSignInAndRecordsWhatTheCancelledOneLeft(): Promise<void> {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
+    const signedIn = host.adapter.signInCheck;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, "1.0.0", null);
     host.adapter.holdSignInUntilAbort = true;
 
     const first = host.providers.signInAsync(new ProviderIdParams(provider.id));
     const second = await ProvidersServiceTests.rejection(host.providers.signInAsync(new ProviderIdParams(provider.id)));
     host.providers.cancelSignIn(new ProviderIdParams(provider.id));
     const cancelled = await first;
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
+    const recorded = await host.providers.findAsync(provider.id);
     host.adapter.holdSignInUntilAbort = false;
+    host.adapter.signInCheck = signedIn;
     const again = await host.providers.signInAsync(new ProviderIdParams(provider.id));
 
     Assert.areEqual(ErrorCode.Conflict, second.info.name);
     Assert.areEqual("\"Work\" is already signing in.", second.info.message);
-    Assert.areEqual(AuthStatus.Unknown, cancelled.authStatus);
+    Assert.areEqual(`${AuthStatus.Unknown} ${AuthStatus.LoggedOut}`, `${cancelled.authStatus} ${recorded?.authStatus}`);
     Assert.areEqual(AuthStatus.LoggedIn, again.authStatus);
-    Assert.areEqual(1, host.adapter.checkedProviders.length);
+    Assert.areEqual(2, host.adapter.checkedProviders.length);
   }
 
   @TestMethod
@@ -1181,19 +1188,21 @@ export class ProvidersServiceTests {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
     host.adapter.holdSignInUntilAbort = true;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, "1.0.0", null);
     const controller = new AbortController();
 
     const signing = host.providers.signInAsync(new ProviderIdParams(provider.id), controller.signal);
     await host.until("the sign-in", () => host.adapter.signedInProviders.length === 1, new BoundingWork("the sign-in request", signing));
     controller.abort();
     const stopped = await signing;
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
     host.adapter.holdSignInUntilAbort = false;
     const again = await host.providers.signInAsync(new ProviderIdParams(provider.id), controller.signal);
 
     Assert.areEqual(AuthStatus.Unknown, stopped.authStatus);
-    Assert.areEqual(AuthStatus.Unknown, again.authStatus);
+    Assert.areEqual(AuthStatus.LoggedOut, again.authStatus);
     Assert.areEqual(1, host.adapter.signedInProviders.length);
-    Assert.areEqual(0, host.adapter.checkedProviders.length);
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
   }
 
   @TestMethod
@@ -1205,11 +1214,12 @@ export class ProvidersServiceTests {
     const signing = host.providers.signInAsync(new ProviderIdParams(provider.id));
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
     const gone = await ProvidersServiceTests.rejection(signing);
+    const left = await host.providers.listAsync();
 
     Assert.areEqual(ErrorCode.NotFound, gone.info.name);
     Assert.areEqual(1, host.adapter.signedInProviders.length);
     Assert.areEqual(0, host.adapter.checkedProviders.length);
-    Assert.areEqual(0, (await host.providers.listAsync()).length);
+    Assert.areEqual(0, left.length);
   }
 
   @TestMethod
@@ -1219,28 +1229,126 @@ export class ProvidersServiceTests {
     host.adapter.holdSignInUntilAbort = true;
 
     const timedOut = await ProvidersServiceTests.rejection(host.providers.signInAsync(new ProviderIdParams(provider.id)));
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
     host.adapter.holdSignInUntilAbort = false;
     const again = await host.providers.signInAsync(new ProviderIdParams(provider.id));
 
     Assert.areEqual(ErrorCode.Unavailable, timedOut.info.name);
     Assert.areEqual("Signing in to \"Work\" took more than five minutes, so it stopped. Sign in again to retry.", timedOut.info.message);
     Assert.areEqual(AuthStatus.LoggedIn, again.authStatus);
-    Assert.areEqual(1, host.adapter.checkedProviders.length);
+    Assert.areEqual(2, host.adapter.checkedProviders.length);
   }
 
   @TestMethod
-  public async passesOnTheAdaptersSignInFailureWithoutACheck(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async recordsThatANeverCheckedProviderIsSignedOutWhenItsSignInIsCancelledOrFailsAndKeepsAKnownStatus(cancels: boolean): Promise<void> {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
+    const params = new ProviderIdParams(provider.id);
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, "1.0.0", null);
+    host.adapter.holdSignInUntilAbort = cancels;
+    host.adapter.signInFailure = cancels ? null : new Error("The browser did not open.");
+    const signInAsync = async (count: number): Promise<void> => {
+      const signing = host.providers.signInAsync(params).then(() => undefined, () => undefined);
+      await host.until("the sign-in", () => host.adapter.signedInProviders.length === count, new BoundingWork("the sign-in request", signing));
+      host.providers.cancelSignIn(params);
+      await signing;
+    };
+
+    await signInAsync(1);
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
+    const recorded = await host.providers.findAsync(provider.id);
+    await signInAsync(2);
+    await host.providers.checkAsync(params);
+
+    Assert.areEqual(AuthStatus.LoggedOut, recorded?.authStatus);
+    Assert.areEqual(2, host.adapter.checkedProviders.length);
+    Assert.areEqual(2, host.listener.count(EventName.ProviderUpdated));
+  }
+
+  @TestMethod
+  public async passesOnTheAdaptersSignInFailureWhateverItsCheckFinds(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, true);
+    const provider = await host.createProviderAsync();
+    const signedIn = host.adapter.signInCheck;
+    const failing = Promise.reject<SignInCheck>(new Error("The check failed."));
+    void failing.catch(() => undefined);
+    host.adapter.signInCheck = failing;
     host.adapter.signInFailure = new Error("The browser did not open.");
 
     const failure = await host.providers.signInAsync(new ProviderIdParams(provider.id)).then(() => null, (error: unknown) => error);
+    await host.until("the check", () => host.adapter.checkedProviders.length === 1);
     host.adapter.signInFailure = null;
+    host.adapter.signInCheck = signedIn;
     const again = await host.providers.signInAsync(new ProviderIdParams(provider.id));
 
     Assert.areEqual("The browser did not open.", failure instanceof Error ? failure.message : null);
     Assert.areEqual(AuthStatus.LoggedIn, again.authStatus);
+    Assert.areEqual(2, host.adapter.checkedProviders.length);
+  }
+
+  @TestMethod
+  public async endsAStoppedSignInBeforeItsCheckAndKeepsTheAdaptersFailureWhateverIsCancelledMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, true);
+    const params = new ProviderIdParams((await host.createProviderAsync()).id);
+    const check = Promise.withResolvers<SignInCheck>();
+    host.adapter.signInCheck = check.promise;
+    host.adapter.signInFailure = new Error("The browser did not open.");
+
+    const failing = host.providers.signInAsync(params).then(() => null, (error: unknown) => error);
+    await host.until("the check", () => host.adapter.checkedProviders.length === 1);
+    const running = host.providers.listSignIns().providerIds;
+    host.providers.cancelSignIn(params);
+    const failure = await failing;
+    const before = await host.providers.findAsync(params.providerId);
+    check.resolve(new SignInCheck(AuthStatus.LoggedOut, null, "1.0.0", null));
+    await host.until("the check's result", () => host.listener.count(EventName.ProviderUpdated) === 1);
+    const after = await host.providers.findAsync(params.providerId);
+
+    Assert.areEqual(0, running.length);
+    Assert.areEqual("The browser did not open.", failure instanceof Error ? failure.message : null);
+    Assert.areEqual(`${AuthStatus.Unknown} ${AuthStatus.LoggedOut}`, `${before?.authStatus} ${after?.authStatus}`);
+  }
+
+  @TestMethod
+  public async keepsWhatANewSignInFoundOverTheLateCheckOfTheStoppedOne(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, true);
+    const params = new ProviderIdParams((await host.createProviderAsync()).id);
+    const signedIn = host.adapter.signInCheck;
+    const late = Promise.withResolvers<SignInCheck>();
+    host.adapter.signInCheck = late.promise;
+    host.adapter.signInFailure = new Error("The browser did not open.");
+
+    await host.providers.signInAsync(params).catch(() => undefined);
+    await host.until("the check", () => host.adapter.checkedProviders.length === 1);
+    host.adapter.signInFailure = null;
+    host.adapter.signInCheck = signedIn;
+    await host.providers.signInAsync(params);
+    late.resolve(new SignInCheck(AuthStatus.LoggedOut, null, "1.0.0", null));
+    const again = await host.providers.checkAsync(params);
+
+    Assert.areEqual(AuthStatus.LoggedIn, again.authStatus);
+    Assert.areEqual(2, host.listener.count(EventName.ProviderUpdated));
+  }
+
+  @TestMethod
+  public async savesNoErrorOfACheckThatEndsBecauseTeamRunCloses(): Promise<void> {
+    await using host = await CoreHost.createAsync(false, true);
+    const params = new ProviderIdParams((await host.createProviderAsync()).id);
+    const check = Promise.withResolvers<SignInCheck>();
+    host.adapter.signInCheck = check.promise;
+
+    const checking = host.providers.checkAsync(params);
+    await host.until("the check", () => host.adapter.checkedProviders.length === 1, new BoundingWork("the check request", checking));
+    host.providers.stopChecks();
+    check.resolve(new SignInCheck(AuthStatus.Error, null, null, "The tool was stopped because TeamRun is closing."));
+    await checking;
+    const later = await host.providers.checkAsync(params);
+
+    Assert.areEqual(`${AuthStatus.Unknown} null`, `${later.authStatus} ${(await host.providers.findAsync(params.providerId))?.lastError}`);
     Assert.areEqual(1, host.adapter.checkedProviders.length);
+    Assert.areEqual(0, host.listener.count(EventName.ProviderUpdated));
   }
 
   @TestMethod
