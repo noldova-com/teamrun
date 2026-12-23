@@ -22,6 +22,7 @@ import {
 
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
 import { EngineResync } from "../../../src/app/services/engine-resync";
+import { Resources } from "../../../src/resources";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HeldAnswers } from "../../fixtures/held-answers.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -417,6 +418,120 @@ describe("BackgroundTaskStoreService", () => {
     await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["p0", "p1"]));
 
     expect([joined, tasks.unlistedOf("c1")]).toEqual([0, 0]);
+  });
+
+  it("shows none of a refresh that breaks off between its pages, and finds every task it missed at the next one", async () => {
+    const ended = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null);
+    const missed = Array.from({ length: Resources.backgroundTaskPageSize + 1 }, (_, i) => ended(`n${i}`));
+    const first = SampleData.tasks(missed.slice(0, -1), true, missed.length + 1);
+    const second = SampleData.tasks([...missed.slice(-1), ended("h0")], false, missed.length + 1);
+    const lists = new HeldAnswers();
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    const ids = (): readonly string[] => tasks.tasksOf("c1").map(t => t.id);
+    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    tasks.watch("c1");
+    lists.resolve(0, SampleData.tasks([ended("h0")], false, 1));
+    await Wait.until(() => expect(ids()).toEqual(["h0"]));
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(1, first);
+    await asked(3);
+    const between = ids();
+    lists.reject(2, new Error("No page"));
+    await Wait.until(() => expect(tasks.loadErrorOf("c1")).toBe("No page"));
+    const failed = [ids(), tasks.isPageFailed("c1")];
+    context.emit(EventName.BackgroundTaskUpdated, missed[0]!.toJson());
+    tasks.retry("c1");
+    lists.resolve(3, first);
+    await asked(5);
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(5, first);
+    await asked(7);
+    lists.resolve(4, second);
+    const superseded = ids();
+    lists.resolve(6, second);
+    await Wait.until(() => expect(ids()).toHaveLength(missed.length + 1));
+
+    expect([between, failed, superseded, ids(), tasks.unlistedOf("c1"), tasks.loadErrorOf("c1")])
+      .toEqual([["h0"], [["h0"], false], ["n0", "h0"], [...missed.map(t => t.id), "h0"], 0, null]);
+  });
+
+  it("reads a chat again when a clear comes while a list or its next page is read, and takes neither its answer nor its failure", async () => {
+    const lists = new HeldAnswers();
+    const cleared = new BackgroundTasksClearedPayload("c1", at, 3).toJson();
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    const shown = (): readonly [readonly string[], number, string | null] => [tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1"), tasks.loadErrorOf("c1")];
+    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    tasks.watch("c1");
+    context.emit(EventName.BackgroundTasksCleared, cleared);
+    await asked(2);
+    lists.resolve(0, SampleData.tasks([later], false, 1));
+    lists.resolve(1, SampleData.tasks([running, done], false, 1));
+    await Wait.until(() => expect(shown()).toEqual([["t2", "t1"], 0, null]));
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(2, SampleData.tasks([running, later], true, 3));
+    await asked(4);
+    context.emit(EventName.BackgroundTasksCleared, cleared);
+    await asked(5);
+    lists.resolve(3, SampleData.tasks([done], false, 3));
+    lists.resolve(4, SampleData.tasks([running, agent], false, 0));
+    await Wait.until(() => expect(shown()).toEqual([["t2", "t3"], 0, null]));
+
+    context.emit(EventName.BackgroundTaskUpdated, done.toJson());
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(5, SampleData.tasks([running, later], true, 3));
+    await asked(7);
+    context.emit(EventName.BackgroundTasksCleared, cleared);
+    await asked(8);
+    lists.reject(6, new Error("No page"));
+    lists.resolve(7, SampleData.tasks([running], false, 0));
+    await Wait.until(() => expect(tasks.tasksOf("c1").map(t => t.id)).toEqual(["t2"]));
+
+    expect(shown()).toEqual([["t2"], 0, null]);
+  });
+
+  it("carries output and an older page that came between a refresh's pages into its list, and drops a failed page once it's there", async () => {
+    const ended = (id: string): BackgroundTask => new BackgroundTask(id, "c1", "r1", "codex", "ls", BackgroundTaskStatus.Completed, 0, at, at, null);
+    const restarted = new BackgroundTask("t2", "c1", "r1", "codex", "npm run dev", BackgroundTaskStatus.Running, null, at, null, "ready again");
+    const lists = new HeldAnswers();
+    const asked = (count: number): Promise<void> => Wait.until(() => expect(context.count(MethodName.BackgroundTaskList)).toBe(count));
+    const ids = (): readonly string[] => tasks.tasksOf("c1").map(t => t.id);
+    context.answer(MethodName.BackgroundTaskList, () => lists.next());
+    tasks.watch("c1");
+    lists.resolve(0, SampleData.tasks([running, ended("h0")], true, 2));
+    await Wait.until(() => expect(ids()).toEqual(["t2", "h0"]));
+
+    context.emit(EventName.StateInvalidated, null);
+    lists.resolve(1, SampleData.tasks([restarted, ended("n0")], true, 4));
+    await asked(3);
+    context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t2", " on 3000").toJson());
+    const paging = tasks.loadMore("c1");
+    lists.resolve(3, SampleData.tasks([ended("h1")], true, 5));
+    await paging;
+    const failing = tasks.loadMore("c1");
+    lists.reject(4, new Error("No page"));
+    await failing;
+    const failed = [tasks.loadErrorOf("c1"), tasks.isPageFailed("c1")];
+    lists.resolve(2, SampleData.tasks([ended("n1"), ended("h0")], true, 5));
+    await Wait.until(() => expect(ids()).toEqual(["t2", "n0", "n1", "h0", "h1"]));
+
+    expect([failed, tasks.tasksOf("c1")[0]!.output, tasks.unlistedOf("c1"), tasks.loadErrorOf("c1"), tasks.isPageFailed("c1")])
+      .toEqual([["No page", true], "ready again on 3000", 1, null, false]);
+  });
+
+  it("reads the whole list again for the next page after a refresh that failed", async () => {
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    context.fail(MethodName.BackgroundTaskList, "No list");
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(tasks.loadErrorOf("c1")).toContain("No list"));
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, later, done], false, 2));
+
+    await tasks.loadMore("c1");
+
+    expect([tasks.tasksOf("c1").map(t => t.id), tasks.loadErrorOf("c1"),
+      BackgroundTaskListParams.fromJson(context.allParametersOf(MethodName.BackgroundTaskList).at(-1)!).afterTaskId]).toEqual([["t2", "t4", "t1"], null, null]);
   });
 
   it("drops a page's failure, or a page still on its way, with the tasks a clear removed", async () => {
