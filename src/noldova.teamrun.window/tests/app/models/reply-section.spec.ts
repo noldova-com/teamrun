@@ -1,0 +1,44 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+
+import { ReplySection } from "../../../src/app/models/reply-section";
+import { SteeredMessage } from "../../fixtures/steered-message.fixture";
+import { WakeChat } from "../../fixtures/wake-chat.fixture";
+
+describe("ReplySection", () => {
+  it("keeps the original reply without a steer and leaves a teammate's urgent words in its part", () => {
+    const reply = SteeredMessage.ended;
+    const urgent = SteeredMessage.urgent(reply.id, 10);
+    expect(ReplySection.of(reply, []).map(t => t.reply)).toEqual([reply]);
+    const parts = ReplySection.of(reply, [urgent]);
+    expect(parts.map(t => t.reply)).toEqual([reply]);
+    expect(parts.map(t => t.prompts)).toEqual([[urgent]]);
+  });
+
+  it("keeps a simultaneous step above the steer and an empty part between consecutive steers", () => {
+    const reply = SteeredMessage.ended;
+    const parts = ReplySection.of(reply, [SteeredMessage.steer(), SteeredMessage.said("s4", 4, "Wait.", 5)]);
+    expect(parts.map(t => t.reply.details.map(d => d.sequence))).toEqual([[0, 1], [], [2]]);
+    expect(parts.map(t => t.key)).toEqual(["s1", "s4", "s2"]);
+  });
+
+  it("keeps nested steps and a late result with their original calls at every depth", () => {
+    const reply = SteeredMessage.reply(MessageStatus.Running, [
+      new MessageDetail(0, DetailKind.SubAgent, "Search", null, WakeChat.at(3)),
+      new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "first" }, WakeChat.at(4)),
+      SteeredMessage.text(2, "After.", 14),
+      new MessageDetail(3, DetailKind.SubAgent, "Read", null, WakeChat.at(15), 0),
+      new MessageDetail(4, DetailKind.Command, "> pwd", null, WakeChat.at(16), 3),
+      new MessageDetail(5, DetailKind.Note, "file.txt", { toolUseId: "first" }, WakeChat.at(17))
+    ]);
+    const parts = ReplySection.of(reply, [SteeredMessage.steer()]);
+    expect(parts.map(t => t.reply.details.map(d => d.sequence))).toEqual([[0, 1, 3, 4, 5], [2]]);
+  });
+});

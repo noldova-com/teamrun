@@ -378,11 +378,7 @@ describe("HistoryComponent", () => {
       expect(second.top - steered.top).toBeCloseTo(first.top - ordinary.top, 1);
       const times = [...Required.of(steering.replyHost()).querySelectorAll(".name-work .name-text")].map(t => t.textContent);
       expect(times).toEqual(["Worked for 11s", "Worked for 28s"]);
-      if (isLastTextOnly) {
-        expect(steering.shownParts(["First part."])).toEqual([]);
-        Required.of(steering.replyHost()?.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
-        await Wait.until(() => expect(steering.shownParts(["First part."])).toEqual(["First part."]));
-      }
+      expect(steering.shownParts(["First part."])).toEqual(["First part."]);
       expect(SteeredMessage.isAbove(names.item(0), steering.partOf("First part."))).toBe(true);
       expect(SteeredMessage.isAbove(steering.partOf("First part."), steering.steered())).toBe(true);
       expect(SteeredMessage.isAbove(steering.steered(), names.item(1))).toBe(true);
@@ -419,6 +415,19 @@ describe("HistoryComponent", () => {
         Required.of(arrows()[index]).click();
         await Wait.until(() => expect(states()).toEqual([false, false, false]));
       }
+    });
+
+    it("shows the last text of a text-only part and opens the earlier text above the steer", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      arrived.push(SteeredMessage.asked, SteeredMessage.reply(MessageStatus.Completed, [
+        SteeredMessage.text(0, "Looking.", 2), SteeredMessage.text(1, "Found it.", 8), SteeredMessage.text(2, "Fixed it.", 36)
+      ]), SteeredMessage.steer());
+      await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("Fixed it.")).toBeDefined());
+      const earlier = Required.of(steering.replyHost()?.querySelector(".earlier-section"));
+      expect(steering.shownParts(["Looking.", "Found it."])).toEqual(["Found it."]);
+      Required.of(earlier.querySelector<HTMLElement>(".name-work .activity-toggle")).click();
+      await Wait.until(() => expect(steering.shownParts(["Looking.", "Found it."])).toEqual(["Looking.", "Found it."]));
     });
 
     it("keeps a textless part's last step behind its own arrow above the steered message", async () => {
