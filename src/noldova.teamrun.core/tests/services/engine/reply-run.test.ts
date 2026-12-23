@@ -2161,15 +2161,14 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async keepsAMovesNoteThatIsStillBeingSavedWhenItsReplyEnds(): Promise<void> {
+  public async keepsATasksEndNoteThatIsStillBeingSavedWhenItsReplyEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const reply = new Message("noting-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
-    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
-    run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+    await run.onTaskStartedAsync(new TaskStart("server", "npm run dev", () => Promise.resolve()));
     const update = host.messages.updateFoundAsync.bind(host.messages);
     const reached = Promise.withResolvers<void>();
     const held = Promise.withResolvers<void>();
@@ -2179,16 +2178,16 @@ export class ReplyRunTests {
       return await update(message, transaction);
     };
 
-    const moving = run.moveCommandAsync(0, null);
+    const noting = run.onTaskEndedAsync(new TaskEnd("server", BackgroundTaskStatus.Ended, null, "The model changed."));
     await reached.promise;
     const ending = run.endStoppedAsync();
     held.resolve();
-    await moving;
+    await noting;
     await ending;
     const stored = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(MessageStatus.Cancelled, stored?.status);
-    Assert.areEqual([DetailKind.Command, DetailKind.Note].join(), stored?.details.map(t => t.kind).join());
+    Assert.areEqual(DetailKind.Note, stored?.details.map(t => t.kind).join());
   }
 
   @TestMethod
