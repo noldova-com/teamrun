@@ -52,6 +52,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -519,6 +520,7 @@ describe("SubAgentsViewComponent", () => {
       AppearanceFixture.expectPixels(rect(first).left - view.left, inset);
       AppearanceFixture.expectPixels(view.left + element().clientLeft + element().clientWidth - rect(first).right, inset);
       AppearanceFixture.expectPixels(rect(second).top - rect(first).bottom, AppearanceFixture.measureLook("row-gap"));
+      RowSize.expectGapAnswers(PartReads.elementOf(first), PartReads.elementOf(second));
       RowSize.expectCorners(selected);
       AppearanceFixture.expectPixels(rect(group(1)).top - rect(group(0)).bottom, space2 + AppearanceFixture.measureLook("space-4"));
       expect(rect(group(1).querySelector(".sub-agents-heading")).top - rect(group(0).querySelector(".sub-agent:last-child")?.lastElementChild).bottom)

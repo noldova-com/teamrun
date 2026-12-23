@@ -55,6 +55,14 @@ button.call-row {
   cursor: pointer;
 }
 
+.calls > li + li > button.call-row::before {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
+}
+
 button.call-row:hover,
 button.call-row:hover :is(.call-sent, .call-ending) {
   color: var(--nol-text);
