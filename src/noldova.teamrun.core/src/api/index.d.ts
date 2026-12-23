@@ -9479,6 +9479,12 @@ export declare class Resources {
   public static formatCheckpointNotTakenNote(reason: string): string;
 
   /**
+   * Composes the log message for a reply whose folder the checkpoints module found changed: how many files, before TeamRun leaves out any,
+   * and whether they came from Git's watch of the folder or from reading all of it. It names no file.
+   */
+  public static formatChangesFound(replyId: string, files: number, isWatched: boolean): string;
+
+  /**
    * Composes the log message for a reply whose changes the checkpoints module couldn't compare.
    */
   public static formatChangesNotCompared(replyId: string, failureKind: string): string;
@@ -15093,14 +15099,26 @@ export declare class ReplyEvidence {
    * Whether the paths Git ignores were checked, so none of them is among the changes; when not, ignored files may be listed.
    */
   public readonly isIgnoreChecked: boolean;
+  /**
+   * How many changed files were found, before the ones the provider reported, Git ignores or a bound cuts were left out; 0 when the module
+   * couldn't compare.
+   */
+  public readonly foundFiles: number;
+  /**
+   * Whether the module took the changed files from Git's watch of the folder rather than from reading all of it.
+   */
+  public readonly isWatched: boolean;
 
   /**
    * Evidence the module compared.
    * @param changes The changes kept.
    * @param isComplete Whether nothing was left out.
    * @param isIgnoreChecked Whether the paths Git ignores were checked.
+   * @param foundFiles How many changed files were found before any was left out.
+   * @param isWatched Whether they came from Git's watch of the folder.
    */
-  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean): ReplyEvidence;
+  public static compared(changes: readonly WorkingTreeChange[], isComplete: boolean, isIgnoreChecked: boolean, foundFiles: number,
+    isWatched: boolean): ReplyEvidence;
 
   /**
    * Evidence the module couldn't compare.
