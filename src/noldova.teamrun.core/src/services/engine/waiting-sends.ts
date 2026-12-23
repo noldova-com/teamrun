@@ -73,7 +73,7 @@ export class WaitingSends {
   private uncertainCopies: readonly HandedSteer[] = [];
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
   private readonly unsaved: Map<string, WaitingMessage> = new Map();
-  private readonly unjoined: Map<string, WaitingMessage> = new Map();
+  private readonly unjoined: WeakMap<ReplyWork[], WaitingMessage> = new WeakMap();
   private readonly refused: Set<string> = new Set();
   private isRetrying: boolean = false;
   private lastWaitingTime: number = 0;
@@ -295,7 +295,7 @@ export class WaitingSends {
       const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
       return ReplyOrder.nextMessage(waiting.filter(t => this.state.agentStops.lets(t.id)), chat, busy, answered);
     });
-    this.unjoined.delete(chat.id);
+    this.unjoined.delete(place.work);
     if (Object.isNull(next))
       return false;
     try {
@@ -303,13 +303,13 @@ export class WaitingSends {
       await this.removeWaitingFilesAsync(next);
     }
     catch (error) {
-      return await this.keepUnsentAsync(next, error, false);
+      return await this.keepUnsentAsync(next, error, place);
     }
     return true;
   }
 
-  public joinAgainLater(chatId: string, error: unknown): void {
-    const next = this.unjoined.get(chatId);
+  public joinAgainLater(place: GroupPlace, error: unknown): void {
+    const next = this.unjoined.get(place.work);
     if (!Object.isUndefined(next) && DiskRefusal.isRefusal(error))
       this.waitForSave(next);
   }
@@ -379,8 +379,9 @@ export class WaitingSends {
     return true;
   }
 
-  private async keepUnsentAsync(next: WaitingMessage, error: unknown, sendsNext: boolean = true): Promise<boolean> {
+  private async keepUnsentAsync(next: WaitingMessage, error: unknown, place: GroupPlace | null = null): Promise<boolean> {
     const chatId = next.chatId;
+    const sendsNext = Object.isNull(place);
     if (error instanceof SendTakenBackException) {
       await this.showWaitingAsync(chatId);
       if (sendsNext)
@@ -405,8 +406,8 @@ export class WaitingSends {
           finally {
             if (!kept) {
               this.waitForSave(next);
-              if (!sendsNext)
-                this.unjoined.set(chatId, next);
+              if (!Object.isNull(place))
+                this.unjoined.set(place.work, next);
             }
             this.going.delete(next.id);
             await this.showWaitingAsync(chatId);

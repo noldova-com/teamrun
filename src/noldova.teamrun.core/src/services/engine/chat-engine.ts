@@ -1653,7 +1653,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         return true;
     }
     catch (error) {
-      this.waitingSends.joinAgainLater(chatId, error);
+      this.waitingSends.joinAgainLater(place, error);
       this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
     }
     if (this.state.agentStops.isStopped)
