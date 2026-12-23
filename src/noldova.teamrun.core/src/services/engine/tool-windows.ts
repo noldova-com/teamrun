@@ -16,6 +16,7 @@ import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.pro
 import type { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import { CommandWrites } from "./command-writes.js";
+import { ToolPaths } from "./tool-paths.js";
 
 export class ToolWindows {
   private readonly open: Map<string, number> = new Map();
@@ -64,12 +65,12 @@ export class ToolWindows {
       this.stop(key, at);
   }
 
-  public covers(path: string, root: string): boolean {
-    this.reportedKeys ??= this.reported(root);
-    const key = ToolWindows.keyOf(path);
+  public covers(path: string, root: string, paths: ToolPaths = new ToolPaths(root)): boolean {
+    this.reportedKeys ??= this.reported(root, paths);
+    const key = ToolWindows.keyOf(path, paths);
     if (this.reportedKeys.some(t => key === t || key.startsWith(`${t}${sep}`)))
       return true;
-    const written = ToolWindows.writtenAt(path, root);
+    const written = ToolWindows.writtenAt(path, root, paths);
     if (Object.isNull(written))
       return true;
     const slack = Resources.toolWindowSlackMilliseconds;
@@ -77,17 +78,17 @@ export class ToolWindows {
       || [...this.open.values()].some(t => written >= t - slack);
   }
 
-  private reported(root: string): readonly string[] {
-    const rootKey = ToolWindows.keyOf(root);
+  private reported(root: string, paths: ToolPaths): readonly string[] {
+    const rootKey = ToolWindows.keyOf(root, paths);
     return this.reports.flatMap(t => {
       const files = t[ProtocolResources.filesField];
       const listed = Array.isArray(files) ? files.filter((u): u is string => Object.isString(u)).map(u => isAbsolute(u) ? u : resolve(root, u)) : [];
-      return [...listed, ...CommandWrites.targetsOf(t, root).files].map(u => ToolWindows.keyOf(u));
+      return [...listed, ...CommandWrites.targetsOf(t, root).files].map(u => ToolWindows.keyOf(u, paths));
     }).filter(t => t !== rootKey && !rootKey.startsWith(`${t}${sep}`));
   }
 
-  private static keyOf(path: string): string {
-    return CommandWrites.folderKey(path).toLowerCase();
+  private static keyOf(path: string, paths: ToolPaths): string {
+    return CommandWrites.folderKey(path, paths).toLowerCase();
   }
 
   private stop(key: string, at: number): void {
@@ -114,9 +115,9 @@ export class ToolWindows {
       || (ToolWindows.isJsonObject(input) && input[Resources.runInBackgroundField] === true);
   }
 
-  private static writtenAt(path: string, root: string): number | null {
+  private static writtenAt(path: string, root: string, paths: ToolPaths): number | null {
     for (let current = path; ; current = dirname(current)) {
-      const written = ToolWindows.changedAt(current);
+      const written = ToolWindows.changedAt(current, paths);
       if (!Object.isNull(written))
         return written;
       if (current === root || dirname(current) === current)
@@ -124,9 +125,12 @@ export class ToolWindows {
     }
   }
 
-  private static changedAt(path: string): number | null {
+  private static changedAt(path: string, paths: ToolPaths): number | null {
+    const target = paths.reach(path);
+    if (Object.isNull(target))
+      return null;
     try {
-      const stats = statSync(path, { throwIfNoEntry: false });
+      const stats = statSync(target, { throwIfNoEntry: false });
       return Object.isUndefined(stats) ? null : Math.max(stats.mtimeMs, stats.ctimeMs);
     }
     catch {

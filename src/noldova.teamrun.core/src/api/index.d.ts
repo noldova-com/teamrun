@@ -6095,6 +6095,14 @@ export declare class Resources {
    */
   public static readonly linkedNetworkPathPattern: RegExp;
   /**
+   * A Windows device path to a drive or a volume of this computer, such as `\\?\C:\`, which isn't a network path.
+   */
+  public static readonly localDevicePathPattern: RegExp;
+  /**
+   * The start of a Windows device path to a network share, before the server's name.
+   */
+  public static readonly deviceSharePrefixPattern: RegExp;
+  /**
    * A control character in a path a reply links to, which `ChatEngine.listLinkedFolders` never looks at.
    */
   public static readonly linkedControlCharacterPattern: RegExp;
@@ -15809,7 +15817,7 @@ export declare class CommandWrites {
 
   /**
    * Reads the state of each file a command's step names as written outside the chat's folder, the first time a step names it, for the
-   * first `Resources.maximumEvidenceFiles` files.
+   * first `Resources.maximumEvidenceFiles` files. It never looks at a file `ToolPaths.reach` leaves alone, and the evidence is then incomplete.
    * @param payload The command step's payload.
    */
   public note(payload: JsonValue): void;
@@ -15835,11 +15843,13 @@ export declare class CommandWrites {
   public static targetsOf(payload: JsonValue, root: string, platform?: string): CommandTargets;
 
   /**
-   * Returns the key two paths to one folder share: its nearest existing ancestor's real path, with the rest of the path after it.
+   * Returns the key two paths to one folder share: its nearest existing ancestor's real path, with the rest of the path after it, or the
+   * path as written when `paths` leaves it alone.
    * @param path The absolute path.
+   * @param paths Tells which paths may be looked at.
    * @returns The key.
    */
-  public static folderKey(path: string): string;
+  public static folderKey(path: string, paths: ToolPaths): string;
 
   /**
    * Returns whether a folder key is outside another's.
@@ -15850,11 +15860,36 @@ export declare class CommandWrites {
   public static isOutside(root: string, path: string): boolean;
 
   /**
-   * Returns the key two paths to one file share: its folder's real path when it exists, and its name, in lower case.
+   * Returns the key two paths to one file share: its folder's real path when it exists and `paths` doesn't leave it alone, and its name,
+   * in lower case.
    * @param path The path.
+   * @param paths Tells which paths may be looked at.
    * @returns The key.
    */
-  public static pathKey(path: string): string;
+  public static pathKey(path: string, paths: ToolPaths): string;
+}
+
+/**
+ * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as the folder the
+ * paths belong to, and so is a path that reaches one through a link. Elsewhere every path may be looked at.
+ * It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ */
+export declare class ToolPaths {
+  /**
+   * @param root The folder the paths belong to, such as the chat's, itself trusted with the folders above it.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
+   */
+  public constructor(root: string, platform?: string, linkOf?: (path: string) => string | null);
+
+  /**
+   * Follows a path's links one by one, from the root folder or the path's drive down, and compares the server and share of each target as
+   * text, without case, before anything looks at it.
+   * @param path The absolute path.
+   * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
+   * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
+   */
+  public reach(path: string): string | null;
 }
 
 /**
@@ -15902,9 +15937,11 @@ export declare class ToolWindows {
    * written by the tools.
    * @param path The file's absolute path.
    * @param root The chat's folder.
+   * @param paths Tells which paths may be looked at, new for the folder by default; the times of one left alone are its nearest folder's
+   * that isn't.
    * @returns Whether a tool may have written it.
    */
-  public covers(path: string, root: string): boolean;
+  public covers(path: string, root: string, paths?: ToolPaths): boolean;
 }
 
 /**

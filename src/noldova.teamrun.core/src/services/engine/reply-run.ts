@@ -114,6 +114,7 @@ import type { OwedWakes } from "./owed-wakes.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import type { ModeGate } from "./mode-gate.js";
 import { ShownReply } from "./shown-reply.js";
+import { ToolPaths } from "./tool-paths.js";
 import { ToolWindows } from "./tool-windows.js";
 
 export class ReplyRun implements ITurnListener, IPermissionDecider {
@@ -1257,10 +1258,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async reportChangesAsync(checkpoint: string | null, signal: AbortSignal): Promise<boolean> {
     if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints) || Object.isNull(this.folder))
       return false;
-    const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
+    const paths = new ToolPaths(this.folder.path);
+    const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
     let evidence: ReplyEvidence;
     try {
-      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t)), signal, this.turnStarted);
+      evidence = await this.checkpoints.changesSinceAsync(this.folder, checkpoint, t => reported.has(CommandWrites.pathKey(t, paths)), signal, this.turnStarted);
     }
     catch (error) {
       if (signal.aborted) {
@@ -1279,14 +1281,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.appendDetailAsync(DetailKind.Note, Resources.ignoresNotCheckedNote, ReplyRun.changesNote());
     const root = this.folder.path;
     this.windows.close(Date.now());
-    const changes = evidence.changes.filter(t => this.windows.covers(t.path, root));
+    const changes = evidence.changes.filter(t => this.windows.covers(t.path, root, paths));
     const outside = evidence.changes.filter(t => !changes.includes(t) && !ReplyRun.isFileManagerFile(t.path));
     if (changes.length > 0) {
-      const outputs = this.outputKeys(root);
+      const outputs = this.outputKeys(root, paths);
       const payload = {
         [Resources.filesField]: changes.map(t => t.path),
         status: Resources.completedStatus,
-        changes: changes.map(t => ReplyRun.changeJson(t, outputs)),
+        changes: changes.map(t => ReplyRun.changeJson(t, outputs, paths)),
         source: Resources.workingTreeSource
       };
       await this.appendDetailAsync(DetailKind.FileChange, Resources.formatWorkingTreeChanges(ReplyRun.namesOf(root, changes)), payload);
@@ -1314,12 +1316,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     }
     const root = this.folder.path;
-    const rootKey = CommandWrites.folderKey(root);
-    const scratchKey = CommandWrites.folderKey(this.scratchDirectory);
+    const paths = new ToolPaths(root);
+    const rootKey = CommandWrites.folderKey(root, paths);
+    const scratchKey = CommandWrites.folderKey(this.scratchDirectory, paths);
     const folders = new Map<string, string>();
     for (const path of commands.flatMap(t => CommandWrites.targetsOf(t.payload, root).unnamedIn)) {
-      const key = CommandWrites.folderKey(path);
-      if (CommandWrites.isOutside(rootKey, key) && CommandWrites.isOutside(scratchKey, key) && !folders.has(key))
+      const key = CommandWrites.folderKey(path, paths);
+      const isElsewhere = Object.isNull(paths.reach(path)) || CommandWrites.isOutside(rootKey, key) && CommandWrites.isOutside(scratchKey, key);
+      if (isElsewhere && !folders.has(key))
         folders.set(key, path);
     }
     if (folders.size === 0)
@@ -1338,17 +1342,18 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (compared || Object.isNull(this.folder))
       return;
     const root = this.folder.path;
+    const paths = new ToolPaths(root);
     const reader = new WrittenImageReader();
-    const written = new Set(reader.pathsOf(this.message, root).map(t => CommandWrites.pathKey(t)));
+    const written = new Set(reader.pathsOf(this.message, root).map(t => CommandWrites.pathKey(t, paths)));
     const since = this.turnStarted - Resources.toolWindowSlackMilliseconds;
-    const changes = reader.namedPathsOf(this.message, root).filter(t => !written.has(CommandWrites.pathKey(t)) && ReplyRun.isChangedSince(t, since))
+    const changes = reader.namedPathsOf(this.message, root).filter(t => !written.has(CommandWrites.pathKey(t, paths)) && ReplyRun.isChangedSince(t, since, paths))
       .map(t => new WorkingTreeChange(t, Resources.updateKind, null));
     if (changes.length === 0)
       return;
     const payload = {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
-      changes: changes.map(t => ReplyRun.changeJson(t, new Set())),
+      changes: changes.map(t => ReplyRun.changeJson(t, new Set(), paths)),
       source: Resources.workingTreeSource
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatDatedImages(ReplyRun.namesOf(root, changes)), payload);
@@ -1358,9 +1363,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return Resources.fileManagerFileNames.includes(basename(path).toLowerCase());
   }
 
-  private static isChangedSince(path: string, since: number): boolean {
+  private static isChangedSince(path: string, since: number, paths: ToolPaths): boolean {
+    const target = paths.reach(path);
+    if (Object.isNull(target))
+      return false;
     try {
-      const stats = statSync(path);
+      const stats = statSync(target);
       return stats.isFile() && stats.mtimeMs >= since;
     }
     catch {
@@ -1373,32 +1381,33 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.writes = null;
     if (Object.isNull(writes))
       return;
-    const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t)));
-    const evidence = writes.changesSince(t => reported.has(CommandWrites.pathKey(t)));
+    const paths = new ToolPaths(writes.root);
+    const reported = new Set(ReplyRun.reportedFiles(this.message.details).map(t => CommandWrites.pathKey(t, paths)));
+    const evidence = writes.changesSince(t => reported.has(CommandWrites.pathKey(t, paths)));
     if (!evidence.isComplete)
       await this.appendDetailAsync(DetailKind.Note, Resources.incompleteWorkingTreeEvidence, ReplyRun.partialNote());
     const changes = evidence.changes;
     if (changes.length === 0)
       return;
-    const outputs = this.outputKeys(writes.root);
+    const outputs = this.outputKeys(writes.root, paths);
     const payload = {
       [Resources.filesField]: changes.map(t => t.path),
       status: Resources.completedStatus,
-      changes: changes.map(t => ReplyRun.changeJson(t, outputs)),
+      changes: changes.map(t => ReplyRun.changeJson(t, outputs, paths)),
       source: Resources.workingTreeSource,
       [ProtocolResources.scratchRootField]: this.scratchDirectory
     };
     await this.appendDetailAsync(DetailKind.FileChange, Resources.formatCommandWrites(changes.map(t => t.path).join(Resources.listSeparator)), payload);
   }
 
-  private outputKeys(root: string): ReadonlySet<string> {
+  private outputKeys(root: string, paths: ToolPaths): ReadonlySet<string> {
     return new Set(this.message.details.filter(t => t.kind === DetailKind.Command)
-      .flatMap(t => CommandWrites.targetsOf(t.payload, root).outputs).map(t => CommandWrites.pathKey(t)));
+      .flatMap(t => CommandWrites.targetsOf(t.payload, root).outputs).map(t => CommandWrites.pathKey(t, paths)));
   }
 
-  private static changeJson(change: WorkingTreeChange, outputs: ReadonlySet<string>): JsonObject {
+  private static changeJson(change: WorkingTreeChange, outputs: ReadonlySet<string>, paths: ToolPaths): JsonObject {
     const json: JsonObject = { path: change.path, kind: change.kind, diff: change.diff };
-    return outputs.has(CommandWrites.pathKey(change.path)) ? { ...json, [ProtocolResources.commandOutputField]: true } : json;
+    return outputs.has(CommandWrites.pathKey(change.path, paths)) ? { ...json, [ProtocolResources.commandOutputField]: true } : json;
   }
 
   private static namesOf(root: string, changes: readonly WorkingTreeChange[]): string {

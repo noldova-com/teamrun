@@ -10,6 +10,7 @@ import { lstatSync, realpathSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
+import { ToolPaths } from "@noldova/teamrun.core";
 
 import { Resources } from "../resources.js";
 import { SavedImageFile } from "./saved-image-file.js";
@@ -19,10 +20,13 @@ export class ScratchFolder {
     if (Object.isNull(scratch) || !Object.isString(path) || !isAbsolute(path) || path.includes(Resources.nulCharacter))
       return false;
     try {
-      const target = ScratchFolder.statOf(resolve(path));
+      const reached = new ToolPaths(scratch).reach(resolve(path));
+      if (Object.isNull(reached))
+        return false;
+      const target = ScratchFolder.statOf(reached);
       if (!Object.isUndefined(target) && !target.isDirectory() && target.nlink > 1)
         return false;
-      return SavedImageFile.isInside(ScratchFolder.realOf(resolve(scratch)), ScratchFolder.realOf(resolve(path)));
+      return SavedImageFile.isInside(ScratchFolder.realOf(resolve(scratch)), ScratchFolder.realOf(reached));
     }
     catch (error: unknown) {
       if (ScratchFolder.isFileSystemError(error))

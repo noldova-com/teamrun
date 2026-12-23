@@ -9,6 +9,7 @@
 import { basename, dirname, join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
+import { ToolPaths } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import type { ISavedImageReader } from "../../interfaces/i-saved-image.reader.js";
@@ -31,8 +32,10 @@ export class GrokImageReader implements ISavedImageReader {
     const path = output[Resources.pathField];
     if (!SavedImageFile.isPlain(path))
       return null;
-    const sessions = SavedImageFile.realPathOf(join(this.home.of(provider), Resources.grokSessionsDirectory));
-    const target = SavedImageFile.realPathOf(path);
+    const folder = join(this.home.of(provider), Resources.grokSessionsDirectory);
+    const reached = new ToolPaths(folder).reach(path);
+    const sessions = SavedImageFile.realPathOf(folder);
+    const target = Object.isNull(reached) ? null : SavedImageFile.realPathOf(reached);
     if (Object.isNull(sessions) || Object.isNull(target) || !SavedImageFile.isInside(sessions, target) || !Resources.grokImageNamePattern.test(basename(target))
       || basename(dirname(target)) !== Resources.grokImagesDirectory || basename(dirname(dirname(target))) !== sessionId)
       return null;
