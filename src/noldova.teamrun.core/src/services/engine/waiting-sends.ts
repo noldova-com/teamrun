@@ -43,6 +43,7 @@ import { MentionCheck } from "./mention-check.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
+import type { SavingSends } from "./saving-sends.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
 
@@ -67,6 +68,7 @@ export class WaitingSends {
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
   private readonly wakes: ChatWakes;
+  private readonly savingSends: SavingSends;
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly followUrgent: IEngineCallbacks["followUrgent"];
   private readonly stopAsync: IEngineCallbacks["stopAsync"];
@@ -76,7 +78,8 @@ export class WaitingSends {
   private readonly track: IEngineCallbacks["track"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, wakes: ChatWakes) {
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, wakes: ChatWakes,
+    savingSends: SavingSends) {
     this.context = services.context;
     this.chats = services.chats;
     this.teammates = services.teammates;
@@ -88,6 +91,7 @@ export class WaitingSends {
     this.state = state;
     this.waiting = new WaitingMessages(services.context, services.log);
     this.wakes = wakes;
+    this.savingSends = savingSends;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
@@ -101,7 +105,7 @@ export class WaitingSends {
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
   }
 
-  public async addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean): Promise<WaitingMessage> {
+  public async addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined): Promise<WaitingMessage> {
     const chat = await this.requireChatAsync(params.message.chatId);
     const fit = await this.fitWaitingAsync(params.message, chat);
     this.lastWaitingTime = Math.max(Date.now(), this.lastWaitingTime + 1);
@@ -109,7 +113,19 @@ export class WaitingSends {
     const added = checked.withMessage(this.keepWaitingFiles(checked.id, fit).message);
     if (!fromOutside)
       this.state.agentStops.ask(added.id);
-    await this.waiting.addAsync(added);
+    await this.savingSends.saveAsync<WaitingMessage>({
+      chatId: chat.id,
+      isFromPerson: true,
+      signal,
+      storeAsync: async transaction => {
+        await this.waiting.addAsync(added, transaction);
+        return added;
+      },
+      repliesOf: () => [],
+      discard: () => this.attachments.remove(AttachmentNames.waitingFolder(chat.id, added.id)),
+      takeBackAsync: (stored, transaction) => this.waiting.removeAsync(stored, transaction),
+      finishTakeBackAsync: () => this.removeWaitingFilesAsync(added)
+    });
     this.untaken.delete(chat.id);
     await this.publishWaitingAsync(chat.id);
     await this.deliverStoredAsync(added, fromOutside);

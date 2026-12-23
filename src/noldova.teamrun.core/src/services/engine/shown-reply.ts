@@ -30,8 +30,8 @@ export class ShownReply {
     if (isOnDisk)
       for (const earlier of this.changes.slice(0, this.changes.indexOf(change) + 1))
         earlier.isShown = true;
-    while (this.changes[0]?.isShown === true)
-      this.message = this.changes.shift()?.apply(this.message) ?? this.message;
+    const hidden = this.changes.findIndex(t => !t.isShown);
+    this.message = this.changes.splice(0, hidden < 0 ? this.changes.length : hidden).reduce((message, t) => t.apply(message), this.message);
     return this.changes.filter(t => t.isShown).reduce((message, t) => t.apply(message), this.message);
   }
 

@@ -1951,6 +1951,8 @@ export class Resources {
   public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyNotSent: string = "TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.";
+  public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
   public static readonly windowsPathSeparator: string = "\\";
@@ -2767,6 +2769,14 @@ export class Resources {
 
   public static formatMessageNotShortened(reason: string): string {
     return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
+  }
+
+  public static formatSaveUnfinished(reason: string): string {
+    return `TeamRun closed while a change waited for the disk: ${reason}.`;
+  }
+
+  public static formatSendNotTakenBack(chatId: string, reason: string): string {
+    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" wasn't sent, but is still in the database: ${reason}.`;
   }
 
   public static formatDiskRoomShort(needed: number, free: number): string {

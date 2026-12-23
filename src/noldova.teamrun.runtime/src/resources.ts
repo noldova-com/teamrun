@@ -166,6 +166,11 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly diskWaitNotice: string = "diskWaiting";
+  public static readonly diskWaitTitle: string = "Waiting for the disk";
+  public static readonly diskWaitText: string = "TeamRun can't save right now, so it waits for the disk its data is on and goes on by itself once that works.";
+  public static readonly diskWaitNoticeDelay: number = 5_000;
+  public static readonly diskRetryPause: number = 1_000;
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";

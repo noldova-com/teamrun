@@ -72,7 +72,7 @@ import {
 } from "@noldova/teamrun.core";
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { DataFolder, Event, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
+import { DataFolder, EventName, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
   WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
@@ -104,6 +104,8 @@ import { MainProcessMethod } from "./main-process-method.js";
 import { MethodTool } from "./method-tool.js";
 import { OwnSettingsTool } from "./own-settings-tool.js";
 import { PanelTool } from "./panel-tool.js";
+import { DiskWaitNotice } from "./disk-wait-notice.js";
+import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseProvider } from "./module-database-provider.js";
 import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
@@ -178,6 +180,7 @@ export class RuntimePart implements IRuntimePart {
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
+  private diskWaits: DiskWaits | null = null;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -225,6 +228,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.diskWaits?.close();
+    this.diskWaits = null;
     this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
@@ -298,7 +303,9 @@ export class RuntimePart implements IRuntimePart {
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     RuntimePart.startSaves(context);
     const events = new EventHub(context.log);
-    const provider = new ModuleDatabaseProvider(context.database, () => events.publish(new Event(EventName.StateResyncRequested, null)));
+    const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
+    this.diskWaits = diskWaits;
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits);
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
@@ -539,7 +546,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static async addWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
-    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true);
+    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true, request.signal);
     return DispatchedMethod.replyOf(MethodName.WaitingMessageAdd, request.payload, added.toJson());
   }
 

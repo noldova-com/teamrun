@@ -3817,6 +3817,27 @@ describe("ChatStoreService", () => {
     expect(rewound.at(-1)).toBe("c2");
   });
 
+  it.each([
+    { name: "a send", method: MethodName.MessageSend, send: (t: ChatStoreService): Promise<boolean> => t.send("Hello", settings, "c1") },
+    { name: "a message to a replying chat", method: MethodName.WaitingMessageAdd,
+      send: (t: ChatStoreService): Promise<boolean> => t.addWaiting("Hello", settings, "c1", MessageDelivery.Queue) }
+  ])("says nothing of $name it took back, and says why the next one failed", async ({ method, send }) => {
+    const saving = new DeferredResponse();
+    context.answer(method, () => saving.promise).answer(MethodName.ChatCancel, () => []);
+    await store.initialize();
+
+    const sending = send(store);
+    const isStopped = await store.takeBack("c1");
+    saving.reject(new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent."));
+    const isSent = await sending;
+    const silent = context.shownNotices(Resources.messageNotSentNotice).length;
+    context.fail(method, "The disk is gone.");
+    const isSentAgain = await send(store);
+
+    expect([isStopped, isSent, silent, isSentAgain]).toEqual([true, false, 0, false]);
+    expect(context.shownNotices(Resources.messageNotSentNotice)).toHaveLength(1);
+  });
+
   it("asks nothing to stop a reply while its chat's stop is under way, and tells that the reply is being stopped", async () => {
     const stop = new DeferredResponse();
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])

@@ -10,9 +10,11 @@ import type { IBackgroundSaves, IModuleDatabase } from "@noldova/desktop.runtime
 import type { DataSource } from "@noldova/context.data";
 import { SqlConnection, type SqlDialect, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
-import { UnflushedTransaction } from "@noldova/teamrun.core";
+import { NodeTimer, UnflushedTransaction } from "@noldova/teamrun.core";
 
+import { PendingSave } from "../models/pending-save.js";
 import { Resources } from "../resources.js";
+import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseSession } from "./module-database-session.js";
 import { ModuleDatabaseTransaction } from "./module-database-transaction.js";
 
@@ -20,10 +22,10 @@ export class ModuleDatabaseConnection extends SqlConnection {
   private readonly sqliteDialect: SqlDialect = new SQLiteDialect();
   private readonly saves: IBackgroundSaves | undefined;
   private readonly statements: ModuleDatabaseSession;
-  private readonly onNotFlushed: (() => void) | null;
+  private readonly waits: DiskWaits;
   private readonly flushes: WeakMap<SqlTransaction, Promise<void> | undefined> = new WeakMap();
 
-  public constructor(dataSource: DataSource, database: IModuleDatabase, onNotFlushed: (() => void) | null = null) {
+  public constructor(dataSource: DataSource, database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer())) {
     database.run(Resources.foreignKeysStatement);
     database.run(Resources.secureDeleteStatement);
     const statements = new ModuleDatabaseSession(database);
@@ -31,7 +33,7 @@ export class ModuleDatabaseConnection extends SqlConnection {
 
     this.saves = database.backgroundSaves;
     this.statements = statements;
-    this.onNotFlushed = onNotFlushed;
+    this.waits = waits;
   }
 
   public override get dialect(): SqlDialect {
@@ -47,13 +49,13 @@ export class ModuleDatabaseConnection extends SqlConnection {
   }
 
   public override async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
-    const [result, transaction] = await super.runInTransactionAsync<[T, SqlTransaction]>(async t => [await action(t), t]);
-    await this.settleAsync(this.flushes.get(transaction));
-    return result;
+    const save = await super.runInTransactionAsync(async t => new PendingSave(await action(t), () => this.flushes.get(t)));
+    await this.settleAsync(save.findFlush());
+    return save.result;
   }
 
   protected override async beginTransactionCoreAsync(): Promise<SqlTransaction> {
-    await this.saves?.readyAsync();
+    await this.readyAsync();
     await this.statements.executeAsync(new SqlQuery(this.sqliteDialect.formatBeginTransaction()));
     return new ModuleDatabaseTransaction(this.statements, t => this.startFlush(t));
   }
@@ -65,33 +67,34 @@ export class ModuleDatabaseConnection extends SqlConnection {
   }
 
   private async saveAsync(run: () => Promise<number>): Promise<number> {
-    const [result, saved] = await this.runExclusiveAsync<[number, Promise<void> | undefined]>(async () => {
+    const save = await this.runExclusiveAsync(async () => {
       this.throwIfClosed();
-      await this.saves?.readyAsync();
+      await this.readyAsync();
       const before = this.statements.changeCount;
       const answer = await run();
-      return [answer, this.statements.changeCount === before ? undefined : this.saves?.savedAsync()];
+      const saved = this.statements.changeCount === before ? undefined : this.saves?.savedAsync();
+      return new PendingSave(answer, () => saved);
     });
-    await this.settleAsync(saved);
-    return result;
+    await this.settleAsync(save.findFlush());
+    return save.result;
+  }
+
+  private async readyAsync(): Promise<void> {
+    if (!Object.isUndefined(this.saves))
+      await this.waits.followAsync(this.saves.readyAsync());
   }
 
   private async settleAsync(saved: Promise<void> | undefined): Promise<void> {
+    if (!Object.isUndefined(saved))
+      await this.waits.followAsync(this.finishAsync(saved));
+  }
+
+  private async finishAsync(saved: Promise<void>): Promise<void> {
     try {
       await saved;
     }
     catch {
-      await this.flushAgainAsync();
-    }
-  }
-
-  private async flushAgainAsync(): Promise<void> {
-    try {
-      await this.runExclusiveAsync(async () => this.saves?.savedAsync());
-    }
-    catch (error) {
-      this.onNotFlushed?.();
-      throw error;
+      await this.waits.flushAgainAsync(() => this.runExclusiveAsync(async () => this.saves?.savedAsync()));
     }
   }
 }

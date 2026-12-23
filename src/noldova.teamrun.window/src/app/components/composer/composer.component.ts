@@ -116,6 +116,7 @@ import { SavedAttachment } from "../../models/saved-attachment";
 import { TeammateModelSettings } from "../../models/teammate-model-settings";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ComposerChoicesService } from "../../services/composer-choices.service";
 import { ComposerDefaultService } from "../../services/composer-default.service";
@@ -218,6 +219,7 @@ export class ComposerComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly viewer: ImageViewerService = inject(ImageViewerService);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private readonly clock: ClockService = inject(ClockService);
   private readonly ownChoice: Signal<ComposerSettings | null>;
   private readonly keptChoice: Signal<ChatResponder | null | undefined>;
   private readonly resynced: WritableSignal<number> = signal(0);
@@ -372,7 +374,7 @@ export class ComposerComponent {
     this.keptChoice = computed(() => store.conversation(this.conversationId())?.responder, { equal: ComposerComponent.sameResponder });
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
-    this.canStop = computed(() => this.fanOut()?.running() ?? store.runningRepliesOf(this.conversationId()).length > 0);
+    this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
@@ -1870,10 +1872,21 @@ export class ComposerComponent {
       return fanOut.send(text, settings, attachments, sources);
     if (!Object.isNull(editing))
       return this.saveEdit(editing, text, conversationId, mentioned, answered);
-    if (Object.isNull(this.runningReply()))
-      return this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered);
-    return this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
-      answered);
+    return this.watchSend(conversationId, Object.isNull(this.runningReply())
+      ? this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered)
+      : this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
+        answered));
+  }
+
+  private async watchSend(conversationId: string, sending: Promise<boolean>): Promise<boolean> {
+    const unwatch = this.clock.after(Resources.slowSendMilliseconds, () => this.store.markSlowSend(conversationId));
+    try {
+      return await sending;
+    }
+    finally {
+      unwatch();
+      this.store.clearSlowSend(conversationId);
+    }
   }
 
   private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[],

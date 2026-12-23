@@ -741,7 +741,7 @@ export class RequestDispatcher {
       case MethodName.RunningRepliesStop:
         return (await this.engine.stopRunningAsync(MessageIdsParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
-        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
+        return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload), false, signal)).toJson();
       case MethodName.WaitingMessageList: {
         const params = WaitingListParams.fromJson(payload);
         return (await this.engine.listWaitingAsync(new ChatIdParams(params.chatId))).after(params.afterId).toJson();

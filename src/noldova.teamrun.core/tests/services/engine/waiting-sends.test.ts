@@ -546,12 +546,12 @@ export class WaitingSendsTests {
     let takes = 0;
     connection.runInTransactionAsync = async work => {
       takes += 1;
-      if (takes === 1)
+      if (takes === 2)
         await take.promise;
       return await runInTransactionAsync(work);
     };
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Steered"), MessageDelivery.Steer));
-    await host.until("the held take", () => takes === 1);
+    await host.until("the held take", () => takes === 2);
     const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
     let checks = 0;
@@ -636,10 +636,10 @@ export class WaitingSendsTests {
     await host.adapter.requested(1);
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
-    let failed = 0;
+    let saved = 0;
     connection.runInTransactionAsync = async work => await runInTransactionAsync(async transaction => {
       const result = await work(transaction);
-      if (result instanceof WaitingMessage && failed++ === 0)
+      if (result instanceof WaitingMessage && ++saved === 2)
         throw new Error("The disk is full");
       return result;
     });
@@ -1114,14 +1114,15 @@ export class WaitingSendsTests {
     const connection = host.context.database.connection;
     const runInTransactionAsync = connection.runInTransactionAsync.bind(connection);
     const queryAsync = connection.queryAsync.bind(connection);
-    let takenOff = false;
+    let saved = 0;
     connection.runInTransactionAsync = async work => {
       const result = await runInTransactionAsync(work);
-      takenOff ||= result instanceof WaitingMessage;
+      if (result instanceof WaitingMessage)
+        saved += 1;
       return result;
     };
     connection.queryAsync = query => {
-      if (takenOff && failed.length === 0 && query.text.includes("FROM waitingMessages WHERE chatId")) {
+      if (saved === 2 && failed.length === 0 && query.text.includes("FROM waitingMessages WHERE chatId")) {
         failed.push(chat.id);
         return Promise.reject(failure);
       }

@@ -12,6 +12,16 @@ import { UnflushedTransaction } from "@noldova/teamrun.core";
 
 import { MessageChangeHost } from "../fixtures/message-change-host.fixture.js";
 
+class MarkReading {
+  public readonly isMarkedAtFirst: boolean;
+  public readonly isMarkedAfterwards: boolean;
+
+  public constructor(isMarkedAtFirst: boolean, isMarkedAfterwards: boolean) {
+    this.isMarkedAtFirst = isMarkedAtFirst;
+    this.isMarkedAfterwards = isMarkedAfterwards;
+  }
+}
+
 @TestClass
 export class UnflushedTransactionTests {
   @TestMethod
@@ -22,15 +32,15 @@ export class UnflushedTransactionTests {
       await UnflushedTransactionTests.addAsync(t, "step");
       return UnflushedTransaction.isMarked(t);
     });
-    const [before, after] = await host.connection.runInTransactionAsync(async t => {
+    const reading = await host.connection.runInTransactionAsync(async t => {
       const isMarked = UnflushedTransaction.isMarked(t);
       UnflushedTransaction.mark(t);
-      return [isMarked, UnflushedTransaction.isMarked(t)];
+      return new MarkReading(isMarked, UnflushedTransaction.isMarked(t));
     });
 
     Assert.isTrue(own);
-    Assert.areEqual(false, before);
-    Assert.areEqual(true, after);
+    Assert.isFalse(reading.isMarkedAtFirst);
+    Assert.isTrue(reading.isMarkedAfterwards);
     Assert.areEqual("step", await UnflushedTransactionTests.readNamesAsync(host));
   }
 

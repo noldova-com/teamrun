@@ -11,10 +11,11 @@ import { syncBuiltinESMExports } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { mock } from "node:test";
 
+import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentStore, ChatsService, DraftsService, FolderCheckTimings, FolderProbe, ProjectsService } from "@noldova/teamrun.core";
+import { AttachmentStore, ChatsService, DraftsService, FolderCheckTimings, FolderProbe, ProjectsService, SaveUnfinishedException } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
   AttachmentInput, ChatCreateParams, ChatIdParams, ChatListParams, Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams, DraftWriteId, ErrorCode, MessageAttachment,
@@ -24,6 +25,7 @@ import {
 import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HeldFolderStat } from "../../fixtures/held-folder-stat.fixture.js";
+import { HeldSave } from "../../fixtures/held-save.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
@@ -60,6 +62,23 @@ export class DraftsServiceTests {
     Assert.isNull(await host.drafts.readAsync(id));
     Assert.isFalse(existsSync(dirname(kept.path)));
     await host.drafts.discardAsync(new DraftDiscardParams(chat.id));
+  }
+
+  @TestMethod
+  public async keepsTheFileOfADraftTeamRunClosedOnWhoseChangeMayBeOnTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    using held = new HeldSave(host.context.database.connection, "INSERT INTO drafts");
+    const failure = Assert.throwsAsync(() => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")])),
+      SaveUnfinishedException);
+    await held.reached.promise;
+
+    held.fail(new SaveUnfinishedException("the disk is full"));
+    await failure;
+    const kept = await host.drafts.readAsync(new ChatIdParams(chat.id));
+
+    Assert.isNotNull(kept);
+    Assert.areEqual("a", readFileSync(DraftsServiceTests.pathOf(kept, 0), "utf8"));
   }
 
   @TestMethod

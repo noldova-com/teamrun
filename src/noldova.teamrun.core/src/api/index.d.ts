@@ -610,6 +610,22 @@ export declare class DiskRoomException extends CoreException {
 }
 
 /**
+ * TeamRun closed while a change in its database waited for the disk, so the change may or may not be there at the next start. Nothing was undone:
+ * whoever gets this exception keeps the files the change names and starts nothing that depends on it.
+ */
+export declare class SaveUnfinishedException extends CoreException {
+  /**
+   * The exception's name, `"SaveUnfinishedException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * @param reason Why the disk took nothing.
+   */
+  public constructor(reason: string);
+}
+
+/**
  * The worker thread that prepares a message ended without an answer, so the message stays whole.
  */
 export declare class MessageWorkerException extends CoreException {
@@ -3432,10 +3448,11 @@ export interface IChatEngine {
    * so the request still answers with it.
    * @param params The send and how it goes.
    * @param fromOutside Whether a client other than TeamRun's window added it; by default, it didn't.
+   * @param signal Takes the message back while it waits for the disk, when the client stops waiting.
    * @returns The waiting message, as added.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * Lists the chat's waiting messages in the order they go.
@@ -6919,6 +6936,16 @@ export declare class Resources {
    * The note appended to a reply an earlier runtime left open.
    */
   public static readonly replyInterruptedByStop: string;
+
+  /**
+   * The note appended to a reply an earlier runtime left waiting, so its message never reached a teammate.
+   */
+  public static readonly replyNotSent: string;
+
+  /**
+   * Why a send ended without a message: the person stopped it while it waited for the disk.
+   */
+  public static readonly messageTakenBack: string;
   /**
    * The message an approved plan sends to the reply's responder.
    */
@@ -8982,6 +9009,21 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMessagesNotCompacted(reason: string): string;
+
+  /**
+   * Composes that TeamRun closed while a change waited for the disk.
+   * @param reason Why the disk took nothing.
+   * @returns The sentence.
+   */
+  public static formatSaveUnfinished(reason: string): string;
+
+  /**
+   * Composes the log line of a stopped message that couldn't be taken out of the database, though it wasn't sent.
+   * @param chatId The message's chat, named by its last characters.
+   * @param reason Why it's still there.
+   * @returns The log line.
+   */
+  public static formatSendNotTakenBack(chatId: string, reason: string): string;
 
   /**
    * Composes why a step wasn't taken on a disk that is nearly full.
@@ -16802,7 +16844,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc

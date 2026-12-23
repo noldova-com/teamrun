@@ -167,6 +167,7 @@ import { OwedWakes } from "./owed-wakes.js";
 import { RunningWork } from "./running-work.js";
 import { UrgentSends } from "./urgent-sends.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
+import { SavingSends } from "./saving-sends.js";
 import { SendPlanner } from "./send-planner.js";
 import { TeammateHandOffs } from "./teammate-hand-offs.js";
 import { TeammateReplies } from "./teammate-replies.js";
@@ -413,7 +414,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
-    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed);
+    const savingSends = new SavingSends(context, events, log);
+    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, savingSends);
     this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
@@ -439,10 +441,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model));
     this.sendPlanner = new SendPlanner(services, this.state, callbacks, sends, this.teammateReplies, this.permissions, this.titles, this.organization,
-      this.wakes, sustain, this.completions, this.followed, readHopLimit, readTurnLimit);
+      this.wakes, sustain, this.completions, this.followed, savingSends, readHopLimit, readTurnLimit);
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries);
-    this.waitingSends = new WaitingSends(services, this.state, callbacks, this.wakes);
+    this.waitingSends = new WaitingSends(services, this.state, callbacks, this.wakes, savingSends);
     const urgent: IUrgentSendsCallbacks = {
       raisesMode: (item, run) => this.replyTurns.raisesMode(item, run),
       noteStep: item => this.noteStep(item),
@@ -599,8 +601,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.sendPlanner.sendMessageAsync(params, null, null, signal, null, commandLine);
   }
 
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false): Promise<WaitingMessage> {
-    return this.waitingSends.addWaitingAsync(params, fromOutside);
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal): Promise<WaitingMessage> {
+    return this.waitingSends.addWaitingAsync(params, fromOutside, signal);
   }
 
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {
@@ -779,7 +781,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedReply[] = [];
       for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
-        const note = new MessageDetail(open.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now);
+        const note = new MessageDetail(open.details.length, DetailKind.Note,
+          Object.isNull(open.startedAt) ? Resources.replyNotSent : Resources.replyInterruptedByStop, null, now);
         const withoutSubAgents = ChatEngine.stopSubAgents(open);
         const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
         const cancelled = (await this.approvals.listPendingAsync(open.id, transaction)).filter(t => Object.isNull(ReplyRun.replyToOf(t)))

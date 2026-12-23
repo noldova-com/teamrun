@@ -64,6 +64,12 @@ A chain of teammates messaging each other stops at **Teammate hand-offs** in [Se
 
 ## TeamRun's database
 
+**It says "Waiting for the disk".**
+TeamRun can't save right now, for example because the disk its data is on is full or was disconnected.
+It tries again by itself, and the notice goes away once a save works.
+Until then a message you send isn't sent yet: wait, or choose **Stop** to take it back into the box.
+If you quit TeamRun meanwhile, such a message is not sent, and the next start doesn't send it by itself.
+
 **The database file is large.**
 Before 0.0.24, TeamRun kept a copy of a whole message each time it changed, so a busy install's database could grow by gigabytes a day.
 From 0.0.24 it keeps only the latest copy, and the first start after the update deletes the older ones.

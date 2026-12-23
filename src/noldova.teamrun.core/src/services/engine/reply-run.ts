@@ -1439,8 +1439,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async failAsync(text: string, kind: string, payload: JsonValue = null): Promise<void> {
     this.log?.write(Resources.formatReplyFailed(this.provenance.requested.kind, this.provenance.providerId, kind));
-    await this.appendDetailAsync(DetailKind.Error, text, payload);
-    await this.updateStatusAsync(MessageStatus.Failed, ReplyRun.now());
+    await this.untilNotedAsync();
+    const now = ReplyRun.now();
+    const error = new MessageDetail(this.message.details.length, DetailKind.Error, text, payload, now, null, [], [], ReplyRun.endOf(DetailKind.Error, payload));
+    const change = this.shown.note(t => t.withDetail(error).withStatus(MessageStatus.Failed, now));
+    this.message = change.apply(this.message);
+    await this.saveAsync(this.message, false);
+    this.publishStep(EventName.DetailAppended, error, change, false);
+    this.events.publish(new Event(EventName.MessageUpdated, this.shown.show(change, true).toJson()));
   }
 
   private async hasLeftAsync(): Promise<boolean> {

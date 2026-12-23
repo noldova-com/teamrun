@@ -436,6 +436,11 @@ A reply that waits for your answer isn't stopped with the others: answer it, or 
 A Claude teammate's [reminders](#reminders) start no reply after you stopped its reply, until its next one.
 You can also press Escape in the box, or Ctrl+. on Windows and Linux and Cmd+. on macOS, which is **Stop the running reply** in the Chat menu.
 Each reply also has its own **Stop**, beside how long it has worked.
+
+A message counts as sent once it is saved on the disk.
+When that takes longer than a second, **Stop** shows for it too: it takes the message back, and its text returns to the box.
+A message you took back never goes out later.
+
 A reply of a teammate you asked that waits for its turn says **Waiting** after its name.
 **Remove from queue**, the bin at the end of that row, takes it out of the queue, and stops it when it has started in the meantime.
 

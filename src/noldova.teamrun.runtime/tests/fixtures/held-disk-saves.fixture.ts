@@ -14,6 +14,8 @@ export class HeldDiskSaves implements IBackgroundSaves {
   private waited: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public isFailing: boolean = false;
+  public asks: number = 0;
+  public ready: Promise<void> = Promise.resolve();
 
   public constructor(flush: () => void) {
     this.flush = flush;
@@ -24,16 +26,13 @@ export class HeldDiskSaves implements IBackgroundSaves {
   }
 
   public readyAsync(): Promise<void> {
-    return Promise.resolve();
+    return this.ready;
   }
 
-  public async savedAsync(): Promise<void> {
-    this.waited.resolve();
-    if (this.isFailing)
-      throw new Error("The disk failed.");
-    if (!Object.isNull(this.gate))
-      await this.gate.promise;
-    this.flush();
+  public savedAsync(): Promise<void> {
+    const saved = this.saveAsync();
+    saved.catch(() => undefined);
+    return saved;
   }
 
   public hold(): void {
@@ -48,5 +47,15 @@ export class HeldDiskSaves implements IBackgroundSaves {
   public release(): void {
     this.gate?.resolve();
     this.gate = null;
+  }
+
+  private async saveAsync(): Promise<void> {
+    this.asks += 1;
+    this.waited.resolve();
+    if (this.isFailing)
+      throw new Error("The disk failed.");
+    if (!Object.isNull(this.gate))
+      await this.gate.promise;
+    this.flush();
   }
 }

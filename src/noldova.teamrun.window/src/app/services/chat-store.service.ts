@@ -237,6 +237,7 @@ export class ChatStoreService {
   private readonly notices: ErrorNotices;
   private readonly retries: Map<string, () => Promise<unknown>> = new Map();
   private readonly unsent: Map<string, UnsentMessage> = new Map();
+  private readonly takenBack: Set<string> = new Set();
   private readonly actionChats: Map<string, string> = new Map();
   private readonly kindsSignal: WritableSignal<readonly ProviderKind[]> = signal([]);
   private readonly kindsFailedSignal: WritableSignal<boolean> = signal(false);
@@ -319,6 +320,7 @@ export class ChatStoreService {
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
+  private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1687,6 +1689,7 @@ export class ChatStoreService {
     if (Object.isNull(conversationId))
       return false;
 
+    this.takenBack.delete(conversationId);
     const succeeded = await this.perform(async () => {
       await this.sendThrough(MethodName.MessageSend,
         ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson());
@@ -1717,6 +1720,7 @@ export class ChatStoreService {
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<WaitingMessage | null> {
     const params = ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
     let added: WaitingMessage | null = null;
+    this.takenBack.delete(conversationId);
     const succeeded = await this.perform(async () => {
       added = WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson()));
     }, (message, error) => this.notSent(conversationId, message, error));
@@ -1852,7 +1856,21 @@ export class ChatStoreService {
     return this.stoppingSignal().has(conversationId);
   }
 
+  public canStop(conversationId: string | null): boolean {
+    return !Object.isNull(conversationId) && (this.slowSendsSignal().has(conversationId) || this.runningRepliesOf(conversationId).length > 0);
+  }
+
+  public markSlowSend(conversationId: string): void {
+    this.slowSendsSignal.update(t => new Set([...t, conversationId]));
+  }
+
+  public clearSlowSend(conversationId: string): void {
+    this.slowSendsSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
+  }
+
   public async stopRunning(conversationId: string): Promise<boolean> {
+    if (this.slowSendsSignal().has(conversationId))
+      return this.takeBack(conversationId);
     const running = this.runningRepliesOf(conversationId).map(t => t.id);
     if (this.isStopping(conversationId) || running.length === 0)
       return false;
@@ -1863,6 +1881,11 @@ export class ChatStoreService {
     finally {
       this.stoppingSignal.update(t => new Map([...t].filter(([id]) => id !== conversationId)));
     }
+  }
+
+  public takeBack(conversationId: string): Promise<boolean> {
+    this.takenBack.add(conversationId);
+    return this.stop(conversationId);
   }
 
   public async stop(conversationId: string): Promise<boolean> {
@@ -4285,6 +4308,8 @@ export class ChatStoreService {
   }
 
   private notSent(conversationId: string, message: string, error: unknown): void {
+    if (this.takenBack.delete(conversationId))
+      return;
     const ids = ChatStoreService.refusedIds(error, ErrorCode.Unavailable);
     const providerId = ids.at(-1) ?? null;
     this.unsent.set(conversationId, new UnsentMessage(providerId, ids.slice(0, -1).at(0) ?? null));

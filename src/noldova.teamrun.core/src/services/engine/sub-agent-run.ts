@@ -200,7 +200,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
       const kind = prepared.requested.kind;
       const adapter = registry.get(kind);
       if (registry.uses.isHeld(kind))
-        await this.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null, null));
+        await this.parent.recordDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWaitsForUpdate(adapter.descriptor.displayName), null, null, this.id));
       this.uses = registry.uses;
       this.usedKind = kind;
       this.keepUse(await registry.uses.enterAsync(kind, this.controller.signal));

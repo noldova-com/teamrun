@@ -17,6 +17,7 @@ import { ReplyStop } from "../../models/reply-stop.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { EngineServices } from "./engine-services.js";
+import type { SavingSends } from "./saving-sends.js";
 import type { TurnState } from "./turn-state.js";
 
 export class ReplyStops {
@@ -25,21 +26,26 @@ export class ReplyStops {
   private readonly state: TurnState;
   private readonly completions: Map<string, Promise<void>>;
   private readonly followed: ReadonlyMap<ReplyWork, Promise<void>>;
+  private readonly savingSends: SavingSends;
   private readonly stopping: Map<ReplyWork, Promise<void>> = new Map();
   private readonly listedByStop: WeakSet<ReplyWork> = new WeakSet();
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, completions: Map<string, Promise<void>>,
-    followed: ReadonlyMap<ReplyWork, Promise<void>>) {
+    followed: ReadonlyMap<ReplyWork, Promise<void>>, savingSends: SavingSends) {
     this.messages = services.messages;
     this.events = services.events;
     this.state = state;
     this.completions = completions;
     this.followed = followed;
+    this.savingSends = savingSends;
     this.requireMessageAsync = callbacks.requireMessageAsync;
   }
 
   public async cancelAsync(params: MessageIdParams): Promise<Message> {
+    const unsent = this.savingSends.takeBackReplies(new Set([params.messageId])).find(t => t.id === params.messageId);
+    if (!Object.isUndefined(unsent))
+      return unsent;
     const [key, group] = [...this.state.groups].find(t => t[1].some(work => work.message.id === params.messageId)) ?? [String.empty, []];
     const item = group.find(t => t.message.id === params.messageId);
     const completion = this.completions.get(key);
@@ -55,8 +61,11 @@ export class ReplyStops {
   }
 
   public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly Message[]> {
+    const isTakenBack = this.savingSends.takeBack(params.chatId);
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
+    if (isTakenBack && Object.isUndefined(group))
+      return [];
     if (Object.isUndefined(group) || Object.isUndefined(completion))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
 
@@ -75,6 +84,7 @@ export class ReplyStops {
 
   public async stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
     const ids = new Set(params.messageIds);
+    const unsent = this.savingSends.takeBackReplies(ids);
     const running = [...this.state.groups.values()].flat()
       .filter(t => ids.has(t.message.id) && t.isStarted && !t.isEnded && (t.run.isCancelled || this.isWorking(t)));
     const stop = new ReplyStop();
@@ -82,7 +92,7 @@ export class ReplyStops {
       item.run.noteStopper(stop);
     await Promise.all(running.filter(t => !t.run.isCancelled).map(t => this.stopAsync(t)));
     await Promise.all(running.map(t => this.waitForEndAsync(t)));
-    return Promise.all(running.map(t => this.requireMessageAsync(t.message.id)));
+    return [...unsent, ...await Promise.all(running.map(t => this.requireMessageAsync(t.message.id)))];
   }
 
   public async stopAsync(item: ReplyWork): Promise<void> {

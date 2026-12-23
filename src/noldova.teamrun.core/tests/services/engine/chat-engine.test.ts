@@ -1453,6 +1453,23 @@ export class ChatEngineTests {
   }
 
   @TestMethod
+  public async showsAReplyAnEarlierRuntimeNeverStartedAsNotSentAndStartsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message("sent", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("unsent", chat.id, 1, MessageAuthor.Provider, "sent", MessageStatus.Pending, [], provenance, "t", null, null));
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+    const reply = await ChatEngineTests.messageAsync(host, "unsent");
+
+    Assert.areEqual(MessageStatus.Interrupted, reply.status);
+    Assert.areEqual("TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.", reply.details.at(-1)?.text);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async stopsEverySubAgentAnEarlierRuntimeLeftRunningInAnyReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

@@ -40,6 +40,7 @@ export class OrganizationChatComponent {
   private readonly reached: Set<string> = new Set();
   private readonly reading: Set<string> = new Set();
   private readonly sending: WritableSignal<boolean> = signal(false);
+  private readonly delivering: WritableSignal<string | null> = signal(null);
   private readonly stopAsked: WritableSignal<boolean> = signal(false);
   private readonly sentTo: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly skipped: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -177,6 +178,7 @@ export class OrganizationChatComponent {
     this.sending.set(true);
     try {
       let isSent = true;
+      let isTakenBack = false;
       const unreached = this.recipients().filter(t => !this.reached.has(t));
       for (const teammateId of unreached) {
         const chatId = this.stopAsked() ? null : this.chatOf(teammateId) ?? await this.open(teammateId);
@@ -188,8 +190,17 @@ export class OrganizationChatComponent {
           this.reached.add(teammateId);
           this.sentTo.update(t => new Set(t).add(chatId));
         }
+        else if (this.stopAsked()) {
+          this.skipped.set(new Set(unreached.slice(unreached.indexOf(teammateId))));
+          isTakenBack = this.reached.size === 0;
+          break;
+        }
         else
           isSent = false;
+      }
+      if (isTakenBack) {
+        this.stopAsked.set(false);
+        return false;
       }
       const isStopped = this.stopAsked();
       if (isStopped)
@@ -207,8 +218,11 @@ export class OrganizationChatComponent {
 
   private async stop(): Promise<void> {
     this.stopAsked.set(true);
+    const delivering = this.delivering();
     if (!this.sending())
       await this.stopReplies();
+    else if (!Object.isNull(delivering))
+      await this.store.takeBack(delivering);
   }
 
   private async stopReplies(): Promise<void> {
@@ -220,6 +234,16 @@ export class OrganizationChatComponent {
   }
 
   private async deliver(text: string, settings: ComposerSettings, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
+    this.delivering.set(chatId);
+    try {
+      return await this.sendTo(text, settings, chatId, attachments, teammateId);
+    }
+    finally {
+      this.delivering.set(null);
+    }
+  }
+
+  private async sendTo(text: string, settings: ComposerSettings, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
     if (Object.isNull(this.store.runningReplyOf(chatId)))
       return this.store.send(text, settings, chatId, attachments, [], teammateId);
     const waiting = await this.store.addWaitingMessage(text, settings, chatId, MessageDelivery.Queue, attachments, [], teammateId);
