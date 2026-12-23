@@ -65,6 +65,7 @@ export class ProvidersService implements IProvidersService {
   private readonly log: ILog | null;
   private readonly signIns: Map<string, AbortController> = new Map();
   private readonly signOuts: Map<string, string> = new Map();
+  private checksStopped: boolean = false;
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
@@ -214,21 +215,30 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async checkAsync(params: ProviderIdParams): Promise<Provider> {
-    const provider = await this.requireEnabledAsync(params.providerId);
-    if (this.signOuts.get(provider.id) === provider.profileDir)
+    return await this.checkProviderAsync(await this.requireEnabledAsync(params.providerId), () => true);
+  }
+
+  public stopChecks(): void {
+    this.checksStopped = true;
+  }
+
+  private async checkProviderAsync(provider: Provider, saves: (current: Provider) => boolean): Promise<Provider> {
+    if (this.checksStopped || this.signOuts.get(provider.id) === provider.profileDir)
       return provider;
     const signOutRuns = this.signOutRuns.get(provider.id);
     const check = await this.registry.get(provider.kind).checkSignIn(provider).catch((error: unknown) => {
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
       throw error;
     });
+    if (this.checksStopped)
+      return provider;
     if (check.authStatus === AuthStatus.Error)
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.signInCheckErrorKind));
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
       if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || current.apiKeyId !== provider.apiKeyId
-        || this.signOutRuns.get(provider.id) !== signOutRuns)
+        || this.signOutRuns.get(provider.id) !== signOutRuns || !saves(current))
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -260,6 +270,7 @@ export class ProvidersService implements IProvidersService {
     this.signIns.set(provider.id, controller);
     this.publishSignIns();
     let timedOut = false;
+    let unfinished = false;
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
@@ -271,6 +282,7 @@ export class ProvidersService implements IProvidersService {
         await adapter.signIn(provider, controller.signal, { openLink: url => this.events.publish(new Event(EventName.SignInLink, new SignInLinkPayload(provider.id, url).toJson())) });
       }
       catch (error) {
+        unfinished = true;
         if (!controller.signal.aborted)
           throw error;
         if (timedOut)
@@ -287,7 +299,19 @@ export class ProvidersService implements IProvidersService {
     finally {
       this.signIns.delete(provider.id);
       this.publishSignIns();
+      if (unfinished)
+        void this.checkUnfinishedAsync(provider.id).catch(ProvidersService.ignore);
     }
+  }
+
+  private async checkUnfinishedAsync(providerId: string): Promise<void> {
+    const provider = await this.findAsync(providerId);
+    if (!Object.isNull(provider) && ProvidersService.isNeverChecked(provider))
+      await this.checkProviderAsync(provider, t => ProvidersService.isNeverChecked(t));
+  }
+
+  private static isNeverChecked(provider: Provider): boolean {
+    return provider.enabled && provider.authStatus === AuthStatus.Unknown;
   }
 
   public async readSignInCommandAsync(params: ProviderIdParams): Promise<ProviderSignInCommand | null> {
@@ -295,6 +319,8 @@ export class ProvidersService implements IProvidersService {
     ProvidersService.throwIfOnServer(provider);
     return await this.registry.get(provider.kind).readSignInCommand?.(provider) ?? null;
   }
+
+  private static ignore(): void { }
 
   private static throwIfOnServer(provider: Provider): void {
     if (!Object.isNull(provider.serverAddress))
