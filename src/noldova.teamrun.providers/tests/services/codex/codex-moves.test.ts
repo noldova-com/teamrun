@@ -504,26 +504,33 @@ export class CodexMovesTests {
   }
 
   @TestMethod
-  @TestData(false, "accept", TurnOutcome.Interrupted)
-  @TestData(true, "accept", TurnOutcome.Interrupted)
-  @TestData(true, "endedNext", TurnOutcome.Completed)
-  public async endsTheReplyWhenThePersonStopsItDuringAMoveUnlessItEndedByItself(isStarting: boolean, interrupt: string, outcome: TurnOutcome): Promise<void> {
+  @TestData("listing", "accept", TurnOutcome.Interrupted)
+  @TestData("interrupting", "accept", TurnOutcome.Interrupted)
+  @TestData("starting", "accept", TurnOutcome.Interrupted)
+  @TestData("starting", "endedNext", TurnOutcome.Completed)
+  public async endsTheReplyWhenThePersonStopsItDuringAMoveUnlessItEndedByItself(step: string, interrupt: string, outcome: TurnOutcome): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MOVE: "hold", TEAMRUN_FAKE_CODEX_INTERRUPT: interrupt });
     const listener = new RecordingTurnListener();
     const controller = new AbortController();
+    if (step === "interrupting")
+      listener.onSteerable = t => {
+        if (Object.isNull(t))
+          controller.abort();
+      };
     try {
       const running = adapter.runTurn(host.createRequest("movable", host.createProvider()), listener, controller.signal);
       await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
       const moving = this.offerOf(listener).move();
-      if (isStarting)
+      if (step === "starting")
         await Wait.until(() => existsSync(host.directory.resolve("profile", "move-held")), "The reply did not try to go on.");
-      controller.abort();
+      if (step !== "interrupting")
+        controller.abort();
       await moving;
       const result = await running;
 
       Assert.areEqual(outcome, result.outcome);
-      Assert.areEqual(isStarting ? "turn-2" : "turn-1", result.nativeTurnId);
+      Assert.areEqual(step === "starting" ? "turn-2" : "turn-1", result.nativeTurnId);
     }
     finally { await adapter.shutdown(); }
   }
