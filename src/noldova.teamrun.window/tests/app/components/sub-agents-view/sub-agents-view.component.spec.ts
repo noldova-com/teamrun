@@ -52,6 +52,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -492,7 +493,7 @@ describe("SubAgentsViewComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("fills the pane with its scrolling area, sets the cards 0.5rem apart inside the view padding, each padded 0.5rem, its details under the teammate mark, and the selected one on the raised background with large corners", async () => {
+    it("fills the pane with its scrolling area, sets the cards the kit's row gap apart inside the view padding, each padded 0.5rem, its details under the teammate mark, and the selected one on the raised background with a row's corners", async () => {
       await create();
       await Wait.until(() => expect(element().querySelectorAll(".sub-agent")).toHaveLength(5));
       store.showSubAgent(new MessageFocus(SampleData.conversation.id, "r1", 1, false, 0));
@@ -517,7 +518,8 @@ describe("SubAgentsViewComponent", () => {
       AppearanceFixture.expectPixels(rect(group(0).querySelector(".sub-agents-heading")).top - view.top, AppearanceFixture.measureLook("view-padding-block"));
       AppearanceFixture.expectPixels(rect(first).left - view.left, inset);
       AppearanceFixture.expectPixels(view.left + element().clientLeft + element().clientWidth - rect(first).right, inset);
-      AppearanceFixture.expectPixels(rect(second).top - rect(first).bottom, space2);
+      AppearanceFixture.expectPixels(rect(second).top - rect(first).bottom, AppearanceFixture.measureLook("row-gap"));
+      RowSize.expectCorners(selected);
       AppearanceFixture.expectPixels(rect(group(1)).top - rect(group(0)).bottom, space2 + AppearanceFixture.measureLook("space-4"));
       expect(rect(group(1).querySelector(".sub-agents-heading")).top - rect(group(0).querySelector(".sub-agent:last-child")?.lastElementChild).bottom)
         .toBeGreaterThan(rect(second?.querySelector(".sub-agent-top")).top - rect(first?.lastElementChild).bottom);
@@ -533,8 +535,7 @@ describe("SubAgentsViewComponent", () => {
         AppearanceFixture.expectPixels(rect(part).left, rect(mark).left);
       expect(rect(summary).height).toBeLessThanOrEqual(2 * AppearanceFixture.measureLook("line-label") + 0.5);
       expect([style(description).whiteSpace, style(description).textOverflow]).toEqual(["nowrap", "ellipsis"]);
-      AppearanceFixture.expectPixels(Number.parseFloat(style(selected).borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
-      AppearanceFixture.expectPixels(Number.parseFloat(style(selected).borderBottomRightRadius), AppearanceFixture.measureLook("radius-large"));
+      AppearanceFixture.expectPixels(Number.parseFloat(style(selected).borderBottomRightRadius), AppearanceFixture.measureLook("row-radius"));
       if (forcedColors === "active")
         expect([style(selected).outlineStyle, style(first).outlineStyle]).toEqual(["solid", "none"]);
       else {

@@ -11,11 +11,13 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { PlanStep, PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
-import { ShellRunState } from "@noldova/ui.components.angular";
+import { DefaultTheme, ShellRunState, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { PlanCardComponent } from "../../../../src/app/components/plan-card/plan-card.component";
@@ -56,6 +58,14 @@ describe("PlanCardComponent", () => {
 
     expect(revealed).toEqual([]);
     await Wait.until(() => expect(revealed).toEqual([[5, block()]]));
+  });
+
+  it("is as high as the kit's row while closed, and keeps a panel's corners", () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+
+    RowSize.expectHeight(block());
+    RowSize.expectCorners(block(), "radius-medium");
   });
 
   it("asks nothing when it goes before its block has a size", async () => {

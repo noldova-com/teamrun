@@ -1202,7 +1202,7 @@ describe("ReplyHistoryRowComponent", () => {
       AppearanceFixture.expectPixels(Number.parseFloat(padding.paddingTop), AppearanceFixture.measureLook("space-2"));
     });
 
-    it("gives up a plan header's time first, then the name and then the avatar as the Plans panel narrows to 9.5rem, each whole or left out, with the arrow and Copy whole at their place, and shortens only a status that doesn't fit alone", async () => {
+    it("gives up a plan header's time first, then the name and then the avatar as the Plans panel narrows to 10rem, each whole or left out, with the arrow and Copy whole at their place, and shortens only a status that doesn't fit alone", async () => {
       const replies = [PlanHeader.reply("r1", 6, 6), PlanHeader.reply("r2", 12, 24), PlanHeader.reply("r3", 0, 0, true), PlanHeader.reply("r4", 0, 0)];
       await create(new Map(), PlanHeader.reply("r0", 2, 2));
       fixture.componentRef.setInput("panel", ReplyPanel.Plan);
@@ -1234,7 +1234,10 @@ describe("ReplyHistoryRowComponent", () => {
         narrowest.push(`${header.isStatusCut ? "cut" : "whole"}, ${header.isTimeShown ? "time" : "no time"}`);
       }
 
-      expect(narrowest).toEqual(["whole, no time", "whole, no time", "cut, no time", "whole, no time"]);
+      expect(narrowest).toEqual(["whole, no time", "whole, no time", "whole, no time", "whole, no time"]);
+      await show(PlanHeader.reply("r3", 0, 0, true));
+      element().style.width = `${PlanHeader.CUT}rem`;
+      expect(header.isStatusCut).toBe(true);
       expect(within(element(), "nol-teamrun-plan-card .header").textContent).toContain(TestBed.inject(TimeFormatService).time(SampleData.timestamp));
     });
 
@@ -1244,7 +1247,7 @@ describe("ReplyHistoryRowComponent", () => {
       fixture.componentRef.setInput("panel", ReplyPanel.Plan);
       await fixture.whenStable();
       await Wait.until(() => expect(element().querySelector("nol-teamrun-plan-card .header .progress")).not.toBeNull());
-      element().style.width = `${PlanHeader.NARROWEST}rem`;
+      element().style.width = `${PlanHeader.CUT}rem`;
       const status = within(element(), "nol-teamrun-plan-card .header .progress");
 
       await userEvent.hover(status);
