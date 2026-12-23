@@ -102,7 +102,8 @@ test("reads every filter list's address from Browser, or names the entry it can'
   const listOf = (...entries: readonly string[]): string => `static filterSources = [\n    ${entries.join(",\n    ")}\n  ];`;
 
   expect(FilterListAddresses.addressesIn(listOf(first, last))).toEqual(["https://lists.example/first.txt", "https://lists.example/last.txt"]);
-  for (const unread of ['new FilterSource("Second", Resources.secondList, false)', 'new FilterSource("Second", `https://lists.example/second.txt`, false)', "...moreSources"])
+  for (const unread of ['new FilterSource("Second", Resources.secondList, false)',
+    'new FilterSource("Second", `https://lists.example/second.txt`, false)', "...moreSources"])
     expect(() => FilterListAddresses.addressesIn(listOf(first, unread, last)), unread).toThrow(`can't be read: ${unread}`);
   expect(() => FilterListAddresses.addressesIn(listOf())).toThrow("is empty");
   expect(() => FilterListAddresses.addressesIn("static other = [];")).toThrow("name no filter lists");
