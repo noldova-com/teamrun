@@ -926,12 +926,12 @@ span.sender-place {
   padding-bottom: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 1cap);
 }
 
-:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part-last-shown)) {
+:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty))) {
   min-height: 0;
   padding-bottom: 0;
 }
 
-:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part-last-shown)) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-box:not(.from-person):not(.is-followed, .in-work-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty))) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   height: 0;
   margin-block: var(--nol-teamrun-name-row-end) 0;
 }
