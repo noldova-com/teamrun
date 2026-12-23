@@ -43,6 +43,10 @@ export class MessageGlyphs {
     return box.bottom - (box.height - MessageGlyphs.capOf(element)) / 2;
   }
 
+  public static capsMiddleOf(element: Element): number {
+    return (MessageGlyphs.capsTopOf(element) + MessageGlyphs.capsBottomOf(element)) / 2;
+  }
+
   public static footerRowBottomOf(footer: Element): number {
     const box = footer.getBoundingClientRect();
     return box.bottom + (AppearanceFixture.measureLook("icon-button-target") - box.height) / 2;
