@@ -96,6 +96,19 @@ test("answers the browser's filter lists and scriptlets as unavailable, so no ap
   expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
 });
 
+test("reads every filter list's address from Browser, or names the entry it can't read, so no new list goes unanswered", () => {
+  const first = 'new FilterSource("First", "https://lists.example/first.txt", false)';
+  const last = 'new FilterSource("Last", "https://lists.example/last.txt", false, true)';
+  const listOf = (...entries: readonly string[]): string => `static filterSources = [\n    ${entries.join(",\n    ")}\n  ];`;
+
+  expect(FilterListAddresses.addressesIn(listOf(first, last))).toEqual(["https://lists.example/first.txt", "https://lists.example/last.txt"]);
+  for (const unread of ['new FilterSource("Second", Resources.secondList, false)',
+    'new FilterSource("Second", `https://lists.example/second.txt`, false)', "...moreSources"])
+    expect(() => FilterListAddresses.addressesIn(listOf(first, unread, last)), unread).toThrow(`can't be read: ${unread}`);
+  expect(() => FilterListAddresses.addressesIn(listOf())).toThrow("is empty");
+  expect(() => FilterListAddresses.addressesIn("static other = [];")).toThrow("name no filter lists");
+});
+
 test("fails a spec that passed its own checks once its run made a request the registry double refused", async ({ app }) => {
   test.fail(true, "the app fixture fails this spec after it ends, from the refused request in the app's own registry log; the spec's own checks pass");
 
