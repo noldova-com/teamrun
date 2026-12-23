@@ -32,7 +32,7 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
+  ApprovalKind, ApprovalStatus, AuthStatus, ContentClip, type Chat, DetailKind, type FileChangeSummary, type FileEdit, MentionResolver,
   type Message, type MessageAttachment, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
   AbilityAnswer, type Page, PermissionPayload, ProviderAbility, type ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention,
   WrittenImageReader
@@ -1496,6 +1496,15 @@ export class HistoryMessageComponent implements OnInit {
   protected newSessionOf(segment: ReplySegment): MessageDetail | null {
     const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
     return offered ? segment.detail : null;
+  }
+
+  protected offersSignIn(segment: ReplySegment): boolean {
+    const provider = this.store.providers().find(t => t.id === this.message().provenance?.providerId);
+    return this.store.loaded() && !Object.isNull(segment.detail) && this.formatter.offersSignIn(segment.detail) && provider?.authStatus !== AuthStatus.LoggedIn;
+  }
+
+  protected showProviders(): void {
+    this.store.openProviders();
   }
 
   protected startNewSession(detail: MessageDetail): void {

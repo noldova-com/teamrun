@@ -2985,6 +2985,15 @@ export interface IProvidersService {
   checkAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
+   * Checks a provider whose service refused its sign-in during a reply, as `checkAsync` does, and records `AuthStatus.Expired` when the check still
+   * finds it signed in, since the check reads the stored sign-in and the service just refused it; the next check decides again.
+   * @param params The provider id.
+   * @returns The provider as recorded.
+   * @throws ServiceException as `checkAsync` does.
+   */
+  noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
    * Lists a provider's own MCP servers by name and state, through its adapter, for the MCP servers panel.
    * @param params The provider id.
    * @returns The servers; `servers` is `null` for a kind that offers no list.
@@ -9216,6 +9225,11 @@ export declare class Resources {
   public static formatProviderDisabled(label: string): string;
 
   /**
+   * Composes the message refusing the person's send to a provider that is signed out, in the words the message box uses.
+   */
+  public static formatProviderNotSignedIn(kind: string): string;
+
+  /**
    * Composes why nothing was installed when the version offered is no longer the one to update to.
    */
   public static formatVersionNotOffered(name: string, version: string): string;
@@ -9380,7 +9394,8 @@ export declare class Resources {
   public static formatRootPathNotAbsolute(rootPath: string): string;
 
   /**
-   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` shows its own error alone.
+   * Composes the text of the error detail appended to a failed reply; one that offers `ReplyAction.RaiseStepLimit` or `ReplyAction.SignIn`
+   * shows its own error alone.
    */
   public static formatTurnFailed(error: string): string;
   /**
@@ -10262,6 +10277,10 @@ export declare class SignInCheck {
    * The check's error, or `null` when it succeeded.
    */
   public readonly error: string | null;
+  /**
+   * Whether the provider has no sign-in and answers without one, so `AuthStatus.LoggedIn` stands for no sign-in that a sign-out could have left.
+   */
+  public readonly runsWithoutSignIn: boolean;
 
   /**
    * Initializes the check.
@@ -10269,8 +10288,15 @@ export declare class SignInCheck {
    * @param identity The observed identity, or `null`.
    * @param harnessVersion The observed harness version, or `null`.
    * @param error The check's error, or `null`.
+   * @param runsWithoutSignIn Whether the provider has no sign-in and answers without one; `false` by default.
    */
-  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null);
+  public constructor(authStatus: AuthStatus, identity: ProviderIdentity | null, harnessVersion: string | null, error: string | null,
+    runsWithoutSignIn?: boolean);
+
+  /**
+   * The status of the provider's own sign-in alone: `AuthStatus.LoggedOut` when it runs without one, otherwise the observed status.
+   */
+  public get ownStatus(): AuthStatus;
 }
 
 /**
@@ -14693,6 +14719,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public noteSignInRefusedAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
    * @inheritdoc
