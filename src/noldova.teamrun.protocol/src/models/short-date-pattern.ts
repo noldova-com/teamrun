@@ -45,6 +45,6 @@ export class ShortDatePattern {
       else
         kept.pop();
     }
-    return kept.some(t => tokens.has(t)) ? kept.join("") : Resources.defaultShortDateFormat;
+    return kept.some(t => tokens.has(t)) ? kept.join(String.empty) : Resources.defaultShortDateFormat;
   }
 }
