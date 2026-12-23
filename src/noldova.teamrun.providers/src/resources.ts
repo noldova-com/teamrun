@@ -1702,6 +1702,8 @@ export class Resources {
   public static readonly silenceLimit: number = 14_400_000;
   public static readonly idleLimit: number = 1_800_000;
   public static readonly codexPollQuiet: number = 5_000;
+  public static readonly codexListPause: number = 25;
+  public static readonly codexListPauseLimit: number = 1_000;
   public static readonly stopReportWait: number = 60_000;
   public static readonly commandMoveWait: number = 10_000;
   public static readonly idleCompactionDelay: number = 3_240_000;
@@ -2556,6 +2558,8 @@ export class Resources {
       "TeamRun declined its MCP tool call without asking, since the reply had ended.")]
   ]);
   public static readonly unsupportedServerRequestCode: number = -32601;
+  public static readonly unknownMethodCode: number = -32601;
+  public static readonly codexInvalidRequestCode: number = -32600;
   public static readonly serverRequestFailedCode: number = -32000;
 
   public static readonly claudeAllowDecision: string = "allow";
@@ -3558,6 +3562,10 @@ export class Resources {
 
   public static formatAppServerError(method: string, message: string, code: number): string {
     return `${method}: ${message} (code ${code})`;
+  }
+
+  public static formatCodexUnknownMethod(method: string): string {
+    return `unknown variant \`${method}\``;
   }
 
   public static formatAppServerNotRunning(method: string): string {
