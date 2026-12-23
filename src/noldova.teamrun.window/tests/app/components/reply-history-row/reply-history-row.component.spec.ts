@@ -14,8 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { Approval, ApprovalKind, ApprovalStatus, Chat, ContentClip, ContentRange, DetailKind, EventName, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
-  PlanStep, PlanStepStatus, Provenance, ReplyPanel,
+import { Approval, ApprovalKind, ApprovalQuestion, ApprovalStatus, Chat, ContentClip, ContentRange, DetailKind, EventName, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
+  PlanStep, PlanStepStatus, Provenance, QuestionOption, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -261,7 +261,8 @@ describe("ReplyHistoryRowComponent", () => {
     await store.initialize();
     await store.selectConversation("c1");
     context.emit(EventName.ApprovalCreated, new Approval("q1", "r1", ApprovalKind.Question, "AskUserQuestion", "Which platform?", { subAgent: "One" },
-      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null).toJson());
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null,
+      [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]).toJson());
     await Wait.until(() => expect(store.pendingApprovalsOf("r1")).toHaveLength(1));
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
