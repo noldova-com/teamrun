@@ -235,6 +235,20 @@ export class PermissionAsks {
     return new QueuedAnswer(approval, replyTo, params, prompt);
   }
 
+  public async withdrawUnsentAsync(transaction: SqlTransaction): Promise<readonly QueuedAnswer[]> {
+    const withdrawn: QueuedAnswer[] = [];
+    const edits = await this.context.instructionEdits.readTextsAsync(transaction);
+    for (const approval of await this.approvals.listUnsentAnswersAsync(transaction)) {
+      const queued = this.answerOf(approval, await this.requireMessageAsync(approval.messageId, transaction), edits);
+      if (Object.isNull(queued))
+        continue;
+      const settled = PermissionAsks.withAnswerUnsent(approval, queued.replyTo, false);
+      await this.approvals.updateAsync(settled, transaction);
+      withdrawn.push(new QueuedAnswer(settled, queued.replyTo, queued.params, queued.prompt));
+    }
+    return withdrawn;
+  }
+
   public queueAnswer(queued: QueuedAnswer): void {
     const chatId = queued.params.chatId;
     const waiting = this.answers.get(chatId) ?? [];

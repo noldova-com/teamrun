@@ -7127,6 +7127,8 @@ export declare class Resources {
    * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
    */
   public static readonly scratchFollowedPreference: string;
+  public static readonly scratchRestoredPreference: string;
+  public static readonly scratchRestoredField: string;
   /**
    * Name of that preference's field, in milliseconds since 1970: `followedAt`.
    */
@@ -7807,6 +7809,11 @@ export declare class Resources {
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
   /** The message that shows a reminder whose turn didn't start, with the reason. */
+  public static formatRestored(restoredFrom: Date): string;
+  public static formatReplyRestored(restoredFrom: Date): string;
+  public static formatWaitingMessageRestored(restoredFrom: Date): string;
+  public static formatWakeRestored(restoredFrom: Date): string;
+  public static formatBackupTime(at: Date): string;
   public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string;
   /** Says, in the log, that a session wasn't opened for its reminder. */
   public static formatReminderSessionNotOpened(chatId: string, reason: string): string;
@@ -16665,6 +16672,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
 
   /**
+   * Settles a database that was restored from a backup, so that nothing which waited when the backup was made starts by itself. In one
+   * transaction, it marks open replies as interrupted and cancels their pending approvals, keeps every waiting message and every answer
+   * that wasn't handed over as a message that wasn't sent, shows each wake and each reminder whose time has passed as not started, and
+   * moves repeating reminders to their next time. Later reminders stay. It publishes the changes after the commit.
+   * Call before `reconcileAsync`.
+   * @param restoredFrom When the backup was made; the texts name it.
+   * @param endAsync Runs last in the same transaction, such as to remove the mark "restored". When it rejects, nothing is changed.
+   */
+  public settleRestoredAsync(restoredFrom: Date, endAsync: (transaction: SqlTransaction) => Promise<void>): Promise<void>;
+
+  /**
    * Marks every reply left pending, running, or awaiting an approval by an earlier runtime as interrupted, with a note,
    * and cancels its pending approvals. Marks every sub-agent an earlier runtime left running as stopped, in any reply, and cancels every approval
    * still pending, such as one a sub-agent asked after its reply ended. Keeps open the questions posted through
@@ -19832,6 +19850,8 @@ export declare class ScratchRulesService implements IScratchRulesService {
   public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
   public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Notes that the database was restored now: a chat's uses since the backup are missing, so it counts as unused only from now on. */
+  public noteRestoredAsync(transaction: SqlTransaction): Promise<void>;
   /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
   public followAsync(signal: AbortSignal): Promise<void>;
 }

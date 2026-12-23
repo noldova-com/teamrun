@@ -164,6 +164,7 @@ import { ReplySettingsReader } from "./reply-settings.reader.js";
 import { ReplySustain } from "./reply-sustain.js";
 import { ReplyTurns } from "./reply-turns.js";
 import { OwedWakes } from "./owed-wakes.js";
+import { RestoreSettlement } from "./restore-settlement.js";
 import { RunningWork } from "./running-work.js";
 import { UrgentSends } from "./urgent-sends.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
@@ -180,6 +181,7 @@ import { TeammateCommand } from "../../models/teammate-command.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import type { LastingWork } from "../../models/lasting-work.js";
+import { LeftWork } from "../../models/left-work.js";
 import { LostWake } from "../../models/lost-wake.js";
 import { LostWakes } from "../../models/lost-wakes.js";
 import { ReplyMode } from "../../models/reply-mode.js";
@@ -238,6 +240,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly reminders: SessionReminders;
   private readonly reminderClock: ReminderClock;
+  private readonly restoreSettlement: RestoreSettlement;
   private readonly replyHops: Map<string, Map<string, ReplyStep>> = new Map();
   private readonly restrictions: Map<string, number> = new Map();
   private restrictionCount: number = 0;
@@ -467,6 +470,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         await this.deliverWakeAsync(wake, text, ProtocolResources.wakeNotStartedEnd);
       },
       whenIdleAsync: chatId => this.whenIdleAsync(chatId)
+    });
+    this.restoreSettlement = new RestoreSettlement(services, this.wakes, this.reminders, this.waitingSends, this.permissions, timer, {
+      lostOfAsync: (wake, transaction) => this.lostOfAsync(wake, transaction),
+      wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
       readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer);
@@ -773,53 +780,30 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.outside.forgetOutsideAsync();
   }
 
+  public async settleRestoredAsync(restoredFrom: Date, endAsync: (transaction: SqlTransaction) => Promise<void>): Promise<void> {
+    const now = new Date().toISOString();
+    const left = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const ended = await this.interruptOpenAsync(Resources.formatReplyRestored(restoredFrom), now, transaction);
+      const stopped = await this.stopLeftSubAgentsAsync(transaction);
+      const cancelled = await this.cancelLeftApprovalsAsync(now, transaction);
+      const settled = await this.restoreSettlement.settleAsync(restoredFrom, transaction);
+      await endAsync(transaction);
+      return new LeftWork(ended, stopped, cancelled, settled);
+    });
+    this.tellEnded(left.ended);
+    this.tellStoppedSubAgents(left.stopped);
+    this.tellCancelled(left.cancelled);
+    await this.restoreSettlement.tellAsync(left.settled);
+  }
+
   public async reconcileAsync(): Promise<readonly Message[]> {
     const now = new Date().toISOString();
-    const interrupted: Message[] = [];
-    const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const stopped: StoppedReply[] = [];
-      for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
-        const note = new MessageDetail(open.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now);
-        const withoutSubAgents = ChatEngine.stopSubAgents(open);
-        const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
-        const cancelled = (await this.approvals.listPendingAsync(open.id, transaction)).filter(t => Object.isNull(ReplyRun.replyToOf(t)))
-          .map(t => t.withCancellation(now));
-        await this.messages.updateAsync(message, transaction);
-        for (const approval of cancelled)
-          await this.approvals.updateAsync(approval, transaction);
-        stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
-      }
-      await this.messages.endUnreadAsync(transaction);
-      return stopped;
-    });
-    for (const { open, withoutSubAgents, message, cancelled } of ended) {
-      this.publishStopped(open, withoutSubAgents);
-      this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
-      for (const approval of cancelled)
-        this.events.publish(new Event(EventName.ApprovalUpdated, approval.toJson()));
-      interrupted.push(message);
-    }
-    const left = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const stopped: StoppedSubAgents[] = [];
-      for (const running of (await this.messages.listWithRunningSubAgentsAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
-        const message = ChatEngine.stopSubAgents(running);
-        await this.messages.updateAsync(message, transaction);
-        stopped.push(new StoppedSubAgents(running, message));
-      }
-      return stopped;
-    });
-    for (const { running, message } of left) {
-      this.publishStopped(running, message);
-      this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
-    }
-    const late = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const cancelled = (await this.approvals.listPendingAllAsync(transaction)).filter(t => Object.isNull(ReplyRun.replyToOf(t))).map(t => t.withCancellation(now));
-      for (const approval of cancelled)
-        await this.approvals.updateAsync(approval, transaction);
-      return cancelled;
-    });
-    for (const approval of late)
-      this.events.publish(new Event(EventName.ApprovalUpdated, approval.toJson()));
+    const { connection } = this.context.database;
+    const ended = await connection.runInTransactionAsync(async transaction =>
+      this.interruptOpenAsync(Resources.replyInterruptedByStop, now, transaction));
+    this.tellEnded(ended);
+    this.tellStoppedSubAgents(await connection.runInTransactionAsync(async transaction => this.stopLeftSubAgentsAsync(transaction)));
+    this.tellCancelled(await connection.runInTransactionAsync(async transaction => this.cancelLeftApprovalsAsync(now, transaction)));
     const unsent = new Set<string>();
     const edits = await this.context.instructionEdits.readTextsAsync();
     for (const approval of await this.approvals.listUnsentAnswersAsync()) {
@@ -854,7 +838,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.settleSafelyAsync(chatId, () => this.sendWakesAsync(chatId));
     this.reminderClock.start();
 
-    return interrupted;
+    return ended.map(t => t.message);
   }
 
   public rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
@@ -1918,6 +1902,61 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return message;
   }
 
+  private async interruptOpenAsync(reason: string, now: string, transaction: SqlTransaction): Promise<readonly StoppedReply[]> {
+    const stopped: StoppedReply[] = [];
+    for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
+      const note = new MessageDetail(open.details.length, DetailKind.Note, reason, null, now);
+      const withoutSubAgents = ChatEngine.stopSubAgents(open);
+      const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
+      const cancelled = (await this.approvals.listPendingAsync(open.id, transaction)).filter(t => Object.isNull(ReplyRun.replyToOf(t)))
+        .map(t => t.withCancellation(now));
+      await this.messages.updateAsync(message, transaction);
+      for (const approval of cancelled)
+        await this.approvals.updateAsync(approval, transaction);
+      stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
+    }
+    await this.messages.endUnreadAsync(transaction);
+    return stopped;
+  }
+
+  private async stopLeftSubAgentsAsync(transaction: SqlTransaction): Promise<readonly StoppedSubAgents[]> {
+    const stopped: StoppedSubAgents[] = [];
+    for (const running of (await this.messages.listWithRunningSubAgentsAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
+      const message = ChatEngine.stopSubAgents(running);
+      await this.messages.updateAsync(message, transaction);
+      stopped.push(new StoppedSubAgents(running, message));
+    }
+    return stopped;
+  }
+
+  private async cancelLeftApprovalsAsync(now: string, transaction: SqlTransaction): Promise<readonly Approval[]> {
+    const cancelled = (await this.approvals.listPendingAllAsync(transaction)).filter(t => Object.isNull(ReplyRun.replyToOf(t)))
+      .map(t => t.withCancellation(now));
+    for (const approval of cancelled)
+      await this.approvals.updateAsync(approval, transaction);
+    return cancelled;
+  }
+
+  private tellEnded(ended: readonly StoppedReply[]): void {
+    for (const { open, withoutSubAgents, message, cancelled } of ended) {
+      this.publishStopped(open, withoutSubAgents);
+      this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
+      this.tellCancelled(cancelled);
+    }
+  }
+
+  private tellStoppedSubAgents(stopped: readonly StoppedSubAgents[]): void {
+    for (const { running, message } of stopped) {
+      this.publishStopped(running, message);
+      this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
+    }
+  }
+
+  private tellCancelled(cancelled: readonly Approval[]): void {
+    for (const approval of cancelled)
+      this.events.publish(new Event(EventName.ApprovalUpdated, approval.toJson()));
+  }
+
   private publishStopped(before: Message, after: Message): void {
     for (const [index, detail] of after.details.entries())
       if (detail !== before.details[index])
@@ -2443,8 +2482,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       .join(Resources.transcriptSeparator);
   }
 
-  private async lostOfAsync(wake: ChatWake): Promise<LostWake> {
-    const edits = await this.context.instructionEdits.readTextsAsync();
+  private async lostOfAsync(wake: ChatWake, transaction?: SqlTransaction): Promise<LostWake> {
+    const edits = await this.context.instructionEdits.readTextsAsync(transaction);
     switch (wake.kind) {
       case ChatWakeKind.SubAgent:
         return new LostWake(Resources.formatSubAgentWakeLost(wake.watchedIds.join(Resources.listSeparator), edits), ProtocolResources.wakeLostEnd);
@@ -2453,7 +2492,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       case ChatWakeKind.Reminder:
         return new LostWake(ChatEngine.readyTextOf(wake), ProtocolResources.wakeNotStartedEnd);
       case ChatWakeKind.Reply: {
-        const watched = await this.chats.findAsync(wake.watchedChatId);
+        const watched = await this.chats.findAsync(wake.watchedChatId, transaction);
         return Object.isNull(watched) ? new LostWake(Resources.formatWakeChatDeleted(wake.watchedChatId, 1, edits), ProtocolResources.wakeChatDeletedEnd)
           : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId, 1, edits), ProtocolResources.wakeLostEnd);
       }

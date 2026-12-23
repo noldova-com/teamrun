@@ -56,6 +56,22 @@ export class ScratchRulesServiceTests {
   }
 
   @TestMethod
+  public async countsAChatAsUnusedOnlyFromARestoreOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const old = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, true));
+    await host.context.database.connection.runInTransactionAsync(async transaction => host.scratchRules.noteRestoredAsync(transaction));
+    const restored = await ScratchRulesServiceTests.planAsync(host);
+    await ScratchRulesServiceTests.roundAsync(host);
+    const kept = existsSync(join(host.context.chatScratch.pathOf(old), `${old}.bin`));
+    host.timer.advance(30 * Resources.millisecondsPerDay);
+
+    Assert.areEqual("", restored);
+    Assert.isTrue(kept);
+    Assert.areEqual(`${old}:5`, await ScratchRulesServiceTests.planAsync(host));
+  }
+
+  @TestMethod
   public async choosesTheOtherChatsWhenOneIsDeletedWhileItCounts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const first = await ScratchRulesServiceTests.chatAsync(host, 42, 5);

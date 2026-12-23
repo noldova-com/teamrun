@@ -2103,6 +2103,8 @@ export class Resources {
   public static readonly scratchSizeKeptTime: number = 60_000;
   public static readonly scratchRulesPreference: string = "scratchRules";
   public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
+  public static readonly scratchRestoredPreference: string = "scratchRulesRestored";
+  public static readonly scratchRestoredField: string = "restoredAt";
   public static readonly scratchFollowedField: string = "followedAt";
   public static readonly scratchRulesStartWait: number = 600_000;
   public static readonly scratchRulesCheckWait: number = 3_600_000;
@@ -3821,6 +3823,27 @@ export class Resources {
 
   public static formatBackgroundTasksNotDeleted(reason: string): string {
     return `A chat's cleared background tasks couldn't be deleted, so they return after a restart: ${reason}`;
+  }
+
+  public static formatRestored(restoredFrom: Date): string {
+    return `TeamRun's data was restored from its backup of ${Resources.formatBackupTime(restoredFrom)}`;
+  }
+
+  public static formatReplyRestored(restoredFrom: Date): string {
+    return `${Resources.formatRestored(restoredFrom)}, when this reply hadn't ended. What it did after that is missing here.`;
+  }
+
+  public static formatWaitingMessageRestored(restoredFrom: Date): string {
+    return `${Resources.formatRestored(restoredFrom)}, when this message was still waiting. It may have been sent after that.`;
+  }
+
+  public static formatWakeRestored(restoredFrom: Date): string {
+    return Resources.formatWakeNotStarted(`${Resources.formatRestored(restoredFrom)}.`);
+  }
+
+  public static formatBackupTime(at: Date): string {
+    const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    return `${at.toLocaleString("en-US", { month: "short" })} ${at.getDate()}, ${at.getFullYear()} at ${time}`;
   }
 
   public static formatWakeNotStarted(reason: string): string {

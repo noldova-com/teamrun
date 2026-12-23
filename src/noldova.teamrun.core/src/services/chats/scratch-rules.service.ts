@@ -56,6 +56,10 @@ export class ScratchRulesService implements IScratchRulesService {
     return await this.cleanAsync((await this.chooseAsync(await this.readAsync())).filter(t => asked.get(t.chatId) === t.usedAt));
   }
 
+  public async noteRestoredAsync(transaction: SqlTransaction): Promise<void> {
+    await this.storePreferenceAsync(Resources.scratchRestoredPreference, JSON.stringify({ [Resources.scratchRestoredField]: this.timer.now() }), transaction);
+  }
+
   public async followAsync(signal: AbortSignal): Promise<void> {
     for (let wait = Resources.scratchRulesStartWait; !signal.aborted && await this.waitAsync(wait, signal); wait = Resources.scratchRulesCheckWait)
       await this.followOnceAsync(signal);
@@ -90,14 +94,20 @@ export class ScratchRulesService implements IScratchRulesService {
     return since < 0 || since >= Resources.millisecondsPerDay;
   }
 
+  private async readRestoredAsync(): Promise<number> {
+    const json = await this.readPreferenceAsync(Resources.scratchRestoredPreference);
+    return Object.isNull(json) ? 0 : JsonReader.parse(json).readNumber(Resources.scratchRestoredField);
+  }
+
   private async chooseAsync(rules: ScratchRules, signal?: AbortSignal): Promise<readonly ScratchUse[]> {
     if (!rules.cleansUnused && !rules.limitsTotal)
       return [];
     const uses = await this.usesAsync(signal);
+    const restoredAt = await this.readRestoredAsync();
     let total = ScratchRulesService.sizeOf(uses);
     const chosen: ScratchUse[] = [];
     for (const use of uses.filter(t => !t.isInUse)) {
-      if (!this.choosesOne(rules, use, total))
+      if (!this.choosesOne(rules, use, total, restoredAt))
         continue;
       total -= use.size;
       chosen.push(use);
@@ -105,8 +115,8 @@ export class ScratchRulesService implements IScratchRulesService {
     return chosen;
   }
 
-  private choosesOne(rules: ScratchRules, use: ScratchUse, total: number): boolean {
-    return rules.cleansUnused && Date.parse(use.usedAt) <= this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay
+  private choosesOne(rules: ScratchRules, use: ScratchUse, total: number, restoredAt: number): boolean {
+    return rules.cleansUnused && Math.max(Date.parse(use.usedAt), restoredAt) <= this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay
       || rules.limitsTotal && total > rules.totalGigabytes * Resources.bytesPerGigabyte;
   }
 
@@ -148,6 +158,7 @@ export class ScratchRulesService implements IScratchRulesService {
 
   private async cleanAutomaticallyAsync(uses: readonly ScratchUse[], signal: AbortSignal): Promise<ScratchRulesResult> {
     const before = ScratchRulesService.sizeOf(uses);
+    const restoredAt = await this.readRestoredAsync();
     let total = before;
     let cleaned = 0;
     let kept = 0;
@@ -156,7 +167,7 @@ export class ScratchRulesService implements IScratchRulesService {
       const rules = await this.readAsync();
       if (!rules.isAutomatic)
         break;
-      if (!this.choosesOne(rules, use, total))
+      if (!this.choosesOne(rules, use, total, restoredAt))
         continue;
       const left = await this.cleanOneAsync(use);
       total -= Math.max(0, use.size - left);
@@ -193,10 +204,12 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   private async savePreferenceAsync(name: string, json: string): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const operation = Object.isNull(await this.readPreferenceAsync(name, transaction)) ? ChangeOperation.Insert : ChangeOperation.Update;
-      await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [name, json, new Date().toISOString()]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, name, operation, json, transaction);
-    });
+    await this.context.database.connection.runInTransactionAsync(async transaction => this.storePreferenceAsync(name, json, transaction));
+  }
+
+  private async storePreferenceAsync(name: string, json: string, transaction: SqlTransaction): Promise<void> {
+    const operation = Object.isNull(await this.readPreferenceAsync(name, transaction)) ? ChangeOperation.Insert : ChangeOperation.Update;
+    await transaction.executeAsync(new SqlQuery(Resources.upsertPreference, [name, json, new Date().toISOString()]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Preference, name, operation, json, transaction);
   }
 }
