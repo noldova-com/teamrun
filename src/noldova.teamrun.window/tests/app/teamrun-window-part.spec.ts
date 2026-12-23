@@ -313,7 +313,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(15, 19), ...context.commands.slice(25)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(15, 19), ...context.commands.slice(26)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
@@ -763,13 +763,13 @@ describe("TeamRun's window part", () => {
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    expect([MethodName.MessageListOpen, MethodName.PersonFlagList].map(t => context.count(t))).toEqual([2, 2]);
+    expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.DailyBackupRead].map(t => context.count(t))).toEqual([2, 2, 2]);
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([8, 0]);
+      .toEqual([10, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -787,7 +787,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect(context.count(MethodName.WindowFocused)).toBe(1);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([4, 0]);
+      .toEqual([5, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {
