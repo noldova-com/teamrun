@@ -126,6 +126,37 @@ export class ChatScratchServiceTests {
   }
 
   @TestMethod
+  public async countsAnItemWithoutWaitingForACountOfAWholeFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = host.context.chatScratch.prepare(id);
+    writeFileSync(join(folder, "a.txt"), "123");
+    const began = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", async (path: string) => {
+      if (path === folder) {
+        began.resolve();
+        await held.promise;
+      }
+      return await statAsync(path);
+    });
+
+    try {
+      const whole = host.scratch.measureAsync(new ChatScratchMeasureParams(id));
+      await began.promise;
+      const item = await host.scratch.measureAsync(new ChatScratchMeasureParams(id, "a.txt"));
+      held.resolve();
+
+      Assert.areEqual(3, item);
+      Assert.areEqual(3, await whole);
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async listsOnlyChatsThatAreThereAndWhoseFolderHoldsSomething(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const full = await host.chats.createAsync(new ChatCreateParams(null, null));

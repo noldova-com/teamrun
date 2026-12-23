@@ -1765,6 +1765,7 @@ export class Resources {
   public static readonly runningWorkSeparator: string = ", ";
   public static readonly taskHeaderSelector: string = ".nol-tool-call-header";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
+  public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly taskCommandLanguage: string = "shell";
   public static readonly noChangesText: string = "No files were edited in this chat.";
   public static readonly noFolderChangesText: string = "No files changed in this chat's folder.";
@@ -2481,6 +2482,10 @@ export class Resources {
       + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
+    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
+      + "Leave it empty to use your Codex sign-in."]
+  ]);
+  public static readonly serverAddressKeyHints: ReadonlyMap<string, string> = new Map([
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
       + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);
@@ -4831,8 +4836,8 @@ export class Resources {
     return `The name "${label}" has no character a folder name can use. Choose another name.`;
   }
 
-  public static serverAddressHintFor(kind: string): string {
-    return Resources.serverAddressHints.get(kind) ?? Resources.serverAddressHint;
+  public static serverAddressHintFor(kind: string, choosesKey: boolean): string {
+    return (choosesKey ? Resources.serverAddressKeyHints.get(kind) : undefined) ?? Resources.serverAddressHints.get(kind) ?? Resources.serverAddressHint;
   }
 
   public static profileHintFor(kind: string, sharesSignIn: boolean = false, windows: boolean = false): string {
