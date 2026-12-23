@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { Message, Provenance, Provider } from "@noldova/teamrun.protocol";
+import { Message, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
 import type { MovedMessages } from "./moved-messages.js";
 import { ReplyProvenance } from "./reply-provenance.js";
@@ -28,6 +28,8 @@ export class ReplyWork {
   private current: Message;
   private order: number;
   private asked: Message;
+  private unknown: boolean = false;
+  private placed: boolean = false;
 
   public readonly instructions: string | null;
   public readonly run: ActiveRun;
@@ -99,6 +101,18 @@ export class ReplyWork {
     return this.taken;
   }
 
+  public get hasUnknownSender(): boolean {
+    return this.unknown;
+  }
+
+  public get continuesWork(): boolean {
+    return !Object.isNull(this.continued) || !Object.isNull(this.wake) || this.taken.length > 0;
+  }
+
+  public get keepsPlace(): boolean {
+    return this.placed;
+  }
+
   public get isStarted(): boolean {
     return this.started;
   }
@@ -117,10 +131,20 @@ export class ReplyWork {
 
   public standIn(outgoing: ReplyWork): void {
     this.stood.push(...outgoing.standsFor, ...outgoing.handOffs, outgoing.message);
+    this.sending.push(...outgoing.sentBy);
+    this.unknown ||= outgoing.hasUnknownSender;
   }
 
   public sendFrom(origin: ReplyWork): void {
     this.sending.push(...origin.sentBy, ...origin.standsFor, ...origin.handOffs, origin.message);
+    this.unknown ||= origin.hasUnknownSender;
+  }
+
+  public takeSenders(handOffs: readonly Message[], standsFor: readonly Message[], sentBy: readonly Message[], hasUnknown: boolean): void {
+    this.joined.push(...handOffs);
+    this.stood.push(...standsFor);
+    this.sending.push(...sentBy);
+    this.unknown ||= hasUnknown;
   }
 
   public join(handOff: Message, hop: number, turns: number = hop + 1): void {
@@ -132,6 +156,7 @@ export class ReplyWork {
   public takeIn(urgent: ReplyWork): void {
     this.taken.push(urgent.trigger);
     this.sending.push(...urgent.sentBy);
+    this.unknown ||= urgent.hasUnknownSender;
     this.depth = Math.max(this.depth, urgent.hop);
     this.count = Math.max(this.count, urgent.turns);
   }
@@ -157,12 +182,28 @@ export class ReplyWork {
     this.order = moved.placeOf(this.order);
   }
 
+  public keepPlace(): void {
+    this.placed = true;
+  }
+
   public start(): void {
     this.started = true;
   }
 
   public beginTurn(startedAt: string): void {
     this.current = this.current.withStart(startedAt);
+  }
+
+  public again(): ReplyWork {
+    const { id, chatId, sequence, author, inReplyTo, details, provenance, createdAt, attachments, teammateId, teammateName, mentions, sender, isAwaited,
+      isChatStarted } = this.message;
+    const pending = new Message(id, chatId, sequence, author, inReplyTo, MessageStatus.Pending, details, provenance, createdAt, null, null, attachments,
+      teammateId, teammateName, mentions, sender, false, null, isAwaited, isChatStarted);
+    const work = new ReplyWork(pending, this.provider, this.instructions, this.trigger, this.hop, null, this.chain, null, this.turns);
+    work.takeSenders(this.joined, this.stood, this.sending, this.unknown);
+    work.order = this.order;
+    work.keepPlace();
+    return work;
   }
 
   public end(): void {

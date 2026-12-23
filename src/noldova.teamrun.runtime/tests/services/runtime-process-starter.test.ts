@@ -10,8 +10,8 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { SecretInput } from "@noldova/desktop.runtime";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { SecretInput, UpdatePreparingException } from "@noldova/desktop.runtime";
 import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings, Resources as ProvidersResources }
   from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
@@ -23,6 +23,22 @@ import { RecordingPartContext } from "../fixtures/recording-part-context.fixture
 @TestClass
 export class RuntimeProcessStarterTests {
   private static readonly TIMINGS: ProviderTimings = new ProviderTimings(2000, 2000, 2000, 2000, 100, 100, 100, 250, 100, 1, 10);
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async tellsWhichProvidersProgramAnUpdateBeingPreparedRefused(updating: boolean): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    context.startProcess = () => Promise.reject(updating ? new UpdatePreparingException("noldova.teamrun", "tool") : new Error("gone"));
+    const refused: string[] = [];
+    const starter = new RuntimeProcessStarter(context, "/work", "linux", t => refused.push(`${t?.kind} ${t?.providerId}`));
+
+    const child = starter.start(new ProcessCommand("tool", []).withOrigin(new ProcessOrigin("claude", "p1")), {}, null);
+    await once(child, "error");
+
+    Assert.areEqual(updating ? "claude p1" : "", refused.join());
+  }
 
   @TestMethod
   public async startsTheProgramThroughDesktopCoreInTheWorkFolderAndStopsItThere(): Promise<void> {
