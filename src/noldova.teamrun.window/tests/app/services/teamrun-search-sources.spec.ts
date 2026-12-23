@@ -142,6 +142,16 @@ describe("TeamRunSearchSources", () => {
     expect(context.openedDocuments.length).toBe(1);
   });
 
+  it("opens a found chat the lists don't hold under the name the search gave", async () => {
+    await load();
+    const [, unlisted] = (await sources().messages.searchAsync("terminal", signal)).results;
+
+    await unlisted?.openAsync();
+
+    expect(store.conversation("c3")).toBeNull();
+    expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c3", title: "Notes", options: { breadcrumb: ["Chats"] } }]);
+  });
+
   it("asks Core once typing stops for the search delay, and never for a query typed over before then or already given up", async () => {
     await load();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
