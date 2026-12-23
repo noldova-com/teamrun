@@ -77,14 +77,15 @@ export class OpenProgramsTests {
     const open = new OpenPrograms(20);
     const failure = new Error("The stop failed");
 
-    const failed = await Assert.throwsAsync(() => open.stoppedAsync(Promise.reject(failure)), Error);
-    const idle = await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
+    const failed = await Assert.throwsAsync(() => open.stoppedAsync(CleanUp.stops([Promise.resolve()], [Promise.reject(failure)])), Error);
+    const idle = await Assert.throwsAsync(() => open.stoppedAsync(CleanUp.stops([Promise.withResolvers<void>().promise])), Error);
     open.add(OpenProgramsTests.started(process.pid), "codex", ["app-server"]);
-    const held = await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
+    const held = await Assert.throwsAsync(() => open.stoppedAsync(CleanUp.stops([Promise.withResolvers<void>().promise])), Error);
 
-    Assert.isTrue(failure === failed);
-    Assert.areEqual("The clean-up's stops didn't end within 20 ms; open programs: none", idle.message);
-    Assert.areEqual("The clean-up's stops didn't end within 20 ms; open programs: codex app-server "
+    Assert.areEqual("The stop of client 1 failed: Error: The stop failed", failed.message);
+    Assert.isTrue(failure === failed.cause);
+    Assert.areEqual("The stop of adapter 1 didn't end within 20 ms; open programs: none", idle.message);
+    Assert.areEqual("The stop of adapter 1 didn't end within 20 ms; open programs: codex app-server "
       + `(process ${process.pid} is still running, not asked to stop)`, held.message);
   }
 
@@ -93,7 +94,7 @@ export class OpenProgramsTests {
     const open = new OpenPrograms(1_500);
     open.add(OpenProgramsTests.started(process.pid), "codex", []);
 
-    await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
+    await Assert.throwsAsync(() => open.stoppedAsync(CleanUp.stops([Promise.withResolvers<void>().promise])), Error);
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
     Assert.areEqual(`The clean-up waited 1000 ms for programs to close: codex (process ${process.pid} is still running, not asked to stop)`, error.message);
@@ -108,8 +109,9 @@ export class OpenProgramsTests {
     program.end(0, null);
 
     await closed;
+    await open.stoppedAsync(CleanUp.stops([Promise.resolve()]));
 
-    Assert.areEqual(3, await open.stoppedAsync(Promise.resolve(3)));
+    Assert.isTrue(program.hasExited);
   }
 
   private static isRunning(processId: number): boolean {

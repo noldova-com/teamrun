@@ -38,7 +38,7 @@ export class ProgramRecorder {
     return this.closingOf(processId).promise;
   }
 
-  public stoppedAsync<T>(stops: Promise<T>): Promise<T> {
+  public stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {
     return this.open.stoppedAsync(stops);
   }
 

@@ -12,6 +12,7 @@ import type { EventEmitter } from "node:events";
 import "@noldova/context.core";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class OpenPrograms {
@@ -37,11 +38,22 @@ export class OpenPrograms {
     void closing.then(() => this.closings.delete(closing));
   }
 
-  public stoppedAsync<T>(stops: Promise<T>): Promise<T> {
-    return Wait.within(stops, this.limit, () => {
-      this.closingLimit = Math.min(this.limit, OpenPrograms.LIMIT_AFTER_STOPS_TIMED_OUT);
-      return `The clean-up's stops didn't end within ${this.limit} ms; open programs: ${this.describeAll()}`;
-    });
+  public async stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {
+    const failures: unknown[] = [];
+    const running = new Set(stops.keys());
+    const followed = [...stops].map(([name, stop]) => stop
+      .catch((error: unknown) => failures.push(new Error(`The stop of ${name} failed: ${String(error)}`, { cause: error })))
+      .then(() => running.delete(name)));
+    try {
+      await Wait.within(Promise.all(followed), this.limit, () => {
+        this.closingLimit = Math.min(this.limit, OpenPrograms.LIMIT_AFTER_STOPS_TIMED_OUT);
+        return `The stop of ${[...running].join(", ")} didn't end within ${this.limit} ms; open programs: ${this.describeAll()}`;
+      });
+    }
+    catch (error) {
+      failures.push(error);
+    }
+    CleanUp.report([...failures]);
   }
 
   public closedAsync(): Promise<void> {

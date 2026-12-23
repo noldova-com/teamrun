@@ -8,7 +8,7 @@
 
 import { existsSync } from "node:fs";
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
@@ -91,23 +91,6 @@ export class CleanUpTests {
   }
 
   @TestMethod
-  public async waitsForEveryWorkAndPassesOnEveryFailure(): Promise<void> {
-    const failure = new Error("Codex still runs.");
-    const last = Promise.withResolvers<void>();
-    let isDone = false;
-    const all = CleanUp.allAsync([Promise.reject(failure), last.promise.then(() => { isDone = true; })]);
-    last.resolve();
-
-    const one = await Assert.throwsAsync(() => all, Error);
-    const both = await Assert.throwsAsync(() => CleanUp.allAsync([Promise.reject(failure), Promise.reject(new Error("Pi still runs."))]), AggregateError);
-    await CleanUp.allAsync([Promise.resolve()]);
-
-    Assert.isTrue(failure === one);
-    Assert.isTrue(isDone);
-    Assert.areEqual("Error: Codex still runs.\nError: Pi still runs.", both.message);
-  }
-
-  @TestMethod
   public async reportsAStopThatFailedWithNoProgramLeftOpen(): Promise<void> {
     const codex = new CodexTestHost();
     codex.createAdapter().shutdown = () => Promise.reject(new Error("Codex's stop failed."));
@@ -116,8 +99,31 @@ export class CleanUpTests {
 
     const failures = [await Assert.throwsAsync(() => codex[Symbol.asyncDispose](), Error), await Assert.throwsAsync(() => pi[Symbol.asyncDispose](), Error)];
 
-    Assert.areEqual("Codex's stop failed.|Pi's stop failed.", failures.map(t => t.message).join("|"));
+    Assert.areEqual("The stop of adapter 1 failed: Error: Codex's stop failed.|The stop of adapter 1 failed: Error: Pi's stop failed.",
+      failures.map(t => t.message).join("|"));
     Assert.areEqual("false,false", [codex.directory.path, pi.directory.path].map(t => String(existsSync(t))).join());
+  }
+
+  @TestMethod
+  @TestData(0, 1)
+  @TestData(1, 0)
+  public async namesTheStopThatFailedAndTheOneThatHangsAndRemovesTheHostsFolder(failed: number, held: number): Promise<void> {
+    const host = new CodexTestHost();
+    const open = new OpenPrograms(20);
+    const adapters = [host.createAdapter(), host.createAdapter()];
+    const failure = new Error("Codex still runs.");
+    for (const [index, adapter] of adapters.entries())
+      adapter.shutdown = () => index === failed ? Promise.reject(failure) : Promise.withResolvers<void>().promise;
+    host.programs.stoppedAsync = stops => open.stoppedAsync(stops);
+
+    const thrown = await Assert.throwsAsync(() => host[Symbol.asyncDispose](), AggregateError);
+
+    const [first] = thrown.errors;
+    Assert.isInstanceOf(first, Error);
+    Assert.isTrue(first.cause === failure);
+    Assert.areEqual(`Error: The stop of adapter ${failed + 1} failed: Error: Codex still runs.\n`
+      + `Error: The stop of adapter ${held + 1} didn't end within 20 ms; open programs: none`, thrown.message);
+    Assert.isFalse(existsSync(host.directory.path));
   }
 
   @TestMethod
@@ -133,7 +139,7 @@ export class CleanUpTests {
 
     const thrown = await Assert.throwsAsync(() => codex[Symbol.asyncDispose](), AggregateError);
 
-    Assert.areEqual("Error: The release failed.\nError: The clean-up's stops didn't end within 20 ms; open programs: none", thrown.message);
+    Assert.areEqual("Error: The release failed.\nError: The stop of adapter 1 didn't end within 20 ms; open programs: none", thrown.message);
     await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
     Assert.isFalse(existsSync(codex.host.directory.path));
   }

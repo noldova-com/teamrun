@@ -93,7 +93,7 @@ export class SharedChat implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await CleanUp.runAsync(() => this.starter.stoppedAsync(this.adapter.shutdown()), () => this.starter.closedAsync(),
+    await CleanUp.runAsync(() => this.starter.stoppedAsync(CleanUp.stops([this.adapter.shutdown()])), () => this.starter.closedAsync(),
       () => this.server[Symbol.asyncDispose](), () => this.lives[Symbol.asyncDispose](), () => this.records[Symbol.dispose](),
       () => this.directory[Symbol.dispose](), () => this.models[Symbol.dispose]());
   }

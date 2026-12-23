@@ -19,12 +19,11 @@ export class CleanUp {
     CleanUp.report(failures);
   }
 
-  public static async allAsync(works: readonly Promise<unknown>[]): Promise<void> {
-    const outcomes = await Promise.allSettled(works);
-    CleanUp.report(outcomes.filter(t => t.status === "rejected").map((t): unknown => t.reason));
+  public static stops(adapters: readonly Promise<unknown>[], clients: readonly Promise<unknown>[] = []): ReadonlyMap<string, Promise<unknown>> {
+    return new Map([...adapters.map((t, index) => [`adapter ${index + 1}`, t] as const), ...clients.map((t, index) => [`client ${index + 1}`, t] as const)]);
   }
 
-  private static report(failures: readonly unknown[]): void {
+  public static report(failures: readonly unknown[]): void {
     if (failures.length > 1)
       throw new AggregateError(failures, failures.map(String).join("\n"));
     if (failures.length === 1)

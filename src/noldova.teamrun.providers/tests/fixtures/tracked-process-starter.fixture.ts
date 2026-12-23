@@ -46,7 +46,7 @@ export class TrackedProcessStarter implements IProcessStarter {
     this.signalOf(name).resolve();
   }
 
-  public stoppedAsync<T>(stops: Promise<T>): Promise<T> {
+  public stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {
     return this.open.stoppedAsync(stops);
   }
 
