@@ -3858,6 +3858,13 @@ export interface ITurnToolSession extends IMcpToolHost {
   readonly id: string;
 
   /**
+   * Whether an id is one of this session's: its own, or that of a session it calls the Browser in for a page the chat opened before it moved.
+   * @param id The id a permission request names.
+   * @returns Whether the request belongs to this session's turn.
+   */
+  isSession(id: string): boolean;
+
+  /**
    * The names of the session's tools that the modules registering them declare as only reading. A turn in a read-only mode is offered only these,
    * and a call of any other is refused with `Resources.readOnlyModeCode`, whatever the hint its listing carries.
    * @returns The names, as the session lists them.
@@ -3893,10 +3900,11 @@ export interface ITurnToolSessions {
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
+   * @param formerPageWorkspaces The Browser workspaces the chat had before it moved, where its open page may still be; none by default.
    * @returns The open session.
    */
   open(scope: string, chatId: string, teammateId: string | null, workFolder: string, projectId: string | null, agentName: string,
-    record: (call: ToolCallRecord) => void): ITurnToolSession;
+    record: (call: ToolCallRecord) => void, formerPageWorkspaces?: readonly string[]): ITurnToolSession;
 }
 
 /**

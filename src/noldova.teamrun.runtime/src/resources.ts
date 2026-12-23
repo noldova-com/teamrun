@@ -289,6 +289,7 @@ export class Resources {
   public static readonly browserProfileBinding: string = "profileKey";
   public static readonly browserAgentBinding: string = "agentName";
   public static readonly browserViewClosedCode: string = "browser.viewClosed";
+  public static readonly browserUnboundCode: string = "browser.unbound";
   public static readonly pageShowStep: number = 250;
   public static readonly pagePanel: string = "Page";
   public static readonly toolOriginPrefix: string = "teamrun:";

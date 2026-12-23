@@ -13,7 +13,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
+  ChatIdParams, ChatMemberModeParams, ChatMoveParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, CommandStartParams, DetailKind, ErrorCode, EventName,
   Harness, type Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
   PermissionPayload, PermissionRisk, type Provider,
   QuestionAnswer, QuestionOption, ReplyPlan, Request, RequestedSettings, SenderEnvironment, SubAgentStartParams, SubAgentWaitParams, type Teammate, TeammateCreateParams,
@@ -819,6 +819,25 @@ export class ModeGatePathsTests {
 
     Assert.areEqual("Pending,Pending,Pending,Pending", cards.map(t => t.status).join(","));
     Assert.areEqual(PermissionAnswer.AllowedOnce, read);
+  }
+
+  @TestMethod
+  public async asksForAMovedChatsPageInTheReplyThatCallsItAndDeniesAnAskOfNoTurn(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work } = await ModeGatePathsTests.arrangeAsync(host);
+    await host.chats.moveAsync(new ChatMoveParams(chat.id, (await host.openProjectAsync("moved to")).id));
+    const reply = await ModeGatePathsTests.holdOwnReplyAsync(host, chat, work);
+    const ask = ModeGatePathsTests.toolAsk("browser.click", "browser", "browser_click");
+
+    const asked = host.engine.askPermissionAsync(`session-1 ${chat.pageWorkspace}`, "browser", ask, new AbortController().signal);
+    const card = await ModeGatePathsTests.onlyCardAsync(host, chat);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const answers = [await asked, await host.engine.askPermissionAsync("session-1 other", "browser", ask, new AbortController().signal)];
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(reply, card.messageId);
+    Assert.areEqual(`${PermissionAnswer.AllowedOnce} ${PermissionAnswer.Denied}`, answers.join(" "));
   }
 
   @TestMethod

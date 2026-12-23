@@ -19,6 +19,7 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatMemberParams,
+  ChatMoveParams,
   ChatResponder,
   ChatResponderParams,
   DetailKind,
@@ -870,6 +871,20 @@ export class McpToolCallsTests {
     const name = host.registry.get("fake").descriptor.displayName;
     Assert.areEqual(JSON.stringify([{ chatId: inProject.id, workFolder: project.rootPath, projectId: project.id, agentName: name },
       { chatId: scratch.id, workFolder: scratch.folder, projectId: null, agentName: name }]), JSON.stringify(tools.openings));
+  }
+
+  @TestMethod
+  public async opensAMovedChatsSessionWithTheBrowserWorkspacesItHadBefore(): Promise<void> {
+    const tools = new FakeTurnToolSessions();
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    const [from, to] = [await host.openProjectAsync("from"), await host.openProjectAsync("to")];
+    const chat = await host.createChatAsync(from);
+    await host.chats.moveAsync(new ChatMoveParams(chat.id, to.id));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([[to.id, [from.id]]]), JSON.stringify(tools.opened.map((t, i) => [tools.openings[i]?.projectId, t.formerPageWorkspaces])));
   }
 
   @TestMethod
