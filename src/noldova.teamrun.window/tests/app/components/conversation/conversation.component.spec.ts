@@ -25,6 +25,7 @@ import {
   MessageDelivery,
   MessageDetail,
   MessagePageParams,
+  MessageSender,
   MessageSendParams,
   MessageStatus,
   MethodName,
@@ -45,6 +46,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
@@ -432,6 +434,51 @@ describe("ConversationComponent", () => {
       else
         expect(card?.width).toBeLessThan(column);
     });
+
+    it.each([{ count: 1, opened: false }, { count: 2, opened: false }, { count: 1, opened: true }, { count: 2, opened: true }])(
+      "keeps waiting rows at text spacing between the last step and the composer, count $count, steps opened $opened", async ({ count, opened }) => {
+        AppearanceFixture.apply(undefined, mode);
+        context.changeSetting(Resources.showLastTextOnlySetting, true);
+        const at = SampleData.timestamp;
+        const messages = [SampleData.userMessage, SampleData.withStatus(answer, MessageStatus.Running,
+          [...OrderedSteps.ran(0, "Check the guide", 1), ...OrderedSteps.runs(2, "Check the build", 2)])];
+        for (const name of ["Ada", "Bob"].slice(0, count)) {
+          const id = "from-" + name;
+          messages.push(new Message(id, "c1", messages.length, MessageAuthor.User, null, MessageStatus.Completed,
+            [SampleData.detail(0, DetailKind.Text, "Ready for review.")], null, at, null, at, [], null, null, [], new MessageSender("chat-" + name, name, name)));
+          messages.push(new Message("reply-" + name, "c1", messages.length, MessageAuthor.Provider, id, MessageStatus.Pending, [], SampleData.provenance, at, null, null));
+        }
+        context.answer(MethodName.ApprovalList, () => []).answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+        element().style.height = "300px";
+        shown.set(true);
+        const click = async (selector: string): Promise<void> => {
+          await Wait.until(() => expect(element().querySelector(selector)).not.toBeNull());
+          Required.of(element().querySelector<HTMLElement>(selector)).click();
+          await settle();
+        };
+        if (opened) {
+          await click(".activity-toggle");
+          await click(".step-live-toggle");
+          await click(".call-row[aria-expanded=true]");
+        } else
+          await click(".line-waiting");
+        const rows = (): Element[] => [...element().querySelectorAll(".work-text.waits .work-name")];
+        await Wait.until(() => expect(rows()).toHaveLength(count));
+        await settle();
+        const step = Required.of([...element().querySelectorAll(opened ? ".call-title" : ".activity-step-title")].at(-1));
+        const box = Required.of(element().querySelector(".nol-teamrun-composer-card"));
+        const first = Required.of(rows().at(0));
+        const last = Required.of(rows().at(-1));
+        const gap = AppearanceFixture.measureLook("space-4") + AppearanceFixture.measureLook("space-half");
+        const above = MessageGlyphs.capsTopOf(first) - MessageGlyphs.capsBottomOf(step);
+        const below = box.getBoundingClientRect().top - MessageGlyphs.capsBottomOf(last);
+        expect(Math.abs(above - gap)).toBeLessThan(1);
+        expect(below).toBeGreaterThan(0);
+        expect(below).toBeLessThanOrEqual(gap + 1);
+        if (count === 2)
+          AppearanceFixture.expectPixels(Required.of(last.closest(".work-entry")).getBoundingClientRect().top
+            - Required.of(first.closest(".work-entry")).getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-1"));
+      });
 
     it.each([1_400, 600])("ends each waiting bubble and its Waiting at the reply column's end, and starts a file count at the message box's, %d px wide",
       async width => {
