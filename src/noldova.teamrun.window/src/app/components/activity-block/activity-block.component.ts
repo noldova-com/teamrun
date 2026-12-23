@@ -179,7 +179,9 @@ export class ActivityBlockComponent implements OnInit {
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly measuredRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
-    : this.rows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isThought(t) && t.views.isExpanded(t.call))));
+    : this.rows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isBareThought(t) || this.isThought(t) && t.views.isExpanded(t.call))));
+  private readonly openedRows: Signal<readonly ActivityRow[]> = computed(() => Object.isNull(this.beforeExpand()) || this.partial() || this.bodyOnly() ? []
+    : this.rows().filter(t => !Object.isNull(t.call) && t.views.isExpanded(t.call)));
   private readonly hasMeasuredRows: Signal<boolean> = computed(() => this.measuredRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
@@ -210,12 +212,19 @@ export class ActivityBlockComponent implements OnInit {
     });
     afterRenderEffect(() => {
       const rows = this.measuredRows();
-      untracked(() => this.measure(rows));
+      const opened = this.openedRows();
+      untracked(() => {
+        this.measure(rows);
+        this.closeBare(opened);
+      });
     });
     effect(onCleanup => {
       if (!this.hasMeasuredRows())
         return;
-      const sizes = new ResizeObserver(() => this.measure(this.measuredRows()));
+      const sizes = new ResizeObserver(() => {
+        this.measure(this.measuredRows());
+        this.closeBare(this.openedRows());
+      });
       sizes.observe(this.host);
       onCleanup(() => sizes.disconnect());
     });
@@ -271,6 +280,23 @@ export class ActivityBlockComponent implements OnInit {
   protected thoughtOf(row: ActivityRow, call: ToolCall): string {
     const title = this.bodyOnly() ? this.headline() : this.cutTitles().has(row.key) ? null : call.title;
     return Object.isNull(title) ? row.text : this.rowBody().openedThought(row.text, title);
+  }
+
+  protected mayOpen(row: ActivityRow): boolean {
+    return !this.expansion().activityBare().has(this.sequenceOf(row.key)) || this.isThought(row) && this.cutRows().has(row.key);
+  }
+
+  private isBareThought(row: ActivityRow): boolean {
+    return this.partial() && this.isThought(row) && this.expansion().activityBare().has(this.sequenceOf(row.key));
+  }
+
+  private closeBare(opened: readonly ActivityRow[]): void {
+    const bare = this.host.offsetWidth === 0 ? [] : opened.filter(t => !Object.isNull(t.call) && !this.opensBody(t.call, t)).map(t => this.sequenceOf(t.key));
+    if (bare.length === 0)
+      return;
+    if (!this.formatter.isActive(this.message()))
+      this.expansion().activityBare.update(t => new Set([...t, ...bare]));
+    this.expansion().activity.update(t => new Set([...t].filter(u => !bare.includes(u))));
   }
 
   private saysWhole(row: ActivityRow, call: ToolCall): boolean {

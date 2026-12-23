@@ -122,7 +122,18 @@ describe("ActivityBlockComponent", () => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ClippedContentService.provider] });
   };
 
+  const registered: FakeWindowPartContext[] = [];
+  const registerOpenFailedSteps = (isOn: boolean): FakeWindowPartContext => {
+    const context = SampleData.createContext();
+    context.changeSetting(Resources.openFailedStepsSetting, isOn);
+    ChatDetails.register(context);
+    registered.push(context);
+    return context;
+  };
+
   beforeEach(() => provideContent());
+
+  afterEach(() => registered.splice(0).forEach(t => ChatDetails.release(t)));
 
   it.each([320, 900])("shows TeamRun's own note whole, on as many lines as it needs, and an ordinary step on one line, in %i pixels", width => {
     const note = `TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode, so it could still be in a mode that allows more: ${"the mode change timed out, ".repeat(6)}as it did before.`;
@@ -547,9 +558,7 @@ describe("ActivityBlockComponent", () => {
   });
 
   it("keeps a failed call the person closes closed, also when drawn again from the reply's expansion, opens it again, and opens a failed call no one has touched, with Open failed steps on", async () => {
-    const context = SampleData.createContext();
-    context.changeSetting(Resources.openFailedStepsSetting, true);
-    ChatDetails.register(context);
+    registerOpenFailedSteps(true);
     const expansion = new ReplyExpansion();
     const fixture = render(expansion, steps);
     const failedToggle = (shown: ComponentFixture<ActivityBlockComponent>): HTMLButtonElement | undefined =>
@@ -567,7 +576,6 @@ describe("ActivityBlockComponent", () => {
     again.detectChanges();
     const drawnAgain = failedToggle(again)?.getAttribute("aria-expanded");
     await click(again, failedToggle(again));
-    ChatDetails.release(context);
 
     expect(failedToggle(fixture)?.textContent).toContain("Ran a command");
     expect([untouched, closed, isKept, drawnAgain, failedToggle(again)?.getAttribute("aria-expanded")]).toEqual(["true", "false", true, "false", "true"]);
@@ -575,9 +583,7 @@ describe("ActivityBlockComponent", () => {
   });
 
   it("folds a failed step and a failed call in a sub-agent with Open failed steps off, each marked Failed, and opens both once it's on", async () => {
-    const context = SampleData.createContext();
-    context.changeSetting(Resources.openFailedStepsSetting, false);
-    ChatDetails.register(context);
+    const context = registerOpenFailedSteps(false);
     const failed: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Command, "> make\nmake: no rule", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, "exit 2", { toolUseId: "t1", isError: true }, SampleData.timestamp),
@@ -600,7 +606,6 @@ describe("ActivityBlockComponent", () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const on = expanded();
-    ChatDetails.release(context);
 
     expect([off, marks]).toEqual([["false", "true", "false"], [["Failed", ""], 1]]);
     expect(on).toEqual(["true", "true", "true"]);
@@ -769,9 +774,7 @@ describe("ActivityBlockComponent", () => {
     });
 
     it("leaves a failed step no one opened closed with Open failed steps on, and closes an opened one without reading again", async () => {
-      const context = SampleData.createContext();
-      context.changeSetting(Resources.openFailedStepsSetting, true);
-      ChatDetails.register(context);
+      registerOpenFailedSteps(true);
       let reads = 0;
       const fixture = renderHistory(new ReplyExpansion(), failing, () => Promise.resolve(++reads > 0));
       fixture.componentRef.setInput("partial", false);
@@ -781,7 +784,6 @@ describe("ActivityBlockComponent", () => {
       await click(fixture, rows.toggle(0));
       const opened = rows.opened();
       await click(fixture, rows.toggle(0));
-      ChatDetails.release(context);
 
       expect([untouched, opened, rows.opened(), reads]).toEqual([["false", null], ["true", null], ["false", null], 1]);
     });
@@ -795,6 +797,61 @@ describe("ActivityBlockComponent", () => {
       const element = PartReads.elementOf(fixture.nativeElement);
 
       expect([new CallRows(element).opened(), element.querySelector(".call-thought")]).toEqual([["false", null], null]);
+    });
+
+    it.each([{ status: MessageStatus.Completed, again: null }, { status: MessageStatus.Running, again: "false" }])(
+      "closes an opened step whose details show nothing more, and offers it again only while the reply still works, in a reply that is $status", async ({ status, again }) => {
+        const expansion = new ReplyExpansion();
+        const fixture = renderHistory(expansion, SampleData.withStatus(failing, status, failing.details), () => Promise.resolve(true));
+        const rows = new CallRows(PartReads.elementOf(fixture.nativeElement));
+        await click(fixture, rows.toggle(1));
+        const opened = [...expansion.activity()];
+        fixture.componentRef.setInput("partial", false);
+        await fixture.whenStable();
+        const left = [...expansion.activity()];
+        fixture.componentRef.setInput("partial", true);
+        await fixture.whenStable();
+
+        expect([opened, left, rows.opened()]).toEqual([[2], [], ["false", again]]);
+      });
+
+    it("offers a thought its row said whole again once a narrower view cuts it, and opens it by hand only", async () => {
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+      expect(rows.opened()).toEqual(["false", null]);
+
+      element.style.width = "6rem";
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(rows.opened()).toEqual(["false", "false"]);
+      });
+      expect([...expansion.activity()]).toEqual([]);
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      expect([[...expansion.activity()], rows.opened()]).toEqual([[2], ["false", "true"]]);
+    });
+
+    it("keeps an opened thought while the view is hidden, and closes it once the view shows that its row says it whole", async () => {
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(1));
+      element.style.display = "none";
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      const hidden = [...expansion.activity()];
+      element.style.display = String.empty;
+
+      await Wait.until(() => expect([...expansion.activity()]).toEqual([]));
+      expect(hidden).toEqual([2]);
     });
   });
 
@@ -1059,6 +1116,38 @@ describe("ActivityBlockComponent", () => {
         RowSize.expectGapAnswers(rows[rows.indexOf(row) - 1]!, row);
     });
 
+    it("gives the gap between two of a sub-agent's own steps to a row, so no click there is lost", async () => {
+      const own = [1, 2, 3].map(t => new MessageDetail(t, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0));
+      const fixture = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp), ...own]));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(0));
+      await Wait.until(() => expect(element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")).toHaveLength(3));
+      const toggles = [...element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")];
+
+      for (const [index, toggle] of toggles.slice(1).entries()) {
+        RowSize.expectGap(toggles[index]!, toggle);
+        RowSize.expectGapAnswers(toggles[index]!, toggle);
+      }
+    });
+
+    it("keeps the title of a sub-agent's own step in its place as the step opens", async () => {
+      const fixture = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
+        new MessageDetail(1, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0)]));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(0));
+      const toggle = (): HTMLButtonElement => Required.of(element.querySelector<HTMLButtonElement>(".nol-tool-call-children button.nol-tool-call-toggle"));
+      const places = (): number[] => [".nol-tool-call-kind", ".nol-tool-call-title"].map(t => middle(box(Required.of(toggle().querySelector(t)))) - box(toggle()).top);
+      const closed = places();
+      await click(fixture, toggle());
+
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      expect(places()).toEqual(closed.map(t => expect.closeTo(t, 1)));
+    });
+
     it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
       const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
 
@@ -1230,7 +1319,6 @@ describe("ActivityBlockComponent", () => {
       expect(box(title).right).toBeLessThanOrEqual(box(row ?? element).right);
       expect(box(next ?? element).top).toBeGreaterThanOrEqual(box(row ?? element).bottom);
     });
-
 
     it("marks a step's file link with the file's type mark, an icon-sized box centred on the path's first line, space-1 before it", async () => {
       TestBed.configureTestingModule({ providers: [provideMarkdown()] });

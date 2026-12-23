@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
   @for (row of rows(); track row.key) {
     <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)">
       @if (row.call; as call) {
-        @let opens = bodyOnly() || partial() || opensBody(call, row);
+        @let opens = bodyOnly() || (partial() ? mayOpen(row) : opensBody(call, row));
         @let shown = bodyOnly() || !partial() && opens && row.views.isExpanded(call);
         @let ending = resources.formatStepEnding(call.status, call.error);
         <ng-template #words>
