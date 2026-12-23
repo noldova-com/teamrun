@@ -2824,6 +2824,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async logsWhenASubAgentCantBeShownRunningAgainAfterItsStoppedMarkAndKeepsItsRealEnd(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.extraDetails = [ReplyRunTests.helper(SubAgentStatus.Running)];
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const id = Listed.at(sent.replies, 0).id;
+    const listener = ReplyRunTests.listenerOf(host);
+    await host.engine.cancelAsync(new MessageIdParams(id));
+    const update = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = () => Promise.reject(new RangeError("The disk is full."));
+
+    await listener.onTaskStartedAsync(new TaskStart("t1", "Explore", () => Promise.resolve(), "a1"));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Not the helper's", null, null, "other"));
+    host.messages.updateAsync = update;
+    const unsaved = ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id));
+    await listener.onDetailAsync(ReplyRunTests.helper(SubAgentStatus.Completed));
+
+    Assert.areEqual("A stopped reply couldn't be ended cleanly: RangeError", host.log.lines.filter(t => t.startsWith("A stopped reply")).join("\n"));
+    Assert.areEqual(SubAgentStatus.Stopped, unsaved);
+    Assert.areEqual(SubAgentStatus.Completed, ReplyRunTests.subAgentStatus(await ReplyRunTests.messageAsync(host, id)));
+  }
+
+  @TestMethod
   public async stopsASubAgentThatItsParentStartsWhileTheStopSavesTheParentsMark(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
