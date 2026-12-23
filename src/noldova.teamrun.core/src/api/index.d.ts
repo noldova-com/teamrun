@@ -8097,8 +8097,8 @@ export declare class Resources {
   public static formatLastingHeldWake(teammate: string, folder: string): string;
 
   /**
-   * What a command's wake waits for.
-   * @param name The command's description.
+   * What a background task's wake waits for.
+   * @param name The background task's description.
    * @returns The text.
    */
   public static formatWatchedCommand(name: string): string;
@@ -11854,12 +11854,17 @@ export declare class TurnWake {
    */
   public readonly endedSubAgentIds: readonly string[];
   /**
+   * The description or command for each task in a batch, keyed by task ID, or null when the provider supplied neither.
+   */
+  public readonly endedTaskNames: ReadonlyMap<string, string | null>;
+  /**
    * Whether only sub-agents ended to start this turn.
    */
   public readonly isSubAgent: boolean;
 
   public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean,
-    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[]);
+    waitsItsTurn?: boolean, endedTaskIds?: readonly string[], followsStop?: boolean, endedSubAgentIds?: readonly string[],
+    endedTaskNames?: ReadonlyMap<string, string | null>);
   /**
    * Starts a turn for a provider sub-agent that ended.
    */

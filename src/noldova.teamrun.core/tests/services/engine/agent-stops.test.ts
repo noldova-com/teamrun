@@ -409,15 +409,17 @@ export class AgentStopsTests {
     Assert.isNotNull(listener);
     await host.engine.stopAgentsAsync();
     const ids = ["first", "second"];
-    const wake = new TurnWake(null, null, false, null, false, false, ids, false, bothAgents ? ids : ["second"]);
+    const wake = new TurnWake(null, null, false, null, false, false, ids, false, bothAgents ? ids : ["second"],
+      new Map([["second", "Search docs"], ["first", "Check links"]]));
 
     Assert.isNull(await listener.onWakeAsync(wake));
     const query = new SqlQuery("SELECT json_extract(json, '$.watchedIds[0]') AS id, json_extract(json, '$.kind') AS kind, "
-      + "json_extract(json, '$.view.kind') AS shown FROM chatWakes ORDER BY id");
+      + "json_extract(json, '$.view.kind') AS shown, json_extract(json, '$.view.name') AS name FROM chatWakes ORDER BY id");
     const rows = await host.context.database.connection.queryAsync(query);
     const kept = rows.map(t => [t.readString("id"), t.readString("kind"), t.readString("shown")].join());
     Assert.areEqual(bothAgents ? "first,SubAgent,subAgent" : "first,Command,command", kept[0]);
     Assert.areEqual("second,SubAgent,subAgent", kept[1]);
+    Assert.areEqual("Check links,Search docs", rows.map(t => t.readString("name")).join());
     await host.engine.resumeAgentsAsync();
     await host.until("both delivered wakes", async () => await AgentStopsTests.wakesAsync(host) === "Delivered,Delivered");
     await host.engine.waitForIdle();

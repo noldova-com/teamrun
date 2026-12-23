@@ -424,8 +424,8 @@ export class ClaudeChatTests {
     const check = host.directory.resolve("check.output");
     const lint = host.directory.resolve("lint.output");
     const agentIds = ["check", "lint"].slice(0, agents);
-    const tools = agentIds.map(id => SdkMessages.toolUse("toolu_" + id, "Agent", { description: id, prompt: id, run_in_background: true }));
-    const start = (id: string): SDKTaskStartedMessage => agentIds.includes(id) ? SdkMessages.taskStarted("s-526", id, "toolu_" + id, true, id, "local_agent")
+    const tools = agentIds.map(id => SdkMessages.toolUse("toolu_" + id, "Agent", { description: "Run " + id, prompt: id, run_in_background: true }));
+    const start = (id: string): SDKTaskStartedMessage => agentIds.includes(id) ? SdkMessages.taskStarted("s-526", id, "toolu_" + id, true, "Run " + id, "local_agent")
       : SdkMessages.taskStarted("s-526", id, undefined, true, "npm run " + id);
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
@@ -459,6 +459,8 @@ export class ClaudeChatTests {
       Assert.areEqual("check,lint", first.wakes.flatMap(t => t.endedTaskIds).join());
       Assert.areEqual(agentIds.join(), first.wakes.flatMap(t => t.endedSubAgentIds).join());
       Assert.areEqual(agents === 2, first.wakes.every(t => t.isSubAgent));
+      for (const id of ["check", "lint"])
+        Assert.areEqual(agentIds.includes(id) ? "Run " + id : "npm run " + id, first.wakes[0]?.endedTaskNames.get(id));
       Assert.areEqual(2, query.inputs.length);
       const prompt = JSON.stringify([ClaudeChatTests.taskEnded("`npm run check`", "completed", check),
         ClaudeChatTests.taskEnded("`npm run lint`", "failed", lint)].join(Resources.lineSeparator)).slice(1, -1);

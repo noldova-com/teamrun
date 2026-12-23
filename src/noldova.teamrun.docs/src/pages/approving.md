@@ -473,7 +473,7 @@ Turn the icon on or off in **Settings › Notifications**, with **Show TeamRun i
 - Each reply that waits for your answer, such as a permission request or a question, comes first, the oldest at the top, as *Builder* **waits for you in** *Trail notes*.
   Choose it to open that chat, in front, ready for your answer.
   At most five show; **and** *3* **more waiting** below them opens TeamRun.
-- One greyed row counts the work that runs, such as **24 commands, 2 replies and 1 sub-agent running**.
+- One greyed row counts the work that runs, such as **24 tasks, 2 replies and 1 sub-agent running**.
   A reply that waits for you isn't counted, and when nothing runs the row isn't there.
 
 On Windows 11 a new tray icon starts behind the **^** button on the taskbar; drag it onto the taskbar to keep it in sight.

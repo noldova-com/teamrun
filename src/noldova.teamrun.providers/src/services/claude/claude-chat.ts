@@ -947,7 +947,7 @@ export class ClaudeChat {
   private async openStartedWake(query: IClaudeQuery, hasEnded: boolean): Promise<void> {
     const cause = ClaudeChat.causeOf(this.ended);
     const reason = new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, !Object.isNull(this.pending), false,
-      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds);
+      cause.endedTaskIds, this.hasStopped, cause.endedSubAgentIds, cause.endedTaskNames);
     const isCutFirst = reason.precedesReply && reason.followsStop;
     if (isCutFirst)
       this.interruptOwnTurn(hasEnded);
@@ -982,7 +982,7 @@ export class ClaudeChat {
     const [first, ...others] = ended;
     return !Object.isUndefined(first) && others.length === 0 ? first.wake
       : new TurnWake(null, null, false, null, false, false, ended.map(t => t.notification.task_id), false,
-        ended.flatMap(t => t.wake.endedSubAgentIds));
+        ended.flatMap(t => t.wake.endedSubAgentIds), new Map(ended.map(t => [t.notification.task_id, t.wake.description ?? t.wake.command])));
   }
 
   private dropEnded(): void {

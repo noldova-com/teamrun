@@ -3502,7 +3502,7 @@ export class Resources {
   }
 
   public static formatWatchedCommand(name: string): string {
-    return `the command ${name}`;
+    return `the background task ${name}`;
   }
 
   public static formatWatchedSubAgent(name: string): string {

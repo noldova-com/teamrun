@@ -346,11 +346,11 @@ export class WakeTurns {
     if (wake.compaction || taskIds.length === 0 || this.state.closing || Object.isUndefined(step))
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
-      const name = Resources.formatWakeName(wake.description, wake.command);
       const ending = this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {
+          const name = Resources.formatWakeName(wake.endedTaskNames.get(taskId) ?? wake.description, wake.command);
           const isSubAgent = wake.endedSubAgentIds.includes(taskId);
           const kept = new ChatWake(Guid.createVersion7().toString(), isSubAgent ? ChatWakeKind.SubAgent : ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
