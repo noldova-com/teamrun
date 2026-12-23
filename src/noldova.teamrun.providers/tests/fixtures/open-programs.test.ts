@@ -6,31 +6,57 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { StartedProcess } from "@noldova/teamrun.providers";
+import { NodeProcessStarter, ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
 
 import { OpenPrograms } from "./open-programs.fixture.js";
+import { Wait } from "./wait.fixture.js";
 
 @TestClass
 export class OpenProgramsTests {
   @TestMethod
-  public async namesEachProgramItStillWaitsForAndWhetherItRuns(): Promise<void> {
+  public async namesEachProgramItStillWaitsForAndWhetherItsProcessRuns(): Promise<void> {
     const open = new OpenPrograms(20);
-    const closed = OpenProgramsTests.started(11);
-    const running = OpenProgramsTests.started(12);
-    const stopped = OpenProgramsTests.started(13);
+    const closed = OpenProgramsTests.started(process.pid);
+    const running = OpenProgramsTests.started(process.pid);
+    const stopped = OpenProgramsTests.started(process.pid);
+    const killed = OpenProgramsTests.started(process.pid);
     const unstarted = new StartedProcess();
-    for (const [program, name] of [[closed, "closed"], [running, "running"], [stopped, "stopped"], [unstarted, "unstarted"]] as const)
+    for (const [program, name] of [[closed, "closed"], [running, "running"], [stopped, "stopped"], [killed, "killed"], [unstarted, "unstarted"]] as const)
       open.add(program, name, ["app-server"]);
     closed.emit("close", 0, null);
-    stopped.kill();
+    await stopped.stopAsync();
+    killed.kill();
 
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
-    Assert.areEqual("The clean-up waited 20 ms for programs to close: running app-server (process 12, still running, never stopped); "
-      + "stopped app-server (process 13, still running after its stop); unstarted app-server (process undefined, never started)", error.message);
+    Assert.areEqual(`The clean-up waited 20 ms for programs to close: running app-server (process ${process.pid} is still running, not asked to stop); `
+      + `stopped app-server (process ${process.pid} was asked to stop and hasn't ended); killed app-server (process ${process.pid} was asked to stop `
+      + "and hasn't ended); unstarted app-server (no process number, not asked to stop)", error.message);
+  }
+
+  @TestMethod
+  public async saysThatAProgramEndedWhileAProgramItStartedHoldsItsOutputOpen(): Promise<void> {
+    const open = new OpenPrograms(20);
+    const script = "const held = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 60000)'], "
+      + "{ detached: true, stdio: 'inherit' }); held.unref(); process.stdout.write(String(held.pid)); process.stdin.destroy();";
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+    const program = starter.start(new ProcessCommand(process.execPath, ["-e", script]), process.env, null);
+    open.add(program, "codex", []);
+    const closed = once(program, "close");
+    program.stderr.resume();
+    const [holder] = await once(program.stdout, "data");
+    const processId = Number(program.pid);
+    await Wait.until(() => !OpenProgramsTests.isRunning(processId), "The program didn't end.");
+
+    const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
+    process.kill(Number(String(holder)), "SIGKILL");
+    await closed;
+
+    Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended, its output is still open)`, error.message);
   }
 
   @TestMethod
@@ -43,7 +69,7 @@ export class OpenProgramsTests {
 
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
-    Assert.areEqual("The clean-up waited 20 ms for programs to close: codex (process 14, ended with 1, its output still open)", error.message);
+    Assert.areEqual("The clean-up waited 20 ms for programs to close: codex (process 14 ended with 1, its output is still open)", error.message);
   }
 
   @TestMethod
@@ -53,12 +79,24 @@ export class OpenProgramsTests {
 
     const failed = await Assert.throwsAsync(() => open.stoppedAsync(Promise.reject(failure)), Error);
     const idle = await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
-    open.add(OpenProgramsTests.started(15), "codex", ["app-server"]);
+    open.add(OpenProgramsTests.started(process.pid), "codex", ["app-server"]);
     const held = await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
 
     Assert.isTrue(failure === failed);
     Assert.areEqual("The clean-up's stops didn't end within 20 ms; open programs: none", idle.message);
-    Assert.areEqual("The clean-up's stops didn't end within 20 ms; open programs: codex app-server (process 15, still running, never stopped)", held.message);
+    Assert.areEqual("The clean-up's stops didn't end within 20 ms; open programs: codex app-server "
+      + `(process ${process.pid} is still running, not asked to stop)`, held.message);
+  }
+
+  @TestMethod
+  public async waitsForTheProgramsOnlyShortlyOnceTheStopsRanOutOfTime(): Promise<void> {
+    const open = new OpenPrograms(1_500);
+    open.add(OpenProgramsTests.started(process.pid), "codex", []);
+
+    await Assert.throwsAsync(() => open.stoppedAsync(Promise.withResolvers<void>().promise), Error);
+    const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
+
+    Assert.areEqual(`The clean-up waited 1000 ms for programs to close: codex (process ${process.pid} is still running, not asked to stop)`, error.message);
   }
 
   @TestMethod
@@ -72,6 +110,16 @@ export class OpenProgramsTests {
     await closed;
 
     Assert.areEqual(3, await open.stoppedAsync(Promise.resolve(3)));
+  }
+
+  private static isRunning(processId: number): boolean {
+    try {
+      process.kill(processId, 0);
+      return true;
+    }
+    catch {
+      return false;
+    }
   }
 
   private static started(processId: number): StartedProcess {

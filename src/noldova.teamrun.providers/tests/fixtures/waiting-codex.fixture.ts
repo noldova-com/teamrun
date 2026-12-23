@@ -13,6 +13,7 @@ import { type TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, type Provider } from "@noldova/teamrun.protocol";
 import { type CodexAdapter, ProcessCommand, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { ScriptedResponsesServer } from "./scripted-responses-server.fixture.js";
@@ -82,9 +83,7 @@ export class WaitingCodex implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     this.endCommand();
-    await this.adapter.shutdown();
-    await this.model[Symbol.asyncDispose]();
-    await this.host[Symbol.asyncDispose]();
+    await CleanUp.runAsync(() => this.adapter.shutdown(), () => this.model[Symbol.asyncDispose](), () => this.host[Symbol.asyncDispose]());
   }
 
   private async answerAsync(conversation: string): Promise<readonly Record<string, unknown>[]> {

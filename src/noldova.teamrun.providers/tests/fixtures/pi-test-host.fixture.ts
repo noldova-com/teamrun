@@ -17,6 +17,7 @@ import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from 
 import { CommandRunner, type IProcessStarter, NodeProcessStarter, type NpmFoundInstallation, PiAdapter, PiRpcClient, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { FakePi } from "./fake-pi.fixture.js";
 import { InProcessStarter } from "./in-process-starter.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
@@ -88,8 +89,7 @@ export class PiTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.programs.stoppedAsync(Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())]));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())])),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }

@@ -10,18 +10,21 @@ import type { ChildProcess } from "node:child_process";
 import type { EventEmitter } from "node:events";
 
 import "@noldova/context.core";
-import type { StartedProcess } from "@noldova/teamrun.providers";
+import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { Wait } from "./wait.fixture.js";
 
 export class OpenPrograms {
   private static readonly LIMIT: number = 15_000;
+  private static readonly LIMIT_AFTER_STOPS_TIMED_OUT: number = 1_000;
 
   private readonly closings: Map<Promise<void>, () => string> = new Map();
   private readonly limit: number;
+  private closingLimit: number;
 
   public constructor(limit: number = OpenPrograms.LIMIT) {
     this.limit = limit;
+    this.closingLimit = limit;
   }
 
   public add(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[]): void {
@@ -29,16 +32,21 @@ export class OpenPrograms {
     const closing = new Promise<void>(resolve => {
       emitter.once("close", () => resolve());
     });
-    this.closings.set(closing, () => OpenPrograms.describe(program, executable, programArguments));
+    const wasAskedToStop = OpenPrograms.watchStops(program);
+    this.closings.set(closing, () => `${[executable, ...programArguments].join(" ")} (${OpenPrograms.stateOf(program, wasAskedToStop())})`);
     void closing.then(() => this.closings.delete(closing));
   }
 
   public stoppedAsync<T>(stops: Promise<T>): Promise<T> {
-    return Wait.within(stops, this.limit, () => `The clean-up's stops didn't end within ${this.limit} ms; open programs: ${this.describeAll()}`);
+    return Wait.within(stops, this.limit, () => {
+      this.closingLimit = Math.min(this.limit, OpenPrograms.LIMIT_AFTER_STOPS_TIMED_OUT);
+      return `The clean-up's stops didn't end within ${this.limit} ms; open programs: ${this.describeAll()}`;
+    });
   }
 
   public closedAsync(): Promise<void> {
-    return Wait.within(this.allClosedAsync(), this.limit, () => `The clean-up waited ${this.limit} ms for programs to close: ${this.describeAll()}`);
+    const limit = this.closingLimit;
+    return Wait.within(this.allClosedAsync(), limit, () => `The clean-up waited ${limit} ms for programs to close: ${this.describeAll()}`);
   }
 
   private async allClosedAsync(): Promise<void> {
@@ -50,11 +58,37 @@ export class OpenPrograms {
     return this.closings.size === 0 ? "none" : [...this.closings.values()].map(t => t()).join("; ");
   }
 
-  private static describe(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[]): string {
-    const hasEnded = !Object.isNull(program.exitCode) || !Object.isNull(program.signalCode);
-    const state = Object.isUndefined(program.pid) ? "never started"
-      : hasEnded ? `ended with ${program.exitCode ?? program.signalCode}, its output still open`
-        : program.killed ? "still running after its stop" : "still running, never stopped";
-    return `${[executable, ...programArguments].join(" ")} (process ${program.pid}, ${state})`;
+  private static watchStops(program: ChildProcess | StartedProcess): () => boolean {
+    if (!(program instanceof StartedProcess))
+      return () => program.killed;
+    let wasAsked = false;
+    const stopAsync = program.stopAsync.bind(program);
+    program.stopAsync = () => {
+      wasAsked = true;
+      return stopAsync();
+    };
+    return () => wasAsked;
+  }
+
+  private static stateOf(program: ChildProcess | StartedProcess, wasAskedToStop: boolean): string {
+    const ending = program.exitCode ?? program.signalCode;
+    const asked = wasAskedToStop ? "asked to stop" : "not asked to stop";
+    if (Object.isUndefined(program.pid))
+      return `no process number, ${asked}`;
+    if (!Object.isNull(ending))
+      return `process ${program.pid} ended with ${ending}, its output is still open`;
+    if (!OpenPrograms.isRunning(program.pid))
+      return `process ${program.pid} ended, its output is still open`;
+    return wasAskedToStop ? `process ${program.pid} was asked to stop and hasn't ended` : `process ${program.pid} is still running, not asked to stop`;
+  }
+
+  private static isRunning(processId: number): boolean {
+    try {
+      process.kill(processId, 0);
+      return true;
+    }
+    catch {
+      return false;
+    }
   }
 }

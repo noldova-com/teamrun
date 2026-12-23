@@ -19,6 +19,7 @@ import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost
 import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCommand, UsageValues } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
+import { CleanUp } from "../../fixtures/clean-up.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
@@ -2164,6 +2165,20 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([["run_command", true], ["run_command", false], ["run_command", false], ["write_file", false], ["teamrun_rename", true],
       ["teamrun_send", false]]), JSON.stringify(turn.listener.asks.map(t => [t.nativeKind, t.isSummaryWhole])));
   }
+
+  @TestMethod
+  public async closesATurnsServerAndFoldersWhenItsProgramsDoNotClose(): Promise<void> {
+    const turn = await LocalTurn.startAsync();
+    const { address } = turn.server;
+    const failure = new Error("llama-server still runs.");
+    turn.starter.closedAsync = () => Promise.reject(failure);
+
+    const thrown = await Assert.throwsAsync(() => turn[Symbol.asyncDispose](), Error);
+
+    Assert.isTrue(failure === thrown);
+    await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
+    Assert.areEqual("false,false", [turn.directory.path, turn.models.path].map(t => String(existsSync(t))).join());
+  }
 }
 
 class LocalToolHost implements IMcpToolHost {
@@ -2282,11 +2297,8 @@ class LocalTurn implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.starter.stoppedAsync(this.adapter.shutdown());
-    await this.starter.closedAsync();
-    await this.server[Symbol.asyncDispose]();
-    this.directory[Symbol.dispose]();
-    this.models[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.starter.stoppedAsync(this.adapter.shutdown()),
+      () => this.starter.closedAsync(), () => this.server[Symbol.asyncDispose](), () => this.directory[Symbol.dispose](), () => this.models[Symbol.dispose]());
   }
 
   private requestOf(options: ILocalTurnOptions): TurnRequest {

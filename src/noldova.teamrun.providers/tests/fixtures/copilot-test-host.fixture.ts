@@ -12,6 +12,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, CopilotAdapter, NodeProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { ElapsedDelayTimer } from "./elapsed-delay-timer.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
@@ -58,8 +59,7 @@ export class CopilotTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.programs.stoppedAsync(Promise.all(this.adapters.map(t => t.shutdown())));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(Promise.all(this.adapters.map(t => t.shutdown()))),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }

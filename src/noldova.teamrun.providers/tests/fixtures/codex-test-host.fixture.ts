@@ -15,6 +15,7 @@ import { AuthStatus, DetailKind, Provider, RequestedSettings } from "@noldova/te
 import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type IOrphanSweep, NodeProcessStarter, ProcessCommand, ProcessTerminator,
   ProviderTimings } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
@@ -85,8 +86,7 @@ export class CodexTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.programs.stoppedAsync(Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())]));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(Promise.allSettled([...this.adapters.map(t => t.shutdown()), ...this.clients.map(t => t.stop())])),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }
