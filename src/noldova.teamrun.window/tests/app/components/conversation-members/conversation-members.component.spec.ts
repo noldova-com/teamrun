@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type DebugNode, getDebugNode } from "@angular/core";
+import { getDebugNode } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -887,6 +887,25 @@ describe("ConversationMembersComponent", () => {
       expect(folders.requested(MethodName.ChatFolderAttach)).toEqual(["/work/site", "/work/other"]);
     });
 
+    it("gives the focus back to the folder button once a question from the menu is answered", async () => {
+      await create(t => folderChat.answerOn(t));
+      await store.addFolder(SampleData.conversation.id, "/work/api");
+      await store.attachFolder(SampleData.conversation.id, "/work/site");
+      await settle();
+
+      for (const [name, label] of [["site", Resources.detachFolderLabel], ["api", Resources.formatRemoveFolderLabel("api")]] as const)
+        for (const isConfirmed of [false, true]) {
+          await folders.openAsync();
+          FoldersMenu.action(name, label).click();
+          await ConfirmDialogPart.openedAsync();
+          await ConfirmDialogPart.answerAsync(isConfirmed);
+          await Wait.until(() => expect(document.activeElement).toBe(folders.button()));
+        }
+
+      const left = store.conversation(SampleData.conversation.id);
+      expect([left?.attachedFolder, left?.extraFolders]).toEqual([null, []]);
+    });
+
     it("moves through every row and its actions by Down, to a row's actions by Right and back by Left, and runs each by the keys", async () => {
       await create(t => folderChat.answerOn(t));
       await store.addFolder(SampleData.conversation.id, "/work/api");
@@ -1421,7 +1440,7 @@ describe("ConversationMembersComponent", () => {
       expect(box(folders.button()).right).toBeLessThanOrEqual(box(element()).right - AppearanceFixture.measureLook("space-4") + 0.5);
       const longName = folders.buttonPart(".nol-teamrun-folders-name");
       expect([longName.scrollWidth > longName.clientWidth, element().scrollWidth <= element().clientWidth]).toEqual([true, true]);
-      await store.detachFolder(SampleData.conversation.id);
+      await store.detachFolder(SampleData.conversation.id, long);
       await settle();
       expect([folders.buttonName(), folders.buttonPart(".nol-teamrun-folders-glyph").textContent?.trim()]).toEqual([null, Resources.extraFoldersIcon]);
     });
@@ -1503,28 +1522,33 @@ describe("ConversationMembersComponent", () => {
       }
     });
 
-    it("shows the scratch folder's path in a tooltip beside the menu, on its row's line, and a folder's full path the same way where its row shortens it to ~", async () => {
+    it("shows the scratch folder's path, and a folder's full path only where its row cuts it, in a tooltip beside the menu on the row's line", async () => {
+      const longName = `${"a-very-long-folder-name-".repeat(12)}end`;
       await create(t => {
         folderChat.answerOn(t);
         t.answer(MethodName.DataFolderRead, () => new DataFolder("/home/ada/.noldova", "/home/ada/.noldova/teamrun.sqlite", "/home/ada").toJson());
       });
       await store.addFolder(SampleData.conversation.id, "/home/ada/work/api");
-      await store.addFolder(SampleData.conversation.id, "/work/tides");
-      await store.attachFolder(SampleData.conversation.id, "/home/ada/work/CONTEXT");
+      await store.addFolder(SampleData.conversation.id, `/home/ada/${longName}/site`);
+      await store.attachFolder(SampleData.conversation.id, `/home/ada/${longName}/main`);
       await settle();
       const opened = await folders.openAsync();
-      await Wait.until(() => expect(FolderMenuEntry.listIn(opened)[0]).toEqual(FolderMenuEntry.main("CONTEXT", "~/work/CONTEXT")));
+      await Wait.until(() => expect(FolderMenuEntry.listIn(opened)[0]).toEqual(FolderMenuEntry.main("main", `~/${longName}/main`)));
       const menu = box(opened);
-      const nodeOf = (name: string): DebugNode => Required.of(getDebugNode(FoldersMenu.item(name)));
-      const tooltipOf = (name: string): TooltipDirective => nodeOf(name).injector.get(TooltipDirective);
+      const tooltipOf = (name: string): TooltipDirective => Required.of(getDebugNode(FoldersMenu.item(name))).injector.get(TooltipDirective);
+      const shown = (): HTMLElement | null => document.body.querySelector<HTMLElement>(".cdk-overlay-container nol-tooltip");
+      await Wait.until(() => expect(tooltipOf("main").isDisabled()).toBe(false));
 
-      expect(["CONTEXT", "api"].map(t => tooltipOf(t).text())).toEqual(["/home/ada/work/CONTEXT", "/home/ada/work/api"]);
-      expect(["CONTEXT", "api", "tides", Resources.scratchFolderTitle].map(t => tooltipOf(t).isDisabled())).toEqual([false, false, true, false]);
-      for (const name of ["CONTEXT", "api", Resources.scratchFolderTitle]) {
+      tooltipOf("api").show();
+      await settle();
+      expect([shown(), tooltipOf("api").text()]).toEqual([null, ""]);
+      const paths = new Map([["main", `/home/ada/${longName}/main`], ["site", `/home/ada/${longName}/site`]]);
+      for (const name of ["main", "site", Resources.scratchFolderTitle]) {
         tooltipOf(name).show();
         await settle();
-        const tooltip = box(PartReads.one(document.body, ".cdk-overlay-container nol-tooltip"));
+        const tooltip = box(Required.of(shown()));
         const line = box(FoldersMenu.row(name));
+        expect(shown()?.textContent?.trim()).toBe(paths.get(name) ?? tooltipOf(name).text());
         expect(tooltip.right <= menu.left + 0.5 || tooltip.left >= menu.right - 0.5).toBe(true);
         expect(FoldersMenu.centreOf(tooltip)).toBeGreaterThan(line.top);
         expect(FoldersMenu.centreOf(tooltip)).toBeLessThan(line.bottom);

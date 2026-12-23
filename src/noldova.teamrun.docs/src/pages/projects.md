@@ -96,7 +96,7 @@ Its menu lists:
 
 Choose the main folder or an extra folder to show it in Finder, File Explorer or your file manager; the last button of each row does the same.
 Choose the scratch folder to see what is in it.
-A path in your home folder starts with "~"; hold the pointer over the row to read the full path, or over a name or path that is too long for the menu to read all of it.
+A path in your home folder starts with "~"; when a name or path is too long for the menu, hold the pointer over it to read all of it.
 TeamRun asks before it replaces, detaches or removes a folder, and deletes nothing in it.
 
 ![A chat's folder menu, with TeamRun's own folder for the chat as the main folder, one extra folder, the scratch folder, Attach a folder… and Add a folder…](/screenshots/projects-folder-menu.png)

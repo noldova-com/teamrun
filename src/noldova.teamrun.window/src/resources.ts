@@ -724,6 +724,7 @@ export class Resources {
   public static readonly extraFoldersIcon: IconName = "folder_copy";
   public static readonly replaceFolderTitle: string = "Replace the attached folder";
   public static readonly replaceFolderConfirmLabel: string = "Replace";
+  public static readonly menuItemPathSelector: string = ".nol-menu-item-description";
   public static readonly detachFolderTitle: string = "Detach the folder from this chat?";
   public static readonly detachFolderConfirmLabel: string = "Detach";
   public static readonly removeFolderTitle: string = "Remove the folder from this chat?";

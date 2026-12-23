@@ -1621,9 +1621,9 @@ export class ChatStoreService {
     return ChatMissingFolders.fromJson(await this.request(MethodName.ChatFolderCheck, new ChatIdParams(conversationId).toJson())).missing;
   }
 
-  public detachFolder(conversationId: string): Promise<boolean> {
+  public detachFolder(conversationId: string, folder: string): Promise<boolean> {
     return this.perform(async () => {
-      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatIdParams(conversationId).toJson()));
+      const conversation = Chat.fromJson(await this.request(MethodName.ChatFolderDetach, new ChatFolderAttachParams(conversationId, folder).toJson()));
       this.storeConversation(conversation);
     }, this.actionFailed(ChatAction.DetachFolder, conversationId, conversationId));
   }

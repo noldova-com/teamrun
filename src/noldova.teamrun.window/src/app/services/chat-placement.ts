@@ -69,13 +69,7 @@ export class ChatPlacement {
     const folder = conversation.attachedFolder;
     if (!Object.isNull(folder))
       this.confirm(new ConfirmRequest(Resources.detachFolderTitle, Resources.formatDetachFolderText(folder), Resources.detachFolderConfirmLabel), async () => {
-        const current = this.store.conversation(conversation.id);
-        if (Object.isNull(current))
-          return;
-        if (current.attachedFolder === folder)
-          await this.store.detachFolder(current.id);
-        else
-          this.detachFolder(current);
+        await this.store.detachFolder(conversation.id, folder);
       });
   }
 

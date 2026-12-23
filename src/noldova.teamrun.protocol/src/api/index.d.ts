@@ -1161,9 +1161,9 @@ export declare enum MethodName {
   ChatFolderAttach = "ChatFolderAttach",
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from
-   * the next turn. Refused with `Conflict` while a reply runs in the chat or its background commands, helpers or a teammate's background
-   * work still run, naming them, `NotFound` for an unknown chat. Parameters: `ChatIdParams`.
-   * Result: the `Chat`.
+   * the next turn. Refused with `Conflict` when another folder is attached than the one the parameters name, or while a reply runs in the
+   * chat or its background commands, helpers or a teammate's background work still run, naming them, `NotFound` for an unknown chat.
+   * Parameters: `ChatFolderAttachParams`, whose folder is the attached one. Result: the `Chat`.
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
@@ -11091,7 +11091,8 @@ export declare class ChatMoveParams {
 }
 
 /**
- * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on.
+ * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on. `ChatFolderDetach` takes them with the
+ * attached folder it detaches.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

@@ -39,13 +39,14 @@ import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ScratchFolders } from "../../services/scratch-folders";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
+import { CutPathDirective } from "../cut-path.directive";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
 
 @Component({
   selector: "nol-teamrun-conversation-members",
-  imports: [IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent, MenuSeparatorComponent,
+  imports: [CutPathDirective, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemActionDirective, MenuItemComponent, MenuItemRowComponent, MenuSeparatorComponent,
     MenuTriggerDirective, TeammateAvatarComponent, TeammatePullRequestsComponent, TooltipDirective],
   providers: [ComposerDefaultService.provider],
   templateUrl: "./conversation-members.component.html",
