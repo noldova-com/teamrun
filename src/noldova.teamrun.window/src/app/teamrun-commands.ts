@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, type IWindowPartContext } from "@noldova/desktop.window";
+import { CommandContribution, type IWindowPartContext, LinkPlace } from "@noldova/desktop.window";
 
 import { Resources } from "../resources";
 import { BrowserAvailability } from "./services/browser-availability";
@@ -54,6 +54,8 @@ export class TeamRunCommands {
         () => done(() => TeamRunCommands.chooseDefaultTeammate(context, store()))),
       new CommandContribution(Resources.showDataFolderCommand, Resources.showDataFolderTitle, Resources.dataFolderIcon, null,
         () => done(async () => context.showInFolderAsync((await store().readDataFolder()).databaseFile))),
+      new CommandContribution(Resources.openDocumentationCommand, Resources.openDocumentationTitle, Resources.openDocumentationIcon, null,
+        () => done(() => context.openLinkAsync(Resources.documentationLink, { place: LinkPlace.System }))),
       new CommandContribution(Resources.openChatCommand, Resources.openChatTitle, Resources.openChatIcon, null,
         t => done(() => TeamRunCommands.openChat(context, store(), TeamRunCommands.chatIdOf(t))),
         t => !Object.isNull(TeamRunCommands.chatIdOf(t))),
@@ -87,8 +89,10 @@ export class TeamRunCommands {
     if (Object.isNull(conversationId) || store.isDeleted(conversationId))
       return;
     const conversation = store.conversation(conversationId);
-    context.openDocument(Resources.conversationDocumentName, conversationId, conversation?.title ?? Resources.untitledConversation,
-      { breadcrumb: Object.isNull(conversation) ? [] : ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
+    if (Object.isNull(conversation))
+      context.openDocument(Resources.conversationDocumentName, conversationId, Resources.untitledConversation, { breadcrumb: [] });
+    else
+      ConversationActions.openTab(context, store, conversation, {});
   }
 
   private static async enableProvider(store: ChatStoreService, providerId: string | null): Promise<void> {

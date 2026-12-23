@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { connect } from "node:net";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -48,13 +50,28 @@ export class StdioMcpServer {
     }
   }
 
-  public run(): void {
+  public static addressOf(record: string): string {
+    return `${record}.address`;
+  }
+
+  public async runAsync(): Promise<void> {
+    await this.holdLifeAsync();
     appendFileSync(this.record, `${String(process.pid)}\n`);
     process.stdout.write("A line that is no message.\n");
     process.stderr.write("A line for the log.\n");
     if (this.habit === StdioMcpServer.DEAF)
       setInterval(() => undefined, 1000);
     createInterface({ input: process.stdin }).on("line", line => this.read(line));
+  }
+
+  private async holdLifeAsync(): Promise<void> {
+    const address = StdioMcpServer.addressOf(this.record);
+    if (!existsSync(address))
+      return;
+    const life = connect(Number(readFileSync(address, "utf8")), "127.0.0.1");
+    await once(life, "connect");
+    life.on("error", () => undefined);
+    life.unref();
   }
 
   private read(line: string): void {
@@ -82,4 +99,4 @@ export class StdioMcpServer {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  new StdioMcpServer().run();
+  await new StdioMcpServer().runAsync();

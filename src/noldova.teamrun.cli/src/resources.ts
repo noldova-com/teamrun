@@ -25,6 +25,10 @@ export class Resources {
   public static readonly wordSeparator: string = " ";
   public static readonly listSeparator: string = ", ";
   public static readonly emptyList: string = "(none)";
+  public static readonly anySpacePattern: RegExp = /\s/gu;
+  public static readonly messageTime: Intl.DateTimeFormat = new Intl.DateTimeFormat("en-US", {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+  });
 
   public static readonly projectsCommand: string = "teamrun.listProjects";
   public static readonly chatsCommand: string = "teamrun.listChats";
@@ -33,6 +37,8 @@ export class Resources {
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
   public static readonly waitingStatus: string = "Waiting for a reply";
   public static readonly unreadStatus: string = "Not read";
+  public static readonly continuedStatus: string = "continued";
+  public static readonly paragraphSeparator: string = "\n\n";
   public static readonly followingLimit: number = 50;
   public static readonly messagesCommand: string = "teamrun.listMessages";
   public static readonly sendCommand: string = "teamrun.send";
@@ -307,8 +313,22 @@ export class Resources {
     return `${text}${Resources.lineSeparator}The live check's chat ${chatId} stays; delete-chat ${chatId} removes it.`;
   }
 
-  public static formatMessage(message: Message, status: string, author: string, text: string): string {
-    return `#${message.sequence} ${author} (${status}): ${text}`;
+  public static formatMessage(message: Message, status: string, author: string, period: string, text: string): string {
+    return `#${message.sequence} ${author} (${status}), ${period}: ${text}`;
+  }
+
+  public static formatSteeredStatus(status: string, into: number | null): string {
+    return `${status}, came in during ${Object.isNull(into) ? "an earlier reply" : `#${into}`}`;
+  }
+
+  public static formatSteerElsewhere(sequence: number): string {
+    return `[#${sequence} came in here, during this reply]`;
+  }
+
+  public static formatPeriod(start: string, end: string | null): string {
+    const from = new Date(start);
+    const text = Resources.messageTime.formatRange(from, Object.isNull(end) ? from : new Date(end));
+    return text.replace(Resources.anySpacePattern, Resources.wordSeparator);
   }
 
   public static formatReplyHeader(author: string): string {

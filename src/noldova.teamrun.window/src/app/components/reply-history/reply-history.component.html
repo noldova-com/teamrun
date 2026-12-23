@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 @if (hasHeader()) {
   <div class="nol-teamrun-plans-header">
     <span #heading class="nol-teamrun-plans-heading" role="heading" tabindex="-1" [attr.aria-level]="resources.plansHeadingLevel">{{ label() }}</span>
-    <button #clearButton type="button" nol-icon-button class="nol-teamrun-plans-clear" [icon]="resources.clearFinishedTasksIcon" [label]="resources.clearFinishedPlansLabel"
+    <button #clearButton type="button" nol-icon-button class="nol-teamrun-plans-clear" [icon]="resources.clearFinishedPlansIcon" [label]="resources.clearFinishedPlansLabel"
       [nolTooltip]="resources.clearFinishedPlansLabel" [disabled]="!canClear() || history.clearing()" (click)="clear()"></button>
   </div>
   @if (history.clearError(); as error) {

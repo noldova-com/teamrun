@@ -8,12 +8,15 @@
 
 import "@noldova/context.core";
 
+import { Resources } from "../../src/resources";
 import { FolderMenuEntryKind } from "./folder-menu-entry-kind.fixture";
+import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
 
 export class FolderMenuEntry {
-  public static readonly separator: FolderMenuEntry = new FolderMenuEntry(FolderMenuEntryKind.Separator, String.empty);
-  private static readonly ENTRIES: string = ".nol-menu-label, .nol-teamrun-folder, .nol-teamrun-folder-remove, button[nol-menu-item], nol-menu-separator";
+  private static readonly ENTRIES: string = "button[nol-menu-item], button.nol-menu-item-action";
+  private static readonly FOLDER: string = ".nol-teamrun-folder";
+  private static readonly OTHER_FOLDERS: string = ".nol-teamrun-extra-folder, .nol-teamrun-scratch-folder";
 
   public readonly kind: FolderMenuEntryKind;
   public readonly text: string;
@@ -23,16 +26,16 @@ export class FolderMenuEntry {
     this.text = text;
   }
 
-  public static caption(text: string): FolderMenuEntry {
-    return new FolderMenuEntry(FolderMenuEntryKind.Caption, text);
+  public static main(name: string, path: string): FolderMenuEntry {
+    return FolderMenuEntry.folder(`${name}, ${Resources.mainFolderNote}`, path);
   }
 
   public static folder(name: string, path: string): FolderMenuEntry {
     return new FolderMenuEntry(FolderMenuEntryKind.Folder, `${name} | ${path}`);
   }
 
-  public static remove(label: string): FolderMenuEntry {
-    return new FolderMenuEntry(FolderMenuEntryKind.Remove, label);
+  public static action(label: string): FolderMenuEntry {
+    return new FolderMenuEntry(FolderMenuEntryKind.Action, label);
   }
 
   public static item(label: string): FolderMenuEntry {
@@ -43,21 +46,19 @@ export class FolderMenuEntry {
     return [...menu.querySelectorAll(FolderMenuEntry.ENTRIES)].map(t => FolderMenuEntry.of(t));
   }
 
-  private static of(element: Element): FolderMenuEntry {
-    if (element.matches(".nol-menu-label"))
-      return FolderMenuEntry.caption(FolderMenuEntry.textOf(element));
-    if (element.matches(".nol-teamrun-folder"))
-      return FolderMenuEntry.folder(FolderMenuEntry.textOf(element.querySelector(".nol-teamrun-folder-name")),
-        FolderMenuEntry.textOf(element.querySelector(".nol-teamrun-folder-path")));
-    if (element.matches(".nol-teamrun-folder-remove"))
-      return FolderMenuEntry.remove(Required.of(element.getAttribute("aria-label")));
-    if (element.matches("nol-menu-separator"))
-      return FolderMenuEntry.separator;
-
-    return FolderMenuEntry.item(FolderMenuEntry.textOf(element.querySelector(".nol-menu-item-label")));
+  public static mainIn(menu: Element): FolderMenuEntry[] {
+    return [...menu.querySelectorAll(FolderMenuEntry.ENTRIES)].filter(t => Object.isNull(t.closest(FolderMenuEntry.OTHER_FOLDERS))).map(t => FolderMenuEntry.of(t))
+      .filter(t => t.text !== Resources.addFolderLabel);
   }
 
-  private static textOf(element: Element | null): string {
-    return Required.of(Required.of(element).textContent).trim();
+  private static of(element: Element): FolderMenuEntry {
+    if (element.matches(".nol-menu-item-action"))
+      return FolderMenuEntry.action(Required.of(element.getAttribute("aria-label")));
+    const label = Required.of(PartReads.text(element, ".nol-menu-item-label"));
+    if (Object.isNull(element.closest(FolderMenuEntry.FOLDER)))
+      return FolderMenuEntry.item(label);
+    const note = PartReads.text(element, ".nol-menu-item-note");
+
+    return FolderMenuEntry.folder(Object.isUndefined(note) ? label : `${label}, ${note}`, Required.of(PartReads.text(element, ".nol-menu-item-description")));
   }
 }

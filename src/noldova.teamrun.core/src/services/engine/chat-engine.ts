@@ -90,7 +90,8 @@ import {
   WaitingMessagesPayload,
   type CommandStartParams,
   SubAgentWaitResult,
-  InstructionKey
+  InstructionKey,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -179,6 +180,7 @@ import { SharedImages } from "./shared-images.js";
 import { TeammateCommand } from "../../models/teammate-command.js";
 import { WorkFolder } from "../../models/work-folder.js";
 import { JsonObjects } from "../../models/json-objects.js";
+import type { KeptReply } from "../../models/kept-reply.js";
 import type { LastingWork } from "../../models/lasting-work.js";
 import { LostWake } from "../../models/lost-wake.js";
 import { LostWakes } from "../../models/lost-wakes.js";
@@ -205,6 +207,7 @@ import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.j
 import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
 import { FolderLeaves } from "./folder-leaves.js";
+import { KeptReplies } from "./kept-replies.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
@@ -279,6 +282,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly summaries: HandoverSummaries;
   private readonly ownCompactions: OwnCompactions;
   private readonly replyStops: ReplyStops;
+  private readonly keptReplies: KeptReplies;
   private readonly replySustain: ReplySustain;
   private readonly replySettings: ReplySettingsReader;
   private readonly replyTurns: ReplyTurns;
@@ -415,7 +419,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
     };
     this.teammateReplies = new TeammateReplies(services, callbacks);
-    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed);
+    this.keptReplies = new KeptReplies(services);
+    this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.keptReplies);
     this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
@@ -458,7 +463,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, this.wakes, readHopLimit, readTurnLimit);
-    const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
+    const turns: IReplyTurnsCallbacks = {
+      releaseAdopted: item => this.releaseAdopted(item),
+      waitAgainAsync: (item, work) => this.waitAgainAsync(item, work)
+    };
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, this.places, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
@@ -782,11 +790,13 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async reconcileAsync(): Promise<readonly Message[]> {
+    const waited = await this.keptReplies.takeAsync((await this.messages.listOpenAsync()).filter(t => t.author === MessageAuthor.Provider));
+    const kept = new Set([...waited.keys()].map(t => t.id));
     const now = new Date().toISOString();
     const interrupted: Message[] = [];
     const ended = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const stopped: StoppedReply[] = [];
-      for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider)) {
+      for (const open of (await this.messages.listOpenAsync(transaction)).filter(t => t.author === MessageAuthor.Provider && !kept.has(t.id))) {
         const note = new MessageDetail(open.details.length, DetailKind.Note, Resources.replyInterruptedByStop, null, now);
         const withoutSubAgents = ChatEngine.stopSubAgents(open);
         const message = withoutSubAgents.withDetail(note).withStatus(MessageStatus.Interrupted, now);
@@ -797,7 +807,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await this.approvals.updateAsync(approval, transaction);
         stopped.push(new StoppedReply(open, withoutSubAgents, message, cancelled));
       }
-      await this.messages.endUnreadAsync(transaction);
+      await this.messages.endUnreadAsync([...kept], transaction);
       return stopped;
     });
     for (const { open, withoutSubAgents, message, cancelled } of ended) {
@@ -837,8 +847,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         unsent.add(queued.params.chatId);
       }
     }
-    await this.dropQuietWakesAsync(null);
-    const waiting = await this.wakes.listAsync(ChatWakeState.Waiting);
+    await this.dropQuietWakesAsync(null, kept);
+    const waiting = (await this.wakes.listAsync(ChatWakeState.Waiting)).filter(t => !t.watchedIds.some(u => kept.has(u)));
+    await this.startKeptAsync(waited);
     const folded = new Set<string>();
     for (const wake of waiting) {
       if (folded.has(wake.id))
@@ -1173,8 +1184,25 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.waitingSends.showWaitingAsync(chatId);
   }
 
-  public async resumeAgentsAsync(): Promise<void> {
+  public prepareUpdate(): void {
+    this.state.agentStops.prepareUpdate();
+  }
+
+  public noteProgramRefused(kind: string | null, providerId: string | null): void {
+    this.state.agentStops.noteRefused(kind, providerId);
+  }
+
+  public giveUpUpdateAsync(): Promise<void> {
+    this.state.agentStops.endUpdate();
+    return this.sendHeldAsync();
+  }
+
+  public resumeAgentsAsync(): Promise<void> {
     this.state.agentStops.resume();
+    return this.sendHeldAsync();
+  }
+
+  private async sendHeldAsync(): Promise<void> {
     const ready = (await this.wakes.listAsync(ChatWakeState.Ready)).map(t => t.chatId);
     for (const chatId of new Set(ready))
       await this.waitingSends.showWaitingAsync(chatId);
@@ -1243,7 +1271,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.context.projectActivity.releaseWaiting();
     this.context.scratchActivity.releaseWaiting();
     for (const run of this.state.runs.values())
-      run.cancel();
+      if (this.state.agentStops.isUpdating)
+        run.stopForUpdate();
+      else
+        run.cancel();
+    this.state.agentStops.endUpdate();
     this.state.agentStops.resume();
     await this.reminderClock.stopAsync();
     await this.titles.shutdown();
@@ -1567,6 +1599,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           continue;
         }
         if (this.state.agentStops.holds(item)) {
+          if (this.state.agentStops.isUpdating)
+            await this.keptReplies.keepAsync(work);
           await Promise.race([this.state.agentStops.waitAsync(), item.run.released, joined.promise, ...asks]);
           continue;
         }
@@ -1689,9 +1723,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.releaseWake(item);
         return;
       }
+      await this.keptReplies.startAsync(reply.id);
       this.noteStep(item);
       item.start();
-      if (!this.followed.has(item))
+      if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {
         await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
@@ -1792,6 +1827,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
     run.countUses(this.registry.uses);
+    run.followUpdates(this.state.agentStops, item);
     run.followReads(() => this.readsLeftAsync(run, item.message, requested));
     return run;
   }
@@ -1805,9 +1841,61 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return Object.isNull(provider) || !this.registry.has(provider.kind) ? null : this.registry.get(provider.kind).descriptor.limitPoolOf(model);
   }
 
+  private async waitAgainAsync(item: ReplyWork, work: ReplyWork[]): Promise<void> {
+    const waiting = item.again();
+    await this.keptReplies.keepAgainAsync(waiting);
+    if (item.run.isCancelled && !item.run.isStoppedByUpdate) {
+      await this.replyStops.cancelPendingAsync(item);
+      return;
+    }
+    work.splice(work.indexOf(item), 1, waiting);
+    this.state.runs.set(waiting.message.id, waiting.run);
+    if (this.state.closing)
+      waiting.run.stopForUpdate();
+    item.end();
+  }
+
+  private async startKeptAsync(waited: ReadonlyMap<Message, KeptReply>): Promise<void> {
+    for (const chatId of new Set([...waited.keys()].map(t => t.chatId))) {
+      const waiting = new Map([...waited].filter(([t]) => t.chatId === chatId).toSorted(([t], [u]) => t.sequence - u.sequence));
+      try {
+        await this.startKeptInAsync(chatId, waiting);
+      }
+      catch (error) {
+        this.log?.write(Resources.formatKeptReplyNotStarted(chatId, Resources.formatFailureKind(error)));
+        for (const reply of waiting.keys())
+          await this.replyStops.endForUpdateAsync(reply);
+        await this.settleWakesAsync(chatId, []);
+      }
+    }
+  }
+
+  private async startKeptInAsync(chatId: string, waiting: ReadonlyMap<Message, KeptReply>): Promise<void> {
+    const work: ReplyWork[] = [];
+    for (const [reply, { hop, turns, chain, senders }] of waiting) {
+      const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+      const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
+      const trigger = await this.requireMessageAsync(String(reply.inReplyTo));
+      const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns);
+      const handOffs: Message[] = [];
+      for (const handOff of senders.handOffs)
+        handOffs.push(await this.messages.findAsync(handOff.id) ?? handOff);
+      item.takeSenders(handOffs, senders.standsFor, senders.sentBy, senders.hasUnknown);
+      item.keepPlace();
+      work.push(item);
+    }
+    const folder = await this.workFolders.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
+    const lease = this.context.projectActivity.enterTurn(folder.path);
+    for (const item of work)
+      this.state.runs.set(item.message.id, item.run);
+    this.runWork(chatId, chatId, work, folder, lease);
+  }
+
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {
-    const work = [item];
-    const chatId = item.message.chatId;
+    this.runWork(key, item.message.chatId, [item], folder, lease);
+  }
+
+  private runWork(key: string, chatId: string, work: ReplyWork[], folder: WorkFolder, lease: string): void {
     this.state.groups.set(key, work);
     const execution = this.executeRepliesAsync(work, folder).catch(ChatEngine.ignore).finally(async () => {
       for (const done of work) {
@@ -1955,10 +2043,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.settleWakesAsync(open.message.chatId, work, true);
   }
 
-  private async dropQuietWakesAsync(watchedChatIds: readonly string[] | null): Promise<void> {
+  private async dropQuietWakesAsync(watchedChatIds: readonly string[] | null, kept: ReadonlySet<string> = new Set()): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting, transaction))
-        if (wake.isQuiet && (Object.isNull(watchedChatIds) ? !await this.isUnfinishedAsync(wake, transaction) : watchedChatIds.includes(wake.watchedChatId)))
+        if (wake.isQuiet && !wake.watchedIds.some(t => kept.has(t))
+          && (Object.isNull(watchedChatIds) ? !await this.isUnfinishedAsync(wake, transaction) : watchedChatIds.includes(wake.watchedChatId)))
           await this.wakes.updateAsync(wake.settled(ChatWakeState.Undeliverable, Resources.wakeNotNeeded, wake.hop, wake.turnsSoFar), transaction);
     });
   }
@@ -1998,13 +2087,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     if (reply.status === MessageStatus.Interrupted)
       return new ReplyEnding(words);
-    const failure = reply.details.findLast(t => t.kind === DetailKind.Error)?.text ?? null;
+    const failure = reply.status === MessageStatus.Failed ? reply.details.findLast(t => t.kind === DetailKind.Error) : undefined;
     const stop = last?.kind === DetailKind.Note && Object.isNull(last.payload) ? last.text : null;
-    const reason = reply.status === MessageStatus.Failed ? failure : stop;
+    const reason = reply.status === MessageStatus.Failed ? failure?.text ?? null : stop;
     const stopped = Object.isNull(reason) ? work.find(t => t.message.id === reply.id)?.run.stop ?? null : null;
     const trigger = Object.isNull(askedId) ? null : await this.messages.findAsync(askedId, transaction);
     const asked = Object.isNull(trigger) || Object.isNull(trigger.sender) || ChatEngine.isWakeMessage(trigger) ? null : ChatEngine.quoteOf(trigger);
-    return new ReplyEnding(words, reason, stopped, asked, Object.isNull(reply.startedAt) && !Object.isNull(asked));
+    return new ReplyEnding(words, reason, stopped, asked, Object.isNull(reply.startedAt) && !Object.isNull(asked),
+      WrittenTime.ofPayload(failure?.payload ?? null));
   }
 
   private static isWakeMessage(message: Message): boolean {

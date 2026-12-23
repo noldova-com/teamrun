@@ -51,6 +51,9 @@ export class TreeFocus {
     if (event.key === Resources.renameKey && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
       item.renamed.emit();
+    } else if (event.key === Resources.enterKey && event.ctrlKey !== event.metaKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      item.kept.emit();
     } else if (!event.ctrlKey && !event.altKey && !event.metaKey)
       this.manager.onKeydown(event);
   }

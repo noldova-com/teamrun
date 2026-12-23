@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -113,6 +115,12 @@ export class FakeCodexAppServer {
     }
     if (process.env["TEAMRUN_FAKE_CODEX_STDERR"] === "1")
       process.stderr.write("fake stderr line\n");
+    if (process.env["TEAMRUN_FAKE_CODEX_LEAVES_HOLDER"] === "1") {
+      const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000)"], { cwd: tmpdir(), detached: true,
+        stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
+      holder.unref();
+      appendFileSync(join(process.env["CODEX_HOME"] ?? ".", "holders"), `${holder.pid}\n`);
+    }
 
     const lines = createInterface({ input: process.stdin });
     lines.on("line", line => this.handleLine(line));
@@ -234,7 +242,8 @@ export class FakeCodexAppServer {
           this.handleSteps(id, String(params["threadId"]), String(params["threadId"]));
         else if (params["threadId"] === "long" || params["threadId"] === "endless")
           this.respond(id, {
-            thread: { id: String(params["threadId"]), turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null
+            thread: { id: String(params["threadId"]), turns: FakeCodexAppServer.turnsOver(params) }, model: "gpt-5.6-sol", reasoningEffort: null,
+            modelProvider: FakeCodexAppServer.threadProvider()
           });
         else if (this.loaded.has(String(params["threadId"])))
           this.resumeLoaded(id, params);
@@ -243,13 +252,14 @@ export class FakeCodexAppServer {
         else if (this.archivedThreads.has(String(params["threadId"])))
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived")))
-          this.respond(id, { thread: { id: String(params["threadId"]) }, model: "gpt-5.6-sol", reasoningEffort: null });
+          this.respond(id, { thread: { id: String(params["threadId"]) }, model: "gpt-5.6-sol", reasoningEffort: null,
+            modelProvider: FakeCodexAppServer.threadProvider() });
         else if (params["threadId"] === "archived" || params["threadId"] === "stuck")
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "busy" && (this.busyTries += 1) < 3)
           this.fail(id, -32600, "thread busy already has an active writer");
         else if (params["threadId"] === "busy")
-          this.respond(id, { thread: { id: "busy" }, model: "gpt-5.6-sol", reasoningEffort: null });
+          this.respond(id, { thread: { id: "busy" }, model: "gpt-5.6-sol", reasoningEffort: null, modelProvider: FakeCodexAppServer.threadProvider() });
         else if (params["threadId"] === "jammed")
           this.fail(id, -32600, "thread jammed already has an active writer");
         else
@@ -629,7 +639,7 @@ export class FakeCodexAppServer {
     const configured = FakeCodexAppServer.configured(params["cwd"] ?? null);
     const settings = overrides ? { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: named["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null }
       : this.storedSettings.get(threadId) ?? { model: "gpt-5.6-sol", reasoningEffort: null };
-    this.respond(id, { thread: { id: String(params["threadId"]) }, ...settings,
+    this.respond(id, { thread: { id: String(params["threadId"]) }, ...settings, modelProvider: FakeCodexAppServer.threadProvider(),
       ...this.collaborations.has(threadId) && process.env["TEAMRUN_FAKE_CODEX_PLAN"] !== "unreported" ? { collaborationMode: this.collaborations.get(threadId) } : {} });
   }
 
@@ -642,7 +652,7 @@ export class FakeCodexAppServer {
     const threadId = String(params["threadId"]);
     this.stored.delete(threadId);
     this.loaded.set(threadId, { params, subscribed: true, failed: false, running: false });
-    this.respond(id, { thread: { id: threadId }, model: "gpt-5.6-sol", reasoningEffort: null });
+    this.respond(id, { thread: { id: threadId }, model: "gpt-5.6-sol", reasoningEffort: null, modelProvider: FakeCodexAppServer.threadProvider() });
   }
 
   private handleArchive(id: number | string, params: Json): void {
@@ -818,20 +828,32 @@ export class FakeCodexAppServer {
     this.respond(id, { terminated: true });
   }
 
+  private refuseKey(threadId: string, turnId: string): void {
+    this.holding.set(threadId, turnId);
+    this.notify("error", { threadId, turnId,
+      error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } } }, willRetry: true });
+  }
+
   private handleCompactStart(id: number | string, params: Json): void {
     this.turnCounter += 1;
     const threadId = String(params["threadId"]);
     const turnId = `turn-${this.turnCounter}`;
-    if (process.env["TEAMRUN_FAKE_CODEX_HOLD_COMPACT"] === "1") {
+    const received = process.env["TEAMRUN_FAKE_CODEX_HOLD_COMPACT"];
+    if (received !== undefined) {
       this.heldAnswers.push(() => {
         this.respond(id, {});
         this.holding.set(threadId, turnId);
         this.notify("turn/started", { threadId, turn: { id: turnId, status: "inProgress" } });
       });
+      writeFileSync(received, turnId);
       return;
     }
     this.respond(id, {});
     this.notify("turn/started", { threadId, turn: { id: turnId, status: "inProgress" } });
+    if (process.env["TEAMRUN_FAKE_CODEX_REFUSE_COMPACT"] === "1") {
+      this.refuseKey(threadId, turnId);
+      return;
+    }
     this.notify("item/started", { threadId, turnId, item: { id: "compaction", type: "contextCompaction" } });
     this.notify("item/completed", { threadId, turnId, item: { id: "compaction", type: "contextCompaction" } });
     this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
@@ -1219,9 +1241,7 @@ export class FakeCodexAppServer {
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "keyRefused":
-        this.holding.set(threadId, turnId);
-        this.notify("error", { threadId, turnId,
-          error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } } }, willRetry: true });
+        this.refuseKey(threadId, turnId);
         break;
       case "interrupts":
         this.notify("item/completed", { ...turn, item: { id: "interrupts", type: "agentMessage", text: String(this.interrupts) } });
@@ -1686,7 +1706,8 @@ export class FakeCodexAppServer {
     let tries = 1;
     while (!FakeCodexAppServer.claim(join(home, `${threadId}.${tries}`)))
       tries += 1;
-    const answer = (): void => this.respond(id, { thread: { id: opened }, model: "gpt-5.6-sol", reasoningEffort: null });
+    const answer = (): void => this.respond(id, { thread: { id: opened }, model: "gpt-5.6-sol", reasoningEffort: null,
+      modelProvider: FakeCodexAppServer.threadProvider() });
     switch (steps[tries - 1]) {
       case "stop":
         return process.exit(3);

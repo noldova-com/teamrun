@@ -12,11 +12,13 @@ import "@noldova/context.core";
 import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
 import { Resources } from "../../../../src/resources";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -45,6 +47,14 @@ describe("SentMessageComponent", () => {
     await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
     expect([part.text(".sent-toggle"), part.text(".sent-chat"), part.text(".sent-chevron"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label"),
       part.context.openedDocuments.at(-1)?.instance]).toEqual(["To Bob, Carol", "in First", Resources.collapsedIcon, "Message to First", "c1"]);
+  });
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await SentMessagePart.createAsync(toFirst);
+    const name = PartReads.one(part.root, ".sent-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
   });
 
   it.each(RecordedSends.providers)("names on its To line who got a long message %s sent", async provider => {

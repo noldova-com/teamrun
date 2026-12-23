@@ -36,6 +36,7 @@ import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SessionMeta } from "../../fixtures/session-meta.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
@@ -280,21 +281,21 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
     await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     controller.abort();
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
-    Assert.areEqual(0, terminator.failures);
+    Assert.areEqual(0, terminator.stopFailures);
 
     const failed = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const provider = new Provider("a", "grok", "Dedicated", host.directory.resolve("added"), AuthStatus.Unknown, null, null, null, null, "t");
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     await Assert.throwsAsync(() => failed.checkSignIn(provider), Error);
     await failed.shutdown();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
     Assert.areEqual(TurnOutcome.Completed, (await failed.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal)).outcome);
-    await Wait.until(() => terminator.failures === 0, "The agent's close after its idle limit was not tried.");
+    await Wait.until(() => terminator.stopFailures === 0, "The agent's close after its idle limit was not tried.");
     await failed.shutdown();
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
@@ -491,14 +492,14 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter(environment, host.command, terminator, host.stayOpenTimings);
     const provider = new Provider("a", "grok", "Dedicated", host.directory.resolve("added"), AuthStatus.Unknown, null, null, null, null, "t");
     const controller = new AbortController();
-    terminator.failures = 1;
+    terminator.stopFailures = 1;
 
     const signing = adapter.signIn(provider, controller.signal).then(() => "resolved", () => "rejected");
     await Wait.until(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
     controller.abort();
 
     Assert.areEqual("rejected", await signing);
-    Assert.areEqual(0, terminator.failures);
+    Assert.areEqual(0, terminator.stopFailures);
     await adapter.shutdown();
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
@@ -1624,7 +1625,7 @@ export class GrokAdapterTests {
     const stopping = adapter.shutdown();
     const started = host.programs.started[0];
     Assert.isDefined(started);
-    process.kill(started.processId);
+    TestProgram.end(started.processId);
     await stopping;
 
     Assert.areEqual(TurnOutcome.Failed, (await running).outcome);

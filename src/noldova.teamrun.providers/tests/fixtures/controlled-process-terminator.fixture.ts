@@ -14,8 +14,10 @@ export class ControlledProcessTerminator extends ProcessTerminator {
 
   public ignores: boolean = false;
   public resists: boolean = false;
+  public leavesRunning: boolean = false;
   public child: ChildProcess | null = null;
   public failures: number = 0;
+  public stopFailures: number = 0;
   public calls: number = 0;
 
   public get called(): Promise<void> {
@@ -34,5 +36,16 @@ export class ControlledProcessTerminator extends ProcessTerminator {
     }
     if (!this.ignores)
       await super.terminate(child);
+  }
+
+  public override async stopAsync(child: ChildProcess): Promise<void> {
+    if (this.stopFailures === 0 && !this.leavesRunning)
+      return await super.stopAsync(child);
+    this.calls++;
+    this.firstCall.resolve();
+    if (this.stopFailures > 0) {
+      this.stopFailures--;
+      throw new Error("Fixture stop failure");
+    }
   }
 }

@@ -16,12 +16,14 @@ import { LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceSta
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
+import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
@@ -70,6 +72,15 @@ describe("ReplyLineComponent", () => {
     expect(closed).toEqual(["From Alice", "false", Resources.collapsedIcon, null, "reply-label", SampleData.userMessage.createdAt, true, true]);
     expect(opened).toEqual(["true", Resources.expandedIcon, "From Alice"]);
     expect(part.context.openedDocuments.at(-1)?.instance).toBe("c1");
+  });
+
+  it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+    part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    await Wait.until(() => expect(part.text(".sent-chat")).toBe("in First"));
+    const name = PartReads.one(part.root, ".sent-chat");
+
+    expect(await new ChatNameWalk(part.context).openAsync(name)).toEqual([ChatNameWalk.previews, ["c1"]]);
+    expect(name.getAttribute("aria-keyshortcuts")).toBe(KeepShortcut.current());
   });
 
   it("names an Organization chat a reply came from by its teammate's department", async () => {

@@ -73,6 +73,7 @@ import {
   ApprovalListParams,
   ApprovalContentReadParams,
   ApprovalPendingParams,
+  BackgroundTaskClearParams,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
   SubAgentStartParams,
@@ -653,7 +654,7 @@ export class RequestDispatcher {
       case MethodName.ChatFolderCheck:
         return (await this.chats.checkFoldersAsync(ChatIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
-        const params = ChatIdParams.fromJson(payload);
+        const params = ChatFolderAttachParams.fromJson(payload);
         const guardAsync = (): Promise<void> => this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
         await guardAsync();
         return (await this.engine.leaveFolderAsync(params.chatId, leavingAsync => this.chats.detachFolderAsync(params, guardAsync, leavingAsync))).toJson();
@@ -786,7 +787,7 @@ export class RequestDispatcher {
       case MethodName.BackgroundTaskStop:
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
-        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(ChatIdParams.fromJson(payload))).toJson();
+        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(BackgroundTaskClearParams.fromJson(payload))).toJson();
       case MethodName.PlanClearFinished: {
         const chatId = ChatIdParams.fromJson(payload).chatId;
         const chat = await this.chats.findAsync(chatId);
