@@ -51,6 +51,10 @@ import {
   MessageStatus,
   MethodName,
   ObservedSettings,
+  PanelAnsweredParams,
+  PanelName,
+  PanelOutcome,
+  PanelRequestedPayload,
   PersonFlagIdParams,
   PlanUsage,
   PlanUsageParams,
@@ -105,6 +109,7 @@ import { ComposerDefaultService } from "../../../../src/app/services/composer-de
 import { ComposerDraftService } from "../../../../src/app/services/composer-draft.service";
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
+import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
@@ -6467,6 +6472,39 @@ describe("ComposerComponent", () => {
     states.push(targets.isTypingInAnyChat());
 
     expect(states).toEqual([false, false, true, false, false]);
+  });
+
+  it("lets a panel open at once after a message is sent, and holds it back for a key pressed after that or text in its box", async () => {
+    let now = 1_000_000;
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null).answer(MethodName.PanelAnswered, () => null);
+    const store = await prepare();
+    await render();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    PanelRequests.register(context, store);
+    const press = (key: string): boolean => box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const request = (requestId: string): void =>
+      context.emit(EventName.PanelRequested, new PanelRequestedPayload(requestId, store.windowId, PanelName.Activity, null, true).toJson());
+    box().focus();
+    press("o");
+    await type("Open the page");
+    request("written");
+
+    press("Enter");
+    await Wait.until(() => expect([sent().map(t => t.text), box().value]).toEqual([["Open the page"], ""]));
+    request("sent");
+    press("a");
+    now += Resources.typingSettleTime - 1;
+    request("pressed after");
+    now += 1;
+    request("settled");
+    await type("And");
+    request("written again");
+    PanelRequests.release(context);
+
+    expect(context.allParametersOf(MethodName.PanelAnswered).map(t => PanelAnsweredParams.fromJson(t)).map(t => [t.requestId, t.outcome])).toEqual([
+      ["written", PanelOutcome.Refused], ["sent", PanelOutcome.Done], ["pressed after", PanelOutcome.Refused], ["settled", PanelOutcome.Done],
+      ["written again", PanelOutcome.Refused]]);
   });
 
   it("opens no picker when a failed reply asks to choose a model while it has no provider", async () => {
