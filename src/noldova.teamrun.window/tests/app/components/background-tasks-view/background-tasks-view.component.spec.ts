@@ -1509,14 +1509,19 @@ describe("BackgroundTasksViewComponent", () => {
     expect(host.scrollTop).toBe(0);
   });
 
-  it("names a task by what it is for, with its command on hover over its row and in its details, and a task with no description by its command", async () => {
+  it("names a task by what it is for, with its command in its details and no tooltip when the name fits, and a task with no description by its command", async () => {
     const described = new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "mk(){ printf '%s' \"$2\" > d.md; }; mk a b",
       BackgroundTaskStatus.Running, null, at(-3), null, "", null, false, "File the browser issues");
     tasks.push(described, task("t8", "npm run lint", BackgroundTaskStatus.Running, null, -2, null));
     await create();
 
     expect(titles(running()).slice(-2)).toEqual(["File the browser issues", "npm run lint"]);
-    expect(await HoverTooltip.readAsync(one(".nol-tool-call-quiet-toggle", row("File the browser issues")))).toBe(described.command);
+    const named = row("File the browser issues");
+    const label = one<HTMLElement>(".nol-tool-call-title", named);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    const tip = Required.of(getDebugNode(named)).injector.get(TooltipDirective);
+    tip.show();
+    expect(tip.isShown).toBe(false);
     one<HTMLElement>(".nol-tool-call-quiet-toggle", row("File the browser issues")).click();
     await settle();
     expect(row("File the browser issues").querySelector(".nol-tool-call-input")?.textContent).toContain("mk(){ printf");
@@ -1527,7 +1532,7 @@ describe("BackgroundTasksViewComponent", () => {
 
   it.each([
     { name: "a task named by its command", title: `npm run build -- --project ${"a".repeat(80)}`, description: null },
-    { name: "a task named by what it is for", title: "File the browser issues", description: "File the browser issues" }
+    { name: "a task named by what it is for", title: "File the browser issues for the next release", description: "File the browser issues for the next release" }
   ])("closes the tooltip of $name as its row opens, shows none over the open row by pointer or keyboard, its name whole, and shows it again once the row folds", async ({ title, description }) => {
     const command = `npm run build -- --project ${"a".repeat(80)}`;
     tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", command, BackgroundTaskStatus.Running, null, at(-3), null, "built\n", null, false, description)];
@@ -1539,7 +1544,7 @@ describe("BackgroundTasksViewComponent", () => {
       Required.of(getDebugNode(row(title))).injector.get(TooltipDirective);
     const shownText = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
     await userEvent.hover(rowToggle());
-    await Wait.until(() => expect(shownText()).toBe(command));
+    await Wait.until(() => expect(shownText()).toBe(title));
 
     rowToggle().click();
     await settle();
@@ -1557,7 +1562,7 @@ describe("BackgroundTasksViewComponent", () => {
     rowToggle().click();
     await settle();
     expect(expandedOf(title)).toBe("false");
-    expect(await HoverTooltip.readAsync(rowToggle())).toBe(command);
+    expect(await HoverTooltip.readAsync(rowToggle())).toBe(title);
   });
 
   it("stops a task through the runtime with no Stop while it stops, then shows it Stopped under Finished", async () => {
