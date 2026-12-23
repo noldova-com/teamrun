@@ -57,6 +57,15 @@ teamrun teamrun rename-chat c41a Release notes
 teamrun teamrun list-messages c41a --before 40 --limit 10
 ```
 
+Each message shows its number, author, status and time.
+A message you sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.
+
+```text
+#4 Codex (Completed), Dec 22, 2026, 12:40 – 12:46 PM PST: I'll run the tests.
+#5 User (Completed, came in during #4), Dec 22, 2026, 12:46 PM PST: Only the short ones, please.
+#4 Codex (continued), Dec 22, 2026, 12:46 – 12:51 PM PST: The short tests pass.
+```
+
 ### Long outputs
 
 The text view of `list-messages` shortens long values and ends each with a hint in brackets.
@@ -70,7 +79,7 @@ The hint holds the exact command that reads the rest, which you can copy and run
 For example, a reply whose command printed a long output lists like this.
 
 ```text
-#4 Codex (Completed): Ran the tests. [detail 3 shows the start of the 400,000 characters at $."payload"."shellOutput"; read them with teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3]
+#4 Codex (Completed), Dec 22, 2026, 12:40 – 12:43 PM PST: Ran the tests. [detail 3 shows the start of the 400,000 characters at $."payload"."shellOutput"; read them with teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3]
 ```
 
 Run the command in the hint to read the output from its start.

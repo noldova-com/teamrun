@@ -26,6 +26,26 @@ import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 const HOLDER: string = HolderProcess.scriptOf("inherit", true);
 
 test.describe("the end-to-end fixture's bounds", () => {
+  test("ends nothing for a number that is no program's id, as an empty output gives", () => {
+    const asked: number[] = [];
+    const kill = process.kill;
+    process.kill = id => {
+      asked.push(id);
+      return true;
+    };
+    try {
+      for (const pid of [Number(""), 1, -7, 7.5, Number.NaN]) {
+        expect(() => ProcessControl.stop(pid)).toThrow(RangeError);
+        expect(() => ProcessControl.stopGroup(pid)).toThrow(RangeError);
+      }
+    }
+    finally {
+      process.kill = kill;
+    }
+
+    expect(asked).toEqual([]);
+  });
+
   test("fails a command it waits for by naming it once its limit passes, even one that ignores TERM and whose child holds its output open", () => {
     const work = mkdtempSync(path.join(tmpdir(), "trb-"));
     const file = path.join(work, "child.pid");

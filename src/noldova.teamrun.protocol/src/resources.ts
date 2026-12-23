@@ -162,6 +162,7 @@ export class Resources {
   public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
   public static readonly defaultResponderField: string = "defaultResponder";
   public static readonly ownFolderField: string = "ownFolder";
+  public static readonly pageWorkspacesField: string = "pageWorkspaces";
   public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
@@ -326,6 +327,7 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
+  public static readonly homeFolderField: string = "homeFolder";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
   public static readonly attachmentImageSizeInvalid: string = "An image's width and height are both positive whole numbers, or both unknown.";

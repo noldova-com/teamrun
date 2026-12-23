@@ -301,6 +301,7 @@ export class Resources {
   public static readonly browserProfileBinding: string = "profileKey";
   public static readonly browserAgentBinding: string = "agentName";
   public static readonly browserViewClosedCode: string = "browser.viewClosed";
+  public static readonly browserUnboundCode: string = "browser.unbound";
   public static readonly pageShowStep: number = 250;
   public static readonly pagePanel: string = "Page";
   public static readonly toolOriginPrefix: string = "teamrun:";
@@ -371,8 +372,9 @@ export class Resources {
     + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
     + "a teammate without such a line uses its own there. "
     + "`last ran` gives the model and effort its last or running reply really used when they differ.";
-  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
-    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
+  public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status, time and text. "
+    + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat. "
+    + "A message sent into a running reply stands where it came in, and the reply goes on below it as `continued`, under the same number.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
   public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
     + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";

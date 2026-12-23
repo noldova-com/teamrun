@@ -151,6 +151,19 @@ export class HandoverTests {
   }
 
   @TestMethod
+  public namesTheMessagesAReplysTextShowsInsideItWithTheReply(): void {
+    const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(4, "b".repeat(200), false, false, [5, 7]), new HandoverTurn(6, "c".repeat(200)),
+      new HandoverTurn(8, "d".repeat(200))];
+    const line = Resources.formatHandoverLeftOut([Resources.formatHandoverRange(4, 7)], "chat");
+
+    const cut = Handover.choose("chat", turns, 404 + Handover.bytesOf(line));
+
+    Assert.areEqual(["a".repeat(200), "d".repeat(200), line].join(Resources.transcriptSeparator), cut?.text);
+    Assert.areEqual(["Ana's first message, the original request", Resources.formatHandoverCarriedWhole([new HandoverRange(4, 5), new HandoverRange(7, 8)], false, []),
+      "Left out: message 6"].join("|"), Handover.carriedOf(turns, new Set([0, 1, 3]), "Ana").join("|"));
+  }
+
+  @TestMethod
   public dropsTheSummaryWhenNotEvenItsCutFits(): void {
     const turns = HandoverTests.turns(["a", "b", "c", "d", "e"], 200);
     const line = Resources.formatHandoverLeftOut([Resources.formatHandoverRange(2, 5)], "chat");

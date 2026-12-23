@@ -167,6 +167,7 @@ import { CutNamesDirective } from "../cut-names.directive";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { ImagePreviewComponent } from "../image-preview/image-preview.component";
 import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.component";
+import { KeepsTabDirective } from "../keeps-tab.directive";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
@@ -188,7 +189,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     FileBadgeComponent,
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
-    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    InlineTerminalComponent, KeepsTabDirective, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
@@ -1118,6 +1119,7 @@ export class HistoryMessageComponent implements OnInit {
       titles.forEach((_, key) => this.shownSteps.add(key));
       this.stepFrame.update(t => t + 1);
     });
+    effect(() => this.letGoOfEarlierReplies());
     effect(() => {
       this.hasStepLine();
       this.isGroupActive();
@@ -1485,7 +1487,11 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected openSenderChat(chat: Chat): void {
-    ConversationActions.open(this.context, this.store, chat);
+    ConversationActions.openClicked(this.context, this.store, chat);
+  }
+
+  protected keepSenderChat(chat: Chat): void {
+    ConversationActions.open(this.context, this.store, chat, false);
   }
 
   protected cancel(): void {
@@ -1716,6 +1722,13 @@ export class HistoryMessageComponent implements OnInit {
     const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
     const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
+  }
+
+  private letGoOfEarlierReplies(): void {
+    this.lineCarrier();
+    this.lineRow();
+    this.groupLive();
+    this.liveCall();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {

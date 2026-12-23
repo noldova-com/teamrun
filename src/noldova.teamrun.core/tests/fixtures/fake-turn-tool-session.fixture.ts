@@ -14,6 +14,7 @@ import { ChangeSignal } from "./change-signal.fixture.js";
 export class FakeTurnToolSession implements ITurnToolSession {
   public readonly id: string;
   public readonly scope: string;
+  public readonly formerPageWorkspaces: readonly string[];
   public readonly calls: { name: string; input: JsonObject; signal: AbortSignal }[] = [];
   public ends: number = 0;
   public listed: readonly JsonObject[] | null = null;
@@ -21,9 +22,14 @@ export class FakeTurnToolSession implements ITurnToolSession {
   public listFailure: Error | null = null;
   public listHold: { readonly reached: () => void; readonly released: Promise<void> } | null = null;
 
-  public constructor(id: string, scope: string) {
+  public constructor(id: string, scope: string, formerPageWorkspaces: readonly string[] = []) {
     this.id = id;
     this.scope = scope;
+    this.formerPageWorkspaces = [...formerPageWorkspaces];
+  }
+
+  public isSession(id: string): boolean {
+    return this.id === id || this.formerPageWorkspaces.some(t => `${this.id} ${t}` === id);
   }
 
   public async listToolsAsync(): Promise<readonly JsonObject[]> {

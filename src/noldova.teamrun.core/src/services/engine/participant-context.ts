@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
-  MessagePageParams, MessageStatus, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+  MessagePageParams, MessageStatus, ReplyDivision, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -56,6 +56,8 @@ export class ParticipantContext {
     const lines = new Map<number, string>();
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
+    const whole = new Set([sent.id, ...handOffs.map(t => t.id)]);
+    const steers = new Map<string, Message[]>();
     const took = new Map<string, boolean>();
     const waits = new Set<string>();
     let remaining = Resources.joinPreambleMaximumCharacters;
@@ -128,7 +130,15 @@ export class ParticipantContext {
         }
         if (message.id === sent.id || (message.author === MessageAuthor.User && waits.has(message.id)))
           continue;
-        const text = this.textOf(message, teammates);
+        const steered = steers.get(message.id) ?? [];
+        const steerLines = new Map<string, string>();
+        for (const steer of steered) {
+          const line = String(lines.get(steer.sequence));
+          steerLines.set(steer.id, line);
+          lines.delete(steer.sequence);
+          remaining += line.length + Resources.transcriptSeparator.length;
+        }
+        const text = this.dividedOf(message, steered, steerLines, t => this.textOf(t, teammates));
         if (text.length === 0)
           continue;
         const prefix = this.prefixOf(message, titles, recipients.get(message.id), answered.has(message.id));
@@ -140,6 +150,8 @@ export class ParticipantContext {
         }
         const tail = text.length > available ? text.slice(-available) : text;
         lines.set(message.sequence, prefix + tail);
+        if (!Object.isNull(into) && !whole.has(into))
+          steers.set(into, [...steers.get(into) ?? [], message]);
         remaining -= prefix.length + tail.length + Resources.transcriptSeparator.length;
         if (text.length > available) {
           omitted = true;
@@ -174,25 +186,34 @@ export class ParticipantContext {
     return this.prefixOf(message, await this.titlesAsync([message]), [], false, true) + this.textOf(message, await this.teammatesAsync());
   }
 
+  public async createContinuedAsync(stopped: Message): Promise<string> {
+    const steers = await this.steersIntoAsync(stopped);
+    const teammates = await this.teammatesAsync();
+    const lines = this.steerLinesOf(steers, await this.titlesAsync(steers), teammates);
+    return Resources.formatSustainContinued(this.dividedOf(stopped, steers, lines, t => this.textOf(t, teammates)), await this.editsAsync());
+  }
+
   public async createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
     instructions: string | null, summary: ChatSummary | null = null): Promise<HandoverPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);
+    const steers = Object.isNull(continued) ? [] : await this.steersIntoAsync(continued);
     const teammates = await this.teammatesAsync();
     const edits = await this.editsAsync();
-    const titles = await this.titlesAsync([...chat, sent]);
-    const all = this.turnsOf(reply, sent.id, chat, teammates, titles, edits);
+    const titles = await this.titlesAsync([...chat, sent, ...steers]);
+    const compacted = Object.isNull(summary) ? null : ParticipantContext.summaryOf([...chat, continued ?? reply], reply.teammateId, summary);
+    const all = this.turnsOf(reply, sent.id, chat, teammates, titles, edits, new Set(handOffs.map(t => t.id)), compacted?.through ?? null);
     const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const asked = this.prefixOf(sent, titles, [], false, true) + text;
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const turns = all.filter(t => lines.has(t.sequence));
     const written = Object.isNull(continued) ? []
-      : [Resources.formatSustainContinued(this.handoverTextOf(continued, null, teammates), edits)];
+      : [Resources.formatSustainContinued(this.dividedOf(continued, steers, this.steerLinesOf(steers, titles, teammates),
+        t => this.handoverTextOf(t, null, teammates)), edits)];
     const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty,
       edits);
     const after = [...closes, ...written].map(t => Resources.transcriptSeparator + t);
     const budget = Handover.budgetOf(windowTokens, [instructions, opening, ...after].filter(t => Object.isString(t)), sent.attachments);
-    const compacted = Object.isNull(summary) ? null : ParticipantContext.summaryOf([...chat, continued ?? reply], reply.teammateId, summary);
     const history = Handover.choose(reply.chatId, turns, budget, compacted, edits);
     if (Object.isNull(history))
       return null;
@@ -283,7 +304,7 @@ export class ParticipantContext {
   }
 
   private addressedTo(message: Message, teammateId: string, teammates: ReadonlyMap<string, Teammate>): string {
-    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);
+    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.transcriptSeparator);
     const available = [...teammates.values()].map(t => new TeammateMention(t.id, t.name));
     const spans = MentionResolver.findAddressed(text, available)
       .map(t => new MentionLine(t.mention.teammateId, text.lastIndexOf(Resources.lineSeparator, t.start - 1) + 1));
@@ -296,8 +317,26 @@ export class ParticipantContext {
   }
 
   private textOf(message: Message, teammates: ReadonlyMap<string, Teammate>): string {
-    return ParticipantContext.formatted(message, message.details.map(t => ParticipantContext.plainOf(t)).filter(t => Object.isString(t)).join(Resources.lineSeparator).trim(),
-      teammates);
+    const texts = message.details.map(t => ParticipantContext.plainOf(t)).filter(t => Object.isString(t));
+    return ParticipantContext.formatted(message, texts.join(Resources.transcriptSeparator).trim(), teammates);
+  }
+
+  private dividedOf(reply: Message, steers: readonly Message[], lines: ReadonlyMap<string, string>, textOf: (part: Message) => string): string {
+    return ReplyDivision.partsOf(reply, steers).flatMap((part, index) => {
+      const text = textOf(reply.withDetails(part.details));
+      const said = index === 0 || text.length === 0 ? text : Resources.replyGoesOnLabel + text;
+      return [said, ...Object.isNull(part.steer) ? [] : [Resources.steeredLabel + String(lines.get(part.steer.id))]];
+    }).filter(t => t.length > 0).join(Resources.transcriptSeparator);
+  }
+
+  private async steersIntoAsync(reply: Message): Promise<readonly Message[]> {
+    const later = await this.messages.listAsync(new MessageListParams(reply.chatId, reply.sequence));
+    return later.filter(t => ParticipantContext.steeredIntoOf(t) === reply.id);
+  }
+
+  private steerLinesOf(steers: readonly Message[], titles: ReadonlyMap<string, string | null>, teammates: ReadonlyMap<string, Teammate>)
+    : ReadonlyMap<string, string> {
+    return new Map(steers.map(t => [t.id, this.prefixOf(t, titles) + this.textOf(t, teammates)]));
   }
 
   private static plainOf(detail: MessageDetail): string | null | undefined {
@@ -327,7 +366,7 @@ export class ParticipantContext {
         return [result(t.text)];
       return [];
     });
-    return ParticipantContext.formatted(message, parts.filter(t => t.trim().length > 0).join(Resources.lineSeparator).trim(), teammates);
+    return ParticipantContext.formatted(message, parts.filter(t => t.trim().length > 0).join(Resources.transcriptSeparator).trim(), teammates);
   }
 
   private askedTextOf(sent: Message, reply: Message, teammates: ReadonlyMap<string, Teammate>): string {
@@ -377,8 +416,7 @@ export class ParticipantContext {
   }
 
   public static steeredIntoOf(message: Message): string | null {
-    const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
-    return Object.isString(into) ? into : null;
+    return ReplyDivision.steeredIntoOf(message);
   }
 
   private static fieldOf(payload: JsonValue | null, name: string): JsonValue | undefined {
@@ -434,7 +472,8 @@ export class ParticipantContext {
   }
 
   private turnsOf(reply: Message, sentId: string | null, chat: readonly Message[], teammates: ReadonlyMap<string, Teammate>,
-    titles: ReadonlyMap<string, string | null>, edits: ReadonlyMap<string, string>): readonly HandoverTurn[] {
+    titles: ReadonlyMap<string, string | null>, edits: ReadonlyMap<string, string>, whole: ReadonlySet<string> = new Set(), through: number | null = null)
+    : readonly HandoverTurn[] {
     const recipients = new Map<string, (string | null)[]>();
     const answered = new Set<string>();
     for (const message of chat) {
@@ -445,11 +484,28 @@ export class ParticipantContext {
       else
         ParticipantContext.addRecipient(recipients, message.inReplyTo, message.teammateName);
     }
-    return chat.filter(t => t.id !== sentId).flatMap(t => {
-      const body = this.handoverTextOf(t, edits, teammates);
+    const steers = ParticipantContext.steersOf(chat.filter(t => t.id !== sentId), whole, through);
+    const placed = new Set([...steers.values()].flat());
+    return chat.filter(t => t.id !== sentId && !placed.has(t)).flatMap(t => {
+      const own = steers.get(t.id) ?? [];
+      const lines = new Map(own.map(u => [u.id, this.prefixOf(u, titles, recipients.get(u.id), answered.has(u.id)) + this.textOf(u, teammates)]));
+      const body = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, edits, teammates));
+      const uncut = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, null, teammates));
       return body.length === 0 ? [] : [new HandoverTurn(t.sequence, this.prefixOf(t, titles, recipients.get(t.id), answered.has(t.id)) + body,
-        t.author !== MessageAuthor.User && body !== this.handoverTextOf(t, null, teammates), ParticipantContext.hasTools(t))];
+        t.author !== MessageAuthor.User && body !== uncut, ParticipantContext.hasTools(t), own.map(u => u.sequence))];
     });
+  }
+
+  private static steersOf(chat: readonly Message[], whole: ReadonlySet<string>, through: number | null): ReadonlyMap<string, readonly Message[]> {
+    const replies = new Map(chat.filter(t => t.author === MessageAuthor.Provider && !whole.has(t.id)).map(t => [t.id, t]));
+    const steers = new Map<string, Message[]>();
+    for (const message of chat) {
+      const into = ParticipantContext.steeredIntoOf(message);
+      const reply = Object.isNull(into) ? undefined : replies.get(into);
+      if (!Object.isUndefined(reply) && (Object.isNull(through) || (reply.sequence <= through) === (message.sequence <= through)))
+        steers.set(reply.id, [...steers.get(reply.id) ?? [], message]);
+    }
+    return steers;
   }
 
   private static summaryOf(chat: readonly Message[], teammateId: string | null, summary: ChatSummary): HandoverSummary | null {

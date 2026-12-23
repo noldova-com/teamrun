@@ -121,6 +121,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.QuestionAnswer);
     Assert.isDefined(api.QuestionOption);
     Assert.isDefined(api.PlanStep);
+    Assert.isDefined(api.ReplyPart);
     Assert.isDefined(api.ReplyPlan);
     Assert.isDefined(api.SubAgent);
     Assert.isDefined(api.SubAgentStatus);
@@ -131,6 +132,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.SubAgentWaitResult);
     Assert.isDefined(api.BackgroundTask);
     Assert.isDefined(api.BackgroundTaskIdParams);
+    Assert.isDefined(api.BackgroundTaskClearParams);
     Assert.isDefined(api.BackgroundTaskListParams);
     Assert.isDefined(api.BackgroundTaskPage);
     Assert.isDefined(api.BackgroundTaskOutputPayload);
@@ -268,6 +270,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyDivision);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);

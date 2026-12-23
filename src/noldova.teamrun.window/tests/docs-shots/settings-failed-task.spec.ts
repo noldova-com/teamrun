@@ -61,12 +61,14 @@ describe("the settings page's folded failed background task docs shot", () => {
     vi.useRealTimers();
   });
 
-  it("shows npm test failed and folded, with Failed on its line, between a finished and a running task, in light and dark", async () => {
+  it("shows npm test failed and folded, with its sign on its line, between a running and a finished task, in light and dark", async () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
-    await Wait.until(() => expect(row("npm test")?.querySelector(".nol-tool-call-status")?.textContent).toContain("Failed"));
-    expect(row("npm test")?.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    await Wait.until(() => expect(element().querySelector(".tasks-toggle")).not.toBeNull());
+    element().querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    await Wait.until(() => expect(row("npm test")?.querySelector(".nol-tool-call-hidden-text")?.textContent).toContain("Failed"));
+    expect(row("npm test")?.querySelector(".nol-tool-call-quiet-toggle")?.getAttribute("aria-expanded")).toBe("false");
     await Wait.until(() => expect(row("npm run dev")).toBeDefined());
     await DocsShot.takeAsync("settings-failed-task", element());
   });

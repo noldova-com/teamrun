@@ -10,7 +10,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Socket } from "node:net";
 import "@noldova/context.core";
-import { TimeoutException } from "@noldova/teamrun.core";
+import { ProgramOutput, TimeoutException } from "@noldova/teamrun.core";
 
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import type { IPowershellSession } from "../../interfaces/i-powershell-session.js";
@@ -54,7 +54,7 @@ export class PowershellSession implements IPowershellSession {
       const settle = (): void => {
         clearTimeout(timer);
         shell.stdout.off(Resources.dataEvent, read);
-        shell.off(Resources.closeEvent, ended);
+        shell.off(Resources.exitEvent, ended);
         shell.off(Resources.errorEvent, failed);
       };
       const read = (chunk: string): void => {
@@ -68,8 +68,10 @@ export class PowershellSession implements IPowershellSession {
         resolve(lines.slice(0, end).map(t => t + Resources.lineSeparator).join(""));
       };
       const ended = (): void => {
-        settle();
-        reject(new ProviderStoppedException(Resources.powershellSessionEnded));
+        void ProgramOutput.readRestAsync(shell.stdout).then(() => {
+          settle();
+          reject(new ProviderStoppedException(Resources.powershellSessionEnded));
+        });
       };
       const failed = (error: Error): void => {
         settle();
@@ -82,7 +84,7 @@ export class PowershellSession implements IPowershellSession {
         reject(new TimeoutException(Resources.formatPowershellSessionTimedOut(timeout)));
       }, left);
       shell.stdout.on(Resources.dataEvent, read);
-      shell.once(Resources.closeEvent, ended);
+      shell.once(Resources.exitEvent, ended);
       shell.once(Resources.errorEvent, failed);
       shell.stdin.write(Resources.formatPowershellSessionInput(script, marker));
     });
@@ -95,7 +97,7 @@ export class PowershellSession implements IPowershellSession {
     const forget = (): void => { this.forget(shell); };
     shell.stdin.on(Resources.errorEvent, forget);
     shell.on(Resources.errorEvent, forget);
-    shell.on(Resources.closeEvent, forget);
+    shell.on(Resources.exitEvent, forget);
     shell.unref();
     for (const stream of [shell.stdin, shell.stdout, shell.stderr].filter((t): t is Socket => t instanceof Socket))
       stream.unref();

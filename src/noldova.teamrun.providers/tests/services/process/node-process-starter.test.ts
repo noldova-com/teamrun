@@ -16,11 +16,25 @@ import { CommandRunner, InvalidOperationException, LocalAcpCommand, NodeProcessS
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
+import { HeldOutput } from "../../fixtures/held-output.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class NodeProcessStarterTests {
+  @TestMethod
+  public async endsWithAllThatTheProgramWroteWhileAProgramItLeftHoldsItsOutput(): Promise<void> {
+    using held = new HeldOutput();
+
+    const runner = new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)), 2 * HeldOutput.LENGTH);
+
+    const result = await runner.run(held.command, process.env, null);
+
+    Assert.areEqual(JSON.stringify([0, HeldOutput.LENGTH + HeldOutput.END.length, true, true]),
+      JSON.stringify([result.exitCode, result.stdout.length, result.stdout.endsWith(HeldOutput.END), held.isHeld]));
+  }
+
   @TestMethod
   public async runsAWindowsBatchFileWithAQuoteAndAnAmpersandInItsArguments(): Promise<void> {
     if (process.platform !== "win32")
@@ -110,7 +124,7 @@ export class NodeProcessStarterTests {
 
     const error = await Assert.throwsAsync(() => child.stopAsync(), InvalidOperationException);
     const hadExited = child.hasExited;
-    process.kill(Number(child.pid), "SIGKILL");
+    TestProgram.end(Number(child.pid), "SIGKILL");
     await closed;
 
     Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
@@ -202,7 +216,7 @@ export class NodeProcessStarterTests {
     const [error] = await once(child, "error");
     const processId = Number(terminator.child?.pid);
     const hadExited = child.hasExited;
-    process.kill(processId, "SIGKILL");
+    TestProgram.end(processId, "SIGKILL");
     const message = `${Resources.processSecretSpent} ${Resources.formatProcessOutlivedKill(processId, Resources.processStopGrace)}`;
 
     Assert.areEqual(message, error instanceof Error ? error.message : null);

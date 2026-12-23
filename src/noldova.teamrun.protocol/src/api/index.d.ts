@@ -1161,9 +1161,9 @@ export declare enum MethodName {
   ChatFolderAttach = "ChatFolderAttach",
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from
-   * the next turn. Refused with `Conflict` while a reply runs in the chat or its background commands, helpers or a teammate's background
-   * work still run, naming them, `NotFound` for an unknown chat. Parameters: `ChatIdParams`.
-   * Result: the `Chat`.
+   * the next turn. Refused with `Conflict` when another folder is attached than the one the parameters name, or while a reply runs in the
+   * chat or its background commands, helpers or a teammate's background work still run, naming them, `NotFound` for an unknown chat.
+   * Parameters: `ChatFolderAttachParams`, whose folder is the attached one. Result: the `Chat`.
    */
   ChatFolderDetach = "ChatFolderDetach",
   /**
@@ -1385,8 +1385,9 @@ export declare enum MethodName {
    */
   BackgroundTaskStop = "BackgroundTaskStop",
   /**
-   * Forgets a chat's finished background tasks, keeping its running ones, and publishes
-   * `BackgroundTasksCleared`. Parameters: `ChatIdParams`. Result: `BackgroundTasksClearedPayload`.
+   * Forgets a chat's background tasks that had ended by a time, keeping its running ones and those
+   * that ended later, and publishes `BackgroundTasksCleared`. Parameters: `BackgroundTaskClearParams`.
+   * Result: `BackgroundTasksClearedPayload`.
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
   /**
@@ -2147,6 +2148,8 @@ export declare class Resources {
   public static readonly defaultResponderField: string;
   /** Name of a chat's field for the folder TeamRun keeps for it: `ownFolder`. */
   public static readonly ownFolderField: string;
+  /** Name of a chat's field for the Browser workspaces of the projects it moved away from: `pageWorkspaces`. */
+  public static readonly pageWorkspacesField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -5388,6 +5391,49 @@ export declare class BackgroundTask {
 }
 
 /**
+ * Parameters of `BackgroundTaskClearFinished`: a chat, and the end up to which its finished tasks are
+ * forgotten. A window names the newest end it knew when it asked the person, so a task that ends while
+ * the question is open, or before the request arrives, is kept.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class BackgroundTaskClearParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * The `endedAt` of the newest `BackgroundTask` to forget, an ISO 8601 time.
+   */
+  public readonly endedAt: string;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param endedAt The `endedAt` of the newest `BackgroundTask` to forget.
+   * @throws ArgumentException when `chatId` or `endedAt` is blank.
+   */
+  public constructor(chatId: string, endedAt: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `chatId`, `endedAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): BackgroundTaskClearParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, `endedAt`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `BackgroundTaskList`: a page of a chat's background tasks, the first one when
  * `afterTaskId` is `null`, else the finished tasks after that one; at most `limit` finished tasks.
  * @remarks
@@ -5989,6 +6035,11 @@ export declare class Chat {
    * It is never an attached folder or an organization's. Written only when set.
    */
   public readonly ownFolder: string | null;
+  /**
+   * The Browser workspaces the chat had before it moved, the latest first, since a page that was open then stays in the workspace it was opened in.
+   * It never holds `pageWorkspace`. Written only when there are any.
+   */
+  public readonly pageWorkspaces: readonly string[];
 
   /**
    * Initializes the chat.
@@ -6015,8 +6066,9 @@ export declare class Chat {
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
+   * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate or a GitHub account is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6040,7 +6092,13 @@ export declare class Chat {
     allowedGitHubAccounts?: readonly string[],
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
-    ownFolder?: string | null);
+    ownFolder?: string | null,
+    pageWorkspaces?: readonly string[]);
+
+  /**
+   * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
+   */
+  public get pageWorkspace(): string;
 
   /**
    * Reads a chat from untrusted JSON.
@@ -11127,7 +11185,8 @@ export declare class ChatMoveParams {
 }
 
 /**
- * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on.
+ * Parameters of `ChatFolderAttach`: the chat and the existing folder it works in from then on. `ChatFolderDetach` takes them with the
+ * attached folder it detaches.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -12815,7 +12874,7 @@ export declare class MessageSendAbandonedPayload {
 
 /**
  * The payload of `BackgroundTasksCleared` and the result of `BackgroundTaskClearFinished`: the
- * finished background tasks a chat forgot, named by the chat and the time of the clear rather than
+ * finished background tasks a chat forgot, named by the chat and the end the clear went up to rather than
  * by their ids, so the payload stays small however many tasks a clear removes.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -12827,7 +12886,7 @@ export declare class BackgroundTasksClearedPayload {
    */
   public readonly chatId: string;
   /**
-   * When the clear ran, as an ISO 8601 time from the same clock as a task's `endedAt`: every
+   * The end the clear went up to, as an ISO 8601 time from the same clock as a task's `endedAt`: every
    * `BackgroundTask` of the chat that had ended by then is forgotten, and one that ends later is kept.
    */
   public readonly clearedAt: string;
@@ -12839,7 +12898,7 @@ export declare class BackgroundTasksClearedPayload {
   /**
    * Initializes the payload.
    * @param chatId The `Chat` id.
-   * @param clearedAt When the clear ran.
+   * @param clearedAt The end the clear went up to.
    * @param count How many `BackgroundTask`s were forgotten.
    * @throws ArgumentException when `chatId` or `clearedAt` is blank.
    * @throws ArgumentOutOfRangeException when `count` isn't a non-negative safe integer.
@@ -15222,6 +15281,53 @@ export declare class WrittenImageReader {
 }
 
 /**
+ * A part of a reply: its steps up to a message that was sent into it while it ran, or up to its end.
+ */
+export declare class ReplyPart {
+  /**
+   * The part's steps, in the reply's order; empty when the reply recorded none between two messages.
+   */
+  public readonly details: readonly MessageDetail[];
+  /**
+   * The message that came in after these steps, or `null` for the reply's last part.
+   */
+  public readonly steer: Message | null;
+
+  /**
+   * Creates a part of a reply.
+   * @param details The part's steps.
+   * @param steer The message that came in after them, or `null` for the last part.
+   */
+  public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Divides a reply where messages were sent into it while it ran.
+ */
+export declare class ReplyDivision {
+  /**
+   * Reads which reply a message was sent into.
+   * @param message The recorded message.
+   * @returns The reply's id, or `null` for a message that wasn't sent into a running reply.
+   */
+  public static steeredIntoOf(message: Message): string | null;
+  /**
+   * Reads when a message went into the reply.
+   * @param steer A message that was sent into a running reply.
+   * @returns The time, in ISO 8601; the message's own time when it wasn't sent into a reply.
+   */
+  public static steeredAtOf(steer: Message): string;
+  /**
+   * Divides a reply at the messages that were sent into it. A part ends before the reply's first step of its own, not a sub-agent's, that
+   * began after the message went in, so a text the reply was still writing then stays whole above the message.
+   * @param reply The recorded reply.
+   * @param messages The chat's messages to look for them in; the ones sent into another reply, or into none, are passed over.
+   * @returns One part for each message, in the messages' order, and the part after the last; one part with every step without such a message.
+   */
+  public static partsOf(reply: Message, messages: readonly Message[]): readonly ReplyPart[];
+}
+
+/**
  * Tells which message started a reply, and whether that message came from another chat.
  */
 export declare class ReplyStartReader {
@@ -15704,7 +15810,7 @@ export declare class AttachmentShare {
 
 /**
  * Where TeamRun keeps its data on this computer: its folder in the data directory, which the window and the command-line
- * client share, and its database there.
+ * client share, and its database there, with the person's home folder, which the window shortens paths with.
  */
 export declare class DataFolder {
   /**
@@ -15716,15 +15822,20 @@ export declare class DataFolder {
    */
   public readonly databaseFile: string;
   /**
+   * The absolute path of the person's home folder.
+   */
+  public readonly homeFolder: string;
+  /**
    * Initializes the data folder.
    * @param path Nonblank folder path.
    * @param databaseFile Nonblank database file path.
+   * @param homeFolder Nonblank home folder path.
    * @throws ArgumentException when a path is blank.
    */
-  public constructor(path: string, databaseFile: string);
+  public constructor(path: string, databaseFile: string, homeFolder: string);
   /**
    * Decodes a data folder.
-   * @param value Object with path and databaseFile.
+   * @param value Object with path, databaseFile and homeFolder.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The data folder; does not access the filesystem.
    * @throws JsonException for missing, blank or incorrectly typed fields.
@@ -15732,7 +15843,7 @@ export declare class DataFolder {
   public static fromJson(value: unknown, path?: string): DataFolder;
   /**
    * Encodes the data folder.
-   * @returns The path and databaseFile wire fields.
+   * @returns The path, databaseFile and homeFolder wire fields.
    */
   public toJson(): JsonObject;
 }

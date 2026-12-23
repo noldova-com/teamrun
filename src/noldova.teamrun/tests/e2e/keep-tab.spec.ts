@@ -18,6 +18,12 @@ import { test } from "./fixtures/teamrun-app.fixture.ts";
 const ASKED: string = "Plan the trails.";
 const ANSWER: string = "The trails are planned.";
 const QUESTION: string = "Which trail comes first?";
+const PLAN: string = "Trip plan";
+const ROUTE: string = "Route notes";
+const GEAR: string = "Gear list";
+const HUTS: string = "Hut bookings";
+const LIST: string = "List the chats.";
+const ID: RegExp = /"id":"([0-9a-f-]{36})"/u;
 
 test("a double-click keeps the tab of a teammate without a chat yet and of a question from another chat, and a click opens a preview the next click takes over",
   async ({ app }, testInfo) => {
@@ -49,3 +55,29 @@ test("a double-click keeps the tab of a teammate without a chat yet and of a que
     await tabs.expectKeptAsync(DocsTeam.BUILDER);
     expect(app.unexpectedFailures).toEqual([]);
   });
+
+test("a double-click, Ctrl+Enter or Cmd+Enter on a link to a chat in a reply keeps its tab, and a click opens a preview", async ({ app }, testInfo) => {
+  const scene = new DocsScene();
+  const page = await app.openChatAsync(scene.variablesIn(app.work));
+  const ids = [ROUTE, GEAR, HUTS, PLAN].map(t => ID.exec(app.run(["teamrun", "new-chat", "--title", t, "--json"]))?.[1]);
+  scene.reply(LIST, `The chats are ${ids.slice(0, 3).join(", ")}.`).variablesIn(app.work);
+  const tabs = new KeptTabs(page);
+  const plan = await DocsTeam.openAsync(page, PLAN);
+  await app.sendAsync(LIST);
+
+  await tabs.doubleClickAsync(plan.getByRole("link", { name: ROUTE, exact: true }));
+  await tabs.expectKeptAsync(ROUTE);
+  await expect(tabs.tabOf(ROUTE)).toHaveAttribute("aria-selected", "true");
+  await testInfo.attach("double-click", { body: await page.screenshot(), contentType: "image/png" });
+
+  await DocsTeam.openAsync(page, PLAN);
+  await plan.getByRole("link", { name: GEAR, exact: true }).press("ControlOrMeta+Enter");
+  await tabs.expectKeptAsync(GEAR);
+
+  await DocsTeam.openAsync(page, PLAN);
+  await plan.getByRole("link", { name: HUTS, exact: true }).click();
+  await tabs.expectPreviewAsync(HUTS);
+  await tabs.expectKeptAsync(ROUTE);
+  await tabs.expectKeptAsync(GEAR);
+  expect(app.unexpectedFailures).toEqual([]);
+});
