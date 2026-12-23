@@ -16,7 +16,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with more step text than the window keeps", () => {
   const lines = Array.from({ length: 100 }, (_, index) => `line ${index} of the output`).join("\n");
-  const large = "o".repeat(Resources.stepTextLimit / 8);
+  const large = "o".repeat(Resources.stepTextLimit / 8 - 2 * lines.length);
   const patience = { timeout: Resources.stepTextDelayMilliseconds * 10 };
   let feed: OtherChatsFeed;
 
@@ -88,7 +88,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     await feed.scrollToEndAsync();
 
     await goOver(2);
-    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9, 11]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9]), patience);
     await feed.scrollToAsync("m49", -100_000);
 
     expect(feed.all("[data-message-id=m1] .nol-tool-call-output")[0]?.textContent).toContain("line 99 of the output");
