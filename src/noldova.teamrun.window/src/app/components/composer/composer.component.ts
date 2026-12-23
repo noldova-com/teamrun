@@ -499,10 +499,7 @@ export class ComposerComponent {
     });
     effect(() => {
       const members = this.memberTeammates().filter(t => !store.isTeammateUnavailable(t.id));
-      const teammates = [...members, ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
-        const provider = store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) ? [] : [new CatalogSource(provider.kind, t.providerId)];
-      });
+      const teammates = [...members, ...this.addressed(), ...hasImages() ? parties() : []].map(t => new CatalogSource(store.providerOf(t).kind, t.providerId));
       const kind = this.kind();
       const wanted: readonly CatalogSource[] = Object.isNull(this.responder()) || Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.ownProvider())];
       const loaded = untracked(() => this.catalogs());
