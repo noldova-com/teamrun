@@ -331,7 +331,8 @@ export class KeptRepliesTests {
     {
       using _ = new StatementTrap(host.context.database.connection, t => {
         if (isOver && stops.length === 0
-          && (written ? t.text === Resources.updateMessage && t.parameters[0] === MessageStatus.Completed : t.text.includes("chatMembers"))) {
+          && (written ? t.text === Resources.updateMessage && t.parameters[0] === MessageStatus.Completed
+            : t.text === Resources.insertMessage && JSON.stringify(t.parameters).includes(bob.id))) {
           host.engine.prepareUpdate();
           stops.push(host.engine.shutdown());
         }
