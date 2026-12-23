@@ -46,6 +46,7 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:\/)/u;
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
+  public static readonly nameTextClass: string = "name-text";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
@@ -417,6 +418,7 @@ export class Resources {
   public static readonly generatedImageLimit: number = 32;
   public static readonly imageReadLimit: number = 16;
   public static readonly imageShareLifetime: number = 9 * 60 * 1000;
+  public static readonly unansweredImageLifetime: number = 60 * 1000;
   public static readonly imageByteLimit: number = 48 * 1024 * 1024;
   public static readonly clipboardImageMediaType: string = "image/png";
   public static readonly canvasContext: "2d" = "2d";

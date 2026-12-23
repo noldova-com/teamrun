@@ -55,6 +55,10 @@ export class FakeProjectsService implements IProjectsService {
     return Promise.reject(new Error(FakeProjectsService.UNUSED));
   }
 
+  public readFileInTurnAsync(): Promise<never> {
+    return Promise.reject(new Error(FakeProjectsService.UNUSED));
+  }
+
   public openAsync(): Promise<never> {
     return Promise.reject(new Error(FakeProjectsService.UNUSED));
   }

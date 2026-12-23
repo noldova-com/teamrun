@@ -2910,6 +2910,10 @@ export class Resources {
     return `No image file is at ${Resources.pathListOf(paths)}.`;
   }
 
+  public static formatWrittenImageUnanswered(path: string): string {
+    return `The drive of the image file "${path}" didn't answer in time.`;
+  }
+
   private static pathListOf(paths: readonly string[]): string {
     const quoted = paths.map(t => `"${t}"`);
     return quoted.length === 1 ? quoted.join(String.empty) : `${quoted.slice(0, -1).join(", ")} or ${quoted.slice(-1).join(String.empty)}`;
