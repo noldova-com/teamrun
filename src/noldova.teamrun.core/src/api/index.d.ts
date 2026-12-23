@@ -7100,6 +7100,8 @@ export declare class Resources {
   public static readonly transcriptUserPrefix: string;
   public static readonly transcriptAssistantPrefix: string;
   public static readonly transcriptSeparator: string;
+  public static readonly steeredLabel: string;
+  public static readonly replyGoesOnLabel: string;
   /**
    * What a turn answering a message whose send asked for a wake, `teamrun_send_message` with `wake_when_done` or any `teamrun_message_report`, reads after
    * the message: the sender gets its reply by itself when its turn ends, so it only replies.
@@ -14378,8 +14380,12 @@ export declare class HandoverTurn {
    * Whether it holds tool calls, each written as one line.
    */
   public readonly tools: boolean;
+  /**
+   * The sequence numbers of the messages its text shows inside it, those sent into the reply.
+   */
+  public readonly placed: readonly number[];
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[]);
 }
 
 /**
@@ -21477,6 +21483,12 @@ export declare class ParticipantContext {
    * prompt in the same way.
    */
   public createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked?: boolean, handOffs?: readonly Message[]): Promise<string>;
+
+  /**
+   * Returns what a reply that stopped at a usage limit wrote, in paragraphs and with each message sent into it where it came in, as the
+   * note that asks a continuation to go on from there.
+   */
+  public createContinuedAsync(stopped: Message): Promise<string>;
 
   /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes

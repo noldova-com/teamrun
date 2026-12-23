@@ -11,8 +11,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, InstructionsService, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
-  type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -376,6 +376,30 @@ export class ReplySustainTests {
     Assert.areEqual("fake-small", requests[1]?.requested.model);
     Assert.areEqual(`${work.id}>${spare.id}|session-1`, carried.join(","));
     Assert.areEqual(Resources.formatSustainKept("Fake provider", "Spare", "fake-small", "Work"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
+  public async tellsTheOtherAccountOfTheMessagesSentIntoTheReplyThatStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.carrySession = (): Promise<SessionCarry> => Promise.resolve(SessionCarry.Carried);
+    host.adapter.detailTexts = ["Reading.", "Still reading."];
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.holdTurn = async (): Promise<void> => {
+      host.adapter.holdTurn = null;
+      const reply = (await ReplySustainTests.repliesAsync(host, chat)).at(-1);
+      const at = "2100-01-01T00:00:00.000Z";
+      await host.messages.insertAsync(new Message("steer", chat.id, await host.messages.nextSequenceAsync(chat.id), MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Only the short ones", { [Resources.steeredIntoField]: String(reply?.id) }, at)], null, at, null, at));
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    const request = host.adapter.requests[1];
+    const written = Resources.formatSustainContinued(["Reading.", "Still reading.", `${Resources.steeredLabel}User: Only the short ones`].join("\n\n"));
+    Assert.areEqual("session-1", request?.resumeNativeSessionId);
+    Assert.areEqual(written, request?.prompt);
+    Assert.isTrue(request?.freshPrompt?.endsWith(`\n\n${written}`) ?? false, String(request?.freshPrompt));
   }
 
   @TestMethod
