@@ -356,7 +356,11 @@ export class HistoryMessageComponent implements OnInit {
   private readonly wholeRuns: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) => single.opensWhenCut && !single.opens ? [key] : []),
     { equal: (a, b) => a.join() === b.join() });
   private readonly cutRuns: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly cutTitles: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
+    single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
   private readonly isLiveTitleCut: WritableSignal<boolean> = signal(false);
+  protected readonly liveHeadline: Signal<string | null> = computed(() => this.isLiveTitleCut() ? null : this.latestStep()?.title ?? null);
   private readonly resizes: WritableSignal<number> = signal(0);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
@@ -1044,7 +1048,7 @@ export class HistoryMessageComponent implements OnInit {
       const opening = runs.filter(t => this.opensRun(t));
       const isWhole = this.stepEntries().some(t => t.detail.sequence === step && t.detail.kind === DetailKind.Reasoning
         && this.rowBody().isWholeThought(t.detail.text, this.formatter.title(t.detail)));
-      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveTitleCut();
+      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveWhole() && this.isLiveTitleCut();
       untracked(() => {
         if (isFolded)
           this.chooseActivity(true);
@@ -1065,7 +1069,7 @@ export class HistoryMessageComponent implements OnInit {
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (this.wholeRuns().length === 0 && !this.isLiveWhole())
+      if (this.wholeRuns().length === 0 && this.openTitles().length === 0 && !this.isLiveWhole() && !this.isLiveStepOpen())
         return;
       const sizes = new ResizeObserver(() => this.resizes.update(t => t + 1));
       sizes.observe(this.host);
@@ -1076,10 +1080,12 @@ export class HistoryMessageComponent implements OnInit {
       this.stepFrame();
       this.singleSteps();
       const runs = this.areSlotsShown() && !this.isFolded() ? this.wholeRuns() : [];
-      const isLiveShown = this.isLiveWhole() && this.areSlotsShown();
+      const titles = this.areSlotsShown() && !this.isFolded() ? this.openTitles() : [];
+      const isLiveShown = (this.isLiveWhole() || this.isLiveStepOpen()) && this.areSlotsShown();
       const open = new Set(runs.filter(t => this.isShownOpen(t)));
       untracked(() => {
         this.cutRuns.set(runs.length === 0 ? new Set() : new Set([...open, ...this.cutRunsIn(runs)]));
+        this.cutTitles.set(titles.length === 0 ? new Set() : new Set(this.cutRunsIn(titles)));
         this.isLiveTitleCut.set(isLiveShown && [...this.host.querySelectorAll(Resources.liveStepTitleSelector)].some(t => t.scrollWidth > t.clientWidth));
       });
     });
@@ -1346,6 +1352,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected singleStepIn(key: number): SingleStep | null {
     return this.singleSteps().get(key) ?? null;
+  }
+
+  protected headlineOf(key: number): string | null {
+    return this.cutTitles().has(key) ? null : this.singleStepIn(key)?.title ?? null;
   }
 
   protected isLiveRun(key: number): boolean {

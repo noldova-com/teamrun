@@ -619,6 +619,28 @@ describe("ActivityBlockComponent", () => {
       .toEqual([["Then"], ["build"], false]);
   });
 
+  it("starts an opened thought with its second line while its title shows the whole first one, and shows it whole while the title is cut", async () => {
+    const line = "Weighing the parser against the two others.";
+    const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Reasoning, `${line}\n\nThen the build.`, null, SampleData.timestamp)
+    ]);
+    const fixture = render(new ReplyExpansion(), thinking);
+    const element = PartReads.elementOf(fixture.nativeElement);
+    element.style.width = "40rem";
+    await click(fixture, element.querySelector<HTMLButtonElement>("button.call-row"));
+    const read: string[] = [];
+    for (const [width, hasLine] of [["40rem", false], ["10rem", true], ["40rem", false]] as const) {
+      element.style.width = width;
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(PartReads.text(element, ".call-thought").includes(line)).toBe(hasLine);
+      });
+      read.push(PartReads.text(element, ".call-thought").replaceAll(/\n+/gu, " "));
+    }
+
+    expect(read).toEqual(["Then the build.", `${line} Then the build.`, "Then the build."]);
+  });
+
   it("links a bare chat id in a thought by the chat's title, as a reply's text, and hands the link on to open", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -635,7 +657,7 @@ describe("ActivityBlockComponent", () => {
     PartReads.one(root, ".call-thought a").click();
 
     expect([PartReads.text(root, ".call-thought"), opened])
-      .toEqual(["Weighing the release.Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
+      .toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
   });
 
   it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {

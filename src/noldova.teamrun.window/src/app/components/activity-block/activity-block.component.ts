@@ -110,6 +110,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
   public readonly movesCommands: InputSignal<boolean> = input(false);
   public readonly bodyOnly: InputSignal<boolean> = input(false);
+  public readonly headline: InputSignal<string | null> = input<string | null>(null);
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
@@ -171,14 +172,15 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly glyphs: Signal<ReadonlyMap<string, string>> = computed(() => new Map(this.steps().map(t => [String(t.sequence), t.glyph] as const)));
   protected readonly notes: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => this.formatter.isWrittenNote(t.detail)).map(t => String(t.detail.sequence))));
-  protected readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf(), this.references()));
+  private readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf(), this.references()));
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
-  private readonly wholeRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
-    : this.rows().filter(t => !Object.isNull(t.call) && this.saysWhole(t, t.call)));
-  private readonly hasWholeRows: Signal<boolean> = computed(() => this.wholeRows().length > 0);
+  private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  private readonly measuredRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
+    : this.rows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isThought(t) && t.views.isExpanded(t.call))));
+  private readonly hasMeasuredRows: Signal<boolean> = computed(() => this.measuredRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
 
@@ -207,13 +209,13 @@ export class ActivityBlockComponent implements OnInit {
       });
     });
     afterRenderEffect(() => {
-      const rows = this.wholeRows();
+      const rows = this.measuredRows();
       untracked(() => this.measure(rows));
     });
     effect(onCleanup => {
-      if (!this.hasWholeRows())
+      if (!this.hasMeasuredRows())
         return;
-      const sizes = new ResizeObserver(() => this.measure(this.wholeRows()));
+      const sizes = new ResizeObserver(() => this.measure(this.measuredRows()));
       sizes.observe(this.host);
       onCleanup(() => sizes.disconnect());
     });
@@ -266,6 +268,11 @@ export class ActivityBlockComponent implements OnInit {
       : this.sentRows().has(row.key) || this.isThought(row) || FormatterService.hasBody(call);
   }
 
+  protected thoughtOf(row: ActivityRow, call: ToolCall): string {
+    const title = this.bodyOnly() ? this.headline() : this.cutTitles().has(row.key) ? null : call.title;
+    return Object.isNull(title) ? row.text : this.rowBody().openedThought(row.text, title);
+  }
+
   private saysWhole(row: ActivityRow, call: ToolCall): boolean {
     return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
   }
@@ -278,11 +285,12 @@ export class ActivityBlockComponent implements OnInit {
     if (rows.length === 0)
       return;
     const titles = new Map([...this.host.querySelectorAll<HTMLElement>(Resources.callSelector)].map(t => [t.dataset["step"], t.querySelector<HTMLElement>(Resources.callTitleSelector)]));
-    this.cutRows.set(new Set(rows.filter(row => {
+    const cut = new Set(rows.filter(row => {
       const title = titles.get(row.key);
-      return !Object.isNull(row.call) && this.staysOpen(row, row.call)
-        || !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
-    }).map(t => t.key)));
+      return !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
+    }).map(t => t.key));
+    this.cutTitles.set(cut);
+    this.cutRows.set(new Set(rows.filter(t => cut.has(t.key) || !Object.isNull(t.call) && this.staysOpen(t, t.call)).map(t => t.key)));
   }
 
   protected async toggleCall(row: ActivityRow, call: ToolCall): Promise<void> {

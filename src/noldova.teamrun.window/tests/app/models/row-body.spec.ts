@@ -34,6 +34,21 @@ describe("RowBody", () => {
     expect(["See #42.", "See #43.", "See `#42`."].map(t => referring.hasLink(t))).toEqual([true, false, false]);
   });
 
+  it.each([
+    { name: "its first line shown whole", text: "Check **it**.\nThen go.", title: "Check it.", opened: "Then go." },
+    { name: "blank lines after its first", text: "Check it.\r\n \r\n\n  - Then go.", title: "Check it.", opened: "  - Then go." },
+    { name: "one line", text: "Check it.", title: "Check it.", opened: "Check it." },
+    { name: "one line and blank ones", text: "Check it.\n \n", title: "Check it.", opened: "Check it.\n \n" },
+    { name: "more than its title in the first line", text: "Check it. Then go.\nDone.", title: "Check it.", opened: "Check it. Then go.\nDone." },
+    { name: "another title", text: "Check it.\nThen go.", title: "Then go.", opened: "Check it.\nThen go." },
+    { name: "a link in its first line", text: "Check [it](a.md).\nThen go.", title: "Check it.", opened: "Check [it](a.md).\nThen go." },
+    { name: "a code block at its start", text: "```\nCheck it.\n```", title: "```", opened: "```\nCheck it.\n```" },
+    { name: "a table at its start", text: "Name | Size\n--- | ---\na | 1", title: "Name | Size", opened: "Name | Size\n--- | ---\na | 1" },
+    { name: "an underlined heading at its start", text: "Plan\n====\nThen go.", title: "Plan", opened: "Plan\n====\nThen go." }
+  ])("opens a thought with $name", ({ text, title, opened }) => {
+    expect(body.openedThought(text, title)).toBe(opened);
+  });
+
   it("calls a thought or a message whole only when its row says every word and it has no link", () => {
     expect([["Check **it**.", "Check it."], ["Check [it](a.md).", "Check it."], ["Check it. Then go.", "Check it."]].map(([text = "", shown = ""]) => body.isWholeThought(text, shown)))
       .toEqual([true, false, false]);

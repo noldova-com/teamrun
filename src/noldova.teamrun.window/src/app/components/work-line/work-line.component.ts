@@ -237,6 +237,8 @@ export class WorkLineComponent {
     this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+  private readonly cutTitles: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
+    { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 
   public constructor() {
     effect(onCleanup => {
@@ -389,6 +391,8 @@ export class WorkLineComponent {
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {
+    if (entry.isThought)
+      return this.cutTitles().has(entry.key) ? text : this.rowBody().openedThought(text, entry.lead);
     const loaded = this.clipped.withLoaded(entry.message);
     if (entry.kind !== WorkEntryKind.From || loaded === entry.message)
       return text;
@@ -524,8 +528,10 @@ export class WorkLineComponent {
 
   private measure(list: HTMLElement): void {
     const open = new Set<string | undefined>(this.shown().filter(t => this.isEntryOpen(t)).map(t => t.key));
-    this.cut.set(new Set([...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => open.has(t.dataset["entry"])
-      || RowWords.areCut(t, Resources.workRoomSelector, Resources.workArrowSelector)).map(t => t.dataset["entry"])));
+    const cut = [...list.querySelectorAll<HTMLElement>("[data-entry]")].filter(t => RowWords.areCut(t, Resources.workRoomSelector, Resources.workArrowSelector))
+      .map(t => t.dataset["entry"]);
+    this.cutTitles.set(new Set(cut));
+    this.cut.set(new Set([...open, ...cut]));
   }
 
   protected linked(text: string): string {
