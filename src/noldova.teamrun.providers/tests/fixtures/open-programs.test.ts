@@ -68,6 +68,7 @@ export class OpenProgramsTests {
     program.stdout.resume();
     open.add(program, "codex", []);
     program.end(1, null);
+    program.stdout.pause();
 
     const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
 
