@@ -10,7 +10,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 export class FilterListAddresses {
-  private static readonly RESOURCES: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "app", "node_modules", "@noldova", "browser", "src", "resources.js");
+  private static readonly RESOURCES: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..",
+    "app", "node_modules", "@noldova", "browser", "src", "resources.js");
   private static readonly ADDRESS: RegExp = /new FilterSource\(\s*"[^"]+",\s*"(?<address>https:[^"]+)"/gu;
 
   public static read(): readonly string[] {
