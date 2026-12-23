@@ -199,8 +199,6 @@ export class ComposerComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly fitObserver: ResizeObserver = new ResizeObserver(() => this.refold());
-  private wideInset: number = 0;
-  private tightInset: number = 0;
   private accessMinimum: number = 0;
   private accessNeeds: AccessWidths = new AccessWidths(0, 0, 0);
   private readonly frameTooltips: Signal<readonly TooltipDirective[]> = viewChildren("frame", { read: TooltipDirective });
@@ -1436,10 +1434,6 @@ export class ComposerComponent {
     const picker = this.pickerButton().nativeElement;
     const style = getComputedStyle(form);
     const inset = (Number.parseFloat(style.paddingInlineStart) || 0) + (Number.parseFloat(style.paddingInlineEnd) || 0);
-    if (this.fold() >= ComposerBar.tight)
-      this.tightInset = inset;
-    else
-      this.wideInset = inset;
     const width = (element: Element): number => element.getBoundingClientRect().width;
     const natural = (element: Element): number => {
       const text = document.createRange();
@@ -1465,7 +1459,7 @@ export class ComposerComponent {
     const stop = this.stopButton()?.nativeElement;
     const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement)
       + (Object.isUndefined(stop) ? 0 : width(stop) + length(stop, t => t.marginInlineEnd) + gap);
-    const fold = new ComposerBar(width(this.host), new FoldWidths(this.wideInset, this.tightInset), length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
+    const fold = new ComposerBar(width(this.host), inset, length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
       gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.textWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),

@@ -79,8 +79,8 @@ export class OtherChatsFeed {
     this.view.element().style.width = width;
   }
 
-  public from(name: string, text: string, minute: number): this {
-    return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender("c2", name.toLowerCase(), name));
+  public from(name: string, text: string, minute: number, chatId: string = "c2"): this {
+    return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender(chatId, name.toLowerCase(), name));
   }
 
   public fromWith(name: string, details: readonly MessageDetail[], minute: number): this {

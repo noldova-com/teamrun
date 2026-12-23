@@ -15,6 +15,7 @@ import { userEvent } from "vitest/browser";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EditedFilesFixture } from "../../../fixtures/edited-files.fixture";
 import type { EarlierRead } from "../../../fixtures/earlier-read.fixture";
+import { JoinedFocusCase } from "../../../fixtures/joined-focus-case.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -229,8 +230,8 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
     expect(feed.shownTexts(".work-entry .work-text").filter(t => t.includes("Bob")).length).toBe(1);
   });
 
-  it.each([false, true].flatMap(running => ["Copy", "Show stats", "the stats panel"].map(control => [running, control] as const)))(
-    "keeps keyboard focus when joined work changes from running: %s with focus on %s", async (running, control) => {
+  it.each([false, true].flatMap(running => ["Copy", "Show stats", "the stats panel"].map(control => new JoinedFocusCase(running, control))))(
+    "keeps keyboard focus when joined work changes from running: $running with focus on $control", async ({ running, control }) => {
       const steps = LineSteps.timed(LineSteps.ran, 2);
       feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).reply("I'll look.", 0).from("Bob", "First.", 1).reply(".", 1)
         .from("Alice", "Second.", 2).put(5, "m4", steps, running ? MessageStatus.Running : MessageStatus.Completed, 2)

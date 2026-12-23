@@ -13,7 +13,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -1497,6 +1497,8 @@ export class Resources {
   public static readonly answerLineFolderGlyph: IconName = "folder";
   public static readonly answerLineFolder: string = "Folder";
   public static readonly answerLineRunSuffix: string = "-run";
+  public static readonly waitingNoteAttribute: string = "data-nol-teamrun-note";
+  public static readonly focusedRequestLineSelector: string = `[${Resources.waitingNoteAttribute}]:focus-within`;
   public static readonly answeredRunAttribute: string = "data-nol-teamrun-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
@@ -1518,6 +1520,7 @@ export class Resources {
   public static readonly answeredAllowed: string = "Allowed";
   public static readonly answeredDenied: string = "Denied";
   public static readonly answeredRequest: string = "request";
+  public static readonly tallyDeniedByTeamRun: string = "denied by TeamRun";
   public static readonly answeredNouns: Readonly<Record<ApprovalKind, string>> = {
     [ApprovalKind.Command]: "command",
     [ApprovalKind.FileChange]: "file change",
@@ -1792,7 +1795,7 @@ export class Resources {
   public static readonly taskIdAttribute: string = "data-nol-teamrun-task";
   public static readonly taskMarkMilliseconds: number = 1600;
   public static readonly runningWorkSeparator: string = ", ";
-  public static readonly taskHeaderSelector: string = ".nol-tool-call-quiet-header";
+  public static readonly taskTitleLength: number = 200;
   public static readonly menuSelector: string = "nol-menu";
   public static readonly taskScrollBlock: ScrollLogicalPosition = "nearest";
   public static readonly providerFormScrollBlock: ScrollLogicalPosition = "nearest";
@@ -3445,6 +3448,10 @@ export class Resources {
     return others.length === 0 ? `${counted} ${only}` : `${counted}: ${[...outcomes].map(([outcome, times]) => `${times} ${outcome}`).join(", ")}`;
   }
 
+  public static formatRequestTally(answers: ReadonlyMap<string, number>): string {
+    return [...answers].map(([answer, count], index) => index > 0 ? `${count} ${answer}` : `${count} ${Resources.answeredRequest}${count === 1 ? String.empty : "s"} ${answer}`).join(", ");
+  }
+
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
     const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
@@ -5026,6 +5033,11 @@ export class Resources {
   public static cutNamesOf(names: readonly string[]): readonly string[] {
     return names.map((_, index) => index === 0 ? names.join(Resources.wakeNamesSeparator)
       : `${names.slice(0, names.length - index).join(Resources.wakeNamesSeparator)}${Resources.cutNamesMark}`);
+  }
+
+  public static formatTaskTitle(command: string): string {
+    const title = TextCut.toPoints(command, Resources.taskTitleLength);
+    return title.length === command.length ? command : title.trimEnd() + Resources.ellipsis;
   }
 
   public static leastCutOf(text: string): string {

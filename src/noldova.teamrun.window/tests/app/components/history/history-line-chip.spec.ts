@@ -10,11 +10,13 @@ import {
   BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName, SubAgent, SubAgentStatus
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { Resources } from "../../../../src/resources";
 import { DotGap } from "../../../fixtures/dot-gap.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
+import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -117,6 +119,20 @@ describe("HistoryComponent with the running tasks of a line", () => {
       });
   });
 
+  it("shows the full status when the token count has already given up its room", async () => {
+    const title = "Check every link in the release notes";
+    feed.view.element().style.width = "18rem";
+    feed.set(Resources.showTokenCountsSetting, true).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
+      .own("Go.", 0).reply("I'll look.", 0).from("Alice", "Check the links.", 2)
+      .put(3, "m2", OrderedSteps.runs(0, title, 2), MessageStatus.Running, 2);
+    addExtra("Copy and the token counts", 4);
+    await feed.openAsync();
+    const status = Required.of(feed.all(".work-live .work-words")[0]);
+    expect(status.scrollWidth).toBeGreaterThan(status.clientWidth);
+    await userEvent.hover(status);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(Resources.formatOngoing(title)));
+  });
+
   it.each([...extras.keys()].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
     .flatMap(width => [false, true].flatMap(isOpen => (extra.startsWith("Copy") ? [false, true] : [false])
       .map(hasTask => [extra, width, isOpen, hasTask] as const)))))(
@@ -140,6 +156,11 @@ describe("HistoryComponent with the running tasks of a line", () => {
       expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
       if (extra.startsWith("Copy")) {
         const live = Required.of(feed.all(".work-live")[0]);
+        if (width === "18rem" && extra === "Copy and the token counts") {
+          const status = Required.of(live.querySelector<HTMLElement>(".work-words"));
+          expect(status.textContent).toBe(Resources.thinkingLabel);
+          expect(status.clientWidth).toBeGreaterThanOrEqual(status.scrollWidth);
+        }
         const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]);
         const dot = Required.of(live.querySelector(".work-dot, .work-dot-place")).getBoundingClientRect();
         if (dot.top < arrow.getBoundingClientRect().bottom)

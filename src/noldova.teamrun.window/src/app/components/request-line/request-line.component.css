@@ -1,0 +1,66 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.request-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.request-name,
+.request-place {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.request-place {
+  min-width: 4ch;
+}
+
+.request-separator {
+  flex: none;
+  white-space: pre;
+}
+
+.request-chat {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.request-name {
+  color: var(--nol-text-muted);
+}
+
+.request-chat:is(:hover, :focus-visible) {
+  color: var(--nol-link);
+}
+
+.request-row > .nol-teamrun-answer-toggle {
+  flex: 0 100 auto;
+  min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .request-chat {
+    color: LinkText;
+  }
+}

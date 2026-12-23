@@ -16,7 +16,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with more step text than the window keeps", () => {
   const lines = Array.from({ length: 100 }, (_, index) => `line ${index} of the output`).join("\n");
-  const large = "o".repeat(Resources.stepTextLimit / 8);
+  const large = "o".repeat(Resources.stepTextLimit / 8 - 2 * lines.length);
   const patience = { timeout: Resources.stepTextDelayMilliseconds * 10 };
   let feed: OtherChatsFeed;
 
@@ -33,15 +33,25 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     return [Math.round(feed.topOf(messageId)), Math.round(viewport.scrollTop), viewport.scrollHeight];
   };
 
-  beforeEach(async () => {
+  const openAsync = async (steered = false): Promise<void> => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(`$ ls\n${lines}`, lines.length + 5, true).toJson());
-    for (let index = 0; index < 9; index++)
-      feed.own("Go.", index).replyWith([stepOf(0, index < 2 ? lines : large), answerOf(index)], index);
+    feed.own("Go.", 0);
+    if (steered)
+      feed.replyWith([
+        new MessageDetail(0, DetailKind.Text, "Starting.", null, OtherChatsFeed.at(0)),
+        new MessageDetail(1, DetailKind.Command, `$ ls\n${lines}`, { command: "ls" }, OtherChatsFeed.at(0.01)),
+        new MessageDetail(2, DetailKind.Text, "Answer 0.", null, OtherChatsFeed.at(0.015))
+      ], 0).steer("List files.", 0.005, "m1");
+    else
+      feed.replyWith([stepOf(0, lines), answerOf(0)], 0).own("Go.", 1);
+    feed.replyWith([stepOf(0, lines), answerOf(1)], 1);
+    for (let index = 2; index < 9; index++)
+      feed.own("Go.", index).replyWith([stepOf(0, large), answerOf(index)], index);
     for (let index = 9; index < 25; index++)
       feed.own("Go.", index).reply("A long answer. ".repeat(60), index);
     await feed.openAsync();
-  });
+  };
 
   afterEach(() => {
     getSelection()?.removeAllRanges();
@@ -49,6 +59,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
   });
 
   it("lets the texts of the farthest steps go without moving what is read, and reads one back once its step is opened", async () => {
+    await openAsync();
     await feed.scrollToEndAsync();
     const before = placeOf("m49");
 
@@ -68,7 +79,8 @@ describe("HistoryComponent with more step text than the window keeps", () => {
       .toEqual([new ContentClip(ContentClip.pathOf([ProtocolResources.textField]), lines.length + 5)]);
   });
 
-  it("keeps the text of a step left open out of view, and shows it without reading when the reader is back, but not of one closed again", async () => {
+  it.each([false, true])("keeps an open step offscreen and releases a closed one (steered: %s)", async steered => {
+    await openAsync(steered);
     await feed.scrollToAsync("m1");
     await feed.clickAsync("[data-message-id=m1] .run-toggle");
     await feed.clickAsync("[data-message-id=m3] .run-toggle");
@@ -76,7 +88,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     await feed.scrollToEndAsync();
 
     await goOver(2);
-    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9, 11]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9]), patience);
     await feed.scrollToAsync("m49", -100_000);
 
     expect(feed.all("[data-message-id=m1] .nol-tool-call-output")[0]?.textContent).toContain("line 99 of the output");
@@ -84,6 +96,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
   });
 
   it("keeps every text while something in the chat is selected, and lets them go at the next change after that", async () => {
+    await openAsync();
     await feed.scrollToEndAsync();
     Required.of(getSelection()).selectAllChildren(Required.of(feed.all("[data-message-id=m49]")[0]));
     let looks = 0;

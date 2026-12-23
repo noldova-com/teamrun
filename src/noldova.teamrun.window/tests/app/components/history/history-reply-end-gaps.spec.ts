@@ -115,7 +115,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   const chat = (width: string, size: number, isLastTextOnly: boolean): OtherChatsFeed => {
     feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, isLastTextOnly);
     SizedChat.paint(TextSizeCase.default.withMessage(size));
-    feed.view.element().style.height = "12000px";
+    feed.view.element().style.height = "18000px";
     feed.context.answerModule(SamplePages.list, () => [page.toJson()]);
     feed.context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
     feed.context.answer(MethodName.WrittenImageRead, t => JSON.stringify(t).includes("gone") ? Promise.reject(new Error("No image file."))
@@ -208,7 +208,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
         feed.steer("Thanks.", ends.size + 1, id);
       }
       await feed.own("Go.", 40).openAsync();
-      await readyAsync(ends);
+      await readyAsync(new Map(ends).set(plain, text));
 
       expectEven(ends, gapAfter(plain, text));
     });

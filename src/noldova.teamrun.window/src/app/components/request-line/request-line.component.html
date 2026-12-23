@@ -1,0 +1,36 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@let source = entry().source;
+@let row = entry().row;
+<span class="nol-teamrun-answered request-row">
+  @if (source.isNamesOwnChat && source.chat; as own) {
+    <button type="button" class="request-name request-chat" [nolTooltip]="resources.formatOpenSenderChat(own.title)" [nolTooltipSide]="below" (click)="open(own)"
+      (nolTeamrunKeepsTab)="keep(own)">{{ resources.formatReplyFrom(source.name) }}</button>
+  } @else {
+    <span class="request-name">{{ resources.formatReplyFrom(source.name) }}</span>
+    @if (source.chat; as chat) {
+      <span class="request-place">{{ resources.titleSeparator }}<button type="button" class="request-chat" (click)="open(chat)" (nolTeamrunKeepsTab)="keep(chat)">{{ chat.title }}</button></span>
+    } @else {
+      <span class="request-place">{{ resources.titleSeparator }}{{ resources.waitingChatGone }}</span>
+    }
+  }
+  <span class="request-separator">{{ resources.titleSeparator }}</span>
+  @if (row.answered; as answered) {
+    <button type="button" class="nol-teamrun-answer-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" (click)="toggled.emit()">
+      <span class="nol-teamrun-answer-line">
+        <span class="nol-teamrun-answer-words" [class.whole]="row.isQuestion && isOpen()" [class.nol-teamrun-answer-code]="row.isCode">{{ answered.words }}</span>
+        @if (answered.folder; as folder) {
+          <span class="nol-teamrun-answer-where">{{ resources.titleSeparator }}{{ resources.formatAnsweredFolder(folder) }}</span>
+        }
+        <span class="nol-teamrun-answer-outcome" [class.nol-teamrun-answer-denied]="row.isDenied">{{ resources.titleSeparator }}{{ answered.answer }}@if (answered.isByYou) {<span class="nol-teamrun-answer-by">{{ resources.answeredByYou }}</span>}</span>
+        <span class="nol-teamrun-answer-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.answerLineOpenGlyph : resources.answerLineClosedGlyph }}</span>
+      </span>
+    </button>
+  }
+</span>

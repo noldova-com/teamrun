@@ -1581,6 +1581,7 @@ export declare class Resources {
   /** A change tool's answer when its method answers nothing: "Done." */
   public static readonly changeDone: string;
   public static readonly stoppedField: string;
+  public static readonly helpersStoppedField: string;
   public static readonly toolTextBytes: number;
   public static readonly toolTextPartLength: number;
   public static readonly toolAnswerBytes: number;
@@ -2364,9 +2365,10 @@ export declare class FittedTools implements IPageToolRegistry {
  */
 export declare class StoppedReplies {
   /**
-   * The short answer for the replies a cancel stopped.
-   * @param result The stopped replies' messages, as `MethodName.ChatCancel` gives them.
-   * @returns `stopped`, with each reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate.
+   * The short answer for what a cancel stopped.
+   * @param result The `ChatStoppedReply` of each stopped reply and of each ended one whose helpers were stopped, as `MethodName.ChatCancel` gives them.
+   * @returns `stopped`, with each stopped reply's `id`, `teammateId` and `teammateName`, both `null` for the chat's default teammate, and
+   * `helpersStopped`, with the same of each ended reply whose helpers were stopped.
    */
   public static answerOf(result: JsonValue): JsonObject;
 }
@@ -4411,6 +4413,12 @@ export declare class RuntimeRememberedAppGrants implements IRememberedAppGrants 
    * @returns `false` when the center holds no grant with the id.
    */
   public revoke(id: string): boolean;
+
+  /**
+   * Resolves once the center has saved every revoked grant or failed to save one, which Noldova Desktop shows the person in a
+   * notification and keeps trying.
+   */
+  public settledAsync(): Promise<void>;
 }
 
 /**

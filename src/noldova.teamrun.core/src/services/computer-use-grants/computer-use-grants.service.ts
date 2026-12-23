@@ -55,19 +55,23 @@ export class ComputerUseGrantsService implements IComputerUseGrantsService {
     return listed;
   }
 
-  public revoke(params: ComputerUseGrantIdParams): void {
+  public async revokeAsync(params: ComputerUseGrantIdParams): Promise<void> {
     const grant = this.grants.list().find(t => t.id === params.grantId);
     if (Object.isUndefined(grant) || !this.grants.revoke(params.grantId))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatComputerUseGrantNotFound(params.grantId), [params.grantId]);
     this.forgetLook(grant);
+    await this.grants.settledAsync();
   }
 
-  public forget(chatIds: readonly string[]): void {
+  public async forgetAsync(chatIds: readonly string[]): Promise<void> {
     const gone = new Set(chatIds);
-    for (const grant of this.grants.list().filter(t => gone.has(ComputerUseGrantsService.chatOf(t.scope)))) {
+    const grants = this.grants.list().filter(t => gone.has(ComputerUseGrantsService.chatOf(t.scope)));
+    for (const grant of grants) {
       this.grants.revoke(grant.id);
       this.forgetLook(grant);
     }
+    if (grants.length > 0)
+      await this.grants.settledAsync();
   }
 
   private static chatOf(scope: string): string {

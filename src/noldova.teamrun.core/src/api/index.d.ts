@@ -85,6 +85,7 @@ import type {
   ChatRewindParams,
   ChatRewindResult,
   ChatRewindScope,
+  ChatStoppedReply,
   ChatSearchParams,
   ChatSearchResult,
   CreatedPullRequest,
@@ -1691,6 +1692,23 @@ export interface ILog {
 }
 
 /**
+ * What a reply's run tells its engine about the helpers it follows after its turn.
+ */
+export interface IRunKeeper {
+  /**
+   * Keeps the run in the engine's hands again, called right after {@link ActiveRun.reopen} for work that started once the run was released.
+   * @returns `false` when the engine closes, so the run is released at once and the work is stopped.
+   */
+  keep(): boolean;
+
+  /**
+   * Tells whether a helper's row on the disk still differs from what is true, because a save failed.
+   * @param repair Saves what is true, for the next Stop, or null when every row is in line.
+   */
+  noteUnsaved(repair: (() => Promise<void>) | null): void;
+}
+
+/**
  * What a reply's launch checks right before the provider is called, and once its native session is stored.
  */
 export interface ILaunchGate {
@@ -2782,6 +2800,7 @@ export interface IBackgroundTasksService {
    * provider reports again stays forgotten.
    * @param params The conversation and the end of the newest task to forget.
    * @returns The conversation, that end, and how many tasks were forgotten.
+   * @throws ServiceException named `ErrorCode.Internal` with the reason when the database refuses to delete them, which forgets none.
    */
   clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
@@ -3462,17 +3481,20 @@ export interface IChatEngine {
 
   /**
    * Cancels every open reply of the conversation's active send: the working reply stops and the
-   * waiting ones are cancelled before they start.
+   * waiting ones are cancelled before they start. The helpers that work on after an ended reply of the conversation are told to
+   * stop too, also those of earlier sends; a refusal goes to the log while a send is active, since each such reply's own Stop tries again.
    * @param params The conversation.
    * @returns After the send has settled, the replies still open when this Stop began, or that joined the send after it began, such as
    * a hand-off's or another chat's teammate's, that ended cancelled and that no Stop which settled earlier has listed. A reply that
    * had already ended, that an earlier Stop is still ending, or that completed before the Stop reached it is left out, so each
    * reply is listed by one Stop at most; of two chat Stops that overlap, such as the window's and `teamrun cancel`, the second
-   * answers with none of the replies the first is ending.
+   * answers with none of the replies the first is ending. After them come the ended replies whose helpers it stopped, marked
+   * `helpersOnly`; one of them stopped earlier still has the status `Cancelled`.
    * @param stopper Who stops them, the person when left out, which the senders of the messages they answer are told.
-   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
+   * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send and no helper works on after its replies,
+   * or `ErrorCode.ProviderError` when it has no active send and a helper's stop is refused.
    */
-  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
    * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
@@ -8982,6 +9004,11 @@ export declare class Resources {
   public static formatBackgroundTaskNotSaved(taskId: string, reason: string): string;
 
   /**
+   * Composes the message for finished background tasks the database refused to delete, with its reason.
+   */
+  public static formatFinishedTasksNotDeleted(reason: string): string;
+
+  /**
    * Composes the message for a stop the provider refused, with its reason.
    */
   public static formatBackgroundTaskStopFailed(reason: string): string;
@@ -10085,6 +10112,16 @@ export declare class ActiveRun {
   public awaitDecision(approvalId: string): Promise<ApprovalDecideParams>;
 
   /**
+   * Whether {@link keepOpen} keeps the run open for work that outlives its turn; `false` once it is released or cancelled.
+   */
+  public get isKept(): boolean;
+
+  /**
+   * Whether a helper is among the work {@link keepOpen} keeps the run open for; `false` when only a background command is, which a Stop leaves working.
+   */
+  public get hasHelpers(): boolean;
+
+  /**
    * Checks whether this run is waiting for the named approval.
    * @param approvalId The approval identifier.
    * @returns Whether a live decision exists for the identifier.
@@ -10117,8 +10154,9 @@ export declare class ActiveRun {
    * Keeps the decisions open past the next {@link close}, for the work that outlives the turn, until
    * {@link release} or {@link cancel}; does nothing once the run is cancelled.
    * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
    */
-  public keepOpen(stopAfterTurn: () => Promise<void>): void;
+  public keepOpen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 
   /**
    * Marks the run cancelled, rejects every pending decision, also one {@link keepOpen} kept, and aborts the signal and the one
@@ -10145,6 +10183,14 @@ export declare class ActiveRun {
    * is the message id, and settles {@link released}. Safe to call repeatedly.
    */
   public release(): void;
+
+  /**
+   * Opens a released run again for work that outlives the turn and started after the release: {@link released} is a new promise, and the run takes
+   * decisions again unless it was cancelled.
+   * @param stopAfterTurn How {@link cancelAfterTurn} stops that work.
+   * @param helpersWork Whether a helper is among that work, asked each time {@link hasHelpers} is read.
+   */
+  public reopen(stopAfterTurn: () => Promise<void>, helpersWork: () => boolean): void;
 }
 
 /**
@@ -16648,6 +16694,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public guardLaunch(gate: ILaunchGate): void;
 
   /**
+   * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
+   * @param keeper The engine's side.
+   */
+  public keepWith(keeper: IRunKeeper): void;
+
+  /**
    * @inheritdoc
    * @remarks
    * Once the reply has ended, the details of its running sub-agents are stored one at a time, in the order they come, each over the reply as stored.
@@ -17199,7 +17251,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
    * @inheritdoc
@@ -18800,9 +18852,12 @@ export interface IRememberedAppGrants {
   list(): readonly RememberedAppGrant[];
   /**
    * Revokes a remembered grant.
+   * It counts at once and is saved in the background.
    * @returns `false` when the center holds no grant with the id.
    */
   revoke(id: string): boolean;
+  /** Resolves once every revoked grant is saved, or the base has told the person that one couldn't be. */
+  settledAsync(): Promise<void>;
 }
 
 /**
@@ -18843,12 +18898,17 @@ export interface IComputerUseGrantsService {
    */
   listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
   /**
-   * Revokes a grant through the permission center.
+   * Revokes a grant through the permission center, which counts at once, and resolves once that is saved or the base has told the
+   * person that it couldn't be.
    * @throws ServiceException `NotFound` when the id is not a listed grant or the center no longer holds it.
    */
-  revoke(params: ComputerUseGrantIdParams): void;
-  /** Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing. */
-  forget(chatIds: readonly string[]): void;
+  revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  /**
+   * Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing.
+   * The grants count no more once it is called; it resolves once that is saved or the base has told the person that it couldn't be, and
+   * at once when the chats had none.
+   */
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 /**
@@ -18981,8 +19041,8 @@ export declare class ComputerUseGrantsService implements IComputerUseGrantsServi
   public constructor(grants: IRememberedAppGrants, chats: IChatsService, teammates: ITeammatesService,
     descriptions: IAppDescriptions | null, timings: ComputerUseGrantTimings, timer: ITimer);
   public listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
-  public revoke(params: ComputerUseGrantIdParams): void;
-  public forget(chatIds: readonly string[]): void;
+  public revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  public forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 export declare class ReadingPositionsMigration extends SqlMigration {
