@@ -18846,9 +18846,12 @@ export interface IRememberedAppGrants {
   list(): readonly RememberedAppGrant[];
   /**
    * Revokes a remembered grant.
+   * It counts at once and is saved in the background.
    * @returns `false` when the center holds no grant with the id.
    */
   revoke(id: string): boolean;
+  /** Resolves once every revoked grant is saved, or the base has told the person that one couldn't be. */
+  settledAsync(): Promise<void>;
 }
 
 /**
@@ -18889,12 +18892,17 @@ export interface IComputerUseGrantsService {
    */
   listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
   /**
-   * Revokes a grant through the permission center.
+   * Revokes a grant through the permission center, which counts at once, and resolves once that is saved or the base has told the
+   * person that it couldn't be.
    * @throws ServiceException `NotFound` when the id is not a listed grant or the center no longer holds it.
    */
-  revoke(params: ComputerUseGrantIdParams): void;
-  /** Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing. */
-  forget(chatIds: readonly string[]): void;
+  revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  /**
+   * Revokes every grant of the deleted chats, for any of their teammates, since a deleted chat's grant reaches nothing.
+   * The grants count no more once it is called; it resolves once that is saved or the base has told the person that it couldn't be, and
+   * at once when the chats had none.
+   */
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 /**
@@ -19027,8 +19035,8 @@ export declare class ComputerUseGrantsService implements IComputerUseGrantsServi
   public constructor(grants: IRememberedAppGrants, chats: IChatsService, teammates: ITeammatesService,
     descriptions: IAppDescriptions | null, timings: ComputerUseGrantTimings, timer: ITimer);
   public listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
-  public revoke(params: ComputerUseGrantIdParams): void;
-  public forget(chatIds: readonly string[]): void;
+  public revokeAsync(params: ComputerUseGrantIdParams): Promise<void>;
+  public forgetAsync(chatIds: readonly string[]): Promise<void>;
 }
 
 export declare class ReadingPositionsMigration extends SqlMigration {
