@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { PassThrough } from "node:stream";
@@ -71,14 +71,14 @@ export class RealProgramTests {
 
   @TestMethod
   public async readsTheLastOutputBeforeTheEndCounts(): Promise<void> {
-    const started = new StartedProcess();
-    started.attachInput(1, new PassThrough(), () => Promise.resolve());
-    const program = new RealProgram(started);
+    const stdout = new PassThrough();
+    const child = Object.assign(new ChildProcess(), { stdout, stderr: new PassThrough() });
+    const program = new RealProgram(child);
     let output = "";
-    started.stdout.on("data", (chunk: Buffer) => output += String(chunk));
+    stdout.on("data", (chunk: Buffer) => output += String(chunk));
 
-    started.end(0, null);
-    const written = RealProgramTests.writeAsync(started.stdout, "ready");
+    child.emit("exit", 0, null);
+    const written = RealProgramTests.writeAsync(stdout, "ready");
     while (!program.hasReached(() => output === "ready", RealProgramTests.MISSING))
       await setImmediate();
     await written;
@@ -88,12 +88,12 @@ export class RealProgramTests {
 
   @TestMethod
   public async readsTheLastErrorsBeforeTheEndCounts(): Promise<void> {
-    const started = new StartedProcess();
-    started.attachInput(1, new PassThrough(), () => Promise.resolve());
-    const program = new RealProgram(started);
+    const stderr = new PassThrough();
+    const child = Object.assign(new ChildProcess(), { stderr });
+    const program = new RealProgram(child);
 
-    started.end(4, null);
-    const written = RealProgramTests.writeAsync(started.stderr, "no room");
+    child.emit("exit", 4, null);
+    const written = RealProgramTests.writeAsync(stderr, "no room");
     const error = await Assert.throwsAsync(() => program.untilAsync(() => false, RealProgramTests.MISSING), Error);
     await written;
 
