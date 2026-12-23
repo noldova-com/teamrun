@@ -174,10 +174,21 @@ export class ScratchRulesService implements IScratchRulesService {
       if (await this.scratch.findLastUseAsync(use.chatId) !== use.usedAt)
         return use.size;
       const { refused } = await this.scratch.cleanAsync(new ChatScratchCleanParams(use.chatId, items.map(t => t.name)));
-      return refused.length === 0 ? 0 : await this.scratch.measureAsync(new ChatScratchMeasureParams(use.chatId));
+      return refused.length === 0 ? 0 : await this.countLeftAsync(use);
     }
     catch (error) {
       if (error instanceof ServiceException && (error.info.name === ErrorCode.Conflict || error.info.name === ErrorCode.NotFound))
+        return use.size;
+      throw error;
+    }
+  }
+
+  private async countLeftAsync(use: ScratchUse): Promise<number> {
+    try {
+      return await this.scratch.measureAsync(new ChatScratchMeasureParams(use.chatId));
+    }
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.Unavailable)
         return use.size;
       throw error;
     }

@@ -215,6 +215,29 @@ export class ScratchRulesServiceTests {
   }
 
   @TestMethod
+  public async cleansTheNextChatWhenWhatTheTrashRefusedCannotBeCounted(): Promise<void> {
+    for (const code of [ErrorCode.Unavailable, ErrorCode.NotFound]) {
+      await using host = await CoreHost.createAsync();
+      const refused = await ScratchRulesServiceTests.chatAsync(host, 42, 5);
+      const next = await ScratchRulesServiceTests.chatAsync(host, 41, 7);
+      await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+      host.trash.refused.add(`${refused}.bin`);
+      const asked = await ScratchRulesServiceTests.askAsync(host, refused, next);
+      const measureAsync = host.scratch.measureAsync.bind(host.scratch);
+      mock.method(host.scratch, "measureAsync", async (params: ChatScratchMeasureParams, signal?: AbortSignal) => {
+        if (params.chatId === refused && host.trash.asked.includes(`${refused}.bin`))
+          throw new ServiceException(code, Resources.scratchCountStuck, []);
+        return await measureAsync(params, signal);
+      });
+
+      const result = await host.scratchRules.runAsync(asked);
+
+      Assert.areEqual(`${code} 1,1,7`, `${code} ${[result.cleaned, result.kept, result.size].join()}`);
+      Assert.areEqual(`${refused}.bin,${next}.bin`, host.trash.asked.join());
+    }
+  }
+
+  @TestMethod
   public async passesOnAFailureThatIsNoRefusal(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chatId = await ScratchRulesServiceTests.chatAsync(host, 40, 5);
