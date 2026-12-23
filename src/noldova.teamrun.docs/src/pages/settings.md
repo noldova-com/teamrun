@@ -258,6 +258,9 @@ See [What each provider can do](provider-features.md).
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
+- **Search engine** is where the browser's address field searches: DuckDuckGo by default, Bing, Google or Brave Search.
+  **Suggestions from the search engine**, off by default, sends what you type there to that engine while you type.
+  See [Search from the address field](browser.md#search-from-the-address-field).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
