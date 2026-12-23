@@ -18,7 +18,7 @@ export class LiveReplies {
 
   public workingIn(replies: readonly Message[], joinedStart?: ReplySection): readonly Message[] {
     const running = new Set([...new Set(replies.map(t => t.chatId))].flatMap(t => this.runningOf(t))
-      .filter(t => joinedStart?.reply.id !== t.messageId || joinedStart.containsTime(Date.parse(t.startedAt))).map(t => t.messageId));
+      .filter(t => joinedStart?.includesTask(t) !== false).map(t => t.messageId));
     return replies.filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
   }
 

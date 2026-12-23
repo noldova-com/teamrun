@@ -131,9 +131,10 @@ export class BackgroundTaskStoreService {
     return this.commandsOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
   }
 
-  public askFor(conversationId: string, messageIds: readonly string[]): void {
-    const running = this.runningOf(conversationId).filter(t => messageIds.includes(t.messageId));
-    const shown = running.length > 0 ? running : this.finishedOf(conversationId).filter(t => messageIds.includes(t.messageId)).slice(-1);
+  public askFor(conversationId: string, messageIds: readonly string[], includes: (task: BackgroundTask) => boolean = () => true): void {
+    const matches = (task: BackgroundTask): boolean => messageIds.includes(task.messageId) && includes(task);
+    const running = this.runningOf(conversationId).filter(matches);
+    const shown = running.length > 0 ? running : this.finishedOf(conversationId).filter(matches).slice(-1);
     const newest = shown.at(-1);
     this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
   }

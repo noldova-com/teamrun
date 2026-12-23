@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 @for (earlier of earlierSections(); track earlier.end?.id) {
   <nol-teamrun-history-message class="earlier-section" [message]="earlier.reply" [section]="earlier" [sectionFolds]="nameFolds()"
-    [startsJoined]="$first && joinsBeforeSteer()" [class.after-work]="$first && rows()?.work.isAfterRun(sourceMessage())" [isReaderAtEnd]="isReaderAtEnd()"
+    [joinedGroup]="$first ? groupBeforeSteer() : null" [class.after-work]="$first && rows()?.work.isAfterRun(sourceMessage())" [isReaderAtEnd]="isReaderAtEnd()"
     [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
     [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
 }

@@ -245,8 +245,9 @@ export class HistoryMessageComponent implements OnInit {
   private filePaths: readonly string[] = [];
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
-  public readonly startsJoined: InputSignal<boolean> = input(false);
-  protected readonly joinsBeforeSteer: Signal<boolean> = computed(() => this.headerGroups()?.joinsBeforeSteer(this.sourceMessage()) === true);
+  public readonly joinedGroup: InputSignal<ReplyPart | null> = input<ReplyPart | null>(null);
+  private readonly startsJoined: Signal<boolean> = computed(() => !Object.isNull(this.joinedGroup()));
+  protected readonly groupBeforeSteer: Signal<ReplyPart | null> = computed(() => this.headerGroups()?.partBeforeSteer(this.sourceMessage()) ?? null);
   public readonly sectionFolds: InputSignal<NameFolds | null> = input<NameFolds | null>(null);
   public readonly section: InputSignal<ReplySection | null> = input<ReplySection | null>(null);
   private readonly sections: Signal<readonly ReplySection[]> = computed(() => {
@@ -435,14 +436,23 @@ export class HistoryMessageComponent implements OnInit {
   private readonly ownFiles: Signal<ReplyFiles> = computed(() => this.filesOf(this.sourceMessage()));
   private readonly hasOwnFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
     && (this.ownFiles().hasChanges || this.changesLeftOf(this.ownFiles()).length > 0));
-  private readonly otherReplies: Signal<readonly Message[]> = computed(() => this.holdsFiles()
-    ? [...this.sharers().filter(t => t.id !== this.message().id && !this.isJoinedStart(t)), ...this.nameFolds()?.repliesFoldedWith(this.message()) ?? []] : [],
-    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly otherReplies: Signal<readonly Message[]> = computed(() => {
+    if (!this.holdsFiles())
+      return [];
+    const group = this.joinedGroup() ?? this.part();
+    const members = group.members.filter(t => t.id !== this.message().id && t !== group.joinedStart?.reply);
+    const folds = this.sectionFolds() ?? this.nameFolds();
+    return [...members, ...folds?.repliesFoldedWith(group.first) ?? []];
+  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly loadedOthers: Signal<readonly Message[]> = computed(() => this.otherReplies().map(t => this.clipped.withLoaded(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly otherFiles: Signal<readonly ReplyFiles[]> = computed(() => this.loadedOthers().map(t => this.filesOf(t)));
-  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => Object.isNull(this.section()) && this.holdsFiles()
-    ? [...this.otherFiles(), this.ownFiles()].toSorted((a, b) => a.reply.sequence - b.reply.sequence) : []);
+  private readonly cardFiles: Signal<readonly ReplyFiles[]> = computed(() => {
+    if (!this.holdsFiles())
+      return [];
+    const files = this.startsJoined() ? this.otherFiles() : [...this.otherFiles(), this.ownFiles()];
+    return files.toSorted((a, b) => a.reply.sequence - b.reply.sequence);
+  });
   private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
     CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
   protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.cardRows().map(t => t.edit));
@@ -665,7 +675,8 @@ export class HistoryMessageComponent implements OnInit {
   });
   private readonly namedRunner: Signal<Message | null> = computed(() => this.sharers().find(t => this.formatter.isActive(t) && this.hasNameRow(t)) ?? null);
   private readonly lastShown: Signal<Message> = computed(() => this.lastVisible(true));
-  private readonly holdsFiles: Signal<boolean> = computed(() => this.lastVisible(false).id === this.message().id);
+  private readonly holdsFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
+    ? this.holdsFooter() : this.startsJoined() && this.message().details.length > 0);
   private readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
@@ -1021,7 +1032,7 @@ export class HistoryMessageComponent implements OnInit {
     effect(() => {
       const parts = this.openParts();
       const expansion = this.filesExpansion();
-      if (this.holdsFooter())
+      if (this.holdsFiles())
         untracked(() => expansion.fileParts.set(parts));
     });
     effect(() => {
@@ -1029,7 +1040,7 @@ export class HistoryMessageComponent implements OnInit {
         untracked(() => void this.store.learnDataFolder());
     });
     effect(onCleanup => {
-      if (!this.holdsFooter() || Object.isNull(this.tools.readableBefore()))
+      if (this.lastVisible(false).id !== this.message().id || Object.isNull(this.tools.readableBefore()))
         return;
       const left = new AbortController();
       onCleanup(() => left.abort());

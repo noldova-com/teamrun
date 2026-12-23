@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Message, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { type BackgroundTask, Message, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { FormatterService } from "../services/formatter.service";
 import { MessageHeaders } from "./message-headers";
@@ -23,6 +23,10 @@ export class ReplySection {
 
   public get prompts(): readonly Message[] {
     return Object.isNull(this.preceding) ? this.steers : [this.preceding, ...this.steers];
+  }
+
+  public includesTask(task: BackgroundTask): boolean {
+    return task.messageId !== this.reply.id || this.containsTime(Date.parse(task.startedAt));
   }
 
   public containsTime(at: number): boolean {

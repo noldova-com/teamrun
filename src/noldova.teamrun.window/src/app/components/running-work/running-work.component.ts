@@ -44,7 +44,7 @@ export class RunningWorkComponent {
     const replies = this.replies();
     const [first] = replies;
     if (work.viewName === Resources.backgroundTasksViewName && !Object.isUndefined(first))
-      this.tasks.askFor(first.chatId, replies.map(t => t.id));
+      this.tasks.askFor(first.chatId, replies.map(t => t.id), t => this.section()?.includesTask(t) !== false && this.joinedStart()?.includesTask(t) !== false);
     this.context.showView(work.viewName);
   }
 }

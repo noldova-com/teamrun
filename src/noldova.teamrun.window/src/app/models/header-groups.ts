@@ -124,9 +124,10 @@ export class HeaderGroups {
     return part.isNamedBy(message) && (this.found().has(message.id) || !this.isCounted(message)) ? part.counted : [];
   }
 
-  public joinsBeforeSteer(message: Message): boolean {
+  public partBeforeSteer(message: Message): ReplyPart | null {
     const before = this.earlierOf(message, true);
-    return !Object.isNull(before) && this.partOf(before).joinedStart?.reply.id === message.id;
+    const part = Object.isNull(before) ? null : this.partOf(before);
+    return part?.joinedStart?.reply.id === message.id ? part : null;
   }
 
   public partOf(message: Message): ReplyPart {

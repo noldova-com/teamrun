@@ -675,6 +675,86 @@ describe("HistoryComponent", () => {
         .toEqual(["1 task running", "2 tasks running"]);
     });
 
+    it.each([5, 20])("limits the work line above a steer to tasks started there, with a task at %s seconds", async seconds => {
+      context.changeSetting(Resources.showLastTextOnlySetting, false);
+      const steer = joinedWake(false);
+      arrived[0] = WakeChat.sent("s0", 0, "Check the build.", 0, WakeChat.fromChat("c2", "alice", "Alice"));
+      arrived.unshift(WakeChat.reply("head", 0, "asked", "I started the build.", 0, 1, []));
+      arrived.push(steer);
+      arrived.forEach((message, index) => arrived[index] = message.withSequence(index));
+      clock.advance(180_000);
+      await steering.openAsync();
+      await feed.settleAsync();
+      const line = (): Element => Required.of(feed.element().querySelector("nol-teamrun-work-line"));
+      const time = (): string => Required.of(line().querySelector(".work-time")?.textContent);
+      const label = (): string => Required.of(line().querySelector(".sent-toggle")?.textContent);
+      const initial = time();
+      expect(label()).toMatch(/worked for/i);
+      const task = new BackgroundTask("b1", "c3", "s1", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, "");
+      context.emit(EventName.BackgroundTaskUpdated, task.toJson());
+      await Wait.until(() => expect(BackgroundTaskStoreService.of(context).runningOf("c3")).toHaveLength(1));
+      await feed.settleAsync();
+      const above = seconds < 12;
+      expect(label()).toMatch(above ? /working for/i : /worked for/i);
+      expect(time() === initial).toBe(!above);
+      context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(130)).toJson());
+      await Wait.until(() => expect(BackgroundTaskStoreService.of(context).finishedOf("c3")).toHaveLength(1));
+      await feed.settleAsync();
+      expect(label()).toMatch(/worked for/i);
+      expect(time() === initial).toBe(!above);
+    });
+
+    it("opens only the running tasks counted by each joined chip", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const tasks = [5, 20].map(seconds => new BackgroundTask("task" + seconds, "c3", "s1", "codex", "npm test",
+        BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, ""));
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+      const steer = joinedWake(false);
+      arrived.push(steer);
+      await steering.openAsync();
+      const buttons = (): HTMLButtonElement[] => [...feed.element().querySelectorAll<HTMLButtonElement>(".nol-teamrun-running-tasks button")];
+      await Wait.until(() => expect(buttons()).toHaveLength(2));
+      const store = BackgroundTaskStoreService.of(context);
+      expect(buttons().map(button => {
+        button.click();
+        return store.asked();
+      })).toEqual(tasks.map(task => new AskedTasks("c3", [task.id], task.id)));
+    });
+
+    it("reads earlier files for a joined group that crosses the first page before a steer", async () => {
+      context.changeSetting(Resources.showLastTextOnlySetting, true);
+      const steer = joinedWake(false);
+      const count = Resources.messagePageSize + 2;
+      const earlier = Array.from({ length: count }, (_, i) => WakeChat.reply("past" + i, i + 1, "s0", "Earlier.", 0, 1, []));
+      earlier[0] = Required.of(earlier[0]).withFiles([new FileChangeSummary("earlier.ts", "update", 1, 1, true)]);
+      arrived.splice(1, 0, ...earlier);
+      arrived.push(steer);
+      arrived.forEach((reply, index) => arrived[index] = reply.withSequence(index));
+      await steering.openAsync();
+      await Wait.until(() => expect(feed.element().querySelector(".reply-files")).not.toBeNull());
+      const card = Required.of(feed.element().querySelector(".reply-files"));
+      expect(SteeredMessage.isAbove(steering.partOf("First part."), card)).toBe(true);
+      expect(SteeredMessage.isAbove(card, steering.steered())).toBe(true);
+      const toggle = Required.of(feed.element().querySelector<HTMLButtonElement>(".reply-files button.header"));
+      if (toggle.getAttribute("aria-expanded") === "false")
+        toggle.click();
+      await Wait.until(() => expect(feed.element().querySelector(".reply-files .path")?.textContent).toContain("earlier.ts"));
+    });
+
+    it.each([true, false])("keeps the earlier card on its reply when the joined start is empty with last text only: %s", async onlyLast => {
+      context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
+      const steer = joinedWake(false);
+      arrived[1] = Required.of(arrived[1]).withFiles([new FileChangeSummary("before.ts", "update", 1, 1, true)]);
+      arrived[2] = Required.of(arrived[2]).withDetails([SteeredMessage.text(0, "After the steer.", 36)]);
+      arrived.push(steer);
+      await steering.openAsync();
+      await feed.settleAsync();
+      const cards = feed.element().querySelectorAll(".reply-files");
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe("before");
+      expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
+    });
+
     it.each([true, false])("keeps each joined reply's files on its side of a steer with last text only: %s", async onlyLast => {
       context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
       const steer = joinedWake(false);
@@ -682,9 +762,14 @@ describe("HistoryComponent", () => {
         const reply = Required.of(arrived[index]);
         arrived[index] = reply.withFiles([new FileChangeSummary(reply.id + ".ts", "update", 1, 1, true)]);
       }
-      arrived.push(steer);
       await steering.openAsync();
+      await Wait.until(() => expect(steering.partOf("First part.")).toBeDefined());
       await feed.settleAsync();
+      const top = (): number => Required.of(steering.partOf("First part.")).getBoundingClientRect().top;
+      const before = top();
+      await steering.updateAsync(steer, EventName.MessageCreated);
+      await feed.settleAsync();
+      expect(Math.abs(top() - before)).toBeLessThan(1);
       const cards = [...feed.element().querySelectorAll(".reply-files")];
       expect(cards).toHaveLength(2);
       expect(SteeredMessage.isAbove(cards[0], steering.steered())).toBe(true);
