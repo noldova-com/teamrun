@@ -33,6 +33,7 @@ import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
+import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -1514,11 +1515,8 @@ describe("ActivityBlockComponent", () => {
       }
     });
 
-    it.each([
-      { look: "light", mode: ThemeMode.Light, isForced: false },
-      { look: "dark", mode: ThemeMode.Dark, isForced: false },
-      { look: "forced colours", mode: ThemeMode.Light, isForced: true }
-    ])("draws the same ring in $look on a step with nothing to open, which has the focus after it closed by itself", async ({ mode, isForced }) => {
+    it.each(ThemeCase.every)("draws the same ring in $look on a step with nothing to open, which has the focus after it closed by itself", async ({ mode, forcedColors }) => {
+      const isForced = forcedColors === "active";
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       onTestFinished(() => AppearanceFixture.reset());
       const thought = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp)]);
