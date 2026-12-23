@@ -1503,22 +1503,34 @@ describe("ConversationMembersComponent", () => {
       }
     });
 
-    it("shows the scratch folder's path in a tooltip beside the menu, on its row's line, and gives a folder's row, whose path stands in it, none of its own", async () => {
-      await create(t => folderChat.answerOn(t));
-      await store.addFolder(SampleData.conversation.id, "/work/api");
-      await store.attachFolder(SampleData.conversation.id, "/work/CONTEXT");
+    it("shows the scratch folder's path in a tooltip beside the menu, on its row's line, and a folder's full path the same way where its row shortens it to ~", async () => {
+      await create(t => {
+        folderChat.answerOn(t);
+        t.answer(MethodName.DataFolderRead, () => new DataFolder("/home/ada/.noldova", "/home/ada/.noldova/teamrun.sqlite", "/home/ada").toJson());
+      });
+      await store.addFolder(SampleData.conversation.id, "/home/ada/work/api");
+      await store.addFolder(SampleData.conversation.id, "/work/tides");
+      await store.attachFolder(SampleData.conversation.id, "/home/ada/work/CONTEXT");
       await settle();
-      const menu = box(await folders.openAsync());
+      const opened = await folders.openAsync();
+      await Wait.until(() => expect(FolderMenuEntry.listIn(opened)[0]).toEqual(FolderMenuEntry.main("CONTEXT", "~/work/CONTEXT")));
+      const menu = box(opened);
       const nodeOf = (name: string): DebugNode => Required.of(getDebugNode(FoldersMenu.item(name)));
-      nodeOf(Resources.scratchFolderTitle).injector.get(TooltipDirective).show();
-      await settle();
-      const tooltip = box(PartReads.one(document.body, ".cdk-overlay-container nol-tooltip"));
-      const line = box(FoldersMenu.row(Resources.scratchFolderTitle));
+      const tooltipOf = (name: string): TooltipDirective => nodeOf(name).injector.get(TooltipDirective);
 
-      expect(["CONTEXT", "api", Resources.scratchFolderTitle].map(t => nodeOf(t).providerTokens.includes(TooltipDirective))).toEqual([false, false, true]);
-      expect(tooltip.right <= menu.left + 0.5 || tooltip.left >= menu.right - 0.5).toBe(true);
-      expect(FoldersMenu.centreOf(tooltip)).toBeGreaterThan(line.top);
-      expect(FoldersMenu.centreOf(tooltip)).toBeLessThan(line.bottom);
+      expect(["CONTEXT", "api"].map(t => tooltipOf(t).text())).toEqual(["/home/ada/work/CONTEXT", "/home/ada/work/api"]);
+      expect(["CONTEXT", "api", "tides", Resources.scratchFolderTitle].map(t => tooltipOf(t).isDisabled())).toEqual([false, false, true, false]);
+      for (const name of ["CONTEXT", "api", Resources.scratchFolderTitle]) {
+        tooltipOf(name).show();
+        await settle();
+        const tooltip = box(PartReads.one(document.body, ".cdk-overlay-container nol-tooltip"));
+        const line = box(FoldersMenu.row(name));
+        expect(tooltip.right <= menu.left + 0.5 || tooltip.left >= menu.right - 0.5).toBe(true);
+        expect(FoldersMenu.centreOf(tooltip)).toBeGreaterThan(line.top);
+        expect(FoldersMenu.centreOf(tooltip)).toBeLessThan(line.bottom);
+        tooltipOf(name).hide();
+        await settle();
+      }
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
