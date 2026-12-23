@@ -110,27 +110,35 @@ export class DocsShot {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
     const folder = DocsShot.folder;
-    for (const look of DocsShot.LOOKS) {
-      await page.emulateMedia({ colorScheme: look });
-      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
-        .toBe(look === "dark");
-      if (!Object.isNull(showAsync))
-        await showAsync();
-      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), { message: `the window drawn in ${look}` })
-        .toBe(look);
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
-      });
-      const words = await DocsWords.holdAsync(page);
-      const shot = await PointerPlace.keepAsync(page, () => shootAsync(look));
-      await DocsWords.releaseAsync(words);
-      expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
-      if (!Object.isNull(folder)) {
-        mkdirSync(folder, { recursive: true });
-        writeFileSync(path.join(folder, DocsShot.fileOf(name, look)), shot);
+    try {
+      for (const look of DocsShot.LOOKS) {
+        await page.emulateMedia({ colorScheme: look });
+        await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
+          .toBe(look === "dark");
+        if (!Object.isNull(showAsync))
+          await showAsync();
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), { message: `the window drawn in ${look}` })
+          .toBe(look);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(document.getAnimations().filter(t => t instanceof CSSTransition).map(t => t.finished.catch(() => t)));
+        });
+        const words = await DocsWords.holdAsync(page);
+        try {
+          const shot = await PointerPlace.keepAsync(page, () => shootAsync(look));
+          expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
+          if (!Object.isNull(folder)) {
+            mkdirSync(folder, { recursive: true });
+            writeFileSync(path.join(folder, DocsShot.fileOf(name, look)), shot);
+          }
+        }
+        finally {
+          await DocsWords.releaseAsync(words);
+        }
       }
     }
-    await page.emulateMedia({ colorScheme: null });
+    finally {
+      await page.emulateMedia({ colorScheme: null });
+    }
   }
 }
