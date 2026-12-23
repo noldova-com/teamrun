@@ -205,6 +205,17 @@ describe("HistoryComponent with answered requests in the collapsed messages line
     expect([read() === kept, kept.getBoundingClientRect().top]).toEqual([true, before]);
   });
 
+  it("moves the focus from a request answered elsewhere to the collapsed line it goes into", async () => {
+    requests.from("Ann", "The map is ready.", 3).asks("Bob", 5, command("b-1", "npm test", 5));
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(requests.feed.all(".nol-teamrun-answer-buttons button")).toHaveLength(2));
+    Required.of(requests.feed.all(".nol-teamrun-answer-buttons button")[0]).focus();
+    requests.change(allowed("b-1", "npm test", 5));
+    await Wait.until(() => expect(requests.heads()).toEqual(["1 message from Ann · 1 request allowed"]));
+
+    await Wait.until(() => expect(document.activeElement?.closest("nol-teamrun-work-line")).not.toBeNull());
+  });
+
   it("moves the focus from an answered request to the next one that waits", async () => {
     requests.from("Ann", "The map is ready.", 3).asks("Bob", 5, command("b-1", "npm test", 5)).asks("Cleo", 6, command("c-1", "npm run build", 6));
     requests.feed.context.answer(MethodName.ApprovalDecide, () => allowed("b-1", "npm test", 5).toJson());

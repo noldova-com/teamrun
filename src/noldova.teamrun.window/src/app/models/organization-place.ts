@@ -7,25 +7,26 @@
  */
 
 import "@noldova/context.core";
-import { type Chat, type Organization, OrganizationParent } from "@noldova/teamrun.protocol";
+import { type Chat, type Organization, type OrganizationChat, OrganizationParent } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
 export class OrganizationPlace {
   public static isOwnChat(chat: Chat, teammateIds: readonly string[]): boolean {
-    const own = chat.organizationChat;
-    return !Object.isNull(own) && !chat.titleChosen && teammateIds.length === 1 && teammateIds.includes(own.teammateId);
+    return !Object.isNull(OrganizationPlace.ownOf(chat, teammateIds));
   }
 
   public static labelOf(chat: Chat, teammateIds: readonly string[], organizations: readonly Organization[], titled: (title: string) => string): string {
-    return OrganizationPlace.isOwnChat(chat, teammateIds)
-      ? Resources.formatOrganizationPlace(OrganizationPlace.of(chat, teammateIds, organizations) ?? Resources.organizationTitle) : titled(chat.title);
+    const own = OrganizationPlace.ownOf(chat, teammateIds);
+    return Object.isNull(own) ? titled(chat.title) : Resources.formatOrganizationPlace(OrganizationPlace.of(own, organizations) ?? Resources.organizationTitle);
   }
 
-  public static of(chat: Chat, teammateIds: readonly string[], organizations: readonly Organization[]): string | null {
+  private static ownOf(chat: Chat, teammateIds: readonly string[]): OrganizationChat | null {
     const own = chat.organizationChat;
-    if (Object.isNull(own) || teammateIds.length !== 1 || !teammateIds.includes(own.teammateId))
-      return null;
+    return !Object.isNull(own) && !chat.titleChosen && teammateIds.length === 1 && teammateIds.includes(own.teammateId) ? own : null;
+  }
+
+  private static of(own: OrganizationChat, organizations: readonly Organization[]): string | null {
     const organization = organizations.find(t => t.id === own.organizationId);
     if (Object.isUndefined(organization) || Object.isNull(organization.parentOf(OrganizationParent.teammate(own.teammateId))))
       return null;
