@@ -11,7 +11,7 @@ import type { ImageDimensions } from "./image-dimensions";
 
 export class KeptRead {
   private share: FileShare | null = null;
-  private expiresAt: number = Number.POSITIVE_INFINITY;
+  private expiresAt: number;
   private released: boolean = false;
   private drawing: number = 0;
 
@@ -21,9 +21,10 @@ export class KeptRead {
   public isShare: boolean = false;
   public shownSize: ImageDimensions | null = null;
 
-  public constructor(conversationId: string, url: Promise<string | null>) {
+  public constructor(conversationId: string, url: Promise<string | null>, expiresAt: number = Number.POSITIVE_INFINITY) {
     this.conversationId = conversationId;
     this.url = url;
+    this.expiresAt = expiresAt;
   }
 
   public keep(share: FileShare, expiresAt: number): string {
