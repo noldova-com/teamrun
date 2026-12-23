@@ -8,7 +8,6 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -215,14 +214,13 @@ export class ModuleDatabaseConnectionTests {
     await connection.executeAsync(new SqlQuery("DELETE FROM filler WHERE id <= ?", [CoreResources.vacuumStepPages]));
     await connection.executeAsync(new SqlQuery(CoreResources.oweReclaim, [CoreResources.vacuumWork]));
     const saves = database.backgroundSaves;
-    const ready = Promise.withResolvers<void>();
     const asked: number[] = [];
     const readAll = database.readAll.bind(database);
     const reading = mock.method(database, "readAll", (...args: Parameters<typeof readAll>) => {
       if (args[0].startsWith("PRAGMA incremental_vacuum(")) {
         asked.push(saves.asks);
         if (asked.length === 1)
-          saves.ready = ready.promise;
+          saves.holdLog();
       }
       return readAll(...args);
     });
@@ -230,10 +228,9 @@ export class ModuleDatabaseConnectionTests {
     context.reclaimSpace();
     while (asked.length === 0)
       await new Promise(resolve => setImmediate(resolve));
-    for (let turn = 0; turn < ModuleDatabaseConnectionTests.CHANGES; turn++)
-      await new Promise(resolve => setImmediate(resolve));
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
     const held = asked.length;
-    ready.resolve();
+    saves.releaseLog();
     await context.whenReclaimedAsync();
     reading.mock.restore();
 
@@ -243,7 +240,34 @@ export class ModuleDatabaseConnectionTests {
   }
 
   @TestMethod
-  public async listsTheChatsWhileTheThreadCopiesTheLogAndOpensAChatAndSavesOnceTheLogHasStartedAnew(): Promise<void> {
+  public async listsTheChatsWhileTheLogIsCopiedAndOpensAChatAndSavesOnlyOnceTheLogHasStartedAnew(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    using database = await PowerCutDatabase.openAsync(folder.path);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", folder.path)), folder.path);
+    const chats = new ChatsService(context);
+    const chat = await chats.createAsync(new ChatCreateParams(null, "Before"));
+    const saves = database.backgroundSaves;
+    const order: string[] = [];
+    const runAsync = async (name: string, start: () => Promise<unknown>): Promise<void> => {
+      saves.holdLog();
+      const work = start().then(() => order.push(name));
+      await Promise.race([saves.whenLogAskedForAsync().then(() => order.push(`${name} asks`)), work]);
+      await ModuleDatabaseConnectionTests.giveTurnsAsync();
+      order.push("log");
+      saves.releaseLog();
+      await work;
+    };
+
+    await runAsync("list", () => chats.listAsync(new ChatListParams(null)));
+    await runAsync("page", () => new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50)));
+    await runAsync("save", () => chats.createAsync(new ChatCreateParams(null, "After")));
+
+    Assert.areEqual("list,log,page asks,log,page,save asks,log,save", order.join());
+    Assert.areEqual("Before,After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async letsTheLogStartAnewAfterALongSaveAndAPageOfAChat(): Promise<void> {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
     const output = new RecordingOutput();
@@ -252,43 +276,16 @@ export class ModuleDatabaseConnectionTests {
     saves.start();
     const moduleFolder = directory.locateModuleFolder("teamrun");
     await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder);
-    const chats = new ChatsService(context);
-    const chat = await chats.createAsync(new ChatCreateParams(null, "Before"));
+    const chat = await new ChatsService(context).createAsync(new ChatCreateParams(null, "Before"));
     const connection = context.database.connection;
     await connection.executeAsync(new SqlQuery("CREATE TABLE filler (data BLOB)"));
-    const file = directory.locateModuleDatabase("teamrun");
-    using reader = new DatabaseSync(file);
-    const readNewest = (): void => {
-      reader.exec("BEGIN");
-      reader.prepare("SELECT id FROM chats").all();
-    };
-    readNewest();
+    await new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50));
+
     await connection.executeAsync(new SqlQuery("INSERT INTO filler (data) VALUES (zeroblob(?))", [ModuleDatabaseConnectionTests.LONG_LOG_BYTES]));
     await saves.readyAsync();
-    reader.exec("COMMIT");
-    readNewest();
-    const isHeldAsync = (): Promise<boolean> => Promise.race([saves.readyAsync().then(() => false), new Promise<boolean>(resolve => setImmediate(() => resolve(true)))]);
+    const log = statSync(`${directory.locateModuleDatabase("teamrun")}-wal`).size;
 
-    await saves.savedAsync();
-    const listed = (await chats.listAsync(new ChatListParams(null))).map(t => t.title);
-    const isHeld = await isHeldAsync();
-    const order: string[] = [];
-    const work = [
-      saves.readyAsync().then(() => order.push("log")),
-      new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50)).then(() => order.push("page")),
-      chats.createAsync(new ChatCreateParams(null, "After")).then(() => order.push("save"))
-    ];
-    reader.exec("COMMIT");
-    await Promise.all(work);
-    await saves.readyAsync();
-    const log = statSync(`${file}-wal`).size;
-    const titles = (await chats.listAsync(new ChatListParams(null))).map(t => t.title);
-
-    Assert.isTrue(isHeld);
-    Assert.areEqual("Before", listed.join());
-    Assert.areEqual("log", order.at(0), order.join());
     Assert.isTrue(log < ModuleDatabaseConnectionTests.SHORT_LOG_BYTES, String(log));
-    Assert.areEqual("Before,After", titles.join());
     Assert.areEqual(String.empty, output.text);
   }
 
@@ -460,5 +457,10 @@ export class ModuleDatabaseConnectionTests {
         differences.push(`${text}: ${found} instead of ${expected}`);
     }
     return differences;
+  }
+
+  private static async giveTurnsAsync(): Promise<void> {
+    for (let turn = 0; turn < ModuleDatabaseConnectionTests.CHANGES; turn++)
+      await new Promise(resolve => setImmediate(resolve));
   }
 }

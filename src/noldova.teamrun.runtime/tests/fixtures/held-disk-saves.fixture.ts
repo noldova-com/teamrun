@@ -12,10 +12,11 @@ export class HeldDiskSaves implements IBackgroundSaves {
   private readonly flush: () => void;
   private gate: PromiseWithResolvers<void> | null = null;
   private waited: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private log: PromiseWithResolvers<void> | null = null;
+  private logAsked: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public isFailing: boolean = false;
   public asks: number = 0;
-  public ready: Promise<void> = Promise.resolve();
 
   public constructor(flush: () => void) {
     this.flush = flush;
@@ -25,8 +26,23 @@ export class HeldDiskSaves implements IBackgroundSaves {
     this.flush();
   }
 
-  public readyAsync(): Promise<void> {
-    return this.ready;
+  public async readyAsync(): Promise<void> {
+    this.logAsked.resolve();
+    await this.log?.promise;
+  }
+
+  public holdLog(): void {
+    this.log = Promise.withResolvers<void>();
+    this.logAsked = Promise.withResolvers<void>();
+  }
+
+  public whenLogAskedForAsync(): Promise<void> {
+    return this.logAsked.promise;
+  }
+
+  public releaseLog(): void {
+    this.log?.resolve();
+    this.log = null;
   }
 
   public savedAsync(): Promise<void> {
