@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -1367,6 +1367,34 @@ export class MessagesServiceTests {
 
     Assert.areEqual("0 part-1 part-2 part-0|2 part-1 part-2 part-0|1 part-1 part-2 part-0", ended.join("|"));
     Assert.isTrue(turns >= 6, String(turns));
+  }
+
+  @TestMethod
+  public async readsWrittenFoldersInOneQueryAndNoTextThatOnlyStandsBesideAPath(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const text = "a line of the file\n".repeat(400);
+    const long = `${"deep/".repeat(500)}a.ts`;
+    const tool = (index: number, name: string, input: JsonObject): MessageDetail => new MessageDetail(index, DetailKind.Command, name, { tool: name, input }, "t");
+    const files = Array.from({ length: 60 }, (_, i) => ({ path: `listed-${i}/a.ts`, kind: "add", diff: text }));
+    const beside = [tool(0, "Write", { file_path: "written/a.ts", content: text }), tool(1, "Read", { file_path: "read/a.ts", note: text })];
+    const stored = [tool(0, "Edit", { file_path: long, old_string: text, new_string: "x" }), tool(1, "Write", { file_path: "cut…", content: text }),
+      new MessageDetail(2, DetailKind.FileChange, "Changed files", { changes: files }, "t")];
+    const found: string[] = [];
+
+    for (const [index, details] of [beside, stored].entries()) {
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+      const own = host.context.chatFolders.pathOf(chat.id);
+      await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", MessageStatus.Completed, "t2", details));
+      await host.context.messageShortening.whenEndedAsync();
+      using trap = new StatementTrap(host.context.database.connection);
+      const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
+      found.push(folders.map(t => relative(own, t)).join("|"));
+      Assert.areEqual(2, trap.count(Resources.selectChatWrittenReplies));
+      Assert.areEqual(index, trap.count(Resources.selectMessageContentData));
+    }
+
+    Assert.areEqual("written", found[0]);
+    Assert.areEqual([join(dirname(long)), "", ...files.map(t => dirname(t.path))].join("|"), found[1]);
   }
 
   @TestMethod

@@ -394,7 +394,8 @@ export class MessagesService implements IMessagesService {
     let replies = Resources.firstWrittenStepReplies;
     for (;;) {
       const started = performance.now();
-      const records = await this.table.queryAsync(new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId)));
+      const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId));
+      const records = await this.table.readInTransactionAsync(t => this.table.queryAsync(query, t));
       this.addWrittenFolders(records, folders);
       await StepPace.yieldAsync();
       const last = records.at(-1);
@@ -408,12 +409,11 @@ export class MessagesService implements IMessagesService {
   private addWrittenFolders(records: readonly DataRecord[], folders: Set<string>): void {
     for (const record of records)
       for (const detail of this.table.reader.readDetails(record))
-        for (const edit of MessagesService.fileChanges.editsIn([detail]))
-          for (const file of [...edit.earlierPaths, edit.path]) {
-            const folder = path.dirname(path.resolve(this.folderOf(record), file));
-            folders.delete(folder);
-            folders.add(folder);
-          }
+        for (const file of MessagesService.fileChanges.pathsIn([detail])) {
+          const folder = path.dirname(path.resolve(this.folderOf(record), file));
+          folders.delete(folder);
+          folders.add(folder);
+        }
   }
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {

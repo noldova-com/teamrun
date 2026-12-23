@@ -2877,6 +2877,10 @@ export declare class Resources {
    */
   public static readonly patchedTools: readonly string[];
   /**
+   * The writingTools protocol value: the Claude Code tools whose input names the file they write, the patched ones and NotebookEdit.
+   */
+  public static readonly writingTools: readonly string[];
+  /**
    * The newFilePatchStart protocol value: how a patch that makes a file starts, its first hunk with no old lines.
    */
   public static readonly newFilePatchStart: string;
@@ -15495,6 +15499,12 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Finds where the files `editsIn` gives are and were, without reading the lines of their changes.
+   * @param details The recorded details, in order.
+   * @returns Each file's earlier paths and then its last one, in the files' first-seen order.
+   */
+  public pathsIn(details: readonly MessageDetail[]): readonly string[];
   /**
    * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
    * only sent their own output to, such as a log a redirect or `tee` wrote.

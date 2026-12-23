@@ -2324,9 +2324,15 @@ export class Resources {
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
-  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json(d.value)) "
+  private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
+  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json("
+    + `iif(json_type(d.value, '$.payload.changes') = 'array' OR ${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
+    + "json_object('sequence', json_extract(d.value, '$.sequence'), 'kind', json_extract(d.value, '$.kind'), 'text', '', "
+    + "'createdAt', json_extract(d.value, '$.createdAt'), 'payload', json_object('tool', json_extract(d.value, '$.payload.tool'), "
+    + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
+    + "'notebook_path', json_extract(d.value, '$.payload.input.notebook_path'))))))) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
-    + "OR json_type(d.value, '$.payload.input.file_path') = 'text' OR json_type(d.value, '$.payload.input.notebook_path') = 'text'))) AS json, "
+    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}'))) AS json, `
     + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
     + "FROM ";
   private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
