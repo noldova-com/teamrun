@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -149,6 +150,24 @@ export class LeftGitTests {
     await new LeftGit("win32", runner, {}, 1000).askToStopAsync(LeftGitTests.LEFT);
 
     Assert.areEqual(0, runner.calls);
+  }
+
+  @TestMethod
+  public async asksThroughTheSystemWhenGivenNoOtherWay(): Promise<void> {
+    const git = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], { stdio: "ignore" });
+    try {
+      await once(git, "spawn");
+      const exited = once(git, "exit");
+      const listing = `  ${String(git.pid)}   500 Tue Dec 22 10:00:10 2026 git\n`;
+
+      await new LeftGit("linux", new ListingCommandRunner([listing]), {}, 1000).askToStopAsync(LeftGitTests.LEFT);
+      const [code, signal] = await exited;
+
+      Assert.areEqual(JSON.stringify([null, "SIGTERM"]), JSON.stringify([code, signal]));
+    }
+    finally {
+      git.kill("SIGKILL");
+    }
   }
 
   @TestMethod
