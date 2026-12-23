@@ -46,6 +46,10 @@ export class CheckpointsSettings implements IModuleSettings {
     CheckpointsSettings.unused("removeScope");
   }
 
+  public savedAsync(): Promise<void> {
+    return CheckpointsSettings.unused("savedAsync");
+  }
+
   private static unused(member: string): never {
     throw new Error(`The checkpoints runtime part doesn't use the settings' ${member}.`);
   }
