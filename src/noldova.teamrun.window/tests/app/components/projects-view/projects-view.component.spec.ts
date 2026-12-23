@@ -1719,6 +1719,23 @@ describe("ProjectsViewComponent", () => {
     });
   });
 
+  it("lets no row answer the pointer while one is dragged, so no tooltip opens, and every row again after the drop", async () => {
+    await create();
+    const rowUnder = (title: string): Element | null => {
+      const { clientX, clientY } = pointAt(conversationRow(title), 0.5);
+      return document.elementFromPoint(clientX, clientY)?.closest(".nol-teamrun-row") ?? null;
+    };
+
+    const release = await holdDragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.otherProject.name));
+    const held = rowUnder(second.title);
+    await release();
+    await dropFinished();
+    await settle();
+
+    expect(held).toBeNull();
+    expect(rowUnder(second.title)).toBe(conversationRow(second.title));
+  });
+
   it("stays scrolled to its end when a drag starts there, and drops the chat on the row under the pointer", async () => {
     conversations = Array.from({ length: 4 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
     await create();

@@ -246,6 +246,10 @@ nol-section-header + p.nol-teamrun-row {
   opacity: 0.3;
 }
 
+.nol-teamrun-arranging .nol-teamrun-row {
+  pointer-events: none;
+}
+
 .cdk-drag-animating,
 .nol-teamrun-arranging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
   transition: transform 150ms ease-out;
