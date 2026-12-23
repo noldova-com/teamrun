@@ -465,6 +465,9 @@ describe("ConversationComponent", () => {
         const rows = (): Element[] => [...element().querySelectorAll(".work-text.waits .work-name")];
         await Wait.until(() => expect(rows()).toHaveLength(count));
         await settle();
+        const viewport = Required.of(element().querySelector(".nol-virtual-list-viewport"));
+        viewport.scrollTop = viewport.scrollHeight;
+        await settle();
         const step = Required.of([...element().querySelectorAll(opened ? ".call-title" : ".activity-step-title")].at(-1));
         const box = Required.of(element().querySelector(".nol-teamrun-composer-card"));
         const first = Required.of(rows().at(0));

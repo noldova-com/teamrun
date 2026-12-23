@@ -77,6 +77,10 @@ nol-teamrun-history-message.after-work.from-person {
   padding-block-end: var(--nol-teamrun-message-end);
 }
 
+nol-teamrun-work-line.ends-in-waiting.last-row:last-child {
+  padding-block-end: 0;
+}
+
 nol-teamrun-history-message.last-row:last-child {
   padding-block-end: var(--nol-space-3);
 }
