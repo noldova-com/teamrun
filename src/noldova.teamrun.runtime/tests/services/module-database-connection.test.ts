@@ -17,7 +17,7 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatCreateParams, ChatIdParams, ChatSearchParams, Message } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, ChatListParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
 import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -32,6 +32,8 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 @TestClass
 export class ModuleDatabaseConnectionTests {
   private static readonly CHANGES: number = 20;
+  private static readonly LONG_LOG_BYTES: number = 5_000_000;
+  private static readonly SHORT_LOG_BYTES: number = 500_000;
 
   @TestMethod
   public async writesAndReadsTheModulesDatabaseWithForeignKeysAndSecureDeleteOn(): Promise<void> {
@@ -212,14 +214,13 @@ export class ModuleDatabaseConnectionTests {
     await connection.executeAsync(new SqlQuery("DELETE FROM filler WHERE id <= ?", [CoreResources.vacuumStepPages]));
     await connection.executeAsync(new SqlQuery(CoreResources.oweReclaim, [CoreResources.vacuumWork]));
     const saves = database.backgroundSaves;
-    const ready = Promise.withResolvers<void>();
     const asked: number[] = [];
     const readAll = database.readAll.bind(database);
     const reading = mock.method(database, "readAll", (...args: Parameters<typeof readAll>) => {
       if (args[0].startsWith("PRAGMA incremental_vacuum(")) {
         asked.push(saves.asks);
         if (asked.length === 1)
-          saves.ready = ready.promise;
+          saves.holdLog();
       }
       return readAll(...args);
     });
@@ -227,16 +228,65 @@ export class ModuleDatabaseConnectionTests {
     context.reclaimSpace();
     while (asked.length === 0)
       await new Promise(resolve => setImmediate(resolve));
-    for (let turn = 0; turn < ModuleDatabaseConnectionTests.CHANGES; turn++)
-      await new Promise(resolve => setImmediate(resolve));
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
     const held = asked.length;
-    ready.resolve();
+    saves.releaseLog();
     await context.whenReclaimedAsync();
     reading.mock.restore();
 
     Assert.areEqual(1, held);
     Assert.isTrue(asked.length > 1, String(asked.length));
     Assert.isTrue(asked.every((t, i) => i === 0 || t > (asked[i - 1] ?? t)), asked.join());
+  }
+
+  @TestMethod
+  public async listsTheChatsWhileTheLogIsCopiedAndOpensAChatAndSavesOnlyOnceTheLogHasStartedAnew(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    using database = await PowerCutDatabase.openAsync(folder.path);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", folder.path)), folder.path);
+    const chats = new ChatsService(context);
+    const chat = await chats.createAsync(new ChatCreateParams(null, "Before"));
+    const saves = database.backgroundSaves;
+    const order: string[] = [];
+    const runAsync = async (name: string, start: () => Promise<unknown>): Promise<void> => {
+      saves.holdLog();
+      const work = start().then(() => order.push(name));
+      await Promise.race([saves.whenLogAskedForAsync().then(() => order.push(`${name} asks`)), work]);
+      await ModuleDatabaseConnectionTests.giveTurnsAsync();
+      order.push("log");
+      saves.releaseLog();
+      await work;
+    };
+
+    await runAsync("list", () => chats.listAsync(new ChatListParams(null)));
+    await runAsync("page", () => new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50)));
+    await runAsync("save", () => chats.createAsync(new ChatCreateParams(null, "After")));
+
+    Assert.areEqual("list,log,page asks,log,page,save asks,log,save", order.join());
+    Assert.areEqual("Before,After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async letsTheLogStartAnewAfterALongSaveAndAPageOfAChat(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    const output = new RecordingOutput();
+    using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), output);
+    const saves = database.backgroundSaves;
+    saves.start();
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder);
+    const chat = await new ChatsService(context).createAsync(new ChatCreateParams(null, "Before"));
+    const connection = context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TABLE filler (data BLOB)"));
+    await new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50));
+
+    await connection.executeAsync(new SqlQuery("INSERT INTO filler (data) VALUES (zeroblob(?))", [ModuleDatabaseConnectionTests.LONG_LOG_BYTES]));
+    await saves.readyAsync();
+    const log = statSync(`${directory.locateModuleDatabase("teamrun")}-wal`).size;
+
+    Assert.isTrue(log < ModuleDatabaseConnectionTests.SHORT_LOG_BYTES, String(log));
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod
@@ -407,5 +457,10 @@ export class ModuleDatabaseConnectionTests {
         differences.push(`${text}: ${found} instead of ${expected}`);
     }
     return differences;
+  }
+
+  private static async giveTurnsAsync(): Promise<void> {
+    for (let turn = 0; turn < ModuleDatabaseConnectionTests.CHANGES; turn++)
+      await new Promise(resolve => setImmediate(resolve));
   }
 }
