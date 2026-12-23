@@ -319,7 +319,7 @@ export class KeptRepliesTests {
   public async keepsAHandOffThatJoinsAReplyAlreadyKeptForTheRestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const team = await KeptRepliesTests.teamAsync(host, "Alice", "Bob");
+    const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
     host.adapter.turnTexts = [["@Bob check the second file"], ["Checked."]];
     host.adapter.steps = [() => host.engine.prepareUpdate()];
     host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
@@ -344,9 +344,10 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async endsAReplyWhoseTurnIsOverAndKeepsItsHandOffWhenTheUpdateStopsTheRuntimeThen(written: boolean): Promise<void> {
+  @TestData("the turn's end")
+  @TestData("the reply's end")
+  @TestData("the hand-off")
+  public async endsAReplyWhoseTurnIsOverAndKeepsItsHandOffWhenTheUpdateStopsTheRuntimeThen(at: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const team = await KeptRepliesTests.modedTeamAsync(host, "Alice", "Bob");
@@ -357,14 +358,23 @@ export class KeptRepliesTests {
       isOver = true;
     };
     const stops: Promise<void>[] = [];
+    const stopAt = (point: string): void => {
+      if (!isOver || at !== point || stops.length > 0)
+        return;
+      host.engine.prepareUpdate();
+      stops.push(host.engine.shutdown());
+    };
+    const findMemberAsync = host.chats.findMemberAsync.bind(host.chats);
+    host.chats.findMemberAsync = (params, transaction) => {
+      stopAt("the turn's end");
+      return findMemberAsync(params, transaction);
+    };
     {
       using _ = new StatementTrap(host.context.database.connection, t => {
-        if (isOver && stops.length === 0
-          && (written ? t.text === Resources.updateMessage && t.parameters[0] === MessageStatus.Completed
-            : t.text === Resources.insertMessage && JSON.stringify(t.parameters).includes(bob.id))) {
-          host.engine.prepareUpdate();
-          stops.push(host.engine.shutdown());
-        }
+        if (t.text === Resources.updateMessage && t.parameters[0] === MessageStatus.Completed)
+          stopAt("the reply's end");
+        if (t.text === Resources.insertMessage && JSON.stringify(t.parameters).includes(bob.id))
+          stopAt("the hand-off");
         return t;
       });
       await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
@@ -577,9 +587,10 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  @TestData(true)
-  @TestData(false)
-  public async keepsTheNumberOfARefusedReplyAboveARunningOneAlsoOnceThatEndedAndTheUpdateIsOver(updated: boolean): Promise<void> {
+  @TestData(true, false)
+  @TestData(false, false)
+  @TestData(false, true)
+  public async keepsTheNumberOfARefusedReplyAboveARunningOneAlsoOnceThatEndedAndTheUpdateIsOver(updated: boolean, handsOn: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const team = await KeptRepliesTests.modedTeamAsync(host, "Zoe", "Alice", "Bob", "Carl");
     const [zoe, alice, bob, carl] = [Listed.at(team, 0), Listed.at(team, 1), Listed.at(team, 2), Listed.at(team, 3)];
@@ -595,7 +606,8 @@ export class KeptRepliesTests {
         const sender = SenderEnvironment.read(request.environment);
         await host.engine.sendAsync(new MessageSendParams(second.id, "@Alice @Bob check it", null, null, [], [alice.id, bob.id], null, sender));
         await updating.promise;
-        await host.engine.sendAsync(new MessageSendParams(second.id, "@Carl too", null, null, [], [carl.id], null, sender));
+        if (!handsOn)
+          await host.engine.sendAsync(new MessageSendParams(second.id, "@Carl too", null, null, [], [carl.id], null, sender));
         sent.resolve();
       }
       if (at === 1)
@@ -605,7 +617,7 @@ export class KeptRepliesTests {
         throw new Error(KeptRepliesTests.RAW);
       }
     };
-    host.adapter.turnTexts = [["Sent."], ["Bob's."], [], ["One."], ["Two."]];
+    host.adapter.turnTexts = [["Sent."], [handsOn ? "@Carl too" : "Bob's."], [], ["One."], ["Two."]];
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Zoe go", null, null, [], [zoe.id]));
     const cards = await KeptRepliesTests.cardsAsync(host, second, 2);
     const replies = await KeptRepliesTests.chatAsync(host, second);
@@ -1032,7 +1044,7 @@ export class KeptRepliesTests {
 
   private static async sendersAsync(host: CoreHost): Promise<string> {
     const rows = await host.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies));
-    return rows.map(t => t.readString(Resources.sendersColumn)).join("|");
+    return rows.map(t => t.readString("senders")).join("|");
   }
 
   private static async wakesAsync(host: CoreHost): Promise<string> {
