@@ -14,6 +14,7 @@ import type { ModeGatePath } from "../enums/mode-gate-path.js";
 import type { GroupPlace } from "../models/group-place.js";
 import type { ReplyMode } from "../models/reply-mode.js";
 import type { ReplyWork } from "../models/reply-work.js";
+import type { SavingSend } from "../models/saving-send.js";
 import type { SendAllowance } from "../models/send-allowance.js";
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
 import type { WakeReach } from "../models/wake-reach.js";
@@ -25,7 +26,7 @@ export interface IEngineCallbacks {
   requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate>;
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
-    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, waitingId?: string | null,
+    outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, queued?: SavingSend | null,
     place?: GroupPlace | null): Promise<MessageSendResult>;
   refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
@@ -37,6 +38,7 @@ export interface IEngineCallbacks {
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;
+  findOpenReplyAsync(chatId: string): Promise<Message | null>;
   followUrgent(chatId: string): void;
   requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
   stopAsync(item: ReplyWork): Promise<void>;

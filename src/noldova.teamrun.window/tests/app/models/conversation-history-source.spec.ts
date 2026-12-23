@@ -29,6 +29,10 @@ class ChangeLog implements IVirtualListObserver {
   public onUpdated(at: number, count: number): void {
     this.changes.push(`~${at}:${count}`);
   }
+
+  public onSwapped(at: number): void {
+    this.changes.push(`=${at}`);
+  }
 }
 
 describe("ConversationHistorySource", () => {
@@ -50,6 +54,34 @@ describe("ConversationHistorySource", () => {
     expect(source.heldAt(9)?.id).toBe("m9");
     expect(source.heldAt(0)).toBeNull();
     expect(source.held.map(t => t.id)).toEqual(["m8", "m9"]);
+  });
+
+  it("swaps messages it holds for other forms of them, without a read or an update, and leaves out one it doesn't hold or whose place another took", () => {
+    const source = new ConversationHistorySource(page(range(6, 10), 10), () => Promise.resolve([]));
+    const log = new ChangeLog();
+    source.observe(log);
+    const revision = source.revision();
+    const [short, replaced] = [message(7), message(8)];
+    source.swap([message(2)]);
+    source.upsert(new Message("other", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp));
+
+    source.swap([short, replaced, message(2)]);
+
+    expect([source.heldAt(7) === short, source.heldAt(8)?.id, source.heldAt(2)]).toEqual([true, "other", null]);
+    expect([source.revision() - revision, log.changes]).toEqual([2, ["~8:1", "=7"]]);
+  });
+
+  it("knows the rows its views draw and whether one holds a selection, until a view leaves", () => {
+    const source = new ConversationHistorySource(page(range(0, 10), 10), () => Promise.resolve([]));
+    const leave = source.keepAround(() => [1, 2]);
+    source.keepAround(() => [5]);
+    const plain = [source.drawnRows(), source.hasSelection()];
+    const leaveSelected = source.keepAround(() => [7], () => true);
+    const selected = [source.drawnRows(), source.hasSelection()];
+    leave();
+    leaveSelected();
+
+    expect([plain, selected, [source.drawnRows(), source.hasSelection()]]).toEqual([[[1, 2, 5], false], [[1, 2, 5, 7], true], [[5], false]]);
   });
 
   it("serves the rows it holds without reading, and reads the others once", async () => {

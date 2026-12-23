@@ -161,6 +161,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.Chat);
     Assert.isDefined(api.ChatCreateParams);
     Assert.isDefined(api.ChatDeleteParams);
+    Assert.isDefined(api.ChatCancelParams);
     Assert.isDefined(api.ChatIdParams);
     Assert.isDefined(api.ChatRenameParams);
     Assert.isDefined(api.ChatRewindParams);
@@ -318,6 +319,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.RequestedSettings);
     Assert.isDefined(api.Resources);
     Assert.isDefined(api.Response);
+    Assert.isDefined(api.StepShortener);
     Assert.isDefined(api.WireDecoder);
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);
