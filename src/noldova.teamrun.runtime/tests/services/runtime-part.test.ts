@@ -20,14 +20,12 @@ import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import {
   AnswererRegisteredException,
   ClientClosure,
-  DataDirectory,
   type IPermissionAnswerer,
   type IPermissionRequest,
   type IMethodHandler,
   type IToolDescriptor,
   MethodFailureException,
   ModuleDeclaration,
-  OwnershipLock,
   ProcessSettings,
   ProcessSupervisor,
   PermissionDecision,
@@ -36,8 +34,6 @@ import {
   RegistrationException,
   RememberedPermissionStore,
   RequestContext,
-  ShellDatabase,
-  ShellMigrations,
   ToolContent,
   ToolDescriptor,
   ToolFailure,
@@ -192,6 +188,7 @@ import { HeldPortServer } from "../fixtures/held-port-server.fixture.js";
 import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
+import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
@@ -1617,13 +1614,11 @@ export class RuntimePartTests {
   @TestMethod
   public async listsTheAppsAndScreenTheCenterRemembersForItsChatsAndRevokesOneThroughItAsTheAppsPermissionsModule(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -1650,16 +1645,14 @@ export class RuntimePartTests {
   @TestMethod
   public async namesEachAllowedAppThroughComputerUsesAppsServiceWhenItFindsOne(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const apps = new FakeComputerUseApps();
     apps.descriptions.set("com.example.notes", { name: "Notes", icon: Uint8Array.of(0x89, 0x50, 0x4e, 0x47) });
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     context.publishService("computer-use.apps", apps);
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -1680,13 +1673,11 @@ export class RuntimePartTests {
   @TestMethod
   public async namesEachAllowedAppByItsIdentityWhenWhatItFindsAsTheAppsServiceHasAnotherShape(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, new Map([...checkpoints.services, ["computer-use.apps", { describe: "Notes" }]]));
-    const store = new RememberedPermissionStore(shell);
+    const store = new RememberedPermissionStore(shell.database);
     context.tools.center.open(store);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
 
@@ -2852,12 +2843,10 @@ export class RuntimePartTests {
   @TestMethod
   public async endsACommandsWholeProcessTreeOnItsTaskStopOnItsChatsDeleteAndAtShutdown(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -2909,12 +2898,10 @@ export class RuntimePartTests {
   @TestMethod
   public async holdsWorkForABackgroundCommandThatOutlivesItsReplyAndStopsItsWholeTreeWhenDesktopStopsThatWork(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -2963,12 +2950,10 @@ export class RuntimePartTests {
   @TestMethod
   public async listsAChatsBackgroundTasksAfterARestartWithOneThatEndedByItselfAndOneTheQuitStopped(): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.startProcess = request => supervisor.startAsync("teamrun", request);
@@ -3067,12 +3052,10 @@ export class RuntimePartTests {
   @TestData("local", 3)
   public async runsABackgroundCommandOnceItsCardIsAllowedOrWithoutOneInAnUnrestrictedModeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(context.tools.center);
     context.settings = new DeclaredSettings();
@@ -3135,12 +3118,10 @@ export class RuntimePartTests {
   @TestData("antigravity")
   public async endsTheTreeOfABackgroundCommandTheProviderStartedOnItsTaskStopItsRepliesStopAndAtShutdownWakingNoOneAndNotesTheRestart(kind: string): Promise<void> {
     using directory = new TemporaryDirectory();
-    using shellFolder = new TemporaryDirectory();
-    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
-    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.settings = new DeclaredSettings();
@@ -3444,11 +3425,12 @@ export class RuntimePartTests {
     const reply = await chat.sendAsync("Build", { "base.txt": "built\n", "kept.log": "new\n", "_build/out.json": "{}\n", "_build/deep/map.js": "x\n",
       "debug.log": "y\n" });
     const evidence = reply.details.find(t => t.kind === DetailKind.FileChange);
-    Assert.isDefined(evidence, "The reply had no file change.");
+    Assert.isDefined(evidence, `The reply had no file change.\n${chat.describe(reply)}`);
     const changes = JsonReader.fromValue(evidence.payload).readObjectArray("changes");
     const listed = changes.map(t => relative(chat.folder, t.readString("path")).split(sep).join("/")).sort();
 
-    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","));
+    Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","),
+      `The reply listed ${listed.join(",")}.\n${chat.describe(reply)}`);
     Assert.isTrue(changes.every(t => !Object.isNull(t.readNullableString("diff"))));
     Assert.isFalse(reply.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
   }
@@ -4262,6 +4244,11 @@ class TeamRunChat implements AsyncDisposable {
     if (Object.isUndefined(reply))
       throw new Error("The chat has no reply.");
     return reply;
+  }
+
+  public describe(reply: Message): string {
+    return ["Details:", ...reply.details.map(t => `${t.kind} ${t.text}`), "TeamRun's log:", ...this.context.lines, "Checkpoints log:",
+      ...this.checkpoints.context.lines].join("\n");
   }
 
   public async rewindAsync(messageId: string | null, restoreFiles: boolean): Promise<ChatRewindResult> {

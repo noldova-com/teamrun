@@ -442,8 +442,10 @@ export class AcpAdapter implements IProviderAdapter {
         throw new SignInException(this.agent.formatSignIn(request.provider));
       if (Object.isNull(taken))
         await this.authenticate(client);
-      else
+      else {
         commands.adopt(taken.commands);
+        channel.adoptLeft(taken.channel);
+      }
       client.setListener(channel);
       this.channels.set(client, channel);
       const endpoint = this.endpointOf(request.tools, initialized);

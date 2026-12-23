@@ -896,6 +896,13 @@ describe("BackgroundTasksViewComponent", () => {
     Array.from({ length: count }, (_, i) => task(`${name}${i}`, `${name} ${i}`, BackgroundTaskStatus.Completed, 0, -500, first - i, `${name} ${i} done\n`));
   const rowToggle = (command: string): HTMLButtonElement => one(".nol-tool-call-quiet-toggle", row(command));
   const moreButton = (): HTMLButtonElement => one(".tasks-more", finished());
+  const showRowsAsync = async (count: number): Promise<void> => {
+    for (let rows = 2 * Resources.finishedTasksShown; rows < count + Resources.finishedTasksShown; rows += Resources.finishedTasksShown) {
+      moreButton().click();
+      await settle();
+      expect(titles(finished())).toHaveLength(Math.min(rows, count));
+    }
+  };
   const endAsync = async (id: string, seconds: number): Promise<void> => {
     context.emit(EventName.BackgroundTaskUpdated, task(id, id, BackgroundTaskStatus.Completed, 0, -20, seconds).toJson());
     await settle();
@@ -934,10 +941,8 @@ describe("BackgroundTasksViewComponent", () => {
     await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, count)
       : SampleData.tasks(finishedJobs(11, "old", -200), false, count));
     await Wait.until(() => expect(titles(finished())).toHaveLength(10));
-    while (!Object.isNull(finished().querySelector(".tasks-more"))) {
-      moreButton().click();
-      await settle();
-    }
+    await showRowsAsync(count);
+    expect(finished().querySelector(".tasks-more")).toBeNull();
     rowToggle("old 10").click();
     rowToggle("old 10").focus();
     await settle();
@@ -1022,6 +1027,27 @@ describe("BackgroundTasksViewComponent", () => {
     expect([titles(finished()).length, context.count(MethodName.BackgroundTaskList)]).toEqual([36, 4]);
     expect(document.activeElement).toBe(rowToggle("old 10"));
   });
+
+  for (const count of [100, 95])
+    it(`shows ten more with one click after a read of the list that failed, with ${count % 10} of its ${count} rows left`, async () => {
+      tasks = finishedJobs(count);
+      const older = finishedJobs(20, "old", -200);
+      const shownRows = count - count % 10;
+      let first: () => JsonValue | Promise<JsonValue> = () => SampleData.tasks(tasks, true, count + older.length);
+      const answer = first;
+      await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? first() : SampleData.tasks(older, false, count + older.length));
+      await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+      await showRowsAsync(shownRows);
+      first = () => Promise.reject(new Error("The runtime is busy."));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(texts(".tasks-error")).toEqual(["The runtime is busy."]));
+      first = answer;
+
+      moreButton().click();
+      await Wait.until(() => expect(titles(finished())).toHaveLength(shownRows + 10));
+
+      expect([titles(finished()).at(-1), texts(".tasks-error"), context.count(MethodName.BackgroundTaskList)]).toEqual([`old ${shownRows + 9 - count}`, [], 4]);
+    });
 
   it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
     tasks = finishedJobs(10);

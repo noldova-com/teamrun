@@ -18,6 +18,7 @@ import { AppServerClient, AppServerException, AppServerUnavailableException, Cod
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { FailingDetailTurnListener } from "../../fixtures/failing-detail-turn-listener.fixture.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
+import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -63,6 +64,23 @@ export class AppServerClientTests {
     Assert.areEqual("The Codex app-server is not running (model/list).", afterStop.message);
     Assert.isFalse(client.isAlive);
     Assert.areEqual(0, exit.code);
+  }
+
+  @TestMethod
+  public async exitsWithItsServerWhileAProgramTheServerLeftHoldsItsOutput(): Promise<void> {
+    await using host = new CodexTestHost();
+    const starter = new HeldProcessStarter();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, starter, host.timings, null, host.timer);
+    const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    await once(starter.started, "spawn");
+
+    starter.end(3, String.empty, "The last words.");
+    const exit = await client.waitForExit();
+    const failure = await starting;
+
+    Assert.areEqual(3, exit.code);
+    Assert.isTrue(client.hasExited);
+    Assert.isTrue(failure.message.includes("The last words."), failure.message);
   }
 
   @TestMethod
