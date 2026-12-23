@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { ApprovalKind } from "../enums/approval-kind.js";
 import { ApprovalOutcome } from "../enums/approval-outcome.js";
+import { ApprovalRefusal } from "../enums/approval-refusal.js";
 import { ApprovalStatus } from "../enums/approval-status.js";
 import { Resources } from "../resources.js";
 import { JsonDepth } from "../services/json-depth.js";
@@ -38,6 +39,7 @@ export class Approval {
   public readonly isSummaryWhole: boolean;
   public readonly clips: readonly ContentClip[];
   public readonly cuts: readonly ContentClip[];
+  public readonly refusal: ApprovalRefusal | null;
   public readonly hidden: HiddenRequest | null;
 
   public constructor(
@@ -57,7 +59,8 @@ export class Approval {
     isSummaryWhole: boolean = false,
     clips: readonly ContentClip[] = [],
     cuts: readonly ContentClip[] = [],
-    hidden: HiddenRequest | null = null) {
+    hidden: HiddenRequest | null = null,
+    refusal: ApprovalRefusal | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindField);
@@ -69,6 +72,8 @@ export class Approval {
       throw new ArgumentException(Resources.approvalDecisionMismatch, Resources.decidedAtField);
     if (status !== ApprovalStatus.Pending && !Object.isNull(hidden))
       throw new ArgumentException(Resources.hiddenRequestEnded, Resources.hiddenField);
+    if (!Object.isNull(refusal) && status !== ApprovalStatus.Denied && status !== ApprovalStatus.Cancelled)
+      throw new ArgumentException(Resources.approvalRefusalMismatch, Resources.refusalField);
     Approval.validateDecision(options, status, decision);
     Approval.validateQuestions(kind, status, questions, answers);
 
@@ -81,6 +86,7 @@ export class Approval {
     this.options = [...options];
     this.status = status;
     this.decision = decision;
+    this.refusal = refusal;
     this.createdAt = createdAt;
     this.decidedAt = decidedAt;
     this.questions = [...questions];
@@ -116,7 +122,8 @@ export class Approval {
       reader.hasField(Resources.summaryWholeField) && reader.readBoolean(Resources.summaryWholeField),
       reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
       reader.hasField(Resources.cutsField) ? reader.readObjectArray(Resources.cutsField).map(t => ContentClip.fromReader(t)) : [],
-      reader.hasField(Resources.hiddenField) ? HiddenRequest.fromReader(reader.readObject(Resources.hiddenField)) : null);
+      reader.hasField(Resources.hiddenField) ? HiddenRequest.fromReader(reader.readObject(Resources.hiddenField)) : null,
+      reader.hasField(Resources.refusalField) ? reader.readOneOf(Resources.refusalField, Object.values(ApprovalRefusal)) : null);
   }
 
   public toJson(): JsonObject {
@@ -131,6 +138,7 @@ export class Approval {
       [Resources.optionsField]: this.options.map(t => t.toJson()),
       [Resources.statusField]: this.status,
       [Resources.decisionField]: this.decision,
+      ...Object.isNull(this.refusal) ? {} : { [Resources.refusalField]: this.refusal },
       [Resources.createdAtField]: this.createdAt,
       [Resources.decidedAtField]: this.decidedAt,
       ...(this.questions.length === 0 ? {} : { [Resources.questionsField]: this.questions.map(t => t.toJson()) }),
@@ -150,19 +158,24 @@ export class Approval {
     return this.withoutTypedTextAs(status, optionId, decidedAt, status === ApprovalStatus.Approved ? answers : null);
   }
 
+  public withRefusal(optionId: string | null, decidedAt: string, refusal: ApprovalRefusal): Approval {
+    return this.withoutTypedTextAs(Object.isNull(optionId) ? ApprovalStatus.Cancelled : ApprovalStatus.Denied, optionId, decidedAt, null, refusal);
+  }
+
   public withCancellation(decidedAt: string): Approval {
     return this.withoutTypedTextAs(ApprovalStatus.Cancelled, null, decidedAt, null);
   }
 
   public withoutTypedText(): Approval {
-    return Object.isNull(this.hidden) ? this : this.withoutTypedTextAs(this.status, this.decision, this.decidedAt, this.answers);
+    return Object.isNull(this.hidden) ? this : this.withoutTypedTextAs(this.status, this.decision, this.decidedAt, this.answers, this.refusal);
   }
 
-  private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null): Approval {
+  private withoutTypedTextAs(status: ApprovalStatus, decision: string | null, decidedAt: string | null, answers: readonly QuestionAnswer[] | null,
+    refusal: ApprovalRefusal | null = null): Approval {
     const { summary, payload } = this.hidden ?? this;
     const isKept = Object.isNull(this.hidden);
     return new Approval(this.id, this.messageId, this.kind, this.nativeKind, summary, payload, this.options.map(t => t.ended()), status, decision,
-      this.createdAt, decidedAt, this.questions, answers, this.isSummaryWhole && isKept, isKept ? this.clips : [], isKept ? this.cuts : []);
+      this.createdAt, decidedAt, this.questions, answers, this.isSummaryWhole && isKept, isKept ? this.clips : [], isKept ? this.cuts : [], null, refusal);
   }
 
   private static validateQuestions(kind: ApprovalKind, status: ApprovalStatus, questions: readonly ApprovalQuestion[], answers: readonly QuestionAnswer[] | null): void {

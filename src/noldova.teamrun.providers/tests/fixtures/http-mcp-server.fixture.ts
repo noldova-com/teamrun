@@ -20,6 +20,7 @@ export class HttpMcpServer implements AsyncDisposable {
   public readonly requests: string[] = [];
   public readonly callers: string[] = [];
   public readonly dropped: string[] = [];
+  public readonly droppedRequests: number[] = [];
   public readonly answers: SharedMcpAnswers = new SharedMcpAnswers();
   public refusal: number | null = null;
   public refusedMethod: string | null = null;
@@ -40,7 +41,7 @@ export class HttpMcpServer implements AsyncDisposable {
       void ServerReply.bodyOfAsync(request).then(async body => {
         await this.beforeAnswer;
         const method = request.method === "POST" ? JsonReader.parse(body).readString("method") : String(request.method);
-        this.requests.push(method);
+        const index = this.requests.push(method) - 1;
         this.callers.push(`${String(request.headers["authorization"])} ${String(request.headers["x-team"])}`);
         if (method === "initialize") {
           this.sessions += 1;
@@ -49,8 +50,10 @@ export class HttpMcpServer implements AsyncDisposable {
         if (!Object.isNull(this.movedTo))
           response.setHeader("location", this.movedTo);
         response.on("close", () => {
-          if (!response.writableEnded)
-            this.dropped.push(method);
+          if (response.writableEnded)
+            return;
+          this.dropped.push(method);
+          this.droppedRequests.push(index);
         });
         if (!Object.isNull(this.flood) && method === "tools/call") {
           response.writeHead(200, { "content-type": this.flood });

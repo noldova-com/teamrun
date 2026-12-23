@@ -8,10 +8,13 @@
 
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ScratchMeter } from "@noldova/teamrun.core";
+import { Resources, ScratchMeter } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
@@ -70,9 +73,76 @@ export class ScratchMeterTests {
   }
 
   @TestMethod
+  public async failsACountWhoseDiskAnswersNothingAndGoesOnWithTheNext(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    writeFileSync(join(directory.path, "a.txt"), "123");
+    const stuck = join(directory.path, "stuck");
+    const timer = new ManualTimer();
+    const meter = new ScratchMeter(timer);
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", (path: string) => path === stuck ? new Promise(() => undefined) : statAsync(path));
+
+    try {
+      const begun = timer.delayed;
+      const failed = Assert.throwsAsync(() => meter.measureAsync(stuck), ServiceException);
+      const next = meter.measureAsync(directory.path);
+      await begun;
+      timer.advance(Resources.scratchStuckTime);
+
+      Assert.areEqual(Resources.scratchCountStuck, (await failed).message);
+      Assert.areEqual(3, await next);
+      Assert.areEqual(0, timer.pending);
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async keepsCountingWhileTheDiskAnswersAndLetsGoOfAStuckCountOnceItIsStopped(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    writeFileSync(join(directory.path, "a.txt"), "123");
+    const timer = new ManualTimer();
+    const meter = new ScratchMeter(timer);
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", async (path: string) => {
+      if (path.endsWith("a.txt")) {
+        reached.resolve();
+        await held.promise;
+      }
+      return await statAsync(path);
+    });
+    const stop = new AbortController();
+
+    try {
+      const stopped = meter.measureAsync(join(directory.path, "a.txt"), stop.signal).catch((error: unknown) => error instanceof Error ? error.name : "none");
+      await reached.promise;
+      stop.abort();
+      Assert.areEqual("AbortError", await stopped);
+
+      const begun = timer.delayed;
+      const counting = meter.measureAsync(directory.path);
+      await begun;
+      while (stats.mock.callCount() < 3)
+        await new Promise<void>(resolve => setImmediate(resolve));
+      const again = timer.delayed;
+      timer.advance(Resources.scratchStuckTime);
+      await again;
+      held.resolve();
+
+      Assert.areEqual(3, await counting);
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
   public async handsOverAFoldersNamesAFewAtATimeAndPassesOnWhatTheTakerThrows(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    for (let index = 0; index < 20; index++)
+    for (let index = 0; index < 600; index++)
       writeFileSync(join(directory.path, `${index}.txt`), String.empty);
     const counts: number[] = [];
     const takeAsync = (names: readonly string[]): Promise<void> => {
@@ -83,7 +153,7 @@ export class ScratchMeterTests {
     await ScratchMeter.readNamesAsync(directory.path, takeAsync);
     await ScratchMeter.readNamesAsync(join(directory.path, "gone"), takeAsync);
 
-    Assert.areEqual("8,8,4", counts.join());
+    Assert.areEqual("256,256,88", counts.join());
     await Assert.throwsAsync(() => ScratchMeter.readNamesAsync(directory.path, () => Promise.reject(new RangeError("taker"))), RangeError);
   }
 

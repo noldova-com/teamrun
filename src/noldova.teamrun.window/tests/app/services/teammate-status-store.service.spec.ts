@@ -288,10 +288,31 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut).toJson());
     expect([stop("alice"), stop("bob")])
       .toEqual([[TeammateStatus.CannotWork, TeammateStopReason.SignedOut], [TeammateStatus.CannotWork, TeammateStopReason.SignedOut]]);
-    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
-    expect(stop("alice")).toEqual([TeammateStatus.CannotWork, TeammateStopReason.KindMissing]);
+    for (const status of [AuthStatus.LoggedIn, AuthStatus.LoggedOut]) {
+      context.emit(EventName.ProviderUpdated, provider(status, "retired").toJson());
+      expect(stop("alice"), status).toEqual([TeammateStatus.CannotWork, TeammateStopReason.KindMissing]);
+    }
     context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn).toJson());
     expect([stop("alice"), stop("bob")]).toEqual([[TeammateStatus.Idle, null], [TeammateStatus.Idle, null]]);
+  });
+
+  it("doesn't call a provider's kind missing until TeamRun's kinds have loaded", async () => {
+    await create(() => {
+      context.disconnect(MethodName.ProviderKindList, "offline");
+      void ChatStoreService.of(context).resync();
+    });
+    const chats = ChatStoreService.of(context);
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedIn, "retired").toJson());
+    const unknown = [chats.kindsLoaded(), store.stopReasonOf("alice")()];
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut, "retired").toJson());
+    const signedOut = store.stopReasonOf("alice")();
+
+    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson()]);
+    await chats.reload();
+    context.emit(EventName.ProviderUpdated, provider(AuthStatus.LoggedOut, "retired").toJson());
+    await Wait.until(() => expect(store.stopReasonOf("alice")()).toBe(TeammateStopReason.KindMissing));
+
+    expect([unknown, signedOut]).toEqual([[false, null], TeammateStopReason.SignedOut]);
   });
 
   it("says no stop reason while a stopped teammate's reply still runs", async () => {

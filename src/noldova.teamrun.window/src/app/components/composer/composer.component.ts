@@ -42,6 +42,7 @@ import {
   type MentionSpan,
   NameOrder,
   type PersonFlag,
+  type Provider,
   ProviderAbility,
   type ProviderKind,
   type ProviderMode,
@@ -249,6 +250,10 @@ export class ComposerComponent {
     computed(() => this.viewer.openMode() === ImageOpenMode.Popup ? ImageOpenMode.Tab : ImageOpenMode.Popup);
   protected readonly value: WritableSignal<string> = signal(String.empty);
   private readonly editingSignal: WritableSignal<WaitingMessage | null> = signal(null);
+  private readonly holdsEdit: Signal<boolean> = computed(() => {
+    const editing = this.editingSignal();
+    return !Object.isNull(editing) && !String.isNullOrWhitespace(this.value()) && this.value().trim() !== editing.message.text.trim();
+  });
   protected readonly editing: Signal<WaitingMessage | null> = computed(() => {
     const editing = this.editingSignal();
     return !Object.isNull(editing) && this.store.waitingOf(this.conversationId()).some(t => t.id === editing.id) ? editing : null;
@@ -299,6 +304,8 @@ export class ComposerComponent {
   protected readonly needsProvider: Signal<boolean>;
   private readonly chosenStatus: Signal<AuthStatus | null>;
   private readonly isSignedOut: Signal<boolean>;
+  private readonly responderProvider: Signal<Provider | undefined>;
+  private readonly stopReason: Signal<TeammateStopReason | null>;
   protected readonly chosenModel: Signal<string | null>;
   protected readonly chosenEffort: Signal<string | null>;
   protected readonly selectedModel: Signal<ProviderModel | undefined>;
@@ -377,10 +384,11 @@ export class ComposerComponent {
     this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
     this.activeResponderId = computed(() => {
       const id = this.responderId();
-      return Object.isNull(id) || store.isTeammateUnavailable(id) ? null : id;
+      return Object.isNull(id) || Object.isNull(store.teammate(id)) ? null : id;
     });
+    const canAsk = (teammateId: string): boolean => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(teammateId));
     this.addressed = computed(() => [...new Set(MentionResolver.resolve(this.text(), this.teammateMentions()).map(t => t.teammateId))]
-      .filter(t => [null, TeammateStopReason.SignedOut].includes(store.teammateStopReason(t))).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
+      .filter(t => canAsk(t)).map(t => store.teammate(t)).filter((t): t is Teammate => !Object.isNull(t)),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
     this.several = computed(() => this.addressed().length > 1);
     this.settingsId = computed(() => {
@@ -388,6 +396,14 @@ export class ComposerComponent {
       return (addressed.find(t => t.id === this.openedId()) ?? addressed.at(0))?.id ?? this.activeResponderId();
     });
     this.responder = computed(() => store.teammate(this.settingsId()));
+    this.responderProvider = computed(() => store.providers().find(t => t.id === this.responder()?.providerId));
+    this.stopReason = computed(() => {
+      const responder = this.responder();
+      if (Object.isNull(responder) || !store.loaded())
+        return null;
+      const reason = store.teammateStopReason(responder.id);
+      return reason === TeammateStopReason.SignedOut ? null : reason;
+    });
     this.locked = computed(() => {
       const responder = this.responder();
       return !Object.isNull(responder) && !store.membersOf(this.conversationId()).some(t => t.teammateId === responder.id);
@@ -412,10 +428,7 @@ export class ComposerComponent {
         ...candidates.of(store.teammates().filter(t => !members.includes(t)), options(Resources.otherTeammatesLabel))
       ];
     });
-    this.chosenKind = computed(() => {
-      const responder = this.responder();
-      return Object.isNull(responder) ? this.kind() : store.providerOf(responder).kind;
-    });
+    this.chosenKind = computed(() => Object.isNull(this.responder()) ? this.kind() : this.responderProvider()?.kind ?? null);
     this.chosenDescriptor = computed(() => store.kinds().find(t => t.id === this.chosenKind()));
     this.ownProvider = computed(() => this.providerId() ?? store.usualProviderOf(this.kind()));
     this.chosenProvider = computed(() => {
@@ -473,13 +486,15 @@ export class ComposerComponent {
       const responder = this.responder();
       return mentioned.length > 0 ? mentioned : Object.isNull(responder) ? null : [responder];
     });
-    const parties = computed(() => [...new Set([...this.memberTeammates(), ...recipients() ?? []])].filter(t => !store.isTeammateUnavailable(t.id)));
+    const parties = computed(() => [...new Set([...this.memberTeammates(), ...recipients() ?? []])].filter(t => canAsk(t.id)));
     const takesImages = (teammate: Teammate): boolean | null => {
       const model = teammate.settingsWith(store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.settings ?? null).model;
       return ProviderModel.findIn(this.catalogOf(teammate)?.models ?? [], model)?.supportsImages ?? null;
     };
-    this.imagesUnsupported = computed(() => hasImages()
-      && [...parties().map(takesImages), ...Object.isNull(recipients()) ? [this.selectedModel()?.supportsImages] : []].every(t => t === false));
+    this.imagesUnsupported = computed(() => {
+      const answers = [...parties().map(takesImages), ...Object.isNull(recipients()) ? [this.selectedModel()?.supportsImages] : []];
+      return hasImages() && answers.length > 0 && answers.every(t => t === false);
+    });
     this.imagesLeftOut = computed(() => {
       const named = recipients();
       if (!hasImages())
@@ -489,10 +504,8 @@ export class ComposerComponent {
       return named.filter(t => takesImages(t) === false).map(t => t.name);
     });
     effect(() => {
-      const teammates = [...this.memberTeammates(), ...this.addressed(), ...hasImages() ? parties() : []].flatMap(t => {
-        const provider = store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || (store.isTeammateUnavailable(t.id) && !this.addressed().includes(t)) ? [] : [new CatalogSource(provider.kind, t.providerId)];
-      });
+      const members = this.memberTeammates().filter(t => !store.isTeammateUnavailable(t.id));
+      const teammates = [...members, ...this.addressed(), ...hasImages() ? parties() : []].map(t => new CatalogSource(store.providerOf(t).kind, t.providerId));
       const kind = this.kind();
       const wanted: readonly CatalogSource[] = Object.isNull(this.responder()) || Object.isNull(kind) ? teammates : [...teammates, new CatalogSource(kind, this.ownProvider())];
       const loaded = untracked(() => this.catalogs());
@@ -519,15 +532,22 @@ export class ComposerComponent {
         .set(SendHold.ImagesUnsupported, isNew && this.imagesUnsupported())
         .set(SendHold.NeedsProvider, isNew && this.needsProvider())
         .set(SendHold.SignedOut, isNew && this.isSignedOut() && !this.isCommand())
+        .set(SendHold.TeammateStopped, isNew && !Object.isNull(this.stopReason()) && !this.isCommand())
         .set(SendHold.Empty, String.isNullOrWhitespace(this.text()) && this.attachments().length === 0 && (editing?.message.attachments.length ?? 0) === 0);
       return [...holds].filter(([, isHeld]) => isHeld).map(([hold]) => hold);
     });
     this.isReading = computed(() => this.sendHolds().some(t => ComposerComponent.isRead(t)));
-    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t) || (t === SendHold.Acting && this.isReading() && store.isOnlyStoppingIn(this.conversationId()))));
+    this.canSend = computed(() => this.sendHolds().every(t => ComposerComponent.isRead(t)
+      || (t === SendHold.Acting && this.isReading() && store.isOnlyStoppingIn(this.conversationId()))));
     this.startsUnprovided = computed(() => this.hasNoProvider() && Object.isNull(this.kind()) && Object.isNullOrUndefined(this.keptChoice()));
     this.unavailableReason = computed(() => {
       if (this.hasNoProvider())
         return Resources.formatNoProviderYet(store.foundKindNames());
+      const responder = this.responder();
+      const stopped = this.stopReason();
+      if (!Object.isNull(responder) && !Object.isNull(stopped))
+        return Resources.formatTeammateCannotAnswer(responder.name,
+          Resources.formatStopReason(stopped, this.responderProvider()?.label ?? Resources.itsProviderLabel));
       const name = this.chosenDescriptor()?.displayName;
       if (Object.isUndefined(name))
         return null;
@@ -667,6 +687,7 @@ export class ComposerComponent {
       this.chosenKind();
       this.chosenProvider();
       this.catalogFolder();
+      this.stopReason();
       untracked(() => this.loadModels());
     });
     effect(() => {
@@ -728,6 +749,10 @@ export class ComposerComponent {
         this.chatDrafts.append(new ComposerDraft(this.shownConversationId, text, []));
       });
     });
+    effect(onCleanup => {
+      if (this.holdsEdit())
+        onCleanup(this.context.registerUnsavedText());
+    });
     effect(() => {
       const offer = store.rewoundDraft();
       if (!Object.isNull(offer) && !this.restoring() && !this.preparing() && offer.conversationId === this.conversationId())
@@ -774,7 +799,7 @@ export class ComposerComponent {
       const plan = Object.isNull(kind) ? null : store.planUsageOf(kind, provider, this.chosenModel());
       const shown = this.usage.planStatus(plan, this.defaultLabel());
       untracked(() => {
-        if (!Object.isNull(kind) && Object.isNull(plan))
+        if (!Object.isNull(kind) && Object.isNull(plan) && Object.isNull(this.stopReason()))
           void store.readPlanUsage(kind, provider);
         status?.show(conversationId, shown);
       });
@@ -1316,7 +1341,7 @@ export class ComposerComponent {
     const provider = this.chosenProvider();
     if (!refresh)
       this.catalog.set(ComposerComponent.emptyCatalog());
-    if (Object.isNull(kind) || (Object.isNull(provider) && Object.isNull(this.responder()))) {
+    if (Object.isNull(kind) || !Object.isNull(this.stopReason()) || (Object.isNull(provider) && Object.isNull(this.responder()))) {
       this.modelsLoading.set(false);
       return;
     }

@@ -1414,6 +1414,7 @@ describe("ProvidersViewComponent", () => {
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect([card("grok").getAttribute("aria-pressed"), nameField().value]).toEqual(["false", "Personal"]);
+      await Wait.until(() => expect(document.activeElement).toBe(nameField()));
     });
 
     it("chooses an ACP agent added from the registry once its dialog closes while the icons the dialog reads again are still out", async () => {
@@ -1443,6 +1444,36 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect(card("codex").getAttribute("aria-pressed")).toBe("false");
       icons.resolve(null);
+    });
+
+    it("leaves the focus on Add provider when the panel closed before the registry's dialog that added an ACP agent", async () => {
+      const droid = new ProviderKind("droid", "Droid", true, false);
+      const kinds: ProviderKind[] = [SampleData.codex, claudeKind, grok, antigravity];
+      await withKinds(t => t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()))
+        .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry(droid.id, droid.displayName, "1.1.0", "Works through your tasks", null, null, false,
+          false)], [], null, SampleData.timestamp).toJson())
+        .answer(MethodName.AcpAgentIcon, () => null)
+        .answer(MethodName.AcpAgentAdd, () => {
+          kinds.push(droid);
+          return null;
+        })
+        .answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 0, 100).toJson()));
+      await openPanel();
+      card(Resources.acpRowKind).click();
+      const agent = (): Element | null => document.querySelector(`.nol-teamrun-acp-agent[data-agent="${droid.id}"]`);
+      await Wait.until(() => expect(agent()).not.toBeNull());
+      button(".nol-teamrun-acp-add", agent() ?? document).click();
+      await Wait.until(() => expect(element().querySelector(`.nol-teamrun-kind-card[data-kind="${droid.id}"]`)).not.toBeNull());
+
+      button(".nol-teamrun-add-cancel").click();
+      await settle();
+      await userEvent.keyboard("{Escape}");
+      await Wait.until(() => expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull());
+      await settle();
+      button(".nol-teamrun-add").focus();
+      await settle();
+
+      expect([element().querySelector(".nol-teamrun-add-panel"), document.activeElement]).toEqual([null, button(".nol-teamrun-add")]);
     });
 
     it("adds nothing from Enter while the name is empty, keeps the folder when its choice is cancelled, stays open on Escape while it adds, and keeps the " +
