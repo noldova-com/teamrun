@@ -587,7 +587,7 @@ It only reports: it ends no test and adds no time limit.
 The spec files that run in one browser session share its page's pointer, which stays where the last test left it, and whatever the next test draws under it shows its hover colours (#1501).
 So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer off the page before every test, and `pointer-away.setup.spec.ts` beside it fails when a test starts with the pointer over the page.
 
-They share its focus too: once a test has left the specs' frame without the focus, the next Tab goes past that frame instead of into it, and only the one after it reaches the test's page (#1990).
+They share its focus too: once a test has removed a frame that had the focus, the browser has no focused document, and the next test's first Tab goes past the specs' frame instead of into it (#1990).
 So `src/noldova.teamrun.window/tests/page-focus.setup.ts` gives the frame the focus before every test, and `page-focus.setup.spec.ts` beside it fails when a test's first Tab doesn't reach its button.
 
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
