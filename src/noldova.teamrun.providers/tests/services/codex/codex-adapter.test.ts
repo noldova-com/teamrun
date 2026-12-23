@@ -4914,6 +4914,45 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async endsARefusedReplyAtOnceWhenItIsStoppedWhileItsAccountIsRead(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp",
+      TEAMRUN_FAKE_CODEX_REFUSE_COMPACT: "1" });
+    const controller = new AbortController();
+    const request = new TurnRequest(provider, host.directory.path, "keyRefused",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const running = adapter.runTurn(request, new RecordingTurnListener(), controller.signal);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "account-read")), running);
+    controller.abort();
+    const result = await Wait.within(running, 5000, () => "The stopped reply still waited for the account.");
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "turn-1", null, null]),
+      JSON.stringify([result.outcome, result.nativeTurnId, result.error, result.action]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async readsNoAccountForATurnThatIsntRefused(compacts: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "corp" });
+    const request = new TurnRequest(provider, host.directory.path, "echo",
+      new RequestedSettings("codex", null, null), "resumable", [], null, null, {}, compacts);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isFalse(existsSync(join(provider.profileDir, "account-read")));
+  }
+
+  @TestMethod
   public async interruptsOnAbort(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_HOLD_TURN_START: "1" });
