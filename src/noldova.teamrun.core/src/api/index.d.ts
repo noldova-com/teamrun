@@ -57,6 +57,7 @@ import type {
   CommandStartParams,
   PictureSize,
   ShownSize,
+  PersonAnswerParams,
   PersonFlag,
   PersonFlagIdParams,
   PersonFlagsPayload,
@@ -801,6 +802,12 @@ export interface IProviderAdapter {
    * absent or `false` for an adapter that doesn't.
    */
   readonly takesTeamRunTools?: boolean;
+
+  /**
+   * Whether the adapter's turns get `Resources.answerPersonTool` and the instruction to answer with it, for a provider whose model's texts between two
+   * steps can reach TeamRun as thinking only; absent or `false` for a provider that gives such a text as it is.
+   */
+  readonly answersPersonByTool?: boolean;
 
   /**
    * The mode a plan-first turn starts in, one of `modes`, read-only; the turn goes on in its requested `mode` once the person approves its plan.
@@ -3386,6 +3393,14 @@ export interface IChatEngine {
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
+   * Shows the person a running turn's answer to the messages they sent into its reply, as a text of that reply; one answer covers every
+   * message the provider has taken since the last one.
+   * @param params The answering turn's token and the answer.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, and `ErrorCode.Conflict` when no message waits for its answer.
+   */
+  answerPersonAsync(params: PersonAnswerParams): Promise<void>;
+
+  /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
@@ -4113,6 +4128,12 @@ export declare class Resources {
   public static readonly planToolInstructions: string;
   /** What a teammate does with a message the person sends into its running reply: answer it in a short message of its own, not in its thinking, before the next step, then go on. */
   public static readonly steeredInstructions: string;
+  /** The tool a teammate answers the person's message with while its reply runs, on an adapter that `answersPersonByTool`: `teamrun_answer_person`. */
+  public static readonly answerPersonTool: string;
+  /** What `steeredInstructions` says, with `answerPersonTool` as the way to answer, for an adapter that `answersPersonByTool`. */
+  public static readonly steeredToolInstructions: string;
+  /** Why an answer isn't shown when no message of the person's waits for one, and where to write it instead. */
+  public static readonly noMessageToAnswer: string;
   /** How many random bytes a member's MCP token holds before base64url: 32. */
   public static readonly mcpTokenBytes: number;
   /** The refusal of an MCP token that names no member: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted. */
@@ -7771,9 +7792,10 @@ export declare class Resources {
    * which leaves it out.
    * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
    * @param takesSteers Whether the provider takes a message into a running reply, which adds that note; `false` by default.
+   * @param answersByTool Whether that note is `steeredToolInstructions`, for a turn that has `answerPersonTool`; `false` by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>, takesSteers?: boolean): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>, takesSteers?: boolean, answersByTool?: boolean): string;
 
   /**
    * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
@@ -16833,6 +16855,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
+
+  /**
+   * @inheritdoc
+   */
+  public answerPersonAsync(params: PersonAnswerParams): Promise<void>;
 
   /**
    * @inheritdoc

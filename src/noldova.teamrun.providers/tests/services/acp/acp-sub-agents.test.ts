@@ -545,6 +545,7 @@ export class AcpSubAgentsTests {
     await using host = new GrokTestHost();
 
     Assert.isNull(host.createAdapter().backgroundSubAgentsNote);
+    Assert.isFalse(host.createAdapter().answersPersonByTool);
   }
 
   @TestMethod

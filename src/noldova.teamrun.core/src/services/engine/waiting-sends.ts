@@ -520,6 +520,8 @@ export class WaitingSends {
           waiting.message.answeredFlagIds);
       outcome = SteerOutcome.Unknown;
       outcome = await run.steer(new TurnSteer(AttachmentStore.formatPrompt(waiting.message.text, saved) + flags, saved, flags.length === 0));
+      if (outcome === SteerOutcome.Accepted)
+        run.notePersonsMessage();
     }
     catch (error) {
       this.log?.write(Resources.formatWaitingMessageNotSent(waiting.chatId, Resources.formatFailureKind(error)));

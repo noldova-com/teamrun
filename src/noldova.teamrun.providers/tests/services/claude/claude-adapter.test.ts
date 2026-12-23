@@ -1042,6 +1042,7 @@ export class ClaudeAdapterTests {
     using host = new ClaudeTestHost();
 
     Assert.isTrue(host.createAdapter().takesTeamRunTools);
+    Assert.isTrue(host.createAdapter().answersPersonByTool);
   }
 
   @TestMethod

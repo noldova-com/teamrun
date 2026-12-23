@@ -25,7 +25,7 @@ import { PanelName } from "@noldova/teamrun.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ToolCallRecord } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls } from "@noldova/teamrun.runtime";
+import { FittedTools, Resources, RuntimeToolSession, RuntimeToolSessions, ServedCalls, TeamRunTools } from "@noldova/teamrun.runtime";
 
 import { PageWindows } from "../fixtures/page-windows.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
@@ -57,6 +57,17 @@ export class RuntimeToolSessionTests {
       { name: "browser_snapshot", description: "Reads the page.", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } },
       { name: "git_github_read", description: "Reads an issue.", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }
     ]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async asksClaudeCodeToLoadOnlyTheToolThatAnswersThePersonWithASessionsFirstRequest(): Promise<void> {
+    const context = new RegistryToolsContext("teamrun", { write: () => undefined }, [TeamRunTools.answerPerson.name, TeamRunTools.ownSettings.name]);
+    for (const tool of [TeamRunTools.answerPerson, TeamRunTools.ownSettings])
+      context.register({ ...tool, nextTool: tool.name }, RecordingTool.saying("Done."));
+
+    const listed = await new RuntimeToolSession(context.openSession("c1/default", {})).listToolsAsync();
+
+    Assert.areEqual(JSON.stringify([{ "anthropic/alwaysLoad": true }, null]), JSON.stringify(listed.map(t => t["_meta"] ?? null)));
   }
 
   @TestMethod

@@ -324,6 +324,13 @@ export class ResourcesTests {
       Resources.formatTeammateInstructions(null, null, false, null, null, [], Resources.noInstructionEdits, true));
     Assert.areEqual(`Review.\n\n${Resources.planToolInstructions}\nAnswer at once.\n${Resources.formatScratchNote("/s")}`,
       Resources.formatTeammateInstructions("Review.", null, false, null, "/s", [], edits, true));
+    Assert.areEqual(`${Resources.planToolInstructions}\n${Resources.steeredToolInstructions}`,
+      Resources.formatTeammateInstructions(null, null, false, null, null, [], Resources.noInstructionEdits, true, true));
+    Assert.areEqual("When the person sends a message while your reply is running, answer it first, before your next step, with `teamrun_answer_person`: "
+      + "the person doesn't get what you write between two steps, only what that tool shows and your reply's last text. "
+      + "Then go on with the work; don't keep the answer for the reply's end. If the answer needs work first, say so in one line right away. "
+      + "If the message changes the work, say what changes. Use the tool only for that, never for progress.",
+    Resources.instructionDefaultOf(InstructionKey.SteeredTool));
     Assert.isFalse(Resources.formatTeammateInstructions(null, "acme teamrun", true).includes(steered));
   }
 

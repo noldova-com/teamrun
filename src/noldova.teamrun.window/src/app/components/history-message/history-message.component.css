@@ -1153,6 +1153,10 @@ span.sender-place {
   }
 }
 
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-run-content > nol-markdown-view + nol-markdown-view {
+  margin-block-start: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2));
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view {
   --nol-teamrun-text-step: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2) - var(--nol-text-message) * var(--nol-line-message) + 1cap);
 }

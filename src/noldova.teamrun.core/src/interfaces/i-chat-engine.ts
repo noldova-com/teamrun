@@ -15,6 +15,7 @@ import type {
   ChatMember,
   ChatCreateParams,
   OrganizationReportParams,
+  PersonAnswerParams,
   ReportCommandMoveParams,
   CommandMoveParams,
   CommandMoveResult,
@@ -82,6 +83,7 @@ export interface IChatEngine {
   cancelAsync(params: MessageIdParams): Promise<Message>;
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
+  answerPersonAsync(params: PersonAnswerParams): Promise<void>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;

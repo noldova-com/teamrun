@@ -115,6 +115,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly recordsByItem: Map<string, ToolCallRecord> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
   private readonly deniedCalls: Set<string> = new Set();
+  private readonly answerCalls: Set<string> = new Set();
   private readonly secretsByItem: Map<string, SecretMask> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
@@ -186,6 +187,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private provenanceStored: boolean;
   private noting: Promise<unknown> = Promise.resolve();
   private notes: number = 0;
+  private hasUnansweredMessage: boolean = false;
 
   public readonly ceiling: ModeCeiling;
 
@@ -948,6 +950,19 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
+  public notePersonsMessage(): void {
+    this.hasUnansweredMessage = true;
+  }
+
+  public async answerPersonAsync(text: string): Promise<boolean> {
+    if (this.finished || !this.hasUnansweredMessage)
+      return false;
+    this.hasUnansweredMessage = false;
+    this.thinkingReported = false;
+    await this.appendDetailAsync(DetailKind.Text, text, { [ProtocolResources.answersPersonField]: true });
+    return true;
+  }
+
   private stampScratch(detail: TurnDetail): TurnDetail {
     if (detail.kind !== DetailKind.FileChange || !ReplyRun.isJsonObject(detail.payload))
       return detail;
@@ -1670,6 +1685,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async noteDetailAsync(reported: TurnDetail): Promise<void> {
+    if (this.isAnswerCall(reported))
+      return;
     await this.untilNotedAsync();
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
@@ -1695,6 +1712,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.writes?.note(detail.payload);
     await this.noteSubAgentAsync(detail);
     await this.notePlanApprovedAsync(detail);
+  }
+
+  private isAnswerCall(detail: TurnDetail): boolean {
+    const payload = ReplyRun.isJsonObject(detail.payload) ? detail.payload : {};
+    const ids = [detail.providerItemId, payload[ProtocolResources.toolUseIdField]].filter(t => Object.isString(t));
+    if (payload[ProtocolResources.servedToolField] === Resources.answerPersonTool)
+      for (const id of ids)
+        this.answerCalls.add(id);
+    else if (!ids.some(t => this.answerCalls.has(t)))
+      return false;
+    return true;
   }
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {

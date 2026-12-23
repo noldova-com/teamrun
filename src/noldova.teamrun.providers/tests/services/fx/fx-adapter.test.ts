@@ -494,6 +494,7 @@ export class FxAdapterTests {
 
     Assert.areEqual(Resources.formatForkUnavailable("fx"), fork.message);
     Assert.isNull(adapter.backgroundSubAgentsNote);
+    Assert.isTrue(adapter.answersPersonByTool);
   }
 
   @TestMethod

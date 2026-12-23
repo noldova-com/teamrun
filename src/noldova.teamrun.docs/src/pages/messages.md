@@ -547,7 +547,7 @@ While its replies' background work runs, the row keeps **Working for** whole bes
 These stay in view, whatever comes after them:
 
 - the last text of every finished reply, and the answer to your own message;
-- the first text a teammate writes after a message you sent into its running reply, which stays under that message;
+- the first text a teammate writes after a message you sent into its running reply, and the answer it gives you, which stay under that message;
 - a question or a permission, an error, a plan, a page, an image, an attachment, and a message to another chat that wasn't sent;
 - a reply that still works, with its live step, which gives way to that reply's answer once it ends.
 

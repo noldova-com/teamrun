@@ -81,6 +81,7 @@ import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 import { Resources } from "../resources.js";
 import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
+import { AnswerPersonTool } from "./answer-person-tool.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
@@ -335,7 +336,7 @@ export class RuntimePart implements IRuntimePart {
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
       TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.setChatSettings,
-      TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
+      TeamRunTools.answerPerson, TeamRunTools.ownSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
@@ -464,6 +465,7 @@ export class RuntimePart implements IRuntimePart {
     tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
     tools.register(TeamRunChanges.moveCommand, new CommandMoveTool(context.moduleId, handlerOf(MethodName.ReportCommandMove), engine));
+    tools.register(TeamRunTools.answerPerson, new AnswerPersonTool(context.moduleId, handlerOf(MethodName.PersonAnswer), engine));
     tools.register(TeamRunChanges.flag, new PersonFlagTool(context.moduleId, TeamRunChanges.flag, handlerOf(MethodName.PersonFlagAdd), engine,
       Resources.lineArgument, ProtocolResources.lineField, new Map([[Resources.suggestedAnswerArgument, ProtocolResources.suggestedAnswerField]])));
     tools.register(TeamRunChanges.removeFlag, new PersonFlagTool(context.moduleId, TeamRunChanges.removeFlag, handlerOf(MethodName.PersonFlagRemove),

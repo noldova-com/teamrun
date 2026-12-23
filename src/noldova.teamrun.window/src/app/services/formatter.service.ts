@@ -1310,7 +1310,8 @@ export class FormatterService {
     const said = texts.filter(t => !ChatDetails.isEmptyText(t.requiredDetail.text.trim()));
     const steered = steers.filter(t => FormatterService.isPersonsSteer(t)).map(t => FormatterService.steeredAtOf(t))
       .flatMap(at => said.filter(t => Date.parse(t.requiredDetail.createdAt) > at).slice(0, 1));
-    const answers = new Set([...steered, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
+    const given = said.filter(t => FormatterService.payloadOf(t.requiredDetail)?.[ProtocolResources.answersPersonField] === true);
+    const answers = new Set([...steered, ...given, ...this.isActive(message) ? [] : said.slice(-1)].map(t => t.key));
     const isLastTextOnly = ChatDetails.lastTextOnly();
 
     return new ReplyFold(isLastTextOnly, new Set(isLastTextOnly ? texts.map(t => t.key).filter(t => !answers.has(t)) : []), answers);

@@ -1040,6 +1040,7 @@ export class Resources {
     ["teamrun_reset_session", new ToolStepWords("Resetting a session", "Reset a session", "reset a session")],
     ["teamrun_move_command_to_background", new ToolStepWords("Moving a command to the background", "Moved a command to the background",
       "move a command to the background")],
+    ["teamrun_answer_person", new ToolStepWords("Answering you", "Answered you", "answer you")],
     ["teamrun_flag_for_person", new ToolStepWords("Adding a flag", "Added a flag", "add a flag")],
     ["teamrun_remove_flag", new ToolStepWords("Removing a flag", "Removed a flag", "remove a flag")],
     ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",

@@ -99,6 +99,14 @@ export class Resources {
     + "in a short message of its own, then go on with the work; don't keep the answer for the reply's end. "
     + "Write the answer as normal text: the person doesn't get what stays in your thinking, so an answer you only thought isn't given yet. "
     + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes.";
+  public static readonly answerPersonTool: string = "teamrun_answer_person";
+  public static readonly steeredToolInstructions: string = "When the person sends a message while your reply is running, answer it first, before your next step, "
+    + `with \`${Resources.answerPersonTool}\`: the person doesn't get what you write between two steps, only what that tool shows and your reply's last text. `
+    + "Then go on with the work; don't keep the answer for the reply's end. "
+    + "If the answer needs work first, say so in one line right away. If the message changes the work, say what changes. "
+    + "Use the tool only for that, never for progress.";
+  public static readonly noMessageToAnswer: string = "No message from the person waits for an answer in this reply, so nothing was shown. "
+    + "Write it in your reply's last text.";
   public static readonly mcpTokenBytes: number = 32;
   public static readonly mcpTokenRefused: string = "This MCP token names no member of a chat: TeamRun didn't issue it, or its teammate left the chat, or the chat was deleted.";
   public static readonly sessionTokenLifetime: number = 12 * 60 * 60 * 1000;
@@ -555,6 +563,7 @@ export class Resources {
   public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Plan tool",
     [InstructionKey.Steered]: "A message while a reply runs",
+    [InstructionKey.SteeredTool]: "A message while a reply runs, answered with a tool",
     [InstructionKey.Scratch]: "Scratch folder",
     [InstructionKey.ExtraFolders]: "Extra folders",
     [InstructionKey.HandOff]: "Handing work to a teammate",
@@ -664,6 +673,7 @@ export class Resources {
   public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
     [InstructionKey.Plan]: "Every turn",
     [InstructionKey.Steered]: "Every turn of providers that take a message while a reply runs",
+    [InstructionKey.SteeredTool]: "In its place on Claude Code, Pi and fx, with TeamRun's tools",
     [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
     [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
     [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",
@@ -3366,10 +3376,10 @@ export class Resources {
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
     scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits,
-    takesSteers: boolean = false): string {
+    takesSteers: boolean = false, answersByTool: boolean = false): string {
     const lines = [Resources.formatInstruction(InstructionKey.Plan, edits)];
     if (takesSteers)
-      lines.push(Resources.formatInstruction(InstructionKey.Steered, edits));
+      lines.push(Resources.formatInstruction(answersByTool ? InstructionKey.SteeredTool : InstructionKey.Steered, edits));
     if (!Object.isNull(scratch))
       lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
@@ -4500,6 +4510,8 @@ export class Resources {
         return Resources.planToolInstructions;
       case InstructionKey.Steered:
         return Resources.steeredInstructions;
+      case InstructionKey.SteeredTool:
+        return Resources.steeredToolInstructions;
       case InstructionKey.Scratch:
         return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
           + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "

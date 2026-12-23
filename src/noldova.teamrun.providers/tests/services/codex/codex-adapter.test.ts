@@ -2826,6 +2826,7 @@ export class CodexAdapterTests {
     Assert.isFalse("explorerMode" in adapter);
     Assert.areEqual("Codex runs the commands your Codex rules allow outside its read-only sandbox, and TeamRun can't turn those rules off for one chat, so an explorer there could change files.", adapter.explorerUnavailable);
     Assert.isFalse("backgroundSubAgentsNote" in adapter);
+    Assert.isFalse("answersPersonByTool" in adapter);
     Assert.isTrue(adapter.takesTeamRunTools);
     Assert.areEqual("plan", adapter.planMode);
     Assert.areEqual("workspace-write+on-request|read-only+on-request|workspace-write+on-request|danger-full-access+never|read-only+on-request|workspace-write+on-request",
