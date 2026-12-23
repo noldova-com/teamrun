@@ -47,6 +47,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
+import { WaitingGapCase } from "../../../fixtures/waiting-gap-case.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
@@ -435,7 +436,7 @@ describe("ConversationComponent", () => {
         expect(card?.width).toBeLessThan(column);
     });
 
-    it.each([{ count: 1, opened: false }, { count: 2, opened: false }, { count: 1, opened: true }, { count: 2, opened: true }])(
+    it.each([new WaitingGapCase(1, false), new WaitingGapCase(2, false), new WaitingGapCase(1, true), new WaitingGapCase(2, true)])(
       "keeps waiting rows at text spacing between the last step and the composer, count $count, steps opened $opened", async ({ count, opened }) => {
         AppearanceFixture.apply(undefined, mode);
         context.changeSetting(Resources.showLastTextOnlySetting, true);

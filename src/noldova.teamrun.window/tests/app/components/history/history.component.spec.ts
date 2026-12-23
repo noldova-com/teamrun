@@ -62,6 +62,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { JoinedFilesCase } from "../../../fixtures/joined-files-case.fixture";
 import { FooterFollowerCase } from "../../../fixtures/footer-follower-case.fixture";
 import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { HistorySamples } from "../../../fixtures/history-samples.fixture";
@@ -798,12 +799,12 @@ describe("HistoryComponent", () => {
     });
 
     it.each([
-      { onlyLast: true, received: false, answered: false },
-      { onlyLast: false, received: false, answered: false },
-      { onlyLast: true, received: true, answered: true },
-      { onlyLast: true, received: true, answered: false },
-      { onlyLast: false, received: true, answered: true },
-      { onlyLast: false, received: true, answered: false }
+      new JoinedFilesCase(true, false, false),
+      new JoinedFilesCase(false, false, false),
+      new JoinedFilesCase(true, true, true),
+      new JoinedFilesCase(true, true, false),
+      new JoinedFilesCase(false, true, true),
+      new JoinedFilesCase(false, true, false)
     ])("keeps the earlier files card still when steering a running reply (last text only $onlyLast, received $received, answered $answered)",
       async ({ onlyLast, received, answered }) => {
         context.changeSetting(Resources.showLastTextOnlySetting, onlyLast);
