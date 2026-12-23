@@ -12,5 +12,6 @@ export enum WorkEntryKind {
   Command = "Command",
   Empty = "Empty",
   Note = "Note",
-  Notice = "Notice"
+  Notice = "Notice",
+  Request = "Request"
 }

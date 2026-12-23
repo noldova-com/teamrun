@@ -1,0 +1,22 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (request(); as shown) {
+  <nol-permission-card [request]="shown" [detailLines]="resources.permissionDetailLines" [detailsExpanded]="controls.areDetailsShown(shown.id)"
+    (detailsExpandedChange)="controls.showDetails(shown.id, $event)" (decide)="decided.emit($event)">
+    @if (plan(); as plan) {
+      <ng-template nolPermissionDetails>
+        <nol-teamrun-plan-approval [plan]="plan.text" [steps]="plan.steps" [further]="shown.details" [mentions]="mentions()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+      </ng-template>
+    }
+  </nol-permission-card>
+} @else {
+  <nol-teamrun-question-card [approval]="row().approval" [requester]="source().name" [answer]="answer()" [controls]="controls" [readOnly]="readOnly()" [askedAbove]="row().words"
+    [chatTitleOf]="chatTitleOf" [mentions]="mentions()" (answered)="answered.emit($event)" (skipped)="skipped.emit()"
+    (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
+}

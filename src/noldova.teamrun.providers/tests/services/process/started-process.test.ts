@@ -18,6 +18,8 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 @TestClass
 export class StartedProcessTests {
   private static readonly WRITES: number = 1000;
+  private static readonly PIECE_LENGTH: number = 1000;
+  private static readonly TURNS: number = 100;
 
   @TestMethod
   public async passesInputAndOutputThroughOnceAttachedAndClosesAfterTheEnd(): Promise<void> {
@@ -117,11 +119,12 @@ export class StartedProcessTests {
   @TestMethod
   public async keepsAFloodInOrderAndTakesNoMoreOfItThanItsReaderDoes(): Promise<void> {
     const started = new StartedProcess();
-    const output = new FloodedOutput();
+    const output = new FloodedOutput(StartedProcessTests.PIECE_LENGTH);
     const errors = new PassThrough();
     started.attach(42, new PassThrough(), output, errors, () => Promise.resolve());
-    const turns = started.stdout.writableHighWaterMark + started.stdout.readableHighWaterMark;
-    for (let turn = 0; turn < turns; turn++)
+    await Wait.until(() => started.stdout.writableNeedDrain, "The output's buffers didn't fill.");
+    const full = output.pieces;
+    for (let turn = 0; turn < StartedProcessTests.TURNS; turn++)
       await new Promise(resolve => setImmediate(resolve));
     const untaken = output.pieces;
     let read = "";
@@ -135,8 +138,8 @@ export class StartedProcessTests {
     started.end(0, null);
     await closed;
 
-    Assert.isTrue(untaken < turns / 2, `${untaken} pieces were taken without a reader.`);
-    Assert.areEqual(Array.from({ length: output.pieces }, (_, index) => `${index} `).join(""), read);
+    Assert.isTrue(untaken - full <= 1, `${untaken - full} pieces were taken without a reader once the buffers were full.`);
+    Assert.areEqual(Array.from({ length: output.pieces }, (_, index) => output.textOf(index)).join(""), read);
   }
 
   @TestMethod

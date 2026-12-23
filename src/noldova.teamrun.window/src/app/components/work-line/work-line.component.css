@@ -153,7 +153,7 @@
 }
 
 .work-live > .work-tools:has(.nol-button-text) {
-  flex-shrink: 1;
+  flex-shrink: 10000000;
   min-width: calc(2 * var(--nol-icon-button-target));
 }
 
@@ -466,6 +466,10 @@
 .work-row.plain {
   cursor: default;
   user-select: text;
+}
+
+.work-request {
+  grid-column: 3 / -1;
 }
 
 .work-mark {

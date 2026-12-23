@@ -1,0 +1,101 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-teamrun-answer-toggle {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nol-teamrun-answer-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-width: 0;
+}
+
+.nol-teamrun-answer-chevron {
+  flex: none;
+  width: var(--nol-icon);
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-icon);
+  line-height: 1;
+}
+
+.nol-teamrun-answer-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.nol-teamrun-answer-words.whole {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.nol-teamrun-answer-code {
+  font-family: var(--nol-font-mono);
+  font-size: var(--nol-text-code);
+}
+
+.nol-teamrun-answered .nol-teamrun-answer-toggle {
+  max-width: 100%;
+}
+
+.nol-teamrun-answered .nol-teamrun-answer-line {
+  gap: 0;
+  min-height: var(--nol-pointer-target);
+}
+
+.nol-teamrun-answered .nol-teamrun-answer-words {
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-answered .nol-teamrun-answer-toggle:hover :is(.nol-teamrun-answer-words, .nol-teamrun-answer-where, .nol-teamrun-answer-outcome, .nol-teamrun-answer-chevron) {
+  color: var(--nol-text);
+}
+
+.nol-teamrun-answered .nol-teamrun-answer-chevron {
+  margin-inline-start: var(--nol-space-1);
+  color: inherit;
+}
+
+.nol-teamrun-answer-where {
+  min-width: 4ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.nol-teamrun-answer-outcome {
+  flex: none;
+  white-space: pre;
+}
+
+@container (width < 30rem) {
+  .nol-teamrun-answer-where,
+  .nol-teamrun-answer-by {
+    display: none;
+  }
+}
+
+.nol-teamrun-answer-denied {
+  color: var(--nol-text-muted);
+}

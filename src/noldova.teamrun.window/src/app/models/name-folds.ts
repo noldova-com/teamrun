@@ -17,6 +17,7 @@ import { FormatterService } from "../services/formatter.service";
 import type { HeaderGroups } from "./header-groups";
 import { KeptReplies } from "./kept-replies";
 import { MessageHeaders } from "./message-headers";
+import { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
 import type { SourceChoices } from "./source-choices";
 import type { SourceRows } from "./source-rows";
@@ -36,7 +37,7 @@ export class NameFolds {
 
   public isOpen(message: Message): boolean {
     const names = this.choices.names();
-    return this.groups.partOf(message).members.some(t => names.has(t.id));
+    return this.keysOf(message).some(t => names.has(t));
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -44,11 +45,18 @@ export class NameFolds {
     const before = this.groups.earlierOf(reply);
     if (!isWhole && this.rows.work.isUnderLine(reply))
       return !Object.isNull(before) && this.rows.work.isLineOpenOver(reply);
-    return isWhole && this.choices.names().has(reply.id) || !Object.isNull(before) && this.isRowOpen(before);
+    return isWhole && this.isSectionOpen(this.keyOf(reply)) || !Object.isNull(before) && this.isRowOpen(before);
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    const ids = this.groups.partOf(message).members.map(t => t.id);
+    this.chooseSections(this.keysOf(message), isOpen);
+  }
+
+  public isSectionOpen(key: string): boolean {
+    return this.choices.names().has(key);
+  }
+
+  public chooseSections(ids: readonly string[], isOpen: boolean): void {
     this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
   }
 
@@ -88,15 +96,24 @@ export class NameFolds {
 
   public holdsMore(message: Message): boolean {
     const part = this.groups.partOf(message);
-    return this.countsIn(part).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t));
+    return this.countsIn(part, message).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t.id === message.id ? message : t));
   }
 
-  public countsOf(message: Message): readonly string[] {
-    return this.countsIn(this.groups.partOf(message));
+  public countsOf(message: Message, part: ReplyPart = this.groups.partOf(message)): readonly string[] {
+    return this.countsIn(part, message);
   }
 
   public repliesInView(message: Message): readonly Message[] {
     return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
+  }
+
+  private keysOf(message: Message): readonly string[] {
+    const part = this.groups.partOf(message);
+    return part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id);
+  }
+
+  private keyOf(message: Message): string {
+    return this.rows.reasons.steersOf(message).findLast(MessageHeaders.isOwnWords)?.id ?? message.id;
   }
 
   private closedNameOverLine(run: WorkRun): Message | null {
@@ -121,9 +138,9 @@ export class NameFolds {
     return this.formatter.foldOf(message, this.formatter.segments(message).filter(t => t.key !== unshown), this.rows.reasons.steersOf(message)).foldedKeys.size > 0;
   }
 
-  private countsIn(part: ReplyPart): readonly string[] {
+  private countsIn(part: ReplyPart, message: Message): readonly string[] {
     const lines = part.lines.filter(t => !this.staysInView(t));
-    const messages = [...part.members, ...lines.flatMap(t => t.messages)];
+    const messages = [...part.members, ...lines.flatMap(t => t.messages)].map(t => t.id === message.id ? message : t);
     const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? [this.formatter.endedTaskOf(t)].filter(task => !Object.isNull(task)));
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
     const reminders = tasks.filter(t => t.kind === ProtocolResources.wakeReminderTask).length;
@@ -131,7 +148,9 @@ export class NameFolds {
     const ended = tasks.length;
     const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
     const names = [...new Set(received.flatMap(t => t.names))];
-    const work = ended === 0 ? [] : [Resources.formatTasksWakeLabel(ended, failed, agents, reminders)];
+    const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders);
+    const told = [finished, RequestEntry.tallyOf(lines.flatMap(t => t.requests))].filter(t => t.length > 0);
+    const work = told.length === 0 ? [] : [told.join(Resources.workSeparator)];
     if (received.length === 0)
       return work;
     const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;

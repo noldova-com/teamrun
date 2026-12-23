@@ -9,6 +9,7 @@
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { WorkEntryKind } from "../enums/work-entry-kind";
+import { RequestEntry } from "./request-entry";
 import { SearchMatch } from "./search-match";
 import type { WaitingEntry } from "./waiting-entry";
 import type { WorkEntry } from "./work-entry";
@@ -22,6 +23,7 @@ export class WorkRun {
   public readonly commands: number;
   public readonly failedTasks: number;
   public readonly emptyReplies: readonly Message[];
+  public readonly requests: readonly RequestEntry[];
   public readonly listed: readonly WorkEntry[];
 
   public constructor(public readonly first: Message, public readonly messages: readonly Message[], public readonly entries: readonly WorkEntry[],
@@ -36,6 +38,7 @@ export class WorkRun {
     this.commands = new Set(entries.filter(t => t.kind === WorkEntryKind.Command).map(t => t.sourceKey)).size;
     this.failedTasks = new Set(entries.filter(t => t.isFailedTask).map(t => t.sourceKey)).size;
     this.emptyReplies = entries.filter(t => t.kind === WorkEntryKind.Empty).map(t => t.message);
+    this.requests = entries.filter(t => t instanceof RequestEntry);
     const others = entries.filter(t => t.kind !== WorkEntryKind.Empty);
     this.listed = others.length > 0 ? others : entries;
   }

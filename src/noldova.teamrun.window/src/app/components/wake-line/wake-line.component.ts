@@ -26,6 +26,7 @@ import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
+import { OrganizationPlace } from "../../models/organization-place";
 import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -33,6 +34,7 @@ import { WakeTaskRow } from "../../models/wake-task-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
+import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
@@ -50,6 +52,7 @@ export class WakeLineComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
 
   private readonly fallback: MessageControlState = new MessageControlState();
 
@@ -164,6 +167,11 @@ export class WakeLineComponent {
 
   protected toggle(): void {
     this.controls().wakeChoice.set(!this.isOpen());
+  }
+
+  protected chatLabelOf(chat: Chat): string {
+    const ids = this.store.teammates().filter(t => t.name === this.label()).map(t => t.id);
+    return OrganizationPlace.labelOf(chat, ids, this.organizations.organizations(), t => Resources.formatSenderChat(t));
   }
 
   protected chatOf(chatId: string): Chat | null {

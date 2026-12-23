@@ -14,18 +14,17 @@ import type { FoldWidths } from "./fold-widths";
 export class ComposerBar {
   public static readonly unfolded: number = 0;
   public static readonly lineHidden: number = 1;
-  public static readonly tight: number = 2;
-  public static readonly buttonShort: number = 3;
-  public static readonly gaugeText: number = 4;
-  public static readonly accessIcon: number = 5;
-  public static readonly gaugeHidden: number = 6;
-  public static readonly accessInMenu: number = 7;
+  public static readonly buttonShort: number = 2;
+  public static readonly gaugeText: number = 3;
+  public static readonly accessIcon: number = 4;
+  public static readonly gaugeHidden: number = 5;
+  public static readonly accessInMenu: number = 6;
   public static readonly shortestName: number = 5;
 
   private static readonly tolerance: number = 0.01;
 
   public readonly width: number;
-  public readonly insets: FoldWidths;
+  public readonly inset: number;
   public readonly cardMaxWidth: number;
   public readonly cardChrome: number;
   public readonly gap: number;
@@ -36,10 +35,10 @@ export class ComposerBar {
   public readonly pickerMinimum: number;
   public readonly line: number | null;
 
-  public constructor(width: number, insets: FoldWidths, cardMaxWidth: number, cardChrome: number, gap: number, ends: number, access: AccessWidths,
+  public constructor(width: number, inset: number, cardMaxWidth: number, cardChrome: number, gap: number, ends: number, access: AccessWidths,
     gauge: FoldWidths | null, picker: FoldWidths, pickerMinimum: number, line: number | null) {
     this.width = width;
-    this.insets = insets;
+    this.inset = inset;
     this.cardMaxWidth = cardMaxWidth;
     this.cardChrome = cardChrome;
     this.gap = gap;
@@ -52,14 +51,11 @@ export class ComposerBar {
   }
 
   public fold(): number {
+    const room = Math.min(this.width - this.inset, this.cardMaxWidth) - this.cardChrome;
     for (let fold = ComposerBar.unfolded; fold < ComposerBar.accessInMenu; fold++)
-      if (this.need(fold) <= this.room(fold) + ComposerBar.tolerance)
+      if (this.need(fold) <= room + ComposerBar.tolerance)
         return fold;
     return ComposerBar.accessInMenu;
-  }
-
-  private room(fold: number): number {
-    return Math.min(this.width - this.insets.widthAt(fold >= ComposerBar.tight), this.cardMaxWidth) - this.cardChrome;
   }
 
   private need(fold: number): number {

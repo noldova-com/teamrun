@@ -748,20 +748,19 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Stopped));
     const ended = await stopping;
     const read = await service.readAsync(new BackgroundTaskIdParams(stopped.id));
-    const cleared = await service.clearFinishedAsync(new BackgroundTaskClearParams(chat.id, BackgroundTasksServiceTests.later));
+    await Assert.throwsAsync(() => service.clearFinishedAsync(new BackgroundTaskClearParams(chat.id, BackgroundTasksServiceTests.later)), ServiceException);
     await service.closeAsync();
     const notSaved = host.log.lines.filter(t => t.includes("couldn't be saved"));
 
     Assert.areEqual(BackgroundTaskStatus.Stopped, ended.status);
     Assert.areEqual("done\n", read.output);
-    Assert.areEqual(1, cleared.count);
-    Assert.areEqual(`${running.id} Running`, (await service.listAsync(new ChatIdParams(chat.id))).map(t => `${t.id} ${t.status}`).join());
+    Assert.areEqual(`${running.id} Running,${stopped.id} Stopped`, (await service.listAsync(new ChatIdParams(chat.id))).map(t => `${t.id} ${t.status}`).join());
     Assert.areEqual(JSON.stringify([stopped.id, running.id, stopped.id, running.id]), JSON.stringify(notSaved.map(t => /task (\S+) couldn't/.exec(t)?.[1])));
-    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("A chat's cleared background tasks couldn't be deleted, so they return after a restart: ")).length);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("A chat's finished background tasks couldn't be deleted, so they stay listed: ")).length);
   }
 
   @TestMethod
-  public async keepsEveryRowOfAClearThatFailsPartway(): Promise<void> {
+  public async keepsEveryTaskOfAClearThatFailsPartwayTellingNoWindowAndClearsThemOnceTheDatabaseTakesIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const service = new BackgroundTasksService(host.events, 0, 50, host.log, host.context);
@@ -772,11 +771,37 @@ export class BackgroundTasksServiceTests {
     await host.context.database.connection.executeAsync(new SqlQuery(
       `CREATE TRIGGER keepLast BEFORE DELETE ON backgroundTasks WHEN OLD.id = '${last.id}' BEGIN SELECT RAISE(ABORT, 'kept'); END`));
 
-    const cleared = await service.clearFinishedAsync(new BackgroundTaskClearParams(chat.id, BackgroundTasksServiceTests.later));
+    const params = new BackgroundTaskClearParams(chat.id, BackgroundTasksServiceTests.later);
+    const listed = JSON.stringify((await service.listAsync(new ChatIdParams(chat.id))).map(t => t.toJson()));
+    const refused = await Assert.throwsAsync(() => service.clearFinishedAsync(params), ServiceException);
+    const kept = JSON.stringify((await service.listAsync(new ChatIdParams(chat.id))).map(t => t.toJson()));
+    const rows = await BackgroundTasksServiceTests.rowsAsync(host, chat.id);
+    const told = host.listener.count(EventName.BackgroundTasksCleared);
+    await host.context.database.connection.executeAsync(new SqlQuery("DROP TRIGGER keepLast"));
+    const cleared = await service.clearFinishedAsync(params);
 
-    Assert.areEqual(2, cleared.count);
-    Assert.areEqual(2, await BackgroundTasksServiceTests.rowsAsync(host, chat.id));
-    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("A chat's cleared background tasks couldn't be deleted")).length);
+    Assert.areEqual(ErrorCode.Internal, refused.info.name);
+    Assert.isTrue(/^The finished tasks couldn't be deleted, so they're still listed: .*kept/.test(refused.message));
+    Assert.areEqual(listed, kept);
+    Assert.areEqual("2:0", `${rows}:${told}`);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("A chat's finished background tasks couldn't be deleted")).length);
+    Assert.areEqual("2:0:1", [cleared.count, await BackgroundTasksServiceTests.rowsAsync(host, chat.id),
+      host.listener.count(EventName.BackgroundTasksCleared)].join(":"));
+    Assert.areEqual(0, (await service.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  public async countsAndTellsTwoClearsAtOnceOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await BackgroundTasksServiceTests.startAsync(host.tasks, chat.id, "t1", "npm test");
+    await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
+    const params = new BackgroundTaskClearParams(chat.id, BackgroundTasksServiceTests.later);
+
+    const cleared = await Promise.all([host.tasks.clearFinishedAsync(params), host.tasks.clearFinishedAsync(params)]);
+
+    Assert.areEqual("1,0", cleared.map(t => t.count).join());
+    Assert.areEqual(1, host.listener.count(EventName.BackgroundTasksCleared));
   }
 
   @TestMethod

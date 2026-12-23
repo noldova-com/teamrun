@@ -353,7 +353,7 @@ export class FormatterService {
 
   private isNoteAlone(detail: MessageDetail): boolean {
     return detail.kind === DetailKind.Note && !this.isUnseenNote(detail) && Object.isNull(this.toolName(detail))
-      && Object.isNull(this.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
+      && Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isString(FormatterService.payloadOf(detail)?.[Resources.itemTypeField]);
   }
 
   public changesNotesOf(message: Message): readonly string[] {
@@ -413,8 +413,8 @@ export class FormatterService {
     return message.details.some(t => this.isWrittenNote(t));
   }
 
-  public planOf(message: Message): ReplyPlan | null {
-    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(message));
+  public planOf(message: Message, source: Message = message): ReplyPlan | null {
+    return this.planAsShown(ReplyPlan.ofDetails(message.details), this.isActive(source));
   }
 
   public checklistOf(plan: ReplyPlan | null): Plan | null {
@@ -980,12 +980,12 @@ export class FormatterService {
   }
 
   private answerCall(detail: MessageDetail, activities: readonly ActivityEntry[][], steps: ActivityEntry[]): boolean {
-    const id = Object.isNull(this.toolName(detail)) ? this.toolUseIdOf(detail) : null;
+    const id = Object.isNull(this.toolName(detail)) ? FormatterService.toolUseIdOf(detail) : null;
     if (Object.isNull(id))
       return false;
     for (let index = activities.length; index >= 0; index--) {
       const entries = activities[index] ?? steps;
-      const answered = entries.findLastIndex(t => Object.isNull(t.result) && this.toolUseIdOf(t.detail) === id);
+      const answered = entries.findLastIndex(t => Object.isNull(t.result) && FormatterService.toolUseIdOf(t.detail) === id);
       const entry = entries[answered];
       if (!Object.isUndefined(entry)) {
         entries[answered] = new ActivityEntry(entry.detail, detail);
@@ -996,7 +996,7 @@ export class FormatterService {
   }
 
   private isTracked(detail: MessageDetail): boolean {
-    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(this.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
+    return !Object.isNull(this.stepStatusOf(detail)) || (!Object.isNull(FormatterService.toolUseIdOf(detail)) && !Object.isNull(this.toolName(detail)));
   }
 
   private ownToolTitleOf(entry: ActivityEntry, status: ToolCallStatus, roster: StepRoster): string | null {
@@ -1082,7 +1082,7 @@ export class FormatterService {
     return Object.isString(status) ? status : null;
   }
 
-  private toolUseIdOf(detail: MessageDetail): string | null {
+  public static toolUseIdOf(detail: MessageDetail): string | null {
     const id = FormatterService.payloadOf(detail)?.[Resources.toolUseIdField];
     return Object.isString(id) ? id : null;
   }

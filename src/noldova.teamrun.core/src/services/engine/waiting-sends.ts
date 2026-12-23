@@ -87,7 +87,7 @@ export class WaitingSends {
   private readonly slow: Set<string> = new Set();
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly followUrgent: IEngineCallbacks["followUrgent"];
-  private readonly stopAsync: IEngineCallbacks["stopAsync"];
+  private readonly stopForSendAsync: IEngineCallbacks["stopForSendAsync"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
   private readonly endSending: IEngineCallbacks["endSending"];
@@ -114,7 +114,7 @@ export class WaitingSends {
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
     this.findGroup = callbacks.findGroup;
     this.followUrgent = callbacks.followUrgent;
-    this.stopAsync = callbacks.stopAsync;
+    this.stopForSendAsync = callbacks.stopForSendAsync;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.beginSending = callbacks.beginSending;
     this.endSending = callbacks.endSending;
@@ -607,8 +607,7 @@ export class WaitingSends {
   private async deliverWaitingAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {
     const group = this.findGroup(message.chatId);
     if (message.delivery === MessageDelivery.StopAndSend && !Object.isNull(group) && this.state.agentStops.interrupts(message.id, fromOutside))
-      for (const item of group)
-        await this.stopAsync(item);
+      await this.stopForSendAsync(message.chatId, group);
     else
       await this.sendWaitingAsync(message.chatId, true);
   }

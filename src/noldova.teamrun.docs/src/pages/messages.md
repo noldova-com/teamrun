@@ -203,6 +203,7 @@ Urgent messages count toward the **Teammate hand-offs** limit, so two teammates 
 ### Several messages from other chats
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
+Permission requests and questions of teammates that [wait for you in this chat](organization-messages.md#when-a-teammate-waits-for-you) go into the line once they're answered, counted by their answers, such as **2 requests allowed, 1 denied**.
 Click it to see a row for each message, in order, and again to fold them into one.
 While a reply works, clicking the green dot or the words after it does the same.
 The times run from the first message to the last, or to when the last reply or background task of the line ended.
@@ -307,6 +308,14 @@ Its arrow opens **Other ways to send**, which lists each way with its key.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
 The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
+The teammate's name appears again below your message.
+Each arrow opens the steps for just that part of the reply.
+**Copy** copies that part's text.
+With **Show only a reply's last text** on, the last text of each finished part stays visible.
+A task that started above your message stays there while it runs.
+Use **Stop** on the last part to stop the reply.
+The files card and **Show stats** on the last part cover the whole reply.
+
 Claude Code takes one while it uses a tool.
 A command, sub-agent, web search or other tool that runs then moves to the background and goes on there, its step says **Moved to the background**, and its result still reaches the teammate.
 While Claude Code writes or thinks, the message waits for its next tool, and while a permission or question waits for you, until you answer it.
