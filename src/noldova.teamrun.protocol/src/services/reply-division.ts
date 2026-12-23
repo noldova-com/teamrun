@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import type { Message } from "../models/message.js";
 import { ReplyPart } from "../models/reply-part.js";
@@ -37,7 +37,11 @@ export class ReplyDivision {
   }
 
   private static intoOf(payload: JsonValue): string | null {
-    const into = Object.isObject(payload) && !Array.isArray(payload) ? payload[Resources.steeredIntoField] : null;
+    const into = ReplyDivision.isJsonObject(payload) ? payload[Resources.steeredIntoField] : null;
     return Object.isString(into) ? into : null;
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }
