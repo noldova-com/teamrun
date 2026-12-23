@@ -1458,7 +1458,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In chat titles and messages, the first and last spaces of a query each match a space, a line break (CR or LF) or the corresponding end of the text.
   For example, `" AI "` finds "AI tools" and "Ask AI" and excludes "AI!" and "main".
   Inner spaces remain literal.
-  If the case-expanded GLOB would exceed SQLite’s 50,000-byte pattern limit, the search returns no results and leaves the query intact.
+  If the case-expanded GLOB would exceed SQLite’s 50,000-byte pattern limit, `ChatFind`, `MessageSearch` and `ChatSearch` refuse with `TooLarge` and a message that asks for a shorter part of the text.
+  `teamrun search` prints that message; the window never asks for so much, since Noldova Desktop's search takes up to 256 characters, says so past them and keeps the text.
   A GLOB checks these boundaries on the text padded with one space at each end before applying the result and count limits.
   If the query has at least three characters but the inner text has fewer, this check reads the index text directly.
   Trigrams alone would miss a message containing only "AI".
