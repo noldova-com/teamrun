@@ -18,11 +18,13 @@ import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { SessionOpening } from "../../enums/session-opening.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
@@ -31,7 +33,8 @@ import type { LaunchServers } from "../../models/launch-servers.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
+import type { SessionReminder } from "../../models/session-reminder.js";
+import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import type { WorkFolder } from "../../models/work-folder.js";
@@ -83,6 +86,7 @@ export class ReplyTurns {
   private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
@@ -116,6 +120,7 @@ export class ReplyTurns {
     this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.isIdleAsync = callbacks.isIdleAsync;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
@@ -196,9 +201,7 @@ export class ReplyTurns {
       else {
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
         const scratch = this.context.chatScratch.prepare(reply.chatId);
-        const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
-          Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
-          scratch, extras, edits);
+        const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const told = (text: string): string => {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : text;
@@ -250,6 +253,49 @@ export class ReplyTurns {
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);
     item.end();
+  }
+
+  public async openSessionAsync(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings,
+    reminder: SessionReminder): Promise<SessionOpening> {
+    const reply = item.message;
+    const adapter = this.registry.get(requested.kind);
+    if (Object.isUndefined(adapter.openSessionAsync))
+      return SessionOpening.Unsupported;
+    const command = await this.readCommand();
+    const edits = await this.context.instructionEdits.readTextsAsync();
+    const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
+    const run = this.createRun(item, folder, requested);
+    run.closeQuietly();
+    const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
+    const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
+    try {
+      const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null);
+      if (!Object.isNull(refusal))
+        return SessionOpening.Refused;
+      const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+      const scratch = this.context.chatScratch.prepare(reply.chatId);
+      const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
+      const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
+      const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
+      if (!await this.isIdleAsync(reply.chatId))
+        return SessionOpening.Busy;
+      await adapter.openSessionAsync(new TurnRequest(servers.provider, folder.path, Resources.reminderNote, requested, reminder.sessionId, [],
+        instructionsOf(hasTools), null, { ...command?.environment, ...SenderEnvironment.of(token) }, false, tools, servers.shared.servers, null,
+        undefined, servers.shared.values, hasTools ? instructionsOf(false) : null, false, null, this.readIdleCompaction(), scratch, extras,
+        memories, true, edits), reminder.reminder, run, item.run.signal);
+      return SessionOpening.Opened;
+    }
+    finally {
+      leaveScratch();
+      this.toolCalls.closeTools(tools);
+    }
+  }
+
+  private static instructionsOf(adapter: IProviderAdapter, item: ReplyWork, command: TeammateCommand | null, withTools: boolean, scratch: string,
+    extras: readonly string[], edits: ReadonlyMap<string, string>): string {
+    return Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, withTools,
+      Object.isNullOrUndefined(adapter.backgroundSubAgentsNote) ? null : Resources.formatInstruction(adapter.backgroundSubAgentsNote, edits),
+      scratch, extras, edits);
   }
 
   public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
@@ -306,15 +352,10 @@ export class ReplyTurns {
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
   }
 
-  private async plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
-    if (!await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
+  private plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {
     const reply = item.message;
-    const selection = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal]));
-    if (signal.aborted || !await run.hasLeftPlanAsync())
-      return SharedMcpSelection.none;
-    await run.noteServersAsync(selection.notes);
-    return selection;
+    return ReadOnlyLaunch.plannedServersAsync(run, null, signal, () =>
+      this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, AbortSignal.any([item.run.signal, signal])));
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {

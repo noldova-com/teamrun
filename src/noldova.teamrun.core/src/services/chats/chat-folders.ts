@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { access, cp, lstat, mkdir, readdir, readlink, realpath, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChatFolderEntry } from "../../models/chat-folder-entry.js";
 import { Resources } from "../../resources.js";
+import { OwnFiles } from "../removals/own-files.js";
 
 export class ChatFolders {
   private readonly root: string;
@@ -28,8 +29,8 @@ export class ChatFolders {
     return join(this.root, chatId);
   }
 
-  public exists(chatId: string): boolean {
-    return existsSync(this.pathOf(chatId));
+  public find(chatId: string): string | null {
+    return OwnFiles.find(dirname(this.root), [Resources.chatsDirectoryName, chatId]);
   }
 
   public prepare(chatId: string): string {
@@ -45,12 +46,6 @@ export class ChatFolders {
       renameSync(written, head);
     }
     return folder;
-  }
-
-  public list(): readonly string[] {
-    if (!existsSync(this.root))
-      return [];
-    return readdirSync(this.root, { withFileTypes: true }).filter(t => t.isDirectory()).map(t => t.name);
   }
 
   public async countFilesAsync(chatId: string): Promise<number> {
@@ -96,7 +91,9 @@ export class ChatFolders {
   }
 
   public remove(chatId: string): void {
-    rmSync(this.pathOf(chatId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+    const folder = this.find(chatId);
+    if (!Object.isNull(folder))
+      rmSync(folder, { recursive: true, force: true, maxRetries: Resources.removeRetries });
   }
 
   private async entriesOfAsync(chatId: string): Promise<readonly ChatFolderEntry[]> {

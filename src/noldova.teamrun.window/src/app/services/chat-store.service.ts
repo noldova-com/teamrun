@@ -98,6 +98,7 @@ import {
   MessagePageParams,
   MessageSendParams,
   MessageSendResult,
+  MessagesMovedPayload,
   MessageStatus,
   MethodName,
   NameOrder,
@@ -260,6 +261,8 @@ export class ChatStoreService {
   private readonly leavingProviders: Set<string> = new Set();
   private readonly runningSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
+  private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private foundKindSearches: number = 0;
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installChecksSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -392,6 +395,12 @@ export class ChatStoreService {
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly startingKind: Signal<string | null> = computed(() => {
+    const offered = this.enabledProviders().length > 0 ? this.enabledProviders() : this.providers();
+    return this.kinds().find(t => offered.some(u => u.kind === t.id))?.id ?? null;
+  });
+  public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
+    .filter(t => this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed).map(t => t.displayName));
   public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
     const keys = this.apiKeysSignal();
     return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
@@ -2194,6 +2203,13 @@ export class ChatStoreService {
     return (enabled.find(t => t.id === usual) ?? enabled[0])?.id ?? null;
   }
 
+  public inheritedChoiceOf(choice: ComposerSettings | null): ComposerSettings | null {
+    const providers = this.providers().filter(t => t.kind === choice?.kind);
+    if (Object.isNull(choice) || providers.length === 0)
+      return null;
+    return Object.isNull(choice.providerId) || providers.some(t => t.id === choice.providerId) ? choice : choice.withProvider(this.startingProviderOf(choice.kind));
+  }
+
   public startingChoiceOf(teammateIds: readonly string[], found: ComposerSettings | null): ComposerSettings | null {
     const enabled = this.enabledProviders();
     const members = new Set(teammateIds);
@@ -2395,6 +2411,14 @@ export class ChatStoreService {
     if (isRead)
       this.markLoaded(Resources.toolsLoad);
     return isRead;
+  }
+
+  public async searchFoundKinds(): Promise<void> {
+    this.foundKindSearches += 1;
+    const search = this.foundKindSearches;
+    const profiles = await this.discoverProfiles(() => undefined, this.kinds().map(t => t.id), false);
+    if (search === this.foundKindSearches)
+      this.foundKindsSignal.set(new Set(profiles?.map(t => t.kind)));
   }
 
   public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
@@ -2614,6 +2638,12 @@ export class ChatStoreService {
         this.rememberSessionResets([message]);
         this.rememberSteers([message]);
         this.completeLater(message);
+        break;
+      }
+      case EventName.MessagesMoved: {
+        const payload = MessagesMovedPayload.fromJson(event.payload);
+        this.captureEvent(event, JSON.stringify([EventName.MessagesMoved, payload.chatId, payload.fromSequence]));
+        this.applyMoved(payload.chatId, payload.messages.map(t => this.withHeldDetails(t)));
         break;
       }
       case EventName.PlanUsageUpdated:
@@ -3794,6 +3824,29 @@ export class ChatStoreService {
       window.pendingPosition.set(null);
     const removedIds = new Set(window.history()?.removeFrom(payload.fromSequence));
     this.updateApprovals(t => t.filter(u => !removedIds.has(u.messageId)));
+  }
+
+  private applyMoved(conversationId: string, messages: readonly Message[]): void {
+    for (const message of messages)
+      this.trackWorking(message);
+    this.lastRepliesSignal.update(t => messages.reduce((all, message) => LastReply.merge(all, LastReply.ofMessage(message)), t));
+    this.rememberSteers(messages);
+    const position = this.positions.get(conversationId);
+    if (!Object.isUndefined(position))
+      this.positions.set(conversationId, position.placed(messages));
+    const window = this.windowOf(conversationId);
+    const history = window?.history() ?? null;
+    if (Object.isNull(window) || Object.isNull(history))
+      return;
+
+    if (this.conversationsInViewSignal().includes(conversationId))
+      for (const message of messages.filter(t => Object.isNull(history.find(t.id))))
+        this.arrivedMessages.set(message.id, conversationId);
+    window.pendingPosition.update(t => t?.placed(messages) ?? null);
+    const index = this.indexFor(conversationId);
+    index.place(messages);
+    window.index.set(index.entries);
+    history.place(messages);
   }
 
   private applyDetail(payload: DetailEventPayload): void {

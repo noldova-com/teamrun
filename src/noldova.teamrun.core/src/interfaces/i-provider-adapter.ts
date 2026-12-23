@@ -15,6 +15,7 @@ import type { ProfileSearch } from "../models/profile-search.js";
 import type { SessionCompaction } from "../models/session-compaction.js";
 import type { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
 import type { SignInCheck } from "../models/sign-in-check.js";
+import type { TurnReminder } from "../models/turn-reminder.js";
 import type { TurnRequest } from "../models/turn-request.js";
 import type { TurnResult } from "../models/turn-result.js";
 import type { IProviderKindInstallation } from "./i-provider-kind-installation.js";
@@ -53,6 +54,8 @@ export interface IProviderAdapter {
   listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
   forkSession(request: ForkRequest): Promise<ForkedSession>;
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
+  openSessionAsync?(request: TurnRequest, reminder: TurnReminder, listener: ITurnListener, signal: AbortSignal): Promise<void>;
+  sessionOpenedAt?(nativeSessionId: string): number | null;
   readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;

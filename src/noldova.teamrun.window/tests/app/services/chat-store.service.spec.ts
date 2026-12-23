@@ -80,6 +80,7 @@ import {
   MessageDelivery,
   MessageSendParams,
   MessageSendResult,
+  MessagesMovedPayload,
   MessageStatus,
   MethodName,
   OrganizationChat,
@@ -131,6 +132,7 @@ import {
   WindowIdParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
+import declaration from "@noldova/teamrun/module.json";
 import { LaunchArgumentRefusedException, LaunchedTerminal, TerminalEnd, TerminalLauncher, TerminalShellKind } from "@noldova/terminal.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -290,12 +292,13 @@ describe("ChatStoreService", () => {
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.detailAppended", "teamrun.detailUpdated",
-      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated",
+      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammatePullRequestsChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
+    expect(context.events.filter(t => !declaration.contributes.events.includes(t))).toEqual([]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
 
     store.dispose();
@@ -2435,6 +2438,47 @@ describe("ChatStoreService", () => {
     expect(steers()).toEqual(["s2"]);
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     expect(steers()).toEqual([]);
+  });
+
+  it("puts messages before the waiting ones in one change, with the index, the steers, the working replies and the reader's place", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered.slice(0, 4), t).toJson());
+    await store.initialize();
+    store.rememberPosition("c1", new ReadingPosition("m3", 3, 20));
+    await store.selectConversation("c1");
+    await store.conversationInView("c1");
+    const history = store.history();
+    const lengths: (number | undefined)[] = [];
+    const steer = new Message("s1", "c1", 2, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Steer", { steeredInto: "m1" }, SampleData.timestamp)], null, SampleData.timestamp, null, SampleData.timestamp);
+    const waiting = new Message("m3", "c1", 4, MessageAuthor.Provider, "m2", MessageStatus.Pending, [], SampleData.provenance, SampleData.timestamp, null, null);
+    history?.observe({ onInserted: (at, count) => lengths.push(at, count), onRemoved: () => lengths.push(-1), onUpdated: () => lengths.push(-2) });
+    context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", [steer, Listed.at(numbered, 2).withSequence(3), waiting]).toJson());
+    context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c9", [waiting]).toJson());
+
+    expect(lengths).toEqual([2, 1]);
+    expect(history?.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:s1", "3:m2", "4:m3"]);
+    expect(store.messageIndex().map(t => `${t.sequence}:${t.id}`)).toEqual(["0:m0", "1:m1", "2:s1", "3:m2", "4:m3"]);
+    expect(store.steersOf("m1").map(t => t.id)).toEqual(["s1"]);
+    expect(store.runningReplyOf("c1")?.sequence).toBe(4);
+    expect([waiting.withSequence(3), waiting].map(t => store.isSessionSuperseded(t))).toEqual([true, false]);
+    expect(store.pendingPosition()).toEqual(new ReadingPosition("m3", 4, 20));
+    expect([store.takeArrived("s1"), store.takeArrived("m2")]).toEqual([true, false]);
+    context.answer(MethodName.ReadingPositionSave, () => null);
+    await store.savePositions();
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ReadingPositionSave)).map(t => t.parameters))
+      .toEqual([new ReadingPositionSaveParams([new ChatPosition("c1", "m3", 4, 20)]).toJson()]);
+  });
+
+  it("moves the rows of an open chat that isn't in view, with no place to return to and nothing marked as arrived", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered.slice(0, 4), t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const added = new Message("s1", "c1", 3, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp);
+    context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", [added, Listed.at(numbered, 3).withSequence(4)]).toJson());
+
+    expect(store.history()?.held.map(t => `${t.sequence}:${t.id}`)).toEqual(["2:m2", "3:s1", "4:m3"]);
+    expect(store.pendingPosition()).toBeNull();
+    expect(store.takeArrived("s1")).toBe(false);
   });
 
   it("leaves a message a rewind removed out of the message index when a new one took its row before the read answered", async () => {

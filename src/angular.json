@@ -78,7 +78,8 @@
             "outputPath": "../_build/window",
             "tsConfig": "tsconfig.spec.json",
             "styles": [
-              "@noldova/ui.components.angular/styles/kit.css"
+              "@noldova/ui.components.angular/styles/kit.css",
+              "../app/src/noldova.teamrun.window.app/src/brand.css"
             ]
           },
           "configurations": {

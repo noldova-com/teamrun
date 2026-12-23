@@ -63,7 +63,8 @@ describe("DocsSearchIndex", () => {
 
     expect(new Set(DocsSearchIndex.catalog.sections.map(t => t.page))).toEqual(new Set(DocsCatalog.pages));
     expect(install.map(t => t.heading))
-      .toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates", "Quitting or updating while work runs"]);
+      .toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates", "Quitting or updating while work runs",
+        "Uninstall", "Uninstall on Windows", "Uninstall on macOS", "Uninstall on Linux", "What stays"]);
     expect(install.slice(1).every(t => t.fragment === DocsOutline.idOf(t.heading ?? ""))).toBe(true);
     expect(fragments.every(t => new Set(t).size === t.length)).toBe(true);
     expect(DocsSearchIndex.catalog.sections.find(t => t.heading === "1. Add a provider")?.fragment).toBe("1-add-a-provider");

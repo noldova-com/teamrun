@@ -17,7 +17,7 @@ import { mock } from "node:test";
 
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AttachmentStore, type IOpenedFile, Resources } from "@noldova/teamrun.core";
+import { AttachmentNames, AttachmentStore, type IOpenedFile, OutsideDataFolderException, Resources } from "@noldova/teamrun.core";
 import { AttachmentInput, ErrorCode, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangingFile } from "../../fixtures/changing-file.fixture.js";
@@ -175,13 +175,14 @@ export class AttachmentStoreTests {
     Assert.throws(() => store.saveDraft("c", Array.from({ length: 11 }, () => small)), ServiceException);
     for (const chatId of ["..", ".", "", "a/b"]) {
       Assert.throws(() => store.saveDraft(chatId, [small]), ServiceException);
-      Assert.throws(() => store.removeDraftFiles(chatId), ServiceException);
     }
-    store.removeDraftFiles("c");
+    for (const chatId of ["..", ".", ""])
+      Assert.throws(() => store.remove(AttachmentNames.draftFolder(chatId)), OutsideDataFolderException);
+    Assert.isTrue(AttachmentStoreTests.removes(store, AttachmentNames.draftFolder("c")));
     const [saved] = store.saveDraft("c", [small]);
     Assert.isDefined(saved);
     Assert.isTrue(store.exists(saved));
-    store.removeDraftFiles("c");
+    Assert.isTrue(AttachmentStoreTests.removes(store, AttachmentNames.draftFolder("c")));
     Assert.isFalse(store.exists(saved));
     Assert.isFalse(existsSync(join(directory.path, "attachments", "draft-files", "c")));
   }
@@ -197,26 +198,25 @@ export class AttachmentStoreTests {
     for (const name of ["..", ".", "", "a/b"]) {
       Assert.throws(() => store.saveWaiting(name, "w", [small]), ServiceException);
       Assert.throws(() => store.saveWaiting("c", name, [small]), ServiceException);
-      Assert.throws(() => store.removeWaitingFiles(name), ServiceException);
     }
+    for (const name of ["..", ".", ""])
+      Assert.throws(() => store.remove(AttachmentNames.waitingFolder(name)), OutsideDataFolderException);
     const first = store.saveWaiting("c", "w1", [small]).map(t => t.path).join();
     const saved = store.saveWaiting("c", "w1", [new AttachmentInput("b.txt", "text/plain", null, first), small]);
-    store.removeWaitingFiles("c", "w1", saved.slice(0, 1));
-    Assert.areEqual(`${first}|true,false`, [saved[0]?.path, saved.map(t => store.exists(t)).join()].join("|"));
+    const left = AttachmentNames.waiting("c", "w1", saved.slice(1).map(t => t.path)).map(t => AttachmentStoreTests.removes(store, t));
+    Assert.areEqual(`${first}|true,false|true`, [saved[0]?.path, saved.map(t => store.exists(t)).join(), left.join()].join("|"));
     store.saveWaiting("c", "w2", [small]);
-    store.removeWaitingFiles("c", "w2");
-    Assert.areEqual("w1|c,w1", [readdirSync(chat).join(), store.listWaitingFolders().map(t => `${t.chatId},${t.waitingId}`).join()].join("|"));
-    store.removeWaitingFiles("c");
+    store.remove(AttachmentNames.waitingFolder("c", "w2"));
+    Assert.areEqual("w1", readdirSync(chat).join());
+    store.remove(AttachmentNames.waitingFolder("c", "w1"));
     Assert.isFalse(existsSync(chat));
 
-    Assert.areEqual(0, store.listWaitingFolders().length);
     writeFileSync(join(outside.path, "keep.txt"), "a");
     mkdirSync(join(outside.path, "w9"));
-    mkdirSync(dirname(chat), { recursive: true });
     symlinkSync(outside.path, chat, "junction");
-    Assert.areEqual(0, store.listWaitingFolders().length);
-    store.removeWaitingFiles("c");
-    Assert.areEqual("true|false", [existsSync(join(outside.path, "keep.txt")), existsSync(chat)].join("|"));
+    Assert.isFalse(AttachmentStoreTests.removes(store, AttachmentNames.waitingFolder("c")));
+    Assert.isFalse(AttachmentStoreTests.removes(store, AttachmentNames.waitingFolder("c", "w9")));
+    Assert.areEqual("true|true|true", [existsSync(join(outside.path, "keep.txt")), existsSync(join(outside.path, "w9")), existsSync(chat)].join("|"));
   }
 
   @TestMethod
@@ -488,7 +488,7 @@ export class AttachmentStoreTests {
       AttachmentStoreTests.preparedFolderRefusals()]), JSON.stringify(results));
     Assert.isTrue(store.exists(drafted));
     Assert.isTrue(existsSync(prepared.path));
-    Assert.areEqual(JSON.stringify(["c"]), JSON.stringify(store.listDraftFolders()));
+    Assert.areEqual(JSON.stringify(["c"]), JSON.stringify(readdirSync(join(directory.path, "attachments", "draft-files"))));
   }
 
   @TestMethod
@@ -534,16 +534,14 @@ export class AttachmentStoreTests {
       const sent = AttachmentStoreTests.throughLink(attachments, target, touched, () => {
         new AttachmentStore(directory.path);
         store.discardPrepared(prepared);
-        store.removeDraftFiles("c");
-        store.removeWaitingFiles("c");
-        store.removeSent([saved.path]);
+        const removed = AttachmentNames.ofChat("c", [saved.path]).map(t => AttachmentStoreTests.removes(store, t));
         const refused = Assert.throws(() => store.save([new AttachmentInput("e.txt", "text/plain", "YQ==", null)]), ServiceException);
-        return [store.listSent(), refused.message, refused.info.arguments];
+        return [removed, refused.message, refused.info.arguments];
       });
       return [...sent, AttachmentStoreTests.reached(touched, attachments)];
     });
 
-    Assert.areEqual(JSON.stringify(targets.map(() => [[], Resources.attachmentLinkRefused, ["e.txt", ProtocolResources.attachmentLinkRefusal], []])),
+    Assert.areEqual(JSON.stringify(targets.map(() => [[false, false, false], Resources.attachmentLinkRefused, ["e.txt", ProtocolResources.attachmentLinkRefusal], []])),
       JSON.stringify(results));
     Assert.areEqual("true true true true", [saved, drafted, waiting, prepared].map(t => existsSync(t.path)).join(" "));
   }
@@ -730,15 +728,23 @@ export class AttachmentStoreTests {
     ];
   }
 
+  private static removes(store: AttachmentStore, name: string): boolean {
+    try {
+      store.remove(name);
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
   private static draftFolderRefusalsThrough(store: AttachmentStore, drafted: MessageAttachment, target: LinkTarget): unknown[] {
     const folders = dirname(dirname(drafted.path));
     const touched: string[] = [];
     return [
       ...AttachmentStoreTests.throughLink(folders, target, touched, () => {
-        store.removeDraftFiles("c");
-        store.removeDraftFiles("c", [drafted]);
         return [
-          store.listDraftFolders(),
+          [AttachmentNames.draftFolder("c"), ...AttachmentNames.draft("c", [drafted.path])].map(t => AttachmentStoreTests.removes(store, t)),
           Assert.throws(() => store.saveDraft("c", [new AttachmentInput("e.txt", "text/plain", "YQ==", null)]), ServiceException).message
         ];
       }),
@@ -767,7 +773,7 @@ export class AttachmentStoreTests {
   }
 
   private static draftFolderRefusals(): unknown[] {
-    return [[], Resources.attachmentLinkRefused, []];
+    return [[false, false], Resources.attachmentLinkRefused, []];
   }
 
   private static reached(touched: readonly string[], link: string): string[] {

@@ -17,6 +17,7 @@ import { type Chat, ChatMemberParams, ChatResponder, type Department, DetailKind
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -38,6 +39,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { AttachmentNames } from "../removals/attachment-names.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -47,6 +49,7 @@ import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
 import type { PermissionAsks } from "./permission-asks.js";
 import { ReplyOrder } from "./reply-order.js";
+import type { ReplyPlaces } from "./reply-places.js";
 import { SendPlan } from "./send-plan.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
@@ -59,6 +62,7 @@ export class SendPlanner {
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
+  private readonly places: ReplyPlaces;
   private readonly attachments: AttachmentStore;
   private readonly state: TurnState;
   private readonly teammateReplies: TeammateReplies;
@@ -101,6 +105,7 @@ export class SendPlanner {
     this.registry = services.registry;
     this.events = services.events;
     this.attachments = services.attachments;
+    this.places = services.places;
     this.state = state;
     this.teammateReplies = teammateReplies;
     this.permissions = permissions;
@@ -214,7 +219,7 @@ export class SendPlanner {
     try {
       const now = new Date().toISOString();
       attachments = this.attachments.save(params.attachments);
-      const { message, pending, wake, opening, joined, joining, flags } = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const { message, pending, wake, opening, joined, joining, flags, moved } = await this.context.database.connection.runInTransactionAsync(async transaction => {
         await this.requireUnmovedAsync(chat, transaction);
         const busy = !Object.isNull(await this.messages.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) && Object.isNull(place) ? null : this.findGroup(chat.id);
@@ -230,7 +235,8 @@ export class SendPlanner {
         if (!Object.isNull(origin) && (await this.askOfAsync(used, params, transaction)).binding !== shown)
           throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
         const { mentions, participants, called, defaultReply, providerId, hop, stopped } = used;
-        const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
+        const room = Object.isNull(place) ? await this.places.lastAsync(chat.id, transaction) : await this.places.beforeWaitingAsync(chat.id, transaction);
+        const sequence = room.sequence;
         const opening = SendPlanner.openingOf(chat, sequence, params.text, attachments);
         const told = params.urgent ? { [ProtocolResources.urgentField]: true }
           : Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
@@ -266,6 +272,7 @@ export class SendPlanner {
             joined = true;
           }
         }
+        const moved = await this.places.makeRoomAsync(room, pending.length + 1, transaction);
         await this.messages.insertAsync(message, transaction);
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
@@ -275,14 +282,17 @@ export class SendPlanner {
           await this.wakes.addAsync(watch, transaction);
         if (!Object.isNull(opening))
           await this.chats.giveTitleAsync(chat.id, new ChatTitle(opening).text, transaction);
-        if (!Object.isNull(waitingId))
+        if (!Object.isNull(waitingId)) {
           await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessage, [waitingId]));
+          await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, [AttachmentNames.waitingFolder(chat.id, waitingId)], transaction);
+        }
         if (revoked?.aborted === true)
           throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
-        return new StoredSend(message, pending, wake, opening, joined, joining, flags);
+        return new StoredSend(message, pending, wake, opening, joined, joining, flags, moved);
       });
       sent = message;
       work = pending;
+      this.places.tell(moved, [message, ...pending.map(t => t.message)]);
       if (isAsked)
         this.state.agentStops.start(pending);
       if (!Object.isNull(origin))

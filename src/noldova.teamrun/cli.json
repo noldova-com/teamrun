@@ -31,7 +31,7 @@
     {
       "name": "teamrun.listChats",
       "summary": "Lists the chats.",
-      "description": "Prints each chat's id, title and teammates, and whether a reply is running, of every project and the chats without one, or of the project given.",
+      "description": "Prints each chat's id, title and teammates, and whether a reply is running, of every project and the chats without one, or of the project given, with the provider, model, effort, speed, context window and mode each teammate's next reply there uses, marking those set in the chat.",
       "arguments": [],
       "options": [
         { "name": "project", "description": "The id of the project whose chats to list.", "type": "Text" }
@@ -329,7 +329,7 @@
     {
       "name": "teamrun.listTeammates",
       "summary": "Lists the teammates.",
-      "description": "Prints each teammate's id, name, harness, provider with its email, model and effort, the chats it is in, and whether it is answering now, then its role, its last reply's usage in each chat and its provider's plan use. The JSON gives the same fields, leaving out the figures a provider doesn't report, and never a credential or the profile folder.",
+      "description": "Prints each teammate's id, name, harness, provider with its email, model, effort, speed and mode, the chats it is in, and whether it is answering now, then its role, what is set for it in a chat instead, its last reply's usage in each chat and its provider's plan use. The JSON gives the same fields, leaving out the figures a provider doesn't report, and never a credential or the profile folder.",
       "arguments": [],
       "options": []
     },
@@ -357,6 +357,13 @@
       "examples": [
         { "arguments": "f2b7", "description": "Removes flag f2b7." }
       ]
+    },
+    {
+      "name": "teamrun.ownSettings",
+      "summary": "Prints what the teammate's running turn runs with.",
+      "description": "Prints the provider, model, effort, speed and mode of the teammate's running reply, from its running turn, as the names a person sees.",
+      "arguments": [],
+      "options": []
     }
   ]
 }

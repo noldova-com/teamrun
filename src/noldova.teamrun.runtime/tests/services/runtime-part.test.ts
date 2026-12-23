@@ -420,23 +420,63 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async sweepsTheDraftFilesNoDraftHoldsAtStartUp(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async removesNoFileOfAChatAtAStartWithAnEmptyOrAnOlderDatabase(isOlder: boolean): Promise<void> {
     using directory = new TemporaryDirectory();
-    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    using current = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
-    const stray = join(directory.path, "attachments", "draft-files", "gone");
-    mkdirSync(stray, { recursive: true });
-    writeFileSync(join(stray, "a.txt"), "a");
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const first = new RecordingPartContext(directory.path, current, directory.path, checkpoints.services);
+    await part.activateAsync(first);
+    const known = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: null, title: null }));
+    const copy = join(directory.path, "older.sqlite");
+    current.run("VACUUM INTO ?", copy);
+    const later = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: null, title: null }));
+    await part.deactivateAsync();
+    const files = [known.id, later.id].flatMap(t => RuntimePartTests.filesOf(directory.path, t));
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "a");
+    }
+    using database = isOlder ? new MemoryModuleDatabase([], copy) : new MemoryModuleDatabase(HostedMigrations.all);
+    const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
-    await part.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
+    await part.activateAsync(second);
     await part.deactivateAsync();
 
-    Assert.isFalse(existsSync(stray));
+    Assert.areEqual(isOlder ? known.id : "", database.readAll("SELECT id FROM chats").map(t => String(t["id"])).join());
+    Assert.areEqual("", files.filter(t => !existsSync(t)).join());
+    Assert.areEqual(0, second.lines.length, second.lines.join("|"));
   }
 
   @TestMethod
-  public async writesADraftItCannotReadAtStartUpToTheModuleLog(): Promise<void> {
+  public async finishesAtAStartTheRemovalsADeleteWroteDownForEachKindOfFile(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const files = RuntimePartTests.filesOf(directory.path, "gone");
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "a");
+    }
+    const owed = [["ChatFolder", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
+      ["Attachment", "gone.txt"]];
+    for (const [kind, name] of owed)
+      database.run("INSERT INTO owedRemovals (kind, name) VALUES (?, ?)", kind ?? null, name ?? null);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+
+    await part.activateAsync(context);
+    await database.whenEmptyAsync("owedRemovals");
+    await part.deactivateAsync();
+
+    Assert.areEqual("", files.filter(t => existsSync(t)).join());
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(context));
+  }
+
+  @TestMethod
+  public async writesADiscardedDraftItCannotReadToTheModuleLog(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -452,10 +492,12 @@ export class RuntimePartTests {
     const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
     await part.activateAsync(second);
+    await RuntimePartTests.callAsync(second, "teamrun.draftDiscard", { chatId: chat.id, revision: null });
     await part.deactivateAsync();
 
-    Assert.areEqual(0, first.lines.length);
-    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, second.lines.join("\n"));
+    Assert.areEqual("", RuntimePartTests.linesWithoutCommand(first));
+    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`,
+      RuntimePartTests.linesWithoutCommand(second));
   }
 
   @TestMethod
@@ -553,7 +595,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async sweepsTheSentFilesAtStartUpBeforeAnyQueuedSendResumes(): Promise<void> {
+  public async finishesTheOwedAttachmentsAtStartUpBeforeAnyQueuedSendResumes(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -1330,7 +1372,7 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
     const described = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_list_messages");
@@ -1361,7 +1403,8 @@ export class RuntimePartTests {
       "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
       "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
       "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
-      "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
+      "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content",
+      "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
       "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent",
       "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
@@ -3414,6 +3457,16 @@ export class RuntimePartTests {
 
   private static searchSavedAsync(context: RecordingPartContext): Promise<unknown> {
     return RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "saved", limit: 1 });
+  }
+
+  private static linesWithoutCommand(context: RecordingPartContext): string {
+    return context.lines.filter(t => t !== RuntimeResources.formatCommandNotWritten("ProductFileException")).join("\n");
+  }
+
+  private static filesOf(folder: string, chatId: string): readonly string[] {
+    return [join(folder, "chats", chatId, "work.txt"), join(folder, "scratch", chatId, "note.txt"), join(folder, "pages", chatId, "page.html"),
+      join(folder, "attachments", "draft-files", chatId, "draft.txt"), join(folder, "attachments", "waiting-files", chatId, "w1", "waiting.txt"),
+      join(folder, "attachments", `${chatId}.txt`)];
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {
