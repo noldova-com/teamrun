@@ -34,6 +34,7 @@ export class TreeItemDirective implements TreeKeyManagerItem, OnInit {
   public readonly treeMovable: InputSignal<boolean> = input<boolean>(false);
   public readonly treeLevel: InputSignal<number | null> = input<number | null>(null);
   public readonly activated: OutputEmitterRef<void> = output();
+  public readonly kept: OutputEmitterRef<void> = output();
   public readonly toggled: OutputEmitterRef<void> = output();
   public readonly moved: OutputEmitterRef<number> = output();
   public readonly renamed: OutputEmitterRef<void> = output();

@@ -89,8 +89,11 @@ export class ProjectsViewComponent {
   protected readonly chatsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly organizationsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly moveShortcuts: string = navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts;
+  protected readonly keepShortcut: string = navigator.platform.startsWith(Resources.macPlatformPrefix)
+    ? Resources.macTreeKeepShortcut : Resources.treeKeepShortcut;
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
-  protected readonly rowShortcuts: string = `${this.moveShortcuts} ${Resources.renameKey}`;
+  protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${this.keepShortcut}`;
+  protected readonly rowShortcuts: string = `${this.teammateShortcuts} ${Resources.renameKey}`;
 
   protected readonly pinnedConversations: Signal<readonly Chat[]> = computed(() =>
     this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Chat => !Object.isNull(t) && ProjectsViewComponent.isListed(t)));
@@ -152,9 +155,9 @@ export class ProjectsViewComponent {
       t => this.focusedRow()?.moved.emit(t)));
   }
 
-  protected open(conversation: Chat): void {
+  protected open(conversation: Chat, preview: boolean = true): void {
     this.store.leaveOrganization();
-    ConversationActions.open(this.context, this.store, conversation);
+    ConversationActions.open(this.context, this.store, conversation, preview);
     if (conversation.id === this.store.shownConversationId())
       void this.store.selectConversation(conversation.id);
   }
@@ -177,6 +180,10 @@ export class ProjectsViewComponent {
 
   protected openTeammate(organizationId: string, teammate: Teammate): Promise<void> {
     return this.withOrganizationChat(organizationId, teammate, t => this.open(t));
+  }
+
+  protected keepTeammate(organizationId: string, teammate: Teammate): Promise<void> {
+    return this.withOrganizationChat(organizationId, teammate, t => this.keepOpen(t));
   }
 
   protected placeOf(organizationId: string, teammate: Teammate): string {
@@ -226,12 +233,12 @@ export class ProjectsViewComponent {
     return this.statuses.statusOf(teammateId)() === TeammateStatus.ForYou;
   }
 
-  protected showFlagOf(teammateId: string): Promise<void> {
-    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofTeammate(teammateId));
+  protected showFlagOf(teammateId: string, preview: boolean = true): Promise<void> {
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofTeammate(teammateId), preview);
   }
 
-  protected showFlagIn(chatId: string): Promise<void> {
-    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofChat(chatId));
+  protected showFlagIn(chatId: string, preview: boolean = true): Promise<void> {
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofChat(chatId), preview);
   }
 
   protected isChatMarked(organizationId: string, teammate: Teammate): boolean {
@@ -319,7 +326,7 @@ export class ProjectsViewComponent {
   }
 
   protected keepOpen(conversation: Chat): void {
-    this.context.keepDocument(Resources.conversationDocumentName, conversation.id);
+    this.open(conversation, false);
   }
 
   protected async startConversation(projectId: string | null): Promise<void> {

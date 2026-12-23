@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -304,6 +305,30 @@ describe("PersonFlagsComponent", () => {
 
       await Wait.until(() => expect(ChatStoreService.of(context).focus()).toEqual(new MessageFocus("c3", "m-o2", 2)));
       expect([line.localName, line.tabIndex, context.openedDocuments.map(t => t.instance)]).toEqual(["button", 0, ["c3"]]);
+    });
+
+    it("previews the flag's chat on a click and keeps its tab on a double-click or with Ctrl or Cmd and Enter", async () => {
+      await renderAll(chats, ...many(2));
+      const line = Required.of(element().querySelector<HTMLButtonElement>(".elsewhere .line"));
+      const previews = (): readonly unknown[] => context.openedDocuments.map(t => t.options?.preview);
+
+      await userEvent.dblClick(line);
+      const doubled = [previews(), context.keptDocuments.map(t => t.instance)];
+      line.focus();
+      await userEvent.keyboard("{Control>}{Enter}{/Control}");
+      await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+
+      expect([doubled, previews().slice(1), [...new Set(context.openedDocuments.map(t => t.instance))]]).toEqual([[[true], ["c3"]], [false, false], ["c3"]]);
+    });
+
+    it("keeps Ctrl+Enter's and Cmd+Enter's own default from the page, and leaves Enter's alone", async () => {
+      await renderAll(chats, ...many(1));
+      const line = Required.of(element().querySelector<HTMLButtonElement>(".elsewhere .line"));
+
+      const passed = [{ ctrlKey: true }, { metaKey: true }, {}].map(t =>
+        line.dispatchEvent(new KeyboardEvent("keydown", { key: Resources.enterKey, bubbles: true, cancelable: true, ...t })));
+
+      expect(passed).toEqual([false, false, true]);
     });
 
     it("scrolls an open list inside eight and a half lines, and grows no further with a large number set", async () => {

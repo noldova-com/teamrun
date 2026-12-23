@@ -46,7 +46,7 @@ A search of one or two characters looks only through the latest 2,000 messages, 
 
 ## Open a chat
 
-Click a chat to preview it in a tab; double-click it to keep its tab open.
+Click a chat to preview it in a tab; double-click it to [keep its tab open](window.md#chats-and-projects).
 The tab's breadcrumb shows where the chat lives: its project, or **Chats**, with the name of a folder you attached.
 A chat opens where you left it.
 

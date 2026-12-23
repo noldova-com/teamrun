@@ -23,7 +23,9 @@ LICENSE file in the root directory of this source tree.
         @for (other of shownElsewhere(); track other.flag.id) {
           <li class="row">
             <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="other.flag.chatId" [labelled]="false" />
-            <button type="button" class="line" data-truncates (click)="showElsewhere(other.flag)" [nolTooltip]="other.text" [nolTooltipTruncated]="true">{{ other.text }}</button>
+            <button type="button" class="line" data-truncates (click)="showElsewhere(other.flag)"
+              (keydown.control.enter)="keepElsewhere(other.flag, $event)" (keydown.meta.enter)="keepElsewhere(other.flag, $event)" [nolTooltip]="other.text"
+              [nolTooltipTruncated]="true">{{ other.text }}</button>
           </li>
         }
       </ul>

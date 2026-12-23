@@ -17,6 +17,7 @@ import { ChatAction } from "../../enums/chat-action";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { MessageFocus } from "../../models/message-focus";
 import { OtherChatFlag } from "../../models/other-chat-flag";
+import { SecondClick } from "../../models/second-click";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
@@ -65,7 +66,13 @@ export class PersonFlagsComponent {
   }
 
   protected showElsewhere(flag: PersonFlag): Promise<void> {
+    SecondClick.watch(document, () => this.context.keepDocument(Resources.conversationDocumentName, flag.chatId));
     return ConversationActions.showNewestFlagAsync(this.context, this.store, [flag]);
+  }
+
+  protected keepElsewhere(flag: PersonFlag, event: Event): Promise<void> {
+    event.preventDefault();
+    return ConversationActions.showNewestFlagAsync(this.context, this.store, [flag], false);
   }
 
   protected async endAsync(flag: PersonFlag): Promise<void> {
