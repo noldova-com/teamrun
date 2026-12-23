@@ -58,7 +58,7 @@ The shield is then crossed out, and the site joins **Don't block on these sites*
 
 ### Cross-site tracking
 
-TeamRun also keeps sites from following you, or a teammate, from one site to the next.
+TeamRun also makes it harder for sites to follow you, or a teammate, from one site to the next.
 This is on by default, and does four things:
 
 - it blocks other sites' cookies on the page you're on;
@@ -75,12 +75,17 @@ Ads stay blocked there.
 In Settings, on the **Browser** page, under **Ads and trackers**:
 
 - **Block ads and trackers** turns blocking on or off everywhere.
-  While it's off, the shield speaks only of cross-site tracking, and with both off there is no shield.
+  While it's off, the shield speaks only of cross-site tracking.
 - **Run scriptlets on pages** lets the filter lists run small scripts on sites that fight ad blockers.
   When it's off, blocking and hiding still work.
 - **Don't block on these sites** lists the sites where ads and trackers load, separated by commas, such as `example.com`; each includes its subdomains.
 - **Stop cross-site tracking** turns that protection on or off everywhere.
 - **Don't stop tracking on these sites** lists the sites whose pages load without it, written the same way.
+
+A change to either of the last two applies to a page once it loads again.
+A page that is already open keeps what it was loaded with, and its shield asks you to reload it.
+The switch in **Site details** reloads the page for you.
+With both **Block ads and trackers** and **Stop cross-site tracking** off there is no shield, except on a page that still has to be reloaded.
 
 ![The Browser settings under Ads and trackers: Block ads and trackers, Run scriptlets on pages, Don't block on these sites, Stop cross-site tracking and Don't stop tracking on these sites](/screenshots/browser-ads-settings.png)
 

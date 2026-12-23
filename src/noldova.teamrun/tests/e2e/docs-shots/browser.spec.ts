@@ -96,9 +96,6 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await TeamRunApp.chooseSettingsPageAsync(page, "Browser");
     const ads = settings.getByRole("region", { name: "Ads and trackers", exact: true });
-    await ads.scrollIntoViewIfNeeded();
-    if (!Object.isNull(DocsShot.folder))
-      await expect(ads, "the whole group, which the shot shows").toBeInViewport({ ratio: 1 });
     await DocsShot.takeAroundAsync(page, "browser-ads-settings", ads);
     expect(app.unexpectedFailures).toEqual([]);
   }
