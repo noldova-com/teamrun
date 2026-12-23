@@ -5,6 +5,56 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.36
+
+*December 23, 2026*
+
+Providers that update by themselves, a browser that makes it harder for sites to follow you, and messages that are answered once and in order.
+
+- **Providers update by themselves.**
+  TeamRun installs a provider's new version once it has been the newest one for a day, and a notification says which provider it updated.
+  Replies already running go on.
+  To be asked first, choose **Ask** in Settings › TeamRun › **Update providers**.
+- **Harder for sites to follow you.**
+  The browser blocks other sites' cookies, tells other sites only which site you came from, and asks every site not to sell or share your data.
+  It's on by default; Settings' Browser page turns it off everywhere, and the shield in the address field for one site.
+- **Your own browser tabs open any public site.**
+  Links, forms and sign-ins no longer stop at a site you haven't opened before, and signing in with another account opens its small window.
+  A teammate still opens only the sites the workspace allows.
+  When a teammate no longer needs its chat's Browser page, it can close it.
+- **Answered once, and in order.**
+  A message that waited stands with its reply where it was answered, and one sent into a running reply is no longer answered a second time.
+  A message goes only to the teammate you chose: when that teammate can't answer, the message box keeps it and says why.
+- **Urgent messages between teammates.**
+  A teammate can mark a message to another chat as urgent, to stop or correct work that runs there; it goes into the running reply.
+- **Local models ask and wait.**
+  They can ask you questions in a card, and a long command goes on in the background instead of being stopped after 2 minutes.
+- **Reminders come when they're due.**
+  A reminder a Claude teammate set for itself now comes after a long pause or a restart too.
+- **Teammates know their own settings.**
+  They can read which model, effort and mode each chat uses, their own included.
+- **An easier first start.**
+  A new chat names the providers TeamRun finds on your computer and takes the first one you add.
+  A provider's form comes into view when you choose it, and a sign-in you cancelled can be started again with a button.
+- **A calmer look.**
+  The Scratch folder dialog has no lines or frames, keeps its buttons in view, and finishes its count while teammates work.
+  The tab of an Organization chat shows only the teammate's name.
+  The running dot has equal space on both sides, and the words beside it stay in place.
+- **Your data, safer.**
+  A start without your database, or with an older copy of it, no longer deletes files of chats it doesn't know.
+  A chat on a damaged part of the database opens and shows every message that can be read.
+  Messages sent while an update is prepared are answered after the restart.
+- **Smaller fixes.**
+  Pictures have their full place as soon as a chat opens, so the text below stays still.
+  The button to the newest message always stands just above the message box, and the scroll bar of waiting messages has its full length.
+  Stop reaches a reply's helpers first, even when the disk is full.
+  A window that stops responding asks before unsaved text is lost.
+  Pictures on a network drive that is gone no longer hold up the whole app.
+  Local models' commands start at once on Windows, where TeamRun now has a single Start menu entry.
+  On a slow Mac, a teammate's request to control an app has more time to start.
+  Searching with spaces around a word finds only the whole word.
+  The Linux package says what TeamRun is and shows its license.
+
 ## 0.0.35
 
 *December 22, 2026*
