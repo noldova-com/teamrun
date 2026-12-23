@@ -34,6 +34,10 @@
   display: contents;
 }
 
+nol-teamrun-activity-block {
+  padding-block: var(--nol-space-2);
+}
+
 .nol-teamrun-reply-note {
   margin: 0 0 var(--nol-space-1);
   color: var(--nol-text-muted);

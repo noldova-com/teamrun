@@ -29,12 +29,4 @@ export class ActivityStep {
     this.isDenied = isDenied;
     this.fullTitle = fullTitle;
   }
-
-  public get isThought(): boolean {
-    return this.category === StepCategory.Thought;
-  }
-
-  public get isCommand(): boolean {
-    return this.category === StepCategory.Command;
-  }
 }

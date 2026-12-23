@@ -94,6 +94,7 @@ export class ReplyHistoryRowComponent {
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
+  protected readonly isPartial: Signal<boolean> = computed(() => Object.isNull(this.details()));
   protected readonly entries: Signal<readonly ActivityEntry[]> = computed(() => this.formatter.activity(this.message()));
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
@@ -209,6 +210,10 @@ export class ReplyHistoryRowComponent {
 
   protected openFile(target: string): void {
     this.links.openFile(target, this.message(), this.rootPath());
+  }
+
+  protected showChatPage(): void {
+    this.links.showChatPage(this.message().chatId);
   }
 
   protected retryClipped(): void {

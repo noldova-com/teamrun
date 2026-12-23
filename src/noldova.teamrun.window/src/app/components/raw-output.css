@@ -79,6 +79,7 @@
   border-top: 0;
 }
 
-:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state:is(.nol-tool-call-succeeded, .nol-tool-call-running) > :is(.nol-tool-call-status-glyph, .nol-tool-call-spinner) {
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state.nol-tool-call-succeeded,
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state > :is(.nol-tool-call-status-glyph, .nol-tool-call-spinner, .nol-tool-call-duration, .nol-tool-call-depth, .nol-tool-call-nested) {
   display: none;
 }

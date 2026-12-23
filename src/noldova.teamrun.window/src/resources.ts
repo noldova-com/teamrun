@@ -1155,10 +1155,7 @@ export class Resources {
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
-  public static readonly deniedStepLabel: string = "Denied";
-  public static readonly showMoreLabel: string = "Show more";
   public static readonly showLessLabel: string = "Show less";
-  public static readonly previewLineCount: number = 6;
   public static readonly stepGlyphs: Readonly<Record<StepCategory, IconName>> = {
     [StepCategory.Command]: "terminal",
     [StepCategory.Edit]: "edit_document",

@@ -13,17 +13,15 @@ describe("ReplyExpansion", () => {
     expect(new ReplyExpansion().hasChanges).toBe(false);
   });
 
-  it("has changes once an activity, its closing, its body or a handover is opened", () => {
+  it("has changes once an activity, its closing or a handover is opened", () => {
     const activity = new ReplyExpansion();
     activity.activity.set(new Set([1]));
     const closed = new ReplyExpansion();
     closed.activityClosed.set(new Set([1]));
-    const body = new ReplyExpansion();
-    body.activityBodies.set(new Set([1]));
     const handover = new ReplyExpansion();
     handover.handovers.set(new Set([1]));
 
-    expect([activity.hasChanges, closed.hasChanges, body.hasChanges, handover.hasChanges]).toEqual([true, true, true, true]);
+    expect([activity.hasChanges, closed.hasChanges, handover.hasChanges]).toEqual([true, true, true]);
   });
 
   it("has changes once more of an activity's children are shown", () => {

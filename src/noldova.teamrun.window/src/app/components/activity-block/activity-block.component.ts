@@ -51,7 +51,6 @@ import { RowWords } from "../row-words";
   selector: "nol-teamrun-activity-block",
   imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
     ToolCallOutputDirective],
-  host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
   styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
@@ -84,9 +83,8 @@ export class ActivityBlockComponent implements OnInit {
   public readonly rootPath: InputSignal<string | null> = input<string | null>(null);
   public readonly expansion: InputSignal<ReplyExpansion> = input(new ReplyExpansion());
   public readonly changedFiles: InputSignal<readonly FileChangeSummary[] | null> = input<readonly FileChangeSummary[] | null>(null);
-  public readonly compact: InputSignal<boolean> = input(false);
   public readonly hasSummary: InputSignal<boolean> = input(true);
-  public readonly commandFont: InputSignal<boolean> = input(true);
+  public readonly partial: InputSignal<boolean> = input(false);
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
@@ -230,33 +228,6 @@ export class ActivityBlockComponent implements OnInit {
     this.initialTitles = new Set(this.titles().keys());
   }
 
-  protected isOpen(step: ActivityStep): boolean {
-    return this.expansion().activity().has(step.sequence);
-  }
-
-  protected async toggle(step: ActivityStep): Promise<void> {
-    const load = this.beforeExpand();
-    if (!this.isOpen(step) && !Object.isNull(load) && !await load())
-      return;
-    this.expansion().activity.update(t => ActivityBlockComponent.with(t, step.sequence, !t.has(step.sequence)));
-  }
-
-  protected showsAll(sequence: number): boolean {
-    return this.expansion().activityBodies().has(sequence);
-  }
-
-  protected toggleAll(sequence: number): void {
-    this.expansion().activityBodies.update(t => ActivityBlockComponent.with(t, sequence, !this.showsAll(sequence)));
-  }
-
-  protected shownBody(sequence: number, body: string): string {
-    return this.showsAll(sequence) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
-  }
-
-  protected keyOf(sequence: number): string {
-    return String(sequence);
-  }
-
   protected sequenceOf(id: string): number {
     return Number(id);
   }
@@ -271,13 +242,9 @@ export class ActivityBlockComponent implements OnInit {
     return ChatLinks.linkedWhole(text, this.chatTitleOf());
   }
 
-  protected hasMore(body: string): boolean {
-    return body.split(Resources.lineSeparator).length > Resources.previewLineCount;
-  }
-
   protected viewsOf(call: ToolCall): ToolCallViews {
     const expansion = this.expansion();
-    const opensFailed = ChatDetails.openFailedSteps();
+    const opensFailed = Object.isNull(this.beforeExpand()) && ChatDetails.openFailedSteps();
     const found = ActivityBlockComponent.treeOf(call).reduce((views, t) => {
       const sequence = Number(t.id);
       const isOpen = expansion.activity().has(sequence);
@@ -295,7 +262,7 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected opensBody(call: ToolCall, row: ActivityRow): boolean {
-    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || row.views.isExpanded(call)
+    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || this.staysOpen(row, call)
       : this.sentRows().has(row.key) || this.isThought(row) || FormatterService.hasBody(call);
   }
 
@@ -303,19 +270,27 @@ export class ActivityBlockComponent implements OnInit {
     return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
   }
 
+  private staysOpen(row: ActivityRow, call: ToolCall): boolean {
+    return row.views.isExpanded(call) && (Object.isNull(this.beforeExpand()) || this.sentRows().has(row.key));
+  }
+
   private measure(rows: readonly ActivityRow[]): void {
     if (rows.length === 0)
       return;
     const titles = new Map([...this.host.querySelectorAll<HTMLElement>(Resources.callSelector)].map(t => [t.dataset["step"], t.querySelector<HTMLElement>(Resources.callTitleSelector)]));
-    this.cutRows.set(new Set(rows.filter(({ key, call, views }) => {
-      const title = titles.get(key);
-      return !Object.isNull(call) && views.isExpanded(call)
+    this.cutRows.set(new Set(rows.filter(row => {
+      const title = titles.get(row.key);
+      return !Object.isNull(row.call) && this.staysOpen(row, row.call)
         || !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
     }).map(t => t.key)));
   }
 
-  protected toggleCall(row: ActivityRow, call: ToolCall): void {
-    this.remember(call, row.views.withExpanded(call, !row.views.isExpanded(call)));
+  protected async toggleCall(row: ActivityRow, call: ToolCall): Promise<void> {
+    const isOpening = this.partial() || !row.views.isExpanded(call);
+    const load = this.beforeExpand();
+    if (isOpening && !Object.isNull(load) && !await load())
+      return;
+    this.remember(call, row.views.withExpanded(call, isOpening));
   }
 
   protected loadOutput(call: ToolCall): void {
