@@ -14,7 +14,7 @@ LICENSE file in the root directory of this source tree.
   }
 }
 @if (words(); as text) {
-  <span class="work-words" [class.written]="written() !== null"><span [nolTeamrunTextClick]="line()">{{ text }}</span></span>
+  <span class="work-words" [nolTooltip]="text" [nolTooltipTruncated]="true" [class.written]="written() !== null"><span [nolTeamrunTextClick]="line()">{{ text }}</span></span>
 }
 @if (waiting().length > 0) {
   <button type="button" class="work-waiting" #waitingCount="nolTeamrunWaitingCount" [nolTeamrunWaitingCount]="waiting()" [nolTooltip]="waitingCount.tooltip()" [nolTooltipTruncated]="waitingCount.isNamed()" data-nol-resizes-row [attr.aria-expanded]="isWaitingOpen()" (click)="waitingToggled.emit()"></button>
