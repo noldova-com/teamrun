@@ -18,6 +18,11 @@ When you follow a link inside the Browser page, the site opens and joins the wor
 Inside that page, middle-click or Ctrl+click (Cmd+click on macOS) opens a link in a background tab so you can keep your place.
 A teammate's clicks stay within the sites the workspace allows.
 
+When you move a chat to a project while its page is open, the page stays with the chat.
+Until that page is closed, it keeps the sign-ins and the allowed sites it was opened with.
+A site you allow there with **Allow this site for the workspace** counts for the earlier project, whose other chats may then open it too.
+The chat's next page uses the new project's.
+
 ### Sign in to a site
 
 When you press a site's button to sign in with another account, such as Google's or GitHub's, that provider's page can open as a small window over TeamRun's.

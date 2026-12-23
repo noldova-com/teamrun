@@ -14401,7 +14401,8 @@ export declare class CommandRunner {
 }
 
 /**
- * Starts programs as child processes of this one, and stops them through a `ProcessTerminator`.
+ * Starts programs as child processes of this one, and stops them with `ProcessTerminator.stopAsync`, so a stop ends only once the program has exited,
+ * or fails when it still runs.
  */
 export declare class NodeProcessStarter implements IProcessStarter {
   /**
@@ -14461,7 +14462,8 @@ export declare class ProcessTerminator {
   /**
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
-   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
+   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, and how long `taskkill` may run, in milliseconds;
+   * `Resources.processStopGrace` by default.
    * @param timer Waits out that grace; the system's by default.
    */
   public constructor(platform: string, stopGrace?: number, timer?: ITimer);

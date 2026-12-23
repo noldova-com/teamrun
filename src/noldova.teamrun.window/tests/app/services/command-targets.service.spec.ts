@@ -7,10 +7,15 @@
  */
 
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
+import { Resources } from "../../../src/resources";
 import { RecordingWindowPartContext } from "../../fixtures/recording-window-part-context.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("CommandTargetsService", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("keeps one set of targets per window", () => {
     const context = new RecordingWindowPartContext();
 
@@ -95,6 +100,26 @@ describe("CommandTargetsService", () => {
     withdraw();
 
     expect([none, typed, stopped, targets.isTypingInAnyChat()]).toEqual([false, true, false, false]);
+  });
+
+  it("says the person types for the settle time after a key, until a message is sent, and while a composer says so", () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const targets = CommandTargetsService.of(new RecordingWindowPartContext());
+
+    const before = targets.isTyping();
+    targets.keyPressed();
+    const pressed = targets.isTyping();
+    targets.messageSent();
+    const sent = targets.isTyping();
+    targets.keyPressed();
+    now += Resources.typingSettleTime - 1;
+    const pressedAgain = targets.isTyping();
+    now += 1;
+    const settled = targets.isTyping();
+    targets.provideComposer("c1", () => undefined, () => false, () => undefined, () => true);
+
+    expect([before, pressed, sent, pressedAgain, settled, targets.isTyping()]).toEqual([false, true, false, true, false, true]);
   });
 
   it("runs one start at a time, each after the one before has ended, also when that one failed", async () => {

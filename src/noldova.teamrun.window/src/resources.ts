@@ -185,7 +185,6 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
-  public static readonly noteLineTimeFormat: string = "shortTime";
   public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
   public static readonly closingFullStopPattern: RegExp = /\.$/u;
   public static readonly resetSessionLabel: string = "Reset session";
@@ -308,10 +307,6 @@ export class Resources {
   public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
   public static readonly defaultTimeFormat: string = "h:mm a";
   public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
-  public static readonly defaultShortDateFormat: string = "d MMM";
-  public static readonly datePatternToken: RegExp = /('[^']*'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a)/u;
-  public static readonly datePatternQuote: string = "'";
-  public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly dayPeriodToken: string = "a";
   public static readonly timeRangeMark: string = "–";
   public static readonly timeTokens: readonly string[] = ["HH", "H", "hh", "h", "mm", "ss", "a"];
@@ -330,6 +325,7 @@ export class Resources {
   public static readonly browserOpenPageCommand: string = "browser.openPage";
   public static readonly browserClosePageCommand: string = "browser.closePage";
   public static readonly browserProfileKeyField: string = "profileKey";
+  public static readonly browserOtherWorkspaceError: string = "PageOnOtherWorkspaceException";
   public static readonly browserInstanceField: string = "instance";
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
@@ -699,6 +695,8 @@ export class Resources {
   public static readonly treeMoveShortcuts: string = "Control+Shift+ArrowUp Control+Shift+ArrowDown";
   public static readonly macTreeMoveShortcuts: string = "Meta+Shift+ArrowUp Meta+Shift+ArrowDown";
   public static readonly treeMoveGroup: string = "teamrun-tree-move";
+  public static readonly treeKeepShortcut: string = "Control+Enter";
+  public static readonly macTreeKeepShortcut: string = "Meta+Enter";
   public static readonly renameKey: string = "F2";
   public static readonly showMoreKeyPrefix: string = "more:";
   public static readonly noConversationsKeyPrefix: string = "none:";
@@ -1831,6 +1829,10 @@ export class Resources {
   public static readonly showOutsideSessionsTitle: string = "Connect outside agents";
   public static readonly showDataFolderCommand: string = "teamrun.showDataFolder";
   public static readonly showDataFolderTitle: string = "Show data folder";
+  public static readonly openDocumentationCommand: string = "teamrun.openDocumentation";
+  public static readonly openDocumentationTitle: string = "TeamRun documentation";
+  public static readonly openDocumentationIcon: IconName = "open_in_new";
+  public static readonly documentationLink: string = "https://teamrun.noldova.dev/";
   public static readonly dataFolderIcon: IconName = "folder_open";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";

@@ -2147,6 +2147,8 @@ export declare class Resources {
   public static readonly defaultResponderField: string;
   /** Name of a chat's field for the folder TeamRun keeps for it: `ownFolder`. */
   public static readonly ownFolderField: string;
+  /** Name of a chat's field for the Browser workspaces of the projects it moved away from: `pageWorkspaces`. */
+  public static readonly pageWorkspacesField: string;
   /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
   public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
@@ -2903,6 +2905,12 @@ export declare class Resources {
   public static readonly payloadMaximumDepth: number;
   /** Holds, in the payload of a note that stands for an unreadable step or message, its saved JSON as text. */
   public static readonly storedJsonField: string;
+  /**
+   * Composes a written time's words in the person's own format, such as `at 3:00 PM` or `on Nov 12, 3:00 PM`.
+   * @param time The time, with its date when it is on another day.
+   * @param isSameDay Whether it is on the day the text was written.
+   */
+  public static formatWrittenTime(time: string, isSameDay: boolean): string;
   /** What stands where a value nests deeper than the levels kept. */
   public static formatNestedTooDeep(levels: number): string;
   /**
@@ -3955,6 +3963,30 @@ export declare class Resources {
    * Name of the time a plan usage stops being used up: `usedUpUntil`.
    */
   public static readonly usedUpUntilField: string;
+  /**
+   * Name of the times a detail's text holds, in its payload or beside a reply's ending, as `WrittenTime.toJson` writes them: `times`.
+   */
+  public static readonly timesField: string;
+  /**
+   * Name of a written time's own time, in ISO form: `at`.
+   */
+  public static readonly atField: string;
+  /**
+   * The short date's format where a person's format, shortened, holds nothing: `d MMM`.
+   */
+  public static readonly defaultShortDateFormat: string;
+  /**
+   * Splits one of Noldova Desktop's date formats into its tokens and quoted text, at the odd places, and the text between them.
+   */
+  public static readonly datePatternToken: RegExp;
+  /**
+   * What starts and ends a date format's quoted text: an apostrophe.
+   */
+  public static readonly datePatternQuote: string;
+  /**
+   * The date format tokens that write the year and the weekday.
+   */
+  public static readonly yearAndWeekdayTokens: readonly string[];
   /**
    * A whole window's percentage, 100, the least a used-up window rounds to.
    */
@@ -5994,6 +6026,11 @@ export declare class Chat {
    * It is never an attached folder or an organization's. Written only when set.
    */
   public readonly ownFolder: string | null;
+  /**
+   * The Browser workspaces the chat had before it moved, the latest first, since a page that was open then stays in the workspace it was opened in.
+   * It never holds `pageWorkspace`. Written only when there are any.
+   */
+  public readonly pageWorkspaces: readonly string[];
 
   /**
    * Initializes the chat.
@@ -6020,8 +6057,9 @@ export declare class Chat {
    * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @param defaultResponder The default teammate's settings kept while another answers, or `null` (the default).
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
+   * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate or a GitHub account is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6045,7 +6083,13 @@ export declare class Chat {
     allowedGitHubAccounts?: readonly string[],
     refusedGitHubAccounts?: readonly string[],
     defaultResponder?: ChatResponder | null,
-    ownFolder?: string | null);
+    ownFolder?: string | null,
+    pageWorkspaces?: readonly string[]);
+
+  /**
+   * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
+   */
+  public get pageWorkspace(): string;
 
   /**
    * Reads a chat from untrusted JSON.
@@ -15186,6 +15230,53 @@ export declare class WrittenImageReader {
 }
 
 /**
+ * A part of a reply: its steps up to a message that was sent into it while it ran, or up to its end.
+ */
+export declare class ReplyPart {
+  /**
+   * The part's steps, in the reply's order; empty when the reply recorded none between two messages.
+   */
+  public readonly details: readonly MessageDetail[];
+  /**
+   * The message that came in after these steps, or `null` for the reply's last part.
+   */
+  public readonly steer: Message | null;
+
+  /**
+   * Creates a part of a reply.
+   * @param details The part's steps.
+   * @param steer The message that came in after them, or `null` for the last part.
+   */
+  public constructor(details: readonly MessageDetail[], steer: Message | null);
+}
+
+/**
+ * Divides a reply where messages were sent into it while it ran.
+ */
+export declare class ReplyDivision {
+  /**
+   * Reads which reply a message was sent into.
+   * @param message The recorded message.
+   * @returns The reply's id, or `null` for a message that wasn't sent into a running reply.
+   */
+  public static steeredIntoOf(message: Message): string | null;
+  /**
+   * Reads when a message went into the reply.
+   * @param steer A message that was sent into a running reply.
+   * @returns The time, in ISO 8601; the message's own time when it wasn't sent into a reply.
+   */
+  public static steeredAtOf(steer: Message): string;
+  /**
+   * Divides a reply at the messages that were sent into it. A part ends before the reply's first step of its own, not a sub-agent's, that
+   * began after the message went in, so a text the reply was still writing then stays whole above the message.
+   * @param reply The recorded reply.
+   * @param messages The chat's messages to look for them in; the ones sent into another reply, or into none, are passed over.
+   * @returns One part for each message, in the messages' order, and the part after the last; one part with every step without such a message.
+   */
+  public static partsOf(reply: Message, messages: readonly Message[]): readonly ReplyPart[];
+}
+
+/**
  * Tells which message started a reply, and whether that message came from another chat.
  */
 export declare class ReplyStartReader {
@@ -15535,6 +15626,91 @@ export declare class PictureSize {
    * @returns The path, shownWidth and shownHeight wire fields.
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A time that stands in a text TeamRun wrote, so whoever shows the text to a person can write it in the person's own format.
+ * @remarks
+ * The text keeps its own words for the time, in 24 hours, which the command line, a model and an earlier window read as they are.
+ */
+export declare class WrittenTime {
+  /**
+   * Where the time's words start in the text, in UTF-16 code units.
+   */
+  public readonly start: number;
+  /**
+   * The time's words in the text, with their preposition, such as `at 15:00` or `on Nov 12 at 15:00`.
+   */
+  public readonly text: string;
+  /**
+   * The time itself, in ISO form.
+   */
+  public readonly at: string;
+  /**
+   * Initializes the time.
+   * @param start Where its words start.
+   * @param text Its nonblank words.
+   * @param at The time, in ISO form.
+   * @throws ArgumentOutOfRangeException when the start isn't a non-negative integer; ArgumentException when the words are blank or the time
+   * can't be read.
+   */
+  public constructor(start: number, text: string, at: string);
+  /**
+   * Reads the times of a detail's stored payload, or of a reply's stored ending.
+   * @param payload The stored value, of any shape.
+   * @returns The `times` that can be used, in order, and none when it holds no list of them; never throws.
+   */
+  public static ofPayload(payload: JsonValue): readonly WrittenTime[];
+  /**
+   * Writes a text's times in other words.
+   * @param text The text.
+   * @param times The times it holds.
+   * @param write Gives a time's new words, with their preposition.
+   * @returns The text, where a time whose words don't stand at its place, as in a text cut short, keeps what is there.
+   */
+  public static rewrite(text: string, times: readonly WrittenTime[], write: (time: WrittenTime) => string): string;
+  /**
+   * Tells whether the time's words stand at their place in a text.
+   * @param text The text.
+   * @returns True when they do.
+   */
+  public isIn(text: string): boolean;
+  /**
+   * Tells whether the time is on the same local day as another time.
+   * @param day The other time, in ISO form.
+   * @returns True on the same day.
+   */
+  public isOn(day: string): boolean;
+  /**
+   * Places the time in a longer text.
+   * @param characters How many UTF-16 code units come before the text it stood in.
+   * @returns The time at its new place.
+   */
+  public movedBy(characters: number): WrittenTime;
+  /**
+   * Encodes the time.
+   * @returns The start, text and at wire fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Shortens one of Noldova Desktop's date formats, so the window and the runtime write the same short date.
+ */
+export declare class ShortDatePattern {
+  /**
+   * Leaves the year and the weekday out of a date-and-time format, such as `MMM d, h:mm a` for `MMM d, yyyy, h:mm a`.
+   * @param pattern The format.
+   * @returns The short format, or `d MMM` when nothing is left.
+   */
+  public static dateTimeOf(pattern: string): string;
+  /**
+   * Leaves tokens out of a format, each with the text before it, or with the text after it when it has none before.
+   * @param pattern The format.
+   * @param dropped The tokens to leave out.
+   * @returns The rest, in the format's order, or `d MMM` when no token is left.
+   */
+  public static without(pattern: string, dropped: readonly string[]): string;
 }
 
 /**

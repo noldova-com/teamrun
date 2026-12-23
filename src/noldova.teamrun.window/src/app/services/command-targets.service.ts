@@ -9,6 +9,8 @@
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
+import { Resources } from "../../resources";
+
 export class CommandTargetsService {
   private static readonly targets: WeakMap<IWindowPartContext, CommandTargetsService> = new WeakMap();
 
@@ -20,6 +22,7 @@ export class CommandTargetsService {
   }> = new Map();
   private rowMover: { readonly canMove: () => boolean; readonly move: (step: number) => void } | null = null;
   private pendingFocus: string | null = null;
+  private typedAt: number = Number.NEGATIVE_INFINITY;
   private starting: Promise<unknown> = Promise.resolve();
 
   public static of(context: IWindowPartContext): CommandTargetsService {
@@ -47,6 +50,18 @@ export class CommandTargetsService {
 
   public isFresh(conversationId: string): boolean {
     return this.composers.get(conversationId)?.isFresh() ?? true;
+  }
+
+  public keyPressed(): void {
+    this.typedAt = Date.now();
+  }
+
+  public messageSent(): void {
+    this.typedAt = Number.NEGATIVE_INFINITY;
+  }
+
+  public isTyping(): boolean {
+    return Date.now() - this.typedAt < Resources.typingSettleTime || this.isTypingInAnyChat();
   }
 
   public isTypingInAnyChat(): boolean {

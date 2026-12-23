@@ -247,6 +247,7 @@ See [What each provider can do](provider-features.md).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.
+  The times in a usage limit's note, in its notification and in the chat's own lines, such as a reset context, follow them too.
   A change shows at once.
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.

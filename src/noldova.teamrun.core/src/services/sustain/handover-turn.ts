@@ -13,11 +13,13 @@ export class HandoverTurn {
   public readonly text: string;
   public readonly cut: boolean;
   public readonly tools: boolean;
+  public readonly placed: readonly number[];
 
-  public constructor(sequence: number, text: string, cut: boolean = false, tools: boolean = false) {
+  public constructor(sequence: number, text: string, cut: boolean = false, tools: boolean = false, placed: readonly number[] = []) {
     this.sequence = sequence;
     this.text = text;
     this.cut = cut;
     this.tools = tools;
+    this.placed = placed;
   }
 }

@@ -37,7 +37,8 @@ Both settings are in [Settings](settings.md#composer); more on sending is on [Wr
 |---|---|
 | ↑ / ↓ | Move between rows. |
 | ← / → | Fold or open a group or a project. |
-| Enter | Open the row. |
+| Enter | Open the row; a chat or a teammate opens in a preview tab. |
+| Ctrl+Enter | Open the chat or the teammate and keep its tab open. Cmd+Enter on macOS. |
 | Typing a name | Jump to it. |
 | F2 | Rename the row. |
 | Ctrl+Shift+↑ / ↓ | Move the row up or down. Cmd+Shift on macOS. |

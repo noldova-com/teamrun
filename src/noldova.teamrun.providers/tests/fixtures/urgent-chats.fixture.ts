@@ -16,6 +16,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
   type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
@@ -121,9 +122,7 @@ export class UrgentChats implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await this.codex[Symbol.asyncDispose]();
-    await this.context[Symbol.asyncDispose]();
-    this.data[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.codex[Symbol.asyncDispose](), () => this.context[Symbol.asyncDispose](), () => this.data[Symbol.dispose]());
   }
 
   private async openAsync(sender: IProviderAdapter, reader: IProviderAdapter): Promise<void> {

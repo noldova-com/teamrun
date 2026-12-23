@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
+import { CommandRunner, InvalidOperationException, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
   type StartedProcess } from "@noldova/teamrun.providers";
 
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
@@ -83,6 +83,38 @@ export class NodeProcessStarterTests {
     Assert.areEqual("true|set|", read);
     Assert.isTrue((child.pid ?? 0) > 0);
     Assert.isTrue(child.hasExited);
+  }
+
+  @TestMethod
+  public async killsAProgramThatOutlastsItsStopSoItsCloseAlwaysComes(): Promise<void> {
+    const terminator = NodeProcessStarterTests.terminatorOf(1);
+    const child = new NodeProcessStarter(terminator).start(new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 60000);"]),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    await once(child, "spawn");
+    const closed = once(child, "close");
+
+    await child.stopAsync();
+
+    Assert.areEqual(JSON.stringify([null, "SIGKILL"]), JSON.stringify(await closed));
+    Assert.areEqual(1, terminator.calls);
+  }
+
+  @TestMethod
+  public async failsAStopWhoseProgramStillRunsAfterTheKill(): Promise<void> {
+    const terminator = NodeProcessStarterTests.terminatorOf(1, 2);
+    terminator.resists = true;
+    const child = new NodeProcessStarter(terminator).start(new ProcessCommand(process.execPath, ["-e", "setTimeout(() => undefined, 60000);"]),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    await once(child, "spawn");
+    const closed = once(child, "close");
+
+    const error = await Assert.throwsAsync(() => child.stopAsync(), InvalidOperationException);
+    const hadExited = child.hasExited;
+    process.kill(Number(child.pid), "SIGKILL");
+    await closed;
+
+    Assert.areEqual(Resources.formatProcessOutlivedKill(Number(child.pid), Resources.processStopGrace), error.message);
+    Assert.isFalse(hadExited);
   }
 
   @TestMethod

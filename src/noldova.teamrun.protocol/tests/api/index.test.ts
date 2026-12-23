@@ -16,6 +16,8 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.WrittenTime);
+    Assert.isDefined(api.ShortDatePattern);
     Assert.isDefined(api.CommandMoveParams);
     Assert.isDefined(api.ReportCommandMoveParams);
     Assert.isDefined(api.AcpAgentIdParams);
@@ -119,6 +121,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.QuestionAnswer);
     Assert.isDefined(api.QuestionOption);
     Assert.isDefined(api.PlanStep);
+    Assert.isDefined(api.ReplyPart);
     Assert.isDefined(api.ReplyPlan);
     Assert.isDefined(api.SubAgent);
     Assert.isDefined(api.SubAgentStatus);
@@ -266,6 +269,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PanelOutcome);
     Assert.isDefined(api.FileChangeSummary);
     Assert.isDefined(api.FileChangeReader);
+    Assert.isDefined(api.ReplyDivision);
     Assert.isDefined(api.ReplyStartReader);
     Assert.isDefined(api.PlainReplyReader);
     Assert.isDefined(api.ImageHeader);

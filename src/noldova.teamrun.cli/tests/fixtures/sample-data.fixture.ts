@@ -49,6 +49,16 @@ export class SampleData {
   public static readonly allow: ApprovalOption = new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
   public static readonly deny: ApprovalOption = new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
 
+  public static get shownTime(): string {
+    return SampleData.showTime(SampleData.time);
+  }
+
+  public static showTime(time: string): string {
+    return new Date(time)
+      .toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })
+      .replace(/\s/gu, " ");
+  }
+
   public static user(id: string, chatId: string, sequence: number, text: string): Message {
     return new Message(id, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
       null, SampleData.time, null, SampleData.time);
