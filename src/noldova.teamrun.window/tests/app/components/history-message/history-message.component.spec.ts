@@ -86,7 +86,8 @@ import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkRefere
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
-import { page, userEvent } from "vitest/browser";
+import type {} from "@vitest/browser-playwright";
+import { cdp, page, userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AttachedFileCase } from "../../../fixtures/attached-file-case.fixture";
@@ -1763,6 +1764,33 @@ describe("HistoryMessageComponent", () => {
 
     await click(toggle);
     expect([toggle.getAttribute("aria-expanded"), element().querySelector("nol-teamrun-activity-block")]).toEqual(["false", null]);
+  });
+
+  it.each([
+    { name: "its reply ends", isFolded: false, status: MessageStatus.Completed, later: [] },
+    { name: "its folded reply ends", isFolded: true, status: MessageStatus.Completed, later: [] },
+    { name: "its reply writes on", isFolded: false, status: MessageStatus.Running, later: [detail(1, DetailKind.Text, "All tests pass.")] },
+    { name: "its folded reply writes on", isFolded: true, status: MessageStatus.Running, later: [detail(1, DetailKind.Text, "All tests pass.")] }
+  ])("lets go of a running step's output once the finished step replaces it as $name", async ({ isFolded, status, later }) => {
+    context.changeSetting(Resources.showLastTextOnlySetting, isFolded);
+    const outputLength = 8_000_000;
+    const step = (output: string, state: string, exitCode: number | null): MessageDetail =>
+      detail(0, DetailKind.Command, ["$ npm test", output].join("\n"), { command: "npm test", cwd: "D:\\repo", exitCode, status: state });
+    const usedAsync = async (): Promise<number> => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return (await cdp().send("Runtime.getHeapUsage")).usedSize;
+    };
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("1 of 12 passed", "inProgress", null)]));
+    await fixture.whenStable();
+    const before = await usedAsync();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step("x".repeat(outputLength), "inProgress", null)]));
+    expect(one(".step-live-toggle").getAttribute("aria-expanded")).toBe("false");
+    expect(await usedAsync() - before, "the memory a running step's output takes").toBeGreaterThan(outputLength / 2);
+
+    await show(SampleData.withStatus(SampleData.reply, status, [step("12 of 12 passed", "completed", 0), ...later]));
+    await expect.poll(async () => await usedAsync() - before, { message: "the memory left once the step has finished", timeout: 5_000 })
+      .toBeLessThan(outputLength / 2);
   });
 
   it.each([
