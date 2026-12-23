@@ -22,11 +22,11 @@ export class DiskWaitNotice implements IDiskWaitNotice {
     this.context = context;
   }
 
-  public show(): void {
+  public show(mayStillSend: boolean): void {
     const kind = Resources.formatQualifiedName(this.context.moduleId, Resources.diskWaitNotice);
     try {
-      this.posted = this.context.postNotification(new NotificationPost(QualifiedName.parse(kind), null, Resources.diskWaitTitle, Resources.diskWaitText,
-        NotificationSeverity.Warning, null, [], null));
+      this.posted = this.context.postNotification(new NotificationPost(QualifiedName.parse(kind), Resources.diskWaitNotice, Resources.diskWaitTitle,
+        mayStillSend ? Resources.diskWaitReturnText : Resources.diskWaitText, NotificationSeverity.Warning, null, [], null));
     }
     catch (error) {
       this.context.log.write(Resources.formatNoticeNotPosted(kind, CoreResources.formatFailureKind(error)));

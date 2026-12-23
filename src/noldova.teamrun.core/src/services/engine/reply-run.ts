@@ -329,6 +329,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.refuseAsync(refusal);
         return;
       }
+      this.run.signal.throwIfAborted();
       this.dispatched = true;
       this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
       const result = await adapter.runTurn(request, this, this.run.signal);

@@ -17,9 +17,11 @@ import {
   WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
+import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
 import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
+import { HeldSave } from "../../fixtures/held-save.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
@@ -153,6 +155,46 @@ export class AgentStopsTests {
     Assert.areEqual("3,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
     Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Second in the queue"));
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes("First in the queue"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMessageWaitingUntilResumeWhenItsSendNowFailsOrAnotherStopComesAsItIsSaved(isStoppedAgain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.holdUntilAbort = true;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const other = await AgentStopsTests.waitAsync(host, chat, "Other");
+    const chosen = new WaitingMessageIdParams(await AgentStopsTests.waitAsync(host, chat, "Chosen"));
+    host.adapter.holdUntilAbort = false;
+    await host.engine.stopAgentsAsync();
+    await host.engine.waitForIdle();
+
+    if (isStoppedAgain) {
+      using held = new HeldSave(host.context.database.connection, "UPDATE waitingMessages");
+      const sending = host.engine.sendWaitingNowAsync(chosen);
+      await BoundedWait.endAsync(held.reached.promise);
+      await BoundedWait.endAsync(host.engine.stopAgentsAsync());
+      held.release();
+      await BoundedWait.endAsync(sending);
+    }
+    else {
+      using failed = new FailedCommit("UPDATE waitingMessages", () => undefined);
+      await Assert.throwsAsync(() => host.engine.sendWaitingNowAsync(chosen), Error);
+      Assert.isTrue(failed.isHit);
+    }
+    await host.engine.removeWaitingAsync(new WaitingMessageIdParams(other));
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("1,Chosen", stopped);
+    Assert.areEqual("2,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes("Chosen"));
   }
 
   @TestMethod

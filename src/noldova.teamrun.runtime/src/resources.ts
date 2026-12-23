@@ -169,6 +169,7 @@ export class Resources {
   public static readonly diskWaitNotice: string = "diskWaiting";
   public static readonly diskWaitTitle: string = "Waiting for the disk";
   public static readonly diskWaitText: string = "TeamRun can't save right now. It goes on by itself once the disk works again.";
+  public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
   public static readonly diskWaitNoticeDelay: number = 5_000;
   public static readonly diskRetryPause: number = 1_000;
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";

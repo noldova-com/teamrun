@@ -5552,6 +5552,30 @@ describe("ComposerComponent", () => {
       expect([free, held, box().value]).toEqual([false, true, ""]);
     });
 
+    it("asks the chat's own teammate when its box moves to another chat while the message's file is prepared", async () => {
+      const preparation = new DeferredResponse();
+      const team = new TeammateFixture(context);
+      team.members.push(new ChatMember("c2", "bob", "t", null, false));
+      context.answer(MethodName.AttachmentPrepare, () => preparation.promise).answer(MethodName.MessageSend, answered);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1", "alice"));
+      remember(new ComposerSettings("codex", null, null, "a1", "bob"), "c2");
+      await render();
+      await ready();
+      await Wait.until(() => expect(summary()).toContain("Alice"));
+      await type("ship it");
+      await pick([new File(["a"], "mine.txt", { type: "text/plain" })]);
+      await send();
+      await Wait.until(() => expect(context.count(MethodName.AttachmentPrepare)).toBe(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect(summary()).toContain("Bob"));
+      preparation.resolve(new MessageAttachment("mine.txt", "text/plain", 1, "D:/data/attachments/prepared/mine.txt").toJson());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text, t.attachments.length])).toEqual([["c1", "alice", "ship it", 1]]);
+    });
+
     it("offers no Stop for a send that ends within a second", async () => {
       const clock = new FakeClock(0);
       TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });

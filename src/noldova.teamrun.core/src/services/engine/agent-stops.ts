@@ -20,6 +20,7 @@ export class AgentStops implements IPreparedUpdates {
   private stopped: boolean = false;
   private updating: boolean = false;
   private updates: number = 0;
+  private stops: number = 0;
   private refused: RefusedProgram[] = [];
 
   public get isStopped(): boolean {
@@ -38,7 +39,12 @@ export class AgentStops implements IPreparedUpdates {
     return this.updating ? this.updates - 1 : this.updates;
   }
 
+  public get lastStop(): number | null {
+    return this.isStopped ? this.stops : null;
+  }
+
   public stop(): void {
+    this.stops++;
     this.stopped = true;
     this.hold();
   }
@@ -77,6 +83,11 @@ export class AgentStops implements IPreparedUpdates {
   public ask(id: string): void {
     if (this.isStopped)
       this.asked.add(id);
+  }
+
+  public askSince(id: string, stop: number | null): void {
+    if (stop === this.stops)
+      this.ask(id);
   }
 
   public withdraw(id: string): void {

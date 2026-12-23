@@ -11,12 +11,12 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 export interface ISendSave<T> {
   readonly chatId: string;
-  readonly isFromPerson: boolean;
-  readonly signal: AbortSignal | undefined;
+  readonly releaseAsync: ((stored: T, transaction: SqlTransaction) => Promise<void>) | null;
 
   storeAsync(transaction: SqlTransaction): Promise<T>;
   repliesOf(stored: T): readonly Message[];
   discard(): void;
   takeBackAsync(stored: T, transaction: SqlTransaction): Promise<void>;
   finishTakeBackAsync(): Promise<void>;
+  endTakeBack(): void;
 }

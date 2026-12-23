@@ -11,7 +11,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { ApprovalsService, ChatsService, type DatabaseContext, MessagesService, Resources as CoreResources, SaveUnfinishedException } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ApprovalStatus, ChatIdParams, ChatRenameParams, MessageListParams, MessageSendParams } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ApprovalStatus, ChatIdParams, ChatRenameParams, MessageDelivery, MessageListParams, MessageSendParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { Resources } from "@noldova/teamrun.runtime";
 
 import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
 import { RunningReplyScene } from "../fixtures/running-reply-scene.fixture.js";
@@ -101,6 +102,39 @@ export class PowerCutTests {
     Assert.areEqual("[]", shown);
     Assert.areEqual(1, scene.countPublished("teamrun.stateResyncRequested"));
     Assert.areEqual(String.empty, scene.shownNotices());
+    Assert.areEqual(1, scene.adapter.turns);
+  }
+
+  @TestMethod
+  public async tellsThatAQueuedMessageItTookBackMayStillBeSentUntilAFailingDiskHasItsReturn(): Promise<void> {
+    await using scene = await RunningReplyScene.startAsync();
+    const send = new MessageSendParams(scene.otherChatId, "@Alice what I queued", null, null, [], [scene.teammateId]);
+    const disk = scene.database.backgroundSaves;
+    const listAsync = async (): Promise<string> => JSON.stringify(await scene.callAsync("teamrun.waitingMessageList", new ChatIdParams(scene.otherChatId).toJson()));
+    disk.hold();
+    const adding = scene.callAsync("teamrun.waitingMessageAdd", new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson());
+    await BoundedWait.endAsync(disk.whenWaitedForAsync());
+    disk.release();
+    disk.hold();
+    disk.isFailing = true;
+    await BoundedWait.endAsync(adding);
+    await BoundedWait.endAsync(disk.whenWaitedForAsync());
+    await scene.waitLongAsync();
+    const waiting = scene.shownNoticeTexts();
+
+    await BoundedWait.endAsync(scene.callAsync("teamrun.chatCancel", new ChatIdParams(scene.otherChatId).toJson()));
+    await scene.waitLongAsync();
+    const stopped = scene.shownNoticeTexts();
+    disk.release();
+    disk.isFailing = false;
+    await scene.waitLongAsync();
+    const returned = await listAsync();
+
+    Assert.areEqual(Resources.diskWaitText, waiting);
+    Assert.areEqual(Resources.diskWaitReturnText, stopped);
+    Assert.areEqual(String.empty, scene.shownNoticeTexts());
+    Assert.isTrue(returned.includes("what I queued"));
+    Assert.isTrue(returned.includes(JSON.stringify(CoreResources.messageTakenBack)));
     Assert.areEqual(1, scene.adapter.turns);
   }
 

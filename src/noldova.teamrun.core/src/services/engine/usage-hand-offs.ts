@@ -112,7 +112,7 @@ export class UsageHandOffs {
     if (!Object.isNull(next)) {
       next.standIn(item);
       work.splice(index + 1, 0, next);
-      this.state.runs.set(next.message.id, next.run);
+      this.state.follow(next);
       item.run.passStopTo(next.run);
     }
     this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));

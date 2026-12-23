@@ -365,7 +365,7 @@ export class RuntimePart implements IRuntimePart {
       new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
-      ClaudeMemorySetting.readerOf(context.settings));
+      ClaudeMemorySetting.readerOf(context.settings), returned => diskWaits.followReturnAsync(returned));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));

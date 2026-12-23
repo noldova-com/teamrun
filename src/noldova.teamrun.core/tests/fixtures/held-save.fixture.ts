@@ -8,6 +8,8 @@
 
 import type { SqlConnection } from "@noldova/context.data.sql";
 
+import { ChangeSignal } from "./change-signal.fixture.js";
+
 export class HeldSave implements Disposable {
   public readonly reached: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly gate: PromiseWithResolvers<void> = Promise.withResolvers();
@@ -16,6 +18,7 @@ export class HeldSave implements Disposable {
   private isHolding: boolean = false;
 
   public refusals: number = 0;
+  public cut: Error | null = null;
 
   public constructor(connection: SqlConnection, start: string) {
     this.connection = connection;
@@ -24,6 +27,7 @@ export class HeldSave implements Disposable {
     connection.runInTransactionAsync = async work => {
       if (this.isHolding && this.refusals > 0) {
         this.refusals--;
+        ChangeSignal.notify();
         throw new RangeError("The disk is full.");
       }
       let isOwn = false;
@@ -35,6 +39,8 @@ export class HeldSave implements Disposable {
         };
         return work(transaction);
       });
+      if (this.isHolding && !Object.isNull(this.cut))
+        throw this.cut;
       if (isOwn && !this.isHolding) {
         this.isHolding = true;
         this.reached.resolve();

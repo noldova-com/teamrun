@@ -46,7 +46,7 @@ export class ReplyStops {
   }
 
   public async cancelAsync(params: MessageIdParams): Promise<Message> {
-    const unsent = this.savingSends.takeBackReplies(new Set([params.messageId])).find(t => t.id === params.messageId);
+    const unsent = this.savingSends.stopReplies(new Set([params.messageId]), new ReplyStop()).find(t => t.id === params.messageId);
     if (!Object.isUndefined(unsent))
       return unsent;
     const [key, group] = [...this.state.groups].find(t => t[1].some(work => work.message.id === params.messageId)) ?? [String.empty, []];
@@ -64,17 +64,17 @@ export class ReplyStops {
   }
 
   public async cancelChatAsync(params: ChatIdParams, teammateName: string | null = null): Promise<readonly Message[]> {
-    const isTakenBack = this.savingSends.takeBack(params.chatId);
+    const stop = new ReplyStop(teammateName);
+    const isReached = this.savingSends.stopChat(params.chatId, stop);
     const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
-    if (isTakenBack && Object.isUndefined(group))
+    if (isReached && Object.isUndefined(group))
       return [];
     if (Object.isUndefined(group) || Object.isUndefined(completion))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
     const known = new Set(group);
-    const stop = new ReplyStop(teammateName);
     for (const item of open)
       item.run.noteStopper(stop);
     await Promise.all(group.map(t => this.stopAsync(t)));
@@ -87,10 +87,10 @@ export class ReplyStops {
 
   public async stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]> {
     const ids = new Set(params.messageIds);
-    const unsent = this.savingSends.takeBackReplies(ids);
+    const stop = new ReplyStop();
+    const unsent = this.savingSends.stopReplies(ids, stop);
     const running = [...this.state.groups.values()].flat()
       .filter(t => ids.has(t.message.id) && t.isStarted && !t.isEnded && (t.run.isCancelled || this.isWorking(t)));
-    const stop = new ReplyStop();
     for (const item of running)
       item.run.noteStopper(stop);
     await Promise.all(running.filter(t => !t.run.isCancelled).map(t => this.stopAsync(t)));
@@ -134,7 +134,10 @@ export class ReplyStops {
         item.end();
         return;
       }
-      const cancelled = item.message.withStatus(MessageStatus.Cancelled, new Date().toISOString());
+      const now = new Date().toISOString();
+      const missed = item.run.missedNote;
+      const cancelled = Object.isNull(missed) ? item.message.withStatus(MessageStatus.Cancelled, now)
+        : item.message.withDetail(new MessageDetail(item.message.details.length, DetailKind.Note, missed, null, now)).withStatus(MessageStatus.Interrupted, now);
       await this.messages.updateAsync(cancelled);
       this.events.publish(new Event(EventName.MessageUpdated, cancelled.toJson()));
       item.end();

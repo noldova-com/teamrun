@@ -114,6 +114,7 @@ import { UnaskedLevel } from "../../models/unasked-level";
 import { RefusedMode } from "../../models/refused-mode";
 import type { RewoundDraft } from "../../models/rewound-draft";
 import { SavedAttachment } from "../../models/saved-attachment";
+import { SendTarget } from "../../models/send-target";
 import { TeammateModelSettings } from "../../models/teammate-model-settings";
 import type { ViewedImage } from "../../models/viewed-image";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -1727,6 +1728,8 @@ export class ComposerComponent {
         return;
       }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
+      const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut(), editing, shown,
+        new ComposerDraft(conversationId, this.value(), []));
       const mentions = MentionResolver.resolve(text, this.teammateMentions());
       if (drafted.some(t => !t.isSaved))
         await draft.flush();
@@ -1736,8 +1739,8 @@ export class ComposerComponent {
         prepared.push(saved);
         attachments.push(new AttachmentInput(saved.name, saved.mediaType, null, saved.path));
       }
-      if (await this.deliver(text, settings, conversationId, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), delivery, editing, answered)) {
-        if (!this.isFanOut()) {
+      if (await this.deliver(target, text, settings, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
+        if (Object.isNull(target.fanOut)) {
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
           this.choices.remember(conversationId, settings);
           this.defaults.remember(settings);
@@ -1895,17 +1898,16 @@ export class ComposerComponent {
     return this.several() ? [...this.recipientModes()].filter(([, mode]) => mode.unrestricted).map(([id]) => id) : this.warns() ? [this.who()] : [];
   }
 
-  private deliver(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[], sources: readonly string[],
-    mentioned: readonly string[], delivery: MessageDelivery | null, editing: WaitingMessage | null, answered: readonly string[]): Promise<boolean> {
-    const fanOut = this.fanOut();
+  private deliver(target: SendTarget, text: string, settings: ComposerSettings, attachments: readonly AttachmentInput[], sources: readonly string[],
+    mentioned: readonly string[], answered: readonly string[]): Promise<boolean> {
+    const { conversationId, responderId, delivery, fanOut, editing } = target;
     if (!Object.isNull(fanOut))
       return fanOut.send(text, settings, attachments, sources);
     if (!Object.isNull(editing))
-      return this.saveEdit(editing, text, conversationId, mentioned, answered);
-    return this.watchSend(conversationId, Object.isNull(this.runningReply())
-      ? this.store.send(text, settings, conversationId, attachments, mentioned, this.activeResponderId(), answered)
-      : this.store.addWaiting(text, settings, conversationId, delivery ?? this.replyingDelivery(), attachments, mentioned, this.activeResponderId(),
-        answered));
+      return this.saveEdit(editing, target, text, mentioned, answered);
+    return this.watchSend(conversationId, Object.isNull(this.store.runningReplyOf(conversationId))
+      ? this.store.send(text, settings, conversationId, attachments, mentioned, responderId, answered)
+      : this.store.addWaiting(text, settings, conversationId, delivery, attachments, mentioned, responderId, answered));
   }
 
   private async watchSend(conversationId: string, sending: Promise<boolean>): Promise<boolean> {
@@ -1919,12 +1921,10 @@ export class ComposerComponent {
     }
   }
 
-  private async saveEdit(editing: WaitingMessage, text: string, conversationId: string, mentioned: readonly string[],
+  private async saveEdit(editing: WaitingMessage, { typed, draft }: SendTarget, text: string, mentioned: readonly string[],
     answered: readonly string[]): Promise<boolean> {
-    const draft = this.draft;
-    const edited = new ComposerDraft(conversationId, this.value(), []);
     const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned, answered);
-    this.chatDrafts.watchEdit(edited, saving, () => draft !== this.draft);
+    this.chatDrafts.watchEdit(typed, saving, () => draft !== this.draft);
     const saved = await saving;
     if (saved && this.editingSignal() === editing)
       this.editingSignal.set(null);

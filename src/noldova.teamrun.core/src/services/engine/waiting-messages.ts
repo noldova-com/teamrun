@@ -49,6 +49,15 @@ export class WaitingMessages {
 
   public async listAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
     const messages = this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectWaitingMessages, [chatId])));
+    return WaitingMessages.urgentFirst(messages);
+  }
+
+  public static merge(stored: readonly WaitingMessage[], going: readonly WaitingMessage[]): readonly WaitingMessage[] {
+    return going.length === 0 ? stored
+      : WaitingMessages.urgentFirst([...stored, ...going].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+  }
+
+  private static urgentFirst(messages: readonly WaitingMessage[]): readonly WaitingMessage[] {
     return [...messages.filter(t => t.delivery === MessageDelivery.StopAndSend), ...messages.filter(t => t.delivery !== MessageDelivery.StopAndSend)];
   }
 

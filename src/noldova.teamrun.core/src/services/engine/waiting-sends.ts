@@ -15,11 +15,14 @@ import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, E
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
   WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
+import { SaveUnfinishedException } from "../../exceptions/save-unfinished.exception.js";
+import { SendTakenBackException } from "../../exceptions/send-taken-back.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
@@ -29,17 +32,22 @@ import type { GroupPlace } from "../../models/group-place.js";
 import { HandedSteer } from "../../models/handed-steer.js";
 import { KeptWaitingFiles } from "../../models/kept-waiting-files.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { SavingSend } from "../../models/saving-send.js";
 import { SteeredMessage } from "../../models/steered-message.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { WaitingEdit } from "../../models/waiting-edit.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { DiskRefusal } from "../disk-refusal.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { AttachmentRemovals } from "../removals/attachment-removals.js";
+import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { AddedMessageSave } from "./added-message-save.js";
 import { AttachmentStore } from "./attachment-store.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 import { MentionCheck } from "./mention-check.js";
+import { QueuedSend } from "./queued-send.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -59,16 +67,23 @@ export class WaitingSends {
   private readonly state: TurnState;
   private readonly waiting: WaitingMessages;
   private readonly steering: Map<string, Promise<void>> = new Map();
-  private readonly held: Set<string> = new Set();
+  private readonly adding: Set<string> = new Set();
+  private readonly going: Map<string, WaitingMessage> = new Map();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
   private uncertainCopies: readonly HandedSteer[] = [];
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
+  private readonly unsaved: Map<string, WaitingMessage> = new Map();
+  private readonly unjoined: Map<string, WaitingMessage> = new Map();
+  private readonly refused: Set<string> = new Set();
+  private isRetrying: boolean = false;
   private lastWaitingTime: number = 0;
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly refuseRaisedModeAsync: IEngineCallbacks["refuseRaisedModeAsync"];
   private readonly wakes: ChatWakes;
   private readonly savingSends: SavingSends;
+  private readonly timer: ITimer;
+  private readonly slow: Set<string> = new Set();
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly followUrgent: IEngineCallbacks["followUrgent"];
   private readonly stopAsync: IEngineCallbacks["stopAsync"];
@@ -79,7 +94,7 @@ export class WaitingSends {
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, wakes: ChatWakes,
-    savingSends: SavingSends) {
+    savingSends: SavingSends, timer: ITimer) {
     this.context = services.context;
     this.chats = services.chats;
     this.teammates = services.teammates;
@@ -92,6 +107,7 @@ export class WaitingSends {
     this.waiting = new WaitingMessages(services.context, services.log);
     this.wakes = wakes;
     this.savingSends = savingSends;
+    this.timer = timer;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
@@ -105,7 +121,12 @@ export class WaitingSends {
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
   }
 
-  public async addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined): Promise<WaitingMessage> {
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined): Promise<WaitingMessage> {
+    const send = new SavingSend(params.message.chatId);
+    return this.savingSends.followAsync(send, signal, () => this.storeWaitingAsync(params, fromOutside, send));
+  }
+
+  private async storeWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, send: SavingSend): Promise<WaitingMessage> {
     const chat = await this.requireChatAsync(params.message.chatId);
     const fit = await this.fitWaitingAsync(params.message, chat);
     this.lastWaitingTime = Math.max(Date.now(), this.lastWaitingTime + 1);
@@ -113,21 +134,13 @@ export class WaitingSends {
     const added = checked.withMessage(this.keepWaitingFiles(checked.id, fit).message);
     if (!fromOutside)
       this.state.agentStops.ask(added.id);
-    await this.savingSends.saveAsync<WaitingMessage>({
-      chatId: chat.id,
-      isFromPerson: true,
-      signal,
-      storeAsync: async transaction => {
-        await this.waiting.addAsync(added, transaction);
-        return added;
-      },
-      repliesOf: () => [],
-      discard: () => this.attachments.remove(AttachmentNames.waitingFolder(chat.id, added.id)),
-      takeBackAsync: (stored, transaction) => this.waiting.removeAsync(stored, transaction),
-      finishTakeBackAsync: () => this.removeWaitingFilesAsync(added)
-    });
+    await this.savingSends.saveAsync(send, new AddedMessageSave(added, this.waiting, this.adding, this.attachments,
+      () => this.removeWaitingFilesAsync(added)));
+    this.adding.delete(added.id);
     this.untaken.delete(chat.id);
-    await this.publishWaitingAsync(chat.id);
+    await this.showWaitingAsync(chat.id);
+    if (!send.isReleased)
+      return added.withFailure(Resources.waitingMessageNotSent);
     await this.deliverStoredAsync(added, fromOutside);
     return added;
   }
@@ -139,6 +152,7 @@ export class WaitingSends {
 
   public async editWaitingAsync(params: WaitingMessageEditParams, fromOutside: boolean): Promise<WaitingMessage> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
+    const isStopped = await this.savingSends.returnQueuedAsync(params.id);
     let withdrew = false;
     const { current, edited, dropped } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
@@ -147,7 +161,8 @@ export class WaitingSends {
           [found.id, params.message.chatId]);
       const fit = await this.fitWaitingAsync(params.message, await this.requireChatAsync(found.chatId, transaction), transaction);
       const kept = this.keepWaitingFiles(found.id, fit);
-      const changed = found.withMessage(kept.message, found.fromOutside || fromOutside);
+      const free = found.withMessage(kept.message, found.fromOutside || fromOutside);
+      const changed = isStopped ? free.withFailure(Resources.messageTakenBack) : free;
       await this.waiting.updateAsync(changed, transaction);
       if (fromOutside) {
         this.state.agentStops.withdraw(found.id);
@@ -166,13 +181,14 @@ export class WaitingSends {
     });
     await this.removeWaitingFilesAsync(current, dropped);
     this.untaken.delete(edited.chatId);
-    await this.publishWaitingAsync(edited.chatId);
+    await this.showWaitingAsync(edited.chatId);
     await this.sendChangedAsync(edited.chatId);
     return edited;
   }
 
   public async removeWaitingAsync(params: WaitingMessageIdParams): Promise<void> {
     await this.settleAgainAsync(t => t.waiting.id === params.id);
+    await this.savingSends.returnQueuedAsync(params.id);
     const current = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       await this.waiting.removeAsync(found, transaction);
@@ -180,23 +196,29 @@ export class WaitingSends {
     });
     await this.removeWaitingFilesAsync(current);
     this.untaken.delete(current.chatId);
-    await this.publishWaitingAsync(current.chatId);
+    this.refused.delete(current.id);
+    await this.showWaitingAsync(current.chatId);
     this.track(current.chatId, this.sendChangedAsync(current.chatId));
   }
 
   public async sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside: boolean): Promise<WaitingMessage> {
+    const stop = fromOutside ? null : this.state.agentStops.lastStop;
     await this.settleAgainAsync(t => t.waiting.id === params.id);
+    const isStopped = await this.savingSends.returnQueuedAsync(params.id);
     const now = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireWaitingAsync(params.id, transaction);
+      if (isStopped)
+        return current;
       const changed = current.withMessage(current.message).withDelivery(MessageDelivery.StopAndSend);
       await this.waiting.updateAsync(changed, transaction);
       return changed;
     });
-    if (!fromOutside)
-      this.state.agentStops.ask(now.id);
+    if (!isStopped)
+      this.state.agentStops.askSince(now.id, stop);
     this.untaken.delete(now.chatId);
-    await this.publishWaitingAsync(now.chatId);
-    await this.deliverStoredAsync(now, fromOutside);
+    await this.showWaitingAsync(now.chatId);
+    if (!isStopped)
+      await this.deliverStoredAsync(now, fromOutside);
     return now;
   }
 
@@ -224,25 +246,23 @@ export class WaitingSends {
       await this.sendWaitingAsync(chatId);
   }
 
-  public async sendWaitingAsync(chatId: string): Promise<void> {
+  public async sendWaitingAsync(chatId: string, isChanged: boolean = false): Promise<void> {
     if (this.state.closing || this.steering.has(chatId) || !this.beginSending(chatId))
       return;
     let idle = false;
-    let shown = true;
     let taken: WaitingMessage | null = null;
     try {
       await this.settleAgainAsync(t => t.chatId === chatId);
       idle = await this.isIdleAsync(chatId, true);
       if (idle)
         this.discardUncertainCopies(chatId);
-      if (idle && !this.state.closing && !this.steering.has(chatId))
-        taken = await this.takeAsync(transaction => this.findNextAsync(chatId, transaction));
-      if (!Object.isNull(taken))
-        shown = await this.showWaitingAsync(chatId);
+      if (idle && !this.state.closing && !this.steering.has(chatId)) {
+        taken = await this.takeAsync(transaction => this.findNextAsync(chatId, isChanged, transaction));
+        if (isChanged)
+          this.unsaved.delete(chatId);
+      }
     }
     catch (error) {
-      if (!Object.isNull(taken))
-        this.held.delete(taken.id);
       this.endSending(chatId);
       throw error;
     }
@@ -258,10 +278,7 @@ export class WaitingSends {
     }
     const next = taken;
     this.track(chatId, this.sendNextAsync(next).finally(() => this.endSending(chatId)).then(async () => {
-      this.held.delete(next.id);
       await this.removeWaitingFilesAsync(next);
-      if (!shown)
-        await this.showWaitingAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }, async (error: unknown) => {
       await this.keepUnsentAsync(next, error);
@@ -273,16 +290,16 @@ export class WaitingSends {
       await this.steering.get(chat.id);
     await this.settleAgainAsync(t => t.chatId === chat.id);
     const next = await this.takeAsync(async transaction => {
-      const waiting = await this.listShownAsync(chat.id, transaction);
+      UnflushedTransaction.mark(transaction);
+      const waiting = await this.listReadyAsync(chat.id, transaction);
       const answered = await this.context.personFlags.answeredAsync(chat.id, waiting.flatMap(t => t.message.answeredFlagIds), transaction);
       return ReplyOrder.nextMessage(waiting.filter(t => this.state.agentStops.lets(t.id)), chat, busy, answered);
     });
+    this.unjoined.delete(chat.id);
     if (Object.isNull(next))
       return false;
-    await this.showWaitingAsync(chat.id);
     try {
       await this.sendNextAsync(next, place);
-      this.held.delete(next.id);
       await this.removeWaitingFilesAsync(next);
     }
     catch (error) {
@@ -291,9 +308,15 @@ export class WaitingSends {
     return true;
   }
 
+  public joinAgainLater(chatId: string, error: unknown): void {
+    const next = this.unjoined.get(chatId);
+    if (!Object.isUndefined(next) && DiskRefusal.isRefusal(error))
+      this.waitForSave(next);
+  }
+
   private async sendChangedAsync(chatId: string): Promise<void> {
     try {
-      await this.sendWaitingAsync(chatId);
+      await this.sendWaitingAsync(chatId, true);
     }
     finally {
       this.followUrgent(chatId);
@@ -301,47 +324,150 @@ export class WaitingSends {
   }
 
   private async sendNextAsync(next: WaitingMessage, place: GroupPlace | null = null): Promise<void> {
-    if (next.fromOutside)
-      await this.refuseRaisedModeAsync(next.message);
-    await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, next.id, place);
+    const send = new SavingSend(next.chatId, this.queuedSendOf(next, t => this.returnSentAsync(next, t)));
+    const ended = new AbortController();
+    void this.tellSlowAsync(next.chatId, ended.signal);
+    try {
+      await this.savingSends.followAsync(send, undefined, async () => {
+        if (next.fromOutside)
+          await this.refuseRaisedModeAsync(next.message);
+        await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside, null, send, place);
+      });
+      this.refused.delete(next.id);
+    }
+    finally {
+      ended.abort();
+      if (this.slow.delete(next.chatId))
+        await this.showWaitingAsync(next.chatId);
+    }
+  }
+
+  private async tellSlowAsync(chatId: string, ended: AbortSignal): Promise<void> {
+    await this.timer.delayAsync(Resources.slowSendDelay, ended).catch(() => undefined);
+    if (ended.aborted)
+      return;
+    this.slow.add(chatId);
+    await this.showWaitingAsync(chatId);
+  }
+
+  private queuedSendOf(waiting: WaitingMessage, returnAsync: (transaction: SqlTransaction) => Promise<void>): QueuedSend {
+    return new QueuedSend(waiting.id, returnAsync, () => this.endGoing(waiting));
+  }
+
+  private endGoing(waiting: WaitingMessage): void {
+    this.going.delete(waiting.id);
+    this.track(waiting.chatId, this.showEndAsync(waiting.chatId));
+  }
+
+  private async showEndAsync(chatId: string): Promise<void> {
+    if (!await this.showWaitingAsync(chatId))
+      await this.showWaitingAsync(chatId);
+  }
+
+  private async returnSentAsync(waiting: WaitingMessage, transaction: SqlTransaction): Promise<void> {
+    if (await this.returnKeptAsync(waiting, transaction) || Object.isNull(await this.chats.findAsync(waiting.chatId, transaction)))
+      return;
+    await this.waiting.addAsync(waiting.withFailure(Resources.messageTakenBack), transaction);
+    await this.context.owedRemovals.settleAsync(OwedRemovalKind.Attachment, [AttachmentNames.waitingFolder(waiting.chatId, waiting.id)], transaction);
+  }
+
+  private async returnKeptAsync(waiting: WaitingMessage, transaction: SqlTransaction): Promise<boolean> {
+    const found = await this.waiting.findAsync(waiting.id, transaction);
+    if (Object.isNull(found))
+      return false;
+    await this.waiting.updateAsync(found.withFailure(Resources.messageTakenBack), transaction);
+    return true;
   }
 
   private async keepUnsentAsync(next: WaitingMessage, error: unknown, sendsNext: boolean = true): Promise<boolean> {
     const chatId = next.chatId;
+    if (error instanceof SendTakenBackException) {
+      await this.showWaitingAsync(chatId);
+      if (sendsNext)
+        await this.sendWaitingAsync(chatId);
+      return true;
+    }
     let kept = false;
+    const isRefused = DiskRefusal.isRefusal(error);
+    const isAgain = this.refused.delete(next.id) && isRefused;
+    if (isRefused)
+      this.refused.add(next.id);
     try {
-      this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
+      if (!isAgain)
+        this.log?.write(Resources.formatWaitingMessageNotSent(chatId, Resources.formatFailureKind(error)));
     }
     finally {
-      await this.settleSafelyAsync(chatId, async () => {
-        try {
-          await this.keepFailureAsync(next, error instanceof ServiceException ? error.message : Resources.waitingMessageNotSent);
-          kept = true;
-        }
-        finally {
-          this.held.delete(next.id);
-          await this.showWaitingAsync(chatId);
-        }
-        if (sendsNext)
-          await this.sendWaitingAsync(chatId);
-      });
+      if (!(error instanceof SaveUnfinishedException))
+        await this.settleSafelyAsync(chatId, async () => {
+          try {
+            kept = await this.keepFailureAsync(next, isRefused ? null : error instanceof ServiceException ? error.message : Resources.waitingMessageNotSent);
+          }
+          finally {
+            if (!kept) {
+              this.waitForSave(next);
+              if (!sendsNext)
+                this.unjoined.set(chatId, next);
+            }
+            this.going.delete(next.id);
+            await this.showWaitingAsync(chatId);
+          }
+          if (sendsNext)
+            await this.sendWaitingAsync(chatId);
+        });
     }
     return kept;
   }
 
-  private async keepFailureAsync(next: WaitingMessage, failure: string): Promise<void> {
+  private waitForSave(next: WaitingMessage): void {
+    this.unsaved.set(next.chatId, next);
+    if (this.isRetrying)
+      return;
+    this.isRetrying = true;
+    void this.savingSends.retryAsync(() => this.saveUnsavedAsync()).then(isSaved => {
+      this.isRetrying = false;
+      const waiting = isSaved ? [...this.unsaved.values()] : [];
+      this.unsaved.clear();
+      for (const item of waiting)
+        this.track(item.chatId, this.sendSavedAsync(item));
+    });
+  }
+
+  private async sendSavedAsync(waiting: WaitingMessage): Promise<void> {
+    try {
+      await this.sendWaitingAsync(waiting.chatId);
+    }
+    catch (error) {
+      this.waitForSave(waiting);
+      throw error;
+    }
+  }
+
+  private async saveUnsavedAsync(): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      for (const { id } of [...this.unsaved.values()]) {
+        const found = await this.waiting.findAsync(id, transaction);
+        if (!Object.isNull(found))
+          await this.waiting.updateAsync(found, transaction);
+      }
+    });
+  }
+
+  private async keepFailureAsync(next: WaitingMessage, failure: string | null): Promise<boolean> {
     const waits = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.waiting.findAsync(next.id, transaction);
-      if (!Object.isNull(found))
+      if (!Object.isNull(found) && !Object.isNull(failure))
         await this.waiting.updateAsync(found.withFailure(failure), transaction);
       return !Object.isNull(found);
     });
     if (!waits)
       await this.removeWaitingFilesAsync(next);
+    return !waits || !Object.isNull(failure);
   }
 
-  private async findNextAsync(chatId: string, transaction: SqlTransaction): Promise<WaitingMessage | null> {
-    return (await this.listShownAsync(chatId, transaction)).find(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id)) ?? null;
+  private async findNextAsync(chatId: string, isChanged: boolean, transaction: SqlTransaction): Promise<WaitingMessage | null> {
+    UnflushedTransaction.mark(transaction);
+    return this.unsaved.has(chatId) && !isChanged ? null
+      : (await this.listReadyAsync(chatId, transaction)).find(t => Object.isNull(t.failure) && this.state.agentStops.lets(t.id)) ?? null;
   }
 
   private async takeAsync(findAsync: (transaction: SqlTransaction) => Promise<WaitingMessage | null>): Promise<WaitingMessage | null> {
@@ -350,7 +476,7 @@ export class WaitingSends {
       return await this.context.database.connection.runInTransactionAsync(async transaction => {
         const found = await findAsync(transaction);
         if (!Object.isNull(found)) {
-          this.held.add(found.id);
+          this.going.set(found.id, found);
           taken.push(found);
         }
         return found;
@@ -358,13 +484,20 @@ export class WaitingSends {
     }
     catch (error) {
       for (const item of taken)
-        this.held.delete(item.id);
+        this.going.delete(item.id);
       throw error;
     }
   }
 
-  private async listShownAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
-    return (await this.waiting.listAsync(chatId, transaction)).filter(t => !this.held.has(t.id));
+  private async listReadyAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly WaitingMessage[]> {
+    return (await this.waiting.listAsync(chatId, transaction))
+      .filter(t => !this.adding.has(t.id) && !this.going.has(t.id) && !this.savingSends.isReturning(t.id));
+  }
+
+  private async listShownAsync(chatId: string): Promise<readonly WaitingMessage[]> {
+    const stored = (await this.waiting.listAsync(chatId)).filter(t => !this.adding.has(t.id) && !this.going.has(t.id));
+    return WaitingMessages.merge(stored, [...this.going.values()].filter(t => t.chatId === chatId))
+      .map(t => this.savingSends.isReturning(t.id) ? t.withFailure(Resources.messageTakenBack) : t);
   }
 
   private discardUncertainCopies(chatId: string): void {
@@ -408,7 +541,9 @@ export class WaitingSends {
 
   private async requireWaitingAsync(id: string, transaction: SqlTransaction): Promise<WaitingMessage> {
     const found = await this.waiting.findAsync(id, transaction);
-    if (Object.isNull(found) || this.held.has(id))
+    if (this.going.has(id))
+      throw new ServiceException(ErrorCode.Conflict, Resources.waitingMessageGoing, [id]);
+    if (Object.isNull(found) || this.adding.has(id))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWaitingMessageNotFound(id), [id]);
     if (this.unsettled.has(id))
       throw new ServiceException(ErrorCode.Conflict, Resources.steerNotStored, [id]);
@@ -427,7 +562,8 @@ export class WaitingSends {
   }
 
   private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
-    return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId));
+    return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId),
+      this.slow.has(chatId));
   }
 
   private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
@@ -458,7 +594,7 @@ export class WaitingSends {
       for (const item of group)
         await this.stopAsync(item);
     else
-      await this.sendWaitingAsync(message.chatId);
+      await this.sendWaitingAsync(message.chatId, true);
   }
 
   private holdOf(waiting: WaitingMessage): SteerHold | null {
@@ -472,13 +608,13 @@ export class WaitingSends {
   }
 
   public async followSteeringAsync(chatId: string, isHoldChanged: boolean): Promise<void> {
-    if (isHoldChanged && (await this.listShownAsync(chatId)).some(t => t.delivery === MessageDelivery.Steer))
+    if (isHoldChanged && (await this.listReadyAsync(chatId)).some(t => t.delivery === MessageDelivery.Steer))
       await this.showWaitingAsync(chatId);
     await this.sendWaitingAsync(chatId);
   }
 
   private async steerWaitingAsync(chatId: string): Promise<void> {
-    const waiting = await this.listShownAsync(chatId);
+    const waiting = await this.listReadyAsync(chatId);
     const answered = await this.context.personFlags.answeredAsync(chatId,
       waiting.filter(t => t.delivery === MessageDelivery.Steer).flatMap(t => t.message.answeredFlagIds));
     const group = this.findGroup(chatId);
@@ -499,12 +635,19 @@ export class WaitingSends {
     const chatId = listed.chatId;
     let tried = false;
     try {
-      const waiting = await this.takeAsync(transaction => this.markSteeredAsync(listed, reply, transaction));
+      const send = new SavingSend(chatId, this.queuedSendOf(listed, async t => {
+        await this.returnKeptAsync(listed, t);
+      }));
+      const waiting = await this.savingSends.followAsync(send, undefined, () => this.takeAsync(t => this.markSteeredAsync(listed, reply, t)));
       tried = true;
       if (!Object.isNull(waiting))
         await this.steerIntoAsync(waiting, reply, run);
     }
     catch (error) {
+      if (error instanceof SendTakenBackException) {
+        await this.showWaitingAsync(chatId);
+        return;
+      }
       if (!tried)
         this.untaken.set(chatId, group);
       this.log?.write(Resources.formatSteeredMessageNotKept(chatId, Resources.formatFailureKind(error)));
@@ -529,7 +672,6 @@ export class WaitingSends {
     let saved: readonly MessageAttachment[] = [];
     let outcome = SteerOutcome.Refused;
     try {
-      await this.showWaitingAsync(waiting.chatId);
       saved = this.attachments.save(waiting.message.attachments);
       const flags = Resources.slashCommandPattern.test(waiting.message.text.trim()) ? String.empty
         : await this.context.personFlags.promptOfAsync(waiting.chatId, reply.teammateId, await this.context.instructionEdits.readTextsAsync(),
@@ -543,7 +685,7 @@ export class WaitingSends {
     finally {
       if (outcome === SteerOutcome.Unknown) {
         this.uncertainCopies = [...this.uncertainCopies, new HandedSteer(waiting, reply.id, reply.teammateId, saved, outcome, new Date().toISOString())];
-        this.held.delete(waiting.id);
+        this.going.delete(waiting.id);
         await this.showWaitingAsync(waiting.chatId);
       }
       else
@@ -554,7 +696,7 @@ export class WaitingSends {
   private async settleAgainAsync(isChosen: (steer: HandedSteer) => boolean): Promise<void> {
     const chosen = [...this.unsettled.values()].filter(isChosen);
     for (const { waiting } of chosen) {
-      this.held.add(waiting.id);
+      this.going.set(waiting.id, waiting);
       this.unsettled.delete(waiting.id);
     }
     await Promise.all(chosen.map(t => this.settleKeptAsync(t)));
@@ -577,11 +719,11 @@ export class WaitingSends {
     }
     catch (error) {
       this.unsettled.set(waiting.id, steer);
-      this.held.delete(waiting.id);
+      this.going.delete(waiting.id);
       await this.showWaitingAsync(chatId);
       throw error;
     }
-    this.held.delete(waiting.id);
+    this.going.delete(waiting.id);
     if (Object.isNull(steered))
       this.discardCopies(steer);
     else {
@@ -590,7 +732,7 @@ export class WaitingSends {
         this.events.publish(new Event(EventName.PersonFlagsChanged, steered.flags.toJson()));
       await this.removeWaitingFilesAsync(waiting);
     }
-    await this.showWaitingAsync(chatId);
+    await this.showEndAsync(chatId);
   }
 
   private async storeSteerAsync(steer: HandedSteer): Promise<SteeredMessage | null> {

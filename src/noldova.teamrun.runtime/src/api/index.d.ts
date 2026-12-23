@@ -1680,6 +1680,8 @@ export declare class Resources {
   public static readonly diskWaitTitle: string;
   /** What TeamRun waits for while saves can't reach the disk, in one sentence. */
   public static readonly diskWaitText: string;
+  /** The same, while a queued message the person stopped isn't saved as stopped yet, so a restart may still send it. */
+  public static readonly diskWaitReturnText: string;
   /** How long a save waits for the disk before the person is told, in milliseconds. */
   public static readonly diskWaitNoticeDelay: number;
   /** How long TeamRun waits before it asks the disk again after a failure, in milliseconds. */
@@ -3987,9 +3989,10 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
  */
 export interface IDiskWaitNotice {
   /**
-   * Shows the notice.
+   * Shows the notice, in place of the one shown before.
+   * @param mayStillSend Whether a queued message the person stopped may still be sent after a restart.
    */
-  show(): void;
+  show(mayStillSend: boolean): void;
 
   /**
    * Takes the notice away.
@@ -4008,9 +4011,10 @@ export declare class DiskWaitNotice implements IDiskWaitNotice {
   public constructor(context: INotificationContext);
 
   /**
-   * Posts the notice.
+   * Posts the notice, in place of the one posted before.
+   * @param mayStillSend Whether a queued message the person stopped may still be sent after a restart, which the notice then says.
    */
-  public show(): void;
+  public show(mayStillSend: boolean): void;
 
   /**
    * Dismisses the notice, if it was posted.
@@ -4036,6 +4040,13 @@ export declare class DiskWaits {
    * @returns The wait's own result.
    */
   public followAsync<T>(work: Promise<T>): Promise<T>;
+
+  /**
+   * Follows the return of a queued message the person stopped; the notice says meanwhile that a restart may still send it.
+   * @param returned Settles once the return is saved, or TeamRun closes.
+   * @returns The return's own result.
+   */
+  public followReturnAsync(returned: Promise<void>): Promise<void>;
 
   /**
    * Flushes the changes the disk refused, until it takes them. Calls made meanwhile share the work.

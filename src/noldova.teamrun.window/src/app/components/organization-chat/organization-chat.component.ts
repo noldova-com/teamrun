@@ -228,8 +228,7 @@ export class OrganizationChatComponent {
   private async stopReplies(): Promise<void> {
     const queued = [...this.queued.values()].filter(t => this.store.waitingOf(t.chatId).some(u => u.id === t.id));
     this.queued.clear();
-    await Promise.all(queued.map(t => this.store.removeWaiting(t)));
-    await Promise.all(this.replying().map(t => this.store.stop(t)));
+    await Promise.all([...queued.map(t => this.store.removeWaiting(t)), ...this.replying().map(t => this.store.stop(t))]);
     this.stopAsked.set(false);
   }
 

@@ -29,6 +29,7 @@ export class ActiveRun {
   private stopText: string | null = null;
   private stoppedBy: ReplyStop | null = null;
   private updated: boolean = false;
+  private missedText: string | null = null;
 
   public readonly messageId: string;
 
@@ -66,6 +67,19 @@ export class ActiveRun {
 
   public noteStop(note: string): void {
     this.stopText = note;
+  }
+
+  public get missedNote(): string | null {
+    return this.missedText;
+  }
+
+  public closeFor(isUpdate: boolean, missedNote: string | null): void {
+    if (isUpdate)
+      this.stopForUpdate();
+    else {
+      this.missedText = this.cancelled ? null : missedNote;
+      this.cancel();
+    }
   }
 
   public get stop(): ReplyStop | null {

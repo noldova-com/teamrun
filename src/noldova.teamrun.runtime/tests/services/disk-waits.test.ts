@@ -118,6 +118,37 @@ export class DiskWaitsTests {
   }
 
   @TestMethod
+  public async saysThatAStoppedMessageMayStillBeSentWhileItsReturnWaits(): Promise<void> {
+    const timer = new ManualTimer();
+    const notice = new RecordingDiskWaitNotice();
+    const waits = new DiskWaits(timer, notice);
+    const [save, returned, alone] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const saving = waits.followAsync(save.promise);
+    timer.advance(Resources.diskWaitNoticeDelay);
+    await DiskWaitsTests.turnAsync();
+
+    const returning = waits.followReturnAsync(returned.promise);
+    const stopped = notice.calls.join();
+    returned.resolve();
+    await returning;
+    const saved = notice.calls.join();
+    save.resolve();
+    await saving;
+    const quick = waits.followReturnAsync(Promise.resolve());
+    await quick;
+    const quiet = notice.calls.splice(0).join();
+    const only = waits.followReturnAsync(alone.promise);
+    timer.advance(Resources.diskWaitNoticeDelay);
+    await DiskWaitsTests.turnAsync();
+    alone.resolve();
+    await only;
+
+    Assert.areEqual(["show,show may still send", "show,show may still send,show", "show,show may still send,show,hide", "show may still send,hide"].join("|"),
+      [stopped, saved, quiet, notice.calls.join()].join("|"));
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async followsALongWaitWithNoNoticeToShow(): Promise<void> {
     const timer = new ManualTimer();
     const waits = new DiskWaits(timer);

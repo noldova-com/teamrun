@@ -1669,6 +1669,7 @@ export class Resources {
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
   public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly waitingMessageGoing: string = "TeamRun is sending this message right now, so it can't change, send or remove it.";
   public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
@@ -1815,6 +1816,8 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly sqlitePrimaryCodes: number = 256;
   public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly sqliteDiskCodes: readonly number[] = [10, 13];
+  public static readonly fullDiskCode: string = "ENOSPC";
   public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
   public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
   public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
@@ -1975,6 +1978,9 @@ export class Resources {
   public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
   public static readonly replyNotSent: string = "TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.";
+  public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
+  public static readonly sendUndoPause: number = 1_000;
+  public static readonly slowSendDelay: number = 1_000;
   public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
@@ -2802,7 +2808,7 @@ export class Resources {
   }
 
   public static formatSendNotTakenBack(chatId: string, reason: string): string {
-    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" wasn't sent, but is still in the database: ${reason}.`;
+    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" won't be sent, but is still in the database until it can be removed: ${reason}.`;
   }
 
   public static formatDiskRoomShort(needed: number, free: number): string {

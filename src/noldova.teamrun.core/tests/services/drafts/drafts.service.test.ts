@@ -22,6 +22,7 @@ import {
   ProjectIdParams, ProjectOpenParams
 } from "@noldova/teamrun.protocol";
 
+import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
 import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HeldFolderStat } from "../../fixtures/held-folder-stat.fixture.js";
@@ -71,10 +72,10 @@ export class DraftsServiceTests {
     using held = new HeldSave(host.context.database.connection, "INSERT INTO drafts");
     const failure = Assert.throwsAsync(() => host.drafts.saveAsync(new DraftSaveParams(chat.id, "Look", [DraftsServiceTests.upload("a.txt", "a")])),
       SaveUnfinishedException);
-    await held.reached.promise;
+    await BoundedWait.endAsync(held.reached.promise);
 
     held.fail(new SaveUnfinishedException("the disk is full"));
-    await failure;
+    await BoundedWait.endAsync(failure);
     const kept = await host.drafts.readAsync(new ChatIdParams(chat.id));
 
     Assert.isNotNull(kept);

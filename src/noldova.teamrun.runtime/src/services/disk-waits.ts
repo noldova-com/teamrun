@@ -19,6 +19,7 @@ export class DiskWaits {
   private flushing: Promise<void> | null = null;
   private asked: number = 0;
   private late: number = 0;
+  private returning: number = 0;
 
   public constructor(timer: ITimer, notice: IDiskWaitNotice | null = null) {
     this.timer = timer;
@@ -33,6 +34,18 @@ export class DiskWaits {
     }
     finally {
       ended.abort();
+    }
+  }
+
+  public async followReturnAsync(returned: Promise<void>): Promise<void> {
+    this.returning++;
+    this.tell();
+    try {
+      await this.followAsync(returned);
+    }
+    finally {
+      this.returning--;
+      this.tell();
     }
   }
 
@@ -80,12 +93,17 @@ export class DiskWaits {
       return;
     this.late++;
     if (this.late === 1)
-      this.notice?.show();
+      this.tell();
     ended.addEventListener(Resources.abortEvent, () => {
       this.late--;
       if (this.late === 0)
         this.notice?.hide();
     }, { once: true });
+  }
+
+  private tell(): void {
+    if (this.late > 0)
+      this.notice?.show(this.returning > 0);
   }
 
   private async pauseAsync(milliseconds: number, signal: AbortSignal): Promise<void> {

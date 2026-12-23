@@ -11,8 +11,8 @@ import type { IDiskWaitNotice } from "@noldova/teamrun.runtime";
 export class RecordingDiskWaitNotice implements IDiskWaitNotice {
   public readonly calls: string[] = [];
 
-  public show(): void {
-    this.calls.push("show");
+  public show(mayStillSend: boolean): void {
+    this.calls.push(mayStillSend ? "show may still send" : "show");
   }
 
   public hide(): void {

@@ -3445,6 +3445,13 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
 
   /**
+   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
+   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * @param params The conversation.
+   */
+  takeUnsentBack(params: ChatIdParams): void;
+
+  /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
    * here, so one that ended or waits for its turn is left as it is, and the next waiting reply starts as usual.
    * @param params The replies, such as those that ran when a person chose Stop.
@@ -5477,6 +5484,8 @@ export declare class Resources {
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
   public static readonly steerNotStored: string;
+  /** The refusal of an edit, a removal or a send now of a message that TeamRun is just handing over and can't take back anymore. */
+  public static readonly waitingMessageGoing: string;
   /**
    * What a Steer message says from the moment it is handed to a reply until the reply's answer is stored: the person sees it when that
    * answer never came or couldn't be stored, or TeamRun stopped in between.
@@ -6691,6 +6700,10 @@ export declare class Resources {
   public static readonly sqlitePrimaryCodes: number;
   /** SQLite's primary result codes for a damaged database: `SQLITE_CORRUPT` and `SQLITE_NOTADB`. */
   public static readonly sqliteDamageCodes: readonly number[];
+  /** SQLite's primary result codes for a disk that refuses: `SQLITE_IOERR` and `SQLITE_FULL`. */
+  public static readonly sqliteDiskCodes: readonly number[];
+  /** The code of a file operation's error on a full disk. */
+  public static readonly fullDiskCode: string;
   /** Matches an id that starts with the time it was made, in hexadecimal milliseconds in two parts. */
   public static readonly timedIdPattern: RegExp;
   /** Selects one message of a chat: `chatId`, `sequence`. */
@@ -6966,9 +6979,24 @@ export declare class Resources {
   public static readonly replyInterruptedByStop: string;
 
   /**
-   * The note appended to a reply an earlier runtime left waiting, so its message never reached a teammate.
+   * The note appended to a reply that never started because TeamRun closed, when no other reply to its message had started either.
    */
   public static readonly replyNotSent: string;
+
+  /**
+   * The note appended to a reply that never started because TeamRun closed, when another teammate may have got the message.
+   */
+  public static readonly replyMaybeNotSent: string;
+
+  /**
+   * How long TeamRun waits, in milliseconds, before it tries again to remove a message that was taken back.
+   */
+  public static readonly sendUndoPause: number;
+
+  /**
+   * How long a message from the queue may take to be saved, in milliseconds, before its chat offers Stop for it.
+   */
+  public static readonly slowSendDelay: number;
 
   /**
    * Why a send ended without a message: the person stopped it while it waited for the disk.
@@ -16776,6 +16804,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * `Resources.defaultTurnLimit` by default.
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
+   * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -16802,7 +16831,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     readIdleCompaction?: () => boolean,
     timer?: ITimer,
     readTurnLimit?: () => number,
-    readMemoryFollowsTeammate?: () => boolean);
+    readMemoryFollowsTeammate?: () => boolean,
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -17014,6 +17044,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public takeUnsentBack(params: ChatIdParams): void;
 
   /**
    * @inheritdoc

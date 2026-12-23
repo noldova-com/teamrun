@@ -270,7 +270,7 @@ export class WakeTurns {
       return null;
     }
     const reply = item.message;
-    this.state.runs.set(reply.id, item.run);
+    this.state.follow(item);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
     const group = this.findGroup(source.chatId);

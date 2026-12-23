@@ -106,6 +106,10 @@ export class RunningReplyScene implements AsyncDisposable {
     return this.context.shownNotices().map(t => t.kind.text).join();
   }
 
+  public shownNoticeTexts(): string {
+    return this.context.shownNotices().map(t => t.text).join();
+  }
+
   public async waitLongAsync(): Promise<void> {
     for (let waited = 0; waited <= Resources.diskWaitNoticeDelay; waited += Resources.diskRetryPause)
       await this.retryDiskAsync();

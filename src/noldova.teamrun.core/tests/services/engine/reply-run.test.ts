@@ -34,6 +34,7 @@ import { FailingApprovals } from "../../fixtures/failing-approvals.fixture.js";
 import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldFlush } from "../../fixtures/held-flush.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
+import { HeldRun } from "../../fixtures/held-run.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
@@ -1646,7 +1647,7 @@ export class ReplyRunTests {
     return { asked };
   }
 
-  private static async hold(host: CoreHost): Promise<{ reply: Message; active: ActiveRun; run: ReplyRun; listener: ITurnListener; executed: Promise<void> }> {
+  private static async hold(host: CoreHost): Promise<HeldRun> {
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const reply = new Message("held-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
@@ -1658,7 +1659,7 @@ export class ReplyRunTests {
     const executed = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     await host.adapter.requested(1);
 
-    return { reply, active, run, listener: ReplyRunTests.listenerOf(host), executed };
+    return new HeldRun(reply, active, run, ReplyRunTests.listenerOf(host), executed);
   }
 
   @TestMethod

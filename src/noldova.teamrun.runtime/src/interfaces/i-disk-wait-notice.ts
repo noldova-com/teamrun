@@ -7,6 +7,6 @@
  */
 
 export interface IDiskWaitNotice {
-  show(): void;
+  show(mayStillSend: boolean): void;
   hide(): void;
 }

@@ -36,6 +36,7 @@ import {
   AttachmentShare,
   AuthStatus,
   ChatFolderAttachParams,
+  ChatCancelParams,
   ChatIdParams,
   ChatMemberModeParams,
   ChatMemberSettings,
@@ -321,6 +322,8 @@ export class ChatStoreService {
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly slowQueuesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly takingBackSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1860,7 +1863,7 @@ export class ChatStoreService {
   }
 
   public isStopping(conversationId: string): boolean {
-    return this.stoppingSignal().has(conversationId);
+    return this.slowSendsSignal().has(conversationId) ? this.takingBackSignal().has(conversationId) : this.stoppingSignal().has(conversationId);
   }
 
   public isActingIn(conversationId: string): boolean {
@@ -1876,7 +1879,8 @@ export class ChatStoreService {
   }
 
   public canStop(conversationId: string | null): boolean {
-    return !Object.isNull(conversationId) && (this.slowSendsSignal().has(conversationId) || this.runningRepliesOf(conversationId).length > 0);
+    return !Object.isNull(conversationId) && (this.slowSendsSignal().has(conversationId) || this.slowQueuesSignal().has(conversationId)
+      || this.runningRepliesOf(conversationId).length > 0);
   }
 
   public markSlowSend(conversationId: string): void {
@@ -1891,6 +1895,8 @@ export class ChatStoreService {
     if (this.slowSendsSignal().has(conversationId))
       return this.takeBack(conversationId);
     const running = this.runningRepliesOf(conversationId).map(t => t.id);
+    if (running.length === 0 && this.slowQueuesSignal().has(conversationId))
+      return this.stop(conversationId, this.openRepliesOf(conversationId).length > 0);
     if (this.isStopping(conversationId) || running.length === 0)
       return false;
     this.stoppingSignal.update(t => new Map([...t, [conversationId, running]]));
@@ -1903,23 +1909,41 @@ export class ChatStoreService {
     }
   }
 
-  public takeBack(conversationId: string): Promise<boolean> {
+  public async takeBack(conversationId: string): Promise<boolean> {
+    if (this.takingBackSignal().has(conversationId))
+      return false;
+    this.takingBackSignal.update(t => new Set([...t, conversationId]));
     this.takenBack.add(conversationId);
-    return this.stop(conversationId);
+    const params = new ChatCancelParams(conversationId, this.openRepliesOf(conversationId).length > 0);
+    try {
+      const isAsked = await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(() => this.cancelChat(params),
+        () => Promise.resolve())), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+      if (!isAsked)
+        this.takenBack.delete(conversationId);
+      return isAsked;
+    }
+    finally {
+      this.takingBackSignal.update(t => new Set([...t].filter(u => u !== conversationId)));
+    }
   }
 
-  public async stop(conversationId: string): Promise<boolean> {
+  private async cancelChat(params: ChatCancelParams): Promise<void> {
+    for (const reply of ChatStoreService.readArray(await this.request(MethodName.ChatCancel, params.toJson()), Message.fromJson))
+      this.takeReply(reply);
+  }
+
+  private openRepliesOf(conversationId: string): readonly string[] {
+    return this.workingReplies().filter(t => t.chatId === conversationId).map(t => t.id);
+  }
+
+  public async stop(conversationId: string, unsentOnly: boolean = false): Promise<boolean> {
     if (this.isStopping(conversationId))
       return false;
-    const open = this.workingReplies().filter(t => t.chatId === conversationId).map(t => t.id);
+    const open = unsentOnly ? [] : this.openRepliesOf(conversationId);
+    const params = new ChatCancelParams(conversationId, unsentOnly);
     this.stoppingSignal.update(t => new Map([...t, [conversationId, open]]));
     try {
-      return await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
-        const replies = ChatStoreService.readArray(await this.request(MethodName.ChatCancel, new ChatIdParams(conversationId).toJson()),
-          Message.fromJson);
-        for (const reply of replies)
-          this.takeReply(reply);
-      }, async () => {
+      return await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(() => this.cancelChat(params), async () => {
         await Promise.all(open.map(t => this.stopReply(t)));
       })), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId,
         this.stopsSignal);
@@ -2958,6 +2982,7 @@ export class ChatStoreService {
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
     this.noticesSignal.update(t => new Map(t).set(payload.chatId, payload.notices));
+    this.slowQueuesSignal.update(t => new Set([...[...t].filter(u => u !== payload.chatId), ...payload.isSending ? [payload.chatId] : []]));
     if (payload.hasLater)
       void this.readWaitingAsync(payload.chatId, payload.messages, ticket).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
   }

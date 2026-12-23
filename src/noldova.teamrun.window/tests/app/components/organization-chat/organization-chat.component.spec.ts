@@ -856,6 +856,31 @@ describe("OrganizationChatComponent", () => {
         .toEqual([["w1"], FakeWindowPartContext.qualify(MethodName.WaitingMessageRemove), ["org-alice", "org-bob"], ["org-bob"], []]);
     });
 
+    it("stops the replies while the removal of the message it queued still waits for the disk", async () => {
+      running = [reply("org-alice", MessageStatus.Running)];
+      await create(OrganizationTarget.department("d1"));
+      answerReplies();
+      const removal = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageAdd, t => {
+        const params = WaitingMessageAddParams.fromJson(t);
+        const waiting = new WaitingMessage("w1", params.delivery, params.message, SampleData.timestamp);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload(params.message.chatId, [waiting]).toJson());
+        return waiting.toJson();
+      }).answer(MethodName.WaitingMessageRemove, () => removal.promise);
+      await type("Status?");
+      await sendNow();
+      await Wait.until(() => expect(queued()).toHaveLength(1));
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+
+      await stop();
+      await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Stopped", "Stopped"]));
+      const whileWaiting = cancelled().sort();
+      removal.resolve(null);
+      await Wait.until(() => expect(stopButton()).toBeNull());
+
+      expect(whileWaiting).toEqual(["org-alice", "org-bob"]);
+    });
+
     it("sends to no recipient not yet started when Stop comes between sends, stops the reply already started, and takes a new message at once", async () => {
       await create(OrganizationTarget.department("d1"));
       answerReplies();
