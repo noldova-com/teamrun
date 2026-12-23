@@ -9,15 +9,15 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 23, 2026*
 
-Providers that update by themselves, a browser that keeps sites from following you, and messages that are answered once and in order.
+Providers that update by themselves, a browser that makes it harder for sites to follow you, and messages that are answered once and in order.
 
 - **Providers update by themselves.**
   TeamRun installs a provider's new version once it has been the newest one for a day, and a notification says which provider it updated.
   Replies already running go on.
   To be asked first, choose **Ask** in Settings › TeamRun › **Update providers**.
-- **Sites can't follow you.**
+- **Harder for sites to follow you.**
   The browser blocks other sites' cookies, tells other sites only which site you came from, and asks every site not to sell or share your data.
-  It's on by default; the browser's settings turn it off everywhere, and the shield in the address field for one site.
+  It's on by default; Settings' Browser page turns it off everywhere, and the shield in the address field for one site.
 - **Your own browser tabs open any public site.**
   Links, forms and sign-ins no longer stop at a site you haven't opened before, and signing in with another account opens its small window.
   A teammate still opens only the sites the workspace allows.
