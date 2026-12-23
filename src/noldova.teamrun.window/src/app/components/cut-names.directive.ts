@@ -108,9 +108,10 @@ export class CutNamesDirective implements ICutLine {
       return;
     }
     const parts = text.split(Resources.workSeparator);
+    const separators = [...this.host.children];
     this.host.replaceChildren(...parts.slice(0, 1));
-    for (const part of parts.slice(1)) {
-      const separator = document.createElement("span");
+    for (const [index, part] of parts.slice(1).entries()) {
+      const separator = separators[index] ?? document.createElement("span");
       separator.textContent = Resources.workSeparator;
       this.host.append(separator, part);
     }

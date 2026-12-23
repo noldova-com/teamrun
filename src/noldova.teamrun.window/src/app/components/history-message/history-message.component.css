@@ -287,6 +287,7 @@
   display: inline-block;
   width: calc(var(--nol-teamrun-running-dot) + 2 * var(--nol-teamrun-running-dot-gap));
   text-align: center;
+  white-space: pre;
 }
 
 .name-work.activity-line:has(> .cancel-on-line) {
