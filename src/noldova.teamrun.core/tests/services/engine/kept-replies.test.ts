@@ -637,25 +637,31 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
-  public async answersAMessageOnceThatWaitedOverTwoUpdatesInARow(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async answersAMessageOnceThatWaitedOverTwoUpdatesInARowAlsoWhenTheAppEndsWithoutAStop(stops: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     host.engine.prepareUpdate();
     const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "While it updates")).replies, 0);
     await KeptRepliesTests.keptAsync(host, 1);
-    await host.engine.shutdown();
+    if (stops)
+      await host.engine.shutdown();
 
     const second = await KeptRepliesTests.startAgainAsync(host, true);
     const open = (await host.messages.listOpenAsync()).map(t => t.id).join();
-    await second.shutdown();
+    if (stops)
+      await second.shutdown();
     const before = host.adapter.requests.length;
     await KeptRepliesTests.restartAsync(host);
+    await KeptRepliesTests.restartAsync(host);
+    const answered = [host.adapter.requests.length, await KeptRepliesTests.statusAsync(host, sent), await KeptRepliesTests.rowsAsync(host)].join();
+    if (!stops)
+      await second.shutdown();
 
     Assert.areEqual(sent.id, open);
     Assert.areEqual(0, before);
-    Assert.areEqual(1, host.adapter.requests.length);
-    Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
-    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+    Assert.areEqual("1,Completed,0", answered);
   }
 
   @TestMethod
