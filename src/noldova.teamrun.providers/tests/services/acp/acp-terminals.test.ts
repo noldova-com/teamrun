@@ -63,6 +63,28 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
+  public async stopsAllWhenWhatACommandLeftCannotBeEndedAndAsksForThatOnce(): Promise<void> {
+    const starter = new HeldProcessStarter();
+    const tree = new SettledProcessTree();
+    let asked = 0;
+    tree.endLeftovers = () => {
+      asked++;
+      return Promise.reject(new Error("The programs can't be listed."));
+    };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
+    starter.end(0, String.empty, String.empty);
+    await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
+
+    await terminals.stopAll();
+    await terminals.stopAll();
+
+    Assert.areEqual(1, asked);
+  }
+
+  @TestMethod
   public async showsOutputThatArrivesWhileItsStartIsShownAfterItAndFailsTheChannelWhenItsEndCannotBeShown(): Promise<void> {
     const listener = new HeldTaskListener();
     const held = Promise.withResolvers<void>();

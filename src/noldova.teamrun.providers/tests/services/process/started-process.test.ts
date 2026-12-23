@@ -61,18 +61,20 @@ export class StartedProcessTests {
       isWhole = chunk.toString().endsWith("END");
     });
     started.stderr.resume();
-    for (let index = 0; index < 50; index++)
-      output.write("x".repeat(100_000));
-    output.write("END");
+    output.write("x".repeat(100_000));
+    const readBefore = read;
 
     const closed = once(started, "close");
     started.end(1, null);
+    for (let index = 1; index < 50; index++)
+      output.write("x".repeat(100_000));
+    output.write("END");
     const [code] = await closed;
     const isHeld = !output.readableEnded && !errors.readableEnded;
     output.write("y".repeat(1_000_000));
     await once(output, "drain");
 
-    Assert.areEqual(JSON.stringify([1, 5_000_003, true, true]), JSON.stringify([code, read, isWhole, isHeld]));
+    Assert.areEqual(JSON.stringify([1, 100_000, 5_000_003, true, true]), JSON.stringify([code, readBefore, read, isWhole, isHeld]));
   }
 
   @TestMethod
