@@ -15,8 +15,9 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { RequestDispatcher, Resources, ScratchRulesService, type TurnRequest } from "@noldova/teamrun.core";
-import { ChatCreateParams, ChatIdParams, type ChatScratchCleanParams, type ChatScratchMeasureParams, ChatScratchSize, CommandStartParams, MessageSendParams,
+import { ChatCreateParams, ChatIdParams, type ChatScratchCleanParams, type ChatScratchMeasureParams, ChatScratchSize, CommandStartParams, ErrorCode, MessageSendParams,
   MethodName, Request, RequestedSettings, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, SenderEnvironment } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -70,6 +71,22 @@ export class ScratchRulesServiceTests {
     });
 
     Assert.areEqual(`${first}:5,${third}:7`, await ScratchRulesServiceTests.planAsync(host));
+  }
+
+  @TestMethod
+  public async choosesTheOtherChatsWhenTheDiskOfOneDoesNotAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await ScratchRulesServiceTests.chatAsync(host, 42, 5);
+    const stuck = await ScratchRulesServiceTests.chatAsync(host, 41, 6);
+    await host.scratchRules.saveAsync(new ScratchRules(true, 30, false, 1, false));
+    const measureAsync = host.scratch.measureAsync.bind(host.scratch);
+    mock.method(host.scratch, "measureAsync", async (params: ChatScratchMeasureParams, signal?: AbortSignal) => {
+      if (params.chatId === stuck)
+        throw new ServiceException(ErrorCode.Unavailable, Resources.scratchCountStuck, []);
+      return await measureAsync(params, signal);
+    });
+
+    Assert.areEqual(`${first}:5`, await ScratchRulesServiceTests.planAsync(host));
   }
 
   @TestMethod

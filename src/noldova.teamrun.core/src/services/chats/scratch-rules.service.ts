@@ -128,7 +128,7 @@ export class ScratchRulesService implements IScratchRulesService {
       return Object.isNull(usedAt) ? null : new ScratchUse(chatId, usedAt, size, isInUse);
     }
     catch (error) {
-      if (error instanceof ServiceException && error.info.name === ErrorCode.NotFound)
+      if (error instanceof ServiceException && (error.info.name === ErrorCode.NotFound || error.info.name === ErrorCode.Unavailable))
         return null;
       throw error;
     }

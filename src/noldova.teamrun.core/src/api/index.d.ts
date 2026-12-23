@@ -7120,6 +7120,14 @@ export declare class Resources {
    */
   public static readonly scratchSizeKeptTime: number;
   /**
+   * How long a count waits for a disk that answers nothing before it fails, in milliseconds: 30,000.
+   */
+  public static readonly scratchStuckTime: number;
+  /**
+   * The failure of a count whose disk answered nothing for that long.
+   */
+  public static readonly scratchCountStuck: string;
+  /**
    * The preference that keeps the cleanup rules: `scratchRules`.
    */
   public static readonly scratchRulesPreference: string;
@@ -19857,7 +19865,12 @@ export declare class ScratchActivity {
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
 export declare class ScratchMeter {
-  /** Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing. */
+  /** Creates a meter that waits by a timer, Node's own unless another is given. */
+  public constructor(timer?: ITimer);
+  /**
+   * Adds up the bytes at a path, 0 when nothing is there; what can't be read and folders on another disk count for nothing.
+   * A count whose disk answers nothing for 30 seconds fails with `Unavailable`, and the next one starts.
+   */
   public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
   /** Reads what is at a path, a link itself, or `null` when it can't be read. */
   public static statAsync(path: string): Promise<Stats | null>;

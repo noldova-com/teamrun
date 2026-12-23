@@ -2101,6 +2101,8 @@ export class Resources {
   public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
   public static readonly scratchReadsAtOnce: number = 8;
   public static readonly scratchSizeKeptTime: number = 60_000;
+  public static readonly scratchStuckTime: number = 30_000;
+  public static readonly scratchCountStuck: string = "Counting a folder stopped, since its disk didn't answer for 30 seconds.";
   public static readonly scratchRulesPreference: string = "scratchRules";
   public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
   public static readonly scratchFollowedField: string = "followedAt";
