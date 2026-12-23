@@ -7,7 +7,8 @@
  */
 
 import {
-  Chat, ChatListParams, ChatSearchHit, Department, EventName, Harness, MethodName, Organization, OrganizationChat, OrganizationParent, Teammate, TeammatePlacement
+  Chat, ChatListParams, ChatSearchHit, Department, EventName, Harness, MethodName, Organization, OrganizationChat, OrganizationParent, Teammate,
+  TeammatePlacement
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -79,7 +80,7 @@ describe("OrganizationTabs", () => {
   });
 
   it("opens a found message's Organization chat with the tab of its teammate, not with the whole title the search gave", async () => {
-    await ConversationActions.show(context, store, new ChatSearchHit("g2", null, "Organization · Writer", null, null, SampleData.timestamp, null), null);
+    await ConversationActions.show(context, store, new ChatSearchHit("g2", null, "Organization · Writer", null, "", SampleData.timestamp, null), null);
 
     expect(context.openedDocuments.map(t => [t.instance, t.title, t.options]))
       .toEqual([["g2", "Writer", { breadcrumb: ["Chats"], imageGlyph: "lan", tooltip: "Organization · Garden · Writer" }]]);
