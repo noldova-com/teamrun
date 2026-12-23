@@ -1509,6 +1509,49 @@ describe("BackgroundTasksViewComponent", () => {
     expect(host.scrollTop).toBe(0);
   });
 
+  it.each([BackgroundTaskStatus.Running, BackgroundTaskStatus.Completed])("shows a clipped name on keyboard focus and hides it when it fits, %s", async status => {
+    const title = "Check the links in the release guide";
+    const done = status === BackgroundTaskStatus.Completed;
+    tasks = [new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "npm run check-links", status, done ? 0 : null, at(-3),
+      done ? at(-1) : null, "checking", null, false, title)];
+    await create();
+    element().style.width = "16rem";
+    await settle();
+    const label = one<HTMLElement>(".nol-tool-call-title", row(title));
+    const button = one<HTMLElement>(".nol-tool-call-quiet-toggle", row(title));
+    const tooltip = (): Element | null => document.querySelector(".cdk-overlay-container nol-tooltip");
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    button.focus();
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(title));
+
+    element().style.width = "42rem";
+    await Wait.until(() => expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth));
+    await Wait.until(() => expect(tooltip()).toBeNull());
+    element().style.width = "16rem";
+    await Wait.until(() => expect(label.scrollWidth).toBeGreaterThan(label.clientWidth));
+    expect(await HoverTooltip.readAsync(button)).toBe(title);
+  });
+
+  it("keeps a command used as the name from covering the panel and keeps the full command in the open row", async () => {
+    const command = "npm test " + "--project sample ".repeat(200) + "--watch";
+    tasks = [task("t7", command, BackgroundTaskStatus.Running, null, -3, null)];
+    await create();
+    element().style.width = "16rem";
+    element().style.height = "24rem";
+    await settle();
+    const button = one<HTMLElement>(".nol-tool-call-quiet-toggle", row(command));
+    await userEvent.hover(button);
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+    const tooltip = one<HTMLElement>(".cdk-overlay-container nol-tooltip", document.body);
+    expect(tooltip.textContent?.trim().startsWith("npm test")).toBe(true);
+    expect(tooltip.getBoundingClientRect().height).toBeLessThan(element().clientHeight / 2);
+    button.click();
+    await settle();
+    expect(row(command).textContent).toContain(command);
+  });
+
   it("names a task by what it is for, with its command in its details and no tooltip when the name fits, and a task with no description by its command", async () => {
     const described = new BackgroundTask("t7", SampleData.conversation.id, "r1", "claude", "mk(){ printf '%s' \"$2\" > d.md; }; mk a b",
       BackgroundTaskStatus.Running, null, at(-3), null, "", null, false, "File the browser issues");
