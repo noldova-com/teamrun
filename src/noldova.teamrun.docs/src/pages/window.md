@@ -90,6 +90,10 @@ Previous and next recent chat move through your five most recent chats, and stop
 - **Manage computer use:** opens the access you gave to the screen and apps.
   See [Computer use](computer-use.md).
 
+### Help
+
+- **TeamRun documentation:** opens this documentation in your browser.
+
 ### Commands without a menu
 
 The base app's command search finds every command, including some with no menu item:
