@@ -76,12 +76,12 @@ import { Listed } from "../../fixtures/listed.fixture.js";
 @TestClass
 export class WakeTurnsTests {
   @TestMethod
-  @TestData("claude-sub-agents.test.ts followsABackgroundClaudeSubAgentPastItsReplyToItsEndAndWakeFromTheLiveCapture", "a947d08ffc092c15f", "Run sleep 20", null)
-  @TestData("codex-sub-agents.test.ts wakesTheChatOnTheParentThreadWhenASubAgentEndsAfterTheRepliesTurn", "call-spawn", "Read notes.txt.", null)
+  @TestData("claude-sub-agents.test.ts followsABackgroundClaudeSubAgentPastItsReplyToItsEndAndWakeFromTheLiveCapture", "a947d08ffc092c15f", "Run sleep 20", true)
+  @TestData("codex-sub-agents.test.ts wakesTheChatOnTheParentThreadWhenASubAgentEndsAfterTheRepliesTurn", "call-spawn", "Read notes.txt.", true)
   @TestData("acp-tasks.test.ts followsTheRecordedTaskShowsTheTurnGrokStartsWhenItEndsInItsOwnReplyAndThenClosesGrok", "TASK",
-    "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'", null)
+    "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'", false)
   public async storesTheWakeAProvidersRecordedTaskEndAsksForAsAReplyToTheWokenReplyWithItsNote(mirrors: string, taskId: string, command: string,
-    description: string | null): Promise<void> {
+    isSubAgent: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
@@ -92,13 +92,14 @@ export class WakeTurnsTests {
     Assert.isNotNull(reply);
     Assert.isNotNull(listener);
 
-    const wake = await listener.onWakeAsync(new TurnWake(taskId, command, false, description));
+    const wake = await listener.onWakeAsync(new TurnWake(taskId, command, false, null, false, false, [taskId], false, isSubAgent ? [taskId] : []));
     Assert.isNotNull(wake);
     wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", "fake-small", null, null), null));
     await host.engine.waitForIdle();
     const woken = await WakeTurnsTests.findAllAsync(host, await WakeTurnsTests.afterAsync(host, chat.id, reply.sequence));
 
-    Assert.areEqual(JSON.stringify([[reply.id, alice.id, DetailKind.Note, Resources.formatWakeNote(description, command), { source: "wake", taskId, command }]]),
+    Assert.areEqual(JSON.stringify([[reply.id, alice.id, DetailKind.Note, isSubAgent ? "Started when a sub-agent ended." : Resources.formatWakeNote(null, command),
+      { source: "wake", taskId, command, ...isSubAgent ? { kind: "subAgent" } : {} }]]),
       JSON.stringify(woken.map(t => [t?.inReplyTo, t?.teammateId, t?.details[0]?.kind, t?.details[0]?.text, t?.details[0]?.payload])), mirrors);
   }
 

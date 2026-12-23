@@ -252,6 +252,14 @@ export class HistoryComponent implements IRowReveal {
     return !Object.isNull(before) && this.nameFolds()?.hides(before) !== true;
   }
 
+  protected isBeforeBox(item: Message, rows: SourceRows): boolean {
+    rows.source.revision();
+    let next = rows.source.heldAt(item.sequence + 1);
+    while (!Object.isNull(next) && this.isRowHidden(next))
+      next = rows.source.heldAt(next.sequence + 1);
+    return !Object.isNull(next) && MessageHeaders.isOwnWords(next);
+  }
+
   protected runBelow(item: Message, rows: SourceRows): WorkRun | null {
     const run = rows.work.runAfter(item);
     return Object.isNull(run) || this.nameFolds()?.hidesLine(run) === true ? null : run;

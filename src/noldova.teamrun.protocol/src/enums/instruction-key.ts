@@ -7,6 +7,8 @@
  */
 export enum InstructionKey {
   Plan = "Plan",
+  Steered = "Steered",
+  SteeredTool = "SteeredTool",
   Scratch = "Scratch",
   ExtraFolders = "ExtraFolders",
   HandOff = "HandOff",

@@ -20,11 +20,12 @@ export class TurnToolSession extends ReplyMode {
   public readonly tools: TurnTools;
   public readonly run: ReplyRun;
   public readonly sender: string | null;
+  public readonly answersPerson: boolean;
   public readonly stops: AbortController = new AbortController();
   public stopped: boolean = false;
 
   public constructor(scope: string, member: string, session: ITurnToolSession, tools: TurnTools, run: ReplyRun, sender: string | null, reply: Message,
-    mode: ProviderMode | null) {
+    mode: ProviderMode | null, answersPerson: boolean) {
     super(reply, mode);
     this.scope = scope;
     this.member = member;
@@ -32,5 +33,6 @@ export class TurnToolSession extends ReplyMode {
     this.tools = tools;
     this.run = run;
     this.sender = sender;
+    this.answersPerson = answersPerson;
   }
 }

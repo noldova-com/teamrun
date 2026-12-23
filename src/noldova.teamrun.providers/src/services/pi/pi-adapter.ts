@@ -68,6 +68,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly explorerMode: string = Resources.piReadOnlyMode;
   public readonly planMode: string | null = null;
   public readonly takesTeamRunTools: boolean = true;
+  public readonly answersPersonByTool: boolean = true;
   public readonly backgroundSubAgentsNote: InstructionKey | null = null;
   private readonly commands: CommandSource;
   private readonly environment: NodeJS.ProcessEnv;
@@ -265,7 +266,7 @@ export class PiAdapter implements IProviderAdapter {
         if (accepted.readOptionalString(Resources.piDispositionField) === Resources.piHandledDisposition)
           turn.settle(TurnOutcome.Completed);
         else
-          listener.onSteerable?.(t => running ? this.steer(current, t) : Promise.resolve(false));
+          listener.onSteerable?.(t => running ? this.steer(current, turn, t) : Promise.resolve(false));
       })]);
       current.listenForExit(exit => turn.settle(TurnOutcome.Failed, current.stopReason ?? Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
       await turn.waitForSettled();
@@ -358,7 +359,7 @@ export class PiAdapter implements IProviderAdapter {
     idle.start();
   }
 
-  private async steer(client: PiRpcClient, steer: TurnSteer): Promise<boolean> {
+  private async steer(client: PiRpcClient, turn: PiTurn, steer: TurnSteer): Promise<boolean> {
     let message: JsonObject;
     try {
       message = await PiAdapter.messageOf(steer.text, steer.attachments);
@@ -366,14 +367,16 @@ export class PiAdapter implements IProviderAdapter {
     catch {
       return false;
     }
+    turn.queueSteer(steer);
     try {
       await client.request(Resources.piSteerCommand, message, this.timings.requestTimeout);
       return true;
     }
     catch (error) {
-      if (error instanceof PiRefusedException)
-        return false;
-      throw error;
+      if (!(error instanceof PiRefusedException))
+        throw error;
+      turn.dropSteer(steer);
+      return false;
     }
   }
 
