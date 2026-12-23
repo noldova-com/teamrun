@@ -15,7 +15,7 @@ import { type Locator, expect } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
-test("a message that came while the runtime was gone shows in the window that stayed open", async ({ app }) => {
+test("the window that stayed open shows what came while the runtime was gone, and opens a new chat", async ({ app }) => {
   const page = await app.openChatAsync();
   const messageOf = (text: string): Locator => page.locator("nol-teamrun-history-message").filter({ has: page.getByText(text, { exact: true }) });
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Before the restart`);
@@ -35,6 +35,7 @@ test("a message that came while the runtime was gone shows in the window that st
   await expect.poll(() => existsSync(held), TeamRunApp.pollOf(10_000)).toBe(true);
   TeamRunApp.stopAlive(app.runtimeProcesses());
   const answer = app.run(["teamrun", "send", chatId, "--teammate", "Codex", `${CodexDouble.REPLY_PREFIX}Sent meanwhile`], environment);
+  await expect.poll(() => app.run(["teamrun", "list-approvals", chatId, "--pending", "--json"], environment), TeamRunApp.pollOf(45_000)).toMatch(/"status":"Pending"/);
   writeFileSync(sent, "");
   await holding;
 
@@ -44,4 +45,6 @@ test("a message that came while the runtime was gone shows in the window that st
   await expect(messageOf(CodexDouble.STANDARD_ANSWER)).toHaveCount(1, { timeout: 60_000 });
   await app.sendAsync(`${CodexDouble.REPLY_PREFIX}After the restart`);
   await expect(messageOf("After the restart")).toHaveCount(1, { timeout: 60_000 });
+  await page.locator("nol-teamrun-projects-view").getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(TeamRunApp.tabOf(page, "New chat")).toHaveCount(1, { timeout: 60_000 });
 });
