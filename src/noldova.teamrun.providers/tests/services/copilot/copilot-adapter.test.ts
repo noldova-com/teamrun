@@ -1500,6 +1500,7 @@ export class CopilotAdapterTests {
     Assert.areEqual(TurnOutcome.Failed, named.outcome);
     Assert.areEqual(Resources.formatCopilotSignIn(host.provider.profileDir), named.error);
     Assert.areEqual(Resources.formatCopilotSignIn(null), native.error);
+    Assert.areEqual(`${ReplyAction.SignIn} ${ReplyAction.SignIn}`, `${named.action} ${native.action}`);
   }
 
   @TestMethod

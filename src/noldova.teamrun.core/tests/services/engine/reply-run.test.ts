@@ -22,10 +22,10 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   TurnOutcome, TurnRequest, TurnResult, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
-  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
-  Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment, SteerHold,
-  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
-  SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
+  Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
+  PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage,
+  RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
+  SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -1786,6 +1786,36 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatCommandMoved(null)]),
       JSON.stringify([stored?.status, stored?.details.map(t => t.text).join()]));
     Assert.areEqual(0, (await host.messages.findAsync(lost.id))?.details.length);
+  }
+
+  @TestMethod
+  public async keepsThePictureSizesSavedAfterALateNoteReadItsReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const held = Promise.withResolvers<boolean>();
+    run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    await run.endStoppedAsync();
+    const sizes = [new PictureSize("/work/sun.png", new ShownSize(120, 60))];
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = async (id, transaction) => {
+      const found = await find(id, transaction);
+      Assert.isTrue(await host.messages.addPictureSizesAsync(id, sizes));
+      return found;
+    };
+
+    held.resolve(true);
+    const moved = await moving;
+    host.messages.findAsync = find;
+
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.areEqual(JSON.stringify([["tu1"], []]), JSON.stringify([moved.moved, moved.unrecorded]));
+    Assert.areEqual(Resources.formatCommandMoved(null), String(stored?.details.at(-1)?.text));
+    Assert.areEqual(JSON.stringify(sizes), JSON.stringify(stored?.pictureSizes));
   }
 
   @TestMethod

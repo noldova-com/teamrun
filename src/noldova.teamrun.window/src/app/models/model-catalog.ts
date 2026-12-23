@@ -48,6 +48,10 @@ export class ModelCatalog {
     return !this.failed && !this.empty && !this.awaitsTurn && Object.isNull(this.planName) && this.fetchedAt > 0 && this.models.length === 0;
   }
 
+  public get saysSignedOut(): boolean {
+    return this.signedIn === false || (Object.isNull(this.signedIn) && this.empty);
+  }
+
   public get knowsModels(): boolean {
     return !this.failed && !this.empty && this.fetchedAt > 0 && (this.models.length > 0 || !Object.isNull(this.planName));
   }

@@ -7,10 +7,13 @@
  */
 
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 
 import "@noldova/context.core";
 import { type ImageHeader, ImageHeaderReader } from "@noldova/teamrun.protocol";
 
+import { ImageFileChunk } from "../../models/image-file-chunk.js";
+import { ImageFileChunks } from "../../models/image-file-chunks.js";
 import { Resources } from "../../resources.js";
 
 export class ImageSizeReader {
@@ -46,5 +49,21 @@ export class ImageSizeReader {
     finally {
       closeSync(file);
     }
+  }
+
+  public static async readOpenedAsync(file: FileHandle): Promise<ImageHeader | null> {
+    const chunks = new ImageFileChunks();
+    let header = ImageHeaderReader.read((offset, length) => chunks.read(offset, length));
+    for (let missed = chunks.takeMissed(); !Object.isNull(missed); missed = chunks.takeMissed()) {
+      chunks.add(await ImageSizeReader.readChunkAsync(file, missed.start, Math.max(missed.length, ImageSizeReader.READ_CHUNK)));
+      header = ImageHeaderReader.read((offset, length) => chunks.read(offset, length));
+    }
+    return header;
+  }
+
+  private static async readChunkAsync(file: FileHandle, start: number, length: number): Promise<ImageFileChunk> {
+    const bytes = new Uint8Array(length);
+    const read = await file.read(bytes, 0, length, start);
+    return new ImageFileChunk(start, length, bytes.subarray(0, read.bytesRead));
   }
 }
