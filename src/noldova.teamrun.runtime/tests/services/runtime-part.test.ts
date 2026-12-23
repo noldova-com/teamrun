@@ -231,6 +231,28 @@ export class RuntimePartTests {
   };
 
   @TestMethod
+  public async savesInTheBackgroundAndStartsWithALogLineWhenThatCannotStart(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const started: boolean[] = [];
+    const lines: string[] = [];
+    for (const failure of [null, new Error("No more threads.")]) {
+      using database = new MemoryModuleDatabase(HostedMigrations.all);
+      database.backgroundSaves.startFailure = failure;
+      const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+      const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+      await part.activateAsync(context);
+      await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Saved" });
+      await part.deactivateAsync();
+      started.push(database.backgroundSaves.isStarted);
+      lines.push(...context.lines.filter(t => t === RuntimeResources.formatBackgroundSavesNotStarted("Error")));
+    }
+
+    Assert.areEqual("true,false", started.join());
+    Assert.areEqual(1, lines.length);
+  }
+
+  @TestMethod
   public async mergesTheModulesSearchIndexOnlyWhenAReclaimIsOwedAndOnlyOnceTheFirstWindowReadItsCatalog(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

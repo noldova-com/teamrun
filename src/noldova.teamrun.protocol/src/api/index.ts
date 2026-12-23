@@ -66,6 +66,7 @@ export { DefaultTeammate } from "../models/default-teammate.js";
 export { ForkedSession } from "../models/forked-session.js";
 export { ChatCreateParams } from "../models/methods/chat-create-params.js";
 export { ChatDeleteParams } from "../models/methods/chat-delete-params.js";
+export { ChatCancelParams } from "../models/methods/chat-cancel-params.js";
 export { ChatIdParams } from "../models/methods/chat-id-params.js";
 export { ChatListParams } from "../models/methods/chat-list-params.js";
 export { ChatMoveParams } from "../models/methods/chat-move-params.js";

@@ -595,6 +595,8 @@ export class Resources {
   public static readonly messagesField: string = "messages";
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly noticesField: string = "notices";
+  public static readonly isSendingField: string = "isSending";
+  public static readonly unsentOnlyField: string = "unsentOnly";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";
   public static readonly chatStartedField: string = "chatStarted";

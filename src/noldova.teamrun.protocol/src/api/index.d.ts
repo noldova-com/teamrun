@@ -1324,7 +1324,8 @@ export declare enum MethodName {
   MessageCommandMove = "MessageCommandMove",
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
-   * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
+   * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
+   * those messages. Parameters: `ChatCancelParams`. Result: an array of `Message`, the replies it stopped.
    */
   ChatCancel = "ChatCancel",
   /**
@@ -3086,6 +3087,14 @@ export declare class Resources {
    * The hasLaterField protocol value.
    */
   public static readonly hasLaterField: string;
+  /**
+   * The isSendingField protocol value.
+   */
+  public static readonly isSendingField: string;
+  /**
+   * The unsentOnlyField protocol value.
+   */
+  public static readonly unsentOnlyField: string;
   /**
    * The ranCommandsField protocol value.
    */
@@ -9324,6 +9333,47 @@ export declare class ChatDeleteParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, and `expectedFiles` when it isn't `null`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatCancel`: the chat, and whether its replies go on.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class ChatCancelParams {
+  /**
+   * The `Chat` id.
+   */
+  public readonly chatId: string;
+  /**
+   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   */
+  public readonly unsentOnly: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param unsentOnly Whether the chat's replies go on; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, unsentOnly?: boolean);
+
+  /**
+   * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
+   * @param value The untrusted value, expected to carry `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's
+   * path.
+   */
+  public static fromJson(value: unknown, path?: string): ChatCancelParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `chatId`, and `unsentOnly` when it is true.
    */
   public toJson(): JsonObject;
 }
@@ -18272,21 +18322,25 @@ export declare class WaitingMessagesPayload {
   public readonly hasLater: boolean;
   /** The notices that wait for Resume while the person has agents stopped, in the order they go; none otherwise. */
   public readonly notices: readonly WaitingNotice[];
+  /** Whether a message that left the queue has waited long to be saved, so that Stop can still take it back. */
+  public readonly isSending: boolean;
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
+   * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
-  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater` or `notices` has none. */
+  public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
+    isSending?: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices` or `isSending` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
    * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` when it is true and `notices` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` when any. */
   public toJson(): JsonObject;
 }
 

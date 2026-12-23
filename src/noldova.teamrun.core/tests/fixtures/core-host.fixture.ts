@@ -91,6 +91,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly checkpoints: FakeCheckpoints = new FakeCheckpoints();
   public readonly folderStat: HeldFolderStat = new HeldFolderStat();
   public readonly timer: ManualTimer = new ManualTimer();
+  public readonly followedReturns: Promise<void>[] = [];
   public readonly pictureReads: HeldPictureReads = new HeldPictureReads();
   public readonly folders: FolderProbe = new FolderProbe(this.folderStat.statAsync, new FolderCheckTimings(1_000, 500), this.timer, undefined, undefined,
     (path, within) => this.pictureReads.readAsync(path, within));
@@ -170,7 +171,10 @@ export class CoreHost implements AsyncDisposable {
     this.engine = new ChatEngine(this.context, this.projects, this.chats, this.messages, this.approvals,
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
       this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,
-      readMemoryFollowsTeammate);
+      readMemoryFollowsTeammate, returned => {
+        this.followedReturns.push(returned);
+        return returned;
+      });
     this.trash = new FakeScratchTrash(this.directory.path);
     this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
     this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);

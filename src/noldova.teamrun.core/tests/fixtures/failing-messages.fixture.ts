@@ -29,4 +29,8 @@ export class FailingMessages extends MessagesService {
     }
     await super.updateAsync(message, transaction);
   }
+
+  public override updateStreamedAsync(message: Message): Promise<void> {
+    return this.updateAsync(message);
+  }
 }

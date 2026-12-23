@@ -11,7 +11,7 @@ import { mock } from "node:test";
 import { ChangeOperation, DataException } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, MessageChangeCut, Resources } from "@noldova/teamrun.core";
+import { ChangeEntity, MessageChangeCut, Resources, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, Message, MessageDetail } from "@noldova/teamrun.protocol";
 
@@ -120,16 +120,16 @@ export class MessageChangeCutTests {
     await host.saveAsync("m1", 1);
     await host.copyAsync("m1");
     await host.oweAsync();
-    using trap = new StatementTrap(host.connection);
+    const marked: string[] = [];
+    using _ = new StatementTrap(host.connection, (t, transaction) => {
+      if ([Resources.cutMessageChanges, Resources.forgetReclaim].includes(t.text))
+        marked.push(`${t.text === Resources.cutMessageChanges ? "step" : "end"} ${!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction)}`);
+      return t;
+    });
 
     await new MessageChangeCut(host.connection, RecordedRests.pace()).runAsync(new AbortController().signal);
 
-    const marks = [Resources.commitWithoutFlush, Resources.cutMessageChanges, Resources.commitWithFlush, Resources.forgetReclaim];
-    Assert.areEqual([
-      Resources.commitWithoutFlush, Resources.cutMessageChanges, Resources.commitWithFlush,
-      Resources.commitWithoutFlush, Resources.commitWithFlush,
-      Resources.forgetReclaim
-    ].join("\n"), trap.statements.filter(t => marks.includes(t)).join("\n"));
+    Assert.areEqual("step true,end false", marked.join());
   }
 
   @TestMethod
