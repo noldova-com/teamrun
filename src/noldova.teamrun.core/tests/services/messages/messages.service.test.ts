@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -1340,13 +1340,63 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsTheWrittenFoldersOfOneChatAtATimeTheLastAskedFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chats: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+      chats.push(chat.id);
+      for (let j = 0; j < 4; j++)
+        await host.messages.insertAsync(MessagesServiceTests.said(chat.id, i * 4 + j + 1, "tm-ada", MessageStatus.Completed, "t2",
+          [MessagesServiceTests.wrote(`part-${j % 3}/a.ts`)]));
+    }
+    const ended: string[] = [];
+    let isReading = true;
+    let turns = 0;
+
+    const reads = chats.map(async (chatId, i) => {
+      const { folders } = await host.messages.listWrittenFoldersAsync(chatId, null);
+      ended.push(`${i} ${folders.map(t => basename(t)).join(" ")}`);
+    });
+    const reading = Promise.all(reads).then(() => { isReading = false; });
+    while (isReading) {
+      await StepPace.yieldAsync();
+      turns++;
+    }
+    await reading;
+
+    Assert.areEqual("0 part-1 part-2 part-0|2 part-1 part-2 part-0|1 part-1 part-2 part-0", ended.join("|"));
+    Assert.isTrue(turns >= 6, String(turns));
+  }
+
+  @TestMethod
+  public async readsTheNextChatsWrittenFoldersAfterAReadFailed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    let failures = 0;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      if (t.text === Resources.selectChatWrittenReplies && failures++ === 0)
+        throw new Error("The disk is gone.");
+      return t;
+    });
+
+    const failed = Assert.throwsAsync(() => host.messages.listWrittenFoldersAsync(chat.id, null), Error);
+    const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
+
+    Assert.areEqual("The disk is gone.", (await failed).message);
+    Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
+  }
+
+  @TestMethod
   public async readsAChatsWrittenFoldersThroughItsWrittenRepliesIndexWithoutSorting(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
-      .map(t => t.readString("detail"));
+    const query = new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1", -1, 1]);
 
-    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=?)")), plan.join("; "));
+    const plan = (await host.context.database.connection.queryAsync(query)).map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=? AND sequence>?)")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 
@@ -1428,6 +1478,10 @@ export class MessagesServiceTests {
 
   private static provenance(): Provenance {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+  }
+
+  private static wrote(file: string): MessageDetail {
+    return new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path: file, kind: "update", diff: null }] }, "t");
   }
 
   private static said(chatId: string, sequence: number, teammateId: string | null, status: MessageStatus, endedAt: string | null,

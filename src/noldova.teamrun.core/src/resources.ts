@@ -1651,6 +1651,8 @@ export class Resources {
     "SELECT m.json, c.json AS chat FROM json_each(?) t JOIN messages m ON m.rowid = t.value JOIN chats c ON c.id = m.chatId ORDER BY m.rowid DESC LIMIT ?";
   public static readonly firstSearchStepRows: number = 64;
   public static readonly maximumSearchStepRows: number = 512;
+  public static readonly firstWrittenStepReplies: number = 1;
+  public static readonly maximumWrittenStepReplies: number = 64;
   public static readonly selectEdgeStep: string =
     "SELECT id, position, foundRows, json_array_length(foundRows) AS count FROM (SELECT min(id) AS id, count(*) AS position, "
     + "json_group_array(id) FILTER (WHERE (' ' || text || ' ') GLOB ?) AS foundRows FROM "
@@ -2322,7 +2324,7 @@ export class Resources {
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
-  private static readonly writingDetails: string = "SELECT m.chatId, json_object('details', json((SELECT json_group_array(json(d.value)) "
+  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json(d.value)) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
     + "OR json_type(d.value, '$.payload.input.file_path') = 'text' OR json_type(d.value, '$.payload.input.notebook_path') = 'text'))) AS json, "
     + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
@@ -2330,7 +2332,7 @@ export class Resources {
   private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
   public static readonly selectChatWrittenReplies: string =
     `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId ${Resources.writingFolder}`
-    + "WHERE f.chatId = ? AND f.hasWrites = 1 ORDER BY f.sequence";
+    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 ORDER BY f.sequence LIMIT ?";
   public static readonly selectChatWrittenReply: string = `${Resources.writingDetails}messages m ${Resources.writingFolder}`
     + "WHERE m.chatId = ? AND m.id = ?";
 

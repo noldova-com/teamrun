@@ -36,6 +36,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
+import { NewestFirstWork } from "../newest-first-work.js";
 import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MessagePagesReader } from "./message-pages.reader.js";
@@ -48,6 +49,7 @@ export class MessagesService implements IMessagesService {
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
+  private readonly folderReads: NewestFirstWork = new NewestFirstWork();
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
@@ -377,10 +379,34 @@ export class MessagesService implements IMessagesService {
   }
 
   public async listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders> {
-    const query = Object.isNull(messageId) ? new MessageQuery(Resources.selectChatWrittenReplies, [chatId], MessageReach.ofChat(chatId))
-      : new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
     const folders = new Set<string>();
-    for (const record of await this.table.queryAsync(query))
+    if (Object.isNull(messageId))
+      await this.folderReads.runAsync(() => this.addChatFoldersAsync(chatId, folders));
+    else {
+      const query = new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
+      this.addWrittenFolders(await this.table.queryAsync(query), folders);
+    }
+    return new ChatWrittenFolders([...folders]);
+  }
+
+  private async addChatFoldersAsync(chatId: string, folders: Set<string>): Promise<void> {
+    let after = -1;
+    let replies = Resources.firstWrittenStepReplies;
+    for (;;) {
+      const started = performance.now();
+      const records = await this.table.queryAsync(new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId)));
+      this.addWrittenFolders(records, folders);
+      await StepPace.yieldAsync();
+      const last = records.at(-1);
+      if (Object.isUndefined(last) || records.length < replies)
+        return;
+      after = last.readInteger(Resources.sequenceColumn);
+      replies = StepPace.next(replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, performance.now() - started);
+    }
+  }
+
+  private addWrittenFolders(records: readonly DataRecord[], folders: Set<string>): void {
+    for (const record of records)
       for (const detail of this.table.reader.readDetails(record))
         for (const edit of MessagesService.fileChanges.editsIn([detail]))
           for (const file of [...edit.earlierPaths, edit.path]) {
@@ -388,8 +414,6 @@ export class MessagesService implements IMessagesService {
             folders.delete(folder);
             folders.add(folder);
           }
-
-    return new ChatWrittenFolders([...folders]);
   }
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {

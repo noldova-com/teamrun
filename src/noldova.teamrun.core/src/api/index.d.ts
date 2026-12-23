@@ -5842,6 +5842,11 @@ export declare class Resources {
    */
   public static readonly firstSearchStepRows: number;
   /**
+   * Number of replies in the first step of a read of a chat's written folders, and the most a later step reads as the steps adapt to their time.
+   */
+  public static readonly firstWrittenStepReplies: number;
+  public static readonly maximumWrittenStepReplies: number;
+  /**
    * Maximum rows per batch as the search adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
@@ -6843,7 +6848,8 @@ export declare class Resources {
   /**
    * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
    * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
-   * a file, its file changes and the tool calls with a file or notebook path. Its one parameter is the chat's id.
+   * a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages come
+   * after, and the most messages to read.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
@@ -13812,7 +13818,8 @@ export declare class MessagesService implements IMessagesService {
    * @param messageId The one reply to read, or `null` for every reply of the chat.
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
-   * @remarks One query through the messages' chat index, reading only the replies whose text names a changed file; with a reply, one query by its id.
+   * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
+   * work gets a turn after each step. Such reads run one after another, the one asked for last first. With a reply, it is one query by its id, at once.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
 
