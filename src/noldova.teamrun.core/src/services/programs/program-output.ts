@@ -14,6 +14,13 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 
 export class ProgramOutput {
+  public static pace(stream: Readable, readyAsync: () => Promise<void> = () => Promise.resolve()): void {
+    stream.on(Resources.dataEvent, () => {
+      stream.pause();
+      void Promise.all([setImmediate(), readyAsync()]).then(() => stream.resume());
+    });
+  }
+
   public static async readRestAsync(stream: Readable): Promise<void> {
     let isRead = true;
     const note = (): void => {
@@ -26,6 +33,9 @@ export class ProgramOutput {
       for (let pass = 0; isRead && pass < Resources.programOutputPasses && !stream.readableEnded && !stream.destroyed; pass++) {
         isRead = false;
         await setImmediate();
+        stream.pause();
+        stream.read();
+        stream.resume();
       }
     }
     finally {

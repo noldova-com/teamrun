@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, MessageQuery, MessageReach, MessagesService, Resources } from "@noldova/teamrun.core";
+import { DatabaseContext, MessageQuery, MessageReach, MessagesService, Resources, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ChatIdParams, ErrorCode, type Message, MessageStatus } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -50,6 +50,53 @@ export class MessageTableTests {
     Assert.areEqual(JSON.stringify(used.toJson()), await MessageTableTests.findAsync(host.messages));
     Assert.areEqual(JSON.stringify(used.toJson()), await OpenReply.readStoredAsync(host.context));
     Assert.areEqual("", await OpenReply.readRowsAsync(host.context));
+  }
+
+  @TestMethod
+  public async onlyAStreamedSaveOfARunningReplySettlesBeforeItIsOnTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const reply = await OpenReply.createAsync(host);
+    const first = OpenReply.withStep(reply, "one");
+    const second = OpenReply.withStep(first, "two");
+    const marks: boolean[] = [];
+    {
+      using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
+        if ([Resources.upsertOpenReplyStep, Resources.updateMessage].includes(t.text))
+          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+        return t;
+      });
+      await host.messages.updateStreamedAsync(first);
+      await host.messages.updateAsync(second);
+      await host.messages.updateStreamedAsync(second.withStatus(MessageStatus.Completed, "t"));
+    }
+
+    Assert.areEqual("true,false,false", marks.join());
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
+  }
+
+  @TestMethod
+  public async noReadOfARunningReplyWaitsForTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    let reply = await OpenReply.createAsync(host);
+    const reads = new ReplyReads(host, reply);
+
+    for (const [index, name] of ReplyReads.NAMES.entries()) {
+      reply = OpenReply.withText(reply, `Needle ${index}`);
+      await MessageTableTests.storeWholeAsync(host, reply);
+      reply = OpenReply.withUsage(reply, index + 1);
+      await host.messages.updateAsync(reply);
+      const marks: boolean[] = [];
+      {
+        using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
+          if (t.text === Resources.joinOpenReplySteps)
+            marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+          return t;
+        });
+        await reads.readAsync(name);
+      }
+
+      Assert.areEqual("true", marks.join(), name);
+    }
   }
 
   @TestMethod

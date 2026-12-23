@@ -17,13 +17,33 @@ export class TurnState {
   public readonly opening: Set<ReplyWork> = new Set();
   public readonly turns: Map<string, ReplyWork> = new Map();
   public readonly runs: Map<string, ActiveRun> = new Map();
+  public readonly kept: Set<ReplyWork> = new Set();
+  public readonly unsaved: Map<ReplyWork, () => Promise<void>> = new Map();
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
   public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
   public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
   public readonly agentStops: AgentStops = new AgentStops();
-  public closing: boolean = false;
+  private isClosing: boolean = false;
+  private closesForUpdate: boolean = false;
+
+  public get closing(): boolean {
+    return this.isClosing;
+  }
+
+  public close(): void {
+    this.isClosing = true;
+    this.closesForUpdate = this.agentStops.isUpdating;
+    for (const run of this.runs.values())
+      run.closeFor(this.closesForUpdate, null);
+  }
+
+  public follow(item: ReplyWork, missedNote: string | null = null): void {
+    this.runs.set(item.message.id, item.run);
+    if (this.isClosing)
+      item.run.closeFor(this.closesForUpdate, missedNote);
+  }
 
   public join(group: ReplyWork[], items: readonly ReplyWork[], before: ReplyWork | null = null): void {
     group.splice(Object.isNull(before) ? group.length : group.indexOf(before), 0, ...items);

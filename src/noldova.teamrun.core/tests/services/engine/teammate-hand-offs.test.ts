@@ -27,6 +27,7 @@ import {
   ChatPlanFirstParams,
   ChatResponder,
   ChatResponderParams,
+  type ChatStoppedReply,
   type Chat,
   ChatIdParams,
   ChatMemberParams,
@@ -120,7 +121,7 @@ export class TeammateHandOffsTests {
     const reply = await host.messages.findAsync(aliceReply.id);
     Assert.isNotNull(reply);
 
-    Assert.areEqual(reply.id, stopped.map(t => t.id).join());
+    Assert.areEqual(reply.id, stopped.map(t => t.reply.id).join());
     Assert.areEqual(MessageStatus.Cancelled, reply.status);
     Assert.areEqual(Resources.formatHandOffStopped(["Bob"]), reply.details.at(-1)?.text);
     Assert.areEqual(1, host.adapter.requests.length);
@@ -135,7 +136,7 @@ export class TeammateHandOffsTests {
     const [alice] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
     Assert.isDefined(alice);
     host.adapter.turnTexts = [["@Bob please review, done."]];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     host.events.subscribe({
       onEvent: event => {
         if (event.name === EventName.MessageUpdated && stops.length === 0 && Message.fromJson(event.payload).status === MessageStatus.Completed)
@@ -151,7 +152,7 @@ export class TeammateHandOffsTests {
     const reply = await host.messages.findAsync(aliceReply.id);
     Assert.isNotNull(reply);
 
-    Assert.areEqual(reply.id, stopped.map(t => t.id).join());
+    Assert.areEqual(reply.id, stopped.map(t => t.reply.id).join());
     Assert.areEqual(MessageStatus.Cancelled, reply.status);
     Assert.areEqual(Resources.formatHandOffStopped(["Bob"]), reply.details.at(-1)?.text);
     Assert.areEqual(1, host.adapter.requests.length);
@@ -727,7 +728,7 @@ export class TeammateHandOffsTests {
       ServiceException);
 
     const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
-    Assert.areEqual([bobReply.id, charlieReply.id].join(","), stopped.map(t => t.id).join(","));
+    Assert.areEqual([bobReply.id, charlieReply.id].join(","), stopped.map(t => t.reply.id).join(","));
     Assert.areEqual(2, host.adapter.requests.length);
     const bob = await host.messages.findAsync(bobReply.id);
     Assert.isNotNull(bob);
@@ -754,7 +755,7 @@ export class TeammateHandOffsTests {
     Assert.isDefined(alice);
     Assert.isDefined(bob);
     host.adapter.turnTexts = [["@Bob please review"], ["Bob working"]];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const insert = host.messages.insertAsync.bind(host.messages);
     host.messages.insertAsync = (message: Message, transaction?: SqlTransaction): Promise<void> => {
       if (message.teammateId === bob.id && stops.length === 0)
@@ -777,7 +778,7 @@ export class TeammateHandOffsTests {
     Assert.areEqual(bob.id, bobReply.teammateId);
     Assert.areEqual(MessageStatus.Cancelled, bobReply.status);
     Assert.isNull(bobReply.startedAt);
-    Assert.areEqual(bobReply.id, stopped.map(t => t.id).join(","));
+    Assert.areEqual(bobReply.id, stopped.map(t => t.reply.id).join(","));
     Assert.areEqual(0, host.engine.activeRunCount);
   }
 
@@ -791,7 +792,7 @@ export class TeammateHandOffsTests {
     Assert.isDefined(alice);
     Assert.isDefined(bob);
     host.adapter.turnTexts = [["@Bob please review"], ["Bob working"]];
-    const stops: Promise<readonly Message[]>[] = [];
+    const stops: Promise<readonly ChatStoppedReply[]>[] = [];
     const insert = host.messages.insertAsync.bind(host.messages);
     host.messages.insertAsync = (message: Message, transaction?: SqlTransaction): Promise<void> => {
       if (message.teammateId === bob.id && stops.length === 0)
@@ -810,7 +811,7 @@ export class TeammateHandOffsTests {
     Assert.isDefined(second);
     Assert.isDefined(bobReply);
     Assert.areEqual(MessageStatus.Cancelled, bobReply.status);
-    Assert.areEqual(`${bobReply.id}|`, `${first.map(t => t.id).join(",")}|${second.map(t => t.id).join(",")}`);
+    Assert.areEqual(`${bobReply.id}|`, `${first.map(t => t.reply.id).join(",")}|${second.map(t => t.reply.id).join(",")}`);
   }
 
   @TestMethod

@@ -16,4 +16,5 @@ export interface IFastPass {
   halfEmpty: number;
   endEmpty: number;
   parts: number;
+  writes: string[];
 }

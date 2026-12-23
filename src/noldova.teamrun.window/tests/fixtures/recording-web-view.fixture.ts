@@ -38,6 +38,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly endFind: IWebViewHandle["endFind"] = RecordingWebView.unused;
   public readonly openLayerAsync: IWebViewHandle["openLayerAsync"] = RecordingWebView.unused;
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
+  public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;
@@ -168,6 +169,8 @@ export class RecordingWebViews implements IWindowWebViews {
   public readonly cancelDownloadAsync: IWindowWebViews["cancelDownloadAsync"] = RecordingWebViews.unused;
   public readonly openDownloadAsync: IWindowWebViews["openDownloadAsync"] = RecordingWebViews.unused;
   public readonly showDownloadAsync: IWindowWebViews["showDownloadAsync"] = RecordingWebViews.unused;
+  public readonly allowDownloadAsync: IWindowWebViews["allowDownloadAsync"] = RecordingWebViews.unused;
+  public readonly removeDownloadAsync: IWindowWebViews["removeDownloadAsync"] = RecordingWebViews.unused;
 
   public openAsync(pane: WebViewPane, profileKey: string): Promise<IWebViewHandle> {
     if (!Object.isNull(this.failure))

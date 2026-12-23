@@ -131,7 +131,7 @@ teamrun teamrun chat c41a --teammate Reviewer
 
 | Command | What it does |
 |---|---|
-| `cancel` | Stops a chat's working replies, hand-offs included, and names them. |
+| `cancel` | Stops a chat's working replies, hand-offs included, and the helpers of ended ones, and names what it stopped. |
 | `rewind` | Removes a message and those after it. `--restore-files` also puts the files back as they were. |
 | `list-approvals` | Lists a chat's permission requests and questions; `--pending` lists only those waiting. |
 

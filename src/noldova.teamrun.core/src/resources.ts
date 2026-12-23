@@ -1686,6 +1686,7 @@ export class Resources {
     + "FROM runOutputs WHERE chatId = ?) WHERE kept > ?)";
   public static readonly waitingMessageNotSent: string = "It couldn't be sent.";
   public static readonly steerNotStored: string = "TeamRun couldn't save what happened to this message, so it can't change, send or remove it yet. Free some disk space, then try again.";
+  public static readonly waitingMessageGoing: string = "TeamRun is sending this message right now, so it can't change, send or remove it.";
   public static readonly steerUncertain: string = "TeamRun couldn't tell whether the reply got this message. Check the reply, then send the message again or remove it.";
   public static readonly backgroundTasksMigrationId: string = "20261102000000_BackgroundTasks";
   public static readonly backgroundTasksTable: string = "backgroundTasks";
@@ -1739,12 +1740,6 @@ export class Resources {
   public static readonly openRepliesColumn: string = "openReplies";
   public static readonly commitStatement: string = "COMMIT";
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
-  public static readonly beginEmptyStatement: string = "BEGIN";
-  public static readonly savepointStatement: string = "SAVEPOINT failed";
-  public static readonly rollbackStatement: string = "ROLLBACK";
-  public static readonly commitWithoutFlush: string = "PRAGMA synchronous = NORMAL";
-  public static readonly commitWithFlush: string = "PRAGMA synchronous = FULL";
-  public static readonly unflushedStepFailed: string = "A statement of the step failed, so nothing of it was kept.";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
@@ -1838,6 +1833,8 @@ export class Resources {
   public static readonly selectMessagesByChat: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly sqlitePrimaryCodes: number = 256;
   public static readonly sqliteDamageCodes: readonly number[] = [11, 26];
+  public static readonly sqliteDiskCodes: readonly number[] = [10, 13];
+  public static readonly fullDiskCode: string = "ENOSPC";
   public static readonly timedIdPattern: RegExp = /^([0-9a-f]{8})-([0-9a-f]{4})-7/;
   public static readonly selectMessageBySequence: string = `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence = ?`;
   public static readonly selectMessagePlacesBefore: string = "SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
@@ -1997,6 +1994,11 @@ export class Resources {
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
   public static readonly stoppedTurnKind: string = "stopped";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
+  public static readonly replyNotSent: string = "TeamRun stopped before this message was sent, so nobody got it. Send it again if you still want an answer.";
+  public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
+  public static readonly sendUndoPause: number = 1_000;
+  public static readonly slowSendDelay: number = 1_000;
+  public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
@@ -2818,6 +2820,14 @@ export class Resources {
 
   public static formatMessageNotShortened(reason: string): string {
     return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
+  }
+
+  public static formatSaveUnfinished(reason: string): string {
+    return `TeamRun closed while a change waited for the disk: ${reason}.`;
+  }
+
+  public static formatSendNotTakenBack(chatId: string, reason: string): string {
+    return `A stopped message of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" won't be sent, but is still in the database until it can be removed: ${reason}.`;
   }
 
   public static formatDiskRoomShort(needed: number, free: number): string {
@@ -4126,7 +4136,7 @@ export class Resources {
   }
 
   public static formatNoReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" has no reply in progress.`;
+    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {

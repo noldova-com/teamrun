@@ -125,6 +125,7 @@ import { DraftBox } from "../../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../../fixtures/draft-case.fixture";
 import { DraftMixer } from "../../../fixtures/draft-mixer.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
@@ -5482,6 +5483,128 @@ describe("ComposerComponent", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
     await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).toBeNull());
     expect(context.noticeText()).toBeNull();
+  });
+
+  describe("a send that waits for the disk", () => {
+    const stop = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
+    const takenBack = new RuntimeRequestException(FailureCode.Internal, "The message was stopped before it was sent.");
+
+    it.each([
+      { name: "the button", press: (): Promise<void> => click(Required.of(stop())) },
+      { name: "Escape", press: async (): Promise<void> => {
+        box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+        await key("Escape");
+      } }
+    ])("offers Stop once it takes a second, and takes the message back into the box with $name, saying nothing", async ({ press }) => {
+      const clock = new FakeClock(0);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      const sending = new DeferredResponse();
+      context.answer(MethodName.MessageSend, () => sending.promise).answer(MethodName.ChatCancel, () => {
+        sending.reject(takenBack);
+        return [];
+      });
+      await prepare();
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      clock.advance(Resources.slowSendMilliseconds - 1);
+      await fixture.whenStable();
+      const early = stop();
+      clock.advance(1);
+      await Wait.until(() => expect(stop()?.disabled).toBe(false));
+
+      await press();
+      await Wait.until(() => expect(stop()).toBeNull());
+      await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
+
+      expect([early, box().value, context.noticeText(), context.count(MethodName.RunningRepliesStop)]).toEqual([null, "ship it", null, 0]);
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    });
+
+    it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {
+      const waiting = new DeferredResponse();
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? waiting.promise : answered());
+      const store = await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      const first = store.send("ship it", new ComposerSettings("codex", null, null, "a1"), "c1");
+      await render("c2");
+      await ready();
+      await type("and this");
+
+      const during = [store.isActingIn("c1"), store.isActingIn("c2"), store.isBusy(), holds(), sendButton()?.disabled];
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      waiting.resolve(answered());
+
+      expect([during, await first]).toEqual([[true, false, true, "", false], true]);
+    });
+
+    it("sends from a box that moved to another chat while the first chat's message waits, and holds it until its own message went", async () => {
+      const [first, second] = [new DeferredResponse(), new DeferredResponse()];
+      context.answer(MethodName.MessageSend, t => MessageSendParams.fromJson(t).chatId === "c1" ? first.promise : second.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"), "c2");
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect([box().value, box().readOnly]).toEqual(["", false]));
+      await ready();
+      await type("and this");
+      const free = sendButton()?.disabled;
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.chatId)).toEqual(["c1", "c2"]));
+      first.resolve(answered());
+      await Wait.until(() => expect(ChatStoreService.of(context).isActingIn("c1")).toBe(false));
+      await fixture.whenStable();
+      const held = box().readOnly;
+      second.resolve(answered());
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+
+      expect([free, held, box().value]).toEqual([false, true, ""]);
+    });
+
+    it("asks the chat's own teammate when its box moves to another chat while the message's file is prepared", async () => {
+      const preparation = new DeferredResponse();
+      const team = new TeammateFixture(context);
+      team.members.push(new ChatMember("c2", "bob", "t", null, false));
+      context.answer(MethodName.AttachmentPrepare, () => preparation.promise).answer(MethodName.MessageSend, answered);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1", "alice"));
+      remember(new ComposerSettings("codex", null, null, "a1", "bob"), "c2");
+      await render();
+      await ready();
+      await Wait.until(() => expect(summary()).toContain("Alice"));
+      await type("ship it");
+      await pick([new File(["a"], "mine.txt", { type: "text/plain" })]);
+      await send();
+      await Wait.until(() => expect(context.count(MethodName.AttachmentPrepare)).toBe(1));
+
+      fixture.componentRef.setInput("conversationId", "c2");
+      await Wait.until(() => expect(summary()).toContain("Bob"));
+      preparation.resolve(new MessageAttachment("mine.txt", "text/plain", 1, "D:/data/attachments/prepared/mine.txt").toJson());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text, t.attachments.length])).toEqual([["c1", "alice", "ship it", 1]]);
+    });
+
+    it("offers no Stop for a send that ends within a second", async () => {
+      const clock = new FakeClock(0);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      context.answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      clock.advance(Resources.slowSendMilliseconds);
+      await fixture.whenStable();
+
+      expect(stop()).toBeNull();
+    });
   });
 
   it("says why a cancel failed and offers Stop again", async () => {
