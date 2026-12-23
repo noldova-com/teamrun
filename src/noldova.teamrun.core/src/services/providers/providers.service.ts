@@ -183,7 +183,7 @@ export class ProvidersService implements IProvidersService {
   public async listOwnMcpServersAsync(params: ProviderIdParams): Promise<ProviderMcpServerList> {
     const provider = await this.requireAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
-    const servers = Object.isUndefined(adapter.listOwnMcpServers) ? null : await adapter.listOwnMcpServers(provider);
+    const servers = await this.registry.usingAsync(adapter, async () => await adapter.listOwnMcpServers?.(provider) ?? null);
     return new ProviderMcpServerList(provider.id, servers);
   }
 
@@ -231,7 +231,8 @@ export class ProvidersService implements IProvidersService {
     if (this.checksStopped || this.signOuts.get(provider.id) === provider.profileDir)
       return new CheckedProvider(provider, provider.authStatus);
     const signOutRuns = this.signOutRuns.get(provider.id);
-    const check = await this.registry.get(provider.kind).checkSignIn(provider).catch((error: unknown) => {
+    const adapter = this.registry.get(provider.kind);
+    const check = await this.registry.usingAsync(adapter, () => adapter.checkSignIn(provider)).catch((error: unknown) => {
       this.log?.write(Resources.formatSignInCheckFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
       throw error;
     });
@@ -296,7 +297,8 @@ export class ProvidersService implements IProvidersService {
     signal?.addEventListener(Resources.abortEvent, stop, { once: true });
     try {
       try {
-        await adapter.signIn(provider, controller.signal, { openLink: url => this.events.publish(new Event(EventName.SignInLink, new SignInLinkPayload(provider.id, url).toJson())) });
+        await this.registry.usingAsync(adapter, () => adapter.signIn(provider, controller.signal,
+          { openLink: url => this.events.publish(new Event(EventName.SignInLink, new SignInLinkPayload(provider.id, url).toJson())) }), controller.signal);
       }
       catch (error) {
         unfinished = true;
@@ -362,9 +364,10 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSignInInProgress(provider.label), [provider.id]);
     if (this.signOuts.has(provider.id))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSignOutInProgress(provider.label), [provider.id]);
+    const signOut = adapter.signOut.bind(adapter);
     this.signOuts.set(provider.id, provider.profileDir);
     this.signOutRuns.set(provider.id, (this.signOutRuns.get(provider.id) ?? 0) + 1);
-    const failure = await adapter.signOut(provider).then(() => null, (error: unknown) => {
+    const failure = await this.registry.usingAsync(adapter, () => signOut(provider)).then(() => null, (error: unknown) => {
       this.log?.write(Resources.formatSignOutFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
       return new SignOutFailure(error);
     }).finally(() => this.signOuts.delete(provider.id));
@@ -373,7 +376,7 @@ export class ProvidersService implements IProvidersService {
       : await this.checkEnabledAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
     const settled = checked.provider;
     const ownFolder = settled.enabled && settled.profileDir === provider.profileDir;
-    const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, checked) : checked.ownStatus;
+    const own = ownFolder ? await this.ownStatusAsync(adapter, checked) : checked.ownStatus;
     if (Object.isNull(failure)) {
       if (ownFolder && own === AuthStatus.LoggedIn)
         throw new ServiceException(ErrorCode.Unavailable, Resources.formatStillSignedIn(settled.label), [settled.id]);
@@ -386,12 +389,12 @@ export class ProvidersService implements IProvidersService {
     throw failure.error;
   }
 
-  private static async ownStatusAsync(adapter: IProviderAdapter, checked: CheckedProvider): Promise<AuthStatus> {
+  private async ownStatusAsync(adapter: IProviderAdapter, checked: CheckedProvider): Promise<AuthStatus> {
     if (Object.isNull(checked.provider.apiKeyId))
       return checked.ownStatus;
     const profile = checked.provider.withApiKey(null);
     try {
-      return (await adapter.checkSignIn(profile)).ownStatus;
+      return (await this.registry.usingAsync(adapter, () => adapter.checkSignIn(profile))).ownStatus;
     }
     catch {
       return AuthStatus.Unknown;
@@ -511,7 +514,8 @@ export class ProvidersService implements IProvidersService {
   private async profileOf(adapter: IProviderAdapter, folder: string): Promise<DiscoveredProfile> {
     const unchecked = ProvidersService.uncheckedOf(adapter, folder);
     const provider = new Provider(Guid.createVersion7().toString(), unchecked.kind, unchecked.label, folder, AuthStatus.Unknown, null, null, null, null, new Date().toISOString());
-    const checking = adapter.checkFoundSignIn?.(provider) ?? Promise.resolve(new SignInCheck(AuthStatus.Unknown, null, null, null));
+    const checking = this.registry.usingAsync(adapter,
+      () => adapter.checkFoundSignIn?.(provider) ?? Promise.resolve(new SignInCheck(AuthStatus.Unknown, null, null, null)));
     const check = await checking.catch((error: unknown) => {
       this.log?.write(Resources.formatFoundProfileCheckFailed(unchecked.kind, Resources.formatFailureKind(error)));
       return null;

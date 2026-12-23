@@ -475,12 +475,18 @@ export class ProvidersServiceTests {
     const provider = await host.createProviderAsync();
     const quiet = await host.providers.createAsync(new ProviderCreateParams("sealed", "Sealed", join(host.directory.path, "profiles", "sealed")));
 
-    const listed = await host.providers.listOwnMcpServersAsync(new ProviderIdParams(provider.id));
+    const hold = host.registry.uses.hold("fake");
+    const listing = host.providers.listOwnMcpServersAsync(new ProviderIdParams(provider.id));
+    await host.providers.findAsync(provider.id);
+    const early = asked.length;
+    hold[Symbol.dispose]();
+    const listed = await listing;
     const none = await host.providers.listOwnMcpServersAsync(new ProviderIdParams(quiet.id));
     const missing = await Assert.throwsAsync(() => host.providers.listOwnMcpServersAsync(new ProviderIdParams("missing")), ServiceException);
 
     Assert.areEqual(JSON.stringify({ providerId: provider.id, servers: [{ name: "docs", state: "Enabled" }, { name: "github", state: "Disabled" }] }),
       JSON.stringify(listed.toJson()));
+    Assert.areEqual(0, early);
     Assert.areEqual(JSON.stringify([provider.id]), JSON.stringify(asked));
     Assert.isNull(none.servers);
     Assert.areEqual(ErrorCode.NotFound, missing.info.name);

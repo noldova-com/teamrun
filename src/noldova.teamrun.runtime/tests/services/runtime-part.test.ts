@@ -69,7 +69,7 @@ import {
   PlanUsageService,
   ProfileSearch,
   ProviderKindRegistry,
-  ProviderKindVersions,
+  ProviderKindVersions, ProviderUpdateRecord,
   Resources,
   type SharedMcpRefusal,
   SignInCheck,
@@ -1061,6 +1061,28 @@ export class RuntimePartTests {
     Assert.areEqual("A provider is installing.,A sign-in is running.", during.join(","));
     Assert.areEqual("installed,failed", ended.join(","));
     Assert.areEqual(0, context.openWork.size);
+  }
+
+  @TestMethod
+  public async holdsWorkWhileAnUpdateThatStartedByItselfInstalls(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    database.run("INSERT INTO providerUpdates (kind, json) VALUES ('stub', ?)", JSON.stringify(new ProviderUpdateRecord("stub", "2.0.0").toJson()));
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const installing = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    const registry = new ProviderKindRegistry();
+    registry.register(new HoldingAdapter(new HeldInstallation(installing, stopped, new ProviderKindVersions("1.0.0", "2.0.0")), Promise.withResolvers<void>(), stopped));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+
+    await RuntimePartTests.callAsync(context, "teamrun.providerKindInstallationList", null);
+    await installing.promise;
+    const during = [...context.openWork];
+    await part.deactivateAsync();
+
+    Assert.areEqual("A provider is installing.", during.join(","));
   }
 
   @TestMethod
@@ -4211,19 +4233,22 @@ class ClosingAdapter extends FailingAdapter {
 }
 
 class HeldInstallation implements IProviderKindInstallation {
-  public readonly isInstalled: boolean = false;
+  public readonly isInstalled: boolean;
   public readonly unavailable: string | null = null;
   public readonly missingTool: string | null = null;
   private readonly installing: PromiseWithResolvers<void>;
   private readonly stopped: PromiseWithResolvers<void>;
+  private readonly versions: ProviderKindVersions;
 
-  public constructor(installing: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>) {
+  public constructor(installing: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>, versions: ProviderKindVersions = ProviderKindVersions.unknown) {
     this.installing = installing;
     this.stopped = stopped;
+    this.versions = versions;
+    this.isInstalled = !Object.isNull(versions.installed);
   }
 
   public readVersions(_checksLatest: boolean): Promise<ProviderKindVersions> {
-    return Promise.resolve(ProviderKindVersions.unknown);
+    return Promise.resolve(this.versions);
   }
 
   public install(_progress: (received: number, total: number) => void, _signal: AbortSignal, _commit: () => void): Promise<string> {

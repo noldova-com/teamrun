@@ -573,9 +573,10 @@ export class SendPlanner {
   }
 
   private async isSignedOutAsync(provider: Provider, folder: string): Promise<boolean> {
-    if (provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind))
+    if (provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind) || this.registry.uses.isHeld(provider.kind))
       return false;
-    const list = await this.registry.get(provider.kind).listModels(provider, false, folder).catch(() => null);
+    const adapter = this.registry.get(provider.kind);
+    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, false, folder)).catch(() => null);
     return list?.saysSignedOut === true;
   }
 
@@ -584,7 +585,9 @@ export class SendPlanner {
   }
 
   private async refuseUnrestrictedAsync(requested: RequestedSettings, mode: string, providerId: string | null): Promise<void> {
-    const list = await this.registry.get(requested.kind).listModels(await this.resolveProviderAsync(requested, providerId));
+    const adapter = this.registry.get(requested.kind);
+    const provider = await this.resolveProviderAsync(requested, providerId);
+    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider));
     if (list.modes.some(t => t.id === mode && t.unrestricted))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.unrestrictedModeRefused, [requested.kind, mode]);
   }

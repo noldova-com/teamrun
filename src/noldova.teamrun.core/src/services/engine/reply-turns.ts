@@ -276,6 +276,7 @@ export class ReplyTurns {
     run.closeQuietly();
     const tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
+    let use: Disposable | null = null;
     try {
       const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null);
       if (!Object.isNull(refusal))
@@ -285,8 +286,9 @@ export class ReplyTurns {
       const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
       const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
       const memories = await this.memories.ofAsync(reply.teammateId, requested.kind);
-      if (!await this.isIdleAsync(reply.chatId))
+      if (!await this.isIdleAsync(reply.chatId) || this.registry.uses.isHeld(requested.kind))
         return SessionOpening.Busy;
+      use = this.registry.uses.use(requested.kind);
       await adapter.openSessionAsync(new TurnRequest(servers.provider, folder.path, Resources.reminderNote, requested, reminder.sessionId, [],
         instructionsOf(hasTools), null, { ...command?.environment, ...SenderEnvironment.of(token) }, false, tools, servers.shared.servers, null,
         undefined, servers.shared.values, hasTools ? instructionsOf(false) : null, false, null, this.readIdleCompaction(), scratch, extras,
@@ -294,6 +296,7 @@ export class ReplyTurns {
       return SessionOpening.Opened;
     }
     finally {
+      use?.[Symbol.dispose]();
       leaveScratch();
       this.toolCalls.closeTools(tools);
     }
