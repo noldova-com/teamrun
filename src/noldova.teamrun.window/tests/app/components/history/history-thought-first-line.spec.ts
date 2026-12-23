@@ -21,7 +21,7 @@ describe("HistoryComponent with an opened thought's first line", () => {
   const thought = SampleData.detail(0, DetailKind.Reasoning, `${line}\n${rest}`);
   const command = new MessageDetail(1, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "b1", title: "List the files" }, SampleData.timestamp);
   const done = SampleData.detail(9, DetailKind.Text, "Done.");
-  const body = ":is(.call-thought, .work-message)";
+  const body = ".call-thought";
   let feed: OtherChatsFeed;
   const sizedAsync = async (width: number): Promise<void> => {
     feed.view.element().style.width = `${String(width)}px`;
@@ -41,11 +41,6 @@ describe("HistoryComponent with an opened thought's first line", () => {
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
       await feed.clickAsync(".run-toggle");
-    } },
-    { name: "under a line", toggle: ".work-entry:nth-child(2) > button.work-row", openAsync: async (): Promise<void> => {
-      feed.from("Bob", "Is it merged?", 3).awaits("m1").put(1, "m0", [thought], ended, 3);
-      await feed.openAsync();
-      await feed.clickAsync(".work-open");
     } }
   ];
 
@@ -68,6 +63,16 @@ describe("HistoryComponent with an opened thought's first line", () => {
     }
 
     expect(read).toEqual([[rest], [`${line} ${rest}`], [rest]]);
+  });
+
+  it("keeps it in a line's list, where the opened text takes the title's place", async () => {
+    feed.from("Bob", "Is it merged?", 3).awaits("m1").put(1, "m0", [thought], ended, 3);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    await feed.clickAsync("button.work-row");
+    await Wait.until(() => expect(feed.shownTexts(".work-message").join()).toContain(rest), MarkdownWait.coldImport);
+
+    expect(feed.shownTexts(".work-message").map(t => t.includes(line))).toEqual([true]);
   });
 
   it("leaves it out once the second line of a thought still coming has come", async () => {

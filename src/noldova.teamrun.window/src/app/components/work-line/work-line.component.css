@@ -610,7 +610,7 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
 }
 
 .work-message {
-  margin-block: calc((var(--nol-icon-button-target) - 1lh) / 2) calc((var(--nol-pointer-target) - 1cap) / 2);
+  margin-block: calc(var(--nol-space-1) + (var(--nol-pointer-target) - 1cap) / 2) calc((var(--nol-pointer-target) - 1cap) / 2);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-message);
