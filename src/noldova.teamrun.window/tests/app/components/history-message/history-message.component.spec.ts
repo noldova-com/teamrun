@@ -2139,9 +2139,9 @@ describe("HistoryMessageComponent", () => {
     for (const row of rows().filter(u => u.querySelector(".call-row")?.getAttribute("aria-expanded") !== "true"))
       await click(row.querySelector(".call-row"));
     const statuses = rows()
-      .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-status")].map(t => t.textContent?.trim()));
+      .map(row => [...row.querySelectorAll(":scope .nol-tool-call-children > nol-tool-call .nol-tool-call-ending")].map(t => t.textContent?.trim()));
 
-    expect(statuses).toEqual([["Waiting for your answer"], ["Running"]]);
+    expect(statuses).toEqual([["· Waiting for your answer"], ["· Running"]]);
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
   });
 
