@@ -874,12 +874,14 @@ export class Resources {
   public static readonly hashColumn: string = "hash";
   public static readonly dataColumn: string = "data";
   public static readonly storedValueLength: number = 2048;
+  public static readonly directPreparationLength: number = 256 * 1024;
   public static readonly storedHeadLength: number = 200;
   public static readonly storedCompressionLevel: number = 3;
   public static readonly storedFields: readonly string[] = [Resources.storedValuesField, Resources.storedSizeField, Resources.storedHashField];
   public static readonly storedMarkers: readonly string[] = Resources.storedFields.map(t => `"${t}":`);
   public static readonly storedSizeOf: string = "coalesce(storedLength, octet_length(json))";
   public static readonly unblankPattern: RegExp = /[^ ]/;
+  public static readonly movedSequencePattern: RegExp = /("sequence":\d+)\.0(?=[,}])/;
   public static readonly halfPairPattern: RegExp = /[\uD800-\uDBFF]$/;
   public static readonly surrogatePairPattern: RegExp = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
   public static readonly searchedTexts: readonly SearchedText[] = [
@@ -908,6 +910,17 @@ export class Resources {
   public static readonly selectMessageContentData: string = "SELECT hash, hex(data) AS data FROM messageContents WHERE hash IN (SELECT value FROM json_each(?))";
   public static readonly insertMessageContentUses: string =
     "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) SELECT ?, value FROM json_each(?)";
+  public static readonly markUnshortened: string = "INSERT OR IGNORE INTO messageContentUses (messageId, contentId) VALUES (?, 0)";
+  public static readonly selectUnshortenedMessage: string = "SELECT messages.id, messages.json FROM messageContentUses u "
+    + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
+    + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) LIMIT 1`;
+  public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
+  public static readonly storedValuesModule: string = "./stored-values.js";
+  public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
+    + "import(workerData.module).then(t => parentPort.postMessage(new t.StoredValues(workerData.threshold).prepare(workerData.json)));";
+  public static readonly storedLengthField: string = "storedLength";
+  public static readonly contentsField: string = "contents";
+  public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -917,7 +930,8 @@ export class Resources {
     + "WHERE rowid > ? ORDER BY rowid LIMIT ?";
   public static readonly selectCompactedMessages: string = "SELECT rowid AS position, id, status, json FROM messages WHERE rowid > ? AND rowid <= ? "
     + `AND storedLength IS NULL AND NOT (${Resources.isOpenReply}) `
-    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id)";
+    + "AND NOT EXISTS (SELECT 1 FROM openReplySteps s WHERE s.messageId = messages.id) "
+    + "AND NOT EXISTS (SELECT 1 FROM messageContentUses u WHERE u.messageId = messages.id AND u.contentId = 0)";
   public static readonly compactMessage: string = "UPDATE messages SET json = ?, storedLength = ? WHERE id = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
@@ -1862,7 +1876,7 @@ export class Resources {
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
   public static readonly moveMessage: string =
-    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', ?), json) WHERE id = ?";
+    "UPDATE messages SET sequence = ?, json = iif(json_valid(json), json_set(json, '$.sequence', CAST(? AS INTEGER)), json) WHERE id = ?";
   public static readonly placeMovedMessages: string = "UPDATE messages SET sequence = -1 - sequence WHERE chatId = ? AND sequence < 0";
   public static readonly moveMessageFacts: string = "UPDATE messageFacts SET sequence = ? WHERE messageId = ?";
   public static readonly moveReadingPosition: string =
@@ -2143,6 +2157,8 @@ export class Resources {
   public static readonly nullSeparator: string = "\0";
   public static readonly dataEvent: string = "data";
   public static readonly errorEvent: string = "error";
+  public static readonly messageEvent: string = "message";
+  public static readonly exitEvent: string = "exit";
   public static readonly closeEvent: string = "close";
   public static readonly maximumDiffCells: number = 1_000_000;
   public static readonly incompleteWorkingTreeEvidence: string = "The reply may have changed more than its evidence shows: some files or their diffs are left out.";
@@ -2723,6 +2739,14 @@ export class Resources {
 
   public static formatMessagesNotCompacted(reason: string): string {
     return `Older messages couldn't all be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessagesNotShortened(reason: string): string {
+    return `New messages couldn't be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMessageNotShortened(reason: string): string {
+    return `A message couldn't be stored compactly, so it stays whole: ${reason}; the next start tries again.`;
   }
 
   public static formatDiskRoomShort(needed: number, free: number): string {

@@ -1490,16 +1490,18 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync(false, true);
     const provider = await host.createProviderAsync();
     host.adapter.holdSignInUntilAbort = true;
+    host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
     const controller = new AbortController();
 
     const signing = host.dispatcher.dispatch(new Request("r", MethodName.ProviderSignIn, new ProviderIdParams(provider.id).toJson()), controller.signal);
     await host.until("the sign-in", () => host.adapter.signedInProviders.length === 1, new BoundingWork("the sign-in request", signing));
     controller.abort();
     const response = await signing;
+    await host.until("the check", () => host.listener.count(EventName.ProviderUpdated) === 1);
 
     Assert.isFalse(response.hasErrors);
     Assert.areEqual(AuthStatus.Unknown, Provider.fromJson(response.payload).authStatus);
-    Assert.areEqual(0, host.adapter.checkedProviders.length);
+    Assert.areEqual(1, host.adapter.checkedProviders.length);
   }
 
   @TestMethod
