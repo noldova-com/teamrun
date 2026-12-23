@@ -30,14 +30,41 @@ describe("MessageControlState", () => {
     expect(wrapped.hasChanges).toBe(true);
   });
 
-  it("opens steps while a run is open, by hand or by itself, and not once it is closed", () => {
+  it("opens steps while a run is open, by hand or by itself with failed steps shown open, and not once it is closed", () => {
     const states = [RunChoice.Opened, RunChoice.OpenedItself, RunChoice.Closed].map(t => {
       const state = new MessageControlState();
       state.chooseRun(0, t);
-      return state.opensSteps;
+      return [state.opensSteps(true), state.opensSteps(false)];
     });
 
-    expect([...states, new MessageControlState().opensSteps]).toEqual([true, true, false, false]);
+    expect([...states, [new MessageControlState().opensSteps(true)]]).toEqual([[true, true], [true, false], [false, false], [false]]);
+  });
+
+  it("opens no step once a step, its whole output or its list of steps was opened and its run closed again, though it keeps those choices", () => {
+    const state = new MessageControlState();
+    state.chooseRun(0, RunChoice.Opened);
+    state.chooseStep(0, true);
+    state.expansion.activityBodies.set(new Set([0]));
+    state.expansion.activityChildren.set(new Map([[0, 40]]));
+    const opened = state.opensSteps(true);
+    state.chooseRun(0, RunChoice.Closed);
+    const left = state.opensSteps(true);
+    state.chooseStep(0, false);
+
+    expect([opened, left, state.opensSteps(true), state.isOpened]).toEqual([true, false, false, true]);
+  });
+
+  it("opens steps while the step a reply worked on, a sent line or a handover is open", () => {
+    const states = Array.from({ length: 3 }, () => new MessageControlState());
+    states[0]?.liveStep.set(4);
+    states[1]?.sentChoices.set(new Map([[3, true]]));
+    states[2]?.expansion.handovers.set(new Set([3]));
+    const opened = states.map(t => t.opensSteps(true));
+    states[0]?.liveStep.set(null);
+    states[1]?.sentChoices.set(new Map([[3, false]]));
+    states[2]?.expansion.handovers.set(new Set());
+
+    expect([opened, states.map(t => t.opensSteps(true))]).toEqual([[true, true, true], [false, false, false]]);
   });
 
   it("has changes once a wake line, a sent line or a message from another chat is folded or opened by hand, or a compaction's summary is open", () => {

@@ -36,9 +36,9 @@ describe("HistoryComponent with more step text than the window keeps", () => {
   beforeEach(async () => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
     feed.context.answer(MethodName.MessageContentRead, () => new ContentRange(`$ ls\n${lines}`, lines.length + 5, true).toJson());
-    for (let index = 0; index < 8; index++)
-      feed.own("Go.", index).replyWith([stepOf(0, index === 0 ? lines : large), answerOf(index)], index);
-    for (let index = 8; index < 25; index++)
+    for (let index = 0; index < 9; index++)
+      feed.own("Go.", index).replyWith([stepOf(0, index < 2 ? lines : large), answerOf(index)], index);
+    for (let index = 9; index < 25; index++)
       feed.own("Go.", index).reply("A long answer. ".repeat(60), index);
     await feed.openAsync();
   });
@@ -68,9 +68,11 @@ describe("HistoryComponent with more step text than the window keeps", () => {
       .toEqual([new ContentClip(ContentClip.pathOf([ProtocolResources.textField]), lines.length + 5)]);
   });
 
-  it("keeps the text of a step left open out of view, and shows it without reading when the reader is back", async () => {
+  it("keeps the text of a step left open out of view, and shows it without reading when the reader is back, but not of one closed again", async () => {
     await feed.scrollToAsync("m1");
     await feed.clickAsync("[data-message-id=m1] .run-toggle");
+    await feed.clickAsync("[data-message-id=m3] .run-toggle");
+    await feed.clickAsync("[data-message-id=m3] .run-toggle");
     await feed.scrollToEndAsync();
 
     await goOver(2);

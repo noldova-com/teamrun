@@ -131,6 +131,25 @@ describe("StepTextBudget", () => {
     expect(first?.text.startsWith("$ run\n")).toBe(true);
   });
 
+  it("counts only what it can shorten, so commands kept whole neither make it look nor pass for texts it let go", () => {
+    const whole = (sequence: number): Message => reply(sequence, step(output, { command: output, path: output }));
+    const mixed = (sequence: number): Message => reply(sequence, step(long, { command: output }));
+    const commands = chatOf(Array.from({ length: 16 }, (_, index) => whole(index)));
+    const source = chatOf(Array.from({ length: 8 }, (_, index) => mixed(index)));
+    trim();
+    const atLimit = [shortIn(source), commands.revision(), source.revision()];
+    source.upsert(mixed(8));
+
+    trim();
+    const past = shortIn(source);
+    const revision = source.revision();
+    trim();
+
+    expect(atLimit).toEqual([[], 0, 0]);
+    expect([past, shortIn(source), source.revision() - revision]).toEqual([[0, 1, 2], [0, 1, 2], 0]);
+    expect([commands.revision(), commands.held.every(t => t.details[0]?.clips.length === 0)]).toEqual([0, true]);
+  });
+
   it("looks once for any number of changes in a second, and not at all once disposed", () => {
     budget.dispose();
     budget.schedule();

@@ -71,7 +71,7 @@ export class StepTextBudget {
     const known = this.lengths.get(message);
     if (!Object.isUndefined(known))
       return known;
-    const length = StepTextBudget.stepsIn(message).reduce((sum, t) => sum + StepTextBudget.textLengthOf(t.text) + StepTextBudget.textLengthOf(t.payload), 0);
+    const length = StepTextBudget.stepsIn(message).reduce((sum, t) => sum + StepTextBudget.savedIn(t), 0);
     this.lengths.set(message, length);
     return length;
   }
@@ -96,10 +96,16 @@ export class StepTextBudget {
     });
   }
 
-  private static textLengthOf(value: JsonValue): number {
+  private static savedIn(step: MessageDetail): number {
+    const least = StepShortener.leastTextOf({ [ProtocolResources.kindField]: step.kind }, step.text);
+    return StepTextBudget.savedOf(step.text, [ProtocolResources.textField], least) + StepTextBudget.savedOf(step.payload, [ProtocolResources.payloadField], 0);
+  }
+
+  private static savedOf(value: JsonValue, segments: readonly string[], least: number): number {
     if (Object.isString(value))
-      return value.length > ProtocolResources.contentShortPreviewLength ? value.length : 0;
-    return !Object.isObject(value) ? 0 : Object.values(Object.getOwnPropertyDescriptors(value))
-      .reduce((sum, t) => sum + (Object.isUndefined(t.get) ? StepTextBudget.textLengthOf(t.value) : 0), 0);
+      return StepShortener.staysWhole(segments) ? 0
+        : Math.max(0, value.length - Math.max(ProtocolResources.contentShortPreviewLength, least, StepShortener.leastOf(value, segments)));
+    return !Object.isObject(value) ? 0 : Object.entries(Object.getOwnPropertyDescriptors(value))
+      .reduce((sum, [key, t]) => sum + (Object.isUndefined(t.get) ? StepTextBudget.savedOf(t.value, [...segments, key], least) : 0), 0);
   }
 }

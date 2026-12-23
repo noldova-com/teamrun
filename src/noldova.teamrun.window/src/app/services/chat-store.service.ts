@@ -3503,7 +3503,7 @@ export class ChatStoreService {
   }
 
   private opensSteps(message: Message): boolean {
-    return this.messageIndexes.get(message.chatId)?.find(message.id)?.controls?.opensSteps === true
+    return this.messageIndexes.get(message.chatId)?.find(message.id)?.controls?.opensSteps(ChatDetails.openFailedSteps()) === true
       || this.sourceChoices.get(message.chatId)?.opens(message.id) === true;
   }
 
