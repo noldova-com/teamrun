@@ -76,7 +76,7 @@ describe("HistoryComponent with more step text than the window keeps", () => {
     await feed.scrollToEndAsync();
 
     await goOver(2);
-    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9]), patience);
+    await Wait.until(() => expect(shortened()).toEqual([3, 5, 7, 9, 11]), patience);
     await feed.scrollToAsync("m49", -100_000);
 
     expect(feed.all("[data-message-id=m1] .nol-tool-call-output")[0]?.textContent).toContain("line 99 of the output");
