@@ -33,6 +33,21 @@ export class MentionResolverTests {
   }
 
   @TestMethod
+  public namesNoOneInAQuotedLineAndKeepsTheNamesAroundIt(): void {
+    const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
+    const cases: readonly (readonly [string, string])[] = [
+      ["> @Alice", String.empty], [">@Alice", String.empty], ["   > ask @Alice", String.empty], ["> > @Alice", String.empty], ["> [@Alice](mention:a)", String.empty],
+      ["> one\n> @Alice\n>\n> @Bob", String.empty], ["> one\r\n> @Alice\r\n", String.empty], ["> ```\n> @Alice\n> ```", String.empty], ["Hi\n> @Alice", String.empty],
+      ["> @Alice\n\n@Bob look", "b"], ["> @Alice\n@Bob", "b"], ["@Bob\n> @Alice", "b"], ["> a lone ` here\n@Bob", "b"], ["> ```\n> code\n@Bob", "b"],
+      ["so 2 > 1, @Bob", "b"], ["\\> @Bob", "b"]
+    ];
+    for (const [text, expected] of cases) {
+      Assert.areEqual(expected, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+      Assert.areEqual(expected, MentionResolver.resolveTeammateText(text, available).map(t => t.teammateId).join(","), text);
+    }
+  }
+
+  @TestMethod
   public readsANameInQuotesInATeammatesTextAsTextAndKeepsTheMessageRulesElsewhere(): void {
     const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
     for (const text of ["\"@Alice\"", "'@Alice hi'", "“@Alice”", "‘@Alice’", "„@Alice“", "„@Alice”",
@@ -218,6 +233,7 @@ export class MentionResolverTests {
     const token = MentionToken.format("c", "Chat");
     const text = `${token} and \`${token}\`, then ${MentionToken.format("x", "Someone")}.`;
     Assert.areEqual(`@Chat GPT and \`${token}\`, then @Someone.`, MentionResolver.rewrite(text, t => t.teammateId === "c" ? "Chat GPT" : t.label));
+    Assert.areEqual("> @Chat GPT", MentionResolver.rewrite(`> ${token}`, () => "Chat GPT"));
     Assert.areEqual("no tokens", MentionResolver.rewrite("no tokens", () => "never"));
   }
 }

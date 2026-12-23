@@ -998,7 +998,7 @@ export class ComposerComponent {
   }
 
   private quote(markdown: string): void {
-    const quote = MessageQuote.of(markdown, this.teammateMentions());
+    const quote = MessageQuote.of(markdown);
     this.focusBox();
     if (!this.canCompose() || !untracked(this.shown)) {
       this.chatDrafts.append(new ComposerDraft(this.conversationId(), quote, []));

@@ -18791,7 +18791,7 @@ export declare class SenderEnvironment {
 }
 
 /**
- * Resolves mentions, excluding code, escapes and email addresses.
+ * Resolves mentions, excluding code, escapes, email addresses and quoted lines, which begin with `>` after at most three spaces.
  * A mention token, `[@<label>](mention:<teammate id>)`, mentions its teammate whatever its label says. At each other `@` it matches the
  * longest available name that the following words spell, one space or more apart; a name ends where its last word does, so "@Code Reviewers"
  * mentions "Code", not "Code Reviewer". When no name matches, a first word that begins exactly one available name mentions that teammate,
@@ -18831,14 +18831,15 @@ export declare class MentionResolver {
    */
   public static findAddressed(text: string, available: readonly TeammateMention[]): readonly MentionSpan[];
   /**
-   * Finds every resolved occurrence outside code and escapes, without deduplicating names.
+   * Finds every resolved occurrence outside code, escapes and quoted lines, without deduplicating names.
    * @param text The original text whose UTF-16 offsets are returned.
    * @param available The identities and displayed names available for resolution.
    * @returns Occurrences in text order, with an exclusive end offset.
    */
   public static find(text: string, available: readonly TeammateMention[]): readonly MentionSpan[];
   /**
-   * Writes each mention token outside code and escapes as `@` and the name the caller gives for it, and leaves the rest of the text as it is.
+   * Writes each mention token outside code and escapes, one in a quoted line too, as `@` and the name the caller gives for it, and leaves
+   * the rest of the text as it is.
    * @param text The text with mention tokens.
    * @param nameOf The name to write for a token, without the `@`.
    * @returns The text with the tokens written as names.

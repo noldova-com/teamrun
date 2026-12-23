@@ -1776,7 +1776,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A message mentions a teammate with a token, `[@<label>](mention:<teammate id>)`, whose label may be the full name or only its first words, or with `@` and a name in plain text, as older messages and teammates' replies do.
   Plain text matches the longest full name first, then a first word that begins exactly one teammate's name; a word followed by `/`, or by `.` and a letter, such as `@angular/core`, is a package or a path and names no one, and the same word after a name's first word ends the name before it, so `@Angular Bot/core` takes only `Angular`.
   The engine checks a send's mentioned ids against the text and every teammate, and a provider reads each token as `@` and the teammate's current full name.
-  No mention counts inside code or after `\`.
+  No mention counts inside code, after `\` or in a quoted line, one that begins with `>` after at most three spaces, whoever wrote it.
   In what a teammate writes, its replies and its sends, a name inside quotation marks is text too, so a reply that quotes a chat's title, such as `"@Opus hi"`, hands nothing off.
   A quote opens at a quotation mark with no letter, digit or `_` right before it and closes at its closing mark on the same line with none of them right after it, so the marks in `'90s` and `didn't` close nothing.
   A teammate's reply hands off only to the teammates it addresses: a mention that starts the reply or a line, after at most three spaces, a list marker such as `-` or `1.` and emphasis such as `**`, or that follows such a mention on its line with only emphasis, spaces, a comma or "and" between them, as in `@Bob, @Carol: please check` or `- **@Bob** and @Carol`.

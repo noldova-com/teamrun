@@ -1963,7 +1963,6 @@ export class Resources {
   public static readonly showSelectedFileCommand: string = "teamrun.showSelectedFile";
   public static readonly showSelectedFileIcon: IconName = "folder_open";
   public static readonly linkUrlArgument: string = "url";
-  public static readonly mentionMarker: string = "@";
   public static readonly markdownArgument: string = "markdown";
   public static readonly selectionLengthArgument: string = "length";
   public static readonly conversationAttribute: string = "data-nol-teamrun-conversation";

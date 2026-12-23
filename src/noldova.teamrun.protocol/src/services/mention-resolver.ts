@@ -46,7 +46,7 @@ export class MentionResolver {
   public static rewrite(text: string, nameOf: (token: MentionToken) => string): string {
     let result = String.empty;
     let last = 0;
-    for (const token of MentionResolver.scan(text, () => null, false).filter(t => t instanceof MentionToken)) {
+    for (const token of MentionResolver.scan(text, () => null, false, false).filter(t => t instanceof MentionToken)) {
       result += `${text.slice(last, token.start)}${Resources.mentionMarker}${nameOf(token)}`;
       last = token.end;
     }
@@ -69,7 +69,7 @@ export class MentionResolver {
     const nextWord = new RegExp(Resources.mentionNextWordPattern.source, Resources.mentionNextWordPattern.flags);
     const result: MentionSpan[] = [];
     const hits = MentionResolver.scan(text, (start, match) =>
-      MentionResolver.findLongest(text, start, match, names, mostWords, nextWord) ?? MentionResolver.findFirstWord(start, match, firstWords), skipsQuotes);
+      MentionResolver.findLongest(text, start, match, names, mostWords, nextWord) ?? MentionResolver.findFirstWord(start, match, firstWords), skipsQuotes, true);
     for (const hit of hits) {
       if (hit instanceof MentionSpan) {
         result.push(hit);
@@ -83,10 +83,18 @@ export class MentionResolver {
   }
 
   private static scan(text: string, matchName: (start: number, match: RegExpExecArray) => MentionSpan | null,
-    skipsQuotes: boolean): readonly (MentionSpan | MentionToken)[] {
+    skipsQuotes: boolean, skipsQuotedLines: boolean): readonly (MentionSpan | MentionToken)[] {
     const result: (MentionSpan | MentionToken)[] = [];
+    const quotedLine = new RegExp(Resources.mentionQuotedLinePattern.source, Resources.mentionQuotedLinePattern.flags);
     const candidate = new RegExp(Resources.mentionCandidatePattern.source, Resources.mentionCandidatePattern.flags);
     for (let index = 0; index < text.length;) {
+      if (skipsQuotedLines && (index === 0 || text[index - 1] === Resources.lineSeparator)) {
+        quotedLine.lastIndex = index;
+        if (quotedLine.test(text)) {
+          index = quotedLine.lastIndex;
+          continue;
+        }
+      }
       const character = text[index];
       if (character === Resources.mentionEscape) {
         index += 2;

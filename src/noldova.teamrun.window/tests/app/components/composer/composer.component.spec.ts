@@ -2758,7 +2758,6 @@ describe("ComposerComponent", () => {
 
       it.each([
         new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
-        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
         new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
           "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
       ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
@@ -2778,7 +2777,8 @@ describe("ComposerComponent", () => {
       it.each([
         new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
           "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
-        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "> Use `npm test?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes.")
       ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
         SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
         await fixture.whenStable();
@@ -3576,19 +3576,26 @@ describe("ComposerComponent", () => {
       expect(box().value).toBe("> One.\n\n> Two.\n\nBoth.");
     });
 
-    it("starts no one for a teammate named in the quoted text", async () => {
+    it.each([
+      ["Quote put in", async (): Promise<void> => quoteIn("Ask @Alice first.")],
+      ["the person typed", async (): Promise<void> => type("> Ask @Alice first.\n\n")]
+    ])("marks and starts no one for a teammate named in a quote %s, and marks one named under it", async (_name, quote) => {
       new TeammateFixture(context);
       await prepare();
       await render();
       await ready();
+      const marks = (): (string | null)[] => [...root().querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.replaceAll("\u200b", "").trim() ?? null);
 
-      await quoteIn("Ask @Alice first.");
-      document.execCommand("insertText", false, "Agreed.");
+      await quote();
+      document.execCommand("insertText", false, "@Alice");
       await fixture.whenStable();
+      const under = marks();
+      await type("> Ask @Alice first.\n\nAgreed.");
+      expect([under, marks()]).toEqual([["@Alice"], []]);
       await send();
       await Wait.until(() => expect(sent()).toHaveLength(1));
 
-      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Ask \\@Alice first.\n\nAgreed.", []]);
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Ask @Alice first.\n\nAgreed.", []]);
     });
 
     it("keeps the quote for the box while its unsent message is still read", async () => {
