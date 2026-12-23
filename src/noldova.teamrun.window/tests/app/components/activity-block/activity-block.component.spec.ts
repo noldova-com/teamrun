@@ -700,7 +700,10 @@ describe("ActivityBlockComponent", () => {
       [getComputedStyle(Required.of(icon)).color === getComputedStyle(Required.of(title)).color, Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
     const own = (): DOMRect[] => [".call-glyph", ".call-title"].map(t => Required.of(root.querySelector(t)).getBoundingClientRect());
     expect(shown).toEqual([[], ["· Failed (exit code 1)"]]);
-    await Wait.until(() => expect(icons()).toEqual([0, 1].map(() => [true, expect.closeTo(Required.of(own()[1]).left - Required.of(own()[0]).right, 1)])));
+    await Wait.until(() => {
+      agent.detectChanges();
+      expect(icons()).toEqual([0, 1].map(() => [true, expect.closeTo(Required.of(own()[1]).left - Required.of(own()[0]).right, 1)]));
+    });
   });
 
   describe("in the reply history, which reads a reply's steps once one opens", () => {
