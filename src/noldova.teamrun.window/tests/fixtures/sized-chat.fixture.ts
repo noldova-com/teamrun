@@ -108,6 +108,8 @@ export class SizedChat {
   }
 
   public growFixedSizes(): void {
+    const history = this.feed.view.element();
+    history.style.width = `calc(${history.style.width} * var(--nol-message-scale))`;
     for (const part of this.parts)
       for (const [name, size] of SizedChat.fixedSizes)
         part.style.setProperty(name, `calc(${size} * var(--nol-type-scale))`);

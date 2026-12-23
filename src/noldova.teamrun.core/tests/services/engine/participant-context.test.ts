@@ -503,6 +503,48 @@ export class ParticipantContextTests {
   }
 
   @TestMethod
+  public async leavesAMessageSteeredIntoAReplyOutOfTheNextTurnWhenAnotherReplyWaitedInBetween(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const next = ParticipantContextTests.user(chat.id, 5, "next question");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "long work"), ParticipantContextTests.turn(chat.id, 1, "u0", MessageStatus.Completed, "s1"),
+      ParticipantContextTests.user(chat.id, 2, "waited", new MessageSender("c2", "bob", "Bob")),
+      ParticipantContextTests.turn(chat.id, 3, "u2", MessageStatus.Completed, "s1"), ParticipantContextTests.steer(chat.id, 4, "steered question", "r1"), next])
+      await host.messages.insertAsync(message);
+    const reply = ParticipantContextTests.turn(chat.id, 6, next.id, MessageStatus.Pending, null);
+
+    Assert.areEqual(Resources.formatParticipantContext("alice", false, "User: next question"),
+      await new ParticipantContext(host.messages, host.teammates, host.chats).createAsync(reply, next, "s1"));
+  }
+
+  @TestMethod
+  @TestData("alice", "s1", "")
+  @TestData("alice", null, "first steer,second steer,third steer")
+  @TestData("alice", "s2", "first steer,second steer,third steer")
+  @TestData("bob", "s1", "first steer,second steer,third steer")
+  public async givesEachSteeredMessageBehindTwoWaitingRepliesOnlyToASessionThatHasntTakenIt(teammateId: string, session: string | null,
+    given: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const next = ParticipantContextTests.user(chat.id, 10, "next question");
+    for (const message of [ParticipantContextTests.user(chat.id, 0, "long work"), ParticipantContextTests.turn(chat.id, 1, "u0", MessageStatus.Completed, "s1"),
+      ParticipantContextTests.user(chat.id, 2, "waited first"), ParticipantContextTests.user(chat.id, 3, "waited second"),
+      ParticipantContextTests.turn(chat.id, 4, "u2", MessageStatus.Completed, "s1"),
+      ParticipantContextTests.turn(chat.id, 5, "u3", MessageStatus.Completed, "s1"),
+      ParticipantContextTests.steer(chat.id, 6, "first steer", "r1"), ParticipantContextTests.steer(chat.id, 7, "second steer", "r1"),
+      ParticipantContextTests.steer(chat.id, 8, "third steer", "r4"),
+      ParticipantContextTests.steer(chat.id, 9, "steer into a reply that is gone", "r99"), next])
+      await host.messages.insertAsync(message);
+    const reply = ParticipantContextTests.turn(chat.id, 11, next.id, MessageStatus.Pending, null, teammateId);
+
+    const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats).createAsync(reply, next, session);
+
+    Assert.areEqual(given, ["first steer", "second steer", "third steer"].filter(t => prompt.includes(t)).join());
+    Assert.isTrue(prompt.includes("steer into a reply that is gone"));
+    Assert.isTrue(prompt.endsWith("User: next question"));
+  }
+
+  @TestMethod
   public async keepsAnotherTeammatesAnswerThatHandsWorkToTheTeammateWhileThatTurnStillWaits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -576,6 +618,11 @@ export class ParticipantContextTests {
   private static user(chatId: string, sequence: number, text: string, sender: MessageSender | null = null): Message {
     return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], null, "t", null, "t", [], null, null, [], sender);
+  }
+
+  private static steer(chatId: string, sequence: number, text: string, replyId: string): Message {
+    return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, text, { [Resources.steeredIntoField]: replyId }, "t")], null, "t", null, "t");
   }
 
   private static reply(chatId: string, sequence: number, sentId: string): Message {

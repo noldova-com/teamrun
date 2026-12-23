@@ -19,6 +19,7 @@ Every other problem shows as a notification:
 | A message wasn't sent | TeamRun refused a message, and says why. | **Open chat**, and when a provider is the reason, **Enable provider** while it is disabled and **Manage providers**. |
 | A reply failed | A reply failed while its chat wasn't on screen. It is titled by the teammate and shows the reply's last error. | **Open chat**. |
 | Something didn't load | A part of the window failed to load, such as the providers, the list of projects, chats and teammates, or a chat. | **Try again**, and **Open chat** for a chat. |
+| A provider couldn't be updated | TeamRun tried to install a provider's new version by itself, and says why it failed. The version you had stays in use, and TeamRun tries again later. | It opens the Providers tab. |
 | "Couldn't …" | Another action failed, such as "Couldn't rename the chat" or "Couldn't sign in to Work", with the reason. | **Open chat** when it acted on a chat. It stays until you dismiss it. |
 
 A notification goes by itself once the problem is over: for example, once you send in that chat, open the chat, or the load works.
@@ -31,7 +32,9 @@ Nothing is sent anywhere; see [Privacy and network](privacy.md).
 ## Problems with any provider
 
 **The provider isn't signed in, or its sign-in expired.**
-Sign in again from the provider's row in **Manage providers**.
+The message box says so, keeps your message and doesn't send it to a provider that can't answer without a sign-in.
+When a sign-in turns out to be missing only after sending, the reply says it once.
+Choose **Providers** in either place and sign in from the provider's row, then send the message.
 See [Providers](providers.md).
 
 **The model isn't offered.**

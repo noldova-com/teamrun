@@ -49,6 +49,7 @@ export class Resources {
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
   public static readonly idleCompactionSetting: string = "teamrun.idleCompaction";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
   public static readonly claudeMemorySetting: string = "teamrun.claudeMemory";
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
@@ -163,6 +164,14 @@ export class Resources {
   public static readonly subAgentKind: WorkKind = new WorkKind("sub-agent", "sub-agents");
   public static readonly replyKind: WorkKind = new WorkKind("reply", "replies");
   public static readonly replyFailedNotice: string = "replyFailed";
+  public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
+  public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
+  public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
+  public static readonly showProvidersCommand: string = "showProviders";
+  public static readonly updateProviderCommand: string = "updateProvider";
+  public static readonly updateProviderAction: string = "Update";
+  public static readonly providerKindArgument: string = "kind";
+  public static readonly providerVersionArgument: string = "version";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";
@@ -387,7 +396,8 @@ export class Resources {
     + "A view shows where the person keeps it, and its dock shows too; Activity, Work, Edited files, Plan, Sub-agents and Background tasks show the chat "
     + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
-    + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
+    + "the person focused last. Page closes a chat's Browser page: close your own chat's once you no longer need it, never one the person is using; "
+    + "your next browser call opens it again. For a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Work, "
     + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Work the Work view of open pull requests and the chat's "
@@ -1069,6 +1079,22 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatProviderUpdateAvailable(name: string, version: string): string {
+    return `${name} ${version} is available`;
+  }
+
+  public static formatProviderUpdated(name: string, version: string): string {
+    return `${name} updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdated(name: string, version: string): string {
+    return `${name} couldn't be updated to ${version}`;
+  }
+
+  public static formatProviderNotUpdatedReason(reason: string): string {
+    return `The version you had stays in use, and TeamRun tries again later.\n${reason}`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

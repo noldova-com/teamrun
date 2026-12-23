@@ -46,6 +46,7 @@ export class ImageViewerService {
   private readonly sizes: Map<string, KeptSize> = new Map();
   private readonly lengths: WeakMap<HTMLImageElement, number> = new WeakMap();
   private readonly reads: Map<string, KeptRead> = new Map();
+  private readonly unanswered: Map<string, KeptRead> = new Map();
   private readonly missed: Map<string, readonly string[]> = new Map();
   private readonly tabs: Map<string, Set<string>> = new Map();
   private readonly forgottenTabs: Set<string> = new Set();
@@ -210,7 +211,13 @@ export class ImageViewerService {
     if (Object.isNull(image.path) || Object.isNull(image.conversationId))
       return null;
     const kept = this.reads.get(image.key);
-    const read = Object.isUndefined(kept) || kept.hasExpired(this.now()) ? this.startRead(image, image.conversationId, image.path) : kept;
+    const isKept = !Object.isUndefined(kept) && !kept.hasExpired(this.now());
+    const unanswered = isKept ? undefined : this.unanswered.get(image.key);
+    if (!Object.isUndefined(unanswered) && !unanswered.hasExpired(this.now()))
+      return unanswered;
+    if (!isKept)
+      this.unanswered.delete(image.key);
+    const read = isKept ? kept : this.startRead(image, image.conversationId, image.path);
     if (read !== kept)
       kept?.release();
     ImageViewerService.remember(this.reads, image.key, read, Resources.imageReadLimit, t => t.release());
@@ -221,7 +228,7 @@ export class ImageViewerService {
     const read: KeptRead = new KeptRead(conversationId, this.shareAsync(image, conversationId, path).then(async share => {
       if (!Object.isNull(share))
         return read.keep(share, this.now() + Resources.imageShareLifetime);
-      const content = Object.isNull(image.messageId) ? null : await this.fetchAsync(image, conversationId, path);
+      const content = Object.isNull(image.messageId) || this.unanswered.has(image.key) ? null : await this.fetchAsync(image, conversationId, path);
       const isKept = this.reads.get(image.key) === read;
       if (Object.isNull(content)) {
         if (isKept)
@@ -243,7 +250,8 @@ export class ImageViewerService {
       return Object.isNull(image.messageId) ? await this.store.shareAttachment(conversationId, path)
         : await this.store.shareWrittenImage(conversationId, image.messageId, path);
     }
-    catch {
+    catch (error) {
+      this.noteUnanswered(image, conversationId, error);
       return null;
     }
   }
@@ -260,12 +268,22 @@ export class ImageViewerService {
       const content = Object.isNull(image.messageId) ? await this.store.readAttachment(conversationId, path)
         : await this.store.readWrittenImage(conversationId, image.messageId, path);
       this.missed.delete(image.key);
+      this.unanswered.delete(image.key);
       return content;
     }
     catch (error) {
       ImageViewerService.remember(this.missed, image.key, ChatStoreService.missingPathsOf(error), Resources.imageSizeLimit);
+      this.noteUnanswered(image, conversationId, error);
       return null;
     }
+  }
+
+  private noteUnanswered(image: ViewedImage, conversationId: string, error: unknown): void {
+    if (!ChatStoreService.isUnanswered(error))
+      return;
+    this.missed.delete(image.key);
+    ImageViewerService.remember(this.unanswered, image.key,
+      new KeptRead(conversationId, Promise.resolve(null), this.now() + Resources.unansweredImageLifetime), Resources.imageSizeLimit);
   }
 
   private forget(conversationId: string): void {
@@ -274,6 +292,9 @@ export class ImageViewerService {
         this.reads.delete(key);
         read.release();
       }
+    for (const [key, read] of [...this.unanswered])
+      if (read.conversationId === conversationId)
+        this.unanswered.delete(key);
     for (const [key, size] of [...this.sizes])
       if (size.conversationId === conversationId)
         this.sizes.delete(key);

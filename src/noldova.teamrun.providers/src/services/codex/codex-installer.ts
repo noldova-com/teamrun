@@ -80,6 +80,10 @@ export class CodexInstaller implements IProviderKindInstallation {
     return !Object.isNull(this.target) && Object.isNull(this.extractor) ? Resources.tarCommandName : null;
   }
 
+  public get updatesWhenUnused(): boolean {
+    return true;
+  }
+
   public get isInstalled(): boolean {
     return !Object.isNull(this.locate());
   }
@@ -109,7 +113,8 @@ export class CodexInstaller implements IProviderKindInstallation {
     return new ProviderKindVersions(installed, latest);
   }
 
-  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined): Promise<string> {
+  public async install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void = () => undefined,
+    chosen: (version: string, isWithdrawn?: boolean) => void = () => undefined): Promise<string> {
     const target = this.target;
     const extractor = this.extractor;
     if (Object.isNull(target))
@@ -125,6 +130,7 @@ export class CodexInstaller implements IProviderKindInstallation {
     let committed = false;
     try {
       const release = await this.readRelease(target, signal);
+      chosen(release.version);
       const name = `${release.version}${Resources.platformArchitectureSeparator}${target}`;
       const directory = join(releases, name);
       let unpacked: string | null = null;

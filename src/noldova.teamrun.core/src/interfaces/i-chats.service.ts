@@ -92,6 +92,6 @@ export interface IChatsService extends IGitHubAccountAnswers {
   setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
   setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
   searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
-  findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;
-  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
+  findChatsAsync(params: ChatFindParams, signal?: AbortSignal): Promise<ChatFindResult>;
+  searchMessagesAsync(params: ChatSearchParams, signal?: AbortSignal): Promise<MessageSearchResult>;
 }

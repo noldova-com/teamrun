@@ -19,6 +19,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
@@ -45,6 +46,7 @@ import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
+import type { SessionReminders } from "./session-reminders.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
 
@@ -69,6 +71,8 @@ export class WakeTurns {
   private readonly readTurnLimit: () => number;
   private readonly ownCompactions: OwnCompactions;
   private readonly owedWakes: OwedWakes;
+  private readonly reminders: SessionReminders;
+  private readonly timer: ITimer;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -92,7 +96,7 @@ export class WakeTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
-    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes) {
+    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -113,6 +117,8 @@ export class WakeTurns {
     this.readTurnLimit = readTurnLimit;
     this.ownCompactions = ownCompactions;
     this.owedWakes = owedWakes;
+    this.reminders = reminders;
+    this.timer = timer;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -151,8 +157,13 @@ export class WakeTurns {
 
   private async openWakeAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<ReplyWork | null> {
     const agentStops = this.state.agentStops;
+    const reminder = WakeTurns.isUnexplained(wake) ? await this.reminders.firedAsync(source, this.timer.now()) : null;
     if (agentStops.isStopped) {
-      await this.keepForResumeAsync(source, wake, stoppedTaskIds);
+      await (Object.isNull(reminder) ? this.keepForResumeAsync(source, wake, stoppedTaskIds) : this.reminders.updateAsync(reminder.missed()));
+      return null;
+    }
+    if (reminder?.isHeld === true) {
+      await this.reminders.updateAsync(reminder.missed());
       return null;
     }
     const chat = await this.chats.findAsync(source.chatId);
@@ -166,8 +177,11 @@ export class WakeTurns {
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
     const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;
-    if (provider?.enabled === false || usual?.enabled === false)
+    if (provider?.enabled === false || usual?.enabled === false) {
+      if (!Object.isNull(reminder))
+        await this.reminders.updateAsync(reminder.missed());
       return null;
+    }
     const now = new Date().toISOString();
     const payload = {
       source: Resources.wakeSource,
@@ -176,7 +190,8 @@ export class WakeTurns {
       ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
       ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
     };
-    const text = wake.compaction ? Resources.idleCompactionNote : Resources.formatWakeNote(wake.description, wake.command);
+    const text = wake.compaction ? Resources.idleCompactionNote : !Object.isNull(reminder) ? Resources.reminderNote
+      : Resources.formatWakeNote(wake.description, wake.command);
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
@@ -225,6 +240,8 @@ export class WakeTurns {
       const stored = isAwaited ? created.withAwaited() : created;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(stored, transaction);
+      if (!Object.isNull(reminder))
+        await this.reminders.moveOnAsync(reminder, this.timer.now(), transaction);
       return new PlacedMessage(stored, moved);
     }).catch((error: unknown) => {
       activity.leave(lease);
@@ -249,7 +266,7 @@ export class WakeTurns {
       activity.leave(lease);
       await this.interruptUnstartedAsync(item.message);
       if (heldByStop)
-        await this.keepForResumeAsync(source, wake, stoppedTaskIds);
+        await (Object.isNull(reminder) ? this.keepForResumeAsync(source, wake, stoppedTaskIds) : this.reminders.keepMissedAsync(reminder));
       return null;
     }
     const reply = item.message;
@@ -329,14 +346,15 @@ export class WakeTurns {
       return;
     await this.settleSafelyAsync(source.chatId, async () => {
       const name = Resources.formatWakeName(wake.description, wake.command);
+      const ending = this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
       const edits = await this.context.instructionEdits.readTextsAsync();
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         for (const taskId of taskIds) {
           const kept = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, source.chatId, source.id, source.chatId, [taskId],
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
-          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits), step.hop, step.turns,
-            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, Resources.stoppedTaskEnding, null)), transaction);
+          await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
+            ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);
@@ -366,6 +384,10 @@ export class WakeTurns {
       isAwaited ||= !wake.isQuiet && wake.chatId !== reply.chatId;
     }
     return isAwaited;
+  }
+
+  private static isUnexplained(wake: TurnWake): boolean {
+    return !wake.compaction && wake.endedTaskIds.length === 0 && Object.isNull(wake.command) && Object.isNull(wake.description);
   }
 
   private static ignore(): void { }

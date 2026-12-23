@@ -8,7 +8,7 @@
 
 import type { Change } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PlansClearedPayload,
+import type { Chat, ChatWrittenFolders, ContentRange, CutRange, Message, MessageAttachment, MessageContentReadParams, MessageDetailsPageParams, MessageListParams, MessagePage, MessagePageParams, PictureSize, PlansClearedPayload,
   Provenance, ReplyPage, ReplyPanel, ReplySummary,TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 
 import type { MovedMessages } from "../models/moved-messages.js";
@@ -44,7 +44,7 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
   listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
-  endUnreadAsync(transaction: SqlTransaction): Promise<void>;
+  endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   listChangesAsync(sequence: number, limit: number, transaction?: SqlTransaction): Promise<readonly Change[]>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
@@ -53,6 +53,8 @@ export interface IMessagesService {
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  updateEndedAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
+  addPictureSizesAsync(messageId: string, sizes: readonly PictureSize[], transaction?: SqlTransaction): Promise<boolean>;
   setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }

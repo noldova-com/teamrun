@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
-  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
+  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, type PictureSize, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -131,6 +131,16 @@ export class OtherChatsFeed {
         { source: "wakeReceived", ...wake }, at), ...details], minute, "Lead", null, status);
   }
 
+  public reminded(due: number, minute: number, text: string, details: readonly MessageDetail[], refusal: string | null = null): this {
+    const at = OtherChatsFeed.at(minute);
+    const wake = { wakeTask: { kind: ProtocolResources.wakeReminderTask, name: OtherChatsFeed.at(due), ending: refusal, text } };
+    const end = Object.isNull(refusal) ? { wakeReplyId: "r" } : { wakeEnd: ProtocolResources.wakeNotStartedEnd };
+    this.add(MessageAuthor.User, [new MessageDetail(0, DetailKind.Text, "Woken.",
+      { source: "chatWake", wakeId: `wake-${minute}`, wakeSourceMessageId: "m0", ...wake, ...end }, at)], minute, null, null);
+    return !Object.isNull(refusal) ? this : this.add(MessageAuthor.Provider, [new MessageDetail(0, DetailKind.Note, "Started by a reminder.",
+      { source: "wakeReceived", ...wake }, at), ...details], minute, "Lead", null);
+  }
+
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
     return this.add(MessageAuthor.Provider, details, minute, "Lead", null, status);
   }
@@ -138,6 +148,11 @@ export class OtherChatsFeed {
   public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {
     this.replyWith(details, minute);
     this.messages.push(...this.messages.splice(-1).map(t => t.withFiles(files)));
+    return this;
+  }
+
+  public sized(pictures: readonly PictureSize[]): this {
+    this.messages.push(...this.messages.splice(-1).map(t => Message.fromJson({ ...t.toJson(), pictureSizes: pictures.map(u => u.toJson()) })));
     return this;
   }
 

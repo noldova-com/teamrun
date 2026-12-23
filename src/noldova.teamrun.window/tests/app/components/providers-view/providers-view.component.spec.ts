@@ -1414,6 +1414,7 @@ describe("ProvidersViewComponent", () => {
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect([card("grok").getAttribute("aria-pressed"), nameField().value]).toEqual(["false", "Personal"]);
+      await Wait.until(() => expect(document.activeElement).toBe(nameField()));
     });
 
     it("chooses an ACP agent added from the registry once its dialog closes while the icons the dialog reads again are still out", async () => {
@@ -1443,6 +1444,36 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(card(droid.id).getAttribute("aria-pressed")).toBe("true"));
       expect(card("codex").getAttribute("aria-pressed")).toBe("false");
       icons.resolve(null);
+    });
+
+    it("leaves the focus on Add provider when the panel closed before the registry's dialog that added an ACP agent", async () => {
+      const droid = new ProviderKind("droid", "Droid", true, false);
+      const kinds: ProviderKind[] = [SampleData.codex, claudeKind, grok, antigravity];
+      await withKinds(t => t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()))
+        .answer(MethodName.AcpAgentList, () => new AcpAgentListing([new AcpAgentEntry(droid.id, droid.displayName, "1.1.0", "Works through your tasks", null, null, false,
+          false)], [], null, SampleData.timestamp).toJson())
+        .answer(MethodName.AcpAgentIcon, () => null)
+        .answer(MethodName.AcpAgentAdd, () => {
+          kinds.push(droid);
+          return null;
+        })
+        .answer(MethodName.ProviderKindInstall, () => new ProviderKindInstallation(droid.id, ProviderKindInstallState.Installing, null, 0, 100).toJson()));
+      await openPanel();
+      card(Resources.acpRowKind).click();
+      const agent = (): Element | null => document.querySelector(`.nol-teamrun-acp-agent[data-agent="${droid.id}"]`);
+      await Wait.until(() => expect(agent()).not.toBeNull());
+      button(".nol-teamrun-acp-add", agent() ?? document).click();
+      await Wait.until(() => expect(element().querySelector(`.nol-teamrun-kind-card[data-kind="${droid.id}"]`)).not.toBeNull());
+
+      button(".nol-teamrun-add-cancel").click();
+      await settle();
+      await userEvent.keyboard("{Escape}");
+      await Wait.until(() => expect(document.querySelector("nol-teamrun-acp-agents-dialog")).toBeNull());
+      await settle();
+      button(".nol-teamrun-add").focus();
+      await settle();
+
+      expect([element().querySelector(".nol-teamrun-add-panel"), document.activeElement]).toEqual([null, button(".nol-teamrun-add")]);
     });
 
     it("adds nothing from Enter while the name is empty, keeps the folder when its choice is cancelled, stays open on Escape while it adds, and keeps the " +
@@ -1924,6 +1955,25 @@ describe("ProvidersViewComponent", () => {
     expect(store.terminalSignIns().size).toBe(0);
     expect(terminals.closes).toEqual([0]);
     expect(context.count(MethodName.ProviderCheck)).toBe(0);
+  });
+
+  it("says an added provider isn't signed in once its terminal sign-in is cancelled, and signs in the same way from its Sign in", async () => {
+    await withTerminalKinds();
+    expect(await store.addProvider("claude", "Studio", null, () => undefined, false)).toBe(true);
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await settle();
+    context.answer(MethodName.ProviderCheck, () => store.providers().filter(t => t.label === "Studio")
+      .map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson()).at(0) ?? null);
+
+    await cancelSignIn(row("Studio"));
+    await Wait.until(() => expect(statusOf("Studio")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]));
+    await settle();
+    await startSignIn(row("Studio"));
+    await Wait.until(() => expect(terminals.launches).toHaveLength(2));
+
+    const [first, second] = terminals.launches.map(t => t.request);
+    expect(context.count(MethodName.ProviderCheck)).toBe(1);
+    expect([second?.folder, second?.title, second?.opensTab]).toEqual([first?.folder, first?.title, first?.opensTab]);
   });
 
   it("adds Claude Code in a new folder and opens its sign-in terminal there, in a Terminals tab unless the form shows it", async () => {
@@ -2844,6 +2894,18 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect([await offOf([".nol-teamrun-sign-out"], row("Lounge")), await offOf([".nol-teamrun-sign-out"], row("Wing"))]).toEqual([[false], [false]]);
+  });
+
+  it("says on a kind's heading that an update waits until nothing uses it, then what TeamRun last updated it to and when", async () => {
+    const at = new Date(2026, 11, 22, 10, 30).toISOString();
+    await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 0, 0, "1.3.0", null, true, null, null, null, true));
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([["Updating once nothing uses it"], ["Cancel"]]);
+    context.emit(EventName.ProviderKindInstallationChanged,
+      new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.4.0", null, true, null, null, null, false, "1.4.0", at).toJson());
+    await settle();
+
+    expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[`updated to 1.4.0 on ${new TimeFormatService().shortDate(at)}`], []]);
   });
 
   it("shows a kind's update on its heading, then why it failed in its providers' account place until a later state clears it", async () => {

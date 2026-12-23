@@ -18,4 +18,5 @@ export interface IApprovalsService {
   listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]>;
   insertAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
   updateAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;
+  updatePendingAsync(approval: Approval): Promise<boolean>;
 }

@@ -620,11 +620,13 @@ export class AcpAdapter implements IProviderAdapter {
           : this.reportPlanAfterFailure(client, request.provider, listener, error));
       if (!prompted && signal.aborted)
         return this.unsentOwing(sessionId, this.unconfirmed(observed, request.requested), owedChat, owedHome);
+      const signedOut = !signal.aborted && !turn.contextFull && !(!Object.isNull(client) && this.stoppedForSignOut.has(client))
+        && this.isSignInRefusal(error);
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
-        : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
+        : signedOut ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
-        turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
+        turn.nativeTurnId, signedOut ? ReplyAction.SignIn : !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
         limited && !signal.aborted ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null);
     }
     finally {
@@ -688,6 +690,10 @@ export class AcpAdapter implements IProviderAdapter {
       if (!Object.isNull(client))
         await this.close(client);
     }
+  }
+
+  public retireProgramsAsync(): Promise<void> {
+    return this.closeSessions([...[...this.kept.values()].map(t => t.sessionId), ...this.runningSessions]);
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
@@ -1574,6 +1580,10 @@ export class AcpAdapter implements IProviderAdapter {
 
   private isUsageLimit(error: unknown): boolean {
     return error instanceof AcpRequestException && this.agent.isUsageLimit?.(error.code, FailureDescriber.describe(error)) === true;
+  }
+
+  private isSignInRefusal(error: unknown): boolean {
+    return error instanceof SignInException || (!this.agent.authenticates && this.isAuthRequired(error));
   }
 
   private isAuthRequired(error: unknown): boolean {

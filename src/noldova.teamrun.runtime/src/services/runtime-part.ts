@@ -57,6 +57,7 @@ import {
   type ProviderKindRegistry,
   AcpAgentsService,
   ProviderKindsService,
+  ProviderUpdates,
   ReadingPositionsService,
   RequestDispatcher,
   Resources as CoreResources,
@@ -108,6 +109,8 @@ import { PermissionAnswerer } from "./permission-answerer.js";
 import { ProviderKindRegistryFactory } from "./provider-kind-registry-factory.js";
 import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
+import { ProviderUpdateNotices } from "./provider-update-notices.js";
+import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -179,11 +182,13 @@ export class RuntimePart implements IRuntimePart {
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
   private registry: ProviderKindRegistry | null = null;
+  private providers: ProvidersService | null = null;
   private work: ReplyWork | null = null;
   private awake: ReplyAwake | null = null;
   private lasting: LastingWorkReport | null = null;
   private waiting: WaitingAnswers | null = null;
   private failures: ReplyFailureNotices | null = null;
+  private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -192,6 +197,7 @@ export class RuntimePart implements IRuntimePart {
   private answerer: Registration | null = null;
   private sessionStops: Registration | null = null;
   private agentStops: Registration[] = [];
+  private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
@@ -220,6 +226,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
+    this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
       method.close();
@@ -230,6 +237,8 @@ export class RuntimePart implements IRuntimePart {
     for (const registration of this.agentStops)
       registration[Symbol.dispose]();
     this.agentStops = [];
+    this.updateStop?.();
+    this.updateStop = null;
     for (const subscription of this.subscriptions)
       subscription[Symbol.dispose]();
     this.subscriptions = [];
@@ -243,6 +252,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.updates?.[Symbol.dispose]();
+    this.updates = null;
     try {
       await this.pages?.closeAsync();
       this.pages = null;
@@ -275,6 +286,7 @@ export class RuntimePart implements IRuntimePart {
           this.database = null;
           this.engine = null;
           this.registry = null;
+          this.providers = null;
           this.awaited = [];
           this.sweepStop = null;
           this.recorder = null;
@@ -284,8 +296,17 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
+  private static followUpdate(context: IRuntimePartContext, engine: ChatEngine): void {
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
+    else
+      void engine.giveUpUpdateAsync()
+        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error))));
+  }
+
   private async composeAsync(context: IRuntimePartContext): Promise<void> {
-    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform);
+    const starter = new RuntimeProcessStarter(context, await context.getWorkFolderAsync(), process.platform,
+      origin => this.engine?.noteProgramRefused(origin?.kind ?? null, origin?.providerId ?? null));
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
@@ -304,12 +325,14 @@ export class RuntimePart implements IRuntimePart {
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
     const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
+    this.providers = providers;
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
-    const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log,
+    const updateChecks = new ToolUpdateChecks(context.settings);
+    const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,
       TitleModelSetting.keeperOf(context.settings));
     const accounts = new SharedMcpAccounts(() => context.findService(Resources.gitHubAccessService, SharedMcpAccounts.isGitHubAccess),
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
@@ -343,6 +366,9 @@ export class RuntimePart implements IRuntimePart {
       context.tools.onResumed(() => void engine.resumeAgentsAsync()
         .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
     ];
+    this.updateStop = context.updates.onChanged(() => RuntimePart.followUpdate(context, engine));
+    if (context.updates.isPreparing)
+      engine.prepareUpdate();
     if (context.tools.isStopped)
       await engine.stopAgentsAsync();
     await drafts.sweepAsync();
@@ -412,6 +438,10 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows);
     this.failures = failures;
+    const updates = new ProviderUpdates(database.providerUpdates, kinds, new ProviderUpdatesSetting(context.settings, updateChecks), new ProviderUpdateNotices(context),
+      new NodeTimer(), context.log, () => context.beginWork(Resources.installWork));
+    this.updates = updates;
+    await updates.startAsync();
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;

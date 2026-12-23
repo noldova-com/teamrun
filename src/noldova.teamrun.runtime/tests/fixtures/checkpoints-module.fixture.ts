@@ -127,6 +127,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("appWindows");
   }
 
+  public get updates(): IRuntimePartContext["updates"] {
+    return CheckpointsPartContext.unused("updates");
+  }
+
   public get shortcuts(): IRuntimePartContext["shortcuts"] {
     return CheckpointsPartContext.unused("shortcuts");
   }

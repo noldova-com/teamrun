@@ -81,7 +81,10 @@ import type {
   ISharedMcpSignIn,
   ITeammatesService,
   ITimer,
+  IProviderUpdateNotices,
   IToolUpdateChecks,
+  IProviderUpdateSettings,
+  ProviderUpdateChoice,
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
@@ -1667,6 +1670,25 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of a provider's new version, without the module's id. */
+  public static readonly providerUpdateAvailableNotice: string;
+  /** The notice kind of an update that ended well, without the module's id. */
+  public static readonly providerUpdatedNotice: string;
+  /** The notice kind of an update that failed, without the module's id. */
+  public static readonly providerUpdateFailedNotice: string;
+  /** The window command that shows the Providers page, without the module's id. */
+  public static readonly showProvidersCommand: string;
+  /** The window command that updates a provider, without the module's id. */
+  public static readonly updateProviderCommand: string;
+  public static readonly updateProviderAction: string;
+  public static readonly providerKindArgument: string;
+  public static readonly providerVersionArgument: string;
+  /** The setting that says whether TeamRun updates the providers by itself. */
+  public static readonly providerUpdatesSetting: string;
+  public static formatProviderUpdateAvailable(name: string, version: string): string;
+  public static formatProviderUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdated(name: string, version: string): string;
+  public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
@@ -3650,6 +3672,62 @@ export declare class IdleCompactionSetting {
 }
 
 /**
+ * Follows `teamrun.providerUpdates`, whether TeamRun updates the providers by itself, the default, or asks, and whether the update checks are off.
+ */
+export declare class ProviderUpdatesSetting implements IProviderUpdateSettings {
+  /**
+   * @param settings The module's settings.
+   * @param checks What follows the Check for updates setting.
+   */
+  public constructor(settings: IModuleSettings, checks: ToolUpdateChecks);
+
+  /**
+   * @inheritdoc
+   */
+  public get choice(): ProviderUpdateChoice;
+
+  /**
+   * @inheritdoc
+   */
+  public get allowsUnasked(): boolean;
+
+  /**
+   * @inheritdoc
+   */
+  public onChanged(listener: () => void): void;
+}
+
+/**
+ * Posts the notices about the providers' updates, keyed by the provider's kind; each opens the Providers page.
+ */
+export declare class ProviderUpdateNotices implements IProviderUpdateNotices {
+  /**
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   */
+  public constructor(context: INotificationContext);
+
+  /**
+   * @inheritdoc
+   */
+  public offer(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public withdraw(kind: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public updated(kind: string, name: string, version: string): void;
+
+  /**
+   * @inheritdoc
+   */
+  public failed(kind: string, name: string, version: string, reason: string): void;
+}
+
+/**
  * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
  * Claude Code's usual folder.
  */
@@ -3706,6 +3784,11 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
   public constructor(settings: IModuleSettings);
 
   /**
+   * Whether the person checks for updates only by hand: `OnRequest`.
+   */
+  public get isOff(): boolean;
+
+  /**
    * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`. The choice is the value `read` gives at
    * construction, and then each change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`. The runtime
    * reads the default until it knows its device (noldova-com/desktop#96), so until a change brings a stored choice it counts as `Automatic`.
@@ -3717,6 +3800,12 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
    * @param listener What to call.
    */
   public onAllowed(listener: () => void): void;
+
+  /**
+   * Calls `listener` each time the setting changes.
+   * @param listener What to call.
+   */
+  public onChosen(listener: () => void): void;
 }
 
 /**
@@ -4465,8 +4554,9 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param context The part's context.
    * @param workFolder The working folder of a program that names none.
    * @param platform The platform the programs run on, as `process.platform`.
+   * @param onRefused Told whose program it was when Noldova Desktop refuses a start because it prepares an update; no one by default.
    */
-  public constructor(context: IRuntimePartContext, workFolder: string, platform: string);
+  public constructor(context: IRuntimePartContext, workFolder: string, platform: string, onRefused?: ((origin: ProcessOrigin | null) => void) | null);
 
   /**
    * Starts the program with the environment's variables as the request's own.

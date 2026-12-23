@@ -8,6 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs, { writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { devNull } from "node:os";
 import { join } from "node:path";
@@ -37,6 +38,25 @@ export class ImageSizeReaderTests {
     Assert.areEqual(expected, read.map(([name, shared]) => `${name}: ${ImageSizeReaderTests.describe(shared)}`).join("\n"));
     Assert.areEqual(expected, read.map(([name, , inline]) => `${name}: ${ImageSizeReaderTests.describe(inline)}`).join("\n"));
     Assert.areEqual(expected, read.map(([name, , , held]) => `${name}: ${ImageSizeReaderTests.describe(held)}`).join("\n"));
+  }
+
+  @TestMethod
+  public async readsEachPicturesHeaderTheSameFromAnOpenFileAlsoOneThatStartsFarIntoIt(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const far = PictureBytes.jpeg(PictureBytes.segment(0xe2, Buffer.alloc(65533)), PictureBytes.segment(0xe2, Buffer.alloc(65533)));
+    const filled = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(1024 * 1024, 0xff)]);
+    const cases = [...ImageSizeReaderTests.plainCases(), ...ImageSizeReaderTests.densityCases(), ...ImageSizeReaderTests.exifCases()];
+    const pictures = [...cases.map(([, picture]) => picture), far, filled, Buffer.alloc(0)];
+    const read: string[] = [];
+
+    for (const [i, picture] of pictures.entries()) {
+      const path = join(directory.path, `${i}.picture`);
+      writeFileSync(path, picture);
+      await using file = await open(path);
+      read.push(ImageSizeReaderTests.describe(await ImageSizeReader.readOpenedAsync(file)));
+    }
+
+    Assert.areEqual([...cases.map(([, , size]) => size), "600x400", "null", "null"].join("\n"), read.join("\n"));
   }
 
   @TestMethod
