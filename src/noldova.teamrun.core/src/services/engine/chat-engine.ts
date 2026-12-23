@@ -91,7 +91,8 @@ import {
   WaitingMessagesPayload,
   type CommandStartParams,
   SubAgentWaitResult,
-  InstructionKey
+  InstructionKey,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -2093,13 +2094,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       return null;
     if (reply.status === MessageStatus.Interrupted)
       return new ReplyEnding(words);
-    const failure = reply.details.findLast(t => t.kind === DetailKind.Error)?.text ?? null;
+    const failure = reply.status === MessageStatus.Failed ? reply.details.findLast(t => t.kind === DetailKind.Error) : undefined;
     const stop = last?.kind === DetailKind.Note && Object.isNull(last.payload) ? last.text : null;
-    const reason = reply.status === MessageStatus.Failed ? failure : stop;
+    const reason = reply.status === MessageStatus.Failed ? failure?.text ?? null : stop;
     const stopped = Object.isNull(reason) ? work.find(t => t.message.id === reply.id)?.run.stop ?? null : null;
     const trigger = Object.isNull(askedId) ? null : await this.messages.findAsync(askedId, transaction);
     const asked = Object.isNull(trigger) || Object.isNull(trigger.sender) || ChatEngine.isWakeMessage(trigger) ? null : ChatEngine.quoteOf(trigger);
-    return new ReplyEnding(words, reason, stopped, asked, Object.isNull(reply.startedAt) && !Object.isNull(asked));
+    return new ReplyEnding(words, reason, stopped, asked, Object.isNull(reply.startedAt) && !Object.isNull(asked),
+      WrittenTime.ofPayload(failure?.payload ?? null));
   }
 
   private static isWakeMessage(message: Message): boolean {

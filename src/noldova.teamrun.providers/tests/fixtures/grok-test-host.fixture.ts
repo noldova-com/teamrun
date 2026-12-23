@@ -14,6 +14,7 @@ import { RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpAdapter, AppServerClientInfo, CommandRunner, GrokAdapter, type IAcpAgent, type IProcessStarter, type IProcessTree, NodeProcessStarter, PowershellSession, ProcessCommand, ProcessTerminator,
   ProcessTree, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { CleanUp } from "./clean-up.fixture.js";
 import { ElapsedDelayTimer } from "./elapsed-delay-timer.fixture.js";
 import { ElapsedTurnsDelayTimer } from "./elapsed-turns-delay-timer.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
@@ -87,8 +88,7 @@ export class GrokTestHost implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await Promise.all(this.adapters.map(t => t.shutdown()));
-    await this.programs.closedAsync();
-    this.directory[Symbol.dispose]();
+    await CleanUp.runAsync(() => this.programs.stoppedAsync(CleanUp.stops(this.adapters.map(t => t.shutdown()))),
+      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
   }
 }

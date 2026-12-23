@@ -6,10 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { formatDate } from "@angular/common";
 import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector,
-  input, type InputSignal, linkedSignal, LOCALE_ID, type Signal, signal,
+  input, type InputSignal, linkedSignal, type Signal, signal,
   untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -36,6 +35,7 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
+import { TimeFormatService } from "../../services/time-format.service";
 import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
@@ -53,7 +53,7 @@ export class WaitingLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly contents: ApprovalContentService = inject(ApprovalContentService);
-  private readonly locale: string = inject(LOCALE_ID);
+  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -88,7 +88,7 @@ export class WaitingLineComponent {
     const teammateId = this.chat()?.organizationChat?.teammateId;
     return this.note().teammateName ?? this.store.teammates().find(t => t.id === teammateId)?.name ?? Resources.wakeTeammateName;
   });
-  protected readonly time: Signal<string> = computed(() => formatDate(this.note().createdAt, Resources.noteLineTimeFormat, this.locale));
+  protected readonly time: Signal<string> = computed(() => this.times.time(this.note().createdAt));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
     const { chatId, messageId } = this.note();
     return Object.isNull(messageId) ? [] : AnswerLineRow.of(this.store.approvalsOf(messageId), this.store.folderOf(chatId),

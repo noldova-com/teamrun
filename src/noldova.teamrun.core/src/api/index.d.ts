@@ -234,7 +234,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  WrittenTime
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -16204,10 +16205,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
-   * @param entries The entries, as `Resources.formatSustainAllOut` gives them.
+   * @param entries The entries, as `Resources.formatSustainAllOut` gives them, with their resets' times.
    * @returns A promise that settles once the stopped line is stored.
    */
-  public noteAllOutAsync(entries: string): Promise<void>;
+  public noteAllOutAsync(entries: TimedText): Promise<void>;
 
   /**
    * Whether its launch gate refused the start, so no provider turn ran.
@@ -19383,6 +19384,46 @@ export declare class MovedMessages {
   public placed(message: Message): Message;
   /** A place among the messages, such as a wake's, kept behind every message it was behind before the move. */
   public placeOf(place: number): number;
+}
+
+/**
+ * A text TeamRun writes, with the times that stand in it, so whoever shows it can write them in the person's own format.
+ */
+export declare class TimedText {
+  /**
+   * The text, with its times in 24 hours.
+   */
+  public readonly text: string;
+  /**
+   * The times it holds, in the order they stand.
+   */
+  public readonly times: readonly WrittenTime[];
+  /**
+   * Initializes the text.
+   * @param text The text.
+   * @param times The times it holds; none when absent.
+   */
+  public constructor(text: string, times?: readonly WrittenTime[]);
+  /**
+   * Notes the last time of a text.
+   * @param text The text.
+   * @param words The time's words, whose last place in the text is the time's.
+   * @param at The time, in ISO form.
+   * @returns The text with that one time, or with none when the time can't be read.
+   */
+  public static endingWith(text: string, words: string, at: string): TimedText;
+  /**
+   * Places the text at the end of a longer one.
+   * @param text The longer text, whose last occurrence of this text is this one.
+   * @returns The longer text, with the times at their places in it.
+   */
+  public within(text: string): TimedText;
+  /**
+   * Gives a longer text that starts with this one.
+   * @param text The longer text.
+   * @returns The longer text, with the same times.
+   */
+  public followedBy(text: string): TimedText;
 }
 
 /** A statement on the messages table, with the replies it can meet while they still run. */

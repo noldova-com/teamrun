@@ -10,6 +10,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { SessionResetLineComponent } from "../../../../src/app/components/session-reset-line/session-reset-line.component";
 import { SessionResetNote } from "../../../../src/app/models/session-reset-note";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
+import { Clock } from "../../../fixtures/clock.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SessionResets } from "../../../fixtures/session-resets.fixture";
@@ -44,4 +46,20 @@ describe("SessionResetLineComponent", () => {
 
     expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`The default teammate's context reset by you · ${SessionResets.time()}`);
   });
+
+  for (const clock of Clock.all)
+    it(`writes when in the person's format, with ${clock.name}`, async () => {
+      const context = SampleData.createContext();
+      TimeFormatService.register(context);
+      try {
+        fixture.componentRef.setInput("note", new SessionResetNote("Alice", "Bob", new Date(2026, 9, 12, 14, 5).toISOString()));
+        clock.choose(context);
+        await fixture.whenStable();
+
+        expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`Alice's context reset by Bob · ${clock.pick("14:05", "2:05 PM")}`);
+      }
+      finally {
+        TimeFormatService.release(context);
+      }
+    });
 });

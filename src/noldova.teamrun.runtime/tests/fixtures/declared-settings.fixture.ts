@@ -22,6 +22,9 @@ export class DeclaredSettings implements IModuleSettings {
   private static readonly SHARED_DEVICE: string = "";
   private static readonly UPDATE_CHECKS: SettingDeclaration = new SettingDeclaration("desktop.updateChecks", "Automatic", DeclaredSettings.DEVICE_LOCALITY);
 
+  private static readonly FORMATS: readonly SettingDeclaration[] = [
+    new SettingDeclaration("desktop.timeFormat", "h:mm a", "User"), new SettingDeclaration("desktop.dateTimeFormat", "MMM d, yyyy, h:mm a", "User")];
+
   public readonly device: string;
   public readonly isDeviceKnown: boolean = true;
   private readonly declarations: ReadonlyMap<string, SettingDeclaration>;
@@ -32,7 +35,7 @@ export class DeclaredSettings implements IModuleSettings {
     const file = join(dirname(fileURLToPath(import.meta.resolve("@noldova/teamrun/package.json"))), "settings.json");
     const declared = JsonReader.parse(readFileSync(file, "utf8"), file).readObjectArray("settings").map(t => SettingDeclaration.fromJson(t));
     this.device = device;
-    this.declarations = new Map([...declared, DeclaredSettings.UPDATE_CHECKS].map(t => [t.name, t]));
+    this.declarations = new Map([...declared, DeclaredSettings.UPDATE_CHECKS, ...DeclaredSettings.FORMATS].map(t => [t.name, t]));
   }
 
   public read(name: string, _scope: SettingScope | null = null, device: string | null = null): JsonValue {

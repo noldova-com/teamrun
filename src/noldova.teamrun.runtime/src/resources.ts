@@ -46,6 +46,10 @@ export class Resources {
   public static readonly chainTurnLimitSetting: string = "teamrun.chainTurnLimit";
   public static readonly replyStepLimitSetting: string = "teamrun.replyStepLimit";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly timeFormatSetting: string = "desktop.timeFormat";
+  public static readonly dateTimeFormatSetting: string = "desktop.dateTimeFormat";
+  public static readonly defaultTimeFormat: string = "h:mm a";
+  public static readonly defaultDateTimeFormat: string = "MMM d, yyyy, h:mm a";
   public static readonly automaticUpdateChecks: string = "Automatic";
   public static readonly atStartUpdateChecks: string = "AtStart";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
