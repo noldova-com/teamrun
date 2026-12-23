@@ -8,6 +8,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -17,7 +18,7 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatCreateParams, ChatIdParams, ChatSearchParams, Message } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, ChatListParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
 import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -32,6 +33,8 @@ import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 @TestClass
 export class ModuleDatabaseConnectionTests {
   private static readonly CHANGES: number = 20;
+  private static readonly LONG_LOG_BYTES: number = 5_000_000;
+  private static readonly SHORT_LOG_BYTES: number = 500_000;
 
   @TestMethod
   public async writesAndReadsTheModulesDatabaseWithForeignKeysAndSecureDeleteOn(): Promise<void> {
@@ -237,6 +240,56 @@ export class ModuleDatabaseConnectionTests {
     Assert.areEqual(1, held);
     Assert.isTrue(asked.length > 1, String(asked.length));
     Assert.isTrue(asked.every((t, i) => i === 0 || t > (asked[i - 1] ?? t)), asked.join());
+  }
+
+  @TestMethod
+  public async listsTheChatsWhileTheThreadCopiesTheLogAndOpensAChatAndSavesOnceTheLogHasStartedAnew(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    const output = new RecordingOutput();
+    using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), output);
+    const saves = database.backgroundSaves;
+    saves.start();
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder);
+    const chats = new ChatsService(context);
+    const chat = await chats.createAsync(new ChatCreateParams(null, "Before"));
+    const connection = context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TABLE filler (data BLOB)"));
+    const file = directory.locateModuleDatabase("teamrun");
+    using reader = new DatabaseSync(file);
+    const readNewest = (): void => {
+      reader.exec("BEGIN");
+      reader.prepare("SELECT id FROM chats").all();
+    };
+    readNewest();
+    await connection.executeAsync(new SqlQuery("INSERT INTO filler (data) VALUES (zeroblob(?))", [ModuleDatabaseConnectionTests.LONG_LOG_BYTES]));
+    await saves.readyAsync();
+    reader.exec("COMMIT");
+    readNewest();
+    const isHeldAsync = (): Promise<boolean> => Promise.race([saves.readyAsync().then(() => false), new Promise<boolean>(resolve => setImmediate(() => resolve(true)))]);
+
+    await saves.savedAsync();
+    const listed = (await chats.listAsync(new ChatListParams(null))).map(t => t.title);
+    const isHeld = await isHeldAsync();
+    const order: string[] = [];
+    const work = [
+      saves.readyAsync().then(() => order.push("log")),
+      new MessagesService(context).pageAsync(new MessagePageParams(chat.id, null, null, 50)).then(() => order.push("page")),
+      chats.createAsync(new ChatCreateParams(null, "After")).then(() => order.push("save"))
+    ];
+    reader.exec("COMMIT");
+    await Promise.all(work);
+    await saves.readyAsync();
+    const log = statSync(`${file}-wal`).size;
+    const titles = (await chats.listAsync(new ChatListParams(null))).map(t => t.title);
+
+    Assert.isTrue(isHeld);
+    Assert.areEqual("Before", listed.join());
+    Assert.areEqual("log", order.at(0), order.join());
+    Assert.isTrue(log < ModuleDatabaseConnectionTests.SHORT_LOG_BYTES, String(log));
+    Assert.areEqual("Before,After", titles.join());
+    Assert.areEqual(String.empty, output.text);
   }
 
   @TestMethod

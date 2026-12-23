@@ -44,6 +44,7 @@ A reply that start finds and that never started says that its message wasn't sen
 Files are deleted only after the change that no longer names them is on the disk.
 A reply's own changes show in the order they were made: `ShownReply` keeps each change until it is on the disk or shown as streamed, so an older save that waits never takes a newer step off the screen.
 While the log starts over, new changes wait for it in the connection's turn, and so do the reads after them.
+A read in a transaction, such as a page of a chat's messages, waits for it too, since it may first write a running reply whole; a single read, such as the list of chats, doesn't wait.
 A write to the log that itself blocks still holds the runtime.
 
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
