@@ -756,9 +756,13 @@ export class FakeCodexAppServer {
     if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "joined" && !this.hasJoined) {
       this.hasJoined = true;
       const listed = this.terminals.get(threadId) ?? [];
-      this.notify("item/started", { threadId, turnId: this.holding.get(threadId), item: { id: "tests", type: "commandExecution",
-        command: "/bin/bash -lc 'npm test'", processId: "p-2", source: "agent", status: "inProgress" } });
-      this.respond(id, { data: listed });
+      const turn = { threadId, turnId: this.holding.get(threadId) };
+      process.stdout.write([
+        { method: "turn/plan/updated", params: { ...turn, explanation: null, plan: [{ step: "Run the tests", status: "inProgress" }] } },
+        { method: "item/started", params: { ...turn, item: { id: "tests", type: "commandExecution", command: "/bin/bash -lc 'npm test'", processId: "p-2",
+          source: "agent", status: "inProgress" } } },
+        { id, result: { data: listed } }
+      ].map(t => JSON.stringify(t) + "\n").join(""));
       this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
       return;
     }

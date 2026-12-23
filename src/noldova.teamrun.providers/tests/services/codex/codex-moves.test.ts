@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { existsSync, writeFileSync } from "node:fs";
+import { setImmediate } from "node:timers/promises";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { type MovableCommand, Resources as CoreResources, TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
@@ -447,10 +448,17 @@ export class CodexMovesTests {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "joined" });
     const listener = new RecordingTurnListener();
+    const handling = Promise.withResolvers<void>();
+    listener.heldDetailText = Resources.formatPlanDetail(0, 1);
+    listener.heldDetail = handling.promise;
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
       await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
-      const moved = await this.offerOf(listener).move();
+      const moving = this.offerOf(listener).move();
+      await Wait.until(() => Object.isNull(listener.heldDetail), "The plan did not arrive with the list.");
+      await setImmediate();
+      handling.resolve();
+      const moved = await moving;
       const result = await running;
 
       Assert.areEqual(JSON.stringify([true, "turn-2"]), JSON.stringify([moved, result.nativeTurnId]));
