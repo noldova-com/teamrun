@@ -18,11 +18,13 @@ import type { ILocalChatServerAnswer } from "../interfaces/i-local-chat-server-a
 import type { ISharedTurnOptions } from "../interfaces/i-shared-turn-options.js";
 import { LocalChatServer } from "./local-chat-server.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
+import { ServerLives } from "./server-lives.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 import { TrackedProcessStarter } from "./tracked-process-starter.fixture.js";
 
 export class SharedChat implements AsyncDisposable {
   public readonly server: LocalChatServer;
+  public readonly lives: ServerLives;
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
   public readonly models: TemporaryDirectory = new TemporaryDirectory();
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
@@ -30,9 +32,11 @@ export class SharedChat implements AsyncDisposable {
   public readonly adapter: LocalAdapter;
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
 
-  private constructor(server: LocalChatServer, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined,
+  private constructor(server: LocalChatServer, lives: ServerLives, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined,
     tree: (IProcessTree & ILeftoverSweep) | null = null) {
     this.server = server;
+    this.lives = lives;
+    lives.follow(this.record);
     this.adapter = new LocalAdapter({ ...process.env, NOLDOVA_MODELS_DIR: this.models.path, UNSHARED_PROBE: "kept back", SHARED_TEAM: "blue" }, this.starter,
       new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), undefined, undefined, undefined, commandTimeout, connectTimeout, this.timer, undefined, tree);
   }
@@ -42,19 +46,19 @@ export class SharedChat implements AsyncDisposable {
   }
 
   public static async startAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined);
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), undefined);
   }
 
   public static async startWithConnectLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), limit);
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), limit);
   }
 
   public static async startWithCommandLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined, limit);
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), undefined, limit);
   }
 
   public static async startWithTreeAsync(tree: IProcessTree & ILeftoverSweep, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
-    return new SharedChat((await LocalChatServer.start()).answer(...answers), undefined, undefined, tree);
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), undefined, undefined, tree);
   }
 
   public static call(name: string, input: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {
@@ -90,6 +94,7 @@ export class SharedChat implements AsyncDisposable {
     await this.adapter.shutdown();
     await this.starter.closedAsync();
     await this.server[Symbol.asyncDispose]();
+    await this.lives[Symbol.asyncDispose]();
     this.directory[Symbol.dispose]();
     this.models[Symbol.dispose]();
   }
