@@ -11,11 +11,11 @@ import type { MessageDetail } from "@noldova/teamrun.protocol";
 export class FoldedStepsCase {
   public readonly place: string;
   public readonly steps: readonly MessageDetail[];
-  public readonly openers: readonly string[];
+  public readonly isOpenedBefore: boolean;
 
-  public constructor(place: string, steps: readonly MessageDetail[], openers: readonly string[]) {
+  public constructor(place: string, steps: readonly MessageDetail[], isOpenedBefore: boolean) {
     this.place = place;
     this.steps = steps;
-    this.openers = openers;
+    this.isOpenedBefore = isOpenedBefore;
   }
 }
