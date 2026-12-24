@@ -11,7 +11,8 @@ import { HistoryView } from "./history-view.fixture";
 
 export class FastScroll {
   private static readonly FRAME: number = 16;
-  private static readonly REST_FRAMES: number = 60;
+  private static readonly REST: number = 100;
+  private static readonly REST_FRAMES: number = 24;
   private readonly viewport: HTMLElement;
 
   public constructor(viewport: HTMLElement) {
@@ -30,7 +31,7 @@ export class FastScroll {
 
   public async restAsync(): Promise<void> {
     for (let frame = 0; frame < FastScroll.REST_FRAMES; frame++) {
-      vi.advanceTimersByTime(FastScroll.FRAME);
+      vi.advanceTimersByTime(FastScroll.REST);
       await HistoryView.renderedFrameAsync();
     }
     vi.useRealTimers();

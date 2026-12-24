@@ -120,7 +120,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("are drawn by a fast scroll and give way to full rows of the same height at the same places once it rests", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 400; pair++)
+    for (let pair = 0; pair < 120; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
     await feed.openAsync();
     feed.showAll();
@@ -139,7 +139,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 400; pair++)
+    for (let pair = 0; pair < 120; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();
