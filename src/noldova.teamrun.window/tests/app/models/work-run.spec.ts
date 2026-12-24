@@ -69,8 +69,8 @@ describe("WorkRun", () => {
     const mixed = new WorkRun(asked, [asked, follower], [quiet, said, empty]);
     const alone = new WorkRun(follower, [follower], [empty]);
 
-    expect([mixed.listed, mixed.entries, mixed.emptyReplies]).toEqual([[quiet, said], [quiet, said, empty], [follower]]);
-    expect([alone.listed, alone.emptyReplies]).toEqual([[empty], [follower]]);
+    expect([mixed.listed, mixed.entries]).toEqual([[quiet, said], [quiet, said, empty]]);
+    expect(alone.listed).toEqual([empty]);
   });
 
   it("holds a search hit in an empty reply in the entry listed before it, else in the first one, and in the reply's own when it's all there is", () => {

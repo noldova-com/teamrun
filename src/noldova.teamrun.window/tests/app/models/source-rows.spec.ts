@@ -100,16 +100,16 @@ describe("SourceRows", () => {
     const empty = reply("m1", 1, "m0", []);
     const rows = rowsOf([wake, empty]);
     const run = Required.of(rows.work.runOf(empty));
-    const looks = (): readonly boolean[] => [rows.isFolded(empty), rows.hides(empty), rows.areRepliesOpen(wake), Object.isNull(rows.workLineOf(empty))];
+    const looks = (): readonly boolean[] => [rows.isFolded(empty), rows.hides(empty), Object.isNull(rows.workLineOf(empty))];
 
     expect([rows.isWork(wake), rows.isFolded(wake), rows.hides(wake)]).toEqual([false, false, false]);
-    expect(looks()).toEqual([true, true, false, false]);
+    expect(looks()).toEqual([true, true, false]);
     rows.work.setOpen(run, true);
-    expect(looks()).toEqual([true, true, false, false]);
-    rows.toggleReplies(wake);
-    expect(looks()).toEqual([false, false, true, true]);
-    rows.toggleReplies(wake);
-    expect(looks()).toEqual([true, true, false, false]);
+    expect(looks()).toEqual([true, true, false]);
+    rows.showReplies(wake, true);
+    expect(looks()).toEqual([false, false, true]);
+    rows.showReplies(wake, false);
+    expect(looks()).toEqual([true, true, false]);
   });
 
   it("doesn't fold a reply in an open run that no message outside the run asked for", () => {

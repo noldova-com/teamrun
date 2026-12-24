@@ -20,7 +20,6 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
-import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import { ScrollReveal } from "../../models/scroll-reveal";
@@ -41,7 +40,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
 
 @Component({
   selector: "nol-teamrun-reply-line",
-  imports: [ButtonComponent, EmptyReplyCheckComponent, KeepsTabDirective, MarkdownViewComponent, TooltipDirective],
+  imports: [ButtonComponent, KeepsTabDirective, MarkdownViewComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
@@ -113,8 +112,6 @@ export class ReplyLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isLineOpen(this.message(), this.replyIndex()));
   protected readonly chatLabel: Signal<string | null> = computed(() =>
     this.rows().labels.chatLabelOf(this.reply().name, this.received().chatId));
-  protected readonly emptyReplies: Signal<readonly Message[]> = computed(() =>
-    this.replyIndex() === this.received().replies.length - 1 ? this.rows().emptyRepliesTo(this.message()) : []);
   protected readonly flashDelay: Signal<number | null> = computed(() => {
     const start = this.flashStart();
     return Object.isNull(start) ? null : -Math.min(this.clock.now() - start.getTime(), Resources.flashMilliseconds);
@@ -156,7 +153,10 @@ export class ReplyLineComponent {
   }
 
   protected toggle(): void {
+    const isOpening = !this.isOpen();
     this.rows().toggleLine(this.message(), this.replyIndex());
+    if (this.replyIndex() === this.received().replies.length - 1)
+      this.rows().showReplies(this.message(), isOpening);
   }
 
   protected open(chat: Chat): void {

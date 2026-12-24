@@ -23,31 +23,32 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
   it("opens the line with the message an empty reply that ran no steps answers, with no row for the reply, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true).from("Bob", "Ready.", 2).reply(".", 3);
     await feed.openAsync();
-    await feed.clickAsync(".empty-reply");
+    await feed.clickAsync(".work-open");
 
     await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "no time | From Bob · Ready."]),
       MarkdownWait.coldImport);
-    expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM | check"], []]);
+    expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM"], []]);
   });
 
-  it("opens an empty reply to a message with a note as a row under its check, with no line of work without steps, with only the last text shown", async () => {
+  it("opens a message with a note together with the empty reply to it, with no line of work without steps, and closes both, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).reply(".", 3);
     await feed.openAsync();
-    const closed = feed.messageIds();
-    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
+    const shown = (): readonly number[] => [feed.all("nol-teamrun-reply-line .sent-text").length, feed.messageIds().length];
+    const closed = shown();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
 
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
-    expect([closed, feed.all("nol-teamrun-history-message .activity-line").length]).toEqual([[], 0]);
-    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
-    expect(feed.messageIds()).toEqual([]);
+    expect([closed, shown(), feed.all("nol-teamrun-history-message .activity-line").length]).toEqual([[0, 0], [1, 1], 0]);
+    await feed.clickAsync("nol-teamrun-reply-line .sent-chevron");
+    expect(shown()).toEqual([0, 0]);
   });
 
-  it("opens an empty reply to a message with a note under its check with the thought it had, with only the last text shown", async () => {
+  it("opens an empty reply to a message with a note with the message and with the thought it had, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).thought(".", 3);
     await feed.openAsync();
-    await feed.clickAsync("nol-teamrun-reply-line .empty-reply");
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
     await Wait.until(() => expect(feed.messageIds()).toEqual(["m1"]));
     const label = feed.shownTexts("nol-teamrun-history-message .activity-toggle .activity-text");
     await feed.clickAsync("nol-teamrun-history-message .activity-toggle");

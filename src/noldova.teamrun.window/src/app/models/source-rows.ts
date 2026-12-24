@@ -107,14 +107,10 @@ export class SourceRows {
     return [...new Set([...messages.flatMap(t => this.emptyRepliesTo(t)), ...own])].filter(t => t.status === MessageStatus.Completed);
   }
 
-  public areRepliesOpen(message: Message): boolean {
-    return this.emptyRepliesTo(message).some(t => this.isReplyOpen(t));
-  }
-
-  public toggleReplies(message: Message): void {
+  public showReplies(message: Message, isShown: boolean): void {
     const ids = this.emptyRepliesTo(message).map(t => t.id);
-    const isOpen = this.areRepliesOpen(message);
-    this.choices.replies.update(t => new Set(isOpen ? [...t].filter(u => !ids.includes(u)) : [...t, ...ids]));
+    if (ids.length > 0)
+      this.choices.replies.update(t => new Set(isShown ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
   }
 
   public isEmptyReply(message: Message): boolean {
