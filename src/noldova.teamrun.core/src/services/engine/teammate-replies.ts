@@ -55,7 +55,9 @@ export class TeammateReplies {
 
   public async refusalOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string> {
     const provider = await this.providers.findAsync(teammate.providerId, transaction);
-    if (Object.isNull(provider) || !this.registry.has(provider.kind))
+    if (Object.isNull(provider))
+      return Resources.providerWasDeleted;
+    if (!this.registry.has(provider.kind))
       return Resources.sustainKindMissing;
     return provider.enabled ? Resources.sustainSignedOut : Resources.sustainTurnedOff;
   }

@@ -2554,6 +2554,10 @@ export declare class Resources {
    */
   public static readonly wakeNotStartedEnd: string;
   /**
+   * The `ending` in `wakeTask` of an `unreached` wake that names a teammate that work was handed to and that didn't start: `unanswered`.
+   */
+  public static readonly wakeUnansweredEnd: string;
+  /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
   public static readonly wakeLostOpening: string;

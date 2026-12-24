@@ -518,6 +518,7 @@ export class TeammateHandOffsTests {
   @TestData("off", "is turned off")
   @TestData("signed out", "is signed out")
   @TestData("gone", "is of a kind TeamRun doesn't have")
+  @TestData("deleted", "was deleted")
   public async saysWhyATeammateDidNotStartToThePersonAndOnceToTheTeammateThatHandedOver(provider: string, reason: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -535,6 +536,8 @@ export class TeammateHandOffsTests {
     }
     if (provider === "gone")
       await host.context.database.connection.executeAsync(new SqlQuery("UPDATE providers SET kind = 'gone', json = json_set(json, '$.kind', 'gone') WHERE id = ?", [other.id]));
+    if (provider === "deleted")
+      await host.providers.deleteAsync(new ProviderIdParams(other.id));
     host.adapter.detailTexts = ["@Bob: over to you"];
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
@@ -545,6 +548,7 @@ export class TeammateHandOffsTests {
     const note = `Bob didn't start: its provider ${reason}.`;
     Assert.areEqual(JSON.stringify([alice.id, MessageStatus.Completed, ["Bob"], note, { source: "handOff" }]),
       JSON.stringify([reply?.teammateId, reply?.status, reply?.mentions.map(t => t.name), reply?.details.at(-1)?.text, reply?.details.at(-1)?.payload]));
+    Assert.isTrue(JSON.stringify(wake?.details[0]?.payload).includes("\"name\":\"Bob\",\"ending\":\"unanswered\""), JSON.stringify(wake?.details[0]?.payload));
     Assert.areEqual(`Your last reply handed work to Bob, and nobody took it. ${note} TeamRun won't try again by itself. Go on without that answer, `
       + "ask another teammate, or say so to the person. If nothing is left to do, end your turn.", wake?.details[0]?.text);
     Assert.areEqual(JSON.stringify([alice.id, Resources.unreachedNote, note]), JSON.stringify([told?.teammateId, told?.details[0]?.text, told?.details.at(-1)?.text]));
