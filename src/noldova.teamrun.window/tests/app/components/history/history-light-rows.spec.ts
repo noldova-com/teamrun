@@ -10,6 +10,7 @@ import { DetailKind, FileChangeSummary, MessageDetail } from "@noldova/teamrun.p
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { DrawnRow } from "../../../fixtures/drawn-row.fixture";
 import { FastScroll } from "../../../fixtures/fast-scroll.fixture";
 import { LightRowCheck } from "../../../fixtures/light-row-check.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -132,5 +133,33 @@ describe("HistoryComponent's light rows", () => {
 
     expect(scroll.moved(light)).toEqual([]);
     expect(scroll.missing()).toBe(0);
+  });
+
+  it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
+    const feed = new OtherChatsFeed("900px");
+    for (let pair = 0; pair < 400; pair++)
+      feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
+    await feed.openAsync();
+    feed.showAll();
+    await feed.view.settleAsync();
+    const viewport = Required.of(feed.view.viewport());
+    const scroll = new FastScroll(viewport);
+    const held = Required.of(viewport.querySelector<HTMLElement>("[data-nol-row] [role=article]"));
+    held.focus();
+
+    await scroll.flickAsync(12, -30);
+    const afterFlick = document.activeElement;
+    const view = viewport.getBoundingClientRect();
+    const slot = Required.of([...viewport.querySelectorAll("[data-nol-row]")].find(t => t.getBoundingClientRect().top >= view.top));
+    const row = Required.of(slot.querySelector<HTMLElement>("[role=article]"));
+    const light = new DrawnRow(slot).element;
+    row.focus();
+    const atOnce = document.activeElement;
+    await Wait.until(() => expect(new DrawnRow(slot).element).not.toBe(light));
+    await feed.view.settleAsync();
+
+    expect(afterFlick).toBe(held);
+    expect([atOnce, document.activeElement]).toEqual([row, row]);
+    expect([row.isConnected, row.getAttribute("role"), new DrawnRow(slot).element?.isConnected]).toEqual([true, "article", true]);
   });
 });

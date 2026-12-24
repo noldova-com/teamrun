@@ -85,6 +85,7 @@ export class LightRowShell {
     }
     if (!Object.isNull(look.stats)) {
       LightRowShell.replaceText(row.querySelector(Resources.lightStatsSelector), look.stats);
+      row.querySelector(Resources.lightStatsSelector)?.setAttribute(Resources.labelAttribute, Resources.formatShowStats(look.stats));
       row.querySelector<HTMLElement>(Resources.statsRowSelector)?.style.setProperty(Resources.statsWidthProperty, `${this.statsWidth + statsGrowth}px`);
     }
     return row;

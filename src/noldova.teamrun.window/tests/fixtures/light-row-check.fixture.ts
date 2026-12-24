@@ -16,6 +16,10 @@ export class LightRowCheck {
   private static readonly parts: string = ".nol-message-author, .nol-message-avatar, .nol-message-time, .sender-place, .name-work, .name-text, "
     + ".nol-message-content, .nol-message-footer, .nol-message-actions, .stats-button, .nol-markdown-blocks *:not(pre *, svg *), "
     + "nol-teamrun-edited-files, nol-teamrun-edited-files *";
+  private static readonly spoken: string = "[role], [aria-label], [aria-labelledby], [aria-hidden], [aria-expanded], [aria-checked], "
+    + "[alt], [title], a, button, input, h1, h2, h3, h4, h5, h6, p, ul, ol, li, table, thead, tbody, tr, th, td, blockquote, pre, code, hr, img, time";
+  private static readonly states: readonly string[] = ["role", "aria-label", "aria-expanded", "aria-checked", "aria-haspopup", "aria-pressed", "alt", "title",
+    "href", "type", "scope", "start"];
   private static readonly styles: readonly string[] = ["color", "background-color", "font", "opacity", "visibility", "text-decoration-line", "border-color",
     "cursor"];
   private readonly feed: OtherChatsFeed;
@@ -49,6 +53,7 @@ export class LightRowCheck {
     slot.after(holder);
     const [wanted, drawn] = [LightRowCheck.boxes(slot, full), LightRowCheck.boxes(holder, light.element)];
     const classes = [full.className, light.element.className].map(t => t.split(" ").filter(u => u.length > 0).sort().join(" "));
+    const spoken = [full, light.element].map(t => LightRowCheck.spokenIn(t));
     const texts = [full, light.element].map(t => (t.textContent ?? "").replace(/\s+/g, " ").trim());
     holder.remove();
     const faults = wanted.flatMap((t, i) => t === drawn.at(i) ? [] : [`${t} is ${drawn.at(i)}`]).slice(0, 4);
@@ -56,9 +61,23 @@ export class LightRowCheck {
       faults.push(`${wanted.length} parts are ${drawn.length}`);
     if (classes.at(0) !== classes.at(1))
       faults.push(`classes ${classes.join(" are ")}`);
+    if (spoken.at(0) !== spoken.at(1))
+      faults.push(`spoken ${spoken.join("\nis\n")}`);
     if (texts.at(0) !== texts.at(1))
       faults.push(`text ${texts.join(" is ")}`);
     return faults.length === 0 ? "light" : faults.join("; ");
+  }
+
+  private static spokenIn(row: Element): string {
+    return [row, ...row.querySelectorAll(LightRowCheck.spoken)].filter(t => Object.isNull(t.closest("[aria-hidden=true], svg"))).map(t => {
+      const states = LightRowCheck.states.filter(u => t.hasAttribute(u)).map(u => `${u}=${t.getAttribute(u)}`);
+      return [t.tagName.toLowerCase(), ...states, ...LightRowCheck.namesOf(t)].join(" ");
+    }).join("\n");
+  }
+
+  private static namesOf(element: Element): readonly string[] {
+    const ids = (element.getAttribute("aria-labelledby") ?? "").split(" ").filter(t => t.length > 0);
+    return ids.map(t => `named by ${document.getElementById(t)?.textContent.trim()}`);
   }
 
   private static boxes(slot: Element, row: Element): readonly string[] {
