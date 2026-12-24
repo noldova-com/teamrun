@@ -787,12 +787,12 @@ describe("ActivityBlockComponent", () => {
       expect(blocksOf(root).slice(-paragraphs.length).map(t => t.textContent)).toEqual(paragraphs);
     });
 
-    it.each([new ResultLengthCase(65_536, true), new ResultLengthCase(65_537, false)])("draws a result of $length characters whole at once: $isWholeAtOnce", async ({ length, isWholeAtOnce }) => {
-      const start = `${Array.from({ length: 1_000 }, (_, index) => `Finding ${index}.`).join("\n\n")}\n\n`;
+    it.each([new ResultLengthCase(12_288, true), new ResultLengthCase(12_289, false)])("draws a result of $length characters whole at once: $isWholeAtOnce", async ({ length, isWholeAtOnce }) => {
+      const start = `${Array.from({ length: 800 }, (_, index) => `Finding ${index}.`).join("\n\n")}\n\n`;
       const block = await openAsync(start.padEnd(length, "x"));
       const texts = blocksOf(PartReads.elementOf(block.nativeElement)).map(t => t.textContent);
 
-      expect([texts.includes("Finding 999."), texts.at(-1)?.length === length - start.length]).toEqual([isWholeAtOnce, isWholeAtOnce]);
+      expect([texts.includes("Finding 799."), texts.at(-1)?.length === length - start.length]).toEqual([isWholeAtOnce, isWholeAtOnce]);
     });
 
     it("draws a result whole at once when its step was left open and shows again", async () => {

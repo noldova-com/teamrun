@@ -1372,7 +1372,7 @@ export class Resources {
   public static readonly planAsWrittenNote: string = "Shown as written, since formatting would hide part of this plan.";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
-  public static readonly gradualTextLength: number = 65_536;
+  public static readonly gradualTextLength: number = 12_288;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
