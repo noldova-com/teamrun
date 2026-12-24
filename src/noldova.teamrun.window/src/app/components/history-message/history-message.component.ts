@@ -331,10 +331,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const movable = FormatterService.isMovable(detail);
     return movable ? step.sequence : null;
   });
-  protected readonly activityLabel: Signal<string> = computed(() => {
-    const members = this.working();
-    return this.labelOf(members.reduce(first => first), members.slice(1), this.groupLive());
-  });
+  protected readonly activityLabel: Signal<string> = computed(() => this.labelOf(this.lineHead(), this.lineFollowers(), this.groupLive()));
   protected readonly endNotes: Signal<readonly string[]> = computed(() =>
     this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));

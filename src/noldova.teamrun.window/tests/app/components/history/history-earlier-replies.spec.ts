@@ -58,4 +58,20 @@ describe("HistoryComponent with a drawn reply that changes", () => {
     expect(drawn("m3").details).toHaveLength(2);
     await expectGoneAsync(running);
   });
+
+  it.each([
+    { name: "while the second one runs", status: MessageStatus.Running, lastTextOnly: false },
+    { name: "while the second one runs, with only its last text shown", status: MessageStatus.Running, lastTextOnly: true },
+    { name: "after the second one ended", status: MessageStatus.Completed, lastTextOnly: true }
+  ])("lets go of an ended reply once it's replaced below which a second one shows under its name, $name", async ({ status, lastTextOnly }) => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, lastTextOnly).own("Go on.", 0);
+    await feed.put(1, "m0", [step(0), SampleData.detail(1, DetailKind.Text, "It's done.")], MessageStatus.Completed, 1).openAsync();
+    await feed.putAsync(2, "m0", [step(0)], MessageStatus.Running, 2);
+    await feed.putAsync(2, "m0", [step(0), SampleData.detail(1, DetailKind.Text, "All tests pass.")], status, 2);
+    const earlier = drawnRef("m1");
+
+    await feed.putAsync(1, "m0", [step(0), SampleData.detail(1, DetailKind.Text, "It's done."), SampleData.detail(2, DetailKind.Note, "Sent back.")], MessageStatus.Completed, 1);
+    expect(drawn("m1").details).toHaveLength(3);
+    await expectGoneAsync(earlier);
+  });
 });

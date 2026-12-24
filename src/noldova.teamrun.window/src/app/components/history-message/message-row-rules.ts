@@ -481,7 +481,7 @@ export abstract class MessageRowRules {
     const shared = models.activity?.workOf(part, () => new PartWork(models, part, part.members, part.workers, null));
     return shared?.isFor(this.message()) === true ? shared : new PartWork(models, part, this.sharers(), this.withOwn(part.workers), this.message());
   });
-  protected readonly working: Signal<readonly Message[]> = computed(() => this.work().working());
+  private readonly working: Signal<readonly Message[]> = computed(() => this.work().working());
   private readonly active: Signal<readonly Message[]> = computed(() => this.work().active());
   private readonly lastShown: Signal<Message> = computed(() => this.work().lastShown());
   protected readonly holdsFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
@@ -590,6 +590,8 @@ export abstract class MessageRowRules {
   protected readonly hasStepDot: Signal<boolean> = computed(() => this.areSlotsShown() && (this.hasListedDot()
     || this.hasLiveDot() && this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.liveStepSlot)));
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasNameWork() || this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
+  protected readonly lineHead: Signal<Message> = computed(() => this.work().head());
+  protected readonly lineFollowers: Signal<readonly Message[]> = computed(() => this.work().followers());
   protected readonly lineRow: Signal<Message> = computed(() => this.work().lineRow());
   protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.isFolded()
     ? this.continued() && !this.hasOwnFiles() && !this.blocks().some(t => this.isOwnBlock(t))
@@ -1035,10 +1037,15 @@ export abstract class MessageRowRules {
     this.lastShown();
     this.lineCarrier();
     this.lineRow();
+    this.lineHead();
+    this.lineFollowers();
     this.groupLive();
     this.groupHasActivity();
     this.nameLive();
     this.liveCall();
+    this.stepEntries();
+    this.ownFiles();
+    this.tools.letGoOfEarlierReplies();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {
