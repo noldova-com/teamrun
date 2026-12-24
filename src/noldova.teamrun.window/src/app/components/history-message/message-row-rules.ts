@@ -552,10 +552,10 @@ export abstract class MessageRowRules {
     && Object.isNull(this.groupLive()));
   protected readonly yieldsTime: Signal<boolean> = computed(() => {
     const pointed = this.groupActivity?.pointedId() ?? null;
-    return !Object.isNull(pointed) && pointed !== this.message().id;
+    return !Object.isNull(pointed) && pointed !== this.rowKey();
   });
   protected readonly showsFooter: Signal<boolean> = computed(() => ChatDetails.footerAlways()
-    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers()) === true);
+    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers(), this.joinedStart()) === true);
   protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly);
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
   protected readonly liveOwnStep: Signal<ActivityEntry | null> = computed(() => {

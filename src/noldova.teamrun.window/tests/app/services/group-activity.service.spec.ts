@@ -9,6 +9,7 @@ import { Component, viewChild } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { PopoverTriggerDirective } from "@noldova/ui.components.angular";
 
+import { SampleData } from "../../fixtures/sample-data.fixture";
 import { FooterFocus } from "../../../src/app/models/footer-focus";
 import { OpenStats } from "../../../src/app/models/open-stats";
 import { ReplyStats } from "../../../src/app/models/reply-stats";
@@ -35,5 +36,19 @@ describe("GroupActivityService", () => {
 
     expect(kept).toEqual(["m1", "m1"]);
     expect([activity.openStats(), activity.lostFocus()]).toEqual([null, null]);
+  });
+
+  it("counts a group as approached by the pointer first, and by the focus only while the pointer is on no other row or the keyboard moved it", () => {
+    const activity = TestBed.configureTestingModule({ providers: [GroupActivityService] }).inject(GroupActivityService);
+    const seen = (pointed: string | null, focused: string | null, isVisible: boolean): boolean => {
+      activity.pointedId.set(pointed);
+      activity.focusedId.set(focused);
+      activity.isFocusVisible.set(isVisible);
+      return activity.isApproached([SampleData.reply]);
+    };
+    const { id } = SampleData.reply;
+
+    expect([seen(id, null, false), seen(null, id, false), seen("other", id, false), seen("other", id, true), seen("other", "other", true), seen(null, null, false)])
+      .toEqual([true, true, false, true, false, false]);
   });
 });

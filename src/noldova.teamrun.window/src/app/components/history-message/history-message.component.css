@@ -1049,6 +1049,10 @@ span.sender-place {
   z-index: 3;
 }
 
+:host(.yields-time) > .nol-message:focus-within:not(.nol-message-actions-shown):not(:has(:focus-visible)) ::ng-deep > .nol-message-main > .nol-message-footer:not(:has([aria-expanded="true"], [data-nol-placement="End"])) {
+  opacity: 0;
+}
+
 :host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)) + .nol-message-part:has(> .steered-message) {
   margin-block-start: calc(var(--nol-space-2) + var(--nol-space-half) + 0.727 * var(--nol-text-label) / 2);
 }

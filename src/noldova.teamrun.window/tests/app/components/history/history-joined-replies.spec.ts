@@ -744,15 +744,18 @@ describe("HistoryComponent with replies joined under one header", () => {
     expect(calls[1]).toBeLessThan(count * 6);
   });
 
-  it("shows the one row of buttons while the pointer is over a message steered into one of the replies", async () => {
+  it("leaves the one row of buttons hidden while the pointer is over a message steered into one of the replies, which shows its own", async () => {
     await feed.reply(texts[0], 1).steer("Keep it short.", 2, "m1").reply(texts[1], 3).own("Thanks.", 4).openAsync();
     await userEvent.hover(Required.of(rowOf("m4").querySelector(".nol-markdown-paragraph")));
     await expectShownAsync("m1", "0");
+    await userEvent.hover(Required.of(rowOf("m3").querySelector(".nol-markdown-paragraph")));
+    await expectShownAsync("m1", "1");
     const steered = rowOf("m2");
     await userEvent.hover(Required.of(steered.querySelector(".nol-markdown-paragraph")));
 
     expect(rowOf("m1").contains(steered)).toBe(true);
-    await expectShownAsync("m1", "1");
+    await expectShownAsync("m2", "1");
+    await expectShownAsync("m1", "0");
   });
 
   it("shows no Copy or Show stats and moves no text above while a joined reply is written, with Stop on the group's name row, and puts the one set back there once it ends", async () => {

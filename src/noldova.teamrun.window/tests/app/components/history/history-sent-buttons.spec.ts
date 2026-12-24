@@ -13,6 +13,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PointerPath } from "../../../fixtures/pointer-path.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { StepsPointer } from "../../../fixtures/steps-pointer.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
@@ -57,6 +58,15 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
         lost.push(`${String(Math.round(Math.min(y, to) - footer().getBoundingClientRect().top))}px into the buttons: ${pointer.hit()?.className ?? "nothing"}`);
     }
     return lost;
+  };
+
+  const joined = (): OtherChatsFeed => new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Go.", 0).reply("I look.", 1)
+    .put(2, "m0", [text(0, "I start.", 2), text(1, "I go on.", 5)], ended, 2).steer(short, 3, "m2").reply("All done.", 6);
+  const shown = (): readonly (string | undefined)[] => [...new Set(feed.all(":is(.nol-message-footer, .work-tools) button").filter(t => StepsPointer.isSeen(t))
+    .map(t => t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]))];
+  const pointAtAsync = async (body: string): Promise<void> => {
+    const box = Required.of(feed.all(".nol-markdown-paragraph").find(t => t.textContent.trim() === body)).getBoundingClientRect();
+    await pointer.toAsync(box.left + Math.min(box.width / 2, 20), box.top + box.height / 2);
   };
 
   beforeEach(() => {
@@ -110,6 +120,43 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     }
 
     expect(seen).toEqual([false, false]);
+  });
+
+  it("shows only the buttons of the message under the pointer when one stands inside a reply that shares its buttons with the replies around it", async () => {
+    feed = joined();
+    await openAsync();
+    const seen: unknown[] = [];
+    for (const [body, owner] of [["I look.", "m1"], ["I start.", "m1"], [short, "m3"], ["I go on.", "m2"], ["All done.", "m2"], [short, "m3"]] as const) {
+      await pointAtAsync(body);
+      await feed.view.settleAsync();
+      await Wait.until(() => expect(shown()).toEqual([owner]));
+      seen.push(shown());
+    }
+    const copy = partOf(".nol-message-copy").getBoundingClientRect();
+    for (let y = partOf(".nol-message-content").getBoundingClientRect().bottom - 4; y < copy.bottom; y += step) {
+      await pointer.toAsync(copy.left + copy.width / 2, y);
+      await feed.view.settleAsync();
+      seen.push(shown());
+    }
+
+    expect(seen.slice(6).length).toBeGreaterThan(5);
+    expect(seen.slice(6).filter(t => String(t) !== "m3")).toEqual([]);
+  });
+
+  it.each(["All done.", "I look."])("hides the buttons beside \"%s\" once the pointer goes on to another message, after a press on one", async body => {
+    feed = joined();
+    await openAsync();
+    await pointAtAsync(body);
+    const owner = body === "I look." ? "m1" : "m2";
+    await Wait.until(() => expect(shown()).toEqual([owner]));
+    const copy = Required.of(feed.all(".nol-message-copy").find(t => StepsPointer.isSeen(t)));
+    const place = copy.getBoundingClientRect();
+    await pointer.toAsync(place.left + place.width / 2, place.top + place.height / 2);
+    const pressed = await pointer.pressAsync();
+    await pointAtAsync(short);
+
+    expect([pressed, document.activeElement]).toEqual([copy, copy]);
+    await Wait.until(() => expect(shown()).toEqual(["m3"]));
   });
 
   it("holds them over the head of an opened line of work", async () => {
