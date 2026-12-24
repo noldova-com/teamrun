@@ -1036,9 +1036,18 @@ export class ChildRunsTests {
     await listener.onTaskStartedAsync(new TaskStart("task-2", "Inner", () => Promise.resolve(), "inner"));
     await listener.onTaskEndedAsync(new TaskEnd("task-2", BackgroundTaskStatus.Ended));
     const tasksAsync = (): ReturnType<CoreHost["tasks"]["listAsync"]> => host.tasks.listAsync(new ChatIdParams(chat.id));
+    let leftStops = 0;
+    await listener.onTaskStartedAsync(TaskStart.leftBy("task-3", "npm start", "2026-12-24T01:00:00.000Z", () => {
+      leftStops++;
+      return Promise.resolve();
+    }));
     const helper = (await tasksAsync()).find(t => t.command === "Check the tests");
     Assert.isDefined(helper);
     await host.tasks.stop(new BackgroundTaskIdParams(helper.id));
+    const left = (await tasksAsync()).find(t => t.isLeft);
+    Assert.isDefined(left);
+    listener.onTaskOutput("task-3:left", "up");
+    await listener.onTaskEndedAsync(new TaskEnd("task-3:left", BackgroundTaskStatus.Ended));
 
     const stored = await host.messages.findAsync(reply.id);
     Assert.isNotNull(stored);
@@ -1059,6 +1068,8 @@ export class ChildRunsTests {
     Assert.areEqual(SubAgentStatus.Stopped, SubAgent.fromJson(row.payload).status);
     Assert.areEqual(JSON.stringify(["null Ended ready", `${helper.subAgentId}${Resources.subAgentItemSeparator}inner Ended `, `${helper.subAgentId} Stopped `]),
       JSON.stringify(await Promise.all(["npm run dev", "Inner", "Check the tests"].map(statusOfAsync))));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Running, "2026-12-24T01:00:00.000Z", 0]), JSON.stringify([left.status, left.startedAt, leftStops]));
+    Assert.areEqual("null Ended up", await statusOfAsync("npm start"));
     await host.until("the undeliverable wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes"))).map(t => t.readString("state")).join() === "Undeliverable", host.runs());
     Assert.areEqual(2, host.adapter.requests.length);
   }
