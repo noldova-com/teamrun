@@ -19,6 +19,7 @@ import { OrganizationUnitEditorComponent } from "../../../../src/app/components/
 import { OrganizationNode } from "../../../../src/app/models/organization.node";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -92,12 +93,12 @@ describe("OrganizationUnitEditorComponent", () => {
     await create("design");
     const shown = [one(".head nol-teamrun-organization-type-icon").textContent?.trim(), one(".head .title").textContent?.trim(),
       [...element().querySelectorAll(".nol-teamrun-field-label")].map(t => t.textContent?.trim()), one(".close").getAttribute("aria-label"),
-      one(".delete").textContent?.trim()];
+      one(".delete").textContent?.trim(), CutTooltip.of(one(".head .title"))];
 
     one(".close").click();
     await settle();
 
-    expect([shown, closes]).toEqual([["groups", "Design", ["Name", "Type", "Color", "Leader", "Reports to"], "Close", "deleteDelete Design"], 1]);
+    expect([shown, closes]).toEqual([["groups", "Design", ["Name", "Type", "Color", "Leader", "Reports to"], "Close", "deleteDelete Design", "Design"], 1]);
   });
 
   it("names Delete by the unit's own name, never its type's, and heads a unit whose type has no icon with its name alone", async () => {

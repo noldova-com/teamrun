@@ -24,7 +24,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { EmbeddedTerminal } from "@noldova/terminal.window";
-import { IconButtonComponent } from "@noldova/ui.components.angular";
+import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { IEmbeddedTerminal } from "../../interfaces/i-embedded-terminal";
@@ -32,7 +32,7 @@ import type { IEmbeddedTerminalOpener } from "../../interfaces/i-embedded-termin
 
 @Component({
   selector: "nol-teamrun-provider-terminal",
-  imports: [IconButtonComponent],
+  imports: [IconButtonComponent, TooltipDirective],
   templateUrl: "./provider-terminal.component.html",
   styleUrl: "./provider-terminal.component.css"
 })

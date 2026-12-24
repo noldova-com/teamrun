@@ -32,6 +32,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { OrganizationScope } from "../../../../src/app/services/organization-scope";
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import { Resources } from "../../../../src/resources";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
@@ -983,5 +984,13 @@ describe("OrganizationChatComponent", () => {
 
       expect([sent(), cancelled(), opened, box()?.value]).toEqual([[], [], ["alice"], ""]);
     });
+  });
+
+  it("shows a cut title and a cut recipient's name whole in a tooltip", async () => {
+    await create(OrganizationTarget.department("d1"));
+    const title = PartReads.one(element(), ".nol-teamrun-organization-chat-title");
+
+    expect([title, ...element().querySelectorAll<HTMLElement>(".nol-teamrun-organization-recipient")].map(t => CutTooltip.of(t)))
+      .toEqual([title.textContent, "Alice", "Bob"]);
   });
 });

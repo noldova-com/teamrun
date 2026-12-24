@@ -392,6 +392,10 @@
   :host(.has-work.opened) .work-row {
     scroll-margin-block-start: calc(var(--nol-pointer-target) + (var(--nol-line-label) + var(--nol-space-2)) * 2 + var(--nol-space-2));
   }
+
+  .work-urgent {
+    display: none;
+  }
 }
 
 .work-entries {
@@ -564,7 +568,8 @@
   text-overflow: ellipsis;
 }
 
-.work-waits {
+.work-waits,
+.work-urgent {
   flex: none;
 }
 

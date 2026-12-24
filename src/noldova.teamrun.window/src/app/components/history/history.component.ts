@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, type MessageDetail } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonVariant, type IVirtualRowContext, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition,
   VirtualRowDirective, VirtualRowEndDirective, VirtualRowLight
@@ -38,7 +38,6 @@ import { SourceLabels } from "../../models/source-labels";
 import { SourceRows } from "../../models/source-rows";
 import { WaitingNote } from "../../models/waiting-note";
 import { WakeReceived } from "../../models/wake-received";
-import { WakeReply } from "../../models/wake-reply";
 import type { WorkRun } from "../../models/work-run";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
@@ -124,7 +123,7 @@ export class HistoryComponent implements IRowReveal {
     || this.rows()?.hides(item) === true || !Object.isNull(this.replyBefore(item));
   protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
-    return !Object.isNull(received) && received.isChatReply() ? received : HistoryComponent.startedElsewhereOf(item);
+    return !Object.isNull(received) && received.isChatReply() ? received : FormatterService.startedElsewhereOf(item);
   };
   protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
@@ -240,6 +239,7 @@ export class HistoryComponent implements IRowReveal {
           folds.setOpen(name, true);
           this.revealAt(first, 0);
         });
+      untracked(() => folds.openSteer(message, this.flashId()));
       if (!Object.isNull(run) && rows.isFolded(message))
         untracked(() => {
           rows.show(message);
@@ -537,14 +537,6 @@ export class HistoryComponent implements IRowReveal {
 
   private static isTurnHidden(item: Message): boolean {
     return !Object.isNull(FormatterService.steeredIntoOf(item)) || item.isReadElsewhere || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
-  }
-
-  private static startedElsewhereOf(item: Message): WakeReceived | null {
-    const sender = item.sender;
-    if (item.author !== MessageAuthor.User || Object.isNull(sender) || sender.outside || sender.chatId === item.chatId)
-      return null;
-    const text = item.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(String.fromCharCode(10, 10));
-    return new WakeReceived(sender.chatId, [new WakeReply(sender.name, MessageStatus.Completed, text)], null, null);
   }
 
   private static isChatReply(item: Message): boolean {

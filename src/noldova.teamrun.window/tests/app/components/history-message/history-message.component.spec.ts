@@ -1519,6 +1519,24 @@ describe("HistoryMessageComponent", () => {
     expect([element().querySelector(".run-toggle"), one(".step-live-toggle").getAttribute("aria-expanded")]).toEqual([null, "true"]);
   });
 
+  it("opens a working reply's latest thought when it is asked for while its line cuts it, and leaves it as it is while the line says it whole", async () => {
+    const thought = "Checking how the build finds its settings before the tests start.";
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Reasoning, thought)]));
+    fixture.componentRef.setInput("revealsStep", 0);
+    fixture.componentRef.setInput("flashStart", new Date());
+    await fixture.whenStable();
+    expect([textOf(".activity-step-title"), element().querySelector(".step-live-toggle"), element().querySelector(".live-step-card")]).toEqual([thought, null, null]);
+
+    fixture.destroy();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Reasoning, thought)]));
+    element().style.width = "12rem";
+    await Wait.until(() => expect(element().querySelector(".step-live-toggle")).not.toBeNull());
+    fixture.componentRef.setInput("revealsStep", 0);
+    fixture.componentRef.setInput("flashStart", new Date());
+    await Wait.until(() => expect(one(".step-live-toggle").getAttribute("aria-expanded")).toBe("true"));
+    expect(element().querySelectorAll(".live-step-card")).toHaveLength(1);
+  });
+
   it("keeps a step closed once the person closes it in its open run, when the next step starts", async () => {
     const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
     const test = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", title: "Run the tests" });

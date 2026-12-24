@@ -314,6 +314,14 @@ export class FormatterService {
     return Object.isNull(steer.sender) || steer.sender.chatId === steer.chatId || steer.sender.outside;
   }
 
+  public static startedElsewhereOf(message: Message): WakeReceived | null {
+    const { sender } = message;
+    if (message.author !== MessageAuthor.User || Object.isNull(sender) || sender.outside || sender.chatId === message.chatId)
+      return null;
+    const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(String.fromCharCode(10, 10));
+    return new WakeReceived(sender.chatId, [new WakeReply(sender.name, MessageStatus.Completed, text)], null, null);
+  }
+
   public static steeredIntoOf(message: Message): string | null {
     return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
@@ -869,6 +877,10 @@ export class FormatterService {
 
   public static isWholeThought(text: string, shown: string): boolean {
     return FormatterService.plainOf(text.trim()) === shown.trim();
+  }
+
+  public static endsMarksBy(text: string, end: number): boolean {
+    return FormatterService.plainOf(text) === FormatterService.plainOf(text.slice(0, end)) + FormatterService.plainOf(text.slice(end));
   }
 
   public latestThought(detail: MessageDetail): string {

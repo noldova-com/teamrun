@@ -22,6 +22,15 @@ describe("ReplySection", () => {
     expect(parts.map(t => t.prompts)).toEqual([[urgent]]);
   });
 
+  it("finds a teammate's urgent messages in the part that read them, and none of the person's own", () => {
+    const first = SteeredMessage.urgent("s1", 5);
+    const last = SteeredMessage.urgent("s1", 20);
+    const steers = [first, SteeredMessage.steer(), last];
+    const parts = ReplySection.of(SteeredMessage.ended, steers);
+    expect(parts.map(t => ReplySection.receivedIn(t.reply, steers))).toEqual([[first], [last]]);
+    expect(ReplySection.receivedIn(SteeredMessage.ended, [first, last])).toEqual([first, last]);
+  });
+
   it("keeps a simultaneous step above the steer and an empty part between consecutive steers", () => {
     const reply = SteeredMessage.ended;
     const parts = ReplySection.of(reply, [SteeredMessage.steer(), SteeredMessage.said("s4", 4, "Wait.", 5)]);

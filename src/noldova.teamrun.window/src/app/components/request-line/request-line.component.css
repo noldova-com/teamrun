@@ -31,6 +31,18 @@
   min-width: 4ch;
 }
 
+.request-linked {
+  display: flex;
+  align-items: baseline;
+}
+
+.request-linked > .request-chat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
 .request-separator {
   flex: none;
   white-space: pre;

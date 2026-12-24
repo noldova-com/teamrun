@@ -31,6 +31,7 @@ export class LightMessageRow extends MessageRowRules {
   public readonly noteRows: Signal<NoteRows | null>;
   public readonly flashStart: Signal<Date | null> = signal(null);
   public readonly flashedSteerId: Signal<string | null> = signal(null);
+  public readonly ownerRows: Signal<SourceRows | null> = signal(null);
   public readonly replyRow: Signal<number | null> = signal(null);
   public readonly isReaderAtEnd: Signal<boolean>;
 

@@ -152,8 +152,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A chat's own terminals follow it too: the window shows the shown chat's and hides every other chat's, so with no chat shown their tabs close but their shells keep running, hidden, and the tabs come back when the chat is shown again; quitting the app stops them.
   A show Terminal refuses posts `teamrun.chatActionFailed` keyed `ShowTerminals/<window>`, since a window shows one chat's terminals at a time and a later failure replaces the earlier one, with Open chat for the chat it showed, and the next chat shown is shown as usual.
 - Organization, Teammates, Providers, MCP servers and Computer use are documents, `teamrun.organization`, `teamrun.teammates`, `teamrun.providers`, `teamrun.mcpServers` and `teamrun.computerUseGrants`, with one instance each, so they open as one tab in the middle, as Noldova Desktop's Settings does, and a second open shows that tab.
-  Organization's instance is an organization's id, so each organization opens as its own tab; the View menu waits for the newest listing and opens its first organization under its name, or My organization's tab, whose view shows the load error with Retry, while none can be read; once a listing has answered and the list holds no organization, Show organization is unavailable and opens nothing, while before the first listing answers it stays available, since the catalog loads only when something asks for it; a tab kept under the earlier instance `organization` shows My organization too.
-  The View menu opens Organization through `teamrun.showOrganization`, and TeamRun's Settings page rows and the View menu open the others through `teamrun.showTeammates`, `teamrun.showProviders`, `teamrun.showMcpServers` and `teamrun.showComputerUseGrants`; the composer's links show Teammates and Providers in a dialog, so the chat stays in front.
+  Organization's instance is an organization's id, so each organization opens as its own tab; a tab kept under the earlier instance `organization` shows My organization too.
+  The Explorer opens an organization, and TeamRun's Settings page rows and the View menu open the others through `teamrun.showTeammates`, `teamrun.showProviders`, `teamrun.showMcpServers` and `teamrun.showComputerUseGrants`; the composer's links show Teammates and Providers in a dialog, so the chat stays in front.
   They aren't views, so no dock holds them after a layout reset, and a saved layout's earlier views of them don't show.
 - Every list of providers or teammates sorts by its shown name with the protocol's `NameOrder`: in the runtime's language, with case ignored and accents kept, so a tie keeps the earlier order.
   The one exception is where an organization is drawn: the left menu's Organizations group and the Organization view's chart, with its To choices, show the teammates under each parent in the organization's placement order, the order a person drags them to, each teammate's own reports right after it; teammate lists outside an organization keep name order.
@@ -2057,7 +2057,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With every step folded, the group's last row carries the line in its footer, as a status line with no toggle, and each reply's runs of steps fold in their own places.
   With Show only a reply's last text on, all that stands under one name is one answer, also across the lines of work between its replies: `HeaderGroups` then keeps one `ReplyPart` for the whole name, which holds those lines too (`ReplyPart.lines`, found by `NameLines`).
   `NameFolds` says what of it shows while the name is closed: every ended reply with a text that isn't listed as empty, or the last ended reply when none has one, a reply that works, the reply to the person's own message, and one that needs the person or shows something (`ReplyReasons.needsPerson`, the rule that also gives a reply in a line rows of its own).
-  It hides every other row of the name, its lines included, unless one works or waits, and counts what the lines and wakes hold for the name row (`NameFolds.countsOf`).
+  It hides every other row of the name, its lines included, unless one works or waits, and counts what the lines and wakes hold, and the urgent messages from other chats that its replies read, for the name row (`NameFolds.countsOf`).
   Tasks that TeamRun and the provider report share one count, such as "2 tasks finished", with separate counts for sub-agents, reminders and failures.
   While the reader is scrolled up, a reply that showed stays, so nothing they read folds away.
   The name's open state is in the chat's `SourceChoices.names`, by the ids of the replies it has, so it holds when another reply joins.
@@ -2101,7 +2101,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In a narrow joined line the token count shortens before the status.
   A clipped status shows its full text on hover.
   A message the person steers into a reply ends one part and starts another at the time it went in (`ReplySection`).
-  An urgent message from another teammate stays inside its part.
+  An urgent message from another chat starts no part: it's a line inside the part that read it, at the place where the reply read it, drawn by `ReplyLineComponent` as the other messages from other chats are.
+  With Show only a reply's last text on, that line is behind the part's arrow, and the name row counts the message in the part that read it (`ReplySection.receivedIn`).
+  A search result in an urgent message opens that part (`NameFolds.openSteer`) and the message's line.
   Each part has its own time, steps and Copy.
   The first part keeps the reply's id for its arrow, and each later part uses the id of the message above it (`NameFolds`).
   Later replies join the last part.

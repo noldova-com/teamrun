@@ -115,6 +115,8 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
+In a reply, a line that starts with `@Name` works only inside that chat and never reaches the teammate's own chat.
+To get an answer from a teammate in another chat, a teammate sends a message to that chat.
 A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
@@ -183,20 +185,25 @@ It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
-#### Urgent messages
+### Urgent messages
 
 An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
 It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.
-It then shows inside that reply, where the teammate read it, with the sender's name and **Urgent**.
+It then shows inside that reply as one small line, where the teammate read it, such as **1 message from Bob · Urgent · 12:09 PM ›**.
+Click **›** to read all of it, and again to fold it.
 
-![Bob's message with Urgent beside the sender's name, inside Builder's running reply, between what Builder wrote before and after reading it](/screenshots/messages-urgent.png)
+![The line "1 message from Bob · Urgent" inside Builder's running reply, between what Builder wrote before and after reading the message](/screenshots/messages-urgent.png)
+
+With **Show only a reply's last text** on, the message is behind the reply's arrow, and the reply's name row counts it with the other messages from teammates.
+Open the arrow to see it as a row, such as **From Bob · Urgent**.
+**Messages from other chats** set to **Open** shows its text right away.
 
 Codex, Claude Code, Grok and Pi can take one in.
 On Claude Code, a command or sub-agent that runs then moves to the background, as with a message you steer.
 While another tool runs, such as a web search, the message waits until that tool ends.
 Your own waiting messages always go first, so an urgent message waits while one of them does.
 Urgent messages keep their order too.
-When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates.
+When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates, and its row says **Urgent** too.
 The sending teammate is told which of the two happened.
 If TeamRun can't tell whether the teammate read an urgent message, it doesn't send it again: the message's reply fails with a note, and the sender hears of it.
 Urgent messages count toward the **Teammate hand-offs** limit, so two teammates can't keep each other busy without end.

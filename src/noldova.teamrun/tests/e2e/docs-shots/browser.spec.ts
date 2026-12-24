@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { existsSync, writeFileSync } from "node:fs";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 
-import { expect } from "playwright/test";
+import "@noldova/context.core";
+import { type Page, expect } from "playwright/test";
 
 import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { CodexDouble } from "../fixtures/codex-double.ts";
@@ -19,6 +20,7 @@ import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { DocsTool } from "../fixtures/docs-tool.ts";
 import { DocsWindow } from "../fixtures/docs-window.ts";
+import { LinkedSite } from "../fixtures/linked-site.ts";
 import { LocalServer } from "../fixtures/local-server.ts";
 import { StoredFilters } from "../fixtures/stored-filters.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
@@ -54,6 +56,73 @@ class News {
   public static readonly PAGE: string = `<!doctype html><title>${News.TITLE}</title><style>body { background: #fff; color: #1f1f1f; }</style><h1>${News.TITLE}</h1><p>Summit Trail opens again on Saturday.</p>`
     + "<p>Ridge Loop and Lake Path stay open all week.</p>"
     + [...News.SCRIPTS].flatMap(([host, count]) => Array.from({ length: count }, (_, t) => `<script src="http://${host}.localhost:${Browser.PORT}/${t}.js"></script>`)).join("");
+}
+
+class Trails {
+  public static readonly ORIGIN: string = `http://trails.localhost:${Browser.PORT}`;
+  public static readonly NEWS: string = "Trail news";
+  public static readonly CLOSURES: string = "Trail closures";
+  public static readonly MAPS: string = "Trail maps";
+  public static readonly TYPED: string = "trail";
+  public static readonly MAP: string = "ridge-loop-map.pdf";
+  public static readonly PHOTOS: string = "lake-path-photos.zip";
+  public static readonly HOURS: string = "opening-hours.pdf";
+  public static readonly RECEIVED: string = "9 of 24 MB";
+  private static readonly LINK: number = 40;
+  private static readonly EDGE: number = 24;
+  private static readonly MEGABYTE: number = 1_000_000;
+  private static readonly PAGES: ReadonlyMap<string, string> = new Map<string, string>().set("/news", Trails.NEWS).set("/closures", Trails.CLOSURES).set("/maps", Trails.MAPS);
+
+  public static async serveAsync(): Promise<Server> {
+    const server = createServer((request, response) => {
+      switch (request.url) {
+        case `/${Trails.MAP}`:
+          Trails.send(response, 2 * Trails.MEGABYTE, 2 * Trails.MEGABYTE);
+          break;
+        case `/${Trails.PHOTOS}`:
+          Trails.send(response, 24 * Trails.MEGABYTE, 9 * Trails.MEGABYTE);
+          break;
+        case `/${Trails.HOURS}`:
+          Trails.send(response, Trails.MEGABYTE, Trails.MEGABYTE);
+          break;
+        default:
+          response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          response.end(Trails.pageOf(Trails.PAGES.get(request.url ?? String.empty) ?? Trails.NEWS));
+      }
+    });
+    await new Promise<void>(resolve => server.listen(Browser.PORT, "127.0.0.1", resolve));
+    return server;
+  }
+
+  public static async openAsync(page: Page, name: string, title: string): Promise<void> {
+    await DocsTeam.runCommandAsync(page, "Open browser");
+    const field = page.locator(`${LinkedSite.FIELD}:visible`);
+    await expect(field).toHaveValue("", { timeout: 30_000 });
+    await field.click();
+    await field.pressSequentially(`${new URL(Trails.ORIGIN).host}/${name}`);
+    await field.press("Enter");
+    await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(field).toHaveValue(`${Trails.ORIGIN}/${name}`, { timeout: 30_000 });
+  }
+
+  public static async pressAsync(page: Page, link: number): Promise<void> {
+    const view = await page.locator(".nol-browser-page-view:visible").boundingBox();
+    if (Object.isNull(view))
+      throw new Error("The page's view isn't shown.");
+    await page.mouse.click(view.x + Trails.EDGE + Trails.LINK / 2, view.y + Trails.EDGE + (link + 0.5) * Trails.LINK);
+  }
+
+  private static send(response: ServerResponse, length: number, sent: number): void {
+    response.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment", "content-length": length });
+    response.write(Buffer.alloc(sent));
+    if (sent === length)
+      response.end();
+  }
+
+  private static pageOf(title: string): string {
+    return `<!doctype html><title>${title}</title><style>body { margin: ${Trails.EDGE}px; font: 16px system-ui, sans-serif; background: #fff; color: #1f1f1f; } a { display: block; height: ${Trails.LINK}px; }</style>`
+      + `<a href="/${Trails.MAP}">Ridge Loop map</a><a href="/${Trails.PHOTOS}">Lake Path photos</a>`;
+  }
 }
 
 test("the browser page's shots of ad blocking: Site details with what was blocked on the page, the settings and the filter lists", async ({ app }) => {
@@ -141,6 +210,66 @@ test("the browser page's shots: a chat with its Browser page in a tab of its own
     const toolbar = page.locator("nol-teamrun-page-document .nol-teamrun-page-toolbar");
     await expect(toolbar.locator(".nol-teamrun-page-name")).toHaveText(CodexDouble.PAGE_TITLE, { timeout: 60_000 });
     await DocsShot.takeAsync(page, "browser-page-tab", toolbar);
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await LocalServer.closeAsync(server);
+  }
+});
+
+test("the browser page's shots of the person's own tab: the list under the address field and the downloads", async ({ app }) => {
+  const server = await Trails.serveAsync();
+  try {
+    await StoredFilters.writeAsync(app.dataFolder, News.RULES);
+    const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
+    const folder = path.join(app.work, "downloads");
+    await app.electronApp.evaluate(({ app: electron }, place) => electron.setPath("downloads", place), folder);
+    await app.nameLocalSitesAsync(Trails.ORIGIN);
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await Trails.openAsync(page, "news", Trails.NEWS);
+    await Trails.openAsync(page, "closures", Trails.CLOSURES);
+    await Trails.openAsync(page, "maps", Trails.MAPS);
+    const pane = page.locator("nol-browser-page:visible");
+    await DocsWindow.fitColumnAsync(app, pane);
+
+    const field = page.locator(`${LinkedSite.FIELD}:visible`);
+    await field.click();
+    await field.press("ControlOrMeta+a");
+    await field.pressSequentially(Trails.TYPED);
+    const choices = page.locator(".nol-browser-toolbar-suggestions");
+    await expect(choices).toContainText("DuckDuckGo");
+    await expect(choices).toContainText(Trails.NEWS);
+    await expect(choices).toContainText(Trails.CLOSURES);
+    await DocsShot.takeDownToAsync(app, "browser-address-list", pane, choices);
+    await field.press("Escape");
+    await expect(choices).toHaveCount(0);
+    await field.press("Escape");
+    await expect(field).toHaveValue(`${Trails.ORIGIN}/maps`);
+
+    await app.electronApp.evaluate(({ webContents }, { shown, file }) =>
+      webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript(`location.href = ${JSON.stringify(file)}; true`),
+    { shown: `${Trails.ORIGIN}/maps`, file: `/${Trails.HOURS}` });
+    const downloads = page.locator("nol-browser-downloads");
+    const allow = downloads.getByRole("button", { name: `Download: ${Trails.HOURS}`, exact: true });
+    await expect(allow).toBeVisible({ timeout: 30_000 });
+    await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
+    await expect(downloads).toHaveCount(0);
+    await Trails.pressAsync(page, 0);
+    await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
+    await Trails.pressAsync(page, 1);
+    await page.getByRole("button", { name: "Downloads", exact: true }).click();
+    await expect(allow).toBeVisible();
+    await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();
+    await expect(downloads.getByRole("button", { name: `Pause: ${Trails.PHOTOS}`, exact: true })).toBeVisible();
+    await expect(downloads).toContainText(Trails.RECEIVED, { timeout: 30_000 });
+    await DocsShot.takeDownToAsync(app, "browser-downloads", pane, downloads);
+
+    for (const file of [Trails.HOURS, Trails.PHOTOS]) {
+      const cancel = downloads.getByRole("button", { name: `Cancel: ${file}`, exact: true });
+      await cancel.click();
+      await expect(cancel).toHaveCount(0);
+    }
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {

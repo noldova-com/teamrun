@@ -224,6 +224,10 @@ export class WorkLines {
     return !Object.isNull(run) && WorkLines.drawsHead(run);
   }
 
+  public receivedEntriesOf(message: Message): readonly WorkEntry[] {
+    return this.fromEntries(message);
+  }
+
   public editsOf(message: Message): readonly FileEdit[] {
     return this.reasons.editsOf(message);
   }

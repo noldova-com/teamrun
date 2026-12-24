@@ -1126,14 +1126,14 @@ span.sender-place {
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
   > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *):not(:has(:is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
-  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row))) {
+  nol-teamrun-wake-line > .wake-line, :is(nol-teamrun-sent-message, nol-teamrun-reply-line) > .sent-line, .open-steps > .calls > .call:first-child > .call-row))) {
   anchor-name: --nol-teamrun-first-line;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
   > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *) :is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
-  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
+  nol-teamrun-wake-line > .wake-line, :is(nol-teamrun-sent-message, nol-teamrun-reply-line) > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
   anchor-name: --nol-teamrun-first-line, --nol-teamrun-first-row;
 }
 

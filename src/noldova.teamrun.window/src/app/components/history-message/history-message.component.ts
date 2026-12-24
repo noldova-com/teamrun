@@ -97,6 +97,7 @@ import { SentMessage } from "../../models/sent-message";
 import type { SourceRows } from "../../models/source-rows";
 import { TitleReveal } from "../../models/title-reveal";
 import { WaitingNote } from "../../models/waiting-note";
+import type { WakeReceived } from "../../models/wake-received";
 
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
@@ -123,6 +124,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
+import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { RowStartDirective } from "../row-start.directive";
@@ -144,7 +146,7 @@ import { MessageRowRules } from "./message-row-rules";
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, KeepsTabDirective, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
-    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
+    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyLineComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
     WakeLineComponent
   ],
@@ -199,6 +201,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   public readonly revealsText: InputSignal<string | null> = input<string | null>(null);
   public readonly awaitsFlash: InputSignal<boolean> = input<boolean>(false);
   public readonly flashedSteerId: InputSignal<string | null> = input<string | null>(null);
+  public readonly ownerRows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly replyRow: InputSignal<number | null> = input<number | null>(null);
   public readonly isReaderAtEnd: InputSignal<boolean> = input<boolean>(true);
   public readonly flashReady: OutputEmitterRef<void> = output<void>();
@@ -329,6 +332,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
+  protected readonly steerReceivedOf: (steer: Message) => WakeReceived | null = (steer: Message): WakeReceived | null => FormatterService.startedElsewhereOf(steer);
   protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => NoteRows.noteOf(note);
   protected readonly attachedSlots: Signal<ReadonlySet<string>> = computed(() => {
     const lines = this.lineOpens();
@@ -480,7 +484,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       const opening = runs.filter(t => this.opensRun(t));
       const isWhole = this.stepEntries().some(t => t.detail.sequence === step && t.detail.kind === DetailKind.Reasoning
         && this.rowBody().isWholeThought(t.detail.text, this.formatter.title(t.detail)));
-      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveTitleCut();
+      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveWhole() && this.isLiveTitleCut();
       untracked(() => {
         if (isFolded)
           this.chooseActivity(true);
@@ -501,7 +505,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (this.wholeRuns().length === 0 && !this.isLiveWhole())
+      if (this.wholeRuns().length === 0 && this.openTitles().length === 0 && !this.isLiveWhole() && !this.isLiveStepOpen())
         return;
       const sizes = new ResizeObserver(() => this.resizes.update(t => t + 1));
       sizes.observe(this.host);
@@ -512,10 +516,12 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       this.stepFrame();
       this.singleSteps();
       const runs = this.areSlotsShown() && !this.isFolded() ? this.wholeRuns() : [];
-      const isLiveShown = this.isLiveWhole() && this.areSlotsShown();
+      const titles = this.areSlotsShown() && !this.isFolded() ? this.openTitles() : [];
+      const isLiveShown = (this.isLiveWhole() || this.isLiveStepOpen()) && this.areSlotsShown();
       const open = new Set(runs.filter(t => this.isShownOpen(t)));
       untracked(() => {
         this.cutRuns.set(runs.length === 0 ? new Set() : new Set([...open, ...this.cutRunsIn(runs)]));
+        this.cutTitles.set(titles.length === 0 ? new Set() : new Set(this.cutRunsIn(titles)));
         this.isLiveTitleCut.set(isLiveShown && [...this.host.querySelectorAll(Resources.liveStepTitleSelector)].some(t => t.scrollWidth > t.clientWidth));
       });
     });
@@ -730,6 +736,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
     if (!Object.isNull(single))
       this.state().chooseStep(single.sequence, isOpen);
+  }
+
+  protected liveHeadlineOf(step: ActivityStep): string | null {
+    return this.isLiveTitleCut() ? null : step.title;
   }
 
   private cutRunsIn(runs: readonly number[]): readonly number[] {
