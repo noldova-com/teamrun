@@ -206,8 +206,8 @@ Two or more messages from other chats in a row fold into one line with how many 
 Permission requests and questions of teammates that [wait for you in this chat](organization-messages.md#when-a-teammate-waits-for-you) go into the line once they're answered, counted by their answers, such as **2 requests allowed, 1 denied**.
 Click it to see a row for each message, in order, and again to fold them into one.
 While a reply works, clicking the green dot or the words after it does the same.
-The times run from the first message to the last, or to when the last reply or background task of the line ended.
-While one of them works, the second time is the current minute.
+The times run from the first message to the last, or to when the last reply of the line ended, also while a background task still runs.
+While one of its replies works or asks for a permission, the second time is the current minute.
 Each row shows a short message whole, and a long one's first words until you click it.
 Click its words to fold it again; a link, a file or a button in it does only its own work, and selecting words leaves it open.
 One you open or fold yourself stays that way, also after you close the group and open it again.
