@@ -395,6 +395,8 @@ export class WorkLineComponent {
 
   protected toggleEntry(entry: WorkEntry): void {
     this.lines().toggleEntry(entry, this.run().entries);
+    if (entry.steps.length === 1)
+      entry.steps.forEach(t => this.expansionOf(entry).noteOpening(t.detail.sequence, this.isEntryOpen(entry)));
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {

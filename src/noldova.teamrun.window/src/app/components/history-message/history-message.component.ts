@@ -272,7 +272,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
   protected readonly approvingPlan: WritableSignal<boolean> = signal(false);
   protected readonly movesCommands: Signal<boolean> = computed(() => this.formatter.isActive(this.callSource()) && this.movesCommandsOf(this.callSource()));
-  protected readonly openedSteps: WritableSignal<ReadonlySet<number>> = signal(new Set());
   protected readonly pendingMoves: WritableSignal<PendingMoves> = signal(new PendingMoves());
   protected readonly movingSteps: Signal<ReadonlySet<number>> = computed(() => this.pendingMoves().sequencesOf(this.message().id));
   protected readonly generatedImageEntries: Signal<readonly KeyedImage[]> = computed(() => {
@@ -703,7 +702,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleLiveStep(sequence: number): void {
-    this.rememberOpened(sequence, !this.isLiveStepOpen());
+    this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
     const run = this.runStoodFor();
     if (!Object.isNull(run)) {
       this.state().chooseRun(run, RunChoice.Opened);
@@ -737,13 +736,9 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const single = this.singleStepIn(key);
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
     if (!Object.isNull(single)) {
-      this.rememberOpened(single.sequence, isOpen);
+      this.state().expansion.noteOpening(single.sequence, isOpen);
       this.state().chooseStep(single.sequence, isOpen);
     }
-  }
-
-  private rememberOpened(sequence: number, isOpen: boolean): void {
-    this.openedSteps.update(t => new Set([...t].filter(u => u !== sequence).concat(isOpen ? [sequence] : [])));
   }
 
   protected liveHeadlineOf(step: ActivityStep): string | null {

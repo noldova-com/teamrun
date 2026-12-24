@@ -113,7 +113,6 @@ export class ActivityBlockComponent implements OnInit {
   public readonly movesCommands: InputSignal<boolean> = input(false);
   public readonly bodyOnly: InputSignal<boolean> = input(false);
   public readonly headline: InputSignal<string | null> = input<string | null>(null);
-  public readonly openedSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
@@ -243,6 +242,7 @@ export class ActivityBlockComponent implements OnInit {
   public ngOnInit(): void {
     this.initial = this.entering() ? new Set() : new Set(this.entries().map(t => t.detail.sequence));
     this.initialTitles = new Set(this.titles().keys());
+    this.openedCalls.set(this.expansion().takeOpenings(this.entries().map(t => t.detail.sequence)));
   }
 
   protected sequenceOf(id: string): number {
@@ -378,7 +378,7 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected drawsInPieces(id: string, text: string): boolean {
-    return text.length > Resources.gradualTextLength && [this.openedCalls(), this.openedSteps()].some(t => t.has(Number(id)));
+    return text.length > Resources.gradualTextLength && this.openedCalls().has(Number(id));
   }
 
   protected siteOf(key: string): string {

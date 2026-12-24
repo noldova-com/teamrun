@@ -27,6 +27,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { ResultLengthCase } from "../../../fixtures/result-length-case.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
@@ -764,7 +765,7 @@ describe("ActivityBlockComponent", () => {
       expect(blocksOf(root).slice(-paragraphs.length).map(t => t.textContent)).toEqual(paragraphs);
     });
 
-    it.each([[65_536, true], [65_537, false]] as const)("draws a result of %i characters whole at once: %s", async (length, isWholeAtOnce) => {
+    it.each([new ResultLengthCase(65_536, true), new ResultLengthCase(65_537, false)])("draws a result of $length characters whole at once: $isWholeAtOnce", async ({ length, isWholeAtOnce }) => {
       const start = `${Array.from({ length: 1_000 }, (_, index) => `Finding ${index}.`).join("\n\n")}\n\n`;
       const block = await openAsync(start.padEnd(length, "x"));
       const texts = blocksOf(PartReads.elementOf(block.nativeElement)).map(t => t.textContent);
@@ -779,6 +780,20 @@ describe("ActivityBlockComponent", () => {
       await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
 
       expect(isWhole(root)).toBe(true);
+    });
+
+    it("draws a result opened outside the block a piece at a time in the first block made for it, and whole at once in the next", async () => {
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([0]));
+      expansion.noteOpening(0, true);
+      const shown: boolean[] = [];
+      for (let block = 0; block < 2; block++) {
+        const root = PartReads.elementOf(render(expansion, resultOf(paragraphs.join("\n\n"))).nativeElement);
+        await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
+        shown.push(isWhole(root));
+      }
+
+      expect(shown).toEqual([false, true]);
     });
 
     it("copies the whole result while only its first pieces show", async () => {
