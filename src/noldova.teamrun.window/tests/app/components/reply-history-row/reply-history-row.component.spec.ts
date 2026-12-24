@@ -22,6 +22,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
@@ -740,6 +741,59 @@ describe("ReplyHistoryRowComponent", () => {
     Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
 
     await Wait.until(() => expect([context.shownInFolder, context.openedFiles]).toEqual([["D:\\repo\\documents/ARCHITECTURE.md"], ["D:\\repo\\documents/ARCHITECTURE.md"]]));
+  });
+
+  it("keeps the source of an open step's links while the reply is written, so the text already read isn't read again, and takes a new one when the reply ends", async () => {
+    void store.initialize();
+    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+    let reply = running(1);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")).not.toBeNull());
+    const block = (): ActivityBlockComponent => fixture.debugElement.query(By.directive(ActivityBlockComponent)).componentInstance as ActivityBlockComponent;
+    const source = block().references();
+    const showWith = async (next: Message): Promise<void> => {
+      const held = block().message();
+      reply = next;
+      await show(next);
+      await Wait.until(() => expect(block().message()).not.toBe(held));
+      await fixture.whenStable();
+    };
+
+    await showWith(running(2));
+    const whileWritten = block().references();
+    await showWith(SampleData.withStatus(reply, MessageStatus.Completed, reply.details));
+    await Wait.until(() => expect(block().message().status).toBe(MessageStatus.Completed));
+
+    expect(source).not.toBeNull();
+    expect(whileWritten).toBe(source);
+    expect(block().references()).not.toBe(source);
+  });
+
+  it("looks for a linked file again when a finished reply's step is opened again, so a file a later reply wrote is found", async () => {
+    void store.initialize();
+    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt goes into [the notes](notes.md).", null, SampleData.timestamp)]);
+    await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a")).not.toBeNull(), MarkdownWait.coldImport);
+    await store.readLinkedFileAsync("c1", "D:\\repo\\notes.md");
+    await fixture.whenStable();
+    const missing = element().querySelector(".call-thought a.nol-link-reference-chip");
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a")).toBeNull());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("notes.md", "repo", "# Notes", SampleData.timestamp, LinkedFileReadParams.fromJson(u).path).toJson());
+
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a.nol-link-reference-chip")).not.toBeNull());
+
+    expect(missing).toBeNull();
   });
 
   it("opens a file a thought links to in the Activity panel from the chat's folder, without choosing the row", async () => {
