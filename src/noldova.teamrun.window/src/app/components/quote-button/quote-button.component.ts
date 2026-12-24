@@ -26,6 +26,7 @@ export class QuoteButtonComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly shownPlace: WritableSignal<QuotePlace | null> = signal(null);
   private isPressed: boolean = false;
+  private hasMenu: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly variant: ButtonVariant = ButtonVariant.Secondary;
@@ -39,8 +40,18 @@ export class QuoteButtonComponent {
     const options: AddEventListenerOptions = { capture: true, signal: listening.signal };
     inject(DestroyRef).onDestroy(() => listening.abort());
     afterNextRender(() => {
-      document.addEventListener(Resources.selectionChangeEvent, () => this.follow(), options);
-      document.addEventListener(Resources.pointerDownEvent, () => this.isPressed = true, options);
+      document.addEventListener(Resources.selectionChangeEvent, () => {
+        this.hasMenu = false;
+        this.follow();
+      }, options);
+      document.addEventListener(Resources.pointerDownEvent, () => {
+        this.isPressed = true;
+        this.hasMenu = false;
+      }, options);
+      document.addEventListener(Resources.contextMenuEvent, () => {
+        this.hasMenu = true;
+        this.follow();
+      }, options);
       for (const name of [Resources.pointerUpEvent, Resources.pointerCancelEvent])
         document.addEventListener(name, () => {
           this.isPressed = false;
@@ -60,7 +71,7 @@ export class QuoteButtonComponent {
   }
 
   private follow(): void {
-    const range = this.isPressed ? null : this.selected();
+    const range = this.isPressed || this.hasMenu ? null : this.selected();
     this.shownPlace.set(Object.isNull(range) ? null : QuotePlace.of(range, this.area()));
   }
 

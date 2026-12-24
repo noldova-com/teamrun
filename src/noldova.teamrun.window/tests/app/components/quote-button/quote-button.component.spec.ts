@@ -108,6 +108,19 @@ describe("QuoteButtonComponent", () => {
     await appears();
   });
 
+  it("makes room for the menu of a right click, also when the pointer is released after it opened, and comes back with the next press", async () => {
+    select("#first", 0, "#first", 4);
+    await appears();
+    press(Resources.pointerDownEvent);
+    document.body.dispatchEvent(new MouseEvent(Resources.contextMenuEvent, { bubbles: true }));
+    press(Resources.pointerUpEvent);
+    await leaves();
+    press(Resources.pointerDownEvent);
+    press(Resources.pointerUpEvent);
+
+    await appears();
+  });
+
   it("quotes the text selected over two messages into its chat, and its press doesn't clear the selection", async () => {
     select("#first", 5, "#second", 4);
     await appears();

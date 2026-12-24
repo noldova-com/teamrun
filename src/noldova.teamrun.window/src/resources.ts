@@ -1975,6 +1975,7 @@ export class Resources {
   public static readonly messageTextSelector: string = ".nol-message-content";
   public static readonly selectionChangeEvent: string = "selectionchange";
   public static readonly pointerDownEvent: string = "pointerdown";
+  public static readonly contextMenuEvent: string = "contextmenu";
   public static readonly pointerUpEvent: string = "pointerup";
   public static readonly pointerCancelEvent: string = "pointercancel";
   public static readonly scrollEvent: string = "scroll";
