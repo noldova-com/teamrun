@@ -1039,6 +1039,14 @@ span.sender-place {
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble .nol-message-footer {
   margin-top: 0;
   margin-bottom: calc((var(--nol-space-2) + var(--nol-space-half)) * -1);
+
+  @media (hover: none) {
+    z-index: 3;
+  }
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble:is(:hover, :focus-within, .nol-message-actions-shown) > :where(.nol-message-main) > .nol-message-footer {
+  z-index: 3;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)) + .nol-message-part:has(> .steered-message) {
