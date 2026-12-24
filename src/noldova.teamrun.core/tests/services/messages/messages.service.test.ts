@@ -1405,6 +1405,12 @@ export class MessagesServiceTests {
     const timer = new ManualTimer();
     const messages = new MessagesService(host.context, new StepPace(timer));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    const stepCost = 20;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      const start = performance.now();
+      while (t.text === Resources.selectChatWrittenReplies && performance.now() - start < stepCost);
+      return t;
+    });
     let isRead = false;
 
     const reading = messages.listWrittenFoldersAsync(chat.id, null).then(t => {
@@ -1415,7 +1421,7 @@ export class MessagesServiceTests {
     for (let step = 0; step < 2; step++) {
       while (timer.pending === 0)
         await StepPace.yieldAsync();
-      waits.push(isRead);
+      waits.push(isRead || timer.pendingWithin(stepCost - 1) > 0);
       timer.advance(Resources.reclaimRestLimit);
     }
     const { folders } = await reading;
