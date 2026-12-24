@@ -53,6 +53,7 @@ export class LightRowShell {
     for (const part of [element, ...element.querySelectorAll(Resources.anyElementSelector)]) {
       [...part.childNodes].filter(t => t instanceof Comment).forEach(t => t.remove());
       Resources.lightLeftAttributes.forEach(t => part.removeAttribute(t));
+      part.classList.remove(Resources.lightLeftClass);
     }
     return new LightRowShell(element, look, room, full.querySelector(Resources.lightStatsSelector)?.getBoundingClientRect().width ?? 0, widths);
   }

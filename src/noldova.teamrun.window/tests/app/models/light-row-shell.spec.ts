@@ -30,6 +30,14 @@ describe("LightRowShell", () => {
       .toEqual([false, 1, 0]);
   });
 
+  it("draws a text whole and in place when the row it copies fills its own in from the end", () => {
+    row = new ShellRow(`${ShellRow.header()}${ShellRow.label}<div class="nol-markdown-view nol-markdown-gradual" data-nol-fills-above>${ShellRow.text}</div>`);
+
+    const drawn = Required.of(Required.of(row.shell()).draw(ShellRow.look(), document.createElement("section"), "label-2", []));
+
+    expect(drawn.querySelector("section")?.parentElement?.outerHTML).toBe('<div class="nol-markdown-view"><section></section></div>');
+  });
+
   for (const [fault, html] of Object.entries({
     "shows another name": `${ShellRow.header("worked for 7s")}${ShellRow.label}${ShellRow.text}`,
     "has no name": `<time class="nol-message-time">9:30</time>${ShellRow.label}${ShellRow.text}`,

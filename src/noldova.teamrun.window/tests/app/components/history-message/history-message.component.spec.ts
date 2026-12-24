@@ -395,6 +395,23 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelectorAll(".nol-markdown-math")).toHaveLength(1);
   });
 
+  it("shows a long reply's end first also when its Markdown is read only after the chat's opening has ended", async () => {
+    const paragraphs = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-markdown-paragraph")];
+    const text = Array.from({ length: 600 }, (_, index) => `Paragraph ${index}.`).join("\n\n");
+    fixture = TestBed.createComponent(HistoryMessageComponent);
+    fixture.componentRef.setInput("message", SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]));
+    fixture.componentRef.setInput("labelId", "label-1");
+    fixture.componentRef.setInput("opensAtEnd", true);
+    fixture.detectChanges();
+    expect(paragraphs()).toHaveLength(0);
+
+    fixture.componentRef.setInput("opensAtEnd", false);
+    await frames(() => paragraphs().length > 0);
+
+    expect(paragraphs().length).toBeLessThan(600);
+    expect(paragraphs().at(-1)?.textContent).toBe("Paragraph 599.");
+  });
+
   it("shows a stored mention of a teammate it doesn't know as plain text, beside a current teammate's", async () => {
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates()).toHaveLength(3));
