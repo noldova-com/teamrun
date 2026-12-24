@@ -753,10 +753,12 @@ describe("HistoryComponent with replies joined under one header", () => {
     const seen = (): readonly string[] => copies.filter(t => t.isConnected && StepsPointer.isSeen(t)).map(kindOf);
 
     expect(rowOf("m1").contains(steered)).toBe(true);
+    const hoverAsync = (id: string): Promise<void> => userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
     const pointAtAsync = async (id: string, kind: string): Promise<void> => {
-      await userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
+      await hoverAsync(id);
       await Wait.until(() => expect(seen()).toEqual([kind]));
     };
+    await hoverAsync("m1");
     await pointAtAsync("m4", "sent");
     await pointAtAsync("m3", "replies");
     await pointAtAsync("m2", "steered");

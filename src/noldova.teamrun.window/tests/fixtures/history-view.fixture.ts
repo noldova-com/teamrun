@@ -24,10 +24,12 @@ import { PartReads } from "./part-reads.fixture";
 
 export class HistoryView {
   public static readonly revealLimit: number = 30_000;
+  private static readonly openingFrames: number = 5;
   private readonly host: () => ComponentFixture<unknown>;
   private readonly context: () => FakeWindowPartContext;
   private readonly heldStore: () => ChatStoreService;
   private readonly observers: MutationObserver[] = [];
+  private framesToOpen: number = 0;
 
   public constructor(host: () => ComponentFixture<unknown>, context: () => FakeWindowPartContext,
     store: () => ChatStoreService = () => TestBed.inject(ChatStoreService)) {
@@ -122,7 +124,16 @@ export class HistoryView {
   public async paintedAsync(change: () => Promise<void>, part: () => Element | null = () => null): Promise<PaintedFrames> {
     const places = new Set<number>();
     const heights: number[] = [];
+    const rowHeights = new Map<string, number>();
+    const resizedRows = new Set<string>();
     const add = (place: number, height: number): void => {
+      for (const row of this.element().querySelectorAll(".nol-virtual-list-slot[data-nol-row]")) {
+        const key = row.getAttribute("data-nol-row") ?? String.empty;
+        const now = Math.round(row.getBoundingClientRect().height);
+        if ((rowHeights.get(key) ?? now) !== now)
+          resizedRows.add(key);
+        rowHeights.set(key, now);
+      }
       places.add(Math.round(place) || 0);
       if (heights.at(-1) !== Math.round(height))
         heights.push(Math.round(height));
@@ -177,7 +188,7 @@ export class HistoryView {
     }
     await look();
 
-    return new PaintedFrames([...places], heights);
+    return new PaintedFrames([...places], heights, [...resizedRows]);
   }
 
   public shape(): string {
@@ -185,6 +196,8 @@ export class HistoryView {
   }
 
   public async settleAsync(): Promise<void> {
+    for (; this.framesToOpen > 0; this.framesToOpen--)
+      await HistoryView.renderedFrameAsync();
     await this.host().whenStable();
     let last = this.shape();
     for (let pass = 0; pass < 10; pass++) {
@@ -301,6 +314,7 @@ export class HistoryView {
     await this.store().selectConversation(conversationId);
     await this.host().whenStable();
     this.host().detectChanges();
+    this.framesToOpen = HistoryView.openingFrames;
   }
 
   public async showAsync(conversationId: string): Promise<void> {
