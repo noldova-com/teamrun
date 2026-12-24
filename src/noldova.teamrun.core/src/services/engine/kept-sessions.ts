@@ -22,6 +22,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import { CheckpointRestore } from "../../models/checkpoint-restore.js";
 import { ForkRequest } from "../../models/fork-request.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
+import { RestoreBlock } from "../../models/restore-block.js";
 import { RestorePlan } from "../../models/restore-plan.js";
 import { RewoundChat } from "../../models/rewound-chat.js";
 import { WorkFolder } from "../../models/work-folder.js";
@@ -118,10 +119,14 @@ export class KeptSessions {
     const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = await this.firstReplyAsync(going);
     const replies = await this.countShownAsync(going, params);
-    if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
-      return new ChatRewindScope(null, replies);
+    const keepsSession = await this.keepsSessionAsync(target, folder.path, going);
+    if (!params.restoreFiles)
+      return new ChatRewindScope(null, replies, null, keepsSession);
+    if (Object.isUndefined(firstReply))
+      return new ChatRewindScope(null, replies, Resources.noReplyToUndoReason, keepsSession);
     const plan = await this.planRestoreAsync(folder, firstReply, going);
-    return new ChatRewindScope(plan instanceof RestorePlan ? plan.wholeFolderReason : null, replies);
+    return plan instanceof RestorePlan ? new ChatRewindScope(plan.wholeFolderReason, replies, null, keepsSession)
+      : new ChatRewindScope(null, replies, plan.reason, keepsSession);
   }
 
   public async releaseFolderAsync(chatId: string, signal?: AbortSignal): Promise<void> {
@@ -241,17 +246,17 @@ export class KeptSessions {
     if (Object.isNull(this.checkpoints))
       return CheckpointRestore.refused(Resources.noCheckpointRefusal);
     const plan = await this.planRestoreAsync(folder, reply, going);
-    return plan instanceof CheckpointRestore ? plan : await this.checkpoints.restoreAsync(folder, plan.checkpoint, plan.files);
+    return plan instanceof RestoreBlock ? CheckpointRestore.refused(plan.refusal) : await this.checkpoints.restoreAsync(folder, plan.checkpoint, plan.files);
   }
 
-  private async planRestoreAsync(folder: WorkFolder, reply: Message, going: readonly Message[]): Promise<RestorePlan | CheckpointRestore> {
+  private async planRestoreAsync(folder: WorkFolder, reply: Message, going: readonly Message[]): Promise<RestorePlan | RestoreBlock> {
     if (!KeptSessions.ranIn(folder, await this.messages.findCheckpointFolderAsync(reply.id)))
-      return CheckpointRestore.refused(Resources.checkpointFolderChangedRefusal);
+      return new RestoreBlock(Resources.checkpointFolderChangedRefusal, Resources.folderChangedReason);
     const checkpoint = await this.messages.findCheckpointAsync(reply.id);
-    if (Object.isNull(checkpoint))
-      return CheckpointRestore.refused(Resources.noCheckpointRefusal);
+    if (Object.isNull(checkpoint) || Object.isNull(this.checkpoints))
+      return new RestoreBlock(Resources.noCheckpointRefusal, Resources.noFileCopyReason);
     const replies: Message[] = [];
-    let wholeFolderReason = going.some(t => KeptSessions.isUnreadable(t)) ? Resources.wholeFolderPartialEvidenceReason : null;
+    let missesFiles = going.some(t => KeptSessions.isUnreadable(t));
     for (const t of going.filter(u => u.author === MessageAuthor.Provider)) {
       const message = await this.requireMessageAsync(t.id);
       const folderId = await this.messages.findCheckpointFolderAsync(t.id);
@@ -259,10 +264,11 @@ export class KeptSessions {
       if (Object.isNull(message.startedAt) || !KeptSessions.ranIn(folder, folderId)
         || (Object.isNull(folderId) && Object.isNull(taken) && KeptSessions.endedBeforeItsTurn(message)))
         continue;
-      wholeFolderReason ??= KeptSessions.wholeFolderReasonOf(message, taken);
+      missesFiles ||= Object.isNull(taken) || KeptSessions.isUnreadable(message) || ReplyRun.hasPartialEvidence(message.details);
       replies.push(message);
     }
-    return new RestorePlan(checkpoint, Object.isNull(wholeFolderReason) ? replies.flatMap(t => ReplyRun.reportedFiles(t.details)) : null, wholeFolderReason);
+    return missesFiles ? new RestorePlan(checkpoint, null, Resources.wholeFolderReason)
+      : new RestorePlan(checkpoint, replies.flatMap(t => ReplyRun.reportedFiles(t.details)), null);
   }
 
   private async countShownAsync(going: readonly Message[], params: ChatRewindParams): Promise<number> {
@@ -303,12 +309,6 @@ export class KeptSessions {
     return message.details.some(t => t.isUnreadable);
   }
 
-  private static wholeFolderReasonOf(reply: Message, checkpoint: string | null): string | null {
-    if (Object.isNull(checkpoint))
-      return Resources.wholeFolderNoCheckpointReason;
-    return KeptSessions.isUnreadable(reply) || ReplyRun.hasPartialEvidence(reply.details) ? Resources.wholeFolderPartialEvidenceReason : null;
-  }
-
   private static endedBeforeItsTurn(reply: Message): boolean {
     return Object.isNull(ReplyProvenance.of(reply).nativeSessionId)
       && reply.details.every(t => t.kind === DetailKind.Note || t.kind === DetailKind.Error);
@@ -319,12 +319,9 @@ export class KeptSessions {
   }
 
   private async removeFromAsync(chatId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
-    const history = await this.messages.listOutlinesAsync(chatId, null);
-    const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-    const newest = kept[kept.length - 1];
-    const last = Object.isUndefined(newest) ? null : await this.messages.findAsync(newest.id);
-    const isReset = !Object.isNull(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
-    const forked = isReset ? null : await this.tryForkAsync(workingDirectory, last, going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
+    const last = await this.lastKeptAsync(await this.messages.listOutlinesAsync(chatId, null), sequence);
+    const request = await this.isResetAfterAsync(last, sequence) ? null : await this.forkRequestAsync(workingDirectory, last, going);
+    const forked = Object.isNull(request) ? null : await this.tryForkAsync(request);
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
       const members = going.some(t => KeptSessions.isUnreadable(t))
         ? (await this.chats.listMembersAsync(new ChatIdParams(chatId), transaction)).map(t => t.teammateId) : going.map(t => t.teammateId);
@@ -341,22 +338,45 @@ export class KeptSessions {
     });
   }
 
-  private async tryForkAsync(workingDirectory: string, kept: Message | null, removed: readonly Message[]): Promise<ForkedSession | null> {
+  private async keepsSessionAsync(target: Message, workingDirectory: string, going: readonly Message[]): Promise<boolean | null> {
+    const history = await this.messages.listOutlinesAsync(target.chatId, null);
+    if (!history.some(t => t.sequence < target.sequence))
+      return null;
+    if (going.some(t => t.author === MessageAuthor.Provider && t.inReplyTo === target.id && !Object.isNull(t.teammateId)))
+      return false;
+    const last = await this.lastKeptAsync(history, target.sequence);
+    return await this.isResetAfterAsync(last, target.sequence) ? null : !Object.isNull(await this.forkRequestAsync(workingDirectory, last, going));
+  }
+
+  private async lastKeptAsync(history: readonly Message[], sequence: number): Promise<Message | null> {
+    const newest = history.findLast(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
+    return Object.isUndefined(newest) ? null : await this.messages.findAsync(newest.id);
+  }
+
+  private async isResetAfterAsync(last: Message | null, sequence: number): Promise<boolean> {
+    return !Object.isNull(last) && await ParticipantContext.isResetSinceAsync(this.messages, last, sequence);
+  }
+
+  private async forkRequestAsync(workingDirectory: string, kept: Message | null, going: readonly Message[]): Promise<ForkRequest | null> {
     const provenance = kept?.provenance;
-    if (Object.isNullOrUndefined(provenance) || Object.isNull(provenance.nativeSessionId) || Object.isNull(provenance.nativeTurnId))
+    if (Object.isNullOrUndefined(provenance) || String.isNullOrWhitespace(provenance.nativeSessionId) || String.isNullOrWhitespace(provenance.nativeTurnId))
       return null;
     if (!this.registry.has(provenance.requested.kind) || !this.registry.get(provenance.requested.kind).descriptor.supportsFork)
       return null;
-    if (removed.some(t => !Object.isNullOrUndefined(t.provenance?.nativeSessionId) && t.provenance.nativeSessionId !== provenance.nativeSessionId))
+    if (going.some(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId) && !Object.isNullOrUndefined(t.provenance?.nativeSessionId)
+      && t.provenance.nativeSessionId !== provenance.nativeSessionId))
       return null;
     const provider = Object.isNull(provenance.providerId) ? null : await this.providers.findAsync(provenance.providerId);
     if (!Object.isNull(provenance.providerId) && Object.isNull(provider))
       return null;
+    return new ForkRequest(provider, workingDirectory, provenance.nativeSessionId, provenance.nativeTurnId, provenance.requested);
+  }
+
+  private async tryForkAsync(request: ForkRequest): Promise<ForkedSession | null> {
     try {
-      const request = new ForkRequest(provider, workingDirectory, provenance.nativeSessionId, provenance.nativeTurnId, provenance.requested);
-      const adapter = this.registry.get(provenance.requested.kind);
+      const adapter = this.registry.get(request.requested.kind);
       const forked = await this.registry.usingAsync(adapter, () => adapter.forkSession(request));
-      return new ForkedSession(provenance.requested.kind, provenance.providerId, forked.nativeSessionId, forked.resumeAt);
+      return new ForkedSession(request.requested.kind, request.provider?.id ?? null, forked.nativeSessionId, forked.resumeAt);
     }
     catch {
       return null;

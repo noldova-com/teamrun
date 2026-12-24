@@ -686,6 +686,8 @@ export class Resources {
   public static readonly sessionKeptField: string = "sessionKept";
   public static readonly restoreRefusalField: string = "restoreRefusal";
   public static readonly wholeFolderReasonField: string = "wholeFolderReason";
+  public static readonly noRestoreReasonField: string = "noRestoreReason";
+  public static readonly keepsSessionField: string = "keepsSession";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly approvalIdField: string = "approvalId";

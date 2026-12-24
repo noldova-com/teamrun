@@ -4013,6 +4013,14 @@ export declare class Resources {
    */
   public static readonly restoreRefusalField: string;
   /**
+   * Name of a rewind scope's field that says why no files can go back: `noRestoreReason`.
+   */
+  public static readonly noRestoreReasonField: string;
+  /**
+   * Name of a rewind scope's field that says whether the next reply still knows what was said before: `keepsSession`.
+   */
+  public static readonly keepsSessionField: string;
+  /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
   public static readonly chatField: string;
@@ -12958,9 +12966,10 @@ export declare class ChatScratchCleanResult {
 }
 
 /**
- * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows, and
+ * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows,
  * why one with Restore files would put back the whole folder, as it was before the first removed
- * reply, rather than only the files the removed replies changed.
+ * reply, rather than only the files the removed replies changed, why it could put back no files at all, and whether the next reply still knows
+ * what was said before.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -12975,17 +12984,29 @@ export declare class ChatRewindScope {
    * How many replies the rewind removes, without those of wakes the chat doesn't show; `null` from a runtime part that doesn't count them.
    */
   public readonly replies: number | null;
+  /**
+   * Why a restore would put back no files, in plain words: no checkpoint was taken, the chat's folder changed or no reply is removed; `null` when it
+   * would put files back, when the parameters ask for no restore, and from a runtime part that doesn't say.
+   */
+  public readonly noRestoreReason: string | null;
+  /**
+   * Whether the next reply still knows what was said before, since the provider's session goes on: `false` when it starts fresh and is told it, `null`
+   * when nothing was said before or a reset leaves nothing to tell, and from a runtime part that doesn't say.
+   */
+  public readonly keepsSession: boolean | null;
 
   /**
    * Initializes the scope.
    * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
    * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
+   * @param noRestoreReason Why the restore would put back no files; `null`, the default, when it would.
+   * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
    */
-  public constructor(wholeFolderReason: string | null, replies?: number | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason` and `keepsSession`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.

@@ -7654,13 +7654,21 @@ export declare class Resources {
    */
   public static readonly checkpointFolderChangedRefusal: string;
   /**
-   * Why a rewind with Restore files puts back the whole folder when a later removed reply took no checkpoint.
+   * Why a rewind with Restore files puts back the whole folder: a later removed reply took no checkpoint, or a removed reply's changed files aren't all known.
    */
-  public static readonly wholeFolderNoCheckpointReason: string;
+  public static readonly wholeFolderReason: string;
   /**
-   * Why a rewind with Restore files puts back the whole folder when a removed reply's changed files aren't all known.
+   * Why the Rewind dialog's box is off when no checkpoint was taken before the message's reply.
    */
-  public static readonly wholeFolderPartialEvidenceReason: string;
+  public static readonly noFileCopyReason: string;
+  /**
+   * Why the Rewind dialog's box is off when the checkpoint was taken of a folder the chat no longer works in.
+   */
+  public static readonly folderChangedReason: string;
+  /**
+   * Why the Rewind dialog's box is off when the rewind removes no reply.
+   */
+  public static readonly noReplyToUndoReason: string;
   /**
    * Why a rewind restored no files, in plain words, by the checkpoints module's outcome.
    */

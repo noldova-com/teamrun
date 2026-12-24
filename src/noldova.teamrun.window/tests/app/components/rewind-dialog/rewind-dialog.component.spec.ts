@@ -10,8 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, Message,
-  MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatRewindScope, ChatRewindParams, ChatRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import type { MockInstance } from "vitest";
@@ -20,12 +19,14 @@ import { RewindDialogComponent } from "../../../../src/app/components/rewind-dia
 import type { RewoundDraft } from "../../../../src/app/models/rewound-draft";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { DialogDescriptionFixture } from "../../../fixtures/dialog-description.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -37,6 +38,7 @@ describe("RewindDialogComponent", () => {
   let closes: number;
   let draftsAtClose: (RewoundDraft | null)[];
   let announce: MockInstance<Announcer["announce"]>;
+  let clock: FakeClock;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const settle = async (): Promise<void> => {
@@ -56,22 +58,13 @@ describe("RewindDialogComponent", () => {
   };
   const ids = (): readonly string[] => store.history()?.held.map(t => t.id) ?? [];
   const rewound = (): ChatRewindResult => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], 2, true);
-  const kinds: readonly ProviderKind[] = [new ProviderKind("copilot", "GitHub Copilot", true), new ProviderKind("antigravity", "Antigravity", true),
-    new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities()),
-    new ProviderKind("cursor", "Cursor", true, false, null, null, false, null, false, null, false, null,
-      SampleData.abilities({ [ProviderAbility.Fork]: AbilityCell.cannot("it offers no fork") }))];
-  const reply = (sequence: number, kind: string, teammateId: string | null = null): Message => new Message(`r${sequence}`, "c1", sequence,
-    MessageAuthor.Provider, "m1", MessageStatus.Completed, [],
-    new Provenance(null, new RequestedSettings(kind, null, null), new ObservedSettings(kind, null, null, null), "s1", false),
-    SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId, Object.isNull(teammateId) ? null : "Reviewer");
-  const asked = (sequence: number): Message => new Message(`u${sequence}`, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed,
-    [SampleData.detail(0, DetailKind.Text, "again")], null, SampleData.timestamp, null, SampleData.timestamp);
-  const showing = (messages: readonly Message[]): ((t: FakeWindowPartContext) => void) => (t: FakeWindowPartContext): void => {
-    t.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, ...messages], false, false).toJson());
-    t.answer(MethodName.ProviderKindList, () => kinds.map(u => u.toJson()));
-  };
   const text = (): string | undefined => field(".nol-teamrun-rewind-text").textContent?.trim();
-  const reason = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder.";
+  const reason = "TeamRun can't tell every file those replies changed, so the whole folder goes back.";
+  const noCopy = "TeamRun saved no copy of the files before this message.";
+  const scoped = (scope: ChatRewindScope): ((t: FakeWindowPartContext) => void) => (t: FakeWindowPartContext): void => {
+    t.answer(MethodName.ChatRewindScope, () => scope.toJson());
+  };
+  const progress = (): string | null => element().querySelector(".nol-teamrun-rewind-progress")?.textContent ?? null;
   const wholeFolder = (t: FakeWindowPartContext): void => {
     t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(reason).toJson());
   };
@@ -80,7 +73,8 @@ describe("RewindDialogComponent", () => {
     message: Message = SampleData.userMessage): Promise<void> => {
     context = SampleData.createContext();
     configure(context);
-    TestBed.configureTestingModule({ providers: [{ provide: DialogTokens.titleId, useValue: "nol-teamrun-dialog-title" }] });
+    clock = new FakeClock(0);
+    TestBed.configureTestingModule({ providers: [{ provide: DialogTokens.titleId, useValue: "nol-teamrun-dialog-title" }, { provide: ClockService, useValue: clock }] });
     announce = vi.spyOn(TestBed.inject(Announcer), "announce");
     store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -107,7 +101,7 @@ describe("RewindDialogComponent", () => {
     await create(t => t.answer(MethodName.ChatRewind, () => rewound().toJson()));
 
     expect(element().querySelector(".nol-dialog-title")?.textContent).toBe(Resources.rewindTitle);
-    expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+    expect(text()).toBe(Resources.rewindRemovedText);
     expect(field(".nol-teamrun-restore-files").textContent?.trim()).toBe(Resources.restoreFilesLabel);
     expect(box().checked).toBe(true);
     expect(field(".nol-teamrun-confirm").textContent?.trim()).toBe(Resources.rewindConfirmLabel);
@@ -121,13 +115,13 @@ describe("RewindDialogComponent", () => {
   });
 
   it.each([
-    { replies: 3, removed: "This message and everything after it will be removed, including 3 replies." },
-    { replies: 1, removed: "This message and everything after it will be removed, including 1 reply." },
+    { replies: 3, removed: "This removes this message and everything after it, including 3 replies." },
+    { replies: 1, removed: "This removes this message and everything after it, including 1 reply." },
     { replies: 0, removed: Resources.rewindRemovedText }
   ])("says how many replies the rewind removes when it removes $replies", async ({ replies, removed }) => {
     await create(t => t.answer(MethodName.ChatRewindScope, () => new ChatRewindScope(null, replies).toJson()));
 
-    await Wait.until(() => expect(text()).toBe(`${removed} ${Resources.rewindKeptText}`));
+    await Wait.until(() => expect(text()).toBe(removed));
     expect(note()).toBeNull();
   });
 
@@ -139,38 +133,109 @@ describe("RewindDialogComponent", () => {
     reference.componentRef?.setInput("message", SampleData.userMessage);
 
     DialogDescriptionFixture.expectDescribedBy(await DialogDescriptionFixture.focusedAsync(".nol-teamrun-confirm"),
-      [`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`]);
+      [Resources.rewindRemovedText]);
 
     await DialogDescriptionFixture.closeAsync(reference);
   });
 
   it.each([
-    { kind: "copilot", name: "GitHub Copilot" },
-    { kind: "antigravity", name: "Antigravity" }
-  ])("says in the sentence every provider without a fork shares that $name can't fork when the reply the rewind keeps is its", async ({ kind, name }) => {
-    await create(showing([reply(1, kind), asked(2)]), true, asked(2));
+    { keepsSession: true, next: "The next reply still knows what was said before." },
+    { keepsSession: false, next: "The next reply starts fresh and is told what was said before; in a long chat, only the latest part." }
+  ])("says what the next reply knows when it keeps the session is $keepsSession", async ({ keepsSession, next }) => {
+    await create(scoped(new ChatRewindScope(null, 2, null, keepsSession)));
 
-    expect(text()).toBe(`${Resources.rewindRemovedText} ${name} can't fork a session, so the next reply starts a fresh one that is told what was said before.`);
-    expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.formatForkUnavailable(name)}`);
+    expect(text()).toBe(`This removes this message and everything after it, including 2 replies. ${next}`);
   });
 
-  it("gives the fork row's reason when the reply the rewind keeps is from a provider whose table says it can't fork", async () => {
-    await create(showing([reply(1, "cursor"), asked(2)]), true, asked(2));
+  it("turns the box off and says why when no files can go back, and rewinds without them", async () => {
+    await create(t => {
+      scoped(new ChatRewindScope(null, 2, noCopy))(t);
+      t.answer(MethodName.ChatRewind, () => rewound().toJson());
+    });
 
-    expect(text())
-      .toBe(`${Resources.rewindRemovedText} Cursor can't rewind within its session: it offers no fork. The next reply starts a fresh one that is told what was said before.`);
+    expect([box().checked, isDisabled(box())]).toEqual([false, true]);
+    expect(field(".nol-teamrun-rewind-no-files").textContent?.trim()).toBe(noCopy);
+    expect(field(".nol-teamrun-rewind-no-files").classList.contains("nol-field-message-warning")).toBe(false);
+    expect(note()).toBeNull();
+    expect(announce.mock.calls).toEqual([[noCopy, AnnouncementPoliteness.Polite]]);
+
+    await submit();
+
+    expect(ChatRewindParams.fromJson(context.parametersOf(MethodName.ChatRewind)).restoreFiles).toBe(false);
+    expect(closes).toBe(1);
+  });
+
+  it("says nothing about a rewind that ends within half a second", async () => {
+    const answer = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatRewind, () => answer.promise));
+    await submit();
+    clock.advance(499);
+    await settle();
+    const early = progress();
+    answer.resolve(rewound().toJson());
+    await Wait.until(() => expect(closes).toBe(1));
+
+    expect([early, progress(), clock.remaining, clock.running, announce.mock.calls]).toEqual([null, null, [], 0, []]);
   });
 
   it.each([
-    { case: "the kept reply's provider forks", messages: [reply(1, "codex"), asked(2)], target: asked(2) },
-    { case: "only a named teammate's reply follows a forking default teammate's", messages: [reply(1, "codex"), reply(2, "copilot", "t1"), asked(3)], target: asked(3) },
-    { case: "the kept reply's provider isn't listed", messages: [reply(1, "gemini"), asked(2)], target: asked(2) },
-    { case: "no reply is kept", messages: [reply(1, "copilot"), asked(2)], target: SampleData.userMessage },
-    { case: "the message isn't in the shown history", messages: [reply(1, "copilot")], target: asked(5) }
-  ])("keeps the general sentence when $case", async ({ messages, target }) => {
-    await create(showing(messages), true, target);
+    { restores: true, words: "Restoring files…" },
+    { restores: false, words: "Rewinding…" }
+  ])("says $words after half a second, adds the seconds after three, and tells a screen reader once", async ({ restores, words }) => {
+    const answer = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatRewind, () => answer.promise));
+    if (!restores)
+      box().click();
+    await submit();
+    const lines: (string | null)[] = [];
+    for (const passed of [500, 1_000, 1_000, 1_000, 9_000]) {
+      clock.advance(passed);
+      await settle();
+      lines.push(progress());
+    }
 
-    expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.rewindKeptText}`);
+    expect(lines).toEqual([words, words, words, `${words} 3s`, `${words} 12s`]);
+    expect(announce.mock.calls).toEqual([[words, AnnouncementPoliteness.Polite]]);
+
+    answer.resolve(rewound().toJson());
+    await Wait.until(() => expect(closes).toBe(1));
+    await settle();
+
+    expect([progress(), clock.running]).toEqual([null, 0]);
+  });
+
+  it("takes the words away when the rewind fails, and starts them again with the next try", async () => {
+    const first = new DeferredResponse();
+    const second = new DeferredResponse();
+    await create(t => t.answer(MethodName.ChatRewind, () => t.count(MethodName.ChatRewind) < 2 ? first.promise : second.promise));
+    await submit();
+    clock.advance(5_000);
+    clock.advance(1_000);
+    await settle();
+    const working = progress();
+    first.reject(new Error("The folder doesn't answer."));
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-dialog-error")?.textContent?.trim()).toBe("The folder doesn't answer."));
+    await settle();
+
+    expect([working, progress(), clock.running]).toEqual(["Restoring files… 6s", null, 0]);
+
+    await submit();
+    clock.advance(500);
+    await settle();
+
+    expect([progress(), element().querySelector(".nol-teamrun-dialog-error")]).toEqual(["Restoring files…", null]);
+    second.resolve(rewound().toJson());
+    await Wait.until(() => expect(closes).toBe(1));
+  });
+
+  it("stops its clock when the dialog goes while it rewinds", async () => {
+    await create(t => t.answer(MethodName.ChatRewind, () => new DeferredResponse().promise));
+    await submit();
+    clock.advance(500);
+    const running = clock.running;
+    fixture.destroy();
+
+    expect([running, clock.running]).toEqual([1, 0]);
   });
 
   it("asks for the count without the wakes' replies the chat doesn't show, also under an old saved on value of the removed Why a reply started", async () => {
@@ -278,22 +343,6 @@ describe("RewindDialogComponent", () => {
     expect(field<HTMLButtonElement>(".nol-teamrun-confirm").disabled).toBe(false);
   });
 
-  it("says the kept reply's provider can't fork for the chat on screen while an opened project sets it aside and no chat is selected", async () => {
-    await create(t => {
-      showing([reply(1, "copilot"), asked(2)])(t);
-      t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
-        .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
-    }, false, asked(2));
-    store.showConversation(SampleData.conversation.id);
-    await store.conversationInView(SampleData.conversation.id);
-
-    await store.openProject(SampleData.otherProject.rootPath);
-    await settle();
-
-    expect([store.selectedConversationId(), store.shownConversationId()]).toEqual([null, SampleData.conversation.id]);
-    expect(text()).toBe(`${Resources.rewindRemovedText} ${Resources.formatForkUnavailable("GitHub Copilot")}`);
-  });
-
   it("rewinds the message's own conversation, whichever conversation is selected", async () => {
     const elsewhere = new Message("m9", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "there")], null,
       SampleData.timestamp, null, SampleData.timestamp);
@@ -382,24 +431,6 @@ describe("RewindDialogComponent", () => {
       expect(getComputedStyle(field(".nol-teamrun-restore-files .nol-checkbox-text")).color).toBe(colourOf("text"));
     });
 
-    it("keeps the sentence for a provider without a fork in the text's place and colour, the box a form gap under it", async () => {
-      await create(showing([reply(1, "copilot"), asked(2)]), true, asked(2));
-      const probe = document.createElement("span");
-      probe.style.color = "var(--nol-text-muted)";
-      element().append(probe);
-      const muted = getComputedStyle(probe).color;
-      probe.remove();
-      const form = rect(field("form"));
-      const sentence = rect(field(".nol-teamrun-rewind-text"));
-      const restore = rect(field(".nol-teamrun-restore-files"));
-
-      expect(text()).toContain(Resources.formatForkUnavailable("GitHub Copilot"));
-      AppearanceFixture.expectPixels(sentence.top, form.top);
-      AppearanceFixture.expectPixels(sentence.left, form.left);
-      AppearanceFixture.expectPixels(restore.top - sentence.bottom, space(3));
-      expect(getComputedStyle(field(".nol-teamrun-rewind-text")).color).toBe(muted);
-    });
-
     it("puts the box a form gap under the text, and a refusal below them a step away, each from the form's start edge", async () => {
       await create(t => t.fail(MethodName.ChatRewind, "A reply in this conversation is in progress."));
       await submit();
@@ -439,6 +470,37 @@ describe("RewindDialogComponent", () => {
       expect(whole.right).toBeLessThanOrEqual(form.right + 0.5);
       expect(whole.height).toBeGreaterThan(0);
       expect(getComputedStyle(field(".nol-teamrun-rewind-whole-folder")).color).toBe(warning);
+    });
+
+    it("puts why the box is off under it like the warning, in the muted colour", async () => {
+      await create(scoped(new ChatRewindScope(null, 2, noCopy)));
+      const form = rect(field("form"));
+      const restore = rect(field(".nol-teamrun-restore-files"));
+      const why = rect(field(".nol-teamrun-rewind-no-files"));
+
+      AppearanceFixture.expectPixels(why.top - restore.bottom, space(3) + space(1));
+      AppearanceFixture.expectPixels(why.left, form.left);
+      expect(why.right).toBeLessThanOrEqual(form.right + 0.5);
+      expect(getComputedStyle(field(".nol-teamrun-rewind-no-files")).color).toBe(getComputedStyle(field(".nol-teamrun-rewind-text")).color);
+    });
+
+    it("puts the words of its work at the start of the buttons' row, in the muted colour, and moves no button", async () => {
+      await create(t => t.answer(MethodName.ChatRewind, () => new DeferredResponse().promise));
+      const places = (): readonly number[] => [".nol-teamrun-cancel", ".nol-teamrun-confirm"].map(t => rect(field(t))).flatMap(t => [t.left, t.top, t.bottom]);
+      const before = places();
+      const height = rect(field("nol-dialog")).height;
+      await submit();
+      clock.advance(500);
+      clock.advance(12_000);
+      await settle();
+      const words = rect(field(".nol-teamrun-rewind-progress"));
+
+      expect(progress()).toBe("Restoring files… 12s");
+      expect(places()).toEqual(before);
+      AppearanceFixture.expectPixels(rect(field("nol-dialog")).height, height);
+      expect(words.right).toBeLessThanOrEqual(rect(field(".nol-teamrun-cancel")).left);
+      expect(words.left).toBeLessThan(rect(field(".nol-teamrun-cancel")).left - 50);
+      expect(getComputedStyle(field(".nol-teamrun-rewind-progress")).color).toBe(getComputedStyle(field(".nol-teamrun-rewind-text")).color);
     });
 
     it("puts Close as a text button before Rewind, half a rem apart, with Rewind at the end of the actions", async () => {

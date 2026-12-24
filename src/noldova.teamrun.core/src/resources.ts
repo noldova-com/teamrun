@@ -2275,8 +2275,10 @@ export class Resources {
   public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
-  public static readonly wholeFolderNoCheckpointReason: string = "A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
-  public static readonly wholeFolderPartialEvidenceReason: string = "Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
+  public static readonly wholeFolderReason: string = "TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too.";
+  public static readonly noFileCopyReason: string = "TeamRun saved no copy of the files before this message.";
+  public static readonly folderChangedReason: string = "The chat's folder has changed since this message.";
+  public static readonly noReplyToUndoReason: string = "There is no reply to undo.";
   public static readonly restoreRefusals: ReadonlyMap<string, string> = new Map([
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
