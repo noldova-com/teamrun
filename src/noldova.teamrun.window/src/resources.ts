@@ -75,6 +75,7 @@ export class Resources {
   public static readonly nameTextSelector: string = ".name-text";
   public static readonly lightTimeSelector: string = ".nol-message-time";
   public static readonly lightStatsSelector: string = ".stats-button:not(.nol-icon-button)";
+  public static readonly lightStatsMeasuredSelector: string = "[style*='--nol-teamrun-stats-width:']";
   public static readonly lightLabelSelector: string = ".nol-message-label";
   public static readonly lightCopySelector: string = ".nol-message-copy";
   public static readonly lightTextSelector: string = ".nol-markdown-blocks";
@@ -90,6 +91,8 @@ export class Resources {
   public static readonly workedAttribute: string = "data-worked";
   public static readonly wordsAttribute: string = "data-words";
   public static readonly lightRoomMargin: number = 1;
+  public static readonly lightCopyLimit: number = 64;
+  public static readonly scrollInputEvents: readonly string[] = ["wheel", "pointerdown", "keydown"];
   public static readonly lightCodeHeight: number = 32;
   public static readonly editsInput: string = "edits";
   public static readonly headingWordsSelector: string = ".work-fixed";

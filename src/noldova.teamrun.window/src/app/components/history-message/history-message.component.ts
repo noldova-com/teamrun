@@ -182,7 +182,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private focusingApprovalId: string | null = null;
   private initialKeys: ReadonlySet<number> = new Set();
   private filePaths: readonly string[] = [];
-  private hasBeenPainted: boolean = false;
+  private hasBeenRendered: boolean = false;
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
   public readonly joinedGroup: InputSignal<ReplyPart | null> = input<ReplyPart | null>(null);
@@ -359,15 +359,15 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   public get isLaidOut(): boolean {
-    return this.hasBeenPainted && this.host.isConnected;
+    return this.hasBeenRendered && this.host.isConnected;
   }
 
   public constructor() {
     super();
     const leaveLight = inject(LightRowsService, { optional: true })?.offer(this);
-    afterNextRender(() => requestAnimationFrame(() => {
-      this.hasBeenPainted = true;
-    }));
+    afterNextRender(() => {
+      this.hasBeenRendered = true;
+    });
     inject(DestroyRef).onDestroy(() => {
       leaveLight?.();
       this.stepReveal.dispose();
