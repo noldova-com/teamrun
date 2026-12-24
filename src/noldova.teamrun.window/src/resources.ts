@@ -346,7 +346,6 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
-  public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
@@ -828,6 +827,12 @@ export class Resources {
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
   public static readonly gitAccountsSettingsPage: string = "git.accounts";
+  public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
+  public static readonly restoredModuleArgument: string = "module";
+  public static readonly backupMadeAtArgument: string = "backupMadeAt";
+  public static readonly restoreBackupLabel: string = "Restore the backup";
+  public static readonly backupGoneText: string = "The backup isn't there any more.";
+  public static readonly restoreProblemSelector: string = ".reply-restore-problem";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -3559,14 +3564,6 @@ export class Resources {
 
   public static formatGroupedTimes(times: string): string {
     return `${Resources.timeJoint}${times}`;
-  }
-
-  public static formatEmptyReply(name: string, time: string, duration: string): string {
-    return `${name} · ${time} · ${duration}`;
-  }
-
-  public static formatEmptyReplies(count: number): string {
-    return count === 1 ? "1 empty reply" : `${count} empty replies`;
   }
 
   public static formatSentChat(title: string): string {

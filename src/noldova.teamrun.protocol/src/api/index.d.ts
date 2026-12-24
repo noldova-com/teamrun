@@ -1660,7 +1660,12 @@ export declare enum MethodName {
    * Deletes older backups that are kept, once the person was asked and agreed. Parameters: `DailyBackupLetGoParams`. Result: a boolean, whether all
    * of them are gone. Only the window may ask.
    */
-  DailyBackupLetGo = "DailyBackupLetGo"
+  DailyBackupLetGo = "DailyBackupLetGo",
+  /**
+   * Finds when the newest checked backup was made that TeamRun's damaged database can be restored from. Parameters: none. Result: that time as an
+   * ISO 8601 date and time, or `null` while no read found damage, when no backup passed its check or when Noldova Desktop can't restore.
+   */
+  RestorableBackupRead = "RestorableBackupRead"
 }
 
 /**
@@ -19581,7 +19586,11 @@ export declare enum ReplyAction {
   /**
    * The provider isn't signed in, or its service refused the sign-in: sign in on the Providers page. The error detail's text says so itself.
    */
-  SignIn = "SignIn"
+  SignIn = "SignIn",
+  /**
+   * TeamRun's database is damaged: restore it from a backup that passed its check, while `MethodName.RestorableBackupRead` finds one.
+   */
+  RestoreBackup = "RestoreBackup"
 }
 
 /**
