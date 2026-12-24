@@ -351,7 +351,10 @@ export { WorkerMessagePreparer } from "../services/messages/worker-message-prepa
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";
 export { ProgramOutput } from "../services/programs/program-output.js";
 export { DriveTargets } from "../services/projects/drive-targets.js";
+export { KnownDrives } from "../services/projects/known-drives.js";
 export { ShareWalk } from "../services/projects/share-walk.js";
+export { DriveList } from "../models/drive-list.js";
+export { KnownDrive } from "../models/known-drive.js";
 export { ReachedFolder } from "../models/reached-folder.js";
 export { FolderProbe } from "../services/projects/folder-probe.js";
 export { FileWithin } from "../services/projects/file-within.js";

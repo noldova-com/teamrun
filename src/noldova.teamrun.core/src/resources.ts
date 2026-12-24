@@ -889,6 +889,10 @@ export class Resources {
     return `Windows gave the target of drive ${letter}: with characters it can't print.`;
   }
 
+  public static formatDriveKindQuestion(letter: string): string {
+    return `(Get-CimInstance -Query "SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='${letter}:'").DriveType`;
+  }
+
   public static formatProviderUpdateFailed(kind: string): string {
     return `Looking after the providers' updates failed: ${kind}.`;
   }
@@ -1119,7 +1123,17 @@ export class Resources {
   public static readonly substitutedDrivesFileName: string = "subst.exe";
   public static readonly mappedDrivesFileName: string = "net.exe";
   public static readonly mappedDriveArgument: string = "use";
+  public static readonly volumesFileName: string = "mountvol.exe";
+  public static readonly volumeDrivePattern: RegExp = /^\s+([A-Z]):\\\s*$/gmu;
+  public static readonly mappedLetterPattern: RegExp = /\s([A-Z]):\s+\\\\/gu;
   public static readonly driveQuestionLimit: number = 1_000;
+  public static readonly driveListLimit: number = 5_000;
+  public static readonly driveKindFileName: string = "WindowsPowerShell\\v1.0\\powershell.exe";
+  public static readonly driveKindArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
+  public static readonly localDriveKindPattern: RegExp = /^[2356]$/u;
+  public static readonly networkDriveKind: string = "4";
+  public static readonly driveKindLimit: number = 30_000;
+  public static readonly driveListAge: number = 10_000;
   public static readonly driveNotMappedExitCode: number = 2;
   public static readonly maximumLinkedFileLines: number = 6;
   public static readonly linkedFileLineBreakPattern: RegExp = /\r?\n/u;

@@ -14,7 +14,7 @@ import { mock } from "node:test";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CommandWrites, Resources, ToolPaths, ToolWindows, TurnDetail, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { CommandWrites, KnownDrive, KnownDrives, Resources, ToolPaths, ToolWindows, TurnDetail, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams, DetailKind, type Message, type MessageDetail, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings,
   RequestedSettings
@@ -159,6 +159,34 @@ export class LeftAlonePathsTests {
     }
 
     Assert.areEqual(String.empty, looks.at(t => t.includes("server.invalid")));
+  }
+
+  @TestMethod
+  @windowsOnly
+  public neverLooksAtAFileOnADriveThatLeadsToAnotherShareOrIsNotKnownOnWindows(): void {
+    using directory = new TemporaryDataDirectory();
+    const root = LeftAlonePathsTests.folder(join(directory.path, "repo"));
+    const steps = [
+      { writes: ["Q:\\a.txt"], unnamedWrites: [] },
+      { writes: ["\\\\?\\Q:\\a.txt"], unnamedWrites: [] },
+      { cwd: "Q:\\plans", writes: ["a.txt"], unnamedWrites: [] },
+      { writes: ["R:\\a.txt"], unnamedWrites: [] }
+    ];
+    const known = mock.method(KnownDrives.shared, "find", (letter: string) => letter === "Q" ? new KnownDrive("\\\\server.invalid\\share") : null);
+    using looks = new DiskLooks();
+
+    try {
+      for (const step of steps) {
+        const writes = new CommandWrites(root, Date.now());
+        writes.note(step);
+        Assert.isFalse(writes.changesSince(() => false).isComplete);
+      }
+    }
+    finally {
+      known.mock.restore();
+    }
+
+    Assert.areEqual(String.empty, looks.at(t => /\b[qr]:|server\.invalid/iu.test(t)));
   }
 
   @TestMethod

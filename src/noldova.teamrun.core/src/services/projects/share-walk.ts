@@ -60,8 +60,8 @@ export class ShareWalk {
   private async nextOfAsync(path: string, paths: ToolPaths): Promise<string | null> {
     let current = paths.startOf(path);
     const rest = path.slice(current.length);
-    const letter = ShareWalk.letterOf(current);
-    if (!Object.isNull(letter) && !paths.folders.some(t => ShareWalk.letterOf(win32.parse(t).root) === letter)) {
+    const letter = paths.otherDriveOf(path);
+    if (!Object.isNull(letter)) {
       const target = await this.driveTargetOfAsync(letter);
       if (!Object.isNull(target))
         return win32.join(target, rest);
@@ -76,9 +76,5 @@ export class ShareWalk {
         return win32.resolve(folder, link, ...parts.slice(index + 1));
     }
     return null;
-  }
-
-  private static letterOf(root: string): string | null {
-    return Resources.driveRootPattern.exec(root)?.[1]?.toUpperCase() ?? null;
   }
 }
