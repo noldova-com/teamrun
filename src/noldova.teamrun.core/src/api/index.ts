@@ -86,6 +86,7 @@ export type { IProviderUpdateSettings } from "../interfaces/i-provider-update-se
 export type { IUnaskedUpdate } from "../interfaces/i-unasked-update.js";
 export type { IOrganizationService } from "../interfaces/i-organization.service.js";
 export type { IMessagePreparer } from "../interfaces/i-message-preparer.js";
+export type { IClock } from "../interfaces/i-clock.js";
 export type { ITimer } from "../interfaces/i-timer.js";
 export type { ICommandStarter } from "../interfaces/i-command-starter.js";
 export type { IPreparedCommand } from "../interfaces/i-prepared-command.js";
@@ -224,6 +225,7 @@ export { PreparedContent } from "../models/prepared-content.js";
 export { PreparedMessage } from "../models/prepared-message.js";
 export { SearchedText } from "../models/searched-text.js";
 export { StepPace } from "../services/step-pace.js";
+export { StepSize } from "../services/step-size.js";
 export { OutsideReply } from "../models/outside-reply.js";
 export { OutsideReplyState } from "../enums/outside-reply-state.js";
 export { EventSubscription } from "../models/event-subscription.js";

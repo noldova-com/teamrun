@@ -6675,11 +6675,28 @@ export declare class Resources {
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
   /**
-   * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
+   * The time one step of a reclaim may hold the runtime's thread, as `StepSize` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times as long as the commit a reclaim's step may take where that is longer than `reclaimStepMilliseconds`, as on a disk whose
+   * commit is slow.
+   */
+  public static readonly reclaimStepGrowth: number;
+  /**
+   * The longest a reclaim's step aims to hold the runtime's thread, in milliseconds, since a person feels a longer one. Where the commit alone takes
+   * nearly that long or longer, the step's own work may add `reclaimStepMilliseconds` to it, which hardly lengthens the step.
+   */
+  public static readonly reclaimStepLimit: number;
+  /** What an earlier step still counts for `StepSize` with each step after it. */
+  public static readonly reclaimStepMemory: number;
+  /**
+   * How far apart the sizes of the remembered steps must be to tell the commit's time from the work's: their variance over the square of their
+   * mean.
+   */
+  public static readonly reclaimStepSpread: number;
   /**
    * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
@@ -11870,8 +11887,15 @@ export declare class UnflushedTransaction {
 export declare class StepPace {
   /**
    * @param timer Waits out the rests; Node's own timers by default.
+   * @param clock Times the steps; Node's own `performance` by default.
    */
-  public constructor(timer?: ITimer);
+  public constructor(timer?: ITimer, clock?: IClock);
+
+  /**
+   * Tells the time a step is measured with.
+   * @returns The clock's milliseconds.
+   */
+  public now(): number;
 
   /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
@@ -11913,6 +11937,31 @@ export declare class StepPace {
    * @returns A promise that resolves once that time is over.
    */
   public shareAsync(milliseconds: number): Promise<void>;
+}
+
+/**
+ * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`. On a disk whose commit is slow, a
+ * smaller step ends no sooner, so there it may take `Resources.reclaimStepGrowth` times as long as the commit, up to `Resources.reclaimStepLimit`,
+ * or `Resources.reclaimStepMilliseconds` longer than a commit that alone takes about that limit. Where the work itself is slow, the steps stay
+ * small.
+ */
+export declare class StepSize {
+  /**
+   * @param smallest The first step's size, and the least a step may be.
+   * @param largest The most a step may be.
+   */
+  public constructor(smallest: number, largest: number);
+
+  /** The next step's size. */
+  public get value(): number;
+
+  /**
+   * Sizes the next step, at most twice the last one, by the line through the last steps' sizes and times, on which a later step counts more: where it
+   * starts is the commit's time, and how it rises is the time of each unit of work. While the sizes are too close to each other for that, a
+   * larger one is tried, or half the size when a large step took longer than `Resources.reclaimStepLimit`.
+   * @param milliseconds How long the step of the current size took.
+   */
+  public update(milliseconds: number): void;
 }
 
 /**
@@ -12876,12 +12925,13 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
+   * @param clock Times a reclaim's steps; Node's own `performance` by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues, clock?: IClock): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -19324,6 +19374,17 @@ export declare class ComputerUseGrantTimings {
    * @returns The timings.
    */
   public static createDefault(): ComputerUseGrantTimings;
+}
+
+/**
+ * Tells the time that work is measured with, as Node's own `performance` does, so that a test can say how long it took.
+ */
+export interface IClock {
+  /**
+   * Tells the time.
+   * @returns The milliseconds since any fixed start.
+   */
+  now(): number;
 }
 
 /**

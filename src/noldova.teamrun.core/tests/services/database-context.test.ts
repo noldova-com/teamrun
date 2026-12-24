@@ -24,6 +24,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { LegacyDatabaseContext } from "../fixtures/legacy-database-context.fixture.js";
 import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
+import { SlowCommitClock } from "../fixtures/slow-commit-clock.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
 import { TestDatabase } from "../fixtures/test-database.fixture.js";
@@ -279,6 +280,30 @@ export class DatabaseContextTests {
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
     Assert.areEqual("", log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async aReclaimsStepsGrowOnADiskWhoseCommitAloneTakesLongerThanAStepShould(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const clock = new SlowCommitClock();
+    await using context = await TestDatabase.openFlushedAsync(directory.path, null, new RecordedRests(), clock);
+    const connection = context.database.connection;
+    await DatabaseContextTests.keepPagesAsync(connection, Resources.vacuumStepPages * 2);
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages);
+    const smallest = Math.ceil(await DatabaseContextTests.countFreeAsync(connection) / Resources.firstVacuumStepPages);
+    await DatabaseContextTests.oweBothAsync(context);
+    using steps = new StatementTrap(connection, t => {
+      if (t.text.startsWith(DatabaseContextTests.VACUUM_STEP))
+        clock.commit();
+      return t;
+    });
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    const vacuums = steps.statements.filter(t => t.startsWith(DatabaseContextTests.VACUUM_STEP));
+
+    Assert.isTrue(vacuums.length > 1 && vacuums.length < smallest / 2, `${vacuums.length} steps, ${smallest} of the smallest`);
+    Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
   }
 
   @TestMethod

@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { DataSource, DbContextOptionsBuilder, type DbContextOptions } from "@noldova/context.data";
 import type { SqlConnection, SqlMigration } from "@noldova/context.data.sql";
-import { DatabaseContext, type ILog, type ITimer, Resources } from "@noldova/teamrun.core";
+import { DatabaseContext, type IClock, type ILog, type ITimer, Resources, StoredValues } from "@noldova/teamrun.core";
 
 import { RecordedRests } from "./recorded-rests.fixture.js";
 import { TemporaryDataDirectory } from "./temporary-data-directory.fixture.js";
@@ -34,9 +34,10 @@ export class TestDatabase {
     return TestDatabase.migrateAsync(directory, log, location);
   }
 
-  public static async openFlushedAsync(directory: string, log: ILog | null = null, timer: ITimer = new RecordedRests()): Promise<DatabaseContext> {
+  public static async openFlushedAsync(directory: string, log: ILog | null = null, timer: ITimer = new RecordedRests(),
+    clock?: IClock): Promise<DatabaseContext> {
     await TestDatabase.copyEmptyAsync(join(directory, TestDatabase.FILE_NAME));
-    return DatabaseContext.openAsync(directory, log, timer);
+    return DatabaseContext.openAsync(directory, log, timer, new StoredValues(), clock);
   }
 
   public static async migrateAsync(directory: string, log: ILog | null = null,
