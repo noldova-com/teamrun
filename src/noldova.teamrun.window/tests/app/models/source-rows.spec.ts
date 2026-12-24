@@ -39,8 +39,6 @@ describe("SourceRows", () => {
     [SampleData.detail(0, DetailKind.Text, "Run the tests.")], null, at, null, at);
   const notedWake = (id: string, sequence: number): Message =>
     HistorySamples.sentWake(id, sequence, "Bob replied.", HistorySamples.wakeView, ["The folder has changed."]);
-  const wakeFrom = (id: string, sequence: number, name: string, chatId: string): Message =>
-    HistorySamples.sentWake(id, sequence, "Replied.", { wakeChatId: chatId, wakeReplies: [{ name, status: MessageStatus.Completed, text: "Done." }] }, []);
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -135,21 +133,6 @@ describe("SourceRows", () => {
     expect(rows.emptyRepliesTo(wake)).toEqual([empty]);
     expect([countedOn([wake]), countedOn([empty]), countedOn([wake, empty])]).toEqual([["m1"], [], ["m1"]]);
     expect(countedOn([working, earlier, question, running, spoken])).toEqual(["m2"]);
-  });
-
-  it("names each source once and keeps the names while they stay the same", () => {
-    const messages = [wakeFrom("m0", 0, "Bob", "c8"), wakeFrom("m1", 1, "Bob", "c8"), wakeFrom("m2", 2, "Bob", "c9"), wakeFrom("m3", 3, "Ann", "c8")];
-    const rows = rowsOf(messages);
-    const names = rows.sourceLabels();
-    const namesNow = (): readonly string[] => rows.sourceLabels().map(t => t.name);
-
-    expect(names.map(t => [t.name, t.chat])).toEqual(["Bob", "Ann"].map(t => [Resources.formatReplyFrom(t), Resources.sentChatGone]));
-    rows.source.upsert(asked("m4", 4));
-    expect(rows.sourceLabels()).toBe(names);
-    rows.source.upsert(wakeFrom("m3", 3, "Dan", "c8"));
-    expect(namesNow()).toEqual(["Bob", "Dan"].map(t => Resources.formatReplyFrom(t)));
-    rows.source.upsert(wakeFrom("m5", 5, "Eve", "c8"));
-    expect(namesNow()).toEqual(["Bob", "Dan", "Eve"].map(t => Resources.formatReplyFrom(t)));
   });
 
   it("finds the message shown before one, past hidden turns and runs", () => {

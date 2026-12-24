@@ -7,15 +7,6 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <p class="sent-line reply-line" [id]="labelId()">
-  @for (source of sourceLabels(); track $index) {
-    <span class="label-size" aria-hidden="true">
-      <span [attr.data-text]="source.name"></span>
-      @if (source.chat !== null) {
-        <span [attr.data-text]="source.chat"></span>
-      }
-      <span class="chevron-size"></span>
-    </span>
-  }
   <span class="sender-label">
     <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" (click)="toggle()"><span class="fold-text">{{ label() }}</span></button>
     @if (chat(); as shown) {
@@ -23,13 +14,10 @@ LICENSE file in the root directory of this source tree.
     } @else if (received().chatId !== null) {
       <span class="sent-chat-gone">{{ chatLabel() }}</span>
     }
-    <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
-      (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   </span>
-  @for (longest of longestTimes(); track $index) {
-    <span class="time-size" aria-hidden="true" [attr.data-text]="longest"></span>
-  }
-  <time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time>
+  <span class="reply-when">{{ resources.timeJoint }}<time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time></span>
+  <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
+    (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   @if (emptyReplies().length > 0) {
     <nol-teamrun-empty-reply-check [replies]="emptyReplies()" [isOpen]="rows().areRepliesOpen(message())" (toggled)="rows().toggleReplies(message())" />
   }

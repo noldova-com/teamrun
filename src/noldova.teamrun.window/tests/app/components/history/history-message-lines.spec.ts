@@ -25,7 +25,7 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     await feed.openAsync();
     await feed.clickAsync(".empty-reply");
 
-    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "12:02 PM | From Bob · Ready."]),
+    await Wait.until(() => expect(feed.lines()).toEqual(["1 message from Bob · 12:02 PM", "no time | From Bob · Ready."]),
       MarkdownWait.coldImport);
     expect([feed.rows(), feed.messageIds()]).toEqual([["1 message from Bob | 12:02 PM | check"], []]);
   });

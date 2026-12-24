@@ -11,54 +11,56 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
-.reply-line {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) max-content var(--nol-icon-button-target) minmax(0, 1fr);
-  column-gap: var(--nol-space-1);
+.reply-line + .sent-text {
+  padding-block-end: var(--nol-space-2);
 }
 
-.sender-label,
-.label-size {
+.sent-line.reply-line {
+  flex-wrap: nowrap;
+  min-height: var(--nol-row-height);
+}
+
+.reply-line > .sent-chevron:not(:last-child) {
+  margin-inline-end: 0;
+}
+
+.sender-label {
   display: flex;
-  grid-area: 1 / 1;
-  align-items: center;
+  flex: 0 1 auto;
   gap: var(--nol-space-1);
   min-width: 0;
 }
 
-.sender-label {
-  flex-wrap: wrap;
+.sender-label > * {
+  flex: 0 1 auto;
 }
 
-.label-size,
-.time-size {
-  height: 0;
+.fold-text,
+.sent-chat-gone {
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  visibility: hidden;
 }
 
-.chevron-size {
+.sender-label > :is(.sent-chat, .sent-chat-gone) {
+  flex-shrink: 1000;
+  min-width: 3ch;
+}
+
+@container (width < 18em) {
+  .sender-label > :is(.sent-chat, .sent-chat-gone) {
+    display: none;
+  }
+}
+
+.reply-when {
   flex: none;
-  width: var(--nol-icon-button-target);
-  margin-inline-start: calc(var(--nol-teamrun-chevron-gap) - var(--nol-space-1) - var(--nol-teamrun-chevron-inset));
+  white-space: pre;
 }
 
-.label-size > [data-text]::before,
-.time-size::before {
-  content: attr(data-text);
-}
-
-.time-size,
 .reply-time {
-  grid-area: 1 / 2;
-  justify-self: end;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.reply-time {
-  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
 }
 
 .reply-outcome {
@@ -67,13 +69,16 @@
 
 .reply-note {
   margin: 0;
-  padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
+  padding-block: max(0px, (var(--nol-row-height) - var(--nol-line-label)) / 2);
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+:is(.reply-line, .reply-note) + .reply-note {
+  margin-block-start: var(--nol-row-gap);
 }
 
 .clipped-note {

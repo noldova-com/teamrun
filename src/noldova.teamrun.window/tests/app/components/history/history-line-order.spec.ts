@@ -147,7 +147,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       const rows = (): readonly string[] => feed.all("[data-message-id=m3] :is(.run-text, .nol-markdown-paragraph)").map(t => t.textContent.trim());
 
       await Wait.until(() => expect(rows()).toEqual(["Check the list", "The list is right.", "Ran 2 commands", "One link is old."]), MarkdownWait.coldImport);
-      expect(entries().at(-1)).toBe("12:03 PM | From Alice · Are the links right?");
+      expect(entries().at(-1)).toBe("no time | From Alice · Are the links right?");
     });
 
   describe.each([true, false])("with a listed empty text in the middle of a reply and only the last text shown %s", isLastTextOnly => {
@@ -173,7 +173,7 @@ describe("HistoryComponent with a reply's rows in the order they happened", () =
       const before = entries();
       await feed.putAsync(1, "m0", [...written, ...OrderedSteps.ran(3, "Open the page", 4)], MessageStatus.Running, 3);
 
-      expect([before, entries()]).toEqual([[asked, "12:03 PM | Check the list"],
+      expect([before, entries()]).toEqual([["no time | From Bob · Are the links right?", "no time | Check the list"],
         [asked, "12:03 PM | Check the list", "12:03 PM | Do", "12:04 PM | Open the page"]]);
     });
 

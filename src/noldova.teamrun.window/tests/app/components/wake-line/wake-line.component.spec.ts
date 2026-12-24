@@ -543,6 +543,16 @@ describe("WakeLineComponent", () => {
     expect(part.texts(".wake-reply-heading")).toEqual(["Bob · Stopped by you"]);
   });
 
+  it.each([
+    { kind: "its sender and the chat", chatId: "c1", end: null, words: ["From Alice", "in First"] },
+    { kind: "its sender when the chat is deleted", chatId: "c-gone", end: null, words: ["From Alice", "in a deleted chat"] },
+    { kind: "no sender when no reply came", chatId: "c1", end: ProtocolResources.wakeLostEnd, words: ["No reply", "from First"] }
+  ])("names $kind as the other lines of a chat do when it stands alone", async ({ chatId, end, words }) => {
+    part = await WakeLinePart.createAsync(new WakeReceived(chatId, Object.isNull(end) ? [reply] : [], end, null), SampleData.userMessage, true);
+
+    await Wait.until(() => expect([part.text(".wake-toggle"), part.text(".wake-chat, .wake-chat-gone")]).toEqual(words));
+  });
+
   it("shows no notes under a teammate's message, only under a person's", async () => {
     const noted = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Note, "Sent by the schedule.", null, SampleData.timestamp)], SampleData.provenance, SampleData.timestamp, SampleData.timestamp,

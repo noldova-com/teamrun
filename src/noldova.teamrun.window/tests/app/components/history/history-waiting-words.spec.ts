@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -221,7 +222,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     expect([remove.getAttribute("aria-label"), remove.getAttribute("aria-description")]).toEqual([Resources.removeFromQueueLabel, "From Carol, 12:03 PM"]);
   });
 
-  it("takes the word off a row once the message's turn comes, and moves nothing to another line", async () => {
+  it("takes the word off a row once the message's turn comes, and moves it only by the smaller gap of rows that wait no more", async () => {
     startAt("a line");
     waits("Carol");
     await feed.openAsync();
@@ -231,10 +232,12 @@ describe("HistoryComponent with the words of messages that wait for their turn",
       const { top, height } = row.getBoundingClientRect();
       return [top, height, Required.of(row.querySelector(".work-text")).getBoundingClientRect().left];
     };
-    const before = read();
+    const [top, ...place] = read();
     await feed.putAsync(next - 1, `m${String(next - 2)}`, [], MessageStatus.Running, 3);
+    const [moved, ...after] = read();
 
-    expect([feed.all(".work-waits").length, read()]).toEqual([0, before]);
+    expect([feed.all(".work-waits").length, after]).toEqual([0, place]);
+    AppearanceFixture.expectPixels(Number(top) - Number(moved), AppearanceFixture.measureLook("space-1") - AppearanceFixture.measureLook("row-gap"));
     expect(feed.shownTexts(".work-text")).toContain("From Carol · Carol asks.");
   });
 

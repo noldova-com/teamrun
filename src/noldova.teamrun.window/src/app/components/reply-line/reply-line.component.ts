@@ -20,7 +20,6 @@ import { Resources } from "../../../resources";
 import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
-import type { SourceLabel } from "../../models/source-label";
 import type { SourceRows } from "../../models/source-rows";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -43,7 +42,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
   host: {
-    class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-open]": "isOpen()", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",
+    class: "nol-teamrun-column", "[class.nol-teamrun-reply-line-flashing]": "flashStart() !== null",
     "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()", "[attr.data-line]": "replyIndex()"
   }
 })
@@ -103,9 +102,6 @@ export class ReplyLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.rows().isLineOpen(this.message(), this.replyIndex()));
   protected readonly chatLabel: Signal<string | null> = computed(() =>
     this.rows().labels.chatLabelOf(this.reply().name, this.received().chatId));
-  protected readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => this.rows().sourceLabels());
-  protected readonly longestTimes: Signal<readonly string[]> = computed(() => Resources.longestTimes
-    .map(t => this.times.time(t).replace(Resources.digitPattern, Resources.widestDigit)));
   protected readonly emptyReplies: Signal<readonly Message[]> = computed(() =>
     this.replyIndex() === this.received().replies.length - 1 ? this.rows().emptyRepliesTo(this.message()) : []);
   protected readonly flashDelay: Signal<number | null> = computed(() => {
