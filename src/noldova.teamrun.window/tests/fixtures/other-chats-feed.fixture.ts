@@ -87,6 +87,11 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
   }
 
+  public urgent(name: string, text: string, minute: number, into: string | null): this {
+    const payload = Object.isNull(into) ? { urgent: true } : { urgent: true, steeredInto: into };
+    return this.fromWith(name, [new MessageDetail(0, DetailKind.Text, text, payload, OtherChatsFeed.at(minute))], minute);
+  }
+
   public count(): number {
     return this.messages.length;
   }

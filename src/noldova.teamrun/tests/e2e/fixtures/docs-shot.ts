@@ -14,6 +14,7 @@ import { type Locator, type Page, expect } from "playwright/test";
 import { DocsWords } from "./docs-words.ts";
 import type { IDocsFrame } from "./i-docs-frame.ts";
 import { PointerPlace } from "./pointer-place.ts";
+import type { TeamRunApp } from "./teamrun-app.fixture.ts";
 
 export class DocsShot {
   public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
@@ -66,6 +67,18 @@ export class DocsShot {
       async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }));
   }
 
+  public static async takeDownToAsync(app: TeamRunApp, name: string, target: Locator, last: Locator): Promise<void> {
+    await DocsShot.shootAsync(app.page, name, null, async () => {
+      const { x, y, width, height } = await DocsShot.downToAsync(target, last);
+      const shot = await app.page.screenshot({ animations: "disabled", caret: "hide" });
+      const scale = await app.page.evaluate(() => devicePixelRatio);
+      return Buffer.from(await app.electronApp.evaluate(({ nativeImage }, { image, frame }) => nativeImage.createFromBuffer(Buffer.from(image, "base64")).crop(frame).toPNG().toString("base64"), {
+        image: shot.toString("base64"),
+        frame: { x: Math.round(x * scale), y: Math.round(y * scale), width: Math.round(width * scale), height: Math.round(height * scale) }
+      }), "base64");
+    });
+  }
+
   private static async insideAsync(target: Locator): Promise<IDocsFrame> {
     await target.scrollIntoViewIfNeeded();
     return target.evaluate(t => {
@@ -84,6 +97,14 @@ export class DocsShot {
       throw new Error("The docs shot's frame or the element it starts at isn't shown.");
     const top = Math.max(box.y, start.y - DocsShot.ABOVE);
     return { x: box.x, y: top, width: box.width, height: box.y + box.height - top };
+  }
+
+  private static async downToAsync(target: Locator, last: Locator): Promise<IDocsFrame> {
+    const { x, y, width } = await DocsShot.insideAsync(target);
+    const end = await last.boundingBox();
+    if (Object.isNull(end))
+      throw new Error("The docs shot's last element isn't shown.");
+    return { x, y, width, height: Math.ceil(end.y + end.height + DocsShot.MARGIN - y) };
   }
 
   private static async spanAsync(first: Locator, last: Locator): Promise<IDocsFrame> {

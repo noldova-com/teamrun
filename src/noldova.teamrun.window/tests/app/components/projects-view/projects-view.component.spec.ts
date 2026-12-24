@@ -81,6 +81,7 @@ import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -2473,6 +2474,12 @@ describe("ProjectsViewComponent", () => {
     });
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("shows a unit's cut name whole in a tooltip", async () => {
+      await createOrganization();
+
+      expect(CutTooltip.of(organizationRow("Marketing"))).toBe("Marketing");
+    });
 
     it("centres a teammate's status dot in the twistie's column and starts its name where a department's name starts", async () => {
       await createOrganization();

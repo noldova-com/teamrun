@@ -19,6 +19,7 @@ import { KeptReplies } from "./kept-replies";
 import { MessageHeaders } from "./message-headers";
 import { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
+import { ReplySection } from "./reply-section";
 import type { SourceChoices } from "./source-choices";
 import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
@@ -58,6 +59,19 @@ export class NameFolds {
 
   public chooseSections(ids: readonly string[], isOpen: boolean): void {
     this.choices.names.update(t => isOpen && ids.every(u => t.has(u)) ? t : new Set(isOpen ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
+  }
+
+  public openSteer(reply: Message, steerId: string | null): void {
+    const steers = this.rows.reasons.steersOf(reply);
+    const steer = steers.find(t => t.id === steerId);
+    if (Object.isUndefined(steer) || FormatterService.isPersonsSteer(steer) || !ChatDetails.lastTextOnly())
+      return;
+    const at = FormatterService.steeredAtOf(steer);
+    const key = steers.findLast(t => MessageHeaders.isOwnWords(t) && FormatterService.steeredAtOf(t) < at)?.id ?? reply.id;
+    if (key === this.keyOf(reply))
+      this.setOpen(reply, true);
+    else
+      this.chooseSections([key], true);
   }
 
   public isClosed(message: Message): boolean {
@@ -140,13 +154,15 @@ export class NameFolds {
 
   private countsIn(part: ReplyPart, message: Message): readonly string[] {
     const lines = part.lines.filter(t => !this.staysInView(t));
-    const messages = [...part.members, ...lines.flatMap(t => t.messages)].map(t => t.id === message.id ? message : t);
+    const members = part.members.map(t => t.id === message.id ? message : t);
+    const messages = [...members, ...lines.flatMap(t => t.messages)];
     const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? [this.formatter.endedTaskOf(t)].filter(task => !Object.isNull(task)));
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
     const reminders = tasks.filter(t => t.kind === ProtocolResources.wakeReminderTask).length;
     const failed = tasks.filter(t => t.hasFailed).length;
     const ended = tasks.length;
-    const received = lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From);
+    const steered = members.flatMap(t => ReplySection.receivedIn(t, this.rows.reasons.steersOf(t))).flatMap(t => this.rows.work.receivedEntriesOf(t));
+    const received = [...lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From), ...steered].sort((a, b) => a.message.sequence - b.message.sequence);
     const names = [...new Set(received.flatMap(t => t.names))];
     const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders);
     const told = [finished, RequestEntry.tallyOf(lines.flatMap(t => t.requests))].filter(t => t.length > 0);

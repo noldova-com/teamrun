@@ -93,8 +93,6 @@ Previous and next recent chat move through your five most recent chats, and stop
 
 ### View
 
-- **Show organization:** opens your first organization.
-  See [Organization](organization.md).
 - **Manage teammates:** opens [Teammates](teammates.md).
 - **Manage providers:** opens [Providers](providers.md).
 - **Manage MCP servers:** opens [MCP servers](mcp-servers.md).

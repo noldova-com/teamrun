@@ -396,6 +396,16 @@ export class ProjectsServiceTests {
     Assert.areEqual(1, count?.readInteger("count"));
   }
 
+  @TestMethod
+  public async tellsWhereAPathLeadsFromItsTextWhenItIsOnAShareNoFolderNames(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await TestDatabase.openAsync(directory.path);
+
+    const found = await ProjectsServiceTests.create(context).followFolderAsync("\\\\far\\share\\plans", ["C:\\repo"]);
+
+    Assert.areEqual(JSON.stringify(["\\\\far\\share\\plans", false]), JSON.stringify([found?.path, found?.isNear]));
+  }
+
   private static create(context: DatabaseContext, chats: IChatsService = new ChatsService(context)): ProjectsService {
     return new ProjectsService(context, chats, null, null, ProjectsServiceTests.probe(new HeldFolderStat(), new ManualTimer()), null);
   }

@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <div nolPopover class="details" [label]="label()">
   <div class="head">
-    <nol-teamrun-teammate-avatar [teammate]="teammate()" [decorative]="true" />
+    <span class="avatar"><nol-teamrun-teammate-avatar [teammate]="teammate()" [decorative]="true" /></span>
     <div class="who">
       <span class="name">{{ teammate().name }}</span>
       @if (place()) {

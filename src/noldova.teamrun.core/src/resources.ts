@@ -885,6 +885,10 @@ export class Resources {
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
   public static readonly saveProviderUpdate: string =
     "INSERT INTO providerUpdates (kind, json) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET json = excluded.json";
+  public static formatDriveTargetUnreadable(letter: string): string {
+    return `Windows gave the target of drive ${letter}: with characters it can't print.`;
+  }
+
   public static formatProviderUpdateFailed(kind: string): string {
     return `Looking after the providers' updates failed: ${kind}.`;
   }
@@ -1103,6 +1107,20 @@ export class Resources {
   public static readonly maximumLinkedFolderChecks: number = 2;
   public static readonly maximumLinkedFileBytes: number = 4_096;
   public static readonly maximumLinkHops: number = 40;
+  public static readonly driveRootPattern: RegExp = /^(?:\\\\[?.]\\)?([a-z]):\\?$/iu;
+  public static readonly substitutedDrivePattern: RegExp = /^([A-Z]):\\: => (.+?)\s*$/gmu;
+  public static readonly substitutedSharePrefixPattern: RegExp = /^UNC\\/u;
+  public static readonly sharePrefix: string = "\\\\";
+  public static readonly mappedDrivePattern: RegExp = /\s(\\\\[^\\\s].*?)\s*$/mu;
+  public static readonly unprintedPathPattern: RegExp = /[?\uFFFD]/u;
+  public static readonly systemRootVariable: string = "SystemRoot";
+  public static readonly windowsSystemRoot: string = "C:\\Windows";
+  public static readonly windowsSystemFolderName: string = "System32";
+  public static readonly substitutedDrivesFileName: string = "subst.exe";
+  public static readonly mappedDrivesFileName: string = "net.exe";
+  public static readonly mappedDriveArgument: string = "use";
+  public static readonly driveQuestionLimit: number = 1_000;
+  public static readonly driveNotMappedExitCode: number = 2;
   public static readonly maximumLinkedFileLines: number = 6;
   public static readonly linkedFileLineBreakPattern: RegExp = /\r?\n/u;
   public static readonly linkedFileLineBreak: string = "\n";

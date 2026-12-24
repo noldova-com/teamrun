@@ -24,6 +24,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { Resources } from "../../../../src/resources";
 import { Clock } from "../../../fixtures/clock.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
@@ -172,6 +173,8 @@ describe("WaitingLineComponent", () => {
 
     expect(shown).toEqual(["Run command: npm test", true, "Run command: npm test", true]);
     expect(folders).toEqual([undefined, "/data"]);
+    await part.showAsync(1);
+    expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
   });
 
   it("reads a request's cut input once its card opens, and says until then that a part isn't shown", async () => {

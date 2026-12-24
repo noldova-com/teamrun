@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { ReferenceState } from "@noldova/git.hosting.protocol";
 import { PageKind } from "@noldova/teamrun.protocol";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { OrganizationCardField } from "../../enums/organization-card-field";
@@ -23,6 +24,7 @@ import { TeammateWorkReader } from "../../services/teammate-work.reader";
 
 @Component({
   selector: "nol-teamrun-teammate-work",
+  imports: [TooltipDirective],
   templateUrl: "./teammate-work.component.html",
   styleUrls: ["./teammate-work.component.css"]
 })
