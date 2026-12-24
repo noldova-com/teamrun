@@ -15923,6 +15923,14 @@ export declare class ToolPaths {
    * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
+
+  /**
+   * Tells whether a path is on this computer or on the same network share as one of the folders, by its text alone; nothing looks at the path.
+   * A mapped drive counts as on this computer.
+   * @param path The absolute path.
+   * @returns Whether it is; always true elsewhere than on Windows.
+   */
+  public isNear(path: string): boolean;
 }
 
 /**

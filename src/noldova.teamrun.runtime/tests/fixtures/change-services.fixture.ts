@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
@@ -45,6 +46,8 @@ export class ChangeServices {
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
   public attachRefusal: Error | null = null;
+  public platform: string = process.platform;
+  public realPathOfAsync: (path: string) => Promise<string> = realpath;
 
   public get projectsService(): IProjectsService {
     return new FakeProjectsService(this);
@@ -81,6 +84,7 @@ export class ChangeServices {
   }
 
   public createSubjects(): ChangeSubjects {
-    return new ChangeSubjects(this.projectsService, this.chatsService, this.teammatesService, this.providersService, this.organizationService);
+    return new ChangeSubjects(this.projectsService, this.chatsService, this.teammatesService, this.providersService, this.organizationService, this.platform,
+      t => this.realPathOfAsync(t));
   }
 }

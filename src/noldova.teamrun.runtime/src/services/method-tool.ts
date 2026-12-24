@@ -67,10 +67,10 @@ export class MethodTool implements IToolHandler {
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, refusal));
     const placing = Object.isNull(this.placer) ? null : teammateId;
     const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.chatIdField] !== chatId)
-      ? await this.askAsync(call, payload, placing) : null;
+      ? await this.askAsync(call, payload, placing, chatId) : null;
     const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
     const counts = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
-    const folder = asked?.folder ?? null;
+    const folder = await asked?.locateAsync?.() ?? asked?.folder ?? null;
     const placed = Object.isNull(folder) ? counts
       : { ...counts, [Object.hasOwn(counts, Resources.rootPathField) ? Resources.rootPathField : Resources.folderField]: folder };
     const token = this.senders?.senderTokenOf(call.session) ?? null;
@@ -169,8 +169,8 @@ export class MethodTool implements IToolHandler {
     return (await this.chats.findAsync(chatId))?.projectId ?? null;
   }
 
-  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>, placing: string | null): Promise<ChangeView | null> {
-    const found = await this.subjects.viewOfAsync(this.change, payload);
+  private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>, placing: string | null, chatId: string): Promise<ChangeView | null> {
+    const found = await this.subjects.viewOfAsync(this.change, payload, chatId);
     if (Object.isNull(found) && this.change.guard === ChangeGuard.Organization)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.organizationSubjectMissing));
     if (Object.isNull(found))
@@ -188,7 +188,7 @@ export class MethodTool implements IToolHandler {
     });
     if (!outcome.isAllowed)
       throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
-    if ((await this.subjects.viewOfAsync(this.change, payload))?.state !== view.state)
+    if ((await this.subjects.viewOfAsync(this.change, payload, chatId))?.state !== view.state)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
     return view;
   }

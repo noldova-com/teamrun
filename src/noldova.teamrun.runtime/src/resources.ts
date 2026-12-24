@@ -988,6 +988,10 @@ export class Resources {
     return `The folder "${folder}" can't be read or didn't answer in time, so nothing changed.`;
   }
 
+  public static formatFolderElsewhere(folder: string, real: string): string {
+    return `The folder "${folder}" is really "${real}", so nothing changed. Ask again with "${real}" if that is the folder you mean.`;
+  }
+
   public static formatChatInProject(title: string): string {
     return `The chat "${title}" is in a project, whose folder is its main folder, so nothing changed.`;
   }

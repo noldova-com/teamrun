@@ -45,6 +45,13 @@ export class ToolPaths {
     }
   }
 
+  public isNear(path: string): boolean {
+    if (this.platform !== Resources.windowsPlatform)
+      return true;
+    const share = ToolPaths.shareOf(path);
+    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share) || this.folders.some(t => this.realShareOf(t) === share);
+  }
+
   private follow(path: string): string | null {
     let target = path;
     for (let hops = 0; hops <= Resources.maximumLinkHops; hops++) {
@@ -72,11 +79,6 @@ export class ToolPaths {
       this.plain.add(current);
     }
     return null;
-  }
-
-  private isNear(path: string): boolean {
-    const share = ToolPaths.shareOf(path);
-    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share) || this.folders.some(t => this.realShareOf(t) === share);
   }
 
   private realShareOf(folder: string): string | null {
