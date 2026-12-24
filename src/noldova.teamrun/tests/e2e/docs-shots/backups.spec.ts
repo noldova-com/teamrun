@@ -75,6 +75,7 @@ test("the settings and troubleshooting pages' shots of the daily backup: its row
   Backups.damage(app);
 
   const damaged = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  await expect(ChatDocks.dockOf(damaged, "Left")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
   await ChatDocks.expandDockAsync(damaged, "Left");
   await damaged.getByRole("button", { name: "Maximize the left dock", exact: true }).click();
   const card = damaged.locator("nol-module-failure-card:visible").first();
