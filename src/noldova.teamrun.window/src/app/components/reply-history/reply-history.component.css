@@ -71,15 +71,17 @@ nol-virtual-list {
   min-height: 0;
 }
 
-:host > :is(.nol-teamrun-reply-unreadable, .nol-teamrun-reply-empty, .nol-teamrun-reply-loading, .nol-teamrun-reply-failure) {
+:host > :is(.nol-teamrun-reply-empty, .nol-teamrun-reply-loading, .nol-teamrun-reply-failure) {
   margin: var(--nol-view-padding-block) var(--nol-content-padding-inline);
 }
 
 .nol-teamrun-reply-unreadable {
   flex: none;
+  margin: 0;
+  padding: calc(var(--nol-view-padding-block) + var(--nol-space-2)) var(--nol-content-padding-inline) 0;
+  color: var(--nol-text-muted);
 }
 
-.nol-teamrun-reply-unreadable,
 .nol-teamrun-reply-empty {
   margin: 0;
   padding: var(--nol-space-2);

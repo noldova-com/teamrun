@@ -743,6 +743,8 @@ describe("ReplyHistoryComponent", () => {
     const list = element().querySelector("nol-virtual-list") as HTMLElement;
     expect(line.textContent).toBe("TeamRun can't read some messages of this chat.");
     expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().top);
+    const row = element().querySelector("nol-teamrun-reply-history-row") as HTMLElement;
+    AppearanceFixture.expectPixels(line.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(line).paddingInlineStart), row.getBoundingClientRect().left);
     expect(element().querySelector(".nol-teamrun-reply-failure")).toBeNull();
   });
 
