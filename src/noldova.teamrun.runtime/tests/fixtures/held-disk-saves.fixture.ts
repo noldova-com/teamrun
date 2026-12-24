@@ -51,6 +51,10 @@ export class HeldDiskSaves implements IBackgroundSaves {
     return saved;
   }
 
+  public eraseDeletedAsync(): Promise<never> {
+    return Promise.reject(new Error("This double erases nothing."));
+  }
+
   public hold(): void {
     this.gate = Promise.withResolvers<void>();
     this.waited = Promise.withResolvers<void>();
