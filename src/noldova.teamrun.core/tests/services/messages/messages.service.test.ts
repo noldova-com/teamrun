@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -15,7 +15,8 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChangeEntity, FolderState, Resources, StepPace } from "@noldova/teamrun.core";
+import { ChangeEntity, FolderState, MessagesService, Resources, StepPace } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
   Approval,
   ApprovalKind,
@@ -1340,13 +1341,147 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsTheWrittenFoldersOfOneChatAtATimeInTheirOrderButTheShownChatFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chats: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+      chats.push(chat.id);
+      for (let j = 0; j < 4; j++)
+        await host.messages.insertAsync(MessagesServiceTests.said(chat.id, i * 4 + j + 1, "tm-ada", MessageStatus.Completed, "t2",
+          [MessagesServiceTests.wrote(`part-${j % 3}/a.ts`)]));
+    }
+    const ended: string[] = [];
+    let isReading = true;
+    let turns = 0;
+
+    const reads = chats.map(async (chatId, i) => {
+      const { folders } = await host.messages.listWrittenFoldersAsync(chatId, null, i === 3);
+      ended.push(`${i} ${folders.map(t => basename(t)).join(" ")}`);
+    });
+    const reading = Promise.all(reads).then(() => { isReading = false; });
+    while (isReading) {
+      await StepPace.yieldAsync();
+      turns++;
+    }
+    await reading;
+
+    Assert.areEqual("0 part-1 part-2 part-0|3 part-1 part-2 part-0|1 part-1 part-2 part-0|2 part-1 part-2 part-0", ended.join("|"));
+    Assert.isTrue(turns >= 6, String(turns));
+  }
+
+  @TestMethod
+  public async readsWrittenFoldersInOneQueryAndNoTextThatOnlyStandsBesideAPath(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const text = "a line of the file\n".repeat(400);
+    const long = `${"deep/".repeat(500)}a.ts`;
+    const tool = (index: number, name: string, input: JsonObject): MessageDetail => new MessageDetail(index, DetailKind.Command, name, { tool: name, input }, "t");
+    const files = Array.from({ length: 60 }, (_, i) => ({ path: `listed-${i}/a.ts`, kind: "add", diff: text }));
+    const beside = [tool(0, "Write", { file_path: "written/a.ts", content: text }), tool(1, "Read", { file_path: "read/a.ts", note: text })];
+    const stored = [tool(0, "Edit", { file_path: long, old_string: text, new_string: "x" }), tool(1, "Write", { file_path: "cut…", content: text }),
+      new MessageDetail(2, DetailKind.FileChange, "Changed files", { changes: files }, "t")];
+    const found: string[] = [];
+
+    for (const [index, details] of [beside, stored].entries()) {
+      const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+      const own = host.context.chatFolders.pathOf(chat.id);
+      await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", MessageStatus.Completed, "t2", details));
+      await host.context.messageShortening.whenEndedAsync();
+      using trap = new StatementTrap(host.context.database.connection);
+      const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
+      found.push(folders.map(t => relative(own, t)).join("|"));
+      Assert.areEqual(2, trap.count(Resources.selectChatWrittenReplies));
+      Assert.areEqual(index, trap.count(Resources.selectMessageContentData));
+    }
+
+    Assert.areEqual("written", found[0]);
+    Assert.areEqual([join(dirname(long)), "", ...files.map(t => dirname(t.path))].join("|"), found[1]);
+  }
+
+  @TestMethod
+  public async leavesOtherWorkAsMuchTimeAfterEachStepOfAChatsWrittenFoldersAsTheStepTook(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const timer = new ManualTimer();
+    const messages = new MessagesService(host.context, new StepPace(timer));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    const stepCost = 20;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      const start = performance.now();
+      while (t.text === Resources.selectChatWrittenReplies && performance.now() - start < stepCost);
+      return t;
+    });
+    let isRead = false;
+
+    const reading = messages.listWrittenFoldersAsync(chat.id, null).then(t => {
+      isRead = true;
+      return t;
+    });
+    const waits: boolean[] = [];
+    for (let step = 0; step < 2; step++) {
+      while (timer.pending === 0)
+        await StepPace.yieldAsync();
+      waits.push(isRead || timer.pendingWithin(stepCost - 1) > 0);
+      timer.advance(Resources.sharedPauseLimit);
+    }
+    const { folders } = await reading;
+
+    Assert.areEqual("false,false", waits.join());
+    Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
+  }
+
+  @TestMethod
+  public async countsNoWaitForTheDatabaseAsAStepOfAChatsWrittenFolders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const timer = new ManualTimer();
+    const messages = new MessagesService(host.context, new StepPace(timer));
+    const held = 200;
+    const asked = performance.now();
+
+    const holding = host.context.database.connection.runInTransactionAsync(async () => {
+      await StepPace.yieldAsync();
+      const start = performance.now();
+      while (performance.now() - start < held);
+    });
+    const reading = messages.listWrittenFoldersAsync(chat.id, null);
+    await holding;
+    await timer.delayed;
+    const shorter = timer.pendingWithin(Math.ceil(performance.now() - asked - held));
+    timer.advance(Resources.sharedPauseLimit);
+    await reading;
+
+    Assert.areEqual(1, shorter);
+  }
+
+  @TestMethod
+  public async readsTheNextChatsWrittenFoldersAfterAReadFailed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    let failures = 0;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      if (t.text === Resources.selectChatWrittenReplies && failures++ === 0)
+        throw new Error("The disk is gone.");
+      return t;
+    });
+
+    const failed = Assert.throwsAsync(() => host.messages.listWrittenFoldersAsync(chat.id, null), Error);
+    const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
+
+    Assert.areEqual("The disk is gone.", (await failed).message);
+    Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
+  }
+
+  @TestMethod
   public async readsAChatsWrittenFoldersThroughItsWrittenRepliesIndexWithoutSorting(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
-      .map(t => t.readString("detail"));
+    const query = new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1", -1, 1]);
 
-    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=?)")), plan.join("; "));
+    const plan = (await host.context.database.connection.queryAsync(query)).map(t => t.readString("detail"));
+
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=? AND sequence>?)")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 
@@ -1428,6 +1563,10 @@ export class MessagesServiceTests {
 
   private static provenance(): Provenance {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+  }
+
+  private static wrote(file: string): MessageDetail {
+    return new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path: file, kind: "update", diff: null }] }, "t");
   }
 
   private static said(chatId: string, sequence: number, teammateId: string | null, status: MessageStatus, endedAt: string | null,

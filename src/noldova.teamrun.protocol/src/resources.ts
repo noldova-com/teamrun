@@ -314,6 +314,7 @@ export class Resources {
   public static readonly readOutputLanguageField: string = "readOutputLanguage";
   public static readonly readOutputNumberedField: string = "readOutputNumbered";
   public static readonly patchField: string = "patch";
+  public static readonly writingTools: readonly string[] = [Resources.editTool, Resources.multiEditTool, Resources.writeTool, Resources.notebookEditTool];
   public static readonly patchedTools: readonly string[] = [Resources.editTool, Resources.multiEditTool, Resources.writeTool];
   public static readonly newFilePatchStart: string = "@@ -0,0 ";
   public static readonly readOnlyField: string = "readOnly";
@@ -602,6 +603,7 @@ export class Resources {
   public static readonly noticesField: string = "notices";
   public static readonly isSendingField: string = "isSending";
   public static readonly unsentOnlyField: string = "unsentOnly";
+  public static readonly isShownField: string = "isShown";
   public static readonly helpersOnlyField: string = "helpersOnly";
   public static readonly hasLaterField: string = "hasLater";
   public static readonly awaitedField: string = "awaited";

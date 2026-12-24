@@ -14,9 +14,9 @@ import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { GitLinkReferences } from "@noldova/git.window";
-import { ContentClip, ContentRange, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
-  PlanStep, PlanStepStatus, Provenance, ReplyPanel,
-  ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
+import { Approval, ApprovalKind, ApprovalQuestion, ApprovalStatus, Chat, ContentClip, ContentRange, DetailKind, EventName, LinkedFile, LinkedFileReadParams, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName,
+  PlanStep, PlanStepStatus, Provenance, QuestionOption, ReplyPanel,
+  ReplyPlan, ReplySummary, ReplyUsage, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -25,19 +25,24 @@ import { userEvent } from "vitest/browser";
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
+import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
+import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OpenedStepCase } from "../../../fixtures/opened-step-case.fixture";
 import { PlanFold } from "../../../fixtures/plan-fold.fixture";
 import { PlanHeader } from "../../../fixtures/plan-header.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
@@ -62,6 +67,9 @@ describe("ReplyHistoryRowComponent", () => {
   const measured = (status: MessageStatus): Message => SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [],
     new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, "s1", false, null, null, new ReplyUsage(48_000, 1_250, 0.37, null)),
     SampleData.timestamp, SampleData.timestamp, null), status, [new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }, SampleData.timestamp)]);
+  const agentSteps = (own: readonly MessageDetail[]): readonly MessageDetail[] => [
+    new MessageDetail(0, DetailKind.SubAgent, "Read the page", new SubAgent("ta", "Explore", "Read the page", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 1200).toJson(), SampleData.timestamp),
+    ...own, new MessageDetail(5, DetailKind.Note, "The page is fine.", { toolUseId: "ta" }, SampleData.timestamp)];
   const openFile = (message: Message): void => {
     const identity = ReplySummary.fromMessage(message).files[0]?.past.identity as string;
     history.expansionOf(message.id).files.set(new Set([identity]));
@@ -134,17 +142,218 @@ describe("ReplyHistoryRowComponent", () => {
   });
 
   afterEach(() => {
+    AppearanceFixture.reset();
+    vi.restoreAllMocks();
+    BackgroundTaskStoreService.release(context);
     store.dispose();
   });
 
-  it("shows a reply's steps in the Activity panel as compact rows, not as tool-call cards", async () => {
+  it("shows a reply's steps in the Activity panel as the chat's own rows, with no card", async () => {
     const reply = edited("r1", "D:\\repo\\a.ts");
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
 
-    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block button.step")).toHaveLength(1));
-    expect(element().querySelector(".step-glyph")?.textContent).toBe("edit_document");
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-activity-block button.call-row")).toHaveLength(1));
+    expect(element().querySelector(".call-glyph")?.textContent).toBe("edit_document");
     expect(element().querySelector("nol-tool-call")).toBeNull();
+  });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark])("fills a step's input and output in the Activity panel in %s as an open row, apart from the panel", async mode => {
+    const reply = running(1);
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelector("button.call-row")).not.toBeNull());
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
+    const probe = element().appendChild(document.createElement("div"));
+    const [open, panel] = ["var(--nol-hover)", "var(--nol-window)"].map(t => {
+      probe.style.backgroundColor = t;
+      return getComputedStyle(probe).backgroundColor;
+    });
+    const fills = [".nol-tool-call-code", ".nol-tool-call-output"].map(t => getComputedStyle(within(element(), t)).backgroundColor);
+
+    expect(fills).toEqual([open, open]);
+    expect(open).not.toBe(panel);
+  });
+
+  it("gives a reply's steps in the Activity panel the kit's height and gap of a row, and the gap to a row, so no click there is lost", async () => {
+    const reply = running(3);
+    AppearanceFixture.apply();
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    element().style.setProperty("--nol-row-height", "30px");
+    element().style.setProperty("--nol-row-gap", "5px");
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(3));
+    const buttons = [...element().querySelectorAll("button.call-row")];
+    const rows = buttons.map(t => t.getBoundingClientRect());
+
+    rows.forEach((t, index) => {
+      AppearanceFixture.expectPixels(t.height, 30);
+      AppearanceFixture.expectPixels(t.top - Required.of(rows[0]).top, index * 35);
+    });
+    for (const [index, button] of buttons.slice(1).entries())
+      RowSize.expectGapAnswers(Required.of(buttons[index]), button);
+  });
+
+  it.each([
+    new OpenedStepCase("a command's output", ".nol-tool-call-section-label", ".nol-tool-call-output",
+      [new MessageDetail(0, DetailKind.Command, "> make\nbuilt", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp)]),
+    new OpenedStepCase("a thought", ".nol-markdown-paragraph", ".nol-markdown-paragraph",
+      [new MessageDetail(0, DetailKind.Reasoning, "Check the build.\n\nThen the tests.", null, SampleData.timestamp)]),
+    new OpenedStepCase("a sub-agent's text", ".nol-tool-call-section-label", ".sub-agent-output .nol-markdown-paragraph", agentSteps([])),
+    new OpenedStepCase("a sub-agent's own steps", ".nol-tool-call-section-label", ".nol-tool-call-children > :last-child .nol-tool-call-header", agentSteps([
+      new MessageDetail(1, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0)]))
+  ])("starts $content as far under its open step as any other, and leaves half a rem from its end to the next step", async ({ first, last, step }) => {
+    const next = new MessageDetail(9, DetailKind.Command, "> make test\npassed", { tool: "Bash", toolUseId: "t9" }, SampleData.timestamp);
+    const reply = SampleData.withStatus(running(0), MessageStatus.Completed, [...step, next]);
+    AppearanceFixture.apply();
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    element().style.setProperty("--nol-row-height", "1.5rem");
+    element().style.setProperty("--nol-row-gap", "0.125rem");
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(last)).not.toBeNull(), MarkdownWait.coldImport);
+    const box = (selector: string): DOMRect => Required.of([...element().querySelectorAll(selector)].at(-1)).getBoundingClientRect();
+    const start = within(element(), first);
+    const [row, following] = [...element().querySelectorAll("button.call-row")].map(t => t.getBoundingClientRect());
+    const line = start.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(start).lineHeight) / 2;
+    const measured = [line - Required.of(row).bottom, Required.of(following).top - box(last).bottom];
+    const expected = [AppearanceFixture.measureLook("button-compact-height") / 2, AppearanceFixture.measureLook("space-2")];
+
+    expect(measured).toEqual(expected.map(t => expect.closeTo(t, 0)));
+  });
+
+  it("sets a reply's steps half a rem inside its header and its end", async () => {
+    const reply = edited("r1", "D:\\repo\\a.ts");
+    AppearanceFixture.apply();
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelector(".calls")).not.toBeNull());
+    const block = within(element(), "nol-teamrun-activity-block").getBoundingClientRect();
+    const [first, last] = [within(element(), ".summary"), within(element(), ".calls")].map(t => t.getBoundingClientRect());
+    const [above, below, inset] = [Required.of(first).top - block.top, block.bottom - Required.of(last).bottom, AppearanceFixture.measureLook("space-2")];
+
+    AppearanceFixture.expectPixels(above, inset);
+    AppearanceFixture.expectPixels(below, inset);
+  });
+
+  it("brings the chat's page forward from an opened Browser step", async () => {
+    const reply = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null), MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Note, "mcp__teamrun__browser_click", { tool: "mcp__teamrun__browser_click", toolUseId: "t1", servedTool: "browser_click",
+        servedInput: {}, page: { url: "https://shop.test/cart", title: "Cart" } }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, "Clicked.", { toolUseId: "t1", isError: false }, SampleData.timestamp)]);
+    const show = vi.spyOn(ReplyLinksService.prototype, "showChatPage").mockImplementation(() => undefined);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".step-page")).not.toBeNull());
+    await click(".step-page");
+    const shown = show.mock.calls;
+
+    expect(shown).toEqual([["c1"]]);
+  });
+
+  it("says that only the step that asks waits while a sub-agent's question waits, and not the reply's own running command", async () => {
+    const agent = new MessageDetail(0, DetailKind.SubAgent, "One", new SubAgent("ta", null, "One", null, SubAgentStatus.Running, false).toJson(), SampleData.timestamp);
+    const reply = SampleData.withStatus(running(0), MessageStatus.AwaitingApproval, [agent,
+      new MessageDetail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b1" }, SampleData.timestamp, 0),
+      new MessageDetail(2, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "b2" }, SampleData.timestamp)]);
+    await store.initialize();
+    await store.selectConversation("c1");
+    context.emit(EventName.ApprovalCreated, new Approval("q1", "r1", ApprovalKind.Question, "AskUserQuestion", "Which platform?", { subAgent: "One" },
+      SampleData.approval.options, ApprovalStatus.Pending, null, SampleData.timestamp, null,
+      [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]).toJson());
+    await Wait.until(() => expect(store.pendingApprovalsOf("r1")).toHaveLength(1));
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-children .nol-tool-call-ending")?.textContent.trim()).toBe("· Waiting for your answer"));
+
+    expect(new CallRows(element()).endings()).toEqual(["", ""]);
+  });
+
+  it("names a chat in a sub-agent's result by its title, as the reply does, and leaves the id of one it doesn't know", async () => {
+    const id = "01a25bc9-0996-7788-bb07-1be963583aa3";
+    const unknown = "01a25bc9-0996-7788-bb07-1be963583aa4";
+    const reply = SampleData.withStatus(running(0), MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Read the page", new SubAgent("ta", null, "Read the page", null, SubAgentStatus.Completed, false).toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, `Asked from chat ${id}, not ${unknown}.`, { toolUseId: "ta" }, SampleData.timestamp)]);
+    vi.spyOn(store, "conversation").mockImplementation(t => t === id ? new Chat(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp) : null);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("button.call-row");
+
+    await Wait.until(() => expect(element().querySelector(".sub-agent-output p")?.textContent.trim()).toBe(`Asked from chat Release plan, not ${unknown}.`), MarkdownWait.coldImport);
+  });
+
+  it("reads no more details once the only step opened turns out to have nothing to open", async () => {
+    const working = (count: number): Message => SampleData.withStatus(running(count), MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp), ...running(count).details.slice(1)]);
+    let reply = working(2);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("button.call-row");
+    await Wait.until(() => expect(context.count(MethodName.MessageDetails)).toBe(1));
+    await settle(Required.of(reads[0]));
+    await Wait.until(() => expect(history.expansionOf("r1").activity().size).toBe(0));
+    reply = working(3);
+    await show(reply);
+    await settle(Promise.resolve());
+
+    expect(element().querySelectorAll(".call-row")).toHaveLength(3);
+    expect([context.count(MethodName.MessageDetails), context.count(MethodName.MessageDetailsAfter)]).toEqual([1, 0]);
+  });
+
+  it.each([MessageStatus.Completed, MessageStatus.Running])("keeps the focus on a step opened by keyboard that has nothing to open, in a reply that is %s", async status => {
+    const reply = SampleData.withStatus(running(0), status, [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp),
+      ...running(2).details.slice(1)]);
+    await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    within(element(), "button.call-row").focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(context.count(MethodName.MessageDetails)).toBe(1));
+    await settle(Required.of(reads[0]));
+    const isOffered = status === MessageStatus.Running;
+    await Wait.until(() => expect([element().querySelectorAll("button.call-row").length, history.expansionOf("r1").activity().size]).toEqual([isOffered ? 2 : 1, 0]));
+
+    await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".call-row")));
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe([...element().querySelectorAll("button.call-row")].at(-1));
+  });
+
+  it("leaves the focus where the person puts it next, once a step with nothing to open has it back while another step is open", async () => {
+    const working = (count: number): Message => SampleData.withStatus(running(count), MessageStatus.Running,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp), ...running(count).details.slice(1)]);
+    const first = pending();
+    let reply = working(2);
+    let answer = (): Promise<JsonValue> => first.promise;
+    await create(new Map([["r1", () => answer()]]), reply);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(2));
+    const [thought, command] = [...element().querySelectorAll<HTMLElement>("button.call-row")];
+    Required.of(command).click();
+    Required.of(thought).focus();
+    await userEvent.keyboard("{Enter}");
+    first.resolve(reply.toJson());
+    answer = () => Promise.resolve(reply.toJson());
+    await Wait.until(() => expect([...history.expansionOf("r1").activity()]).toEqual([1]));
+    await Wait.until(() => expect(document.activeElement).toBe(element().querySelector("div.call-row")));
+
+    within(element(), "div.call-row").blur();
+    reply = working(3);
+    await show(reply);
+    await Wait.until(() => expect(element().querySelectorAll(".call-row")).toHaveLength(3));
+    await settle(Promise.resolve());
+
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("shows a finished reply's tokens, time and cost after its time in its header in the Activity panel only, and its time alone without figures", async () => {
@@ -171,28 +380,28 @@ describe("ReplyHistoryRowComponent", () => {
     reply = running(4);
     await show(reply);
     expect(context.count(MethodName.MessageDetails)).toBe(0);
-    expect(element().querySelector(".step-body")).toBeNull();
+    expect(element().querySelector(".nol-tool-call-output")).toBeNull();
 
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
-    element().querySelectorAll<HTMLButtonElement>("button.step")[1]?.click();
-    await Wait.until(() => expect(element().querySelectorAll(".step-body")).toHaveLength(2));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
+    element().querySelectorAll<HTMLButtonElement>("button.call-row")[1]?.click();
+    await Wait.until(() => expect(element().querySelectorAll(".nol-tool-call-output")).toHaveLength(2));
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    element().querySelectorAll<HTMLButtonElement>("button.step")[1]?.click();
+    element().querySelectorAll<HTMLButtonElement>("button.call-row")[1]?.click();
     reply = running(5);
     await show(reply);
     await Wait.until(() => expect(context.count(MethodName.MessageDetailsAfter)).toBe(1));
     await settle(reads[1] as Promise<Message | null>);
     expect(afters.map(t => `${t.afterSequence} [${t.sequences.join(",")}]`)).toEqual(["3 []"]);
-    await click("button.step");
+    await click("button.call-row");
     reply = running(6);
     await show(reply);
     await settle(Promise.resolve());
 
     expect(context.count(MethodName.MessageDetails)).toBe(1);
     expect(context.count(MethodName.MessageDetailsAfter)).toBe(1);
-    expect(element().querySelectorAll("button.step")).toHaveLength(6);
-    expect(element().querySelector(".step-body")).toBeNull();
+    expect(element().querySelectorAll("button.call-row")).toHaveLength(6);
+    expect(element().querySelector(".nol-tool-call-output")).toBeNull();
   });
 
   it("reads the details again when the reply changes while they are read, and opens the step on the newer ones", async () => {
@@ -204,15 +413,15 @@ describe("ReplyHistoryRowComponent", () => {
     await fixture.whenStable();
     expect(context.count(MethodName.MessageDetails)).toBe(0);
 
-    element().querySelector<HTMLButtonElement>("button.step")?.click();
+    element().querySelector<HTMLButtonElement>("button.call-row")?.click();
     reply = running(3);
     await show(reply);
     first.resolve(running(2).toJson());
 
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
     expect(context.count(MethodName.MessageDetails)).toBe(1);
     expect(afters.map(t => `${t.afterSequence} [${t.sequences.join(",")}]`)).toEqual(["1 []"]);
-    expect(element().querySelectorAll("button.step")).toHaveLength(3);
+    expect(element().querySelectorAll("button.call-row")).toHaveLength(3);
   });
 
   it("puts an edit that lands while a read is in flight into the next read, and shows the newer diff", async () => {
@@ -238,20 +447,20 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
 
     reply = SampleData.withStatus(reply, MessageStatus.Running, [
       new MessageDetail(0, DetailKind.Command, "> step 0\nchanged 0", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ...running(5).details.slice(1)]);
     history.restoreChanged("r1", new Set([0]));
     await show(reply);
 
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nchanged 0"));
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("changed 0"));
     expect(afters.map(t => `${t.afterSequence} [${t.sequences.join(",")}]`)).toEqual(["2 [0]"]);
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    expect(element().querySelectorAll("button.step")).toHaveLength(5);
-    element().querySelectorAll<HTMLButtonElement>("button.step")[4]?.click();
-    await Wait.until(() => expect(element().querySelectorAll(".step-body")[1]?.textContent).toBe("> step 4\nout 4"));
+    expect(element().querySelectorAll("button.call-row")).toHaveLength(5);
+    element().querySelectorAll<HTMLButtonElement>("button.call-row")[4]?.click();
+    await Wait.until(() => expect(element().querySelectorAll(".nol-tool-call-output")[1]?.textContent).toBe("out 4"));
   });
 
   it("keeps the changed steps of a failed read for the next one", async () => {
@@ -260,8 +469,8 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => fails ? Promise.reject("The runtime stopped.") : Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
 
     fails = true;
     history.restoreChanged("r1", new Set([0]));
@@ -286,8 +495,8 @@ describe("ReplyHistoryRowComponent", () => {
     }]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
 
     history.restoreChanged("r1", new Set([0]));
     reply = running(3);
@@ -308,8 +517,8 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
 
     history.restoreChanged("r1", new Set(Array.from({ length: Resources.changedDetailsLimit + 1 }, (_, index) => index)));
     reply = running(3);
@@ -326,12 +535,12 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
 
-    await click("button.step");
+    await click("button.call-row");
     await settle(reads[0] as Promise<Message | null>);
 
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    expect(element().querySelector(".step-body")).toBeNull();
-    expect(element().querySelector("button.step")?.getAttribute("aria-expanded")).toBe("false");
+    expect(element().querySelector(".nol-tool-call-output")).toBeNull();
+    expect(element().querySelector("button.call-row")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("[role='alert'], [role='status']")).toBeNull();
   });
 
@@ -340,8 +549,8 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => Promise.resolve(reply?.toJson() ?? null)]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
+    await click("button.call-row");
+    await Wait.until(() => expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0"));
 
     reply = null;
     await show(running(3));
@@ -349,7 +558,7 @@ describe("ReplyHistoryRowComponent", () => {
     await settle(reads[1] as Promise<Message | null>);
 
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0");
+    expect(element().querySelector(".nol-tool-call-output")?.textContent).toBe("out 0");
     expect(element().querySelector("[role='alert']")).toBeNull();
   });
 
@@ -495,12 +704,12 @@ describe("ReplyHistoryRowComponent", () => {
       await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
       fixture.componentRef.setInput("panel", ReplyPanel.Activity);
       await fixture.whenStable();
-      await click("nol-teamrun-activity-block button.step");
+      await click("nol-teamrun-activity-block button.call-row");
 
-      await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-link-reference-chip")))
+      await Wait.until(() => expect(ShownText.of(within(element(), ".call-thought a.nol-link-reference-chip")))
         .toBe("octocat/hello-world#7 · Add a README"), MarkdownWait.coldImport);
       expect([...new Set(references.folders)]).toEqual(["D:\\repo"]);
-      within(element(), ".step-thought a.nol-link-reference-chip").click();
+      within(element(), ".call-thought a.nol-link-reference-chip").click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     } finally {
@@ -519,14 +728,14 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("nol-teamrun-activity-block button.step");
-    await Wait.until(() => expect(element().querySelector(".step-thought a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
 
-    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+    RightClick.on(within(element(), ".call-thought a.nol-link-reference-chip"));
     await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
     Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
     await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
-    RightClick.on(within(element(), ".step-thought a.nol-link-reference-chip"));
+    RightClick.on(within(element(), ".call-thought a.nol-link-reference-chip"));
     await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
     Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
 
@@ -544,10 +753,10 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentInstance.chosen.subscribe(() => chosen++);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
-    await click("nol-teamrun-activity-block button.step");
-    await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-markdown-link"))).toBe("the code"), MarkdownWait.coldImport);
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(ShownText.of(within(element(), ".call-thought a.nol-markdown-link"))).toBe("the code"), MarkdownWait.coldImport);
 
-    within(element(), ".step-thought a.nol-markdown-link").click();
+    within(element(), ".call-thought a.nol-markdown-link").click();
 
     await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\src/a.ts"]));
     expect(chosen).toBe(0);

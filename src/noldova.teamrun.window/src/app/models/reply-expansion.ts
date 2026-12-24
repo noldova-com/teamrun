@@ -15,7 +15,7 @@ import type { OpenFilePart } from "./open-file-part";
 export class ReplyExpansion {
   public readonly activity: WritableSignal<ReadonlySet<number>>;
   public readonly activityClosed: WritableSignal<ReadonlySet<number>>;
-  public readonly activityBodies: WritableSignal<ReadonlySet<number>>;
+  public readonly activityBare: WritableSignal<ReadonlySet<number>>;
   public readonly activityChildren: WritableSignal<ReadonlyMap<number, number>>;
   public readonly files: WritableSignal<ReadonlySet<string>>;
   public readonly wrappedFiles: WritableSignal<ReadonlySet<string>>;
@@ -30,7 +30,7 @@ export class ReplyExpansion {
   public constructor(opened: readonly number[] = []) {
     this.activity = signal(new Set(opened));
     this.activityClosed = signal(new Set());
-    this.activityBodies = signal(new Set());
+    this.activityBare = signal(new Set());
     this.activityChildren = signal(new Map());
     this.files = signal(new Set());
     this.wrappedFiles = signal(new Set());
@@ -53,7 +53,7 @@ export class ReplyExpansion {
   }
 
   public get hasChanges(): boolean {
-    const opened = this.activity().size + this.activityClosed().size + this.activityBodies().size + this.activityChildren().size + this.handovers().size;
+    const opened = this.activity().size + this.activityClosed().size + this.activityChildren().size + this.handovers().size;
     return opened > 0 ||
       this.hasFileChanges ||
       this.plan() ||

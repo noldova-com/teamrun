@@ -17,8 +17,8 @@ export class RowSize {
     AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(row, part).borderTopLeftRadius), AppearanceFixture.measureLook(corner));
   }
 
-  public static expectGap(upper: Element, lower: Element): void {
-    AppearanceFixture.expectPixels(lower.getBoundingClientRect().top - upper.getBoundingClientRect().bottom, AppearanceFixture.measureLook("row-gap"));
+  public static expectGap(upper: Element, lower: Element, gap: string = "row-gap"): void {
+    AppearanceFixture.expectPixels(lower.getBoundingClientRect().top - upper.getBoundingClientRect().bottom, AppearanceFixture.measureLook(gap));
   }
 
   public static expectGapAnswers(upper: Element, lower: Element): void {

@@ -38,6 +38,7 @@ import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
+import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
@@ -512,6 +513,34 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual("true", seen.join(","));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsTheInstalledAndADownloadedAppServerInAProcessGroupOfItsOwn(isDownloaded: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const program = isDownloaded ? new ChosenAppServerProgram(host.command.withArguments("app-server"), "/downloads/codex-app-server") : null;
+    const adapter = host.keepAdapter(new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings,
+      host.versionReader, host.timer, undefined, null, null, undefined, undefined, host.idleTimer, program));
+
+    await adapter.listModels(null);
+    const servers = starter.started.filter(t => t.arguments.includes("app-server"));
+
+    Assert.areEqual("true", servers.map(t => String(t.ownsGroup)).join(","));
+  }
+
+  @TestMethod
+  public async asksWhatAnAppServerLeftToStopWhenItShutsDown(): Promise<void> {
+    await using host = new CodexTestHost();
+    const leftGit = new RecordingLeftGit();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, null, undefined, undefined, null, leftGit);
+    await adapter.listModels(null);
+
+    await adapter.shutdown();
+
+    Assert.areEqual(1, leftGit.asked.length);
   }
 
   @TestMethod

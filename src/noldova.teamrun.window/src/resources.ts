@@ -75,6 +75,7 @@ export class Resources {
   public static readonly callTitleSelector: string = ".call-title";
   public static readonly callArrowSelector: string = ".call-arrow";
   public static readonly callSelector: string = ".call";
+  public static readonly callRowSelector: string = ".call-row";
   public static readonly callRoomSelector: string = ".call-said";
   public static readonly runRoomSelector: string = ".nol-message-part";
   public static readonly workRoomSelector: string = ".work-said";
@@ -1169,10 +1170,7 @@ export class Resources {
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
-  public static readonly deniedStepLabel: string = "Denied";
-  public static readonly showMoreLabel: string = "Show more";
   public static readonly showLessLabel: string = "Show less";
-  public static readonly previewLineCount: number = 6;
   public static readonly stepGlyphs: Readonly<Record<StepCategory, IconName>> = {
     [StepCategory.Command]: "terminal",
     [StepCategory.Edit]: "edit_document",
@@ -4796,6 +4794,10 @@ export class Resources {
 
   public static formatExitCode(code: number): string {
     return `Exited with code ${code}`;
+  }
+
+  public static formatNestedExitCode(code: number): string {
+    return `exit code ${code}`;
   }
 
   public static formatNoProviderYet(found: readonly string[]): string {
