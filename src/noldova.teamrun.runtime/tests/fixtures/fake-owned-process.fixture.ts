@@ -23,12 +23,12 @@ export class FakeOwnedProcess implements OwnedProcess {
   private readonly errorsStream: PassThrough = new PassThrough();
   private ended: boolean = false;
 
-  public constructor(processId: number, program: string, output: Readable) {
+  public constructor(processId: number, program: string, output: Readable, left: LeftProgram | null = null) {
     this.processId = processId;
     this.program = program;
     this.outputStream = output;
     this.exited = this.ending.promise;
-    this.left = this.exited.then(() => null);
+    this.left = this.exited.then(() => left);
   }
 
   public get input(): Writable {

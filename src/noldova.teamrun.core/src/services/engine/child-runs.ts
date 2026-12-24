@@ -23,6 +23,7 @@ import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import type { ITaskListener } from "../../interfaces/i-task-listener.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { CommandAsk } from "../../models/command-ask.js";
 import type { CommandExit } from "../../models/command-exit.js";
@@ -31,6 +32,7 @@ import { PermissionAsk } from "../../models/permission-ask.js";
 import { ReplyMode } from "../../models/reply-mode.js";
 import { HandedTeammate } from "../../models/handed-teammate.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
+import type { LeftWork } from "../../models/left-work.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
@@ -40,6 +42,7 @@ import { TurnRequest } from "../../models/turn-request.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { ProjectActivity } from "../projects/project-activity.js";
+import { LeftTask } from "../tasks/left-task.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { ChatWakes } from "./chat-wakes.js";
 import { CommandRun } from "./command-run.js";
@@ -322,11 +325,13 @@ export class ChildRuns {
         await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
         throw error;
       }
-      run.begin(task.id, prepared.start(folder, text => {
+      const running = prepared.start(folder, text => {
         run.write(text);
         tasks.write(turn.message.id, run.key, text);
-      }, run.launchSignal));
+      }, run.launchSignal);
+      run.begin(task.id, running);
       this.commands.set(run.key, run);
+      this.followLeft(tasks, turn, run, task, running.left);
     }
     finally {
       this.startingCommands.delete(run);
@@ -342,6 +347,17 @@ export class ChildRuns {
       return this.endCommandAsync(tasks, run, exit, ended);
     }).catch((error: unknown) => this.log?.write(Resources.formatBackgroundTaskNotSaved(run.id, Resources.formatFailureKind(error))));
     return task;
+  }
+
+  private followLeft(tasks: IBackgroundTasksService, turn: ReplyWork, run: CommandRun, task: BackgroundTask, left: Promise<LeftWork | null>): void {
+    const { chatId, id, teammateId } = turn.message;
+    const listener: ITaskListener = {
+      onTaskStartedAsync: async start => { await tasks.startAsync(chatId, id, task.kind, start, teammateId); },
+      onTaskOutput: (taskId, text) => tasks.write(id, taskId, text),
+      onTaskEndedAsync: end => tasks.endAsync(id, end)
+    };
+    void LeftTask.followAsync(listener, run.key, task.command, Date.parse(task.startedAt), left, run.description)
+      .catch((error: unknown) => this.log?.write(Resources.formatBackgroundTaskNotSaved(run.id, Resources.formatFailureKind(error))));
   }
 
   private async requireCommandFolderAsync(turn: ReplyWork): Promise<string> {

@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CommandExit, type IRunningCommand } from "@noldova/teamrun.core";
+import { CommandExit, type IRunningCommand, type LeftWork } from "@noldova/teamrun.core";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 
 export class FakeCommand implements IRunningCommand {
   private readonly exit: PromiseWithResolvers<CommandExit> = Promise.withResolvers();
+  private readonly leaving: PromiseWithResolvers<LeftWork | null> = Promise.withResolvers();
   private readonly output: (text: string) => void;
 
   public readonly command: string;
@@ -29,11 +30,16 @@ export class FakeCommand implements IRunningCommand {
     return this.exit.promise;
   }
 
+  public get left(): Promise<LeftWork | null> {
+    return this.leaving.promise;
+  }
+
   public write(text: string): void {
     this.output(text);
   }
 
-  public end(code: number | null, signal: string | null = null, error: string | null = null): void {
+  public end(code: number | null, signal: string | null = null, error: string | null = null, left: LeftWork | null = null): void {
+    this.leaving.resolve(left);
     this.exit.resolve(new CommandExit(code, signal, error));
   }
 

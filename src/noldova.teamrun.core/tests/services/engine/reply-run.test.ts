@@ -2768,6 +2768,25 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async stopsWhatACommandLeftOnceItsReplyIsGoneAndLeavesItWhereNoTasksAreKept(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stopped: string[] = [];
+    for (const [index, id] of ["kept", "gone"].entries()) {
+      const reply = new Message(id, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+      if (id === "kept")
+        await host.messages.insertAsync(reply);
+      const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(id), host.messages, host.approvals, host.events, host.directory.path);
+      await run.onTaskStartedAsync(TaskStart.leftBy("c1", "npm start &", "2026-10-21T10:00:00.000Z", () => {
+        stopped.push(id);
+        return Promise.resolve();
+      }));
+    }
+
+    Assert.areEqual("gone", stopped.join());
+  }
+
+  @TestMethod
   public async endsATaskWhoseNoteCantBeSavedAndLogsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

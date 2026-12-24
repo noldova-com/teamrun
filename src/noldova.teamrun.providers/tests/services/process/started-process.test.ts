@@ -10,6 +10,7 @@ import { once } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { LeftWork } from "@noldova/teamrun.core";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { FloodedOutput } from "../../fixtures/flooded-output.fixture.js";
@@ -114,6 +115,56 @@ export class StartedProcessTests {
     await Wait.until(() => written > writtenAtClose, "The other program could not write on.");
 
     Assert.isTrue(read.startsWith("END") && started.isOutputHeld);
+  }
+
+  @TestMethod
+  public async passesOnWhatIsWrittenAfterItsCloseAndTellsWhatItLeft(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const left = new LeftWork(Promise.resolve(true), () => Promise.resolve([]), () => undefined);
+    const read: string[] = [];
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const closed = once(started, "close");
+    started.end(0, null, Promise.resolve(left));
+    await closed;
+
+    started.onLateOutput(t => read.push(t));
+    const early = read.length;
+    output.write("first");
+    await Wait.until(() => read.length === 1, "The late output wasn't passed on.");
+
+    Assert.areEqual(0, early);
+    Assert.areEqual("first", read.join());
+    Assert.areEqual(left, await started.left);
+  }
+
+  @TestMethod
+  public async keepsWhatIsWrittenAfterItsCloseUntilItsReaderComes(): Promise<void> {
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const read: string[] = [];
+    started.attach(42, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    const closed = once(started, "close");
+    started.end(0, null);
+    await closed;
+    const taken = once(output, "data");
+    output.write("kept");
+    await taken;
+
+    started.onLateOutput(t => read.push(t));
+
+    Assert.areEqual("kept", read.join());
+    Assert.isNull(await started.left);
+  }
+
+  @TestMethod
+  public async leavesNothingWhenItCouldNotStart(): Promise<void> {
+    const started = new StartedProcess();
+    started.on("error", () => undefined);
+
+    started.fail(new Error("gone"));
+
+    Assert.isNull(await started.left);
   }
 
   @TestMethod

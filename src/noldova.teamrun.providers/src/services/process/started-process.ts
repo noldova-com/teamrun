@@ -8,9 +8,10 @@
 
 import { EventEmitter, once } from "node:events";
 import { PassThrough, type Readable, type Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 
 import "@noldova/context.core";
-import { ProgramOutput } from "@noldova/teamrun.core";
+import { type LeftWork, ProgramOutput } from "@noldova/teamrun.core";
 
 import { Resources } from "../../resources.js";
 
@@ -26,6 +27,9 @@ export class StartedProcess extends EventEmitter {
   private holdsOutput: boolean = false;
   private wasKilled: boolean = false;
   private endTime: number | null = null;
+  private readonly leaving: PromiseWithResolvers<LeftWork | null> = Promise.withResolvers();
+  private lateText: string = String.empty;
+  private lateReader: ((text: string) => void) | null = null;
 
   public readonly stdin: PassThrough = new PassThrough();
   public readonly stdout: PassThrough = new PassThrough();
@@ -64,6 +68,17 @@ export class StartedProcess extends EventEmitter {
     return !Object.isNull(this.endTime);
   }
 
+  public get left(): Promise<LeftWork | null> {
+    return this.leaving.promise;
+  }
+
+  public onLateOutput(read: (text: string) => void): void {
+    this.lateReader = read;
+    if (this.lateText.length > 0)
+      read(this.lateText);
+    this.lateText = String.empty;
+  }
+
   public attach(processId: number, input: Writable, output: Readable, errors: Readable, stop: () => Promise<void>): void {
     this.listen(output, errors);
     this.attachInput(processId, input, stop);
@@ -90,10 +105,12 @@ export class StartedProcess extends EventEmitter {
     const pending = this.pendingStop;
     this.pendingStop = null;
     pending?.resolve();
+    this.leaving.resolve(null);
     this.emit(Resources.errorEvent, error);
   }
 
-  public end(code: number | null, signal: NodeJS.Signals | null): void {
+  public end(code: number | null, signal: NodeJS.Signals | null, left: Promise<LeftWork | null> = Promise.resolve(null)): void {
+    this.leaving.resolve(left);
     this.endTime = Date.now();
     this.code = code;
     this.signal = signal;
@@ -121,13 +138,23 @@ export class StartedProcess extends EventEmitter {
   }
 
   private forward(source: Readable, stream: PassThrough): void {
+    const late = new StringDecoder(Resources.utf8Encoding);
     this.sources.set(stream, source);
     source.on(Resources.dataEvent, (chunk: Buffer) => {
       if (stream.writable)
         stream.write(chunk);
+      else
+        this.readLate(late.write(chunk));
     });
     source.once(Resources.endEvent, () => stream.end());
     ProgramOutput.pace(source, () => this.takesMoreAsync(stream));
+  }
+
+  private readLate(text: string): void {
+    if (Object.isNull(this.lateReader))
+      this.lateText = `${this.lateText}${text}`.slice(-Resources.lateOutputLimit);
+    else
+      this.lateReader(text);
   }
 
   private takesMoreAsync(stream: PassThrough): Promise<void> {

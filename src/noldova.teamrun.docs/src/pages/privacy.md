@@ -116,6 +116,13 @@ For the open pull requests it shows, it also asks `api.github.com` to send their
 | open a page a teammate shows that loads scripts, styles or fonts | the sources pages may load them from: `cdnjs.cloudflare.com`, `cdn.jsdelivr.net`, `unpkg.com`, `fonts.googleapis.com` and `fonts.gstatic.com` |
 | push or pull in a chat's folder | that folder's Git remotes |
 | open a page in the browser | that page |
+| search from the browser's address field | the search engine chosen in Settings: `duckduckgo.com` unless you change it, or `www.bing.com`, `www.google.com` or `search.brave.com` |
+| type in that field while **Suggestions from the search engine** is on; it's off until you turn it on | the same engine, for its suggestions: `duckduckgo.com`, `api.bing.com`, `suggestqueries.google.com` or `search.brave.com` |
+
+A request for suggestions holds what you typed so far, with no cookies and no name of TeamRun or you; the engine sees your computer's network address.
+TeamRun never sends text you paste, text with a dot, a colon, a slash or an `@` in it, a number alone, or a word of 8 or more characters that mixes letters and digits.
+While the setting is on, the beginning of an address, and a password that none of these rules catches, can still be sent.
+While it's off, nothing you type there is sent before you press Enter.
 
 Providers TeamRun doesn't install itself, such as OpenCode, fx, Pi and Muse Code, have their own install command, which TeamRun opens in a terminal; it connects where its maker says.
 

@@ -35,7 +35,7 @@ export class RunningWork {
 
   public async runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]> {
     const listed = Object.isNull(this.tasks) ? [] : await this.tasks.listAsync(new ChatIdParams(chatId));
-    return listed.filter(t => t.status === BackgroundTaskStatus.Running);
+    return listed.filter(t => t.status === BackgroundTaskStatus.Running && !t.isLeft);
   }
 
   private async runningWorkAsync(chatId: string): Promise<readonly string[]> {

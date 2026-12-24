@@ -221,7 +221,7 @@ export class WorkLineComponent {
     const run = this.run();
     const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
     const start = this.part()?.joinedStart;
-    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => ids.has(t.messageId) && start?.includesTask(t) !== false)
+    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => !t.isLeft && ids.has(t.messageId) && start?.includesTask(t) !== false)
       .map(t => t.endedAt).filter(t => !Object.isNull(t));
     return [...this.lines().endedIn(run, this.workers()), ...tasks];
   });
