@@ -101,6 +101,14 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
     expect([name(), name("m3"), chips()]).toEqual(["Worked for 1s", "Working for 30s", ["1 task running"]]);
   });
 
+  it("says how long an ended reply worked, with no count, after a restart that stopped its background command", async () => {
+    tasks = [command("m1").withEnd(BackgroundTaskStatus.Stopped, null, OtherChatsFeed.at(2))];
+    feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1);
+    await feed.openAsync();
+
+    expect([name(), chips()]).toEqual(["Worked for 1s", []]);
+  });
+
   it("says how long a group's ended replies worked while a background command of one runs, and the same once it ends", async () => {
     tasks = [command("m1")];
     feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1).put(2, "m0", at(LineSteps.ran, 2), MessageStatus.Completed, 2);

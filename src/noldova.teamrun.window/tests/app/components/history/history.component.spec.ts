@@ -943,7 +943,8 @@ describe("HistoryComponent", () => {
       await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
       await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeNull());
       checkAgent();
-      expect(host.querySelector(":scope > nol-message .name-text")?.textContent).toContain("Worked for");
+      expect([host.querySelector(":scope > nol-message .name-text"), earlier.querySelector(".name-text")?.textContent])
+        .toEqual([null, expect.stringContaining("Worked for")]);
       expect(command()).not.toBeNull();
       expect(earlier.textContent).not.toContain("Stopped");
       const cancel = vi.spyOn(feed.store(), "cancel").mockResolvedValue(true);

@@ -220,10 +220,11 @@ export class WorkLineComponent {
   private readonly ended: Signal<readonly string[]> = computed(() => this.lines().endedIn(this.run(), this.workers()));
   protected readonly time: Signal<string> = computed(() => {
     const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
+    const start = entries.reduce(earliest => earliest).time;
     const reply = this.part()?.last.createdAt;
-    const said = [entries.reduce((_, entry) => entry).time, ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
+    const said = [start, ...entries.filter(t => !t.isRunningTask).map(t => t.time), ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
     const end = Math.max(...said, ...Object.isNull(this.started()) ? this.ended().map(t => Date.parse(t)) : [this.minute()]);
-    return Resources.formatGroupedTimes(this.times.timeRange(entries.reduce(earliest => earliest).time, end));
+    return Resources.formatGroupedTimes(this.times.timeRange(start, end));
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));

@@ -1375,7 +1375,8 @@ describe("FormatterService", () => {
     const start = Date.parse(SampleData.timestamp);
     const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
     const started = (status: MessageStatus, seconds: number | null): Message => new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", status, [],
-      SampleData.provenance, at(0), Object.isNull(seconds) ? null : at(seconds), null);
+      SampleData.provenance, at(0), Object.isNull(seconds) ? null : at(seconds),
+      [MessageStatus.Completed, MessageStatus.Failed].includes(status) ? at(60) : null);
     const ended = [started(MessageStatus.Completed, 5), started(MessageStatus.Failed, 20)];
 
     expect([MessageStatus.Running, MessageStatus.AwaitingApproval].map(t => formatter().startedIn([...ended, started(t, 30)])))
