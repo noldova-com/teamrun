@@ -18,9 +18,11 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { TeammateWorkComponent } from "../../../../src/app/components/teammate-work/teammate-work.component";
 import { OrganizationCardField } from "../../../../src/app/enums/organization-card-field";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -364,5 +366,20 @@ describe("TeammateWorkComponent", () => {
         probe.remove();
       }
     });
+  });
+
+  it("shows a cut branch, pull request title and document name whole in a tooltip", async () => {
+    const branch = "dev8/319-a-branch-with-a-name-far-too-long-for-its-card";
+    const many = ["a.md", "b.md", "c.md"].map(t => new TeammateDocument(`/work/app/${t}`, "c1", "2026-11-20T09:00:00.000Z"));
+    answer(new TeammateWork("t1", app, [app], many).toJson(), statusOf(branch, [], null), pullRequestOf(7, ReferenceState.Open, []), []);
+    const fixture = render();
+    const element: HTMLElement = fixture.nativeElement;
+    element.style.width = "10rem";
+    await Wait.until(() => expect(element.querySelectorAll(".work-branch, .work-title, button.work-files")).toHaveLength(3));
+    one(element, "button.work-files").click();
+    fixture.detectChanges();
+
+    expect([".work-branch", ".work-title", ".work-files-list li"].map(t => CutTooltip.of(one(element, t)))).toEqual([branch, "Change 7", "a.md"]);
+    expect(await HoverTooltip.readAsync(one(element, ".work-branch"))).toBe(branch);
   });
 });

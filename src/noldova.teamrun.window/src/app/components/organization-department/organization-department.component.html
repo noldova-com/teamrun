@@ -43,10 +43,10 @@ LICENSE file in the root directory of this source tree.
         [label]="resources.formatOrganizationCollapseLabel(node().name, isOpen())" [attr.aria-expanded]="isOpen()" (click)="toggle()"></button>
       <nol-teamrun-organization-type-icon [type]="node().type" [color]="node().color" />
       @if (editing()) {
-        <span class="department-name">{{ node().name }}</span>
+        <span class="department-name" [nolTooltip]="node().name" [nolTooltipTruncated]="true">{{ node().name }}</span>
       } @else {
         <button type="button" class="department-name message" [attr.aria-label]="resources.formatOrganizationMessageNamed(node().name)"
-          (click)="chosen.emit(target.department(node().id))">{{ node().name }}</button>
+          [nolTooltip]="node().name" [nolTooltipTruncated]="true" (click)="chosen.emit(target.department(node().id))">{{ node().name }}</button>
       }
       <span class="department-count">{{ node().headcount }}</span>
       @if (editing()) {

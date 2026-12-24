@@ -20,6 +20,7 @@ import { PageCardComponent } from "../../../../../src/app/components/pages/page-
 import { ChatPages } from "../../../../../src/app/services/pages/chat-pages";
 import { PagesClock } from "../../../../../src/app/services/pages/pages-clock";
 import { AccessibilityFixture } from "../../../../fixtures/accessibility.fixture";
+import { CutTooltip } from "../../../../fixtures/cut-tooltip.fixture";
 import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixture";
 import { FocusRing } from "../../../../fixtures/focus-ring.fixture";
 import { Required } from "../../../../fixtures/required.fixture";
@@ -264,7 +265,8 @@ describe("PageCardComponent", () => {
       }
 
       expect([meta(), widths]).toEqual(["Alexandra Montgomery-Whitfield is editing · v1", [[true, true, true], [true, false, true]]]);
-      expect(title().getAttribute("aria-label")).toBe("Onboarding options, Alexandra Montgomery-Whitfield is editing · v1");
+      expect([title().getAttribute("aria-label"), CutTooltip.of(part(".meta.editing"))])
+        .toEqual(["Onboarding options, Alexandra Montgomery-Whitfield is editing · v1", "Alexandra Montgomery-Whitfield is editing"]);
     });
 
     it("keeps its maker and age in a wide row of a zoomed part, measuring every part in the same units", async () => {

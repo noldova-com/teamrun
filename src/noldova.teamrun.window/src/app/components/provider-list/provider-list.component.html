@@ -38,7 +38,8 @@ LICENSE file in the root directory of this source tree.
               <span [class]="row.dot" role="img" [attr.aria-label]="row.status" [nolTooltip]="row.status"></span>
               <span class="nol-teamrun-item-text">
                 <span class="nol-teamrun-item-title">
-                  <span class="nol-teamrun-item-name" [class.nol-teamrun-unavailable]="!row.provider.enabled">{{ row.provider.label }}</span>
+                  <span class="nol-teamrun-item-name" [class.nol-teamrun-unavailable]="!row.provider.enabled"
+                    [nolTooltip]="row.provider.label" [nolTooltipTruncated]="true">{{ row.provider.label }}</span>
                 </span>
                 @if (asked) {
                   <span class="nol-teamrun-item-line nol-teamrun-question" [id]="questionId(row)">{{ question() }}</span>
@@ -54,7 +55,7 @@ LICENSE file in the root directory of this source tree.
                       <span class="nol-teamrun-account" [class.nol-teamrun-account-note]="row.isNote" [class.nol-teamrun-account-failed]="row.isFailed"
                         [nolTooltip]="row.accountDetail">{{ row.account }}</span>
                       @if (row.command; as command) {
-                        <span class="nol-teamrun-account-command">{{ command }}</span>
+                        <span class="nol-teamrun-account-command" [nolTooltip]="command" [nolTooltipTruncated]="true">{{ command }}</span>
                       }
                       @if (row.sameAccountAs; as same) {
                         <nol-chip class="nol-teamrun-same-account" [kind]="chips.Status">{{ resources.formatSameSignIn(same) }}</nol-chip>
@@ -107,9 +108,10 @@ LICENSE file in the root directory of this source tree.
               <span [class]="row.dot" role="img" [attr.aria-label]="row.status" [nolTooltip]="row.status"></span>
               <span class="nol-teamrun-item-text">
                 <span class="nol-teamrun-item-title">
-                  <span class="nol-teamrun-item-name">{{ row.profile.label }}</span>
+                  <span class="nol-teamrun-item-name" [nolTooltip]="row.profile.label" [nolTooltipTruncated]="true">{{ row.profile.label }}</span>
                 </span>
-                <span class="nol-teamrun-item-line nol-teamrun-muted nol-teamrun-found-folder">{{ row.profile.profileDir }}</span>
+                <span class="nol-teamrun-item-line nol-teamrun-muted nol-teamrun-found-folder"
+                  [nolTooltip]="row.profile.profileDir" [nolTooltipTruncated]="true">{{ row.profile.profileDir }}</span>
               </span>
             </span>
             <span class="nol-teamrun-account nol-teamrun-account-note nol-teamrun-found-account"

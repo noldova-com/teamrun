@@ -13,6 +13,7 @@ import { userEvent } from "vitest/browser";
 
 import { AnsweredRequests } from "../../../fixtures/answered-requests.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -185,6 +186,7 @@ describe("HistoryComponent with answered requests in the collapsed messages line
     const title = Required.of(requests.feed.all("nol-teamrun-request-line .request-chat")[0]);
 
     expect([title.tagName, title.textContent, requests.rows()[0]?.startsWith("From Bob · Bob's desk · ")]).toEqual(["BUTTON", "Bob's desk", true]);
+    expect([Required.of(requests.feed.all("nol-teamrun-request-line .request-name")[0]), title].map(t => CutTooltip.of(t))).toEqual(["From Bob", "Bob's desk"]);
     expect(await new ChatNameWalk(requests.feed.context).openAsync(title)).toEqual([ChatNameWalk.previews, ["org-bob"]]);
   });
 

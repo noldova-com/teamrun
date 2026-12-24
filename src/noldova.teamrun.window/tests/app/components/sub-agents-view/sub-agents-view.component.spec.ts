@@ -48,6 +48,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -180,6 +181,7 @@ describe("SubAgentsViewComponent", () => {
     expect([...element().querySelectorAll(".sub-agents-heading")].map(t => [t.getAttribute("role"), t.getAttribute("aria-level")]))
       .toEqual([["heading", "3"], ["heading", "3"]]);
     expect(element().querySelector(".sub-agents-empty")).toBeNull();
+    expect(CutTooltip.of(PartReads.one(card(reviewing.description), ".sub-agent-description"))).toBe(reviewing.description);
   });
 
   it("shows each one's type, model, elapsed time, tools and tokens, Background, and Failed or, for a stopped one, Cancelled as the chat shows it, leaving out what its provider didn't report, and a finished one's summary", async () => {

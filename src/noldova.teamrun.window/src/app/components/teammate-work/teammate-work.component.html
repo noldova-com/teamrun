@@ -11,7 +11,7 @@ LICENSE file in the root directory of this source tree.
     <span class="work-icon material-symbols-rounded" aria-hidden="true">{{ resources.teammateGitIcon }}</span>
     <div class="work-body">
       @if (gitBranch(); as branch) {
-        <span class="work-branch">{{ branch }}</span>
+        <span class="work-branch" [nolTooltip]="branch" [nolTooltipTruncated]="true">{{ branch }}</span>
       }
       <span class="work-muted work-line" [title]="gitMeta()">{{ gitMeta() }}</span>
     </div>
@@ -23,7 +23,9 @@ LICENSE file in the root directory of this source tree.
     <div class="work-body">
       @for (item of pullRequests(); track item.pullRequest.url) {
         <div class="work-pull-request">
-          <span class="work-title"><span class="work-strong">{{ numberOf(item) }}</span> {{ item.pullRequest.title }}</span>
+          <span class="work-title"
+            [nolTooltip]="item.pullRequest.title" [nolTooltipTruncated]="true"
+            ><span class="work-strong">{{ numberOf(item) }}</span> {{ item.pullRequest.title }}</span>
           <span class="work-pull-request-meta">
             @if (ciOf(item); as ci) {
               <span class="work-ci" [class]="ci.look"><span class="work-dot"></span>{{ ci.text }}</span>
@@ -50,7 +52,7 @@ LICENSE file in the root directory of this source tree.
         @if (documentsOpen()) {
           <ul class="work-files-list">
             @for (name of documentNames(); track $index) {
-              <li>{{ name }}</li>
+              <li [nolTooltip]="name" [nolTooltipTruncated]="true">{{ name }}</li>
             }
           </ul>
         }

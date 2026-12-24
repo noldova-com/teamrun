@@ -94,14 +94,16 @@ LICENSE file in the root directory of this source tree.
                   <div cdkDrag cdkDragBoundary=".nol-teamrun-drop-list" class="nol-teamrun-drag-item" role="none" [cdkDragData]="department.id"
                     (cdkDragStarted)="holdRows(menu)" (cdkDragEnded)="releaseRows()">
                     <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row nol-teamrun-nested" [nolTeamrunTreeItem]="organizationsTree"
-                      [treeKey]="department.id" [treeLabel]="department.path" [treeParent]="organization.key" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
+                      [treeKey]="department.id" [treeLabel]="department.path"
+                        [nolTooltip]="department.path" [nolTooltipSide]="beside" [nolTooltipTruncated]="true"
+                      [treeParent]="organization.key" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
                       [attr.aria-keyshortcuts]="moveShortcuts" [attr.aria-owns]="isCollapsed(department.id) ? null : listIdOf(department.id)"
                       (toggled)="layout.toggleProject(department.id)" (activated)="layout.toggleProject(department.id)" (moved)="moveDepartment(organization, department, $event)">
                       <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(department.id)">
                         <span class="nol-teamrun-glyph material-symbols-rounded">{{ isCollapsed(department.id) ? resources.collapsedIcon : resources.expandedIcon }}</span>
                       </span>
                       <nol-teamrun-organization-type-icon [type]="department.type" [color]="department.color" />
-                      <span class="nol-teamrun-label nol-teamrun-organization-name" (click)="layout.toggleProject(department.id)">{{ department.path }}</span>
+                      <span class="nol-teamrun-label nol-teamrun-organization-name" data-truncates (click)="layout.toggleProject(department.id)">{{ department.path }}</span>
                     </div>
                     @if (!isCollapsed(department.id)) {
                       <div role="group" [id]="listIdOf(department.id)">

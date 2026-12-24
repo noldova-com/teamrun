@@ -32,6 +32,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -187,6 +188,17 @@ describe("OrganizationDetailsComponent", () => {
     await focus("Offline");
 
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([["Reports to you"], "You"]);
+  });
+
+  it("shows a long name and a long place whole, on as many lines as they need", async () => {
+    await create();
+    const details = await focus("Alice");
+    const shown = [one(".head .name", details), one(".head .place", details)];
+    const short = shown.map(t => t.getBoundingClientRect().height);
+    shown.forEach(t => t.textContent = "Interface-words-and-pictures ".repeat(6) + "x".repeat(80));
+
+    expect(shown.map((t, index) => [t.getBoundingClientRect().height > 2 * Required.of(short[index]), t.scrollWidth <= t.clientWidth]))
+      .toEqual([[true, true], [true, true]]);
   });
 
   it("names the teammate a card under another teammate outside any department reports to, without saying it reports to you", async () => {
