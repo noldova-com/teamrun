@@ -752,7 +752,9 @@ export class ChildRunsTests {
     const second = listed.find(t => t.isLeft);
     Assert.isDefined(first);
     Assert.isDefined(second);
-    const { output } = await host.tasks.readAsync(new BackgroundTaskIdParams(second.id));
+    const outputAsync = async (): Promise<string | null> => (await host.tasks.readAsync(new BackgroundTaskIdParams(second.id))).output;
+    await host.until("the output of what the command left", async () => await outputAsync() !== String.empty);
+    const output = await outputAsync();
     const requests = host.adapter.requests.length;
     await ChildRunsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
 

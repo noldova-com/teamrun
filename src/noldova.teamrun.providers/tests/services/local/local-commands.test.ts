@@ -787,6 +787,30 @@ export class LocalCommandsTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
+  public async closesAChatWhoseCommandLeftNothingThoughItsOutputIsHeldOrSomethingThatCouldntBeListedAsync(leaves: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "npm start", background: true }), { text: "Waiting." });
+    const held = Promise.withResolvers<void>();
+    let stops = 0;
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = held.promise;
+    chat.starter.heldOutput = new PassThrough();
+    chat.starter.commandLeft = leaves ? new LeftWork(new Promise(() => undefined), () => {
+      stops++;
+      return Promise.resolve([]);
+    }, () => undefined) : null;
+
+    const result = await chat.runAsync([], { mode: "allow-all" });
+    chat.listener.taskStartFailure = new Error("The chat is gone.");
+    held.resolve();
+    await LocalCommandsTests.endedAsync(chat);
+    await chat.adapter.closeSessions([String(result.nativeSessionId)]);
+
+    Assert.areEqual(JSON.stringify(leaves ? [2, 1] : [1, 0]), JSON.stringify([chat.listener.taskStarts.length, stops]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
   public async endsTheTreeOfACommandOnlyWhileItsShellRunsAndByTheTimeItStartedAsync(exited: boolean): Promise<void> {
     const tree = new SettledProcessTree();
     await using chat = await SharedChat.startWithTreeAsync(tree, LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });

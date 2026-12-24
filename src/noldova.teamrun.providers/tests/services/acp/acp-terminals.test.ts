@@ -69,7 +69,7 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
-  public async stopsAllWhenWhatACommandLeftCannotBeEndedAndAsksForThatOnce(): Promise<void> {
+  public async stopsAllWhenWhatACommandLeftCannotBeListedOrEndedAndAsksForThatOnce(): Promise<void> {
     const starter = new HeldProcessStarter();
     const tree = new SettledProcessTree();
     let asked = 0;
@@ -77,7 +77,9 @@ export class AcpTerminalsTests {
       asked++;
       return Promise.reject(new Error("The programs can't be listed."));
     }, () => undefined);
-    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    const listener = new RecordingTurnListener();
+    listener.taskStartFailure = new Error("The chat is gone.");
+    const terminals = new AcpTerminals(listener, "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
     terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
     const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
@@ -88,6 +90,7 @@ export class AcpTerminalsTests {
     await terminals.stopAll();
 
     Assert.areEqual(1, asked);
+    Assert.areEqual(1, listener.taskStarts.length);
   }
 
   @TestMethod
