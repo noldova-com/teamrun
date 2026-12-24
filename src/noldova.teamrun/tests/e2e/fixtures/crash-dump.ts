@@ -31,6 +31,9 @@ export class CrashDump {
   private static readonly POINTER_SIZE: number = 8;
   private static readonly MOST_PARAMETERS: number = 15;
   private static readonly MOST_PLACES: number = 120;
+  private static readonly PLACES: string = "places in modules on the crashed thread's stack, newest first, which hold its calls and leftovers of earlier ones:";
+  private static readonly PLACES_FROM_START: string =
+    "places in modules on the crashed thread's stack from its start, since its stack pointer lies outside it, so all of them may be leftovers of earlier calls:";
 
   private readonly bytes: Buffer;
 
@@ -77,8 +80,7 @@ export class CrashDump {
     const stack = this.bytes.readBigUInt64LE(context + (isX64 ? CrashDump.X64_STACK : CrashDump.ARM64_STACK));
     const place = modules.find(t => t.contains(instruction))?.placeOf(instruction) ?? `0x${instruction.toString(16)}, in no module`;
     return [`code 0x${code.toString(16)} at ${place}`, `address: 0x${address.toString(16)}`, `parameters: ${parameters.join(", ") || "none"}`,
-      "places in modules on the crashed thread's stack, newest first, which hold its calls and leftovers of earlier ones:",
-      ...this.readPlaces(thread, stack, modules).map(t => `  ${t}`)].join("\n");
+      ...this.describePlaces(thread, stack, modules)].join("\n");
   }
 
   private findStream(type: number): number | null {
@@ -108,18 +110,21 @@ export class CrashDump {
     });
   }
 
-  private readPlaces(thread: number, stack: bigint, modules: readonly CrashModule[]): readonly string[] {
+  private describePlaces(thread: number, stack: bigint, modules: readonly CrashModule[]): readonly string[] {
     const at = this.findStream(CrashDump.THREADS);
-    if (Object.isNull(at))
-      return [];
-    const entry = Array.from({ length: this.bytes.readUInt32LE(at) }, (_, index) => at + 4 + index * CrashDump.THREAD_SIZE).find(t => this.bytes.readUInt32LE(t) === thread);
+    const entry = Object.isNull(at) ? undefined : Array.from({ length: this.bytes.readUInt32LE(at) }, (_, index) => at + 4 + index * CrashDump.THREAD_SIZE)
+      .find(t => this.bytes.readUInt32LE(t) === thread);
     if (Object.isUndefined(entry))
-      return [];
+      return [CrashDump.PLACES];
     const from = this.bytes.readBigUInt64LE(entry + 24);
     const size = this.bytes.readUInt32LE(entry + 32);
-    const unused = stack >= from && stack < from + BigInt(size) ? Number(stack - from) : 0;
-    const start = this.bytes.readUInt32LE(entry + 36) + unused;
-    const end = start - unused + size;
+    const start = this.bytes.readUInt32LE(entry + 36);
+    const isInside = stack >= from && stack < from + BigInt(size);
+    const places = this.readPlaces(isInside ? start + Number(stack - from) : start, start + size, modules);
+    return [isInside ? CrashDump.PLACES : CrashDump.PLACES_FROM_START, ...places.map(t => `  ${t}`)];
+  }
+
+  private readPlaces(start: number, end: number, modules: readonly CrashModule[]): readonly string[] {
     const places: string[] = [];
     for (let offset = start; offset + CrashDump.POINTER_SIZE <= end && places.length < CrashDump.MOST_PLACES; offset += CrashDump.POINTER_SIZE) {
       const value = this.bytes.readBigUInt64LE(offset);

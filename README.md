@@ -695,6 +695,7 @@ Each test attaches every file in the app's `logs` folder, such as `runtime.error
 When a test ends, the fixture closes the app and fails the test unless the app exited with code 0, naming the code or the signal it ended with.
 On each start it loads `tests/e2e/fixtures/crash-recorder.ts` with `-r`, which has Electron write a crash file into the test's temporary folder when one of the app's processes crashes, also at the end of its quit.
 The fixture prints and attaches what `CrashDump` reads from that file as `crashes.txt`: the error code, the place in the program, the memory address, and the places in modules on the crashed thread's stack from its stack pointer on, as a module's name and an offset.
+When the stack pointer lies outside the stack in the file, it lists that stack from its start and says that all of it may be leftovers of earlier calls.
 For a place in Electron's program, the symbols that Electron publishes with each release, such as `electron-v44.13.3-win32-x64-symbols.zip`, give the function's name.
 On Windows, the fixture's clean-up ends Electron's crash handler, which names the temporary folder, instead of waiting for it, once the app has ended.
 On macOS and Windows, Electron's crash handler keeps the app's error output open while a program the app started still runs, and Playwright waits for that output, so the fixture lets go of it 200 ms after the app has exited at the latest.
