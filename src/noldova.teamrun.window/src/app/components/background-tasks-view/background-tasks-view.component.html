@@ -26,43 +26,37 @@ LICENSE file in the root directory of this source tree.
   @if (conversationId(); as conversation) {
     @if (running().length > 0) {
       <section class="tasks-group tasks-running" [attr.aria-labelledby]="id + '-running'">
-        <div class="tasks-header">
-          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-running'">
-            <span class="tasks-title">{{ resources.runningTasksTitle }}</span><span class="tasks-count">{{ runningCount() }}</span>
-          </span>
+        <nol-teamrun-task-group-header [name]="resources.runningTasksTitle" [count]="runningCount()" [isOpen]="folds.isOpen(runningGroup)"
+          [headingId]="id + '-running'" [listId]="id + '-running-list'" (toggled)="toggleGroup(runningGroup, $event)" />
+        <div class="tasks-list" [id]="id + '-running-list'" [hidden]="!folds.isOpen(runningGroup)">
+          @for (task of shownRunning(); track task.id) {
+            <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
+          }
         </div>
-        @for (task of running(); track task.id) {
-          <ng-container [ngTemplateOutlet]="taskRow" [ngTemplateOutletContext]="{ $implicit: task }" />
-        }
       </section>
     }
     @if (reminders().length > 0) {
       <section class="tasks-group tasks-reminders" [attr.aria-labelledby]="id + '-reminders'">
-        <div class="tasks-header">
-          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-reminders'">
-            <span class="tasks-title">{{ resources.remindersTitle }}</span><span class="tasks-count">{{ reminders().length }}</span>
-          </span>
+        <nol-teamrun-task-group-header [name]="resources.remindersTitle" [count]="reminders().length" [isOpen]="folds.isOpen(remindersGroup)"
+          [headingId]="id + '-reminders'" [listId]="id + '-reminders-list'" (toggled)="toggleGroup(remindersGroup, $event)" />
+        <div class="tasks-list" [id]="id + '-reminders-list'" [hidden]="!folds.isOpen(remindersGroup)">
+          @if (folds.isOpen(remindersGroup)) {
+            @for (reminder of reminders(); track reminder.id) {
+              <nol-teamrun-reminder-row [attr.data-nol-teamrun-task]="reminder.id" [reminder]="reminder" [name]="reminderNameOf(reminder)" [now]="now()"
+                [isCancelling]="reminderStore.cancelling().has(reminder.id)" [error]="reminderStore.cancelErrors().get(reminder.id) ?? null"
+                (toggled)="keepReminder(reminder)" (cancelled)="reminderStore.cancelAsync(reminder)" />
+            }
+          }
         </div>
-        @for (reminder of reminders(); track reminder.id) {
-          <nol-teamrun-reminder-row [attr.data-nol-teamrun-task]="reminder.id" [reminder]="reminder" [name]="reminderNameOf(reminder)" [now]="now()"
-            [isCancelling]="reminderStore.cancelling().has(reminder.id)" [error]="reminderStore.cancelErrors().get(reminder.id) ?? null"
-            (toggled)="keepReminder(reminder)" (cancelled)="reminderStore.cancelAsync(reminder)" />
-        }
       </section>
     }
     @if (showsFinished()) {
       <section class="tasks-group tasks-finished" [attr.aria-labelledby]="id + '-finished'">
-        <div class="tasks-header">
-          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel">
-            <button #finishedToggle type="button" class="tasks-toggle" [id]="id + '-finished'" [attr.aria-expanded]="isFinishedOpen()" [attr.aria-controls]="id + '-finished-list'"
-              (click)="toggleFinished()">
-              <span class="tasks-title">{{ resources.finishedTasksTitle }}</span><span class="tasks-count">{{ finishedCount() }}</span>
-              <span class="tasks-twistie material-symbols-rounded" aria-hidden="true">{{ isFinishedOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
-            </button>
-          </span>
+        <nol-teamrun-task-group-header [name]="resources.finishedTasksTitle" [count]="finishedCount()" [isOpen]="isFinishedOpen()" [hasFailed]="hasFailed()"
+          [headingId]="id + '-finished'" [listId]="id + '-finished-list'" (toggled)="toggleFinished($event)">
           <button #deleteButton type="button" nol-icon-button class="tasks-delete" [icon]="resources.deleteFinishedTasksIcon" [label]="resources.deleteFinishedTasksLabel"
             [nolTooltip]="resources.deleteFinishedTasksLabel" [disabled]="tasks.clearing().has(conversation)" (click)="confirmDelete(conversation)"></button>
-        </div>
+        </nol-teamrun-task-group-header>
         @if (tasks.clearErrors().get(conversation); as error) {
           <p class="tasks-error tasks-delete-error" role="alert">{{ error }}</p>
         }

@@ -17,6 +17,7 @@ import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, Ove
   ToolCallOutputState, ToolCallStatus, ToolCallViews, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { TaskGroup } from "../../enums/task-group";
 import type { AskedTasks } from "../../models/asked-tasks";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FocusedTask } from "../../models/focused-task";
@@ -27,12 +28,14 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ReminderStoreService } from "../../services/reminder-store.service";
+import { TaskGroupFoldsService } from "../../services/task-group-folds.service";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 import { ReminderRowComponent } from "../reminder-row/reminder-row.component";
+import { TaskGroupHeaderComponent } from "../task-group-header/task-group-header.component";
 
 @Component({
   selector: "nol-teamrun-background-tasks-view",
-  imports: [ButtonComponent, IconButtonComponent, NgTemplateOutlet, ReminderRowComponent, ToolCallComponent, TooltipDirective],
+  imports: [ButtonComponent, IconButtonComponent, NgTemplateOutlet, ReminderRowComponent, TaskGroupHeaderComponent, ToolCallComponent, TooltipDirective],
   providers: [ChatStoreService.provider, BackgroundTaskStoreService.provider, ReminderStoreService.provider],
   host: { "(scroll)": "place.see()", "(pointerover)": "place.point($event.target)", "(pointerenter)": "isPointed.set(true)", "(pointerleave)": "leave()" },
   templateUrl: "./background-tasks-view.component.html",
@@ -51,11 +54,10 @@ export class BackgroundTasksViewComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly finishedToggle: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("finishedToggle", { read: ElementRef });
   private readonly deleteButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("deleteButton", { read: ElementRef });
   private readonly content: Signal<ElementRef<HTMLElement>> = viewChild.required("content", { read: ElementRef });
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
-  private readonly folds: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  private readonly rowFolds: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   private opensFailed: boolean = ChatDetails.openFailedSteps();
   private readonly shownCount: WritableSignal<number> = signal(Resources.finishedTasksShown);
   private readonly held: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -80,6 +82,9 @@ export class BackgroundTasksViewComponent {
   protected readonly place: ListPlace = new ListPlace(this.host, Resources.taskPartSelector, Resources.taskRoomProperty);
   protected readonly isPointed: WritableSignal<boolean> = signal(false);
   protected readonly id: string = `${Resources.backgroundTasksIdPrefix}${BackgroundTasksViewComponent.count++}`;
+  protected readonly folds: TaskGroupFoldsService = inject(TaskGroupFoldsService);
+  protected readonly runningGroup: TaskGroup = TaskGroup.Running;
+  protected readonly remindersGroup: TaskGroup = TaskGroup.Reminders;
   protected readonly isFinishedOpen: WritableSignal<boolean> = signal(false);
   protected readonly conversationId: Signal<string | null> = this.store.shownConversationId;
   private readonly all: Signal<readonly BackgroundTask[]> = computed(() => {
@@ -90,6 +95,7 @@ export class BackgroundTasksViewComponent {
     const held = this.held();
     return this.all().filter(t => t.isRunning || held.has(t.id)).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   });
+  protected readonly shownRunning: Signal<readonly BackgroundTask[]> = computed(() => this.folds.isOpen(TaskGroup.Running) ? this.running() : []);
   protected readonly runningCount: Signal<number> = computed(() => this.all().filter(t => t.isRunning).length);
   protected readonly finishedCount: Signal<number> = computed(() => {
     const conversationId = this.conversationId();
@@ -106,6 +112,7 @@ export class BackgroundTasksViewComponent {
     const held = this.held();
     return Object.isNull(conversationId) ? [] : this.tasks.finishedOf(conversationId).filter(t => !held.has(t.id)).reverse();
   });
+  protected readonly hasFailed: Signal<boolean> = computed(() => this.finished().some(t => t.status === BackgroundTaskStatus.Failed));
   protected readonly shownFinished: Signal<readonly BackgroundTask[]> = computed(() => this.finished().slice(0, this.shownCount()));
   protected readonly hasMore: Signal<boolean> = computed(() => {
     const conversationId = this.conversationId();
@@ -162,8 +169,12 @@ export class BackgroundTasksViewComponent {
       untracked(() => this.holdEnded(tasks));
     });
     effect(() => {
+      if (!this.folds.isOpen(TaskGroup.Running))
+        this.held.set(new Set());
+    });
+    effect(() => {
       const finished = this.finished();
-      const running = this.running();
+      const running = this.shownRunning();
       const count = this.shownCount();
       untracked(() => this.keepRead(running, finished, count));
     });
@@ -201,14 +212,14 @@ export class BackgroundTasksViewComponent {
 
   protected viewsOf(task: BackgroundTask, call: ToolCall): ToolCallViews {
     const views = this.views().get(task.id) ?? ToolCallViews.empty;
-    const folded = this.folds().get(task.id);
+    const folded = this.rowFolds().get(task.id);
     return !Object.isUndefined(folded) ? views.withExpanded(call, !folded)
       : task.status === BackgroundTaskStatus.Failed ? views.withExpanded(call, ChatDetails.openFailedSteps()) : views;
   }
 
   protected remember(task: BackgroundTask, call: ToolCall, views: ToolCallViews): void {
     this.place.keep(this.rowOf(task.id));
-    this.folds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
+    this.rowFolds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
     this.views.update(t => new Map([...t, [task.id, views]]));
   }
 
@@ -220,8 +231,13 @@ export class BackgroundTasksViewComponent {
     this.place.keep(this.rowOf(reminder.id));
   }
 
-  protected toggleFinished(): void {
-    this.place.keep(this.finishedToggle()!.nativeElement);
+  protected toggleGroup(group: TaskGroup, heading: HTMLElement): void {
+    this.place.keep(heading);
+    this.folds.toggle(group);
+  }
+
+  protected toggleFinished(heading: HTMLElement): void {
+    this.place.keep(heading);
     this.isFinishedOpen.update(t => !t);
   }
 
@@ -287,7 +303,9 @@ export class BackgroundTasksViewComponent {
 
   private readsRows(): void {
     this.running();
+    this.shownRunning();
     this.reminders();
+    this.folds.isOpen(TaskGroup.Reminders);
     this.shownFinished();
     this.calls();
     this.showsFinished();
@@ -311,7 +329,7 @@ export class BackgroundTasksViewComponent {
   }
 
   private holdEnded(tasks: readonly BackgroundTask[]): void {
-    const ended = this.isPointed() ? tasks.filter(t => !t.isRunning && this.ran.has(t.id) && !this.stopped.has(t.id)).map(t => t.id) : [];
+    const ended = this.isPointed() && this.folds.isOpen(TaskGroup.Running) ? tasks.filter(t => !t.isRunning && this.ran.has(t.id) && !this.stopped.has(t.id)).map(t => t.id) : [];
     if (ended.length > 0)
       this.held.update(t => new Set([...t, ...ended]));
     this.ran = new Set(tasks.filter(t => t.isRunning).map(t => t.id));
@@ -333,7 +351,7 @@ export class BackgroundTasksViewComponent {
     if (Object.isNull(focused) || !this.isFocusLost())
       return;
     const isFolded = this.showsFinished() && (focused.taskId === String.empty || this.finished().some(t => t.id === focused.taskId));
-    const target = this.toggleOf(focused.taskId) ?? (isFolded ? this.finishedToggle()?.nativeElement : null)
+    const target = this.toggleOf(focused.taskId) ?? (isFolded ? this.host.querySelector<HTMLElement>(Resources.finishedToggleSelector) : null)
       ?? focused.others.map(t => this.toggleOf(t)).find(t => !Object.isNull(t)) ?? this.host.querySelector<HTMLElement>(Resources.taskFocusSelector);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: Resources.taskScrollBlock });
@@ -367,6 +385,10 @@ export class BackgroundTasksViewComponent {
   }
 
   private showAsked(asked: AskedTasks): void {
+    if (this.running().some(t => t.id === asked.newestId) && !this.folds.isOpen(TaskGroup.Running)) {
+      this.folds.toggle(TaskGroup.Running);
+      return;
+    }
     const at = this.showsFinished() ? this.finished().findIndex(t => t.id === asked.newestId) : -1;
     if (at >= 0 && !(this.isFinishedOpen() && at < this.shownCount())) {
       this.isFinishedOpen.set(true);
@@ -393,7 +415,7 @@ export class BackgroundTasksViewComponent {
     const loading = this.tasks.outputLoading();
     const failed = this.tasks.outputFailed();
     for (const task of this.shownFinished().filter(t => this.isFinishedOpen() && t.status === BackgroundTaskStatus.Failed && Object.isNull(t.output)
-      && Object.isUndefined(this.folds().get(t.id)) && !loading.has(t.id) && !failed.has(t.id)))
+      && Object.isUndefined(this.rowFolds().get(t.id)) && !loading.has(t.id) && !failed.has(t.id)))
       void this.tasks.readOutput(task);
   }
 

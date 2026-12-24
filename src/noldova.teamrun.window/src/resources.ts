@@ -1819,6 +1819,10 @@ export class Resources {
   public static readonly monthUnit: string = "month";
   public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
+  public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
+  public static readonly taskFailedLabel: string = "A task failed";
+  public static readonly taskFailedIcon: IconName = "error";
+  public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
@@ -1834,7 +1838,7 @@ export class Resources {
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
   public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
-  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-empty";
+  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-toggle[aria-expanded=false], .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
   public static readonly plansHeadingLevel: number = 3;

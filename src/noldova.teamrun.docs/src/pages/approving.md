@@ -248,6 +248,9 @@ A read-only mode, and Plan first before you approve the plan, start none.
 
 The **Background tasks** panel lists the chat's tasks under **Running**, with **Finished** below it.
 Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
+Choose a heading to fold or open its group; the heading always shows the count.
+TeamRun remembers when you fold Running or [Reminders](#reminders-that-wait), in every chat and after a restart.
+When a task failed, the folded Finished shows a red exclamation mark beside its count.
 A task is named by what it's for, as the teammate described it or as its step in the reply is titled.
 When a row is too narrow for the whole name, point at it or move the focus to it to read the name in full.
 A task with no description is named by its command.
@@ -284,7 +287,7 @@ The count stands at the end of the row while the reply works and stays there onc
 ![A question, then a finished reply with only text whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
-Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
+Background tasks opens **Running** when it's folded, scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
 When the last one ended just before you chose the count, the panel shows it under **Finished**, unless **Show finished tasks** is off.
 
 ![A question, then a finished reply whose name row shows its time, how long it has been working, Copy, Show stats and Stop, and says 1 agent running](/screenshots/approving-background-running.png)

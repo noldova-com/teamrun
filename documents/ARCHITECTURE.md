@@ -627,11 +627,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Between them, Reminders lists the chat's reminders that wait, the next one first, while there are any: `ReminderStoreService` reads them with `ReminderList` and follows `RemindersChanged`.
   A row shows the start of the text, the teammate, or the provider for the chat's default, and the time, with its day when it isn't today; it opens to the whole text and how often it repeats, in words when its schedule is even.
   Its Cancel sends `ReminderCancel` without a question, and the focus goes to the next row.
+  The three groups share one heading, `TaskGroupHeaderComponent`, which folds its group and always shows its count.
+  `TaskGroupFoldsService` keeps which of Running and Reminders is folded, in the window's local storage, so it's the same in every chat and window and after a restart; Finished starts folded each time.
+  A folded Finished shows the failed sign beside its count while a failed task is in it: a task that fails goes from Running to Finished, folded or not.
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
-  A task that ends by itself while the pointer is over the view stays at its place under Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
+  A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
   When a row that has the focus moves or goes, the focus follows the task under Finished, or goes to Finished while it's folded, and else to the next task or the empty message; from Finished, Delete or Show more it goes to Finished, or once that left too, to the first running task or the empty message.
-  Opened from a reply's header, it scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
+  Opened from a reply's header, it opens Running when that's folded, scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
   Finished counts every finished task of the chat, listed or not: the window lists the first page, and Show more shows ten more, asks for the next page of 100 first when fewer than ten listed ones wait, and takes the focus to the first task it adds, unless the person moved it meanwhile.
   A finished task that has the focus or is open keeps its place in the list, with every one above it, as newer ones end.
   A command the list cut ends with an ellipsis, and its row reads the whole command with its output when it first shows open.

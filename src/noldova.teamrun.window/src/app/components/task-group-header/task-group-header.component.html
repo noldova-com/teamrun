@@ -1,0 +1,20 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="tasks-header">
+  <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel">
+    <button #toggle type="button" class="tasks-toggle" [id]="headingId()" [attr.aria-expanded]="isOpen()" [attr.aria-controls]="listId()" (click)="toggled.emit(toggle)">
+      <span class="tasks-title">{{ name() }}</span><span class="tasks-count">{{ count() }}</span>
+      @if (hasFailed() && !isOpen()) {
+        <span class="tasks-failed material-symbols-rounded" role="img" [attr.aria-label]="resources.taskFailedLabel" [nolTooltip]="resources.taskFailedLabel">{{ resources.taskFailedIcon }}</span>
+      }
+      <span class="tasks-twistie material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
+    </button>
+  </span>
+  <ng-content />
+</div>

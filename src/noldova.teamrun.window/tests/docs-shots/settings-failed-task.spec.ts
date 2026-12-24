@@ -65,8 +65,8 @@ describe("the settings page's folded failed background task docs shot", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
-    await Wait.until(() => expect(element().querySelector(".tasks-toggle")).not.toBeNull());
-    element().querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    await Wait.until(() => expect(element().querySelector(".tasks-finished .tasks-toggle")).not.toBeNull());
+    element().querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")!.click();
     await Wait.until(() => expect(row("npm test")?.querySelector(".nol-tool-call-hidden-text")?.textContent).toContain("Failed"));
     expect(row("npm test")?.querySelector(".nol-tool-call-quiet-toggle")?.getAttribute("aria-expanded")).toBe("false");
     await Wait.until(() => expect(row("npm run dev")).toBeDefined());

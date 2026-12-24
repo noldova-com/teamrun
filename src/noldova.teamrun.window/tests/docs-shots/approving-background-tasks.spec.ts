@@ -67,7 +67,7 @@ describe("the approving page's Background tasks docs shot", () => {
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(host.querySelectorAll(".tasks-running .nol-tool-call-title")).toHaveLength(1));
     host.querySelector<HTMLButtonElement>(".tasks-running .nol-tool-call-quiet-toggle")!.click();
-    host.querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")!.click();
     await Wait.until(() => expect(host.querySelectorAll(".nol-tool-call-title")).toHaveLength(2));
     await Wait.until(() => expect(host.textContent).toContain("Listening on http://localhost:5173"));
     expect(host.querySelectorAll(".nol-tool-call-cancel")).toHaveLength(1);
@@ -103,7 +103,7 @@ describe("the approving page's Background tasks docs shot", () => {
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
       .toEqual(["Run the browser tests", "npm run dev"]));
-    host.querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")!.click();
     await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
       .toEqual(["Run the browser tests", "npm run dev", "npm run build"]));
     await DocsShot.takeAsync("approving-background-tasks", host);

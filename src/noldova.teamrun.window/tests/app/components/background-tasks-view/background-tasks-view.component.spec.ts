@@ -70,7 +70,7 @@ describe("BackgroundTasksViewComponent", () => {
   const row = (command: string): HTMLElement =>
     [...element().querySelectorAll<HTMLElement>(".task")].find(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() === command) as HTMLElement;
   const cancel = (command: string): HTMLButtonElement => row(command).querySelector(".nol-tool-call-cancel") as HTMLButtonElement;
-  const toggle = (): HTMLButtonElement => element().querySelector(".tasks-toggle") as HTMLButtonElement;
+  const toggle = (): HTMLButtonElement => element().querySelector(".tasks-finished .tasks-toggle") as HTMLButtonElement;
   const deletes = (): HTMLButtonElement => element().querySelector(".tasks-delete") as HTMLButtonElement;
   const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-dialog");
   const answerDelete = async (selector: string = ".nol-teamrun-confirm"): Promise<void> => {
@@ -1147,7 +1147,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect([titles(finished()).at(-1), element().contains(document.activeElement)]).toEqual(["job 4", false]);
   });
 
-  it.each([[".tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
+  it.each([[".tasks-finished .tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-finished .tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
     "moves the focus from %s to what remains once Finished leaves, with a running task: %s", async (selector, runs) => {
       const followed = followSetting(Resources.showFinishedTasksSetting, true);
       tasks = [...runs ? [task("live", "live", BackgroundTaskStatus.Running, null, -20, null)] : [], ...finishedJobs(12)];
@@ -1892,7 +1892,7 @@ describe("BackgroundTasksViewComponent", () => {
       for (const [above, below] of [[0, 1], [2, 3], [3, 4]] as const)
         AppearanceFixture.expectPixels(box(rows[below]!).top - box(rows[above]!).bottom, 0);
       if (forcedColors === "none") {
-        const twistie = one(".tasks-twistie");
+        const twistie = one(".tasks-twistie", toggle());
         const looks = (name: string): string => AppearanceFixture.readColor(FixtureTheme.theme, mode, name);
         const still = [getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color];
         expect(getComputedStyle(twistie).color).toBe(looks("text-muted"));
