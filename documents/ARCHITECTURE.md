@@ -333,6 +333,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The script writes a line for each value a message of the new backup names and its `messageContents` lacks and the older backup holds, and `DailyBackupRepair` reads those from the older backup and writes them into the running database.
   The older backup may have the schema from before a migration: `BackupContents` reads only the tables it has, and finds a value that a message, or a step of an open reply, still holds whole there by its hash.
   Each value is written in a transaction of its own, which reads the message and the value again first, so a crash leaves it whole or missing, a value written meanwhile stays, and a deleted message stays deleted.
+  Once a repair brought anything back, `DailyBackupRepair` publishes `StateResyncRequested`, so a chat that is open shows it at once.
   Only bytes that unpack to the text of the value's SHA-256 are written, so a damaged value in the backup isn't used; the log says how many values were missing, brought back and not repairable.
   For those not repairable, which the older backup holds damaged, it gives the kind, which is the step's kind and field, how many, and the id of the first message, never the content.
   The repair finds only values whose row is gone: not one whose row is there but damaged, nor those of a message whose own JSON can't be read.

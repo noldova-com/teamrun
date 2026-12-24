@@ -29,14 +29,14 @@ export class MissingValuesRepair {
     this.log = log;
   }
 
-  public async runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void> {
+  public async runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number> {
     const seen = new Set<string>();
     const lost = new Map<string, string[]>();
     let backCount = 0;
     try {
       for (const value of missing.split(Resources.lineSeparator).filter(t => t.length > 0).map(t => JsonReader.parse(t))) {
         if (signal.aborted)
-          return;
+          break;
         const messageId = value.readString(Resources.messageIdColumn);
         const hash = value.readString(Resources.hashColumn);
         const content = await DatabaseDamage.recoverAsync(async () => source.read(messageId, hash), async () => null);
@@ -56,5 +56,6 @@ export class MissingValuesRepair {
       if (backCount + seen.size > 0)
         this.log?.write(Resources.formatMissingValues(backCount, lost));
     }
+    return backCount;
   }
 }

@@ -3824,13 +3824,17 @@ export declare class StoppedBackupNotice implements Disposable {
 }
 
 /**
- * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
+ * Has Noldova Desktop compare each new daily backup with the older one, brings what TeamRun's database lost back from it, and has the
+ * windows read their chat again when anything came back.
  */
 export declare class DailyBackupRepair implements IDailyBackupRepair {
   /** `MissingValues.script`. */
   public readonly script: string;
-  /** @param database TeamRun's running database. */
-  public constructor(database: DatabaseContext);
+  /**
+   * @param database TeamRun's running database.
+   * @param events Where `StateResyncRequested` goes.
+   */
+  public constructor(database: DatabaseContext, events: IEventSink);
   /** @inheritdoc */
   public repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
 }
