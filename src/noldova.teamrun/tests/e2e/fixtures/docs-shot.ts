@@ -13,6 +13,7 @@ import { type CDPSession, type Locator, type Page, expect } from "playwright/tes
 
 import ownSizeShots from "../../../../noldova.teamrun.docs/src/own-size-shots.json" with { type: "json" };
 import { DocsWords } from "./docs-words.ts";
+import type { IDocsEdge } from "./i-docs-edge.ts";
 import type { IDocsFrame } from "./i-docs-frame.ts";
 import { PointerPlace } from "./pointer-place.ts";
 import type { TeamRunApp } from "./teamrun-app.fixture.ts";
@@ -25,10 +26,10 @@ export class DocsShot {
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly FULL_WIDTH: number = 736;
   private static readonly LEAST_SPACE: number = 8;
-  private static readonly ABOVE: number = 12;
+  private static readonly ABOVE: number = 8;
   private static readonly MARGIN: number = 16;
   private static readonly AROUND: number = 4;
-  private static readonly SIDES: readonly string[] = ["left", "top", "right", "bottom"];
+  private static readonly MOST_TIMES: number = 4;
   private static readonly SPACE: number = 12;
   private static readonly LEAST_TEXT_SPACE: number = 6;
 
@@ -52,9 +53,7 @@ export class DocsShot {
       await DocsShot.shootAsync(page, name, showAsync, async () => {
         await DocsShot.giveSpaceAsync(target);
         const clip = await DocsShot.insideAsync(target);
-        if (!Object.isNull(DocsShot.folder))
-          expect((await DocsShot.spacesAsync(target)).filter(t => t < DocsShot.LEAST_TEXT_SPACE),
-            `${name}'s space between its text and its edges`).toEqual([]);
+        await DocsShot.checkSpaceAsync(name, target);
         return page.screenshot({ animations: "disabled", caret: "hide", clip });
       }, () => DocsShot.insideAsync(target));
     }
@@ -73,23 +72,35 @@ export class DocsShot {
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
-    await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.rowOfAsync(message) }), () => DocsShot.rowOfAsync(message));
+    await DocsShot.shootAsync(page, name, null, async () => {
+      const clip = await DocsShot.rowOfAsync(message);
+      await DocsShot.checkSpaceAsync(name, message, clip);
+      return page.screenshot({ animations: "disabled", caret: "hide", clip });
+    }, () => DocsShot.rowOfAsync(message));
   }
 
   public static async takeFromAsync(page: Page, name: string, target: Locator, from: Locator): Promise<void> {
-    await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }), () => DocsShot.fromAsync(target, from));
+    await DocsShot.shootAsync(page, name, null, async () => {
+      const clip = await DocsShot.fromAsync(target, from);
+      await DocsShot.checkSpaceAsync(name, target, clip);
+      return page.screenshot({ animations: "disabled", caret: "hide", clip });
+    }, () => DocsShot.fromAsync(target, from));
   }
 
   public static async takeSpanAsync(page: Page, name: string, first: Locator, last: Locator): Promise<void> {
-    await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }), () => DocsShot.spanAsync(first, last));
+    await DocsShot.shootAsync(page, name, null, async () => {
+      const clip = await DocsShot.spanAsync(first, last);
+      await DocsShot.checkSpaceAsync(name, first, clip);
+      await DocsShot.checkSpaceAsync(name, last, clip);
+      return page.screenshot({ animations: "disabled", caret: "hide", clip });
+    }, () => DocsShot.spanAsync(first, last));
   }
 
   public static async takeDownToAsync(app: TeamRunApp, name: string, target: Locator, last: Locator): Promise<void> {
     await DocsShot.shootAsync(app.page, name, null, async () => {
-      const { x, y, width, height } = await DocsShot.downToAsync(target, last);
+      const clip = await DocsShot.downToAsync(target, last);
+      await DocsShot.checkSpaceAsync(name, target, clip);
+      const { x, y, width, height } = clip;
       const shot = await app.page.screenshot({ animations: "disabled", caret: "hide" });
       const scale = await app.page.evaluate(() => devicePixelRatio);
       return Buffer.from(await app.electronApp.evaluate(({ nativeImage }, { image, frame }) => nativeImage.createFromBuffer(Buffer.from(image, "base64")).crop(frame).toPNG().toString("base64"), {
@@ -100,25 +111,28 @@ export class DocsShot {
   }
 
   private static async giveSpaceAsync(target: Locator): Promise<void> {
-    for (let given = 0; given < DocsShot.SIDES.length && (await DocsShot.spacesAsync(target)).some(t => t < DocsShot.LEAST_TEXT_SPACE); given++) {
-      const missing = (await DocsShot.spacesAsync(target, true)).map(t => t < DocsShot.LEAST_TEXT_SPACE ? DocsShot.SPACE - t : 0);
-      for (const [index, side] of DocsShot.SIDES.entries())
-        await target.evaluate((t, { name, space }) => {
-          if (space > 0 && t instanceof HTMLElement)
-            t.style.setProperty(name, `${Number.parseFloat(getComputedStyle(t).getPropertyValue(name)) + space}px`);
-        }, { name: `padding-${side}`, space: missing[index] ?? 0 });
-    }
+    for (let given = 0; given < DocsShot.MOST_TIMES && (await DocsShot.edgesAsync(target)).some(t => t.space < DocsShot.LEAST_TEXT_SPACE); given++)
+      for (const { side, space } of (await DocsShot.edgesAsync(target, null, true)).filter(t => t.space < DocsShot.LEAST_TEXT_SPACE))
+        await target.evaluate((t, { name, missing }) => {
+          if (t instanceof HTMLElement)
+            t.style.setProperty(name, `${Number.parseFloat(getComputedStyle(t).getPropertyValue(name)) + missing}px`);
+        }, { name: `padding-${side}`, missing: DocsShot.SPACE - space });
   }
 
-  private static async spacesAsync(target: Locator, isAllDrawn: boolean = false): Promise<readonly number[]> {
-    return target.evaluate((t, isAll) => {
+  private static async checkSpaceAsync(name: string, target: Locator, frame: IDocsFrame | null = null): Promise<void> {
+    if (!Object.isNull(DocsShot.folder))
+      expect((await DocsShot.edgesAsync(target, frame)).filter(t => t.space < DocsShot.LEAST_TEXT_SPACE), `${name}'s edges its text is too near to`).toEqual([]);
+  }
+
+  private static async edgesAsync(target: Locator, frame: IDocsFrame | null = null, isAllDrawn: boolean = false): Promise<readonly IDocsEdge[]> {
+    return target.evaluate((t, { framed, isAll }) => {
       const isBordered = (u: Element): boolean => {
         const { borderLeftWidth, borderTopWidth, borderRightWidth, borderBottomWidth } = getComputedStyle(u);
         return [borderLeftWidth, borderTopWidth, borderRightWidth, borderBottomWidth].some(width => width !== "0px");
       };
-      if (isBordered(t))
+      if (framed === null && isBordered(t))
         return [];
-      const box = t.getBoundingClientRect();
+      const box = framed === null ? t.getBoundingClientRect() : new DOMRect(framed.x, framed.y, framed.width, framed.height);
       const shown = [...t.querySelectorAll("*"), t].filter(u => {
         const { width, height } = u.getBoundingClientRect();
         return width > 1 && height > 1 && u.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -133,9 +147,12 @@ export class DocsShot {
       const inside = [...texts, ...drawn.map(u => u.getBoundingClientRect())]
         .filter(u => u.width > 0 && u.left > box.left - 1 && u.right < box.right + 1 && u.top > box.top - 1 && u.bottom < box.bottom + 1
           && (u.width < box.width - 1 || u.height < box.height - 1));
-      return inside.length === 0 ? [] : [Math.min(...inside.map(u => u.left)) - box.left, Math.min(...inside.map(u => u.top)) - box.top,
-        box.right - Math.max(...inside.map(u => u.right)), box.bottom - Math.max(...inside.map(u => u.bottom))];
-    }, isAllDrawn);
+      return inside.length === 0 ? [] : [
+        { side: "left", space: Math.min(...inside.map(u => u.left)) - box.left },
+        { side: "top", space: Math.min(...inside.map(u => u.top)) - box.top },
+        { side: "right", space: box.right - Math.max(...inside.map(u => u.right)) },
+        { side: "bottom", space: box.bottom - Math.max(...inside.map(u => u.bottom)) }];
+    }, { framed: frame, isAll: isAllDrawn });
   }
 
   private static async aroundAsync(target: Locator): Promise<IDocsFrame> {
