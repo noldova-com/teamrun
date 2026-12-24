@@ -224,6 +224,7 @@ describe("ChatPullRequests", () => {
     context.emit(EventName.MessageUpdated, PullRequestSamples.replyEnded("c2", "r1"));
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "site 9"]));
     expect(context.requests.filter(t => t.method === writtenMethod).map(t => ChatWrittenFoldersParams.fromJson(t.parameters).messageId)).toEqual([null, "r1"]);
+    expect(context.requests.filter(t => t.method === writtenMethod).some(t => ChatWrittenFoldersParams.fromJson(t.parameters).isShown)).toBe(false);
 
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
