@@ -52,6 +52,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ChatEngine,
+  DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
@@ -99,7 +100,8 @@ import type {
   ToolCallRecord,
   IPushRemotes,
   OwedRemovalStore,
-  PushRemote
+  PushRemote,
+  StoppedBackupStore
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
