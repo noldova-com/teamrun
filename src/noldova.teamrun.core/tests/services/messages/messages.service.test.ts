@@ -1437,6 +1437,7 @@ export class MessagesServiceTests {
     const timer = new ManualTimer();
     const messages = new MessagesService(host.context, new StepPace(timer));
     const held = 200;
+    const asked = performance.now();
 
     const holding = host.context.database.connection.runInTransactionAsync(async () => {
       await StepPace.yieldAsync();
@@ -1446,7 +1447,7 @@ export class MessagesServiceTests {
     const reading = messages.listWrittenFoldersAsync(chat.id, null);
     await holding;
     await timer.delayed;
-    const shorter = timer.pendingWithin(held - 1);
+    const shorter = timer.pendingWithin(Math.ceil(performance.now() - asked - held));
     timer.advance(Resources.sharedPauseLimit);
     await reading;
 
