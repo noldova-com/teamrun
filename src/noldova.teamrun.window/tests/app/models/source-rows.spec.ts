@@ -166,6 +166,7 @@ describe("SourceRows", () => {
     const rows = rowsOf(messages, ["m4"]);
 
     expect([rows.lastShownWhere(() => false), rows.lastShownWhere(t => t === "m2"), rows.lastShownWhere(() => true)]).toEqual(["m2", "m1", undefined]);
+    expect([rows.lastShownWhere(() => false, 2), rows.lastShownWhere(() => false, 0)]).toEqual(["m1", undefined]);
   });
 
   it("opens a line as the setting says until the person opens or closes it", () => {

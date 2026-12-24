@@ -131,8 +131,8 @@ export class SourceRows {
     return !Object.isNull(this.work.runOf(message));
   }
 
-  public lastShownWhere(isBlank: (id: string) => boolean): string | undefined {
-    let sequence = this.source.length() - 1;
+  public lastShownWhere(isBlank: (id: string) => boolean, length: number = this.source.length()): string | undefined {
+    let sequence = length - 1;
     let message = this.source.rowAt(sequence);
     while (!Object.isNull(message) && (this.isTurnHidden(message) || this.hides(message) || isBlank(message.id)))
       message = this.source.rowAt(--sequence);

@@ -10,6 +10,7 @@ import { ChatSearchHit, DetailKind, MessageStatus, MethodName, PersonFlag, Waiti
 
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
 import { ConversationActions } from "../../../../src/app/services/conversation-actions";
+import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OpeningFrames } from "../../../fixtures/opening-frames.fixture";
@@ -98,6 +99,22 @@ describe("HistoryComponent with a very long last reply", () => {
         expect(reply.beginsAtEnd()).toBe(false);
       });
     }
+
+  it("begins the reply at its end when only a reply that has just begun, and shows nothing yet, stands below it", async () => {
+    feed.reply(long, 0).replyWith([], 0, MessageStatus.Running);
+    const reply = new OpeningFrames(feed.view, "m1");
+    let began = false;
+
+    await reply.recordAsync(async () => {
+      const opened = feed.openAsync();
+      await Wait.until(() => expect(reply.beginsAtEnd()).toBe(true));
+      began = true;
+      await opened;
+      await wholeAsync(reply);
+    });
+
+    expect([began, feed.view.element().querySelector('[data-message-id="m2"]')?.classList.contains(Resources.blankRowClass)]).toEqual([true, true]);
+  });
 
   it("draws a long reply above the last one whole at once", async () => {
     feed.reply(long, 0).own("Thanks.", 1).reply("You're welcome.", 1);
