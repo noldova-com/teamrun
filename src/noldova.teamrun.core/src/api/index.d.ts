@@ -7485,6 +7485,8 @@ export declare class Resources {
   public static readonly scratchReadsAtOnce: number;
   public static readonly pagesDirectoryName: string;
   public static readonly unusedFilesFolders: Readonly<Record<UnusedFilesKind, string>>;
+  /** Selects those of the given checkpoint identities, a JSON array, that a reply still has a checkpoint under. */
+  public static readonly selectRepliesCheckpointFolders: string;
   public static readonly selectChatIds: string;
   public static readonly selectProjectIds: string;
   public static readonly selectUnreadableFolders: string;

@@ -2221,6 +2221,8 @@ export class Resources {
     [UnusedFilesKind.Scratch]: Resources.scratchDirectoryName,
     [UnusedFilesKind.Pages]: Resources.pagesDirectoryName
   };
+  public static readonly selectRepliesCheckpointFolders: string =
+    "SELECT DISTINCT checkpointFolderId AS id FROM messages WHERE checkpointId IS NOT NULL AND checkpointFolderId IN (SELECT value FROM json_each(?))";
   public static readonly selectChatIds: string = "SELECT id FROM chats";
   public static readonly selectProjectIds: string = "SELECT id FROM projects";
   public static readonly selectUnreadableFolders: string = "SELECT 1 AS found FROM chats WHERE NOT json_valid(json) "

@@ -18,7 +18,8 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FolderState, OwedRemovalKind, RealPlaces, RequestDispatcher, Resources, ScratchMeter, UnusedFilesService, WorkFolder } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AttachmentInput, ChatCreateParams, ChatFolderAttachParams, ChatScratchCleanResult, DraftSaveParams, MessageSendParams, MethodName,
+import { AttachmentInput, ChatCreateParams, ChatFolderAttachParams, ChatScratchCleanResult, DraftSaveParams, Message, MessageAuthor, MessageSendParams,
+  MessageStatus, MethodName,
   OrganizationCreateParams, ProjectOpenParams, Request, RequestedSettings, UnusedCheckpoints, UnusedCheckpointsDeleteParams, UnusedCheckpointsOutcome,
   UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams } from "@noldova/teamrun.protocol";
@@ -306,6 +307,27 @@ export class UnusedFilesServiceTests {
     const { outcome } = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(UnusedFilesServiceTests.GIT_ID));
 
     Assert.areEqual(0, listed.length);
+    Assert.areEqual(UnusedCheckpointsOutcome.Kept, outcome);
+    Assert.areEqual(0, host.checkpoints.storageDeletes.length);
+  }
+
+  @TestMethod
+  public async keepsTheCheckpointsOfADetachedFolderWhileAReplyCanGoBackToThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(new Message("m1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    const folder = WorkFolder.attached(join(host.directory.path, "detached")).id;
+    host.checkpoints.stored.push(new FolderUsage(folder, null, 60), new FolderUsage(UnusedFilesServiceTests.GONE_FOLDER_ID, null, 70));
+    const listAsync = async (): Promise<string> => (await host.unusedFiles.listCheckpointsAsync()).map(t => t.id).join();
+    await host.messages.setCheckpointFolderAsync("m1", folder);
+
+    const withoutOne = await listAsync();
+    await host.messages.setCheckpointAsync("m1", "checkpoint-1");
+    const listed = await listAsync();
+    const { outcome } = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(folder));
+
+    Assert.areEqual([folder, UnusedFilesServiceTests.GONE_FOLDER_ID].join(), withoutOne);
+    Assert.areEqual(UnusedFilesServiceTests.GONE_FOLDER_ID, listed);
     Assert.areEqual(UnusedCheckpointsOutcome.Kept, outcome);
     Assert.areEqual(0, host.checkpoints.storageDeletes.length);
   }

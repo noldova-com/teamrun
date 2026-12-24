@@ -95,27 +95,28 @@ export class UnusedFilesService implements IUnusedFilesService {
     if (Object.isNull(this.checkpoints))
       return [];
     const { folders } = await this.checkpoints.storageAsync(signal);
-    const known = await this.checkpointIdsAsync();
-    return Object.isNull(known) ? [] : folders.filter(t => UnusedFilesService.isUnused(t.identity, known))
-      .map(t => new UnusedCheckpoints(t.identity, t.path, t.bytes));
+    const unused = await this.unusedIdentitiesAsync(folders.map(t => t.identity));
+    return folders.filter(t => unused.has(t.identity)).map(t => new UnusedCheckpoints(t.identity, t.path, t.bytes));
   }
 
   public async deleteCheckpointsAsync({ id }: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult> {
     if (Object.isNull(this.checkpoints))
       return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
-    const known = await this.checkpointIdsAsync();
-    if (Object.isNull(known) || !UnusedFilesService.isUnused(id, known))
+    if (!(await this.unusedIdentitiesAsync([id])).has(id))
       return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
     const { outcome } = await this.checkpoints.deleteStorageAsync(new DeleteStorageRequest(id));
     return new UnusedCheckpointsDeleteResult(outcome === DeleteFolderOutcome.HeldUp ? UnusedCheckpointsOutcome.HeldUp : UnusedCheckpointsOutcome.Deleted);
   }
 
-  private async checkpointIdsAsync(): Promise<ReadonlySet<string> | null> {
+  private async unusedIdentitiesAsync(identities: readonly string[]): Promise<ReadonlySet<string>> {
     const used = await UsedFolders.readAsync(this.context);
     if (Object.isNull(used))
-      return null;
-    return new Set([...await this.idsAsync(Resources.selectChatIds), ...await this.idsAsync(Resources.selectProjectIds),
+      return new Set();
+    const known = new Set([...await this.idsAsync(Resources.selectChatIds), ...await this.idsAsync(Resources.selectProjectIds),
       ...used.paths.map(t => WorkFolder.attached(t).id), ...await this.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)]);
+    const left = identities.filter(t => Resources.checkpointIdentityPattern.test(t) && !known.has(t));
+    const ofReplies = left.length === 0 ? known : await this.idsAsync(Resources.selectRepliesCheckpointFolders, [JSON.stringify(left)]);
+    return new Set(left.filter(t => !ofReplies.has(t)));
   }
 
   private async moveAsync(trash: IScratchTrash, path: string, kind: UnusedFilesKind): Promise<ScratchTrashOutcome> {
@@ -187,12 +188,8 @@ export class UnusedFilesService implements IUnusedFilesService {
     }
   }
 
-  private async idsAsync(statement: string): Promise<ReadonlySet<string>> {
-    return new Set((await this.context.database.connection.queryAsync(new SqlQuery(statement))).map(t => t.readString(Resources.idColumn)));
-  }
-
-  private static isUnused(identity: string, known: ReadonlySet<string>): boolean {
-    return Resources.checkpointIdentityPattern.test(identity) && !known.has(identity);
+  private async idsAsync(statement: string, parameters: readonly string[] = []): Promise<ReadonlySet<string>> {
+    return new Set((await this.context.database.connection.queryAsync(new SqlQuery(statement, parameters))).map(t => t.readString(Resources.idColumn)));
   }
 
   private static isAttachment(name: string): boolean {

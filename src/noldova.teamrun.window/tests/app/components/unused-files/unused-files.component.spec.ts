@@ -180,7 +180,7 @@ describe("UnusedFilesComponent", () => {
     };
 
     chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
-    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. It stopped while putting files back, and some of those files may be only in these checkpoints.", 2);
+    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. Putting files back stopped partway, and these may be the only copy.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
     const unknown = await deleteAsync(1, "TeamRun didn't delete these checkpoints. A project or a chat may use them now.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
