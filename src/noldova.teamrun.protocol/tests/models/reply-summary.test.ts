@@ -204,6 +204,14 @@ export class ReplySummaryTests {
   }
 
   @TestMethod
+  public carriesWhetherAPageMissesMessagesThatCouldNotBeRead(): void {
+    Assert.areEqual("true,false", [new ReplyPage([], false, false, false, true), new ReplyPage([], false, false)]
+      .map(t => ReplyPage.fromJson(t.toJson()).hasUnreadable).join(","));
+    Assert.isFalse(ReplyPage.fromJson({ replies: [], hasEarlier: false, hasLater: false }).hasUnreadable);
+    Assert.throws(() => ReplyPage.fromJson({ replies: [], hasEarlier: false, hasLater: false, hasUnreadable: "yes" }), JsonException);
+  }
+
+  @TestMethod
   public carriesTheEarlierPathsOfAMovedFileAndReadsAValueWithoutThemAsNeverMoved(): void {
     const moved = new FileChangeSummary("c", "move", 1, 0, true, false, ["a", "b"]);
     const still = new FileChangeSummary("c", "update", 1, 0, true);

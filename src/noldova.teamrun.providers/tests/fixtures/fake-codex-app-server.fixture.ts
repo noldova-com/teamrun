@@ -198,9 +198,17 @@ export class FakeCodexAppServer {
           this.fail(id, -32603, "rate limits unavailable");
         else if (process.env["TEAMRUN_FAKE_CODEX_RATE_LIMITS"] === "none")
           this.respond(id, { rateLimits: null, rateLimitsByLimitId: null });
+        else if (process.env["TEAMRUN_FAKE_CODEX_RESETS"])
+          this.respond(id, existsSync(FakeCodexAppServer.resetsUsedPath())
+            ? { rateLimits: { limitId: "codex", primary: null, secondary: { usedPercent: 0, windowDurationMins: 10080, resetsAt: null } }, rateLimitResetCredits: null }
+            : { rateLimits: { limitId: "codex", primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_792_656_000 },
+              secondary: { usedPercent: 60, windowDurationMins: 10080, resetsAt: null } }, rateLimitResetCredits: JSON.parse(process.env["TEAMRUN_FAKE_CODEX_RESETS"]) });
         else
           this.respond(id, { rateLimits: { limitId: "codex", primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 1_792_656_000 },
             secondary: { usedPercent: 60, windowDurationMins: 10080, resetsAt: null } }, rateLimitsByLimitId: null });
+        break;
+      case "account/rateLimitResetCredit/consume":
+        this.handleResetConsume(id, params);
         break;
       case "model/list":
         if (process.env["TEAMRUN_FAKE_CODEX_MODEL_PAGES"]) {
@@ -906,7 +914,7 @@ export class FakeCodexAppServer {
       return;
     }
     this.lastCollaboration = params["collaborationMode"] ?? null;
-    this.lastTurnPolicy = [params["approvalPolicy"] ?? null, params["sandboxPolicy"] ?? null];
+    this.lastTurnPolicy = [params["approvalPolicy"] ?? null, params["approvalsReviewer"] ?? null, params["sandboxPolicy"] ?? null];
     this.lastTurnSettings = Object.fromEntries(["model", "effort", "cwd"].filter(t => t in params).map(t => [t, params[t]]));
     const started = this.loaded.get(threadId);
     if (started !== undefined && typeof params["cwd"] === "string")
@@ -1787,6 +1795,33 @@ export class FakeCodexAppServer {
       clearTimeout(cap);
       answer();
     }, 20);
+  }
+
+  private handleResetConsume(id: number | string, params: Json): void {
+    const home = String(process.env["CODEX_HOME"]);
+    const key = String(params["idempotencyKey"]);
+    const path = FakeCodexAppServer.resetsUsedPath();
+    const used = existsSync(path) ? readFileSync(path, "utf8") : null;
+    appendFileSync(join(home, "reset-asks"), `${JSON.stringify(params)}\n`);
+    const refusal = process.env["TEAMRUN_FAKE_CODEX_RESET_REFUSAL"] ?? "";
+    if (refusal !== "") {
+      this.fail(id, -32603, refusal);
+      return;
+    }
+    const outcome = process.env["TEAMRUN_FAKE_CODEX_RESET_OUTCOME"] ?? "reset";
+    if (outcome !== "reset") {
+      this.respond(id, { outcome });
+      return;
+    }
+    if (used === null)
+      writeFileSync(path, key);
+    if (process.env["TEAMRUN_FAKE_CODEX_RESET_LOSE_ANSWER"] === "1" && FakeCodexAppServer.claim(join(home, "reset-answer-lost")))
+      process.exit(3);
+    this.respond(id, { outcome: used === null || used === key ? "reset" : "noCredit" });
+  }
+
+  private static resetsUsedPath(): string {
+    return join(String(process.env["CODEX_HOME"]), "resets-used");
   }
 
   private static claim(path: string, taken: readonly string[] = ["EEXIST"], text: string = ""): boolean {

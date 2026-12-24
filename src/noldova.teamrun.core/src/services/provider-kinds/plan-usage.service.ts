@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PlanUsage, PlanWindow, type Provider } from "@noldova/teamrun.protocol";
+import { Event, EventName, PlanUsage, PlanWindow, type Provider, type UsageResets } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -33,10 +33,15 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.timer = timer;
   }
 
-  public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage {
+  public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
+    resets: UsageResets | null = null): PlanUsage {
     const recorded = [...new Set(windows.map(t => t.pool))]
-      .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan));
-    return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan);
+      .map(t => this.recordPool(kind, providerId, t, windows.filter(u => u.pool === t), readAt, plan, resets));
+    return recorded[0] ?? this.recordPool(kind, providerId, null, windows, readAt, plan, resets);
+  }
+
+  public async forgetLimitAsync(providerId: string): Promise<void> {
+    await this.limits?.forgetAsync(new LimitedAccount(providerId, null));
   }
 
   public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void {
@@ -78,7 +83,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private recordPool(kind: string, providerId: string | null, pool: string | null, windows: readonly PlanWindow[], readAt: string,
-    plan: string | null | undefined): PlanUsage {
+    plan: string | null | undefined, resets: UsageResets | null): PlanUsage {
     const key = PlanUsageService.keyOf(kind, providerId, pool);
     const kept = this.usages.get(key);
     const latest = Object.isUndefined(kept) || kept.readAt <= readAt ? { windows, readAt } : kept;
@@ -90,7 +95,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     const held = this.stops.get(key);
     const stop = Object.isUndefined(held) ? LimitStop.of(latest.windows, latest.readAt, this.timer.now())
       : held.afterRead(latest.windows, latest.readAt, this.timer.now());
-    return this.show(key, new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null, false, null, pool), stop);
+    return this.show(key, new PlanUsage(kind, providerId, latest.windows, latest.readAt, (planned ? plan : kept?.plan) ?? null, false, null, pool,
+      (planned ? resets : kept?.resets) ?? null), stop);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
@@ -102,7 +108,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private show(key: string, read: PlanUsage, stop: LimitStop | null): PlanUsage {
     const resetsAt = stop?.resetsAt ?? null;
     const windows = Object.isNull(read.pool) ? read.windows : PlanUsageService.settled(read.windows, stop);
-    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool);
+    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool, read.resets);
     if (!Object.isNull(read.pool))
       this.remember(key, read.providerId, read.pool, stop);
     this.keep(key, usage);
@@ -150,7 +156,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private release(key: string, usage: PlanUsage): void {
-    this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan, false, null, usage.pool), null);
+    this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan, false, null, usage.pool, usage.resets), null);
   }
 
   private static keyOf(kind: string, providerId: string | null, pool: string | null): string {

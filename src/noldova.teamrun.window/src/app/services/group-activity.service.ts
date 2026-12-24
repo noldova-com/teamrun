@@ -12,11 +12,14 @@ import type { Message } from "@noldova/teamrun.protocol";
 
 import type { FooterFocus } from "../models/footer-focus";
 import type { OpenStats } from "../models/open-stats";
+import type { PartWork } from "../models/part-work";
+import type { ReplyPart } from "../models/reply-part";
 
 @Injectable()
 export class GroupActivityService {
   private readonly blanks: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stepDots: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly works: WeakMap<ReplyPart, PartWork> = new WeakMap();
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
@@ -24,6 +27,15 @@ export class GroupActivityService {
   public readonly openStats: WritableSignal<OpenStats | null> = signal(null);
 
   public readonly lostFocus: WritableSignal<FooterFocus | null> = signal(null);
+
+  public workOf(part: ReplyPart, make: () => PartWork): PartWork {
+    const known = this.works.get(part);
+    if (!Object.isUndefined(known))
+      return known;
+    const work = make();
+    this.works.set(part, work);
+    return work;
+  }
 
   public forget(messageId: string): void {
     if (this.openStats()?.messageId === messageId)

@@ -37,7 +37,7 @@ import { AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider,
   ProviderProfile, type ProviderSignInCommand, ProviderSpeed, type InstructionKey }
   from "@noldova/teamrun.protocol";
 import { AbilityCell, AbilitySource, type ApiKeyVendor, type OwnMcpServer, ProviderAbilities, ProviderAbility, type ReplyAction, type ReplyUsage,
-  RoleApplication, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
+  RoleApplication, type SharedMcpServerDefinition, type UsageResetAnswer } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 
@@ -142,6 +142,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public reportsTurnIds: boolean = true;
   public unresumable: readonly string[] = [];
   public readPlanUsage?: (provider: Provider | null) => Promise<PlanReading | null>;
+  public useUsageResetAsync?: (provider: Provider, resetId: string | null, attemptKey: string) => Promise<UsageResetAnswer>;
   public sharedServerUnavailable?: (server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null) => SharedMcpRefusal | null;
   public sharedServerNamespaceOf?: (name: string) => string;
   public savedSecretsUnavailable?: (server: SharedMcpServerDefinition) => SharedMcpRefusal | null;

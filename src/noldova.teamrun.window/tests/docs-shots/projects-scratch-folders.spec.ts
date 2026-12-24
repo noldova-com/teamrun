@@ -11,7 +11,7 @@ import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, DataFolder, MethodName, Project, ScratchRules } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, DataFolder, MethodName, Project, ScratchRules, UnusedCheckpoints, UnusedFilesKind } from "@noldova/teamrun.protocol";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -25,6 +25,7 @@ import { Wait } from "../fixtures/wait.fixture";
 import { ConversationMembersComponent } from "../../src/app/components/conversation-members/conversation-members.component";
 import { ScratchDialogComponent } from "../../src/app/components/scratch-dialog/scratch-dialog.component";
 import { ScratchFoldersPageComponent } from "../../src/app/components/scratch-folders-page/scratch-folders-page.component";
+import { UnusedFilesComponent } from "../../src/app/components/unused-files/unused-files.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 
 describe("the scratch folder docs shots of the projects and settings pages", () => {
@@ -94,14 +95,17 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
   });
 
   it("shows every chat's scratch folder, their total and the cleanup rules on Settings' page, in light and dark", async () => {
-    const chats = ["Trail notes", "Resize the photo archive", "Try the new map tiles", "Visitor numbers for the council", "Newsletter for spring"]
-      .map((t, index) => new Chat(`n${index}`, index % 3 === 2 ? null : SampleData.project.id, t, used, used));
+    const projects = ["trail-notes", "council-site"].map((t, index) => new Project(`r${index}`, t, `/home/ada/work/${t}`, SampleData.timestamp));
+    const chats = ["Trail map for visitors", "Resize the photo archive", "Try the new map tiles", "Visitor numbers for the council", "Newsletter for spring"]
+      .map((t, index) => new Chat(`n${index}`, index === 2 ? null : projects[index % 2]?.id ?? null, t, used, used));
     await page.viewport(1100, 1000);
     const sizes = [22.3 * gigabyte, 6.8 * gigabyte, 1.4 * gigabyte, 212 * ScratchChat.megabyte, 12 * 1024];
     await prepareAsync(() => {
       chat.chats = new Map(chats.map((t, index) => [t.id, Math.round(sizes[index] ?? 0)]));
+      chat.uses = new Map(chats.map((t, index) => [t.id, `2026-0${3 - index % 2}-0${5 - index}T10:00:00`]));
       chat.rules = new ScratchRules(false, ScratchRules.usual.unusedDays, true, 10, false);
       chat.planned = new Map([...chat.chats].slice(0, 1));
+      context.answer(MethodName.ProjectList, () => projects.map(t => SampleData.listed(t)));
       context.answer(MethodName.ChatList, t => chats.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()));
     });
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
@@ -113,5 +117,26 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     await Wait.until(() => expect(PartReads.text(element, ".nol-teamrun-scratch-now .nol-teamrun-scratch-rule-text")).toContain("22.3 GB from 1 chat"));
 
     await DocsShot.takeAsync("settings-scratch-folders", element);
+  });
+
+  it("shows the files no chat uses under the chats, in light and dark", async () => {
+    await page.viewport(1100, 1000);
+    await prepareAsync(() => {
+      chat.unused = new Map([
+        [UnusedFilesKind.Attachments, [ScratchChat.unusedOf("harbour.png", Math.round(1.2 * gigabyte), 48, "2026-02-12T10:05:00")]],
+        [UnusedFilesKind.ChatFolders, [ScratchChat.unusedOf("c8", 310 * ScratchChat.megabyte, 126, "2026-01-20T10:05:00")]],
+        [UnusedFilesKind.Scratch, [ScratchChat.unusedOf("c9", 84 * ScratchChat.megabyte, 17, "2026-02-03T10:05:00")]],
+        [UnusedFilesKind.Pages, [ScratchChat.unusedOf("c7", 640 * 1024, 5, "2025-12-18T10:05:00")]]
+      ]);
+      chat.checkpoints = [new UnusedCheckpoints("p9", "/home/ada/work/old-trail-site", 300 * ScratchChat.megabyte)];
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
+    const fixture = TestBed.createComponent(UnusedFilesComponent);
+    fixture.autoDetectChanges();
+    const element = PartReads.elementOf(fixture.nativeElement);
+    Object.assign(element.style, { display: "block", width: "46rem", padding: "1rem", background: "Canvas" });
+    await Wait.until(() => expect(PartReads.text(element, ".nol-teamrun-scratch-total")).toBe("1.6 GB in 196 files, 300 MB in checkpoints"));
+
+    await DocsShot.takeAsync("settings-unused-files", element);
   });
 });

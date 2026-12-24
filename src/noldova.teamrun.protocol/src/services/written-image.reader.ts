@@ -236,9 +236,15 @@ export class WrittenImageReader {
 
   private static addressesOf(message: Message, searches: readonly RegExp[]): string[] {
     return message.details.flatMap(t => {
-      const text = WrittenImageReader.proseOf(t.text).replace(Resources.markdownCodeSpanPattern, Resources.codeSpanReplacement);
+      const text = WrittenImageReader.proseOf(WrittenImageReader.readPartOf(t.text)).replace(Resources.markdownCodeSpanPattern, Resources.codeSpanReplacement);
       return searches.flatMap(u => [...text.matchAll(u)].map(v => (v[1] ?? v[2]!).replace(Resources.markdownEscapePattern, "$1")));
     });
+  }
+
+  private static readPartOf(text: string): string {
+    if (text.length <= Resources.markdownReadLength)
+      return text;
+    return text.slice(0, Math.max(...[Resources.lineSeparator, Resources.markdownSpace].map(t => text.lastIndexOf(t, Resources.markdownReadLength - 1))) + 1);
   }
 
   private static proseOf(text: string): string {

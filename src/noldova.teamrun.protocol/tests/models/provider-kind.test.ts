@@ -42,7 +42,8 @@ export class ProviderKindTests {
     sessionsChecked: true,
     apiKeyVendors: ["OpenAI", "Anthropic"],
     takesServerAddress: true,
-    limitPools: [{ id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }]
+    limitPools: [{ id: "gemini", displayName: "Gemini", modelPrefix: "gemini-" }, { id: "3p", displayName: "Claude and GPT", modelPrefix: "" }],
+    offersUsageResets: true
   };
 
   @TestMethod
@@ -124,6 +125,18 @@ export class ProviderKindTests {
     Assert.isTrue(takes.withNamesChats(true).takesServerAddress);
     Assert.areEqual("$.takesServerAddress",
       Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public saysWhetherItCanGiveFreeResetsAndReadsAnOlderDescriptorAsNot(): void {
+    const value = ProviderKind.fromJson(ProviderKindTests.json);
+
+    Assert.isTrue(value.offersUsageResets);
+    Assert.isTrue(value.withNamesChats(false).offersUsageResets);
+    Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, offersUsageResets: undefined }).offersUsageResets);
+    Assert.isFalse(new ProviderKind("claude", "Claude Code", true).offersUsageResets);
+    Assert.areEqual("$.offersUsageResets",
+      Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, offersUsageResets: "yes" }), JsonException).path);
   }
 
   @TestMethod

@@ -56,8 +56,12 @@ export class FormatterService {
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
-    return new Author(message.teammateId ?? name, name, MessageAuthorKind.Agent, null, this.authorInitials(message.teammateId, name),
+    return new Author(this.replyAuthorId(message, kinds, providers), name, MessageAuthorKind.Agent, null, this.authorInitials(message.teammateId, name),
       color, null, isUnavailable);
+  }
+
+  public replyAuthorId(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[]): string {
+    return message.teammateId ?? this.authorLabel(message, kinds, providers);
   }
 
   public authorInitials(teammateId: string | null, name: string): string {

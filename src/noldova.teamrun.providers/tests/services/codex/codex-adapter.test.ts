@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -18,7 +18,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTim
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
   ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
-  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport, UsageResetAnswer } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   type IProcessStarter, ProviderAbilityTable, ProviderRefusedException, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
   from "@noldova/teamrun.providers";
@@ -31,6 +31,7 @@ import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
+import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
@@ -2230,6 +2231,7 @@ export class CodexAdapterTests {
     Assert.isNull(adapter.descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.codexOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("the apps on your Codex account", adapter.descriptor.ownMcpServersShortNote);
+    Assert.isTrue(adapter.descriptor.offersUsageResets);
     Assert.areEqual("true:true:true", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked].join(":"));
     Assert.areEqual(AuthStatus.LoggedIn, signedIn.authStatus);
     Assert.areEqual("dev@example.com", signedIn.identity?.email);
@@ -2840,7 +2842,7 @@ export class CodexAdapterTests {
       const listener = new RecordingTurnListener();
       await adapter.runTurn(host.createRequest("echo", null, null, null, null, null, mode), listener, new AbortController().signal);
       const echoed = JSON.parse(String(listener.texts[0])) as { thread: Record<string, unknown> };
-      return `${String(echoed.thread["sandbox"])}+${String(echoed.thread["approvalPolicy"])}`;
+      return `${String(echoed.thread["sandbox"])}+${String(echoed.thread["approvalPolicy"])}+${String(echoed.thread["approvalsReviewer"])}`;
     };
 
     const list = await adapter.listModels(null);
@@ -2858,7 +2860,7 @@ export class CodexAdapterTests {
     Assert.isFalse("answersPersonByTool" in adapter);
     Assert.isTrue(adapter.takesTeamRunTools);
     Assert.areEqual("plan", adapter.planMode);
-    Assert.areEqual("workspace-write+on-request|read-only+on-request|workspace-write+on-request|danger-full-access+never|read-only+on-request|workspace-write+on-request",
+    Assert.areEqual("workspace-write+on-request+user|read-only+on-request+user|workspace-write+on-request+user|danger-full-access+never+user|read-only+on-request+user|workspace-write+on-request+user",
       threads.join("|"));
   }
 
@@ -3651,6 +3653,99 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async letsEachFinishedReplyGoWhileItsThreadIsKeptAndTakesTheTokenBackOnceTheThreadIsReleased(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const endpoint = new RecordingMcpEndpoint();
+    const replies = new FinishedReplies();
+    let threadId: string | null = null;
+    try {
+      for (let i = 0; i < 4; i++)
+        threadId = (await replies.runAsync(adapter, CodexAdapterTests.toolRequest(host, "echo", threadId, endpoint))).nativeSessionId;
+      const reachable = await replies.reachableAsync(String.empty);
+      const kept = endpoint.isLive(endpoint.lastIssued);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The four turns were not kept for the idle limit.", 4);
+      await host.programs.untilAsync(() => !endpoint.isLive(endpoint.lastIssued), "The thread's token was not taken back.");
+
+      Assert.areEqual(String.empty, reachable);
+      Assert.areEqual("true,1", [kept, endpoint.issued.length].join());
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async holdsAFinishedReplyOnlyWhileATaskItStartedRuns(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const replies = new FinishedReplies();
+    try {
+      const { nativeSessionId } = await replies.runAsync(adapter, host.createRequest("background"));
+      await replies.runAsync(adapter, host.createRequest("echo", null, nativeSessionId));
+      await replies.runAsync(adapter, host.createRequest("echo", null, nativeSessionId));
+      const during = await replies.reachableAsync("1");
+      const ends = await replies.stopTaskOfAsync(1);
+      const after = await replies.reachableAsync(String.empty);
+
+      Assert.areEqual("1|1|", [during, ends, after].join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false, TurnOutcome.Interrupted)
+  @TestData(true, TurnOutcome.Completed)
+  public async reportsASubAgentThatRunsOnToItsOwnReplyWhenALaterTurnOfTheThreadIsStoppedOrSteered(steers: boolean, outcome: TurnOutcome): Promise<void> {
+    await using host = new CodexTestHost();
+    const signal = host.directory.resolve("sub-agent-end");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: signal });
+    const first = new RecordingTurnListener();
+    const later = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    later.onSteerable = t => offers.push(t);
+    const stop = new AbortController();
+    try {
+      const { nativeSessionId } = await adapter.runTurn(host.createRequest("subAgentWakes"), first, new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("hold", null, nativeSessionId), later, stop.signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      if (steers)
+        await offers[0]?.(new TurnSteer("Now", []));
+      else
+        stop.abort();
+      const result = await running;
+      const before = first.taskEnds.length;
+      writeFileSync(signal, "completed");
+      await host.programs.untilAsync(() => first.wakes.length === 1, "The sub-agent's end did not reach the reply that started it.");
+
+      Assert.areEqual(outcome, result.outcome);
+      Assert.areEqual("0,1|0,0", [[before, first.taskEnds.length].join(), [later.taskEnds.length, later.wakes.length].join()].join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async cleansTheCommandsAFinishedSubAgentOfAFinishedReplyLeftWhenItShutsDown(): Promise<void> {
+    await using host = new CodexTestHost();
+    const signal = host.directory.resolve("sub-agent-end");
+    const listener = new RecordingTurnListener();
+    const swept: string[] = [];
+    const sweep: IOrphanSweep = { endOrphaned: async (_processId, _isRunning, threadIds, stop) => {
+      swept.push(...threadIds);
+      await stop();
+      return [];
+    } };
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: signal };
+    const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, null, "linux", sweep);
+
+    await adapter.runTurn(host.createRequest("subAgentWakes"), listener, new AbortController().signal);
+    writeFileSync(signal, "completed");
+    await host.programs.untilAsync(() => listener.wakes.length === 1, "The sub-agent's end was not reported.");
+    const before = swept.length;
+    await adapter.shutdown();
+
+    Assert.areEqual("0|child", [before, swept.join()].join("|"));
+  }
+
+  @TestMethod
   public async closesItsKeptThreadsAndItsAppServerForAnUpdateAndStartsANewOneForTheNextTurn(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -3835,8 +3930,8 @@ export class CodexAdapterTests {
 
     const roots = [...Object.isNull(scratch) ? [] : [scratch], ...extras];
     const workspace = { type: "workspaceWrite", writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
-    Assert.areEqual([[null, null], ["on-request", workspace], ["on-request", workspace], [null, null], ["on-request", { type: "readOnly", networkAccess: false }],
-      ["never", { type: "dangerFullAccess" }]].map(t => JSON.stringify(t)).join("|"), policies.join("|"));
+    Assert.areEqual([[null, null, null], ["on-request", "user", workspace], ["on-request", "user", workspace], [null, null, null],
+      ["on-request", "user", { type: "readOnly", networkAccess: false }], ["never", "user", { type: "dangerFullAccess" }]].map(t => JSON.stringify(t)).join("|"), policies.join("|"));
   }
 
   @TestMethod
@@ -4286,10 +4381,11 @@ export class CodexAdapterTests {
     }
     finally { await adapter.shutdown(); }
 
-    const first = JSON.parse(String(started.texts[0])) as { thread: { config: Record<string, unknown> } };
-    const second = JSON.parse(String(resumed.texts[0])) as { thread: { config: Record<string, unknown> }; fork: { config: Record<string, unknown> } };
+    const first = JSON.parse(String(started.texts[0])) as { thread: Record<string, unknown> };
+    const second = JSON.parse(String(resumed.texts[0])) as { thread: Record<string, unknown>; resume: Record<string, unknown>; fork: Record<string, unknown> };
+    Assert.areEqual("user|user|user", [first.thread, second.resume, second.fork].map(t => String(t["approvalsReviewer"])).join("|"));
     Assert.areEqual(Array(3).fill("{\"update_plan\":{\"enabled\":true}}").join("|"),
-      [first.thread, second.thread, second.fork].map(t => JSON.stringify(t.config["tools"])).join("|"));
+      [first.thread, second.thread, second.fork].map(t => JSON.stringify((t["config"] as Record<string, unknown>)["tools"])).join("|"));
   }
 
   @TestMethod
@@ -6105,6 +6201,84 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async readsTheResetsAndUsesOneAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const resets = JSON.stringify({ availableCount: 1, credits: [{ id: "r1", resetType: "full", status: "available", expiresAt: 1_792_656_000 }] });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESETS: resets });
+    const provider = host.createProvider();
+    try {
+      const before = await adapter.readPlanUsage(provider);
+      const answer = await adapter.useUsageResetAsync(provider, "r1", "key-1");
+      const after = await adapter.readPlanUsage(provider);
+
+      Assert.areEqual("1 r1 2026-10-22T08:00:00.000Z", `${before?.resets?.available} ${before?.resets?.known.map(t => `${t.id} ${t.expiresAt}`).join(",")}`);
+      Assert.areEqual("FiveHour 100,Weekly 60", (before?.windows ?? []).map(t => `${t.name} ${t.usedPercent}`).join(","));
+      Assert.areEqual(UsageResetAnswer.Used, answer);
+      Assert.isNull(after?.resets);
+      Assert.areEqual("Weekly 0", (after?.windows ?? []).map(t => `${t.name} ${t.usedPercent}`).join(","));
+      Assert.areEqual(["{\"idempotencyKey\":\"key-1\",\"creditId\":\"r1\"}"].join("|"), CodexAdapterTests.resetAsks(provider));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async namesEachAnswerToAResetAndRefusesOneItDoesntKnowAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const reached: string[] = [];
+    for (const outcome of ["nothingToReset", "noCredit", "alreadyRedeemed", "postponed"]) {
+      const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_OUTCOME: outcome });
+      try {
+        reached.push(await adapter.useUsageResetAsync(provider, null, outcome).catch((error: unknown) => String(error).includes("postponed") ? "unknown" : String(error)));
+      }
+      finally { await adapter.shutdown(); }
+    }
+
+    Assert.areEqual([UsageResetAnswer.NothingToReset, UsageResetAnswer.NoneLeft, UsageResetAnswer.AlreadyUsed, "unknown"].join("|"), reached.join("|"));
+    Assert.isTrue(CodexAdapterTests.resetAsks(provider).startsWith("{\"idempotencyKey\":\"nothingToReset\"}|"));
+  }
+
+  @TestMethod
+  public async saysInCodexsOwnWordsWhyItRefusesAResetAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_REFUSAL: "Try again later." });
+    try {
+      const refused = await Assert.throwsAsync(() => adapter.useUsageResetAsync(host.createProvider(), "r1", "key-1"), ProviderRefusedException);
+
+      Assert.areEqual("Codex said: Try again later.", refused.message);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async usesOneResetWhenTheSameAttemptIsAskedAgainAfterALostAnswerAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_LOSE_ANSWER: "1" });
+    const provider = host.createProvider();
+    try {
+      await Assert.throwsAsync(() => adapter.useUsageResetAsync(provider, "r1", "key-1"), Error);
+      const again = await adapter.useUsageResetAsync(provider, "r1", "key-1");
+      const other = await adapter.useUsageResetAsync(provider, "r1", "key-2");
+
+      Assert.areEqual(UsageResetAnswer.Used, again);
+      Assert.areEqual(UsageResetAnswer.NoneLeft, other);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async asksCodexForNoResetWithAnApiKeyOrAServerAddressAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      Assert.areEqual(UsageResetAnswer.NoneLeft, await adapter.useUsageResetAsync(keyed, "r1", "key-1"));
+      Assert.areEqual("", CodexAdapterTests.resetAsks(keyed));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsASlashWordItDoesntKnowAsAPrompt(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -6447,6 +6621,11 @@ export class CodexAdapterTests {
     return JsonReader.parse(echoed).readObject("thread").readObject("config").readObject("mcp_servers").readObject("teamrun");
   }
 
+  private static resetAsks(provider: Provider): string {
+    const path = join(provider.profileDir, "reset-asks");
+    return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").join("|") : "";
+  }
+
   private static keyedAdapter(host: CodexTestHost, keys: IProviderApiKeys, environment: NodeJS.ProcessEnv, starter: IProcessStarter,
     command: ProcessCommand | null = host.command, timings: ProviderTimings = host.timings): CodexAdapter {
     return host.keepAdapter(new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, host.timer, undefined, null, null,
@@ -6702,6 +6881,16 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async leavesTheApprovalsOfARealCodexDefaultTurnToThePersonAsync(): Promise<void> {
+    await CodexAdapterTests.expectPersonReviewsAsync(String.empty);
+  }
+
+  @TestMethod
+  public async leavesTheApprovalsToThePersonWhenTheirOwnCodexSettingsNameTheAutomaticReviewerAsync(): Promise<void> {
+    await CodexAdapterTests.expectPersonReviewsAsync("approvals_reviewer = 'auto_review'\n");
+  }
+
+  @TestMethod
   public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const gone = await LocalChatServer.start();
@@ -6726,6 +6915,35 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
+  }
+
+  private static async expectPersonReviewsAsync(settings: string): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    const provider = host.createProvider();
+    const adapter = codex.createAdapter();
+    const cancel = new AbortController();
+    const profile = host.directory.resolve("profile");
+    const reviewers = (): readonly string[] => readdirSync(profile, { recursive: true, encoding: "utf8" }).filter(t => t.endsWith(".jsonl"))
+      .flatMap(t => readFileSync(join(profile, t), "utf8").split("\n").slice(0, -1)).map(t => JSON.parse(t) as { type: string; payload: Record<string, unknown> })
+      .filter(t => t.type === "turn_context").map(t => String(t.payload["approvals_reviewer"]));
+    let found: readonly string[] = [];
+    try {
+      mkdirSync(profile, { recursive: true });
+      writeFileSync(join(profile, "config.toml"), settings);
+      const turn = adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), cancel.signal);
+      await host.programs.untilAsync(() => {
+        found = reviewers();
+        return found.length > 0;
+      }, () => `Codex wrote no turn's context. ${codex.seen}`);
+      cancel.abort();
+      await codex.stepAsync("the stopped turn", turn);
+    }
+    finally {
+      await codex.closeAsync(found.length > 0);
+    }
+
+    Assert.areEqual("user", found.join(), codex.seen);
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

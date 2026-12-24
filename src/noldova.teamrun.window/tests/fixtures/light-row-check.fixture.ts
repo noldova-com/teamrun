@@ -15,7 +15,7 @@ import { Required } from "./required.fixture";
 export class LightRowCheck {
   private static readonly parts: string = ".nol-message-author, .nol-message-avatar, .nol-message-time, .sender-place, .name-work, .name-text, "
     + ".nol-message-content, .nol-message-footer, .nol-message-actions, .stats-button, .nol-markdown-blocks *:not(pre *, svg *), "
-    + "nol-teamrun-edited-files, nol-teamrun-edited-files *";
+    + "nol-teamrun-edited-files, nol-teamrun-edited-files *, .header-chip, .reply-error, .reply-error *, .activity-label";
   private static readonly spoken: string = "[role], [aria-label], [aria-labelledby], [aria-hidden], [aria-expanded], [aria-checked], "
     + "[alt], [title], a, button, input, h1, h2, h3, h4, h5, h6, p, ul, ol, li, table, thead, tbody, tr, th, td, blockquote, pre, code, hr, img, time";
   private static readonly states: readonly string[] = ["role", "aria-label", "aria-expanded", "aria-checked", "aria-haspopup", "aria-pressed", "alt", "title",

@@ -111,7 +111,6 @@ import { FormatterService } from "../../services/formatter.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { PaintPacerService } from "../../services/paint-pacer.service";
-import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -162,7 +161,6 @@ import { MessageRowRules } from "./message-row-rules";
 })
 export class HistoryMessageComponent extends MessageRowRules implements ILightRowModel, OnInit {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
-  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -184,7 +182,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private focusingApprovalId: string | null = null;
   private initialKeys: ReadonlySet<number> = new Set();
   private filePaths: readonly string[] = [];
-  private hasBeenPainted: boolean = false;
+  private hasBeenRendered: boolean = false;
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
   public readonly joinedGroup: InputSignal<ReplyPart | null> = input<ReplyPart | null>(null);
@@ -361,15 +359,15 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   public get isLaidOut(): boolean {
-    return this.hasBeenPainted && this.host.isConnected;
+    return this.hasBeenRendered && this.host.isConnected;
   }
 
   public constructor() {
     super();
     const leaveLight = inject(LightRowsService, { optional: true })?.offer(this);
-    afterNextRender(() => requestAnimationFrame(() => {
-      this.hasBeenPainted = true;
-    }));
+    afterNextRender(() => {
+      this.hasBeenRendered = true;
+    });
     inject(DestroyRef).onDestroy(() => {
       leaveLight?.();
       this.stepReveal.dispose();
@@ -401,7 +399,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
         untracked(() => void this.store.learnDataFolder());
     });
     effect(onCleanup => {
-      if (this.lastVisible(false).id !== this.message().id || Object.isNull(this.tools.readableBefore()))
+      if (this.work().lastOfOwn().id !== this.message().id || Object.isNull(this.tools.readableBefore()))
         return;
       const left = new AbortController();
       onCleanup(() => left.abort());
@@ -866,10 +864,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
     void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
-  }
-
-  protected errorTextOf(detail: MessageDetail): string {
-    return this.times.writtenText(detail.text, detail.payload, detail.createdAt);
   }
 
   protected usedUpNote(segment: ReplySegment): string | null {

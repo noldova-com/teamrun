@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonValue } from "@noldova/context.json";
+
 import type { PreparedContent } from "../models/prepared-content.js";
 
 export interface IStoredContentSource {
   read(messageId: string, hash: string): PreparedContent | null;
+  readStep(messageId: string, place: number): JsonValue | null;
 }

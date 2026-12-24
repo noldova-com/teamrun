@@ -207,6 +207,7 @@ A screenshot of such a stopped reply follows with #1142.
 
 A teammate can also hand part of its work to another teammate of the chat, which runs on its own provider, model and role and answers as a helper.
 It never runs in a mode above the one of the reply that started it: when its own mode is higher, TeamRun runs it in a lower one, and its row and its approvals say "Capped at" that mode.
+In a read-only mode, such as Plan, it gets none of the [MCP servers you share](mcp-servers.md), and TeamRun turns off its provider's own servers where the provider allows that.
 A plain helper is capped the same way, on the provider the reply really runs on, even after [Sustain](sustain.md) moved the reply to another one.
 Below unrestricted, its approvals offer only one-time answers.
 

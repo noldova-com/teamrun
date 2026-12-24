@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, type Stats, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mock } from "node:test";
 
@@ -140,6 +140,34 @@ export class ScratchMeterTests {
   }
 
   @TestMethod
+  public async tellsWhetherItCountedEverything(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const sub = join(directory.path, "own", "sub");
+    const meter = new ScratchMeter();
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const countAsync = async (change: (stats: Stats | null) => Stats | null): Promise<string> => {
+      mkdirSync(sub, { recursive: true });
+      writeFileSync(join(directory.path, "own", "a.txt"), "123");
+      const stats = mock.method(ScratchMeter, "statAsync", async (path: string) => path === sub ? change(await statAsync(path)) : await statAsync(path));
+      try {
+        const { files, isWhole } = await meter.countFilesAsync(join(directory.path, "own"));
+        return `${files}:${isWhole}`;
+      }
+      finally {
+        stats.mock.restore();
+      }
+    };
+
+    Assert.areEqual("1:true", await countAsync(t => t));
+    Assert.areEqual("1:false", await countAsync(() => null));
+    Assert.areEqual("1:false", await countAsync(t => Object.isNull(t) ? null : Object.assign(t, { dev: t.dev + 1 })));
+    Assert.areEqual("1:false", await countAsync(t => {
+      rmSync(sub, { recursive: true });
+      return t;
+    }));
+  }
+
+  @TestMethod
   public async handsOverAFoldersNamesAFewAtATimeAndPassesOnWhatTheTakerThrows(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     for (let index = 0; index < 600; index++)
@@ -150,10 +178,11 @@ export class ScratchMeterTests {
       return Promise.resolve();
     };
 
-    await ScratchMeter.readNamesAsync(directory.path, takeAsync);
-    await ScratchMeter.readNamesAsync(join(directory.path, "gone"), takeAsync);
+    const isRead = await ScratchMeter.readNamesAsync(directory.path, takeAsync);
+    const isGoneRead = await ScratchMeter.readNamesAsync(join(directory.path, "gone"), takeAsync);
 
     Assert.areEqual("256,256,88", counts.join());
+    Assert.areEqual("true,false", [isRead, isGoneRead].join());
     await Assert.throwsAsync(() => ScratchMeter.readNamesAsync(directory.path, () => Promise.reject(new RangeError("taker"))), RangeError);
   }
 

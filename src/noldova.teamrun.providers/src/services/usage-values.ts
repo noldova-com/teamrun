@@ -30,6 +30,10 @@ export class UsageValues {
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
   }
 
+  public static text(value: JsonValue | undefined): string | null {
+    return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+  }
+
   public static time(value: JsonValue | undefined): string | null {
     const date = typeof value === "string" && value.trim().length > 0 ? new Date(value) : null;
     return Object.isNull(date) || Number.isNaN(date.getTime()) ? null : date.toISOString();

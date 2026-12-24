@@ -12,7 +12,13 @@ import { Resources } from "../resources.js";
 
 export class CommandOutputDecoder {
   public static decode(text: string): string {
-    return text.replace(Resources.utf16RunPattern, (run: string, mark: string, pairs: string) =>
-      mark.length > 0 || pairs.length >= Resources.minimumUtf16Run * 2 ? pairs.replace(Resources.utf16PairPattern, "$1$2") : run);
+    let last: string = String.empty;
+    let end = 0;
+    return text.replace(Resources.utf16RunPattern, (run: string, mark: string, pairs: string, start: number) => {
+      const goesOn = start === end && last.length === Resources.longestUtf16Run && last.startsWith(Resources.nulCharacter) === pairs.startsWith(Resources.nulCharacter);
+      last = pairs;
+      end = start + run.length;
+      return goesOn || mark.length > 0 || pairs.length >= Resources.minimumUtf16Run * 2 ? pairs.replace(Resources.utf16PairPattern, "$1$2") : run;
+    });
   }
 }
