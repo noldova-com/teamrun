@@ -6934,6 +6934,10 @@ export declare class Resources {
   public static readonly claudeCronRecurringKey: string;
   public static readonly claudeCronScheduleKey: string;
   public static readonly claudeCutPrompt: RegExp;
+  /** The start of the text that Claude Code makes, when a reminder is due, from one of the marks in {@link claudeLoopMarks}. */
+  public static readonly claudeLoopTick: RegExp;
+  /** The marks that Claude Code keeps as the prompt of a reminder for `/loop` without a text. */
+  public static readonly claudeLoopMarks: readonly string[];
   /** For how long Claude Code keeps a repeating reminder: 30 days from this version on, 7 days when an earlier one set it. */
   public static readonly claudeLongRemindersVersion: string;
   public static readonly reminderLifetime: number;
@@ -10400,8 +10404,8 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanReturned(): void;
   /** Passes the reminders on, with the keys in their prompts hidden. */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
-  /** Asks whether the person cancelled the reminder, with the keys in its prompt hidden; `false` when the listener under it doesn't know. */
-  public refusesReminderAsync(prompt: string): Promise<boolean>;
+  /** Asks whether the person cancelled the reminder, with the keys in its prompts hidden; `false` when the listener under it doesn't know. */
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean>;
   public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
@@ -10420,7 +10424,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    */
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
   public override onRemindersAsync(report: ReminderReport): Promise<void>;
-  public override refusesReminderAsync(prompt: string): Promise<boolean>;
+  public override refusesReminderAsync(prompts: readonly string[]): Promise<boolean>;
 }
 
 /**
@@ -11018,6 +11022,12 @@ export declare class ClaudeReminders {
   public constructor();
 
   public get waiting(): readonly TurnReminder[];
+
+  /**
+   * The prompts that a reminder may be kept with when Claude Code starts a turn with a text: the text itself, and every mark when the text is what
+   * Claude Code makes from a mark, since it doesn't say from which.
+   */
+  public static promptsOf(asked: string): readonly string[];
 
   /** Follows the version of Claude Code, which decides for how long it keeps the repeating reminders that Claude sets now. */
   public noteVersion(version: string): void;

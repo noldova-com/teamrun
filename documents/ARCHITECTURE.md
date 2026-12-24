@@ -2029,6 +2029,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - **A reminder the person cancelled never starts a reply.**
   Claude Code has no way to remove a reminder from outside, so TeamRun keeps the cancelled one in `sessionReminders`, marked, and leaves it out of what the window shows and what `ReminderClock` starts or opens a session for.
   Claude Code still fires it in an open session: the adapter's `UserPromptSubmit` hook then asks `refusesReminderAsync` with the prompt, and blocks it, so no request goes to the model, and `ClaudeChat` shows no reply for the empty turn that Claude Code sends.
+  For `/loop` without a text Claude Code keeps only a mark, such as `<<autonomous-loop>>`, and starts the turn with a long text it makes from it; `ClaudeReminders.promptsOf` knows that text by its heading and asks with every mark too.
   A prompt that TeamRun sent itself always passes, so a person's message with the same words is answered.
   When two reminders have the same words, the one due first decides; one whose time passed while the session was closed doesn't count, since the session never starts it.
   The row goes once a report at a turn's end no longer names the reminder, whichever session reports it.

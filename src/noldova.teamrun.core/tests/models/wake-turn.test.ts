@@ -65,7 +65,7 @@ export class WakeTurnTests {
       onWakeOwed: t => { calls.push(`owed ${t}`); },
       onWakeDropped: t => { calls.push(`dropped ${t}`); },
       onWakeAsync: t => { calls.push(`wake ${t.taskId}`); return Promise.resolve(next); },
-      refusesReminderAsync: t => { calls.push(`refuses ${t}`); return Promise.resolve(true); },
+      refusesReminderAsync: t => { calls.push(`refuses ${t.join()}`); return Promise.resolve(true); },
       onSharedServerFailedAsync: t => { calls.push(`failed ${t.server} ${t.kind}`); return Promise.resolve(); }
     };
 
@@ -80,7 +80,7 @@ export class WakeTurnTests {
     wake.onSteerable(null, SteerHold.Tool);
     const answer = wake.onApprovalRequested(WakeTurnTests.ask);
     const answered = wake.onQuestionsAsked(WakeTurnTests.questions);
-    const refused = wake.refusesReminderAsync("Check the runs");
+    const refused = wake.refusesReminderAsync(["Check the runs"]);
     await wake.onQuestionsPostedAsync(WakeTurnTests.questions);
     await wake.onObservedAsync(new ObservedSettings("fake", null, null, null));
     await wake.onUsageAsync(new ReplyUsage(10, 20, null, null));
@@ -140,7 +140,7 @@ export class WakeTurnTests {
     const late = new WakeTurn({});
     late.onInterrupt(() => { interrupts += 1; });
     void late.follow(listener, running.signal);
-    Assert.isFalse(await late.refusesReminderAsync("Check the runs"));
+    Assert.isFalse(await late.refusesReminderAsync(["Check the runs"]));
 
     Assert.areEqual(1, interrupts);
     running.abort();

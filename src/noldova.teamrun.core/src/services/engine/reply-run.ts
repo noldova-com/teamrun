@@ -176,7 +176,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly account: string | null;
   private readonly pool: string | null;
   private readonly keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null;
-  private readonly refuseReminder: ((source: Message, prompt: string) => Promise<boolean>) | null;
+  private readonly refuseReminder: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null;
   private readonly chain: string | null;
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null;
@@ -241,7 +241,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     releaseSession: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null = null,
     pool: string | null = null,
     keepReminders: ((source: Message, report: ReminderReport) => Promise<void>) | null = null,
-    refuseReminder: ((source: Message, prompt: string) => Promise<boolean>) | null = null) {
+    refuseReminder: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null = null) {
     this.pool = pool;
     this.keepReminders = keepReminders;
     this.refuseReminder = refuseReminder;
@@ -1018,8 +1018,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.keepReminders?.(this.message, report);
   }
 
-  public async refusesReminderAsync(prompt: string): Promise<boolean> {
-    return await this.refuseReminder?.(this.message, prompt) ?? false;
+  public async refusesReminderAsync(prompts: readonly string[]): Promise<boolean> {
+    return await this.refuseReminder?.(this.message, prompts) ?? false;
   }
 
   public closeQuietly(): void {

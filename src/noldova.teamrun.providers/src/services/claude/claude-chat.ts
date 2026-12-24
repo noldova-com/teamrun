@@ -1485,7 +1485,7 @@ export class ClaudeChat {
     if (this.sentPrompts.has(prompt.trim()))
       return false;
     try {
-      const isRefused = await this.listener?.refusesReminderAsync?.(prompt) ?? false;
+      const isRefused = await this.listener?.refusesReminderAsync?.(ClaudeReminders.promptsOf(prompt)) ?? false;
       if (isRefused)
         this.refusedReminders += 1;
       return isRefused;

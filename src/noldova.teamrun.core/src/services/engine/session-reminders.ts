@@ -66,9 +66,9 @@ export class SessionReminders {
     return await this.tellAsync(params.chatId);
   }
 
-  public async refusesAsync(source: Message, prompt: string, now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean> {
+  public async refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const due = (await this.listOfAsync(source.chatId, source.teammateId, transaction)).filter(t => !t.isMissed && t.asks(prompt))
+      const due = (await this.listOfAsync(source.chatId, source.teammateId, transaction)).filter(t => !t.isMissed && prompts.some(u => t.asks(u)))
         .map(t => t.askedIn(openedAtOf(t.sessionId), now)).filter(t => !Object.isNull(t)).toSorted((t, u) => t.dueAt - u.dueAt).at(0);
       if (due?.isCancelled !== true)
         return false;

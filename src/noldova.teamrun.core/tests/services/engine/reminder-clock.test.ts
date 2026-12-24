@@ -956,7 +956,7 @@ export class ReminderClockTests {
     const chat = await host.createChatAsync();
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating(), ReminderClockTests.once("same", "Check the runs", 30));
     const listener = host.adapter.lastListener;
-    const askAsync = async (prompt: string): Promise<boolean | undefined> => await listener?.refusesReminderAsync?.(prompt);
+    const askAsync = async (prompt: string): Promise<boolean | undefined> => await listener?.refusesReminderAsync?.([prompt]);
 
     const before = await askAsync("Check the runs");
     await ReminderClockTests.cancelAsync(host, chat, "Check the runs");
@@ -972,6 +972,24 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async refusesACancelledReminderByAnyOfTheTextsItMayBeKeptWithAndLetsTheOneDueFirstDecide(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once("first", "<<first>>", 10), ReminderClockTests.once("second", "<<second>>", 20));
+    const listener = host.adapter.lastListener;
+    await ReminderClockTests.cancelAsync(host, chat, "<<second>>");
+    const askAsync = async (): Promise<boolean | undefined> => await listener?.refusesReminderAsync?.(["A long text", "<<first>>", "<<second>>"]);
+
+    host.timer.advance(10 * ReminderClockTests.minute);
+    const whileFirstIsDue = await askAsync();
+    await ReminderClockTests.cancelAsync(host, chat, "<<first>>");
+    const onceFirstIsCancelled = await askAsync();
+
+    Assert.areEqual("false,true", [whileFirstIsDue, onceFirstIsCancelled].join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async letsALaterReminderRunWhenACancelledOneWithTheSameWordsCameDueWhileTheSessionWasClosed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -981,9 +999,9 @@ export class ReminderClockTests {
     host.adapter.sessionOpenedAt = () => 28 * ReminderClockTests.minute;
 
     host.timer.advance(30 * ReminderClockTests.minute);
-    const later = await listener?.refusesReminderAsync?.("Check the runs");
+    const later = await listener?.refusesReminderAsync?.(["Check the runs"]);
     host.adapter.sessionOpenedAt = () => 0;
-    const earlier = await listener?.refusesReminderAsync?.("Check the runs");
+    const earlier = await listener?.refusesReminderAsync?.(["Check the runs"]);
 
     Assert.areEqual("false,true", [later, earlier].join(","));
     await host.engine.shutdown();
@@ -998,7 +1016,7 @@ export class ReminderClockTests {
     await ReminderClockTests.cancelAsync(host, chat, "Check the runs");
     host.timer.advance(ReminderClockTests.due);
 
-    const refused = [await listener?.refusesReminderAsync?.("Check the runs"), await listener?.refusesReminderAsync?.("Check the runs")];
+    const refused = [await listener?.refusesReminderAsync?.(["Check the runs"]), await listener?.refusesReminderAsync?.(["Check the runs"])];
     const kept = await ReminderClockTests.storedAsync(host);
     await listener?.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(), [ReminderClockTests.later]));
     const missed = Listed.at(await ReminderClockTests.remindersAsync(host), 0).missed();

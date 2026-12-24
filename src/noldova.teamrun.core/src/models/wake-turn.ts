@@ -236,8 +236,8 @@ export class WakeTurn implements ITurnListener {
     });
   }
 
-  public refusesReminderAsync(prompt: string): Promise<boolean> {
-    return this.relayAsync(t => t.refusesReminderAsync?.(prompt) ?? Promise.resolve(false));
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean> {
+    return this.relayAsync(t => t.refusesReminderAsync?.(prompts) ?? Promise.resolve(false));
   }
 
   public onWakeOwed(taskId: string | null): void {

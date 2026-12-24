@@ -137,8 +137,8 @@ describe("BackgroundTasksViewComponent's groups", () => {
 
     await endAsync("t2", "npm test", BackgroundTaskStatus.Failed);
     expect([texts(".tasks-title"), texts(".tasks-count")]).toEqual([["Reminders", "Finished"], ["1", "3"]]);
-    expect([...Required.of(element().querySelector(".tasks-finished .tasks-header")).querySelectorAll("span:not(:has(*)), button.tasks-delete")].map(t => t.className.split(" ")[0]))
-      .toEqual(["tasks-title", "tasks-count", "tasks-twistie", "nol-icon-button"]);
+    expect([...heading("finished").children].map(t => t.classList.item(0))).toEqual(["tasks-title", "tasks-count", "tasks-twistie"]);
+    expect(element().querySelectorAll(".tasks-finished .tasks-delete")).toHaveLength(1);
 
     await pressAsync("finished");
     expect(texts(".nol-tool-call-title")).toEqual(["npm test", "npm run dev", "make"]);

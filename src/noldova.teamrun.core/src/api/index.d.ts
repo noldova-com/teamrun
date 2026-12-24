@@ -1538,10 +1538,10 @@ export interface ITurnListener {
 
   /**
    * Asks, before a reminder that a provider's session keeps starts its turn, whether the person cancelled it.
-   * @param prompt The text the provider is about to start a turn with.
-   * @returns Whether the turn must not start; `false` for a text that isn't a cancelled reminder's.
+   * @param prompts The texts the reminder may be kept with: the one the provider is about to start a turn with, and any it makes that one from.
+   * @returns Whether the turn must not start; `false` for texts that aren't a cancelled reminder's.
    */
-  refusesReminderAsync?(prompt: string): Promise<boolean>;
+  refusesReminderAsync?(prompts: readonly string[]): Promise<boolean>;
 
   /**
    * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
@@ -12661,7 +12661,7 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
   /** @inheritdoc */
-  public refusesReminderAsync(prompt: string): Promise<boolean>;
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean>;
   /** @inheritdoc */
   public onWakeOwed(taskId: string | null): void;
   /** @inheritdoc */
@@ -17022,11 +17022,11 @@ export declare class SessionReminders {
   public cancelAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
-   * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with the same text, the one that is
+   * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
    * again.
    */
-  public refusesAsync(source: Message, prompt: string, now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
+  public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
   /** Tells whether a reminder is still stored and not cancelled. */
   public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
@@ -17272,7 +17272,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null,
     pool?: string | null,
     keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null,
-    refuseReminder?: ((source: Message, prompt: string) => Promise<boolean>) | null);
+    refuseReminder?: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -17709,7 +17709,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /** @inheritdoc */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
   /** @inheritdoc */
-  public refusesReminderAsync(prompt: string): Promise<boolean>;
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean>;
 
   /**
    * Ends the run without a change to its message, for a run that only stands in for a finished reply.

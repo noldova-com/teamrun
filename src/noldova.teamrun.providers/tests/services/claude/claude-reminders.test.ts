@@ -402,6 +402,36 @@ export class ClaudeRemindersTests {
   }
 
   @TestMethod
+  @TestData("# Autonomous loop check\n\nYou're being invoked on a timer", true)
+  @TestData("# Autonomous loop tick (dynamic pacing)\n\nRun the autonomous check", true)
+  @TestData("# /loop tick \u2014 tasks from /work/.claude/loop.md\n\nLook at the build", true)
+  @TestData("# Autonomous loops in my notes", false)
+  @TestData("/loop Check the build", false)
+  public knowsTheTextClaudeCodeMakesFromAMarkOfALoopWithoutAText(asked: string, isMade: boolean): void {
+    const marks = ["<<autonomous-loop>>", "<<autonomous-loop-dynamic>>", "<<loop.md>>", "<<loop.md-dynamic>>"];
+
+    Assert.areEqual(JSON.stringify([asked, ...isMade ? marks : []]), JSON.stringify(ClaudeReminders.promptsOf(asked)));
+  }
+
+  @TestMethod
+  public async dropsACancelledLoopsReminderWhosePromptClaudeCodeKeepsAsAMark(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.cancelledReminders.push("<<autonomous-loop-dynamic>>");
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cron", "none", null, []),
+      new StampedStep(SdkMessages.success("s-cron", "Done")), new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Remind yourself"), listener, new AbortController().signal);
+      const refused = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "# Autonomous loop check\n\nYou're being invoked on a timer." });
+
+      Assert.isTrue(JSON.stringify(refused).includes("block"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async neverDropsAMessageOfThePersonWithTheWordsOfACancelledReminder(hasPicture: boolean): Promise<void> {
@@ -489,7 +519,7 @@ export class ClaudeRemindersTests {
     await wake?.onRemindersAsync(report);
     const shown = inner.reminders.flatMap(t => t.reminders.map(u => u.prompt)).join();
     inner.cancelledReminders.push(shown);
-    const refused = [await hidden.refusesReminderAsync(`Use ${key}`), await wake?.refusesReminderAsync(`Use ${key}`)];
+    const refused = [await hidden.refusesReminderAsync([`Use ${key}`]), await wake?.refusesReminderAsync([`Use ${key}`])];
 
     Assert.areEqual(JSON.stringify([[true, false], [shown], [shown]]), JSON.stringify([refused, inner.askedReminders, woken.askedReminders]));
     Assert.areEqual(1, inner.reminders.length);

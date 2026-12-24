@@ -2762,6 +2762,8 @@ export class Resources {
   public static readonly claudeCronRecurringKey: string = "recurring";
   public static readonly claudeCronScheduleKey: string = "cron";
   public static readonly claudeCutPrompt: RegExp = /^(.*)… \[\+\d+ chars\]$/su;
+  public static readonly claudeLoopTick: RegExp = /^# (?:Autonomous loop (?:check|tick)|\/loop tick)\b/u;
+  public static readonly claudeLoopMarks: readonly string[] = ["<<autonomous-loop>>", "<<autonomous-loop-dynamic>>", "<<loop.md>>", "<<loop.md-dynamic>>"];
   public static readonly claudeLongRemindersVersion: string = "2.1.330";
   public static readonly reminderLifetime: number = 30 * 86_400_000;
   public static readonly earlierReminderLifetime: number = 7 * 86_400_000;

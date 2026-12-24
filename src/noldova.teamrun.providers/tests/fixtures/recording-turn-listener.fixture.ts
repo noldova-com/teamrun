@@ -127,9 +127,9 @@ export class RecordingTurnListener implements ITurnListener {
     return Object.isNull(this.reminderFailure) ? Promise.resolve() : Promise.reject(this.reminderFailure);
   }
 
-  public refusesReminderAsync(prompt: string): Promise<boolean> {
-    this.askedReminders.push(prompt);
-    return Object.isNull(this.reminderFailure) ? Promise.resolve(this.cancelledReminders.includes(prompt)) : Promise.reject(this.reminderFailure);
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean> {
+    this.askedReminders.push(prompts.join());
+    return Object.isNull(this.reminderFailure) ? Promise.resolve(prompts.some(t => this.cancelledReminders.includes(t))) : Promise.reject(this.reminderFailure);
   }
 
   public onThinking(): void {
