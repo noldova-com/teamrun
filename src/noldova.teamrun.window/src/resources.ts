@@ -371,6 +371,7 @@ export class Resources {
   public static readonly terminalNewCommand: string = "terminal.new";
   public static readonly browserOpenPageCommand: string = "browser.openPage";
   public static readonly browserClosePageCommand: string = "browser.closePage";
+  public static readonly browserSearchCommand: string = "browser.search";
   public static readonly browserProfileKeyField: string = "profileKey";
   public static readonly browserOtherWorkspaceError: string = "PageOnOtherWorkspaceException";
   public static readonly browserInstanceField: string = "instance";
@@ -1958,6 +1959,9 @@ export class Resources {
   public static readonly quoteInNewChatLabel: string = "Quote in a new chat";
   public static readonly quoteInNewChatIcon: IconName = "add_comment";
   public static readonly quotedLineStart: string = "> ";
+  public static readonly searchSelectionCommand: string = "teamrun.searchSelection";
+  public static readonly searchSelectionLabel: string = "Search the web";
+  public static readonly searchSelectionMaximumLength: number = 500;
   public static readonly openSelectedFileCommand: string = "teamrun.openSelectedFile";
   public static readonly openSelectedFileIcon: IconName = "description";
   public static readonly showSelectedFileCommand: string = "teamrun.showSelectedFile";
@@ -1965,6 +1969,7 @@ export class Resources {
   public static readonly linkUrlArgument: string = "url";
   public static readonly markdownArgument: string = "markdown";
   public static readonly selectionLengthArgument: string = "length";
+  public static readonly selectionTextArgument: string = "text";
   public static readonly conversationAttribute: string = "data-nol-teamrun-conversation";
   public static readonly conversationSelector: string = "[data-nol-teamrun-conversation]";
   public static readonly messageTextSelector: string = ".nol-message-content";

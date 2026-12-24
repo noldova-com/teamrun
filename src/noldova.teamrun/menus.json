@@ -99,6 +99,15 @@
       ]
     },
     {
+      "name": "teamrun.searching",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.searchSelection"
+        }
+      ]
+    },
+    {
       "name": "teamrun.selectedFile",
       "place": "desktop.selection",
       "items": [

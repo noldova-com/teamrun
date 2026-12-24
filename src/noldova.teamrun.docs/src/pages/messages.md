@@ -34,6 +34,9 @@ Right-click selected text for more:
 - **Copy** copies the text, and **Copy as Markdown** copies it with its formatting, such as headings, lists and code.
 - **Quote** puts it into the message box, also from another panel, such as the output of a command.
 - **Quote in a new chat** starts a chat in the same project with the quote in its message box.
+- **Search the web** searches for the text in TeamRun's browser, with the search engine from the browser's settings.
+  Nothing is sent before you choose it.
+  It needs the Browser module and shows for up to 500 characters.
 
 ## Who answers
 

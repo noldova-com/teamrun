@@ -301,6 +301,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.focusComposer", "Go to the message box", "edit_note", "Mod+L"],
       ["teamrun.quote", "Quote", "format_quote", undefined],
       ["teamrun.quoteInNewChat", "Quote in a new chat", "add_comment", undefined],
+      ["teamrun.searchSelection", "Search the web", "search", undefined],
       ["teamrun.openSelectedFile", "Open", "description", undefined],
       ["teamrun.showSelectedFile", FolderShowLabel.of(navigator.platform), "folder_open", undefined],
       ["teamrun.openChatPage", "Open the chat's Browser page", "language", undefined],
@@ -318,7 +319,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(19, 23), ...context.commands.slice(30)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(20, 24), ...context.commands.slice(31)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });

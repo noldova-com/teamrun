@@ -175,6 +175,32 @@ describe("TeamRun's commands", () => {
       expect(asked).toEqual([["open", path, "m1"], ["show", path]]);
     });
 
+    it("searches the web for the selected text in the Browser, says when that fails, and offers it only while the Browser is on and up to 500 characters", async () => {
+      await load(withConversations);
+      const search = command(Resources.searchSelectionCommand);
+      const offers = (length: number): boolean => search.isApplicable({ length });
+      const without = offers(4);
+      BrowserAvailability.register(context);
+      try {
+        await search.runAsync(pressed);
+        const off = [offers(4), context.ranCommands.length];
+        context.changeDependency("browser", true);
+        await search.runAsync(selection);
+        await search.runAsync(pressed);
+
+        expect([without, off, offers(500), offers(501), search.isApplicable({}), search.isApplicable(null)]).toEqual([false, [false, 0], true, false, false, false]);
+        expect(context.ranCommands).toEqual([{ name: "browser.search", commandArguments: { text: "Ship" } }]);
+
+        vi.spyOn(context, "runCommandAsync").mockRejectedValueOnce(new Error("The Browser stopped."));
+        await search.runAsync(pressed);
+        await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
+          .toEqual([[Resources.formatNoticeKey(ChatAction.OpenBrowser, "browser.search"), "Couldn't open the Browser", "The Browser stopped."]]));
+      }
+      finally {
+        BrowserAvailability.release(context);
+      }
+    });
+
     it("quotes into a new chat of the selected project while no chat is shown", async () => {
       await load();
       const started = vi.spyOn(ConversationActions, "start").mockResolvedValue(null);

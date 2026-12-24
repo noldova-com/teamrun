@@ -48,6 +48,9 @@ export class TeamRunCommands {
       new CommandContribution(Resources.quoteInNewChatCommand, Resources.quoteInNewChatLabel, Resources.quoteInNewChatIcon, null,
         t => done(() => TeamRunCommands.withMarkdown(t, u => SelectionQuotes.quoteInNewChatAsync(context, store(), u))), t => TeamRunCommands.isOnSelection(t), null,
         t => TeamRunCommands.isOnSelection(t)),
+      new CommandContribution(Resources.searchSelectionCommand, Resources.searchSelectionLabel, Resources.searchIcon, null,
+        t => done(() => TeamRunCommands.searchWeb(context, store(), TeamRunCommands.textOf(t, Resources.selectionTextArgument))),
+        t => TeamRunCommands.canSearchWeb(context, t), null, t => TeamRunCommands.canSearchWeb(context, t)),
       new CommandContribution(Resources.openSelectedFileCommand, Resources.fileMenuOpenLabel, Resources.openSelectedFileIcon, null,
         t => done(() => SelectedFiles.open(context, store(), TeamRunCommands.selectedUrlOf(t))), t => isOnFile(t), null, t => isOnFile(t)),
       new CommandContribution(Resources.showSelectedFileCommand, FolderShowLabel.of(navigator.platform), Resources.showSelectedFileIcon, null,
@@ -88,6 +91,16 @@ export class TeamRunCommands {
 
   private static isOnSelection(commandArguments: JsonValue): boolean {
     return Object.isObject(commandArguments) && Resources.selectionLengthArgument in commandArguments;
+  }
+
+  private static canSearchWeb(context: IWindowPartContext, commandArguments: JsonValue): boolean {
+    return BrowserAvailability.isActive(context) && Object.isObject(commandArguments)
+      && Number(Reflect.get(commandArguments, Resources.selectionLengthArgument)) <= Resources.searchSelectionMaximumLength;
+  }
+
+  private static async searchWeb(context: IWindowPartContext, store: ChatStoreService, text: string | null): Promise<void> {
+    if (BrowserAvailability.isActive(context) && !Object.isNull(text))
+      await store.searchWeb(text);
   }
 
   private static selectedUrlOf(commandArguments: JsonValue): string | null {
