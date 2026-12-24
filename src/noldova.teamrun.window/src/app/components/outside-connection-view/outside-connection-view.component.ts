@@ -18,7 +18,7 @@ import {
   ConfigurationTableComponent,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
-  ConfigurationTableRowActionsDirective
+  ConfigurationTableRowActionsComponent
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -28,7 +28,7 @@ import { ClockService } from "../../services/clock.service";
 
 @Component({
   selector: "nol-teamrun-outside-connection-view",
-  imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ConfigurationTableRowActionsDirective],
+  imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent],
   providers: [ChatStoreService.provider],
   templateUrl: "./outside-connection-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./outside-connection-view.component.css"]

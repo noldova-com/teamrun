@@ -9,18 +9,18 @@
 import { Required } from "./required.fixture";
 
 export class RowBand {
+  private static readonly unpainted: string = "rgba(0, 0, 0, 0)";
+
   public constructor(public readonly left: string, public readonly right: string, public readonly colors: readonly string[]) {
   }
 
   public static of(row: HTMLElement): RowBand {
     const cells = [...row.children];
-    const first = Required.of(cells[0]);
-    const last = Required.of(cells.at(-1));
-    const start = getComputedStyle(first, "::before");
-    const end = getComputedStyle(last, "::after");
-    const left = first.getBoundingClientRect().left + Number.parseFloat(start.left);
-    const right = last.getBoundingClientRect().left + Number.parseFloat(end.left) + Number.parseFloat(end.width);
-    return new RowBand(left.toFixed(1), right.toFixed(1), [...new Set([...cells.map(t => getComputedStyle(t).backgroundColor), start.backgroundColor, end.backgroundColor])]);
+    const band = getComputedStyle(Required.of(cells[0]), "::before");
+    const left = row.getBoundingClientRect().left + Number.parseFloat(band.left);
+    const right = left + Number.parseFloat(band.width);
+    const painted = cells.map(t => getComputedStyle(t).backgroundColor).filter(t => t !== RowBand.unpainted);
+    return new RowBand(left.toFixed(1), right.toFixed(1), [...new Set([band.backgroundColor, ...painted])]);
   }
 
   public static around(table: HTMLElement, room: number, color: string): RowBand {
