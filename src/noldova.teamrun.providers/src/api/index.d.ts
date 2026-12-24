@@ -14426,8 +14426,12 @@ export declare class SavedImageFile {
   /** Whether a value is an absolute path with no `.` or `..` segment. */
   public static isPlain(path: unknown): path is string;
 
-  /** The real path, links resolved, or null when it can't be read. */
-  public static realPathOf(path: string): string | null;
+  /**
+   * The real path, links resolved, or null when it can't be read.
+   * @param path The path.
+   * @param log Gets the kind and code of the error when it can't be read, never the path.
+   */
+  public static realPathOf(path: string, log?: ILog | null): string | null;
 
   /** Whether a path is the folder or inside it, by their text alone. */
   public static isInside(directory: string, path: string): boolean;
@@ -16075,10 +16079,12 @@ export declare class CursorImageReader implements ISavedImageReader {
   /**
    * @param temporaryDirectories The temp folders the reader also takes images from; `temporaryDirectoriesOf` the running platform by default.
    * @param userId The user a file in a temp folder must belong to, or null to take any owner; `userIdOf` the running process by default.
-   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder.
+   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder. For that
+   *   path it also gets `log`, for an error.
    * @param log Gets the kind and code of an error that kept an image from being read.
    */
-  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string) => string | null, log?: ILog | null);
+  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string, log?: ILog | null) => string | null,
+    log?: ILog | null);
 
   /**
    * The user id of a process, or null where it has none, as on Windows.

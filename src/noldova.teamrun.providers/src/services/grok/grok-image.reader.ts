@@ -37,7 +37,7 @@ export class GrokImageReader implements ISavedImageReader {
     const folder = join(this.home.of(provider), Resources.grokSessionsDirectory);
     const reached = new ToolPaths([folder]).reach(path);
     const sessions = SavedImageFile.realPathOf(folder);
-    const target = Object.isNull(reached) ? null : SavedImageFile.realPathOf(reached);
+    const target = Object.isNull(reached) ? null : SavedImageFile.realPathOf(reached, this.log);
     if (Object.isNull(sessions) || Object.isNull(target) || !SavedImageFile.isInside(sessions, target) || !Resources.grokImageNamePattern.test(basename(target))
       || basename(dirname(target)) !== Resources.grokImagesDirectory || basename(dirname(dirname(target))) !== sessionId)
       return null;

@@ -8,6 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ImageDataReader, Resources } from "@noldova/teamrun.providers";
 
@@ -27,7 +28,7 @@ export class ImageDataReaderTests {
     const refused = [null, "", "=", `${largest}A`, "/9j/4A=A", "/9j/4A\n", "/9j/ 4A", "/9j/4A-_"].map(t => ImageDataReader.mediaTypeOf(t));
 
     Assert.areEqual("image/jpeg", ImageDataReader.mediaTypeOf(largest));
-    Assert.isTrue(refused.every(t => t === null), JSON.stringify(refused));
+    Assert.isTrue(refused.every(t => Object.isNull(t)), JSON.stringify(refused));
   }
 
   @TestMethod

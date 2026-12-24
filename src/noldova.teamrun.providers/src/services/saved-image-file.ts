@@ -22,8 +22,8 @@ export class SavedImageFile {
     return Object.isString(path) && isAbsolute(path) && !path.split(Resources.pathSeparatorPattern).some(t => Resources.dotSegments.includes(t));
   }
 
-  public static realPathOf(path: string): string | null {
-    return SavedImageFile.attempt(() => realpathSync(path));
+  public static realPathOf(path: string, log: ILog | null = null): string | null {
+    return SavedImageFile.attempt(() => realpathSync(path), log);
   }
 
   public static isInside(directory: string, path: string): boolean {
