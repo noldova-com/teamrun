@@ -40,6 +40,8 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly taskEnds: TaskEnd[] = [];
   public readonly wakes: TurnWake[] = [];
   public readonly reminders: ReminderReport[] = [];
+  public readonly askedReminders: string[] = [];
+  public readonly cancelledReminders: string[] = [];
   public reminderFailure: Error | null = null;
   public readonly owedWakes: number[] = [];
   public droppedWakes: number = 0;
@@ -123,6 +125,11 @@ export class RecordingTurnListener implements ITurnListener {
   public onRemindersAsync(report: ReminderReport): Promise<void> {
     this.reminders.push(report);
     return Object.isNull(this.reminderFailure) ? Promise.resolve() : Promise.reject(this.reminderFailure);
+  }
+
+  public refusesReminderAsync(prompt: string): Promise<boolean> {
+    this.askedReminders.push(prompt);
+    return Object.isNull(this.reminderFailure) ? Promise.resolve(this.cancelledReminders.includes(prompt)) : Promise.reject(this.reminderFailure);
   }
 
   public onThinking(): void {

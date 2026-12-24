@@ -5540,6 +5540,15 @@ export declare class Resources {
   public static readonly preToolUseHookEvent: "PreToolUse";
   public static readonly postToolUseHookEvent: "PostToolUse";
   public static readonly stopHookEvent: "Stop";
+  public static readonly userPromptSubmitHookEvent: "UserPromptSubmit";
+  /**
+   * What a hook answers so that Claude Code drops a prompt before the model reads it: `block`.
+   */
+  public static readonly blockDecision: "block";
+  /**
+   * The reason Claude Code notes when it drops a reminder the person cancelled.
+   */
+  public static readonly claudeReminderCancelled: string;
   public static readonly presetSystemPromptType: "preset";
   public static readonly claudeCodePreset: "claude_code";
   /**
@@ -8602,6 +8611,13 @@ export declare class Resources {
   public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string;
 
   /**
+   * The log line for a reminder that ran because whether the person cancelled it couldn't be read.
+   * @param sessionId The chat's Claude session, or null before it has one.
+   * @param reason Why it couldn't be read.
+   */
+  public static formatClaudeReminderNotChecked(sessionId: string | null, reason: string): string;
+
+  /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
    * @param sessionId The chat's Claude session.
    * @returns The text.
@@ -10384,6 +10400,8 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onPlanReturned(): void;
   /** Passes the reminders on, with the keys in their prompts hidden. */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
+  /** Asks whether the person cancelled the reminder, with the keys in its prompt hidden; `false` when the listener under it doesn't know. */
+  public refusesReminderAsync(prompt: string): Promise<boolean>;
   public onWorkingMode(mode: string): void;
   public onWakeOwed(taskId: string | null): void;
   public onWakeDropped(taskId: string | null): void;
@@ -10402,6 +10420,7 @@ export declare class ClaudeHiddenWake extends WakeTurn {
    */
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics);
   public override onRemindersAsync(report: ReminderReport): Promise<void>;
+  public override refusesReminderAsync(prompt: string): Promise<boolean>;
 }
 
 /**
@@ -11592,6 +11611,9 @@ export declare class ClaudeChat {
 
   /** Reports the reminders that wait at the end of a turn. */
   public noteRemindersAsync(input: StopHookInput): Promise<void>;
+
+  /** Says whether Claude Code must drop a prompt before the model reads it, as the person cancelled its reminder; never a message TeamRun sent itself. */
+  public refusesPromptAsync(prompt: string): Promise<boolean>;
 }
 
 /**

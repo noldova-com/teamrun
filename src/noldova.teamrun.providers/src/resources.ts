@@ -3043,6 +3043,9 @@ export class Resources {
   public static readonly preToolUseHookEvent: "PreToolUse" = "PreToolUse";
   public static readonly postToolUseHookEvent: "PostToolUse" = "PostToolUse";
   public static readonly stopHookEvent: "Stop" = "Stop";
+  public static readonly userPromptSubmitHookEvent: "UserPromptSubmit" = "UserPromptSubmit";
+  public static readonly blockDecision: "block" = "block";
+  public static readonly claudeReminderCancelled: string = "The person cancelled this reminder in TeamRun.";
   public static readonly presetSystemPromptType: "preset" = "preset";
   public static readonly claudeCodePreset: "claude_code" = "claude_code";
   public static readonly claudeChatSettingSources: readonly ("user" | "project" | "local")[] = ["user", "project", "local"];
@@ -3723,6 +3726,10 @@ export class Resources {
 
   public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string {
     return `The waiting reminders of Claude session ${sessionId} weren't kept: ${reason}`;
+  }
+
+  public static formatClaudeReminderNotChecked(sessionId: string | null, reason: string): string {
+    return `Whether a reminder of Claude session ${sessionId ?? ""} was cancelled couldn't be read, so it ran: ${reason}`;
   }
 
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {

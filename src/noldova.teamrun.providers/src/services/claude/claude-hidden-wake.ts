@@ -105,6 +105,10 @@ export class ClaudeHiddenWake extends WakeTurn {
     await this.#hidden.onRemindersAsync?.(report);
   }
 
+  public override refusesReminderAsync(prompt: string): Promise<boolean> {
+    return this.#hidden.refusesReminderAsync?.(prompt) ?? Promise.resolve(false);
+  }
+
   public override onWorkingMode(mode: string): void {
     this.#hidden.onWorkingMode?.(mode);
   }
