@@ -261,6 +261,8 @@ See [What each provider can do](provider-features.md).
 - **Search engine** is where the browser's address field searches: DuckDuckGo by default, Bing, Google or Brave Search.
   **Suggestions from the search engine**, off by default, sends what you type there to that engine while you type.
   See [Search from the address field](browser.md#search-from-the-address-field).
+- **Ask where to save each file**, off by default, asks for a place each time you download a file in the browser, instead of using your system's downloads folder.
+  See [Download a file](browser.md#download-a-file).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
