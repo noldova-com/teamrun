@@ -21,15 +21,21 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { UnreachedTeammate } from "../../models/unreached-teammate.js";
 import type { UnstartedTeammate } from "../../models/unstarted-teammate.js";
 import { Resources } from "../../resources.js";
+import type { InstructionEditStore } from "../instructions/instruction-edit-store.js";
 import { ChatWakes } from "./chat-wakes.js";
+import type { EngineServices } from "./engine-services.js";
 
 export class UnreachedLines {
   private readonly messages: IMessagesService;
+  private readonly edits: InstructionEditStore;
   private readonly wakes: ChatWakes;
+  private readonly nameOf: (reply: Message) => string;
 
-  public constructor(messages: IMessagesService, wakes: ChatWakes) {
-    this.messages = messages;
+  public constructor(services: EngineServices, wakes: ChatWakes, nameOf: (reply: Message) => string) {
+    this.messages = services.messages;
+    this.edits = services.context.instructionEdits;
     this.wakes = wakes;
+    this.nameOf = nameOf;
   }
 
   public static toldOf(asked: Message): readonly string[] {
@@ -44,15 +50,16 @@ export class UnreachedLines {
     if (unreached.length === 0 && unstarted.length === 0)
       return;
     const names = Resources.formatNames([...unreached, ...unstarted].map(t => t.name));
-    const text = [...unreached.length === 0 ? [] : [Resources.formatUnreachedWake(unreached)], ...unstarted.length === 0 ? [] : [Resources.formatUnstartedWake(unstarted)]]
-      .join(Resources.transcriptSeparator);
     const view = {
       ...ChatWakes.taskViewOf(ProtocolResources.wakeUnreachedTask, names, null, null),
-      [ProtocolResources.teammateNameField]: reply.teammateName,
+      [ProtocolResources.teammateNameField]: this.nameOf(reply),
       [Resources.unreachedIdsField]: unreached.map(t => t.teammateId)
     };
     const waiting = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Unreached, reply.chatId, reply.id, reply.chatId, [reply.id], ChatWakeState.Waiting,
       null, item.hop, new Date().toISOString(), view);
+    const edits = await this.edits.readTextsAsync(transaction);
+    const text = [...unreached.length === 0 ? [] : [Resources.formatUnreachedWake(unreached, edits)],
+      ...unstarted.length === 0 ? [] : [Resources.formatUnstartedWake(unstarted, edits)]].join(Resources.transcriptSeparator);
     await this.wakes.addAsync(waiting, transaction);
     await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, text, item.hop, item.turns + 1), transaction);
   }

@@ -3408,8 +3408,11 @@ export class Resources {
   }
 
   public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null, teammateName: string | null = null): string {
-    if (kind === ProtocolResources.wakeUnreachedTask)
-      return `Told ${teammateName ?? "a teammate"} that its message didn't reach ${name ?? "its teammate"}`;
+    if (kind === ProtocolResources.wakeUnreachedTask) {
+      const writer = teammateName ?? "a teammate";
+      const missed = name ?? "its teammate";
+      return Object.isNull(ending) ? `Told ${writer} that its message didn't reach ${missed}` : `A message from ${writer} didn't reach ${missed}`;
+    }
     if (kind === ProtocolResources.wakeReminderTask)
       return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;

@@ -437,7 +437,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.keptReplies = new KeptReplies(services);
     this.savingSends = new SavingSends(services, timer, followReturnAsync);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.savingSends, this.keptReplies);
-    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(messages, this.wakes), readHopLimit, readTurnLimit);
+    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(services, this.wakes, t => this.nameOf(t)), readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);

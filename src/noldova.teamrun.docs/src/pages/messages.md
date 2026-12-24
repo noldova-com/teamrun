@@ -143,6 +143,7 @@ In a reply, a line that starts with `@Name` works only inside that chat and neve
 To get an answer from a teammate in another chat, a teammate sends a message to that chat.
 When a teammate answers a message from another chat only with such a line for its sender, TeamRun starts it once more and says that the line reached no one, so it can send a message instead.
 The chat shows it as a line, such as "Told Bob that its message didn't reach Alice".
+When no turn could start, such as at the limit on turns, the line is "A message from Bob didn't reach Alice", with the reason under it.
 There is no such line when the answer goes back by itself, because the sender waits for it, or when the teammate also sent a message.
 A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).

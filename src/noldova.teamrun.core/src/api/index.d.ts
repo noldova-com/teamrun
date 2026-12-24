@@ -5223,6 +5223,8 @@ export declare class Resources {
   public static readonly countVariable: string;
   /** The chats whose work was lost, one per line: `chats`. */
   public static readonly chatsVariable: string;
+  /** Why each teammate that work was handed to didn't start, a sentence each: `reasons`. */
+  public static readonly reasonsVariable: string;
   /** The teammate's open flags, one per line with its id: `flags`. */
   public static readonly flagsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
