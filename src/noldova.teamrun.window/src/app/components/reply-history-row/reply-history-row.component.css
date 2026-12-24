@@ -34,6 +34,23 @@
   display: contents;
 }
 
+nol-teamrun-activity-block {
+  --nol-code: var(--nol-hover);
+  --nol-teamrun-step-height: var(--nol-row-height);
+  --nol-teamrun-step-gap: var(--nol-row-gap);
+
+  padding-block: var(--nol-space-2);
+}
+
+nol-teamrun-activity-block ::ng-deep .calls > .call > .call-thought {
+  margin-block: calc((var(--nol-icon-button-target) - 1lh) / 2) 0;
+}
+
+nol-teamrun-activity-block ::ng-deep .calls > .call:not(:last-child) > .call-body,
+nol-teamrun-activity-block ::ng-deep .nol-tool-call-children > .nol-tool-call-expanded:not(:last-child) {
+  margin-block-end: calc(var(--nol-space-2) - var(--nol-row-gap));
+}
+
 .nol-teamrun-reply-note {
   margin: 0 0 var(--nol-space-1);
   color: var(--nol-text-muted);

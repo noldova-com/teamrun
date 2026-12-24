@@ -40,11 +40,10 @@ describe("MessageControlState", () => {
     expect([...states, [new MessageControlState().opensSteps(true)]]).toEqual([[true, true], [true, false], [false, false], [false]]);
   });
 
-  it("opens no step once a step, its whole output or its list of steps was opened and its run closed again, though it keeps those choices", () => {
+  it("opens no step once a step or its list of steps was opened and its run closed again, though it keeps those choices", () => {
     const state = new MessageControlState();
     state.chooseRun(0, RunChoice.Opened);
     state.chooseStep(0, true);
-    state.expansion.activityBodies.set(new Set([0]));
     state.expansion.activityChildren.set(new Map([[0, 40]]));
     const opened = state.opensSteps(true);
     state.chooseRun(0, RunChoice.Closed);

@@ -18,6 +18,7 @@ import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldo
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { BareStepCase } from "../../../fixtures/bare-step-case.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -32,6 +33,7 @@ import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
+import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -67,14 +69,13 @@ describe("ActivityBlockComponent", () => {
   const unread = "TeamRun can't read this step. It kept the step's saved data.";
   const unreadable: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
     ...message.details, new MessageDetail(2, DetailKind.Note, unread, { storedJson: "{}" }, SampleData.timestamp)]);
-  const render = (expansion: ReplyExpansion, shown: Message = message, compact: boolean = false): ComponentFixture<ActivityBlockComponent> => {
+  const render = (expansion: ReplyExpansion, shown: Message = message): ComponentFixture<ActivityBlockComponent> => {
     TestBed.configureTestingModule({ imports: [ActivityBlockComponent] });
     const fixture = TestBed.createComponent(ActivityBlockComponent);
     fixture.componentRef.setInput("message", shown);
     fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(shown));
     fixture.componentRef.setInput("rootPath", "D:\\repo");
     fixture.componentRef.setInput("expansion", expansion);
-    fixture.componentRef.setInput("compact", compact);
     fixture.detectChanges();
     return fixture;
   };
@@ -123,7 +124,18 @@ describe("ActivityBlockComponent", () => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ClippedContentService.provider] });
   };
 
+  const registered: FakeWindowPartContext[] = [];
+  const registerOpenFailedSteps = (isOn: boolean): FakeWindowPartContext => {
+    const context = SampleData.createContext();
+    context.changeSetting(Resources.openFailedStepsSetting, isOn);
+    ChatDetails.register(context);
+    registered.push(context);
+    return context;
+  };
+
   beforeEach(() => provideContent());
+
+  afterEach(() => registered.splice(0).forEach(t => ChatDetails.release(t)));
 
   it.each([320, 900])("shows TeamRun's own note whole, on as many lines as it needs, and an ordinary step on one line, in %i pixels", width => {
     const note = `TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode, so it could still be in a mode that allows more: ${"the mode change timed out, ".repeat(6)}as it did before.`;
@@ -528,7 +540,6 @@ describe("ActivityBlockComponent", () => {
   it("opens the steps the reply's expansion already holds, as they were left", () => {
     const expansion = new ReplyExpansion();
     expansion.activity.set(new Set([0]));
-    expansion.activityBodies.set(new Set([0]));
     const element = render(expansion).nativeElement as HTMLElement;
 
     expect(new CallRows(element).opened()).toEqual(["true", null]);
@@ -549,9 +560,7 @@ describe("ActivityBlockComponent", () => {
   });
 
   it("keeps a failed call the person closes closed, also when drawn again from the reply's expansion, opens it again, and opens a failed call no one has touched, with Open failed steps on", async () => {
-    const context = SampleData.createContext();
-    context.changeSetting(Resources.openFailedStepsSetting, true);
-    ChatDetails.register(context);
+    registerOpenFailedSteps(true);
     const expansion = new ReplyExpansion();
     const fixture = render(expansion, steps);
     const failedToggle = (shown: ComponentFixture<ActivityBlockComponent>): HTMLButtonElement | undefined =>
@@ -569,7 +578,6 @@ describe("ActivityBlockComponent", () => {
     again.detectChanges();
     const drawnAgain = failedToggle(again)?.getAttribute("aria-expanded");
     await click(again, failedToggle(again));
-    ChatDetails.release(context);
 
     expect(failedToggle(fixture)?.textContent).toContain("Ran a command");
     expect([untouched, closed, isKept, drawnAgain, failedToggle(again)?.getAttribute("aria-expanded")]).toEqual(["true", "false", true, "false", "true"]);
@@ -577,9 +585,7 @@ describe("ActivityBlockComponent", () => {
   });
 
   it("folds a failed step and a failed call in a sub-agent with Open failed steps off, each marked Failed, and opens both once it's on", async () => {
-    const context = SampleData.createContext();
-    context.changeSetting(Resources.openFailedStepsSetting, false);
-    ChatDetails.register(context);
+    const context = registerOpenFailedSteps(false);
     const failed: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Command, "> make\nmake: no rule", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, "exit 2", { toolUseId: "t1", isError: true }, SampleData.timestamp),
@@ -602,7 +608,6 @@ describe("ActivityBlockComponent", () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const on = expanded();
-    ChatDetails.release(context);
 
     expect([off, marks]).toEqual([["false", "true", "false"], [["Failed", ""], 1]]);
     expect(on).toEqual(["true", "true", "true"]);
@@ -613,12 +618,12 @@ describe("ActivityBlockComponent", () => {
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Reasoning, "Weighing the parser.\n**Then** the `build`.", null, SampleData.timestamp)
     ]);
-    const thought = render(new ReplyExpansion(), thinking, true);
+    const thought = render(new ReplyExpansion(), thinking);
     const root = thought.nativeElement as HTMLElement;
-    await click(thought, root.querySelector<HTMLButtonElement>("button.step"));
-    await Wait.until(() => expect(root.querySelector(".step-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
+    await click(thought, root.querySelector<HTMLButtonElement>("button.call-row"));
+    await Wait.until(() => expect(root.querySelector(".call-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
 
-    expect([PartReads.texts(root, ".step-thought strong"), PartReads.texts(root, ".step-thought code"), PartReads.texts(root, ".step-thought").some(t => t.includes("**"))])
+    expect([PartReads.texts(root, ".call-thought strong"), PartReads.texts(root, ".call-thought code"), PartReads.texts(root, ".call-thought").some(t => t.includes("**"))])
       .toEqual([["Then"], ["build"], false]);
   });
 
@@ -627,18 +632,18 @@ describe("ActivityBlockComponent", () => {
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.Reasoning, "Weighing the release.\nAstra asked from chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f first.", null, SampleData.timestamp)
     ]);
-    const thought = render(new ReplyExpansion(), thinking, true);
+    const thought = render(new ReplyExpansion(), thinking);
     thought.componentRef.setInput("chatTitleOf", (chatId: string): string | null => chatId === "0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f" ? "Release plan" : null);
     const opened: string[] = [];
     thought.componentInstance.linkOpen.subscribe(t => void opened.push(t.url));
     const root = thought.nativeElement as HTMLElement;
-    await click(thought, root.querySelector<HTMLButtonElement>("button.step"));
-    await Wait.until(() => expect(root.querySelector(".step-thought a")).not.toBeNull(), MarkdownWait.coldImport);
+    await click(thought, root.querySelector<HTMLButtonElement>("button.call-row"));
+    await Wait.until(() => expect(root.querySelector(".call-thought a")).not.toBeNull(), MarkdownWait.coldImport);
 
-    PartReads.one(root, ".step-thought a").click();
+    PartReads.one(root, ".call-thought a").click();
 
-    expect([PartReads.text(root, ".step-thought"), opened])
-      .toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
+    expect([PartReads.text(root, ".call-thought"), opened])
+      .toEqual(["Weighing the release.Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
   });
 
   it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {
@@ -657,59 +662,224 @@ describe("ActivityBlockComponent", () => {
       .toEqual([["claude-haiku-5 · 3 tool uses · 1,200 tokens", "Found it in parser.ts from chat 0192e4f0-7c1a-7b2e-9d3f-000000000000."], ["parser.ts"], false]);
   });
 
-  it("cuts a long sub-agent result to the step bodies' first lines, and shows the rest from Show more", async () => {
+  it("ends the row of a step the person denied with Denied, and of a failed one with Failed", () => {
+    const element = PartReads.elementOf(render(new ReplyExpansion(), denied).nativeElement);
+
+    expect(new CallRows(element).endings()).toEqual(["Denied", "Failed"]);
+  });
+
+  it("shows a long sub-agent result whole, as a reply's text, with no scrolling and no Show more", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
-    const items = Array.from({ length: 9 }, (_, i) => `- item ${i + 1}`).join("\n");
+    const items = Array.from({ length: 90 }, (_, i) => `- item ${i + 1}`).join("\n");
     const exploring = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
         new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, items, { toolUseId: "ta" }, SampleData.timestamp)
     ]);
     const agent = render(new ReplyExpansion(), exploring);
-    const root = agent.nativeElement as HTMLElement;
+    const root = PartReads.elementOf(agent.nativeElement);
     await click(agent, new CallRows(root).toggle(0));
-    await Wait.until(() => expect(root.querySelector(".sub-agent-output li")).not.toBeNull(), MarkdownWait.coldImport);
-    const more = PartReads.buttonOf(root.querySelector(".nol-tool-call-result .step-more"));
-    const cut = [PartReads.texts(root, ".sub-agent-output li"), more.textContent?.trim(), more.getAttribute("aria-expanded")];
+    await Wait.until(() => expect(root.querySelectorAll(".sub-agent-output li")).toHaveLength(90), MarkdownWait.coldImport);
 
-    await click(agent, more);
-    await Wait.until(() => expect(root.querySelectorAll(".sub-agent-output li")).toHaveLength(9));
-
-    expect([cut, more.textContent?.trim(), more.getAttribute("aria-expanded")]).toEqual([[["item 1", "item 2", "item 3", "item 4"], "Show more", "false"],
-      "Show less", "true"]);
+    const output = Required.of(root.querySelector(".sub-agent-output"));
+    expect([output.scrollHeight - output.clientHeight, root.textContent.includes("Show more")]).toEqual([0, false]);
   });
 
-  it("shows the Activity panel's steps as compact rows with each kind's glyph and a thought glyph for reasoning, and opens each body below its row", async () => {
-    const expansion = new ReplyExpansion();
-    const fixture = render(expansion, steps, true);
-    const element = fixture.nativeElement as HTMLElement;
-    const rows = (): HTMLButtonElement[] => [...element.querySelectorAll<HTMLButtonElement>("button.step")];
+  it("says only how a sub-agent's own step ended when it failed, with no sign, depth or line of its own", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    AppearanceFixture.apply();
+    onTestFinished(() => AppearanceFixture.reset());
+    const command = (sequence: number, title: string, exitCode: number): MessageDetail => new MessageDetail(sequence, DetailKind.Command, `$ ${title}\nout`,
+      { command: title, status: exitCode === 0 ? "completed" : "failed", exitCode, title }, SampleData.timestamp, 0);
+    const agent = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
+      command(1, "make", 0), command(2, "make test", 1), new MessageDetail(3, DetailKind.Note, "One test fails.", { toolUseId: "ta" }, SampleData.timestamp)
+    ]));
+    const root = PartReads.elementOf(agent.nativeElement);
+    await click(agent, new CallRows(root).toggle(0));
 
-    expect(element.querySelector("nol-tool-call")).toBeNull();
-    expect(element.querySelector(".summary")?.textContent).toBe("Ran 2 commands, read 1 file, thought once");
-    expect(rows().map(t => t.querySelector(".step-glyph")?.textContent)).toEqual(["psychology", "terminal", "description", "terminal"]);
-    expect(rows().map(t => t.querySelector(".step-title")?.textContent)).toEqual(["Weighing a temporary project.", "Ran a command", "Read .\\a.ts", "Ran a command"]);
-    expect(rows().map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false"]);
-    expect(rows().every(t => t.hasAttribute("data-nol-resizes-row"))).toBe(true);
+    const shown = childrenOf(root).map(t => [...t.querySelectorAll<HTMLElement>(".nol-tool-call-ending, .nol-tool-call-state > :not(.nol-tool-call-hidden-text)")].map(u => u.textContent.trim()));
+    const icons = (): (boolean | number)[][] => childrenOf(root).map(t => [".nol-tool-call-kind", ".nol-tool-call-title"].map(u => Required.of(t.querySelector(u)))).map(([icon, title]) =>
+      [getComputedStyle(Required.of(icon)).color === getComputedStyle(Required.of(title)).color, Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
+    const own = (): DOMRect[] => [".call-glyph", ".call-title"].map(t => Required.of(root.querySelector(t)).getBoundingClientRect());
+    expect(shown).toEqual([[], ["· Failed (exit code 1)"]]);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(root.querySelector(".nol-tool-call-fold-kind")).toBeNull();
+    expect(icons()).toEqual([0, 1].map(() => [true, expect.closeTo(Required.of(own()[1]).left - Required.of(own()[0]).right, 1)]));
+  });
 
-    await click(fixture, rows()[0]);
-    expect(element.querySelector(".step-thought")?.textContent).toBe("Then the build.");
-    await click(fixture, rows()[1]);
-    expect(element.querySelector(".step-body")?.textContent?.split("\n")).toHaveLength(6);
-    expect(element.querySelector(".step-more")?.hasAttribute("data-nol-resizes-row")).toBe(true);
-    await click(fixture, element.querySelector<HTMLButtonElement>(".step-more"));
-    expect(element.querySelector(".step-body")?.textContent).toBe(`> ls\n${output}`);
-    expect(element.querySelector(".step-more")?.textContent?.trim()).toBe("Show less");
-    expect([...expansion.activity()]).toEqual([0, 1]);
-    expect([...expansion.activityBodies()]).toEqual([1]);
+  describe("in the reply history, which reads a reply's steps once one opens", () => {
+    const failing: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "> make\nmake: no rule", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, "exit 2", { toolUseId: "t1", isError: true }, SampleData.timestamp),
+      new MessageDetail(2, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp)
+    ]);
+    const renderHistory = (expansion: ReplyExpansion, reply: Message, load: () => Promise<boolean>): ComponentFixture<ActivityBlockComponent> => {
+      const fixture = render(expansion, reply);
+      fixture.componentRef.setInput("beforeExpand", load);
+      fixture.componentRef.setInput("partial", true);
+      fixture.detectChanges();
+      return fixture;
+    };
 
-    await click(fixture, rows()[3]);
-    expect(element.querySelectorAll(".step-body")[1]?.textContent).toBe("> make\nmake: no rule\nexit 2");
-    expect(element.querySelectorAll(".step-body")[1]?.classList.contains("failed")).toBe(true);
-    expect(element.querySelector(".step-body")?.classList.contains("failed")).toBe(false);
-    await click(fixture, rows()[0]);
-    expect(element.querySelector(".step-thought")).toBeNull();
-    expect([...expansion.activity()]).toEqual([1, 3]);
+    it("offers to open every step while it holds only their titles, shows no body of one until its details are there, and leaves it closed when they can't be read", async () => {
+      const expansion = new ReplyExpansion();
+      let isRead = false;
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(isRead));
+      const element = PartReads.elementOf(fixture.nativeElement);
+      const rows = new CallRows(element);
+      const before = [rows.opened(), element.querySelectorAll(".call-body").length];
+
+      await click(fixture, rows.toggle(0));
+      const unread = [[...expansion.activity()], rows.opened()];
+      isRead = true;
+      await click(fixture, rows.toggle(0));
+      const reading = [[...expansion.activity()], rows.opened(), element.querySelectorAll(".call-body").length];
+      fixture.componentRef.setInput("partial", false);
+      fixture.detectChanges();
+
+      expect(before).toEqual([["false", "false"], 0]);
+      expect(unread).toEqual([[], ["false", "false"]]);
+      expect(reading).toEqual([[0], ["false", "false"], 0]);
+      expect([rows.opened(), element.querySelectorAll(".call-body").length]).toEqual([["true", null], 1]);
+    });
+
+    it("keeps a step open that is clicked again while its details are read", async () => {
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      const rows = new CallRows(PartReads.elementOf(fixture.nativeElement));
+
+      await click(fixture, rows.toggle(0));
+      await click(fixture, rows.toggle(0));
+
+      expect([...expansion.activity()]).toEqual([0]);
+    });
+
+    it("leaves a failed step no one opened closed with Open failed steps on, and closes an opened one without reading again", async () => {
+      registerOpenFailedSteps(true);
+      let reads = 0;
+      const fixture = renderHistory(new ReplyExpansion(), failing, () => Promise.resolve(++reads > 0));
+      fixture.componentRef.setInput("partial", false);
+      fixture.detectChanges();
+      const rows = new CallRows(PartReads.elementOf(fixture.nativeElement));
+      const untouched = rows.opened();
+      await click(fixture, rows.toggle(0));
+      const opened = rows.opened();
+      await click(fixture, rows.toggle(0));
+
+      expect([untouched, opened, rows.opened(), reads]).toEqual([["false", null], ["true", null], ["false", null], 1]);
+    });
+
+    it("draws no arrow and no second copy of an opened thought once its details show that its row says it whole", () => {
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([2]));
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      fixture.componentRef.setInput("partial", false);
+      fixture.detectChanges();
+      const element = PartReads.elementOf(fixture.nativeElement);
+
+      expect([new CallRows(element).opened(), element.querySelector(".call-thought")]).toEqual([["false", null], null]);
+    });
+
+    it.each([new BareStepCase(MessageStatus.Completed, null), new BareStepCase(MessageStatus.Running, "false")])(
+      "closes an opened step whose details show nothing more, and offers it again only while the reply still works, in a reply that is $status", async ({ status, again }) => {
+        const expansion = new ReplyExpansion();
+        const fixture = renderHistory(expansion, SampleData.withStatus(failing, status, failing.details), () => Promise.resolve(true));
+        const rows = new CallRows(PartReads.elementOf(fixture.nativeElement));
+        await click(fixture, rows.toggle(1));
+        const opened = [...expansion.activity()];
+        fixture.componentRef.setInput("partial", false);
+        await fixture.whenStable();
+        const left = [...expansion.activity()];
+        fixture.componentRef.setInput("partial", true);
+        await fixture.whenStable();
+
+        expect([opened, left, rows.opened()]).toEqual([[2], [], ["false", again]]);
+      });
+
+    it("offers a sub-agent that goes on after its reply has ended again, though it had nothing to show when it was opened", async () => {
+      const agent = (status: SubAgentStatus): MessageDetail => new MessageDetail(0, DetailKind.SubAgent, "One", new SubAgent("ta", null, "One", null, status, true).toJson(), SampleData.timestamp);
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [agent(SubAgentStatus.Running)]), () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      await click(fixture, rows.toggle(0));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      const before = [[...expansion.activity()], rows.opened()];
+      const ended = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [agent(SubAgentStatus.Completed),
+        new MessageDetail(1, DetailKind.Note, "Found it.", { toolUseId: "ta" }, SampleData.timestamp)]);
+      fixture.componentRef.setInput("message", ended);
+      fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(ended));
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+
+      expect(before).toEqual([[], [null]]);
+      expect(rows.opened()).toEqual(["false"]);
+    });
+
+    it("offers a thought its row said whole again once a narrower view cuts it, and opens it by hand only", async () => {
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+      expect(rows.opened()).toEqual(["false", null]);
+
+      element.style.width = "6rem";
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(rows.opened()).toEqual(["false", "false"]);
+      });
+      expect([...expansion.activity()]).toEqual([]);
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      expect([[...expansion.activity()], rows.opened()]).toEqual([[2], ["false", "true"]]);
+    });
+
+    it("offers a thought with nothing to open again where its row cuts it, though a chat it names has become known since", async () => {
+      const id = "01a25bc9-0996-7788-bb07-1be963583aa3";
+      const naming = SampleData.withStatus(failing, MessageStatus.Completed, [...failing.details.slice(0, 2),
+        new MessageDetail(2, DetailKind.Reasoning, `Asking chat ${id}.`, null, SampleData.timestamp)]);
+      const fixture = renderHistory(new ReplyExpansion(), naming, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      element.style.width = "60rem";
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput("chatTitleOf", (chatId: string) => chatId === id ? "Release plan" : null);
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+      expect(rows.opened()).toEqual(["false", null]);
+
+      element.style.width = "6rem";
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(rows.opened()).toEqual(["false", "false"]);
+      });
+    });
+
+    it("keeps an opened thought while the view is hidden, and closes it once the view shows that its row says it whole", async () => {
+      const expansion = new ReplyExpansion();
+      const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(1));
+      element.style.display = "none";
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      const hidden = [...expansion.activity()];
+      element.style.display = String.empty;
+
+      await Wait.until(() => expect([...expansion.activity()]).toEqual([]));
+      expect(hidden).toEqual([2]);
+    });
   });
 
   it("lets a sent message's row open only while its whole words are cut at the block's width", async () => {
@@ -727,52 +897,6 @@ describe("ActivityBlockComponent", () => {
     }
 
     expect(read).toEqual(["button", "div"]);
-  });
-
-  it("ends the row of a step the person denied with Denied, and shows its body as no failure", async () => {
-    const fixture = render(new ReplyExpansion(), denied, true);
-    const element = fixture.nativeElement as HTMLElement;
-    const rows = [...element.querySelectorAll<HTMLButtonElement>("button.step")];
-
-    expect(rows.map(t => t.querySelector(".step-status")?.textContent ?? null)).toEqual([Resources.deniedStepLabel, null]);
-    await click(fixture, rows[0]);
-    await click(fixture, rows[1]);
-    const bodies = [...element.querySelectorAll(".step-body")];
-    expect(bodies.map(t => [t.textContent, t.classList.contains("failed")])).toEqual([["> rm -rf build\nThe person denied it.", false], ["> make\nexit 2", true]]);
-  });
-
-  it("opens every row, wrapping a long one-line step's whole title, and shows a body only below a step that has one", async () => {
-    const lines = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: "Build the production window with source maps in the distribution folder", toolUseId: "t1" },
-        SampleData.timestamp),
-      new MessageDetail(1, DetailKind.Note, "Resume failed: the session ended.", null, SampleData.timestamp),
-      new MessageDetail(2, DetailKind.Note, "Task: plan the build", { tool: "Task", toolUseId: "t2" }, SampleData.timestamp),
-      new MessageDetail(3, DetailKind.Note, " ", null, SampleData.timestamp)
-    ]);
-    const expansion = new ReplyExpansion();
-    const fixture = render(expansion, lines, true);
-    const element = fixture.nativeElement as HTMLElement;
-    element.style.width = "12rem";
-    await fixture.whenStable();
-    const rows = [...element.querySelectorAll<HTMLButtonElement>("button.step")];
-    const title = rows[0]!.querySelector<HTMLElement>(".step-title")!;
-    const line = AppearanceFixture.measureLook("line-label");
-
-    expect(rows.map(t => [t.querySelector(".step-glyph")?.textContent, t.querySelector(".step-title")?.textContent])).toEqual([
-      ["build", "Build the production window with source maps in the distribution folder"], ["info", "Resume failed: the session ended."],
-      ["build", "Used Task"], ["info", " "]
-    ]);
-    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
-    AppearanceFixture.expectPixels(title.getBoundingClientRect().height, line);
-
-    for (const row of rows)
-      await click(fixture, row);
-    expect(rows.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "true", "true", "true"]);
-    expect([...expansion.activity()]).toEqual([0, 1, 2, 3]);
-    expect(title.classList.contains("open")).toBe(true);
-    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
-    expect(title.getBoundingClientRect().height).toBeGreaterThan(line * 2);
-    expect(element.querySelectorAll(".step-body, .step-thought, .step-more")).toHaveLength(0);
   });
 
   describe("while a reply works", () => {
@@ -939,27 +1063,25 @@ describe("ActivityBlockComponent", () => {
 
     it("finishes a thought still coming when the reply ends, and shows the rest of a finished thought whole in the first frame that has it", () => {
       stepFrames();
-      const body = "Then the build. Then the tests on every machine.";
-      const text = `Weighing a temporary project. ${body}`;
+      const text = `${first} Then the tests on every machine.`;
       const completed = (shown: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [thought(shown)]);
       const fixture = live(working(thought(first)), false, true, opened());
-      fixture.componentRef.setInput("compact", true);
       const root = PartReads.elementOf(fixture.nativeElement);
       show(fixture, working(thought(text)));
       fixture.componentRef.setInput("streaming", false);
       show(fixture, completed(text));
-      const seen = [PartReads.text(root, ".step-thought")];
-      for (let frame = 0; frame < 600 && seen.at(-1) !== body; frame++) {
+      const seen = [PartReads.text(root, ".call-thought")];
+      for (let frame = 0; frame < 600 && seen.at(-1) !== text; frame++) {
         vi.advanceTimersToNextFrame();
         fixture.detectChanges();
-        seen.push(PartReads.text(root, ".step-thought"));
+        seen.push(PartReads.text(root, ".call-thought"));
       }
-      expect(seen[0]).toBe("Then the build.");
+      expect(seen[0]).toBe(first);
       expect(new Set(seen).size).toBeGreaterThan(2);
-      expect(seen.at(-1)).toBe(body);
+      expect(seen.at(-1)).toBe(text);
 
       show(fixture, completed(`${text} Then the release.`));
-      expect(PartReads.text(root, ".step-thought")).toBe(`${body} Then the release.`);
+      expect(PartReads.text(root, ".call-thought")).toBe(`${text} Then the release.`);
     });
 
     it("titles the newest thought by its step title once the person opens it, or when it is not the reply's newest step", () => {
@@ -1010,54 +1132,54 @@ describe("ActivityBlockComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
+    it("puts the steps' rows a space-1 apart, and gives the gap over a step that opens to a row, so no click there is lost", () => {
+      const rows = [...(render(new ReplyExpansion(), steps).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li > .call-row")];
+      const opening = rows.slice(1).filter(t => t.matches("button"));
+
+      for (const [index, row] of rows.slice(1).entries())
+        RowSize.expectGap(rows[index]!, row, "space-1");
+      expect(opening.length).toBeGreaterThan(0);
+      for (const row of opening)
+        RowSize.expectGapAnswers(rows[rows.indexOf(row) - 1]!, row);
+    });
+
+    it("puts a sub-agent's own steps a space-1 apart, and gives the gap between two to a row, so no click there is lost", async () => {
+      const own = [1, 2, 3].map(t => new MessageDetail(t, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0));
+      const fixture = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp), ...own]));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(0));
+      await Wait.until(() => expect(element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")).toHaveLength(3));
+      const toggles = [...element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")];
+
+      for (const [index, toggle] of toggles.slice(1).entries()) {
+        RowSize.expectGap(toggles[index]!, toggle, "space-1");
+        RowSize.expectGapAnswers(toggles[index]!, toggle);
+      }
+    });
+
+    it("keeps the title of a sub-agent's own step in its place as the step opens", async () => {
+      const fixture = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+          new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson(), SampleData.timestamp),
+        new MessageDetail(1, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0)]));
+      const element = fixture.nativeElement as HTMLElement;
+      await click(fixture, new CallRows(element).toggle(0));
+      const toggle = (): HTMLButtonElement => Required.of(element.querySelector<HTMLButtonElement>(".nol-tool-call-children button.nol-tool-call-toggle"));
+      const places = (): number[] => [".nol-tool-call-kind", ".nol-tool-call-title"].map(t => middle(box(Required.of(toggle().querySelector(t)))) - box(toggle()).top);
+      const closed = places();
+      await click(fixture, toggle());
+
+      expect(toggle().getAttribute("aria-expanded")).toBe("true");
+      expect(places()).toEqual(closed.map(t => expect.closeTo(t, 1)));
+    });
+
     it("gives the line of a step TeamRun can't read the height of a closed step, so its text stands as far from the step above", () => {
       const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
 
       expect(box(rows[1]!).height).toBeGreaterThan(AppearanceFixture.measureLook("line-label"));
       AppearanceFixture.expectPixels(box(rows[2]!).height, box(rows[1]!).height);
-    });
-
-    it("stacks the compact rows at the kit's row height and gap with no border inside space-2 above and below, the icon-sized glyph at the summary's start and the title and body space-2 after it, the summary and prose titles in the label type and commands in code type", async () => {
-      const fixture = render(new ReplyExpansion(), steps, true);
-      await fixture.whenStable();
-      const element = fixture.nativeElement as HTMLElement;
-      const rows = [...element.querySelectorAll<HTMLButtonElement>("button.step")];
-
-      for (const [index, row] of rows.entries()) {
-        const [glyph, title] = [row.querySelector(".step-glyph")!, row.querySelector(".step-title")!];
-        const [line, icon] = [AppearanceFixture.measureLook("line-label"), AppearanceFixture.measureLook("icon")];
-        RowSize.expectHeight(row);
-        AppearanceFixture.expectPixels(box(title).height, line);
-        AppearanceFixture.expectPixels(box(glyph).width, icon);
-        AppearanceFixture.expectPixels(box(glyph).left, box(element.querySelector(".summary")!).left);
-        AppearanceFixture.expectPixels(box(title).left - box(glyph).right, space(2));
-        expect(Math.abs(middle(box(glyph)) - middle(box(title)))).toBeLessThanOrEqual(1);
-        expect(getComputedStyle(row).borderTopWidth).toBe("0px");
-        expect(getComputedStyle(row).borderBottomWidth).toBe("0px");
-        if (index > 0)
-          RowSize.expectGap(rows[index - 1]!, row);
-      }
-      for (const [index, row] of rows.slice(1).entries())
-        RowSize.expectGapAnswers(rows[index]!, row);
-      AppearanceFixture.expectPixels(box(element.querySelector(".summary")!).top - box(element).top, space(2));
-      AppearanceFixture.expectPixels(box(element).bottom - box(rows.at(-1)!).bottom, space(2));
-      const command = rows[1]!.querySelector(".step-title")!;
-      const summary = element.querySelector(".summary")!;
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(command).fontSize), AppearanceFixture.measureLook("text-code"));
-      AppearanceFixture.expectPixels(box(summary).height, AppearanceFixture.measureLook("line-label"));
-      for (const prose of [summary, rows[0]!.querySelector(".step-title")!])
-        AppearanceFixture.expectPixels(parseFloat(getComputedStyle(prose).fontSize), AppearanceFixture.measureLook("text-label"));
-
-      await click(fixture, rows[0]);
-      await click(fixture, rows[1]);
-      const [thought, body] = [element.querySelector(".step-thought")!, element.querySelector(".step-body")!];
-      const lineMessage = Number(getComputedStyle(element).getPropertyValue("--nol-line-message"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(thought).fontSize), AppearanceFixture.measureLook("text-message"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(thought).lineHeight), parseFloat(getComputedStyle(thought).fontSize) * lineMessage);
-      AppearanceFixture.expectPixels(box(body).left, box(command).left);
-      AppearanceFixture.expectPixels(box(body).top - box(rows[1]!).bottom, space(1));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(body).borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
-      AppearanceFixture.expectPixels(box(element.querySelector(".step-more")!).left, box(body).left - space(2));
     });
 
     it("opens a sub-agent's row onto its plan and its usage across the output, space-1 apart at the output label's start, above its own steps nested inside the row", async () => {
@@ -1161,23 +1283,6 @@ describe("ActivityBlockComponent", () => {
       }
     });
 
-    it("ends a denied step's row with a muted Denied space-2 after its title, on the title's line, muted on hover too", async () => {
-      const fixture = render(new ReplyExpansion(), denied, true);
-      await fixture.whenStable();
-      const element = fixture.nativeElement as HTMLElement;
-      const row = element.querySelector<HTMLButtonElement>("button.step")!;
-      const [title, status, summary] = [row.querySelector(".step-title")!, row.querySelector(".step-status")!, element.querySelector(".summary")!];
-
-      AppearanceFixture.expectPixels(box(status).left - box(title).right, space(2));
-      AppearanceFixture.expectPixels(box(status).right, box(row).right);
-      AppearanceFixture.expectPixels(box(status).top, box(title).top);
-      AppearanceFixture.expectPixels(box(status).height, AppearanceFixture.measureLook("line-label"));
-      AppearanceFixture.expectPixels(parseFloat(getComputedStyle(status).fontSize), AppearanceFixture.measureLook("text-label"));
-      expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);
-      await userEvent.hover(row);
-      expect(getComputedStyle(status).color).toBe(getComputedStyle(summary).color);
-    });
-
     it("keeps a working reply's live thought on one row, cut at the block's end, with its title where the other steps' titles start", async () => {
       const latest = "Checking every package in the workspace before the build runs again.";
       const shown = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [
@@ -1241,7 +1346,6 @@ describe("ActivityBlockComponent", () => {
       expect(box(title).right).toBeLessThanOrEqual(box(row ?? element).right);
       expect(box(next ?? element).top).toBeGreaterThanOrEqual(box(row ?? element).bottom);
     });
-
 
     it("marks a step's file link with the file's type mark, an icon-sized box centred on the path's first line, space-1 before it", async () => {
       TestBed.configureTestingModule({ providers: [provideMarkdown()] });
@@ -1434,6 +1538,21 @@ describe("ActivityBlockComponent", () => {
       }
     });
 
+    it.each(ThemeCase.every)("draws the same ring in $look on a step with nothing to open, which has the focus after it closed by itself", async ({ mode, forcedColors }) => {
+      const isForced = forcedColors === "active";
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      onTestFinished(() => AppearanceFixture.reset());
+      const thought = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, "Weighing a rule.", null, SampleData.timestamp)]);
+      const element = render(new ReplyExpansion(), thought).nativeElement as HTMLElement;
+      Required.of(element.querySelector<HTMLElement>("div.call-row")).tabIndex = 0;
+      const read = async (): Promise<[FocusRing[], string]> =>
+        [await AccessibilityFixture.focusRingsAsync(element), FocusRing.colorOf(element, isForced ? "Highlight" : "var(--nol-accent)")];
+      const [rings, color] = isForced ? await AccessibilityFixture.forcedAsync(read) : await read();
+      const unit = FocusRing.borderWidthOf(element);
+
+      expect(rings.map(t => [t.style, t.width, t.color, t.offset])).toEqual([["solid", (isForced ? 2 : 1) * unit, color, -unit]]);
+    });
+
     it("neither cuts, crosses nor loses the step's row, its page or its screenshot at 200% zoom, each shown inside the window", async () => {
       const context = screenshotContext();
       try {
@@ -1471,21 +1590,9 @@ describe("ActivityBlockComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("keeps an opened step's track inside the step body's own rounded corners", async () => {
-      const fixture = render(new ReplyExpansion(), shown, true);
-      const element = fixture.nativeElement as HTMLElement;
-      await click(fixture, element.querySelector<HTMLButtonElement>("button.step"));
-      await click(fixture, element.querySelector<HTMLButtonElement>(".step-more"));
-      const body = Required.of(element.querySelector<HTMLElement>(".step-body"));
-
-      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-      expect(OwnCorners.roundedEndsOf(body, true)).toBe(2);
-    });
-
     it("keeps an opened call's track inside its output's own rounded corners", async () => {
       const expansion = new ReplyExpansion();
       expansion.activity.set(new Set([0]));
-      expansion.activityBodies.set(new Set([0]));
       const element = render(expansion, shown).nativeElement as HTMLElement;
       const output = Required.of(element.querySelector<HTMLElement>(".nol-tool-call-output"));
 

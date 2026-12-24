@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   DetailKind, type DiffLine, DiffLineKind, FileChangeReader, FileChangeSummary, FileEdit, Message, MessageAuthor, MessageDetail, MessageStatus, Resources
 } from "@noldova/teamrun.protocol";
@@ -267,6 +267,24 @@ export class FileChangeReaderTests {
 
     Assert.areEqual("C:\\repo\\src\\distance.js:update:1:1", edits.map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join(","));
     Assert.areEqual("@@ -1 +1 @@|a|b", edits[0]?.lines.map(t => t.text).join("|"));
+  }
+
+  @TestMethod
+  @TestData({ changes: [{ path: "a", kind: "add", diff: "+one" }, { path: "b", kind: { type: "update", move_path: "c" }, diff: "-x\n+y" }] })
+  @TestData({ changes: [{ path: "a", kind: { type: "update", move_path: "b" }, diff: null }, { path: "b", kind: { type: "update", move_path: "a" }, diff: null }] })
+  @TestData({ source: "workingTree", changes: [{ path: "a", kind: "update", diff: "+one\n" }, { path: "d", kind: { type: "update", move_path: "./d" }, diff: "x" }] })
+  @TestData({ tool: "Write", input: { file_path: "a", content: "one\ntwo" } })
+  @TestData({ tool: "Read", input: { file_path: "a" } })
+  @TestData({ changes: [
+    { path: "d", kind: { type: "update", move_path: "d" }, diff: "-x\n+y" },
+    { path: "e", kind: { type: "update", move_path: "e" }, diff: null }
+  ] })
+  public findsTheSamePathsWithoutTheChangesLinesAsWithThem(payload: JsonObject): void {
+    const { details } = FileChangeReaderTests.message([payload]);
+
+    const paths = new FileChangeReader().pathsIn(details);
+
+    Assert.areEqual(new FileChangeReader().editsIn(details).flatMap(t => [...t.earlierPaths, t.path]).join("|"), paths.join("|"));
   }
 
   @TestMethod

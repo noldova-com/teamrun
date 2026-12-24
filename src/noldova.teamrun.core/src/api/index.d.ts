@@ -2591,9 +2591,10 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
 
   /**
-   * Lists the folders of the files a chat's replies changed, each once, or only one reply's when given.
+   * Lists the folders of the files a chat's replies changed, each once, or only one reply's when given; `isShown` tells that the window
+   * shows the chat, so its read goes ahead of the others.
    */
-  listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
+  listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations.
@@ -5843,6 +5844,11 @@ export declare class Resources {
    */
   public static readonly firstSearchStepRows: number;
   /**
+   * Number of replies in the first step of a read of a chat's written folders, and the most a later step reads as the steps adapt to their time.
+   */
+  public static readonly firstWrittenStepReplies: number;
+  public static readonly maximumWrittenStepReplies: number;
+  /**
    * Maximum rows per batch as the search adapts to the time each read takes.
    */
   public static readonly maximumSearchStepRows: number;
@@ -6594,6 +6600,11 @@ export declare class Resources {
    */
   public static readonly reclaimRestLimit: number;
   /**
+   * The longest pause in milliseconds after a step someone waits for. A step the computer slept through took hours by the clock, and whoever
+   * waits for its work would wait as long again without a limit.
+   */
+  public static readonly sharedPauseLimit: number;
+  /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
   public static readonly jsonColumn: string;
@@ -6852,7 +6863,8 @@ export declare class Resources {
   /**
    * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
    * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
-   * a file, its file changes and the tool calls with a file or notebook path. Its one parameter is the chat's id.
+   * a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages come
+   * after, and the most messages to read.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
@@ -11802,6 +11814,14 @@ export declare class StepPace {
    * @throws Error when the timer fails while the signal isn't aborted.
    */
   public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
+
+  /**
+   * Leaves the thread to other work after a step someone waits for, for as long as the step took, at most `Resources.sharedPauseLimit`: such
+   * work ends sooner than with `restAsync`, and a request that comes meanwhile still gets half of the time.
+   * @param milliseconds How long the step took.
+   * @returns A promise that resolves once that time is over.
+   */
+  public shareAsync(milliseconds: number): Promise<void>;
 }
 
 /**
@@ -13665,8 +13685,9 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
+   * @param pace Leaves other work its time between the steps of `listWrittenFoldersAsync`; one with Node's own timers by default.
    */
-  public constructor(context: DatabaseContext);
+  public constructor(context: DatabaseContext, pace?: StepPace);
 
   /**
    * @inheritdoc
@@ -13819,11 +13840,14 @@ export declare class MessagesService implements IMessagesService {
    * Lists the folders of the files a chat's replies changed, as the files card reads them, so a file in the chat's scratch folder is left out.
    * @param chatId The chat's id.
    * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @param isShown Whether the window shows the chat, so its read goes ahead of the waiting ones; `false` by default.
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
-   * @remarks One query through the messages' chat index, reading only the replies whose text names a changed file; with a reply, one query by its id.
+   * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
+   * work gets as much time after each step as it took. Such reads run one after another in the order they were asked for, a shown
+   * chat's first. With a reply, it is one query by its id, at once.
    */
-  public listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
+  public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations, oldest first.

@@ -1263,8 +1263,8 @@ export declare enum MethodName {
   /**
    * Lists the folders of the files a chat's replies changed, each once, in the order the replies changed them, with a relative
    * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. With a `messageId`, lists only
-   * that reply's folders. Parameters: `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a
-   * reply that isn't the chat's, lists none.
+   * that reply's folders. Whole chats are read one after another, one the window shows (`isShown`) ahead of the others. Parameters:
+   * `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a reply that isn't the chat's, lists none.
    */
   ChatWrittenFolders = "ChatWrittenFolders",
   /**
@@ -2877,6 +2877,10 @@ export declare class Resources {
    */
   public static readonly patchedTools: readonly string[];
   /**
+   * The writingTools protocol value: the Claude Code tools whose input names the file they write, the patched ones and NotebookEdit.
+   */
+  public static readonly writingTools: readonly string[];
+  /**
    * The newFilePatchStart protocol value: how a patch that makes a file starts, its first hunk with no old lines.
    */
   public static readonly newFilePatchStart: string;
@@ -3096,6 +3100,10 @@ export declare class Resources {
    * The unsentOnlyField protocol value.
    */
   public static readonly unsentOnlyField: string;
+  /**
+   * The isShownField protocol value.
+   */
+  public static readonly isShownField: string;
   /**
    * The helpersOnlyField protocol value.
    */
@@ -12414,8 +12422,8 @@ export declare class ChatRewindScope {
 }
 
 /**
- * Parameters of `ChatWrittenFolders`: the chat whose replies' folders to list, and the one reply to read, or `null` for every
- * reply.
+ * Parameters of `ChatWrittenFolders`: the chat whose replies' folders to list, the one reply to read, or `null` for every
+ * reply, and whether the window shows the chat.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -12429,17 +12437,22 @@ export declare class ChatWrittenFoldersParams {
    * The one reply to read, or `null` for every reply of the chat.
    */
   public readonly messageId: string | null;
+  /**
+   * Whether the window shows the chat, so its folders are read ahead of those of chats that wait.
+   */
+  public readonly isShown: boolean;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @param isShown Whether the window shows the chat; `false` by default.
    * @throws ArgumentException when `chatId` or a given `messageId` is blank.
    */
-  public constructor(chatId: string, messageId: string | null);
+  public constructor(chatId: string, messageId: string | null, isShown?: boolean);
 
   /**
-   * Reads the parameters from untrusted JSON.
+   * Reads the parameters from untrusted JSON; a value without `isShown` names a chat the window doesn't show.
    * @param value The untrusted value, expected to carry `chatId` and the nullable `messageId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
@@ -12450,7 +12463,7 @@ export declare class ChatWrittenFoldersParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId` and `messageId`.
+   * @returns The object with `chatId` and `messageId`, and `isShown` when it is true.
    */
   public toJson(): JsonObject;
 }
@@ -15495,6 +15508,13 @@ export declare class FileChangeReader {
    * @returns Parsed file changes in their first-seen order; unsupported payloads are ignored.
    */
   public editsIn(details: readonly MessageDetail[]): readonly FileEdit[];
+  /**
+   * Finds where the files `editsIn` gives are and were. The lines of their changes are read only when a file seems to be back where it started, since
+   * only they tell whether it changed.
+   * @param details The recorded details, in order.
+   * @returns Each file's earlier paths and then its last one, in the files' first-seen order.
+   */
+  public pathsIn(details: readonly MessageDetail[]): readonly string[];
   /**
    * Parses and merges the changes a reply's edited-files card lists: its edits, leaving out the working-tree changes of files its commands
    * only sent their own output to, such as a log a redirect or `tee` wrote.

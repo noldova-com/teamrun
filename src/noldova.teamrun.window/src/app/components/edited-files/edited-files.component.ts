@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
 import { FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import { EditedFilesSummary } from "../../models/edited-files-summary";
 import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
 import { FormatterService } from "../../services/formatter.service";
@@ -37,9 +38,7 @@ export class EditedFilesComponent {
   protected readonly removed: DiffLineKind = DiffLineKind.Removed;
   protected readonly meta: DiffLineKind = DiffLineKind.Meta;
   protected readonly formatter: FormatterService = inject(FormatterService);
-  protected readonly title: Signal<string> = computed(() => Resources.formatActivitySummary(this.formatter.fileChangeParts(this.edits().map(t => t.kind))));
-  protected readonly additions: Signal<number> = computed(() => this.edits().reduce((sum, t) => sum + t.additions, 0));
-  protected readonly deletions: Signal<number> = computed(() => this.edits().reduce((sum, t) => sum + t.deletions, 0));
+  protected readonly totals: Signal<EditedFilesSummary> = computed(() => new EditedFilesSummary(this.edits(), this.formatter));
   protected readonly shown: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.expansion().allFiles() ? this.edits() : this.edits().slice(0, Resources.shownFileCount));
   protected readonly hidden: Signal<number> = computed(() => this.edits().length - this.shown().length);
 

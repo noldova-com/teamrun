@@ -10,10 +10,6 @@
   display: block;
 }
 
-:host(.compact) {
-  padding-block: var(--nol-space-2);
-}
-
 .summary {
   margin: 0 0 var(--nol-space-1);
   color: var(--nol-text-muted);
@@ -21,112 +17,10 @@
   line-height: var(--nol-line-label);
 }
 
-.steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nol-row-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  position: relative;
-  display: flex;
-  gap: var(--nol-space-2);
-  align-items: flex-start;
-  width: 100%;
-  padding: max(0px, calc((var(--nol-row-height) - max(var(--nol-line-label), var(--nol-icon))) / 2)) 0;
-  border: 0;
-  background: none;
-  color: var(--nol-text-muted);
-  font: inherit;
-  font-size: var(--nol-text-label);
-  line-height: var(--nol-line-label);
-  text-align: start;
-  cursor: pointer;
-}
-
-.steps > li + li > .step::before {
-  position: absolute;
-  inset-block-end: 100%;
-  inset-inline: 0;
-  height: var(--nol-row-gap);
-  content: "";
-}
-
-.step:hover {
-  color: var(--nol-text);
-}
-
-.step-glyph {
-  flex-shrink: 0;
-  width: var(--nol-icon);
-  overflow: hidden;
-  font-size: var(--nol-icon);
-  line-height: var(--nol-line-label);
-}
-
-.step-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.step-status {
-  flex-shrink: 0;
-  color: var(--nol-text-muted);
-}
-
-.step-title.open {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.step-title.command {
-  font-family: var(--nol-font-mono);
-  font-size: var(--nol-text-code);
-}
-
-.step-thought,
-.step-body {
-  margin: var(--nol-space-1) 0 var(--nol-space-1) calc(var(--nol-icon) + var(--nol-space-2));
-}
-
-.step-more {
-  margin-inline-start: var(--nol-icon);
-}
-
-.step-thought {
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
-  overflow-wrap: anywhere;
-}
-
-.step-body {
-  max-height: calc(16rem * var(--nol-type-scale));
-  overflow: auto;
-  padding: var(--nol-space-2);
-  border-radius: var(--nol-radius-medium);
-  background: var(--nol-raised);
-  font-family: var(--nol-font-mono);
-  font-size: var(--nol-text-code);
-  line-height: var(--nol-line-code);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.step-body.failed {
-  color: var(--nol-error);
-}
-
 .calls {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
-  row-gap: var(--nol-space-1);
+  row-gap: var(--nol-teamrun-step-gap);
   margin: 0;
   padding: 0;
   padding-inline-start: var(--nol-space-3);
@@ -146,7 +40,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-width: 0;
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-teamrun-step-height);
   padding: 0;
   border: 0;
   background: none;
@@ -159,6 +53,23 @@
 
 button.call-row {
   cursor: pointer;
+}
+
+div.call-row:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.calls > li + li > button.call-row::before {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  height: var(--nol-teamrun-step-gap);
+  content: "";
 }
 
 button.call-row:hover,
@@ -195,7 +106,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 
 .call-note .call-row {
   align-items: start;
-  padding-block: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2);
+  padding-block: calc((var(--nol-teamrun-step-height) - var(--nol-line-label)) / 2);
 }
 
 .call-note .call-glyph {
@@ -249,7 +160,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 }
 
 .step-unreadable {
-  padding-block: calc((var(--nol-pointer-target) - max(var(--nol-line-label), var(--nol-icon))) / 2);
+  padding-block: calc((var(--nol-teamrun-step-height) - max(var(--nol-line-label), var(--nol-icon))) / 2);
 }
 
 .sub-agent-output {
@@ -265,10 +176,6 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 .step-move {
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
-}
-
-.steps .step-move {
-  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
 }
 
 .step-screenshot {
