@@ -225,6 +225,43 @@ describe("TeamRun's commands", () => {
       }
     });
 
+    it("turns every row on with a selection it can act on, and off without one", async () => {
+      await load(withConversations);
+      const rows = [Resources.quoteCommand, Resources.quoteInNewChatCommand, Resources.searchSelectionCommand, Resources.openSelectedFileCommand,
+        Resources.showSelectedFileCommand].map(t => command(t));
+      select("#in-chat");
+      quotesOf("c2");
+      filesOf("c2");
+      BrowserAvailability.register(context);
+      try {
+        context.changeDependency("browser", true);
+
+        expect(rows.map(t => [t.isEnabled({ ...pressed, url: "guide.md" }), t.isEnabled(null)])).toEqual(rows.map(() => [true, false]));
+      }
+      finally {
+        BrowserAvailability.release(context);
+      }
+    });
+
+    it("opens the file of a link selected outside any chat in the chat shown, and does nothing while none is shown", async () => {
+      await load(withConversations);
+      const [open, show, quote] = [command(Resources.openSelectedFileCommand), command(Resources.showSelectedFileCommand), command(Resources.quoteCommand)];
+      const on = { ...pressed, url: "guide.md" };
+      const [asked, quoted] = [filesOf("c1"), quotesOf("c1")];
+      document.getSelection()?.removeAllRanges();
+      const shown = vi.spyOn(store, "shownConversationId").mockReturnValue(null);
+
+      const offered = [open.isApplicable(on), show.isApplicable(on), quote.isApplicable(on)];
+      for (const row of [open, show, quote])
+        await row.runAsync(on);
+      const before = [...asked, ...quoted];
+      shown.mockReturnValue("c1");
+      await open.runAsync(on);
+
+      expect([offered, before]).toEqual([[false, false, false], []]);
+      expect(asked).toEqual([["open", SelectedFiles.pathOf(context, store, "guide.md"), null, "c1"]]);
+    });
+
     it("quotes into a new chat of the selected project while no chat is shown", async () => {
       await load();
       const started = vi.spyOn(ConversationActions, "start").mockResolvedValue(null);
