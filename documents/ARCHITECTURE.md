@@ -531,6 +531,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Messages from other chats also controls the initial fold of a message another chat's teammate sends and each reply a chat's wake brings back.
   The sender's place opens its chat when available.
   A chat's name in a line, and a `teamrun-chat:` link in a text, opens a preview tab through `ConversationActions.openClicked`, whose `SecondClick` keeps the tab on a double-click and takes that click from the chat that has just opened; Ctrl+Enter or Cmd+Enter keeps it too, and so does any other than a plain click on a link (#2199).
+  `SecondClick` counts the second click as the button is released, whatever lies under the pointer then, since the browser sends no click at all when what was pressed has gone from the page by the release, as on a slow computer; a release more than 5 px from its press is a drag's and doesn't count.
+  The left menu's rows and blue dots and a question from another chat use it too (#2492).
   The chevron toggles the text under the sender's name, with a `reply` tag on a wake's reply.
   Only the person's own words offer Rewind.
   An opened incoming message keeps each text detail's sequence so its preview can show the same loading status and Retry control as a clipped answer.
@@ -2140,7 +2142,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   What is found for a message is kept by its stretch, place or id, never by the message itself, since a signal that isn't asked again would hold a message's older version.
   A chat where the person never writes is one stretch from gap to gap.
   What the rows under one name need from all its replies, such as the last one shown and the one that works, is worked out once in `PartWork`, which `GroupActivityService` shares between them; only a row that draws another version of its message than the list holds works it out for itself.
-  Whether the replies under one name are open is worked out once for all of them too, in `NameFolds`.
+  A computed value that nothing reads any more keeps its last value and what it was worked out from, so a row reads the `PartWork` through values that `MessageRowRules.letGoOfEarlierReplies` reads again after each change; otherwise a drawn row would hold an earlier version of a reply, with all its steps.
+  Whether the replies under one name are open is worked out once for all of them too, in `NameFolds`, which keeps it by the first reply's id, not by the reply itself, for the same reason.
   Every part the history puts in the name line (`[nolMessageHeader]`) has `order: 1`, so the time stays right after the name, before any chip.
   The replies under one name line share one footer, which the last of them that shows something holds: a reply that runs and has nothing to show yet leaves it with the reply above, so no room opens and closes under the text, and the others have no footer and keep the gap of two paragraphs to the next.
   Its Copy takes every reply's text in order, an empty line between them, and its stats button shows their totals (`UsageFormatterService.groupStatsOf`) and a line for each, also for a background task's reply that has no row of its own; a total only some replies reported says how many, and New is left out when a reply reported its input without its cache counts.

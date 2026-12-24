@@ -1154,15 +1154,13 @@ export class FormatterService {
 
   private static plainOf(text: string): string {
     const escaped = text.replace(Resources.markdownEscapePattern, t => String.fromCharCode(Resources.markdownEscapeBase + t.charCodeAt(1)));
-    let plain = String.empty;
-    let start = 0;
-    for (const span of escaped.matchAll(Resources.markdownCodeSpanPattern)) {
-      const code = span[0].replace(Resources.markdownCodeFencePattern, String.empty).replace(Resources.markdownCodeSpacePattern, Resources.markdownMarkedText);
-      plain += FormatterService.unmarkedOf(escaped.slice(start, span.index)) + code.replace(Resources.markdownEscapedPattern, t => Resources.markdownEscapeMark + FormatterService.unescapedOf(t));
-      start = span.index + span[0].length;
-    }
-    plain += FormatterService.unmarkedOf(escaped.slice(start));
-    return plain.replace(Resources.markdownEscapedPattern, t => FormatterService.unescapedOf(t));
+    const codes: string[] = [];
+    const held = escaped.replace(Resources.markdownCodeSpanPattern, t => {
+      const code = t.replace(Resources.markdownCodeFencePattern, String.empty).replace(Resources.markdownCodeSpacePattern, Resources.markdownMarkedText);
+      return Resources.formatHeldCode(codes.push(code.replace(Resources.markdownEscapedPattern, u => Resources.markdownEscapeMark + FormatterService.unescapedOf(u))) - 1);
+    });
+    return FormatterService.unmarkedOf(held).replace(Resources.markdownEscapedPattern, t => FormatterService.unescapedOf(t))
+      .replace(Resources.markdownHeldCodePattern, (t, index: string) => codes[Number(index)] ?? t);
   }
 
   private static unmarkedOf(text: string): string {

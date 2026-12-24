@@ -26,22 +26,30 @@ describe("HistoryComponent left open while messages keep coming", () => {
   const held = (): readonly number[] => Required.of(feed.view.store().historyOf("c1")).held.map(t => t.sequence);
   const receiveAsync = async (from: number, count: number): Promise<void> => {
     for (let sequence = from; sequence < from + count; sequence++) {
-      feed.put(sequence, "m0", [SampleData.detail(0, DetailKind.Text, `Reply ${sequence}.`)], MessageStatus.Completed, sequence);
+      feed.put(sequence, "m0", [SampleData.detail(0, DetailKind.Text, `Reply ${sequence}.`)], MessageStatus.Completed, sequence / 4);
       feed.context.emit(EventName.MessageCreated, feed.messageAt(sequence).toJson());
     }
     await feed.view.settleAsync();
   };
 
   it("holds at most the rows around its end, and shows the newest message", async () => {
-    const count = Resources.historyHeldRows + 300;
+    const most = Resources.historyHeldRows + 3 * Resources.messagePageSize;
+    const count = Resources.historyHeldRows;
     feed.view.element().style.height = "200px";
-    await feed.own("Check the parts.", 0).reply("I check them.", 0).openAsync();
+    feed.own("Check the parts.", 0);
+    for (let sequence = 1; sequence <= count; sequence++)
+      feed.reply(`Reply ${sequence}.`, sequence / 4);
+    await feed.tallRows().openAsync();
+    await feed.readsToAsync(count - Resources.joinedRepliesReach);
+    const read = held().length;
+    const received = most - read + 10;
 
-    await receiveAsync(2, count - 1);
-    await receiveAsync(count + 1, 1);
+    await receiveAsync(count + 1, received);
+    await receiveAsync(count + received + 1, 1);
 
-    expect(held().length).toBeLessThanOrEqual(Resources.historyHeldRows + 3 * Resources.messagePageSize);
-    expect(feed.messageIds().at(-1)).toBe(`m${count + 1}`);
+    expect(read).toBeGreaterThan(Resources.joinedRepliesReach);
+    expect(held().length).toBeLessThanOrEqual(most);
+    expect(feed.messageIds().at(-1)).toBe(`m${count + received + 1}`);
   });
 
   it("keeps the rows of a line in view above another long line, so the line still says the same", async () => {

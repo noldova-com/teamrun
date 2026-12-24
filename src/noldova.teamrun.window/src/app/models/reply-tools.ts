@@ -67,6 +67,10 @@ export class ReplyTools {
     private readonly copyMembers?: Signal<readonly Message[]>) {
   }
 
+  public letGoOfEarlierReplies(): void {
+    this.members();
+  }
+
   public answersOf(message: Message): readonly MessageDetail[] {
     if (message.author === MessageAuthor.User)
       return message.details.filter(t => t.kind === DetailKind.Text);

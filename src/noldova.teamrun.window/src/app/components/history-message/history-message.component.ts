@@ -333,8 +333,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const movable = FormatterService.isMovable(detail);
     return movable ? step.sequence : null;
   });
-  protected readonly activityLabel: Signal<string> = computed(() =>
-    this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
+  protected readonly activityLabel: Signal<string> = computed(() => this.labelOf(this.lineHead(), this.lineFollowers(), this.groupLive()));
   protected readonly endNotes: Signal<readonly string[]> = computed(() =>
     this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
@@ -975,13 +974,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       const card = Object.isUndefined(nextId) ? null : this.host.querySelector<HTMLElement>(`[${Resources.approvalIdAttribute}="${nextId}"]`);
       (card?.querySelector<HTMLElement>(Resources.questionControlSelector) ?? card ?? this.host.closest<HTMLElement>(Resources.replyArticleSelector))?.focus();
     }, { injector: this.injector });
-  }
-
-  private letGoOfEarlierReplies(): void {
-    this.lineCarrier();
-    this.lineRow();
-    this.groupLive();
-    this.liveCall();
   }
 
   private loadNewChanges(): void {
