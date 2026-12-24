@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { OwnedProcess } from "@noldova/desktop.runtime";
+import { ProgramOutput } from "@noldova/teamrun.core";
 
 export class StartedProgram {
   private readonly program: OwnedProcess;
@@ -17,7 +18,10 @@ export class StartedProgram {
   public constructor(program: OwnedProcess) {
     this.program = program;
     program.errors.on("data", (chunk: Buffer | string) => this.errors += String(chunk));
-    void program.exited.then(t => { this.ending = `The program ended with ${JSON.stringify(t)}.`; });
+    void program.exited.then(async t => {
+      await ProgramOutput.readRestAsync(program.errors);
+      this.ending = `The program ended with ${JSON.stringify(t)}.`;
+    });
   }
 
   public get hasEnded(): boolean {

@@ -1286,12 +1286,11 @@ export class CodexAdapterTests {
       const waiting = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed), new RecordingTurnListener(), stop.signal);
       await Wait.delay(100);
       stop.abort();
-      const stopped = await Promise.race([waiting.then(t => String(t.outcome)), Wait.delay(5000).then(() => "still waiting")]);
+      const stopped = await host.programs.resultAsync(waiting, "The stopped fork did not end while the app server was held.");
       writeFileSync(join(keyed.profileDir, "config-release"), "");
       const forked = await first;
-      await waiting;
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed]), JSON.stringify([stopped, forked.outcome]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Completed]), JSON.stringify([stopped.outcome, forked.outcome]));
     }
     finally {
       await adapter.shutdown();

@@ -7334,7 +7334,7 @@ export class ClaudeAdapterTests {
       new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
     const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
 
-    const result = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
 
@@ -7368,8 +7368,8 @@ export class ClaudeAdapterTests {
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
       host.runner, host.versionReader, host.timings);
 
-    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768), new RecordingTurnListener(),
-      new AbortController().signal);
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768),
+      new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(exits);
 
@@ -7616,8 +7616,8 @@ export class ClaudeAdapterTests {
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), process.env, "0.0.1-test", new AgentSdkQueryFactory(starter),
       host.runner, host.versionReader, host.timings);
 
-    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768), new RecordingTurnListener(),
-      new AbortController().signal);
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768),
+      new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(exits);
 
