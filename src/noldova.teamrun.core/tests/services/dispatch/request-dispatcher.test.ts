@@ -2579,7 +2579,7 @@ export class RequestDispatcherTests {
       ended.push(i);
     }));
 
-    Assert.areEqual("0,2,1", ended.join());
+    Assert.areEqual("2,0,1", ended.join());
   }
 
   @TestMethod

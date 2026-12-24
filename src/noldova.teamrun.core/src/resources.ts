@@ -2379,6 +2379,11 @@ export class Resources {
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
+  public static readonly selectWrittenFolders: string =
+    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
+
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
   private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
     + "iif(json_type(d.value, '$.payload.changes') = 'array' OR "
@@ -2393,10 +2398,6 @@ export class Resources {
   public static readonly selectChatWrittenReplies: string =
     `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
     + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 AND f.writtenFolders IS NULL ORDER BY f.sequence LIMIT ?";
-  public static readonly selectWrittenFolders: string =
-    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
-    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 

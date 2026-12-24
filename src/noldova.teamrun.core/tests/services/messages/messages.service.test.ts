@@ -1342,14 +1342,15 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async savesTheFoldersOfOlderRepliesOneChatAtATimeInTheirOrderButTheShownChatFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
+  public async savesTheFoldersOfOlderRepliesAStepOfEachChatInTurnSoALargeChatHoldsUpNoOtherAndTheShownChatGoesFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chats: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    let sequence = 0;
+    for (const replies of [40, 4, 4, 4]) {
       const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
       chats.push(chat.id);
-      for (let j = 0; j < 4; j++)
-        await host.messages.insertAsync(MessagesServiceTests.said(chat.id, i * 4 + j + 1, "tm-ada", MessageStatus.Completed, "t2",
+      for (let j = 0; j < replies; j++)
+        await host.messages.insertAsync(MessagesServiceTests.said(chat.id, ++sequence, "tm-ada", MessageStatus.Completed, "t2",
           [MessagesServiceTests.wrote(`part-${j % 3}/a.ts`)]));
     }
     await StoredFacts.forgetFoldersAsync(host.context.database.connection);
@@ -1368,7 +1369,7 @@ export class MessagesServiceTests {
     }
     await reading;
 
-    Assert.areEqual("0 part-1 part-2 part-0|3 part-1 part-2 part-0|1 part-1 part-2 part-0|2 part-1 part-2 part-0", ended.join("|"));
+    Assert.areEqual("3 part-1 part-2 part-0|1 part-1 part-2 part-0|2 part-1 part-2 part-0|0 part-1 part-2 part-0", ended.join("|"));
     Assert.isTrue(turns >= 6, String(turns));
   }
 

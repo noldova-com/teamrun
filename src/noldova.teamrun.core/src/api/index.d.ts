@@ -14506,8 +14506,8 @@ export declare class MessagesService implements IMessagesService {
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
    * @remarks It reads the folders each reply was saved with, and no message. Replies saved by a version that didn't keep them get theirs first, once:
-   * a few at a time, from the steps that can name a file, and other work gets as much time after each step as it took. Such chats take their
-   * turn one after another in the order they were asked for, a shown chat's first, and a chat whose folders are all saved waits for none of them.
+   * a few at a time, from the steps that can name a file, and other work gets as much time after each step as it took. Such chats
+   * take turns, a step each, a shown chat all of its steps first, so a large chat holds up no other, and a chat whose folders are all saved waits for none.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
