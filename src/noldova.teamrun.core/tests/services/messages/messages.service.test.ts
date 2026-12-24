@@ -1561,8 +1561,8 @@ export class MessagesServiceTests {
         { path: "api/g.ts", kind: "delete", diff: null }] }, "t")];
     for (const [index, details] of [all, all.slice(0, 1), all.slice(3, 4), [], all.toReversed()].entries())
       await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", index === 4 ? MessageStatus.Running : MessageStatus.Completed,
-        "t2", details));
-    await host.messages.updateAsync(MessagesServiceTests.said(chat.id, 5, "tm-ada", MessageStatus.Running, "t2",
+        index === 4 ? null : "t2", details));
+    await host.messages.updateAsync(MessagesServiceTests.said(chat.id, 5, "tm-ada", MessageStatus.Running, null,
       [...all.toReversed(), MessagesServiceTests.wrote("last/h.ts")]));
     const saved = await StoredFacts.readFoldersAsync(connection);
     const before = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;

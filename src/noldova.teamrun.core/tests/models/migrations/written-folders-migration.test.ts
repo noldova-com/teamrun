@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { basename } from "node:path";
-
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MigrationCatalog, Resources, WrittenFoldersMigration } from "@noldova/teamrun.core";
@@ -23,7 +21,8 @@ export class WrittenFoldersMigrationTests {
   public async leavesTheFoldersOfOlderRepliesOpenUntilTheyAreAskedFor(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const connection = host.context.database.connection;
-    const chat = await host.createChatAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
     await host.messages.insertAsync(ToldReplies.reply(chat.id, 1, MessageStatus.Completed, [ToldReplies.changed]));
     const dropped = Resources.addWrittenFolders.replace("ADD COLUMN writtenFolders TEXT", "DROP COLUMN writtenFolders");
     await connection.runInTransactionAsync(async t => {
@@ -37,7 +36,7 @@ export class WrittenFoldersMigrationTests {
     Assert.areEqual("20261224040000_WrittenFolders", new WrittenFoldersMigration().id);
     Assert.isTrue(MigrationCatalog.all.at(-1) instanceof WrittenFoldersMigration);
     Assert.areEqual("r1 -", before);
-    Assert.areEqual(basename(host.context.chatFolders.pathOf(chat.id)), folders.map(t => basename(t)).join());
+    Assert.areEqual(project.rootPath, folders.join());
     Assert.areEqual("r1 [\".\"]", await StoredFacts.readFoldersAsync(connection));
   }
 }

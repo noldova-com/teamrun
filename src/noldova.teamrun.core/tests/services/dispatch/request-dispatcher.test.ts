@@ -147,6 +147,8 @@ import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
+import { ToldReplies } from "../../fixtures/told-replies.fixture.js";
 
 class RecordingEngine extends ChatEngine {
   public readonly forgotten: string[] = [];
@@ -2567,6 +2569,9 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chats = [await host.createChatAsync(project), await host.createChatAsync(project), await host.createChatAsync(project)];
+    for (const [index, chat] of chats.entries())
+      await host.messages.insertAsync(ToldReplies.reply(chat.id, index + 1, MessageStatus.Completed, [ToldReplies.changed]));
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
     const ended: number[] = [];
 
     await Promise.all(chats.map(async (chat, i) => {
