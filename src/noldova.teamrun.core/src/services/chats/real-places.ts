@@ -17,21 +17,23 @@ import { NodeTimer } from "../node-timer.js";
 export class RealPlaces {
   private readonly followAsync: (path: string) => Promise<string>;
   private readonly timer: ITimer;
+  private readonly unanswered: Set<string> = new Set();
   private last: Promise<void> = Promise.resolve();
-  private isStuck: boolean = false;
 
   public constructor(followAsync: (path: string) => Promise<string> = realpath, timer: ITimer = new NodeTimer()) {
     this.followAsync = followAsync;
     this.timer = timer;
   }
 
-  public async readAsync(path: string): Promise<string> {
+  public async readAsync(path: string): Promise<string | null> {
     const { promise, resolve } = Promise.withResolvers<void>();
     const before = this.last;
     this.last = promise;
     await before;
     try {
-      return this.isStuck ? path : await this.withinDeadlineAsync(path);
+      if (this.unanswered.has(path))
+        return path;
+      return this.unanswered.size < Resources.maximumUnansweredPlaces ? await this.withinDeadlineAsync(path) : null;
     }
     finally {
       resolve();
@@ -46,10 +48,8 @@ export class RealPlaces {
       const place = await Promise.race([reading, late]);
       if (!Object.isNull(place))
         return place;
-      this.isStuck = true;
-      void reading.then(() => {
-        this.isStuck = false;
-      });
+      this.unanswered.add(path);
+      void reading.then(() => this.unanswered.delete(path));
       return path;
     }
     finally {

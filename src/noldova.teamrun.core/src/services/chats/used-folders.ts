@@ -29,21 +29,22 @@ export class UsedFolders {
     return new UsedFolders((await connection.queryAsync(new SqlQuery(Resources.selectUsedFolders))).map(t => t.readString(Resources.pathColumn)));
   }
 
-  public async namesInAsync(root: string, places: RealPlaces, known: Map<string, string>): Promise<ReadonlySet<string>> {
+  public async namesInAsync(root: string, places: RealPlaces): Promise<ReadonlySet<string> | null> {
+    const found: string[] = [];
+    for (const path of [root, ...this.paths]) {
+      const place = await places.readAsync(path);
+      if (Object.isNull(place))
+        return null;
+      found.push(path, place);
+    }
     const names = new Set<string>();
-    for (const base of new Set([root, await UsedFolders.realOfAsync(root, places, known)]))
-      for (const path of this.paths)
-        for (const place of new Set([path, await UsedFolders.realOfAsync(path, places, known)])) {
-          const inside = relative(base, place);
-          if (!isAbsolute(inside))
-            names.add(inside.split(sep, 1).join(String.empty).toLowerCase());
-        }
+    const bases = found.splice(0, 2);
+    for (const base of bases)
+      for (const place of found) {
+        const inside = relative(base, place);
+        if (!isAbsolute(inside))
+          names.add(inside.split(sep, 1).join(String.empty).toLowerCase());
+      }
     return names;
-  }
-
-  private static async realOfAsync(path: string, places: RealPlaces, known: Map<string, string>): Promise<string> {
-    const place = known.get(path) ?? await places.readAsync(path);
-    known.set(path, place);
-    return place;
   }
 }

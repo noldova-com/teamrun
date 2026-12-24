@@ -59,7 +59,7 @@ export class UnusedFilesService implements IUnusedFilesService {
   }
 
   public async readAsync({ kind }: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles> {
-    const names = [...await this.namesAsync(kind, new Map())];
+    const names = [...await this.namesAsync(kind)];
     const items: UnusedItem[] = [];
     for (let start = 0; start < names.length; start += Resources.scratchReadsAtOnce) {
       signal?.throwIfAborted();
@@ -74,10 +74,10 @@ export class UnusedFilesService implements IUnusedFilesService {
       throw new ServiceException(ErrorCode.Unavailable, Resources.scratchTrashUnavailable, []);
     const moved: string[] = [];
     const refused: string[] = [];
-    const known = new Map<string, string>();
-    const sent = kind === UnusedFilesKind.Attachments ? await this.namesAsync(kind, known) : null;
+    const unused = await this.namesAsync(kind);
     for (const name of new Set(names)) {
-      const isUnused = !Object.isNull(await this.itemAsync(kind, name)) && (sent ?? await this.namesAsync(kind, known)).has(name);
+      const isUnused = !Object.isNull(await this.itemAsync(kind, name)) && unused.has(name)
+        && (kind === UnusedFilesKind.Attachments || (await this.namesAsync(kind)).has(name));
       const path = isUnused ? this.find(kind, name) : null;
       if (Object.isNull(path))
         continue;
@@ -123,17 +123,17 @@ export class UnusedFilesService implements IUnusedFilesService {
     return new UnusedItem(name, isFile ? ScratchItemKind.File : ScratchItemKind.Folder, counted.size, counted.files, new Date(counted.changedAt).toISOString());
   }
 
-  private async namesAsync(kind: UnusedFilesKind, known: Map<string, string>): Promise<ReadonlySet<string>> {
+  private async namesAsync(kind: UnusedFilesKind): Promise<ReadonlySet<string>> {
     const chatIds = await this.idsAsync(Resources.selectChatIds);
     const owed = await this.context.owedRemovals.listAsync(UnusedFilesService.OWED[kind]);
-    const names = kind === UnusedFilesKind.Attachments ? await this.attachmentNamesAsync(chatIds) : await this.folderNamesAsync(kind, chatIds, known);
+    const names = kind === UnusedFilesKind.Attachments ? await this.attachmentNamesAsync(chatIds) : await this.folderNamesAsync(kind, chatIds);
     return new Set(names.filter(t => !owed.some(u => u === t || u.startsWith(`${t}${Resources.attachmentNameSeparator}`))));
   }
 
-  private async folderNamesAsync(kind: UnusedFilesKind, chatIds: ReadonlySet<string>, known: Map<string, string>): Promise<readonly string[]> {
+  private async folderNamesAsync(kind: UnusedFilesKind, chatIds: ReadonlySet<string>): Promise<readonly string[]> {
     const used = await (await UsedFolders.readAsync(this.context))?.namesInAsync(join(this.context.dataDirectory, Resources.unusedFilesFolders[kind]),
-      this.places, known);
-    if (Object.isUndefined(used) || used.has(String.empty))
+      this.places);
+    if (Object.isUndefined(used) || Object.isNull(used) || used.has(String.empty))
       return [];
     return (await this.entriesAsync(kind, null, true)).filter(t => !chatIds.has(t) && !used.has(t.toLowerCase()));
   }

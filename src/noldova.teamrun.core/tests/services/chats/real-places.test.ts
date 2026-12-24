@@ -23,7 +23,7 @@ export class RealPlacesTests {
   }
 
   @TestMethod
-  public async takesPathsAsWrittenWhileOneDoesNotAnswerAndReadsAgainOnceItDid(): Promise<void> {
+  public async takesAPathAsWrittenWhileItDoesNotAnswerAndStillReadsTheOthers(): Promise<void> {
     const timer = new ManualTimer();
     const held = Promise.withResolvers<string>();
     const asked: string[] = [];
@@ -37,9 +37,31 @@ export class RealPlacesTests {
     await begun;
     timer.advance(Resources.folderCheckDeadline);
 
-    Assert.areEqual("/away,/a", (await reading).join());
-    Assert.areEqual("/away", asked.join());
+    Assert.areEqual("/away,/real/a", (await reading).join());
+    Assert.areEqual("/away", await places.readAsync("/away"));
+    Assert.areEqual("/away,/a", asked.join());
     held.resolve("/real/away");
+    await new Promise<void>(resolve => setImmediate(resolve));
+    Assert.areEqual("/real/away", await places.readAsync("/away"));
+  }
+
+  @TestMethod
+  public async readsNoOtherPathWhileTooManyDoNotAnswer(): Promise<void> {
+    const timer = new ManualTimer();
+    const held = Promise.withResolvers<string>();
+    const places = new RealPlaces(t => t === "/a" ? Promise.resolve("/real/a") : held.promise, timer);
+
+    for (let i = 0; i < Resources.maximumUnansweredPlaces; i++) {
+      const begun = timer.delayed;
+      const reading = places.readAsync(`/away${i}`);
+      await begun;
+      timer.advance(Resources.folderCheckDeadline);
+      Assert.areEqual(`/away${i}`, await reading);
+    }
+
+    Assert.isNull(await places.readAsync("/a"));
+    Assert.areEqual("/away0", await places.readAsync("/away0"));
+    held.resolve("/back");
     await new Promise<void>(resolve => setImmediate(resolve));
     Assert.areEqual("/real/a", await places.readAsync("/a"));
   }

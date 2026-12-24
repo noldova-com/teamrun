@@ -1283,7 +1283,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only the app's window may ask for a cleaning or change the rules, through the runtime's `MainProcessMethod`, so no teammate and no command line can.
 - `UnusedFilesService` lists the files in the data folder that belong to no chat, for Settings' "Files without a chat": sent files in `attachments`, and the folders in `chats`, `scratch` and `pages`, with the checkpoints of folders that no project or chat uses.
   A file counts as unused only when nothing in the database could name it, and whatever can't be told is left out: sent files aren't listed while a message's attachments can't be read, folders aren't listed while a chat's or an organization's folders can't be read, and a folder that a project, chat or organization lies in is never listed.
-  Where a used folder really is, is read one folder at a time with a deadline, and once for a whole move; a folder that doesn't answer, as on a disconnected drive, counts as its path is written.
+  Where a used folder really is, is read one folder at a time with a deadline.
+  A move reads it first, and again right before each item, so a wait for a folder that doesn't answer comes before the last look at the database.
+  A folder that doesn't answer, as on a disconnected drive, counts as its path is written, and the others are still read.
+  Known limit: when the drive that doesn't answer holds a link back into one of these folders and a project was opened through that link, the folder is listed as unused; a move still asks the person first and goes to the system's trash.
+  While two don't answer, no other is read, and since a folder may then be in use through a link no one followed, no folder is listed or moved.
   A folder with something in it that can't be read isn't listed, nor is a file in `attachments` whose name TeamRun didn't give, such as `.DS_Store`.
   What was written since the runtime started is left out too, since a chat may be about to use it, and so are the folders that deletes wrote down, which TeamRun removes by itself.
   The checkpoints' storage is read before the folders in use, so a folder attached meanwhile counts as used.

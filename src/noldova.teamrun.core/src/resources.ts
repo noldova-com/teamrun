@@ -1117,6 +1117,7 @@ export class Resources {
   public static readonly linkedControlCharacterPattern: RegExp = /[\u0000-\u001f\u007f]/u;
   public static readonly maximumLinkedFolderPaths: number = 40;
   public static readonly maximumLinkedFolderChecks: number = 2;
+  public static readonly maximumUnansweredPlaces: number = 2;
   public static readonly maximumLinkedFileBytes: number = 4_096;
   public static readonly maximumLinkHops: number = 40;
   public static readonly driveRootPattern: RegExp = /^(?:\\\\[?.]\\)?([a-z]):\\?$/iu;

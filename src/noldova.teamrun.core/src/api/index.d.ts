@@ -6437,6 +6437,10 @@ export declare class Resources {
    */
   public static readonly maximumLinkedFolderChecks: number;
   /**
+   * Used folders `RealPlaces` leaves unanswered at once: 2. While that many haven't answered, it reads where no other path leads.
+   */
+  public static readonly maximumUnansweredPlaces: number;
+  /**
    * Bytes at the start of a linked file that its card's read takes: 4096.
    */
   public static readonly maximumLinkedFileBytes: number;
@@ -21242,7 +21246,8 @@ export interface IUnusedFilesService {
 
 /**
  * Reads where paths really lead, one path at a time, each within `Resources.folderCheckDeadline`. A path that doesn't answer in time, such as one
- * on a disconnected drive, counts as it is written, and until its read ends no other path is read, so a dead drive holds one read at most.
+ * on a disconnected drive, counts as it is written and isn't read again until that read ends; the others are read as before, until
+ * `Resources.maximumUnansweredPlaces` reads are held, which leaves the next ones unread.
  */
 export declare class RealPlaces {
   /**
@@ -21250,8 +21255,11 @@ export declare class RealPlaces {
    * @param timer The timer the deadline runs on, Node's own unless another is given.
    */
   public constructor(followAsync?: (path: string) => Promise<string>, timer?: ITimer);
-  /** Reads where a path really leads, or gives the path as it is written when that can't be read in time. */
-  public readAsync(path: string): Promise<string>;
+  /**
+   * Reads where a path really leads. Gives the path as it is written when it can't be read or doesn't answer in time, and `null` when it wasn't
+   * read, because too many others don't answer.
+   */
+  public readAsync(path: string): Promise<string | null>;
 }
 
 /** Answers from the data folder and the database at each call, and keeps nothing. */
@@ -21261,7 +21269,7 @@ export declare class UnusedFilesService implements IUnusedFilesService {
    * @param checkpoints The checkpoints' storage; without it none are listed.
    * @param startedAt When TeamRun started, in milliseconds since the Unix epoch: what was written since then is left out.
    * @param log Where an item the trash failed on is noted, without its name.
-   * @param places Reads where the used folders really are; a move reads each one once.
+   * @param places Reads where the used folders really are, again before each item of a move.
    */
   public constructor(context: DatabaseContext, trash: IScratchTrash | null, checkpoints: ICheckpointStorage | null, startedAt: number, log?: ILog | null,
     places?: RealPlaces);

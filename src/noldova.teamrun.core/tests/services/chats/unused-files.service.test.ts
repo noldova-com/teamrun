@@ -7,6 +7,7 @@
  */
 
 import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { mock } from "node:test";
 
@@ -388,6 +389,80 @@ export class UnusedFilesServiceTests {
 
     Assert.areEqual("one,two", moved.join());
     Assert.areEqual(1, asked.filter(t => t === project.rootPath).length);
+  }
+
+  @TestMethod
+  public async leavesAFolderAProjectOpensThroughALinkWhileAnotherProjectDoesNotAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const away = await host.openProjectAsync();
+    const root = join(host.context.dataDirectory, "chats");
+    for (const name of ["gone", "left"])
+      UnusedFilesServiceTests.write(join(root, name, "a.txt"), "1");
+    const link = join(host.directory.path, "link");
+    symlinkSync(join(root, "gone"), link, "junction");
+    await host.projects.openAsync(new ProjectOpenParams(link));
+    const timer = new ManualTimer();
+    const asked: string[] = [];
+    const followAsync = (path: string): Promise<string> => {
+      asked.push(path);
+      return path === away.rootPath ? new Promise<string>(() => undefined) : realpath(path);
+    };
+    const files = new UnusedFilesService(host.context, host.trash, null, Number.POSITIVE_INFINITY, null, new RealPlaces(followAsync, timer));
+
+    const listing = files.readAsync(new UnusedFilesParams(UnusedFilesKind.ChatFolders));
+    while (!asked.includes(away.rootPath))
+      await new Promise<void>(resolve => setImmediate(resolve));
+    timer.advance(Resources.folderCheckDeadline);
+
+    Assert.areEqual("left", (await listing).items.map(t => t.name).join());
+    const { moved, refused } = await files.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["gone", "left"]));
+    Assert.areEqual("left", moved.join());
+    Assert.areEqual(0, refused.length);
+  }
+
+  @TestMethod
+  public async listsAndMovesNoFolderWhileAUsedFolderIsLeftUnread(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.openProjectAsync();
+    UnusedFilesServiceTests.write(join(host.context.dataDirectory, "chats", "left", "a.txt"), "1");
+    const timer = new ManualTimer();
+    const places = new RealPlaces(() => new Promise<string>(() => undefined), timer);
+    for (let i = 0; i < Resources.maximumUnansweredPlaces; i++) {
+      const begun = timer.delayed;
+      const reading = places.readAsync(`/away${i}`);
+      await begun;
+      timer.advance(Resources.folderCheckDeadline);
+      await reading;
+    }
+    const files = new UnusedFilesService(host.context, host.trash, null, Number.POSITIVE_INFINITY, null, places);
+
+    Assert.areEqual(0, (await files.readAsync(new UnusedFilesParams(UnusedFilesKind.ChatFolders))).items.length);
+    const { moved, refused } = await files.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["left"]));
+    Assert.areEqual(0, moved.length + refused.length + host.trash.asked.length);
+  }
+
+  @TestMethod
+  public async leavesAFolderAProjectOpensInWhileAMoveWaitsForAnotherFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const away = await host.openProjectAsync();
+    const folder = join(host.context.dataDirectory, "chats", "gone");
+    UnusedFilesServiceTests.write(join(folder, "a.txt"), "1");
+    const timer = new ManualTimer();
+    const asked: string[] = [];
+    const followAsync = (path: string): Promise<string> => {
+      asked.push(path);
+      return path === away.rootPath ? new Promise<string>(() => undefined) : Promise.resolve(path);
+    };
+    const files = new UnusedFilesService(host.context, host.trash, null, Number.POSITIVE_INFINITY, null, new RealPlaces(followAsync, timer));
+
+    const cleaning = files.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["gone"]));
+    while (!asked.includes(away.rootPath))
+      await new Promise<void>(resolve => setImmediate(resolve));
+    await host.projects.openAsync(new ProjectOpenParams(folder));
+    timer.advance(Resources.folderCheckDeadline);
+
+    const { moved, refused } = await cleaning;
+    Assert.areEqual(0, moved.length + refused.length + host.trash.asked.length);
   }
 
   private static fileOf(digit: string): string {
