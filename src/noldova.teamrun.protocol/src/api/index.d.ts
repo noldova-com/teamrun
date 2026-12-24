@@ -1332,6 +1332,12 @@ export declare enum MethodName {
    */
   MessageCancel = "MessageCancel",
   /**
+   * Gives a waiting message from another chat to the running reply of its teammate, as an urgent message goes in; nothing is stopped. Until the reply
+   * takes it, the message is marked with `Resources.steeredField`. Parameters: `MessageIdParams`, the waiting reply. Result: the `Message` it answers.
+   * @throws ServiceException `NotFound` when the reply doesn't exist; `Conflict` when it no longer waits or its message can't go in.
+   */
+  MessageSteer = "MessageSteer",
+  /**
    * Approves the plan a plan-first reply ended with: marks it approved, records that its member's plan is approved, and sends "Go ahead with the
    * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendResult`, that send.
    */
@@ -2397,6 +2403,10 @@ export declare class Resources {
    * The steeredIntoField protocol value: the payload field of a message sent into a running reply that names that reply.
    */
   public static readonly steeredIntoField: string;
+  /**
+   * The steeredField protocol value: the payload field of a message from another chat that says the person steered it while it waited for its turn.
+   */
+  public static readonly steeredField: string;
   /**
    * The payload field of a reply's text that `PersonAnswer` added, `true`: the answer to a message the person sent into it: `answersPerson`.
    */
@@ -14091,7 +14101,7 @@ export declare class MessageIdsParams {
 }
 
 /**
- * Parameters of the methods that address one message: `MessageCancel`.
+ * Parameters of the methods that address one message: `MessageCancel` and `MessageSteer`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

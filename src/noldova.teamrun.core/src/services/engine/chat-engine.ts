@@ -936,6 +936,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return cancelled;
   }
 
+  public steerWaitingAsync(params: MessageIdParams): Promise<Message> {
+    return this.urgentSends.steerAsync(params);
+  }
+
   public async moveCommandAsync(params: CommandMoveParams): Promise<Message> {
     const work = [...this.state.replyRuns.keys()].find(t => t.message.id === params.messageId && !t.isEnded);
     const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
@@ -1915,6 +1919,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (this.state.closing)
       waiting.run.stopForUpdate();
     this.state.follow(waiting);
+    this.urgentSends.resume([waiting]);
     item.end();
   }
 
@@ -1951,6 +1956,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const lease = this.context.projectActivity.enterTurn(folder.path);
     for (const item of work)
       this.state.follow(item);
+    this.urgentSends.resume(work);
     this.runWork(chatId, chatId, work, folder, lease);
   }
 

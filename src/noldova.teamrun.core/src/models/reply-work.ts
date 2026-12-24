@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Message, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
+import { Message, type MessageDetail, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
 import type { MovedMessages } from "./moved-messages.js";
 import { ReplyProvenance } from "./reply-provenance.js";
@@ -180,6 +180,10 @@ export class ReplyWork {
     this.current = moved.placed(this.current);
     this.asked = moved.placed(this.asked);
     this.order = moved.placeOf(this.order);
+  }
+
+  public markTrigger(details: readonly MessageDetail[]): void {
+    this.asked = this.asked.withDetails(details);
   }
 
   public keepPlace(): void {

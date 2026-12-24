@@ -3531,6 +3531,20 @@ export interface IChatEngine {
   cancelAsync(params: MessageIdParams): Promise<Message>;
 
   /**
+   * Gives a waiting message from another chat to the running reply of its teammate, as an urgent message goes in: nothing is stopped, the message shows
+   * inside that reply where it was read, and its own waiting reply never runs. Until the reply takes it, its text's payload holds
+   * `Resources.steeredField` of the protocol as true, also after a restart. The person's messages and earlier urgent or steered ones go in first. A reply
+   * that refuses it leaves it waiting for its turn, without the mark; one nobody knows to have read it fails with `Resources.urgentUncertain` and isn't
+   * sent again. A message already on its way is returned as it is.
+   * @param params The waiting reply's id.
+   * @returns The message the waiting reply answers, with its mark.
+   * @throws ServiceException named `ErrorCode.NotFound` when the reply does not exist, and `ErrorCode.Conflict` when it no longer waits, or with
+   * `Resources.messageNotSteerable` when its message can't go in: it is the person's or a wake's, names several teammates, was joined by a hand-off, no
+   * reply of its teammate runs that takes messages, or that reply may do more than the message's sender.
+   */
+  steerWaitingAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
    * Moves one command a running reply waits on to the background, through the provider's move for it: the reply carries on, the command
    * turns into a background task whose end wakes its teammate, and the reply notes "You moved the command to the background.".
    * @param params The reply and the sequence of its command detail.
@@ -8025,6 +8039,8 @@ export declare class Resources {
    * leaves the message out, since the provider already has it.
    */
   public static readonly steeredIntoField: string;
+  /** The message of a steer refused because the waiting message can't go into the running reply. */
+  public static readonly messageNotSteerable: string;
   /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
   public static readonly urgentReadNote: string;
   /** The error of an urgent message whose reading is unknown, which is never sent again. */
@@ -9363,6 +9379,11 @@ export declare class Resources {
    * Composes the note of a command moved to the background: "{by} moved the command to the background.", "You" for the person.
    */
   public static formatCommandMoved(by: string | null): string;
+
+  /**
+   * Composes the message for a reply that has started, ended or left the queue, so that its message can't be steered.
+   */
+  public static formatReplyNotWaiting(messageId: string): string;
 
   /**
    * Composes the message for a reply that isn't running.
@@ -18324,6 +18345,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public steerWaitingAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
   public moveCommandAsync(params: CommandMoveParams): Promise<Message>;
 
   /**
@@ -22524,6 +22550,12 @@ export declare class ReplyWork {
    * @param moved The move, of any chat.
    */
   public renumber(moved: MovedMessages): void;
+
+  /**
+   * Takes the new details of the message it answers, as when the person steers it while it waits.
+   * @param details The message's details.
+   */
+  public markTrigger(details: readonly MessageDetail[]): void;
 
   /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.

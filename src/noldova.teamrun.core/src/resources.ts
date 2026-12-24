@@ -2368,6 +2368,7 @@ export class Resources {
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
+  public static readonly messageNotSteerable: string = "This message can't go into the running reply, so it waits for its turn.";
   public static readonly urgentReadNote: string = "The running reply read this message.";
   public static readonly urgentUncertain: string = "TeamRun couldn't tell whether the running reply got this message, so it isn't sent again. Check that reply before sending it once more.";
   public static readonly mediaTypeField: string = "mediaType";
@@ -2860,6 +2861,10 @@ export class Resources {
 
   public static formatCommandMoved(by: string | null): string {
     return `${by ?? "You"} moved the command to the background.`;
+  }
+
+  public static formatReplyNotWaiting(messageId: string): string {
+    return `The reply "${messageId}" no longer waits.`;
   }
 
   public static formatReplyNotRunning(messageId: string): string {

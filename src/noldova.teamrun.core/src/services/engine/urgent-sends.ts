@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { DetailKind, Event, EventName, MessageDetail, MessageStatus, Resources as ProtocolResources, SteerHold,
+import { ServiceException } from "@noldova/teamrun.services";
+import { DetailKind, ErrorCode, Event, EventName, type Message, MessageAuthor, MessageDetail, type MessageIdParams, MessageStatus, Resources as ProtocolResources, SteerHold,
   UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { SteerOutcome } from "../../enums/steer-outcome.js";
@@ -19,14 +20,17 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IUrgentSendsCallbacks } from "../../interfaces/i-urgent-sends-callbacks.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import { TurnSteer } from "../../models/turn-steer.js";
 import { UrgentTake } from "../../models/urgent-take.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ReplyOrder } from "./reply-order.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import type { TurnState } from "./turn-state.js";
 
 export class UrgentSends {
@@ -35,6 +39,7 @@ export class UrgentSends {
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly teammates: ITeammatesService;
+  private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
   private readonly log: ILog | null;
   private readonly state: TurnState;
@@ -47,6 +52,7 @@ export class UrgentSends {
   private readonly tellUnfinishedAsync: IUrgentSendsCallbacks["tellUnfinishedAsync"];
   private readonly handing: Map<ReplyWork, Promise<void>> = new Map();
   private readonly missed: Set<ReplyWork> = new Set();
+  private readonly marking: Map<ReplyWork, Promise<Message>> = new Map();
   private waiting: readonly ReplyWork[] = [];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, urgent: IUrgentSendsCallbacks, wakes: ChatWakes) {
@@ -54,6 +60,7 @@ export class UrgentSends {
     this.chats = services.chats;
     this.messages = services.messages;
     this.teammates = services.teammates;
+    this.registry = services.registry;
     this.events = services.events;
     this.log = services.log;
     this.state = state;
@@ -83,6 +90,24 @@ export class UrgentSends {
     return isGoingIn && await this.goesNowAsync(item) ? UrgentDelivery.Handing : UrgentDelivery.Waiting;
   }
 
+  public async steerAsync(params: MessageIdParams): Promise<Message> {
+    const item = await this.requireWaitingAsync(params.messageId);
+    if (this.waiting.includes(item))
+      return item.trigger;
+    const earlier = this.marking.get(item);
+    if (!Object.isUndefined(earlier))
+      return await earlier;
+    if (!this.canSteer(item))
+      throw new ServiceException(ErrorCode.Conflict, Resources.messageNotSteerable, [params.messageId]);
+    const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
+    this.marking.set(item, marked);
+    return await marked;
+  }
+
+  public resume(work: readonly ReplyWork[]): void {
+    this.waiting = [...this.waiting, ...work.filter(t => ReplyOrder.isSteered(t.trigger))].toSorted((t, u) => t.trigger.sequence - u.trigger.sequence);
+  }
+
   public handingOf(item: ReplyWork): Promise<void> | null {
     return this.handing.get(item) ?? null;
   }
@@ -102,6 +127,40 @@ export class UrgentSends {
       this.handing.set(item, ended.promise);
       this.track(chatId, this.handAsync(item).finally(() => ended.resolve()));
     }
+  }
+
+  private async steerOnceAsync(item: ReplyWork): Promise<Message> {
+    const message = await this.markAsync(item, true);
+    this.resume([item]);
+    this.follow(item.message.chatId);
+    return message;
+  }
+
+  private async requireWaitingAsync(replyId: string): Promise<ReplyWork> {
+    const reply = await this.messages.findAsync(replyId);
+    if (Object.isNull(reply))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(replyId), [replyId]);
+    const item = this.findGroup(reply.chatId)?.find(t => t.message.id === replyId && !t.isStarted && !t.isEnded);
+    if (Object.isUndefined(item))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyNotWaiting(replyId), [replyId]);
+    return item;
+  }
+
+  private canSteer(item: ReplyWork): boolean {
+    const { trigger } = item;
+    const run = this.state.replyRuns.get(this.readerOf(item));
+    return trigger.author === MessageAuthor.User && !ReplyOrder.isFromPerson(trigger) && !ReplyOrigins.isNotice(trigger) && trigger.mentions.length < 2
+      && !item.continuesWork && UrgentSends.asksOnce(item) && !Object.isUndefined(run) && run.steerHold !== SteerHold.ReplyEnd
+      && this.registry.get(run.requested.kind).descriptor.takesSteers && !this.raisesMode(item, run);
+  }
+
+  private async markAsync(item: ReplyWork, isSteered: boolean): Promise<Message> {
+    const details = item.trigger.details.map(t => new MessageDetail(t.sequence, t.kind, t.text,
+      JsonObjects.with(t.payload, ProtocolResources.steeredField, isSteered), t.createdAt));
+    await this.context.database.connection.runInTransactionAsync(transaction => this.messages.updateAsync(item.trigger.withDetails(details), transaction));
+    item.markTrigger(details);
+    this.events.publish(new Event(EventName.MessageUpdated, item.trigger.toJson()));
+    return item.trigger;
   }
 
   private async handAsync(item: ReplyWork): Promise<void> {
@@ -124,7 +183,7 @@ export class UrgentSends {
     const isBehind = await this.isBehindAsync(item, true);
     const reader = this.readerOf(item);
     const run = this.state.replyRuns.get(reader);
-    if (isBehind || Object.isUndefined(run) || !run.isSteerable || item.isEnded || this.state.agentStops.isStopped)
+    if (isBehind || !UrgentSends.asksOnce(item) || Object.isUndefined(run) || !run.isSteerable || item.isEnded || this.state.agentStops.isStopped)
       return false;
     const outcome = await run.steer(new TurnSteer(prompt, item.trigger.attachments, false), () => !this.raisesMode(item, run));
     if (outcome === SteerOutcome.Held)
@@ -134,6 +193,8 @@ export class UrgentSends {
       await this.takeAsync(item, reader);
     else if (outcome === SteerOutcome.Unknown)
       await this.failAsync(item);
+    else if (ReplyOrder.isSteered(item.trigger))
+      await this.markAsync(item, false);
     return true;
   }
 
@@ -150,7 +211,7 @@ export class UrgentSends {
   private async isBehindAsync(item: ReplyWork, waits: boolean): Promise<boolean> {
     return await this.personGoesFirstAsync(item.message, waits)
       || this.findGroup(item.message.chatId)?.some(t => t !== item && t.message.teammateId === item.message.teammateId && !t.isStarted && !t.isEnded
-        && (ReplyOrder.isFromPerson(t.trigger) || ReplyOrder.isUrgent(t.trigger) && t.trigger.sequence < item.trigger.sequence)) === true;
+        && (ReplyOrder.isFromPerson(t.trigger) || (ReplyOrder.isUrgent(t.trigger) || ReplyOrder.isSteered(t.trigger)) && t.trigger.sequence < item.trigger.sequence)) === true;
   }
 
   private async takeAsync(item: ReplyWork, reader: ReplyWork): Promise<void> {
@@ -174,7 +235,7 @@ export class UrgentSends {
   private async storeAsync(item: ReplyWork, reader: ReplyWork): Promise<UrgentTake> {
     const now = new Date().toISOString();
     const read = item.trigger.withDetails(item.trigger.details.map(t => new MessageDetail(t.sequence, t.kind, t.text,
-      { [ProtocolResources.urgentField]: true, [Resources.steeredIntoField]: reader.message.id }, now)));
+      JsonObjects.with(t.payload, Resources.steeredIntoField, reader.message.id), now)));
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const waiting = await this.messages.findAsync(item.message.id, transaction);
       const unread = waiting?.status === MessageStatus.Pending
@@ -215,5 +276,9 @@ export class UrgentSends {
   private readerOf(item: ReplyWork): ReplyWork {
     const group = this.findGroup(item.message.chatId);
     return group?.find(t => t !== item && t.isStarted && !t.isEnded && t.message.teammateId === item.message.teammateId && this.state.replyRuns.has(t)) ?? item;
+  }
+
+  private static asksOnce(item: ReplyWork): boolean {
+    return item.handOffs.length === 0 && item.standsFor.length === 0;
   }
 }

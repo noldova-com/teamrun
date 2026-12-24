@@ -52,7 +52,7 @@ export class ReplyOrigins {
     return source?.chatId === asked.chatId ? source : null;
   }
 
-  private static isNotice(asked: Message): boolean {
+  public static isNotice(asked: Message): boolean {
     return ReplyOrigins.isWakeOf(asked, ProtocolResources.chatWakeSource);
   }
 

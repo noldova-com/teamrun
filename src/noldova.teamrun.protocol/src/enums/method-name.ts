@@ -146,6 +146,7 @@ export enum MethodName {
   MessageCutRead = "MessageCutRead",
   MessageSend = "MessageSend",
   MessageCancel = "MessageCancel",
+  MessageSteer = "MessageSteer",
   MessageApprovePlan = "MessageApprovePlan",
   MessageCommandMove = "MessageCommandMove",
   ChatCancel = "ChatCancel",
