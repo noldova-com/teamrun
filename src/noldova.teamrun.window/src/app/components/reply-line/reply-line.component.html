@@ -10,8 +10,9 @@ LICENSE file in the root directory of this source tree.
   <span class="sender-label">
     <button type="button" class="sent-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" (click)="toggle()"
       [nolTooltip]="label()" [nolTooltipTruncated]="true"><span class="fold-text" data-truncates>{{ label() }}</span></button>
+    @let found = chat();
     @if (chatLabel(); as words) {
-      @if (chat(); as shown) {
+      @if (found; as shown) {
         <button type="button" class="sent-chat" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)"
           [nolTooltip]="words" [nolTooltipTruncated]="true"><span class="fold-text" data-truncates>{{ words }}</span></button>
       } @else {
