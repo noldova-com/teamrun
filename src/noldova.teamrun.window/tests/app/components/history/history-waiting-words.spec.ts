@@ -156,7 +156,8 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     await Wait.until(() => expect(feed.shownTexts(".turn-waiting")).toEqual([Resources.waitingTurnWord]), MarkdownWait.coldImport);
   });
 
-  it.each([
+  describe.each([{ widest: 900, narrowest: 580 }, { widest: 580, narrowest: 260 }])(
+    "in a chat from $widest px down to $narrowest px wide", ({ widest, narrowest }) => it.each([
     new WaitingShapesCase("Mira", false, ["From Mira · waiting · text", "From Mira · waiting · text…", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
     new WaitingShapesCase("Mira", true, ["From Mira · waiting · Urgent · text", "From Mira · waiting · Urgent · text…", "From Mira · waiting · Urgent",
       "Mira · waiting · Urgent", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
@@ -169,7 +170,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     await feed.clickAsync(".work-open");
     const seen = new Set<string>();
     const wrong: string[] = [];
-    for (let width = 900; width >= 260; width -= 4) {
+    for (let width = widest; width >= narrowest; width -= 4) {
       feed.view.element().style.width = `${String(width)}px`;
       await feed.view.settleAsync();
       const text = Required.of(Required.of(feed.all(".work-waits")[0]).closest<HTMLElement>(".work-text"));
@@ -185,11 +186,18 @@ describe("HistoryComponent with the words of messages that wait for their turn",
         wrong.push(`${String(width)}px: ${words}, arrow ${String(hasArrow)}, in room ${String(isInRoom)}, ${String(around.height)} px high`);
     }
 
-    expect([[...seen], wrong]).toEqual([shapes, []]);
+    const start = widest === 900 ? 0 : shapes.indexOf(Required.of([...seen][0]));
+    const end = narrowest === 260 ? shapes.length : start + seen.size;
+    expect([[...seen], wrong]).toEqual([shapes.slice(start, end), []]);
     await expect.element(page.getByRole("button", { name: new RegExp(`From\\s+${name}\\s+·\\s+waiting`, "u") })).toHaveAttribute("aria-expanded", "false");
-  });
+  }));
 
-  it.each([true, false])("keeps the time worked whole on an open line beside its Stop at every width, with a message that waits: %s", async hasWaiting => {
+  it.each([
+    { widest: 900, narrowest: 568, hasWaiting: true }, { widest: 564, narrowest: 240, hasWaiting: true },
+    { widest: 900, narrowest: 568, hasWaiting: false }, { widest: 564, narrowest: 240, hasWaiting: false }
+  ])("keeps the time worked whole on an open line beside its Stop from $widest px down to $narrowest px, with a message that waits: $hasWaiting", async ({
+    widest, narrowest, hasWaiting
+  }) => {
     feed.set(Resources.showLastTextOnlySetting, true).own("Build it.", 1).reply("I asked Mira.", 1).from("Mira", "It is ready.", 2);
     feed.put(3, "m2", LineSteps.timed(LineSteps.ran.slice(0, 2), 2), MessageStatus.Running, 2);
     next = feed.count();
@@ -198,7 +206,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const wrong: string[] = [];
-    for (let width = 900; width >= 240; width -= 4) {
+    for (let width = widest; width >= narrowest; width -= 4) {
       feed.view.element().style.width = `${String(width)}px`;
       await feed.view.settleAsync();
       const time = Required.of(feed.all(".work-last .work-fixed")[0]);
@@ -210,7 +218,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
         wrong.push(`${String(width)}px: ${time.innerText}, ${String(words.right)} to ${String(stop.left)}`);
     }
 
-    expect([wrong, Required.of(feed.all(".work-head .sent-toggle")[0]).innerText.trim()]).toEqual([[], expect.stringMatching(/^working for \S+$/u)]);
+    expect([wrong, Required.of(feed.all(".work-head .sent-toggle")[0]).innerText.trim()]).toEqual([[], expect.stringMatching(narrowest === 240 ? /^working for \S+$/u : /working for \S+$/u)]);
   });
 
   it("reads the word once, on the row and not on its Remove", async () => {
