@@ -41,7 +41,7 @@ export class GeneralAcpAgentTests {
 
     Assert.areEqual("devin:Devin:true:true:false:true:true:null", [descriptor.id, descriptor.displayName, descriptor.supportsResume, descriptor.supportsSignInCheck,
       descriptor.supportsFork, descriptor.supportsSignIn, descriptor.supportsSignOut, descriptor.profile].map(String).join(":"));
-    Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.fxOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
+    Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.acpAgentOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.formatGeneralAcpSingleAccount("Devin"), descriptor.singleAccount);
     Assert.isTrue(descriptor.abilities === ProviderAbilityTable.acpAgent);
     Assert.isTrue(descriptor.confirmsSignInAtPrompt);

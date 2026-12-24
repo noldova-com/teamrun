@@ -21,6 +21,7 @@
     "build": "node scripts/installs/root-install.ts && node scripts/build.ts",
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
+    "check:update": "node scripts/update/update-check.ts",
     "docs:shots": "npm run build && npm run install:app && npm run build:app && npm run docs:shots:window && npm run docs:shots:app",
     "docs:shots:app": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots.config.ts",
     "docs:shots:compare": "node scripts/compare-docs-shots.ts",
@@ -49,8 +50,8 @@
     "update-data": "node scripts/update-data.ts"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.354",
-    "@anthropic-ai/sdk": "0.127.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@anthropic-ai/sdk": "1.25.0",
     "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@noldova/checkpoints": "0.0.21",

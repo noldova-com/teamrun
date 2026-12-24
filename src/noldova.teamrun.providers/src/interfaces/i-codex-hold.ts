@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { CodexToolGrant } from "../models/codex-tool-grant.js";
+
 export interface ICodexHold {
   count: number;
   reload: boolean;
-  revokes: (() => void)[];
+  grants: CodexToolGrant[];
   token: string | null;
   sender: string | null;
   tools: readonly string[] | null;

@@ -1978,6 +1978,33 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async cleansFilesWithoutAChatOnlyForTheAppsMainProcessAndLeavesWhatWasWrittenSinceTheStart(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.trash.answer("moveAsync", () => Promise.resolve());
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    const folder = join(directory.path, "pages", "gone");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "a.html"), "page");
+    const clean: JsonObject = { kind: "Pages", names: ["gone"] };
+
+    const refused = await RuntimePartTests.failureCodeAsync(context, "teamrun.unusedFilesClean", clean, ShellClients.commandLine);
+    const read = await RuntimePartTests.callAsync(context, "teamrun.unusedFilesRead", { kind: "Pages" });
+    const answer = await RuntimePartTests.callAsync(context, "teamrun.unusedFilesClean", clean, ShellClients.mainProcess);
+    const listed = await RuntimePartTests.callAsync(context, "teamrun.unusedCheckpointsList", null);
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refused);
+    Assert.areEqual(JSON.stringify({ kind: "Pages", path: join(directory.path, "pages"), items: [] }), JSON.stringify(read));
+    Assert.areEqual(JSON.stringify({ moved: [], refused: [] }), JSON.stringify(answer));
+    Assert.areEqual("[]", JSON.stringify(listed));
+    Assert.areEqual(0, context.trash.callsOf("moveAsync").length);
+  }
+
+  @TestMethod
   @TestData(ShellClients.commandLine)
   @TestData("module/teamrun")
   public async takesWindowReportsAndPanelAnswersOnlyFromTheAppsMainProcess(client: string): Promise<void> {

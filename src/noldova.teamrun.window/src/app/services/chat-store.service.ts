@@ -169,7 +169,9 @@ import {
   type WaitingNotice,
   ReplyRetryingPayload,
   WindowIdParams,
-  WrittenImageReadParams
+  WrittenImageReadParams,
+  UsageResetAnswer,
+  UsageResetParams
 } from "@noldova/teamrun.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -190,6 +192,7 @@ import { ApprovalAnswer } from "../models/approval-answer";
 import { ChatContext } from "../models/chat-context";
 import { ChatSpeed } from "../models/chat-speed";
 import { ChatThread } from "../models/chat-thread";
+import { KeyedSignals } from "../models/keyed-signals";
 import { LastReply } from "../models/last-reply";
 import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
@@ -205,6 +208,7 @@ import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
+import { ResetNote } from "../models/reset-note";
 import { RewoundDraft } from "../models/rewound-draft";
 import { SessionResetNote } from "../models/session-reset-note";
 import { SourceChoices } from "../models/source-choices";
@@ -220,6 +224,7 @@ import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 
 export class ChatStoreService {
@@ -320,6 +325,15 @@ export class ChatStoreService {
   private readonly confirmations: Map<string, Promise<boolean>> = new Map();
   private readonly approvalsSignal: WritableSignal<readonly Approval[]> = signal([]);
   private readonly approvalsByMessage: Signal<ReadonlyMap<string, readonly Approval[]>> = computed(() => ChatStoreService.byMessage(this.approvalsSignal()));
+  private readonly approvalSignals: Map<string, Signal<readonly Approval[]>> = new Map();
+  private readonly steerSignals: Map<string, Signal<readonly Message[]>> = new Map();
+  private readonly askedSignals: Map<string, Signal<boolean>> = new Map();
+  private readonly approvals: KeyedSignals<string, readonly Approval[]> = new KeyedSignals((messageId: string): readonly Approval[] =>
+    this.approvalsByMessage().get(messageId) ?? [], this.approvalSignals, KeyedSignals.areSame);
+  private readonly steers: KeyedSignals<string, readonly Message[]> = new KeyedSignals((replyId: string): readonly Message[] =>
+    this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId), this.steerSignals, KeyedSignals.areSame);
+  private readonly asked: KeyedSignals<string, boolean> = new KeyedSignals((replyId: string): boolean =>
+    this.approvalsOf(replyId).length > 0 || [...this.windowsSignal().values()].some(t => t.askedReplyIds().has(replyId)), this.askedSignals);
   private readonly answersSignal: WritableSignal<ReadonlyMap<string, ApprovalAnswer>> = signal(new Map());
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -486,6 +500,7 @@ export class ChatStoreService {
   });
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
+  public readonly plans: PlanReads = new PlanReads((t, u) => this.readProviderPlan(t, u));
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
   public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
   public readonly retryingReplies: Signal<ReadonlyMap<string, ReplyRetryingPayload>> = this.retryingSignal.asReadonly();
@@ -1201,11 +1216,11 @@ export class ChatStoreService {
   }
 
   public hasAsked(reply: Message): boolean {
-    return this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true;
+    return this.asked.of(reply.id);
   }
 
   public steersOf(replyId: string): readonly Message[] {
-    return this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId);
+    return this.steers.of(replyId);
   }
 
   public steeredIntoOf(messageId: string): string | null {
@@ -1256,6 +1271,22 @@ export class ChatStoreService {
     }
   }
 
+  private async readProviderPlan(provider: Provider, isAgain: boolean): Promise<void> {
+    if (isAgain)
+      this.planReads.delete(ChatStoreService.planReadKey(provider.kind, provider.id));
+    await this.readPlanUsage(provider.kind, provider.id);
+  }
+
+  public async useUsageReset(kind: string, providerId: string, resetId: string | null, now: () => number,
+    report: (note: ResetNote) => void): Promise<void> {
+    await this.attempt(async () => {
+      const answer = await this.request(MethodName.UsageResetUse, new UsageResetParams(kind, providerId, resetId).toJson());
+      const isLeft = this.planUsagesOf(kind, providerId).some(t => !Object.isNull(t.resets?.leftAt(now()) ?? null));
+      const said = answer === UsageResetAnswer.NoneLeft && isLeft ? Resources.resetGoneText : Resources.usageResetAnswers.get(String(answer));
+      report(Object.isUndefined(said) ? new ResetNote(Resources.resetFailedText, String(answer)) : new ResetNote(said));
+    }, t => report(new ResetNote(Resources.resetFailedText, t)));
+  }
+
   public membersOf(conversationId: string | null): readonly ChatMember[] {
     return this.membersSignal().filter(t => t.chatId === conversationId);
   }
@@ -1295,7 +1326,7 @@ export class ChatStoreService {
   }
 
   public approvalsOf(messageId: string): readonly Approval[] {
-    return this.approvalsByMessage().get(messageId) ?? [];
+    return this.approvals.of(messageId);
   }
 
   public pendingApprovalsOf(messageId: string): readonly Approval[] {
@@ -3616,6 +3647,9 @@ export class ChatStoreService {
     window.loading = null;
     this.linkedFolders.delete(window.conversationId);
     this.linkedFiles.delete(window.conversationId);
+    this.approvalSignals.clear();
+    this.steerSignals.clear();
+    this.askedSignals.clear();
     this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, window.conversationId));
     this.windowsSignal.update(t => {
       const next = new Map(t);

@@ -39,6 +39,15 @@ export class StoredFacts {
     return (await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageFacts")))[0]?.readInteger("count") ?? -1;
   }
 
+  public static async readFoldersAsync(connection: SqlConnection): Promise<string> {
+    return StoredFacts.readAsync(connection, "SELECT messageId || ' ' || coalesce(json_extract(writtenFolders, '$.folders'), '-') AS line "
+      + "FROM messageFacts ORDER BY chatId, sequence");
+  }
+
+  public static async forgetFoldersAsync(connection: SqlConnection): Promise<void> {
+    await connection.executeAsync(new SqlQuery("UPDATE messageFacts SET writtenFolders = NULL"));
+  }
+
   private static async readAsync(connection: SqlConnection, statement: string): Promise<string> {
     return (await connection.queryAsync(new SqlQuery(statement))).map(t => t.readString("line")).join("\n");
   }

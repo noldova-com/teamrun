@@ -41,6 +41,7 @@ It refuses while TeamRun is running on that folder, so quit the app first; then 
 The chat goes into a project of its own, `modules/teamrun/stress-chat` in the data folder, which holds the source files and the four images its replies name; a rerun forgets that project and its chats and writes them again, and leaves every other project as it was.
 
 Each pair is a person's message and its finished reply, two minutes apart, from 25 scenarios repeated in order: short and very tall replies, Markdown, code in several languages and with long lines, images (opaque, transparent, wide and 4K) as attachments and as files a reply wrote, file changes for Changes, steps for Worked for, a failed and a cancelled reply, mentions, Unicode and a showcase of them all.
+A reply that wrote images holds their sizes, as one TeamRun finished does, so opening the chat keeps their place.
 Each person's message carries a unique token, `TURN-00001` to `TURN-05000`, to search for, and the first one says what the chat holds.
 The content is synthetic: the images and files are generated, no provider, provider session or teammate is attached, and the mentioned names, @Atlas and @Nova, are not live teammates, so they show like a former teammate's.
 

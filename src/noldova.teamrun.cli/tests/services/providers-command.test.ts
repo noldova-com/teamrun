@@ -8,9 +8,11 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { CliCommandResult } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList }
+import { AuthStatus, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderListModelsParams, ProviderModel, ProviderModelList,
+  UsageReset, UsageResets }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -73,6 +75,27 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async saysHowManyResetsAnAccountHasAndWhenTheNextExpiresAndNothingOnceTheyHave(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const usage = (resets: UsageResets): JsonObject => new PlanUsage("codex", "a1", [], SampleData.time, null, false, null, null, resets).toJson();
+    const next = "2999-12-25T00:00:00.000Z";
+    const read = async (resets: UsageResets): Promise<CliCommandResult> => {
+      context.answer("teamrun.planUsageList", () => [usage(resets)]);
+      return context.runAsync("teamrun.listProviders");
+    };
+
+    const dated = await read(new UsageResets(3, [new UsageReset("r1", next, "5-hour reset"), new UsageReset("r2", null)]));
+    const counted = await read(new UsageResets(1));
+    const expired = await read(new UsageResets(1, [new UsageReset("r1", "2020-01-01T00:00:00.000Z")]));
+
+    Assert.isTrue(dated.text.includes(`  free resets: 3 (5-hour reset, ends ${next}; Full reset)\n`), dated.text);
+    Assert.areEqual(JSON.stringify({ available: 3, known: [{ id: "r1", expiresAt: next, title: "5-hour reset", description: null },
+      { id: "r2", expiresAt: null, title: null, description: null }] }), JSON.stringify((dated.value as readonly JsonObject[])[0]?.["usageResets"]));
+    Assert.isTrue(counted.text.includes("  free resets: 1\n"), counted.text);
+    Assert.isFalse(expired.text.includes("free resets"), expired.text);
+  }
+
+  @TestMethod
   public async namesAWindowAloneWhenItsProvidersKindIsNotListed(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     context.answer("teamrun.providerKindList", () => []);
@@ -92,9 +115,10 @@ export class ProvidersCommandTests {
       ...SampleData.provider.toJson(),
       planWindows: [{ name: "FiveHour", usedPercent: 40, unlimited: false }, { name: "Weekly", used: 2, allowance: 10, unlimited: false }],
       planStops: [],
+      usageResets: null,
       models: ProvidersCommandTests.models.models.map(t => t.toJson())
     }), JSON.stringify(rows[0]));
-    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], planStops: [], models: null }), JSON.stringify(rows[1]));
+    Assert.areEqual(JSON.stringify({ ...ProvidersCommandTests.home.toJson(), planWindows: [], planStops: [], usageResets: null, models: null }), JSON.stringify(rows[1]));
     Assert.areEqual("null,[]", [rows[2]?.["models"], rows[3]?.["models"]].map(t => JSON.stringify(t)).join());
   }
 

@@ -5,10 +5,12 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
@@ -52,7 +54,11 @@ import {
   ProjectsLayoutSaveParams,
   Resources as ProtocolResources,
   SignInLinkPayload,
-  Teammate
+  Teammate,
+  UsageReset,
+  UsageResetAnswer,
+  UsageResetParams,
+  UsageResets
 } from "@noldova/teamrun.protocol";
 import { EmbeddedTerminal, TerminalEnd } from "@noldova/terminal.window";
 import {
@@ -87,6 +93,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeEmbeddedTerminals } from "../../../fixtures/fake-embedded-terminals.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
+import { HeaderChipLook } from "../../../fixtures/header-chip-look.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { LongNameCase } from "../../../fixtures/long-name-case.fixture";
 import { MeterLevelCase } from "../../../fixtures/meter-level-case.fixture";
@@ -94,6 +101,8 @@ import { MeterLevels } from "../../../fixtures/meter-levels.fixture";
 import { PaneWidthCase } from "../../../fixtures/pane-width-case.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { ResetAnswerCase } from "../../../fixtures/reset-answer-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { StatusToneCase } from "../../../fixtures/status-tone-case.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -1674,6 +1683,395 @@ describe("ProvidersViewComponent", () => {
     expect(ProviderIdParams.fromJson(context.parametersOf(MethodName.ProviderDelete)).providerId).toBe("a2");
     expect(texts(".nol-teamrun-item-name")).toEqual(["Work"]);
     await Wait.until(() => expect(document.activeElement).toBe(button(".nol-teamrun-row-menu", row("Work"))));
+  });
+
+  describe("with a full reset", () => {
+    const resets = new UsageResets(1, [new UsageReset("r1", "2999-12-25T12:00:00.000Z")]);
+    const withReset = (answer: () => JsonValue | Promise<JsonValue>, given: UsageResets = resets): Promise<void> => create(t => t
+      .answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null),
+        new PlanWindow(PlanWindowName.Weekly, 62, null)], SampleData.timestamp, null, false, null, null, given).toJson())
+      .answer(MethodName.UsageResetUse, answer));
+    const useIt = async (): Promise<void> => {
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      button(".nol-teamrun-confirm-reset", row("Work")).click();
+      await settle();
+    };
+
+    it("asks before it uses one, in the provider's row, without the look of a removal, and uses none on Cancel", async () => {
+      await withReset(() => UsageResetAnswer.Used);
+      expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), button(".nol-teamrun-use-reset", row("Work")).getAttribute("aria-label")])
+        .toEqual([["1 free reset, use it by Dec 25"], ["Use it"], "Use it: Full reset, ends Dec 25, Work"]);
+
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+
+      expect(texts(".nol-teamrun-question", row("Work")))
+        .toEqual(["Use this reset now? Full reset, ends Dec 25. You can't undo this."]);
+      expect([row("Work").classList.contains("nol-teamrun-asking"), texts(".nol-teamrun-menu-cell button", row("Work"))]).toEqual([false, ["Cancel", "Use it"]]);
+      expect(button(".nol-teamrun-confirm-reset", row("Work")).getAttribute("aria-describedby")).toBe(row("Work").querySelector(".nol-teamrun-question")?.id);
+      expect(document.activeElement).toBe(button(".nol-teamrun-keep", row("Work")));
+
+      button(".nol-teamrun-keep", row("Work")).click();
+      await settle();
+
+      expect([context.count(MethodName.UsageResetUse), row("Work").querySelector(".nol-teamrun-question"), texts(".nol-teamrun-reset-note")]).toEqual([0, null, []]);
+      expect(document.activeElement).toBe(button(".nol-teamrun-use-reset", row("Work")));
+    });
+
+    it("shows Use it as a button half a rem after the reset's words, on their line", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await withReset(() => UsageResetAnswer.Used);
+      const words = Required.of(row("Work").querySelector<HTMLElement>(".nol-teamrun-resets .nol-teamrun-resets-text"));
+      const box = button(".nol-teamrun-use-reset", row("Work"));
+      const label = Required.of(box.querySelector<HTMLElement>(".nol-button-label"));
+      const text = document.createRange();
+      text.selectNodeContents(words);
+
+      expect(Math.abs(HeaderChipLook.baselineOf(label) - HeaderChipLook.baselineOf(words))).toBeLessThan(1);
+      expect(getComputedStyle(box).backgroundColor).not.toBe(getComputedStyle(row("Work")).backgroundColor);
+      AppearanceFixture.expectPixels(box.getBoundingClientRect().left - text.getBoundingClientRect().right, AppearanceFixture.measureLook("space-2"));
+    });
+
+    it("uses the reset that expires next after a yes, offers no second one meanwhile, then says what came of it and shows the new use", async () => {
+      const using = new DeferredResponse();
+      await withReset(() => using.promise);
+      await useIt();
+
+      expect(context.parametersOf(MethodName.UsageResetUse)).toEqual(new UsageResetParams("codex", "a1", "r1").toJson());
+      expect([texts(".nol-teamrun-reset-note"), texts(".nol-teamrun-use-reset")]).toEqual([["Using your free reset…"], []]);
+      expect(document.activeElement).toBe(button(".nol-teamrun-row-menu", row("Work")));
+
+      context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 0, null)], "2999-01-01T00:00:00.000Z").toJson());
+      using.resolve(UsageResetAnswer.Used);
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+
+      expect([texts(".nol-teamrun-resets"), context.count(MethodName.UsageResetUse)]).toEqual([[], 1]);
+      expect(announced()).toContain("Done. Your limits show what you have now.");
+    });
+
+    it.each([new ResetAnswerCase(UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."),
+      new ResetAnswerCase(UsageResetAnswer.NoneLeft, "That reset was already used or has ended. Look at your limits first."),
+      new ResetAnswerCase(UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."),
+      new ResetAnswerCase(UsageResetAnswer.Unclear, "TeamRun can't tell whether your last try used a reset. Look at your limits first."),
+      new ResetAnswerCase("Later", "The reset didn't work. Try again. You won't lose a second reset.")
+    ])("says what the answer $answer means and offers the reset the account still has", async ({ answer, said }) => {
+      await withReset(() => answer);
+      await useIt();
+
+      await Wait.until(() => expect([texts(".nol-teamrun-reset-note"), texts(".nol-teamrun-use-reset")]).toEqual([[said], ["Use it"]]));
+    });
+
+    it("says in plain words that a reset didn't work, with the provider's own message in the tooltip, and drops that once it asks again", async () => {
+      await withReset(() => Promise.reject(new Error("Codex said: Try again later.")));
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-use-reset")).toEqual(["Use it"]));
+      expect(texts(".nol-teamrun-reset-note")).toEqual(["The reset didn't work. Try again. You won't lose a second reset."]);
+      const note = page.getByRole("list").getByText("The reset didn't work. Try again. You won't lose a second reset.");
+      await userEvent.hover(note);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).toContain("Codex said: Try again later."));
+      await userEvent.unhover(note);
+
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      button(".nol-teamrun-keep", row("Work")).click();
+      await settle();
+
+      expect(texts(".nol-teamrun-reset-note")).toEqual([]);
+    });
+
+    it("puts the focus back on Use it from Cancel when the provider only counts its resets", async () => {
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(1, []));
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      button(".nol-teamrun-keep", row("Work")).click();
+      await settle();
+
+      expect(document.activeElement).toBe(button(".nol-teamrun-use-reset", row("Work")));
+    });
+
+    it("moves the focus to the resets' line, or else to the row's menu, from Cancel once the asked reset is gone", async () => {
+      const [first, second, third] = ["r1", "r2", "r3"].map(t => new UsageReset(t, "2999-12-25T12:00:00.000Z"));
+      const all = [Required.of(first), Required.of(second), Required.of(third)];
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(3, all));
+      button(".nol-teamrun-resets-toggle", row("Work")).click();
+      await settle();
+
+      for (const [index, left] of [all.slice(1), all.slice(2)].entries()) {
+        button(`.nol-teamrun-use-reset[data-reset=r${index + 1}]`, row("Work")).click();
+        await settle();
+        context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+          new Date(Date.parse(SampleData.timestamp) + index + 1).toISOString(), null, false, null, null, new UsageResets(left.length, left)).toJson());
+        await settle();
+        button(".nol-teamrun-keep", row("Work")).click();
+        await settle();
+        expect(document.activeElement).toBe(button(index === 0 ? ".nol-teamrun-resets-toggle" : ".nol-teamrun-row-menu", row("Work")));
+      }
+    });
+
+    it("gives the question the room up to the buttons, and the answer the room up to the row's menu", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await withReset(() => UsageResetAnswer.NothingToReset);
+      const edgesOf = (selector: string): DOMRect => Required.of(row("Work").querySelector(selector)).getBoundingClientRect();
+      const gap = AppearanceFixture.measureLook("space-4");
+
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      const menu = edgesOf(".nol-teamrun-menu-cell");
+      AppearanceFixture.expectPixels(menu.left - edgesOf(".nol-teamrun-name-cell").right, 0);
+      expect(edgesOf(".nol-teamrun-keep").left - menu.left).toBeGreaterThanOrEqual(gap - 0.1);
+
+      button(".nol-teamrun-confirm-reset", row("Work")).click();
+      await Wait.until(() => expect(texts(".nol-teamrun-use-reset")).toEqual(["Use it"]));
+      const note = edgesOf(".nol-teamrun-reset-note");
+      AppearanceFixture.expectPixels(edgesOf(".nol-teamrun-menu-cell").left - note.right, 0);
+      expect(note.top).toBeGreaterThanOrEqual(edgesOf(".nol-teamrun-name-cell").bottom);
+      const said = document.createRange();
+      said.selectNodeContents(Required.of(row("Work").querySelector(".nol-teamrun-reset-note")));
+      AppearanceFixture.expectPixels(said.getBoundingClientRect().left, edgesOf(".nol-teamrun-item-text").left);
+    });
+
+    it("offers the one that ends first of several resets of one kind, and each of them once opened, and then shows the rest", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const late = new UsageReset("r2", "2999-12-30T12:00:00.000Z");
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(3, [late, new UsageReset("r1", "2999-12-25T12:00:00.000Z")]));
+      const toggle = (): HTMLButtonElement => button(".nol-teamrun-resets-toggle", row("Work"));
+      expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), toggle().getAttribute("aria-expanded")])
+        .toEqual([["3 free resets, use one by Dec 25"], ["Use it"], "false"]);
+      const width = button(".nol-teamrun-use-reset", row("Work")).getBoundingClientRect().width;
+
+      toggle().click();
+      await settle();
+      expect([texts(".nol-teamrun-reset-choice .nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), toggle().getAttribute("aria-expanded")])
+        .toEqual([["Full reset, ends Dec 25", "Full reset, ends Dec 30", "1 more, Codex doesn't say when it ends"], ["Use it", "Use it"], "true"]);
+      expect(texts(".nol-teamrun-resets .nol-teamrun-use-reset")).toEqual([]);
+      row("Work").querySelectorAll(".nol-teamrun-reset-choice").forEach(t => AppearanceFixture.expectPixels(t.getBoundingClientRect().height, 24));
+      row("Work").querySelectorAll(".nol-teamrun-use-reset").forEach(t => AppearanceFixture.expectPixels(t.getBoundingClientRect().width, width));
+
+      toggle().click();
+      await settle();
+      expect(texts(".nol-teamrun-reset-choice")).toEqual([]);
+
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+      expect(context.parametersOf(MethodName.UsageResetUse)).toEqual(new UsageResetParams("codex", "a1", "r1").toJson());
+
+      context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 0, null)], "2999-01-01T00:00:00.000Z", null,
+        false, null, null, new UsageResets(1, [late])).toJson());
+      await Wait.until(() => expect(texts(".nol-teamrun-resets-text")).toEqual(["1 free reset, use it by Dec 30"]));
+      expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]);
+    });
+
+    it("lets the person choose between resets of different kinds, offers none of them unopened, and uses the chosen one", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(2, [new UsageReset("full", "2999-12-30T12:00:00.000Z", "Full reset", "Resets your 5-hour and weekly limits."),
+        new UsageReset("short", "2999-12-25T12:00:00.000Z", "5-hour reset", "Resets your 5-hour limit.")]));
+      expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset")]).toEqual([["2 free resets, use one by Dec 25"], []]);
+
+      button(".nol-teamrun-resets-toggle", row("Work")).click();
+      await settle();
+      expect(texts(".nol-teamrun-reset-choice .nol-teamrun-resets-text")).toEqual(["5-hour reset, ends Dec 25", "Full reset, ends Dec 30"]);
+      const uses = [...row("Work").querySelectorAll<HTMLButtonElement>(".nol-teamrun-use-reset")];
+      expect(uses.map(t => t.getAttribute("aria-label"))).toEqual(["Use it: 5-hour reset, ends Dec 25, Work", "Use it: Full reset, ends Dec 30, Work"]);
+      expect(new Set(uses.map(t => Math.round(t.getBoundingClientRect().left))).size).toBe(1);
+      const boxes = [...row("Work").querySelectorAll(".nol-teamrun-reset-choice")].map(t => t.getBoundingClientRect());
+      boxes.forEach(t => AppearanceFixture.expectPixels(t.height, 24));
+      AppearanceFixture.expectPixels(Required.of(boxes[1]).top - Required.of(boxes[0]).bottom, 2);
+      const named = Required.of(row("Work").querySelector(".nol-teamrun-reset-choice .nol-teamrun-resets-text"));
+      await userEvent.hover(named);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).toContain("Resets your 5-hour limit."));
+      await userEvent.unhover(named);
+
+      const full = Required.of(uses[1]);
+      full.click();
+      await settle();
+      expect(texts(".nol-teamrun-question", row("Work")))
+        .toEqual(["Use this reset now? Full reset, ends Dec 30. Resets your 5-hour and weekly limits. You can't undo this."]);
+      button(".nol-teamrun-keep", row("Work")).click();
+      await settle();
+      expect(document.activeElement).toBe(button(".nol-teamrun-use-reset[data-reset=full]", row("Work")));
+
+      button(".nol-teamrun-use-reset[data-reset=short]", row("Work")).click();
+      await settle();
+      expect(texts(".nol-teamrun-question", row("Work"))).toEqual(["Use this reset now? 5-hour reset, ends Dec 25. Resets your 5-hour limit. You can't undo this."]);
+      button(".nol-teamrun-confirm-reset", row("Work")).click();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+      expect(context.parametersOf(MethodName.UsageResetUse)).toEqual(new UsageResetParams("codex", "a1", "short").toJson());
+    });
+
+    it("shows a reset the account got since the last read when the tab opens again, when the providers are checked again, and every few minutes while it's open", async () => {
+      const clock = new FakeClock(Date.parse("2999-12-01T12:00:00.000Z"));
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      let available = 0;
+      let reads = 0;
+      await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 62, null)],
+        new Date(clock.now() + ++reads).toISOString(), null, false, null, null, available === 0 ? null : new UsageResets(available, [])).toJson())
+        .answer(MethodName.ProviderCheck, u => providers.find(v => v.id === ProviderIdParams.fromJson(u).providerId)?.toJson() ?? null));
+      expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([[], 1]);
+
+      available = 1;
+      clock.advance(Resources.minuteMilliseconds);
+      await settle();
+      expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([[], 1]);
+      clock.advance(Resources.planReadMilliseconds - Resources.minuteMilliseconds);
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["1 free reset"], 2]));
+
+      available = 2;
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["2 free resets"], 3]));
+
+      available = 3;
+      const reopenAsync = async (): Promise<void> => {
+        fixture.destroy();
+        expect(clock.running).toBe(0);
+        fixture = TestBed.createComponent(ProvidersViewComponent);
+        fixture.autoDetectChanges();
+        await settle();
+      };
+      await reopenAsync();
+      expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["2 free resets"], 3]);
+      clock.advance(Resources.planReadMilliseconds);
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["3 free resets"], 4]));
+
+      available = 4;
+      clock.advance(Resources.minuteMilliseconds);
+      await reopenAsync();
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["4 free resets"], 5]));
+    });
+
+    it("reads a plan again when the tab opens and every few minutes only where a provider can give free resets, and every plan when the providers are checked again", async () => {
+      const clock = new FakeClock(Date.parse("2999-12-01T12:00:00.000Z"));
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      providers.push(new Provider("a9", "claude", "Lounge", "D:\\profiles\\lounge", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp));
+      const kinds: string[] = [];
+      await create(t => t.answer(MethodName.PlanUsageRead, u => {
+        const { kind, providerId } = PlanUsageParams.fromJson(u);
+        kinds.push(kind);
+        return new PlanUsage(kind, providerId, [], SampleData.timestamp).toJson();
+      }).answer(MethodName.ProviderCheck, u => providers.find(v => v.id === ProviderIdParams.fromJson(u).providerId)?.toJson() ?? null));
+      const readsAsync = async (): Promise<string[]> => {
+        await settle();
+        return kinds.splice(0).sort();
+      };
+      expect(await readsAsync()).toEqual(["claude", "codex"]);
+
+      clock.advance(Resources.planReadMilliseconds);
+      expect(await readsAsync()).toEqual(["codex"]);
+
+      clock.advance(Resources.minuteMilliseconds);
+      fixture.destroy();
+      fixture = TestBed.createComponent(ProvidersViewComponent);
+      fixture.autoDetectChanges();
+      expect(await readsAsync()).toEqual(["codex"]);
+
+      button(".nol-teamrun-check-all").click();
+      expect(await readsAsync()).toEqual(["claude", "codex"]);
+    });
+
+    it("takes what came of a reset away at the next read of the plan, but not that one is still being used", async () => {
+      const clock = new FakeClock(Date.parse("2999-12-01T12:00:00.000Z"));
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      const using = new DeferredResponse();
+      await withReset(() => using.promise);
+      await useIt();
+      clock.advance(Resources.planReadMilliseconds);
+      await settle();
+      expect(texts(".nol-teamrun-reset-note")).toEqual(["Using your free reset…"]);
+
+      clock.advance(Resources.planReadMilliseconds - Resources.minuteMilliseconds);
+      using.resolve(UsageResetAnswer.Used);
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+      clock.advance(Resources.minuteMilliseconds);
+      await settle();
+      expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]);
+      clock.advance(Resources.planReadMilliseconds);
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual([]));
+
+      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson());
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual([]));
+      expect(texts(".nol-teamrun-use-reset")).toEqual(["Use it"]);
+    });
+
+    it("takes what came of a reset away and reads the plan again once the person comes back to the tab, but keeps what came of it meanwhile", async () => {
+      const clock = new FakeClock(Date.parse("2999-12-01T12:00:00.000Z"));
+      const shown = signal(true);
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }] });
+      let using = new DeferredResponse();
+      await withReset(() => using.promise);
+      const showAsync = async (isShown: boolean): Promise<void> => {
+        shown.set(isShown);
+        await settle();
+      };
+      await useIt();
+      await showAsync(false);
+      using.resolve(UsageResetAnswer.NothingToReset);
+      await Wait.until(() => expect(announced()).toContain("This reset can't give anything back now. You still have it."));
+      clock.advance(Resources.planReadMilliseconds);
+      await settle();
+      expect(context.count(MethodName.PlanUsageRead)).toBe(1);
+
+      await showAsync(true);
+      expect([texts(".nol-teamrun-reset-note"), context.count(MethodName.PlanUsageRead)])
+        .toEqual([["This reset can't give anything back now. You still have it."], 2]);
+
+      await showAsync(false);
+      await showAsync(true);
+      expect([texts(".nol-teamrun-reset-note"), context.count(MethodName.PlanUsageRead)]).toEqual([[], 2]);
+
+      await showAsync(false);
+      clock.advance(Resources.minuteMilliseconds);
+      await showAsync(true);
+      expect(context.count(MethodName.PlanUsageRead)).toBe(3);
+
+      using = new DeferredResponse();
+      await useIt();
+      await showAsync(false);
+      await showAsync(true);
+      expect(texts(".nol-teamrun-reset-note")).toEqual(["Using your free reset…"]);
+      using.resolve(UsageResetAnswer.Used);
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits show what you have now."]));
+    });
+
+    it("says that the reset is gone, uses no other one, and offers one that is left with its own question", async () => {
+      const late = new UsageReset("r2", "2999-12-30T12:00:00.000Z");
+      const left = (resets: UsageResets | null): JsonValue => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 40, null)],
+        "2999-01-01T00:00:00.000Z", null, false, null, null, resets).toJson();
+      await withReset(() => {
+        context.emit(EventName.PlanUsageUpdated, left(context.count(MethodName.UsageResetUse) === 1 ? new UsageResets(1, [late]) : null));
+        return UsageResetAnswer.NoneLeft;
+      }, new UsageResets(2, [new UsageReset("r1", "2999-12-25T12:00:00.000Z"), late]));
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["That reset was already used or has ended. Look at your limits first."]));
+      expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), context.count(MethodName.UsageResetUse)])
+        .toEqual([["1 free reset, use it by Dec 30"], ["Use it"], 1]);
+
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["That reset was already used or has ended."]));
+      expect(context.allParametersOf(MethodName.UsageResetUse).map(t => UsageResetParams.fromJson(t).resetId)).toEqual(["r1", "r2"]);
+      expect(texts(".nol-teamrun-resets")).toEqual([]);
+    });
+
+    it("asks one thing at a time", async () => {
+      await withReset(() => UsageResetAnswer.Used);
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      await choose(".nol-teamrun-remove", row("Home"));
+      expect([texts(".nol-teamrun-confirm-reset"), texts(".nol-teamrun-confirm-remove")]).toEqual([[], ["Remove"]]);
+
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      expect([texts(".nol-teamrun-confirm-reset"), texts(".nol-teamrun-confirm-remove")]).toEqual([["Use it"], []]);
+      button(".nol-teamrun-confirm-reset", row("Work")).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await settle();
+      expect(texts(".nol-teamrun-question")).toEqual([]);
+    });
   });
 
   it("puts the focus on the previous row's menu after removing the last row, and on Add provider after removing the only one", async () => {

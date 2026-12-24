@@ -38,7 +38,12 @@ export class LightRowShell {
       if (!Object.isNull(part))
         widths.set(selector, new LightTextWidth(part));
     }
-    if ((full.querySelector(Resources.lightFilesTitleSelector)?.textContent ?? null) !== (look.files?.title ?? null))
+    const lines = new Map([[Resources.lightFilesTitleSelector, look.files?.title ?? null], [Resources.lightErrorSelector, look.error],
+      [Resources.lightOutcomeSelector, look.outcome]]);
+    if ([...lines].some(([selector, text]) => (full.querySelector(selector)?.textContent ?? null) !== text))
+      return null;
+    const stats = full.querySelector(Resources.lightStatsSelector);
+    if (!Object.isNull(stats) && Object.isNull(stats.closest(Resources.lightStatsMeasuredSelector)))
       return null;
     const copy = full.querySelector(Resources.lightCopySelector);
     if (!Object.isNull(copy) && copy.getAttribute(Resources.labelAttribute) !== Resources.copyMessageLabel)
@@ -46,7 +51,8 @@ export class LightRowShell {
     const label = full.querySelector(Resources.lightLabelSelector);
     const header = full.querySelector(Resources.rowStartRowSelector);
     const room = Object.isNull(header) ? Number.POSITIVE_INFINITY : LightRowShell.roomIn(header);
-    if (Object.isNull(full.querySelector(Resources.lightTextSelector)) || label?.textContent.includes(look.fullTime) !== true || room < 0)
+    if (Object.isNull(full.querySelector(Resources.lightTextSelector)) !== Object.isNull(look.text)
+      || label?.textContent.includes(look.fullTime) !== true || room < 0)
       return null;
     const element = document.importNode(full, true);
     element.querySelector(Resources.lightTextSelector)?.replaceChildren();
@@ -54,14 +60,14 @@ export class LightRowShell {
       [...part.childNodes].filter(t => t instanceof Comment).forEach(t => t.remove());
       Resources.lightLeftAttributes.forEach(t => part.removeAttribute(t));
     }
-    return new LightRowShell(element, look, room, full.querySelector(Resources.lightStatsSelector)?.getBoundingClientRect().width ?? 0, widths);
+    return new LightRowShell(element, look, room, stats?.getBoundingClientRect().width ?? 0, widths);
   }
 
   public isFor(look: LightRowLook): boolean {
     return this.look.hasAuthorOf(look);
   }
 
-  public draw(look: LightRowLook, text: HTMLElement, labelId: string, placeClasses: readonly string[]): HTMLElement | null {
+  public draw(look: LightRowLook, text: HTMLElement | null, labelId: string, placeClasses: readonly string[]): HTMLElement | null {
     const statsGrowth = this.growth(Resources.lightStatsSelector, this.look.stats, look.stats);
     const growth = this.growth(Resources.lightTimeSelector, this.look.time, look.time) + this.growth(Resources.nameTextSelector, this.look.name, look.name)
       + statsGrowth;
@@ -70,7 +76,8 @@ export class LightRowShell {
     const row = document.importNode(this.element, true);
     row.className = [...look.classes, ...placeClasses].join(Resources.classSeparator);
     row.setAttribute(Resources.messageIdAttribute, look.messageId);
-    row.querySelector(Resources.lightTextSelector)?.replaceWith(text);
+    if (!Object.isNull(text))
+      row.querySelector(Resources.lightTextSelector)?.replaceWith(text);
     for (const label of row.querySelectorAll(Resources.lightLabelSelector)) {
       label.id = labelId;
       label.textContent = label.textContent.replace(this.look.fullTime, look.fullTime);
@@ -81,6 +88,10 @@ export class LightRowShell {
       time.setAttribute(Resources.labelAttribute, look.fullTime);
     }
     this.nameIn(row, look);
+    if (!Object.isNull(look.error))
+      LightRowShell.replaceText(row.querySelector(Resources.lightErrorSelector), look.error);
+    if (!Object.isNull(look.outcome))
+      LightRowShell.replaceText(row.querySelector(Resources.lightOutcomeSelector), look.outcome);
     if (!Object.isNull(look.files)) {
       LightRowShell.replaceText(row.querySelector(Resources.lightFilesTitleSelector), look.files.title);
       LightRowShell.replaceText(row.querySelector(Resources.lightFilesAddedSelector), `${Resources.diffAddedPrefix}${look.files.additions}`);

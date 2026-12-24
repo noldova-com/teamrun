@@ -20,7 +20,7 @@ import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnLis
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
-  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
+  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -147,6 +147,8 @@ import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
+import { ToldReplies } from "../../fixtures/told-replies.fixture.js";
 
 class RecordingEngine extends ChatEngine {
   public readonly forgotten: string[] = [];
@@ -2469,6 +2471,9 @@ export class RequestDispatcherTests {
     const listed = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.PlanUsageList, null)).map(t => PlanUsage.fromJson(t.toJson()));
     host.adapter.readPlanUsage = () => Promise.resolve(null);
     const none = await RequestDispatcherTests.succeed(host, MethodName.PlanUsageRead, params);
+    const provider = await host.createProviderAsync();
+    host.adapter.useUsageResetAsync = () => Promise.resolve(UsageResetAnswer.Used);
+    const used = await RequestDispatcherTests.succeed(host, MethodName.UsageResetUse, new UsageResetParams("fake", provider.id, null).toJson());
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.PlanUsageList, null));
@@ -2477,6 +2482,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([read.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
     Assert.areEqual(PlanWindowName.Weekly, read.windows[0]?.name);
     Assert.isNull(none);
+    Assert.areEqual(UsageResetAnswer.Used, used);
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
   }
 
@@ -2598,6 +2604,9 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chats = [await host.createChatAsync(project), await host.createChatAsync(project), await host.createChatAsync(project)];
+    for (const [index, chat] of chats.entries())
+      await host.messages.insertAsync(ToldReplies.reply(chat.id, index + 1, MessageStatus.Completed, [ToldReplies.changed]));
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
     const ended: number[] = [];
 
     await Promise.all(chats.map(async (chat, i) => {
@@ -2605,7 +2614,7 @@ export class RequestDispatcherTests {
       ended.push(i);
     }));
 
-    Assert.areEqual("0,2,1", ended.join());
+    Assert.areEqual("2,0,1", ended.join());
   }
 
   @TestMethod

@@ -14,6 +14,7 @@ import path from "node:path";
 import { expect } from "playwright/test";
 
 import { CrashDump } from "./fixtures/crash-dump.ts";
+import { MadeUpCrash } from "./fixtures/made-up-crash.ts";
 import { ProcessControl } from "./fixtures/process-control.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
@@ -86,6 +87,24 @@ test("names no path when a crash file can't be read", () => {
 
   expect(CrashDump.describeAll(folder)).toEqual([expect.stringMatching(/^a crash file that couldn't be read: [A-Z]+$/u)]);
 });
+
+for (const crash of MadeUpCrash.ALL) {
+  test(`reads a crashed thread's calls from its stack pointer on ${crash.name}, not what earlier calls left below it`, () => {
+    const lines = new CrashDump(crash.write(16n)).describe().split("\n");
+
+    expect([lines[0], ...lines.slice(3)]).toEqual(["code 0xc0000005 at app.exe+0x1",
+      "places in modules on the crashed thread's stack, newest first, which hold its calls and leftovers of earlier ones:", "  app.exe+0x4", "  app.exe+0x5"]);
+  });
+
+  for (const outside of [-8n, 32n])
+    test(`says that all places may be leftovers when the stack pointer on ${crash.name} lies ${outside < 0n ? "below" : "above"} the crashed thread's stack`, () => {
+      const lines = new CrashDump(crash.write(outside)).describe().split("\n");
+
+      expect(lines.slice(3)).toEqual([
+        "places in modules on the crashed thread's stack from its start, since its stack pointer lies outside it, so all of them may be leftovers of earlier calls:",
+        "  app.exe+0x2", "  app.exe+0x3", "  app.exe+0x4", "  app.exe+0x5"]);
+    });
+}
 
 test("lets go of an ended app's output, which a program it started still holds, once its last text is read", async () => {
   const script = `const { spawn } = require("node:child_process");

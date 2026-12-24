@@ -66,6 +66,9 @@ export class MethodNameTests {
     Assert.areEqual("ScratchRulesSave", MethodName.ScratchRulesSave);
     Assert.areEqual("ScratchRulesPlan", MethodName.ScratchRulesPlan);
     Assert.areEqual("ScratchRulesRun", MethodName.ScratchRulesRun);
+    Assert.areEqual("UnusedFilesRead", MethodName.UnusedFilesRead);
+    Assert.areEqual("UnusedFilesClean", MethodName.UnusedFilesClean);
+    Assert.areEqual("UnusedCheckpointsList", MethodName.UnusedCheckpointsList);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
@@ -109,6 +112,7 @@ export class MethodNameTests {
     Assert.areEqual("SubAgentStop", MethodName.SubAgentStop);
     Assert.areEqual("PlanUsageList", MethodName.PlanUsageList);
     Assert.areEqual("PlanUsageRead", MethodName.PlanUsageRead);
+    Assert.areEqual("UsageResetUse", MethodName.UsageResetUse);
     Assert.areEqual("TeammateUsageList", MethodName.TeammateUsageList);
     Assert.areEqual("TeammateLastReplyList", MethodName.TeammateLastReplyList);
     Assert.areEqual("WindowFocused", MethodName.WindowFocused);

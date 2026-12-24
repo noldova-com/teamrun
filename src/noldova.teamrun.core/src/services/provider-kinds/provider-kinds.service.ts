@@ -23,7 +23,9 @@ import {
   ProviderListModelsParams,
   ProviderModel,
   type ProviderModelList,
-  type ProviderTool
+  type ProviderTool,
+  UsageResetAnswer,
+  type UsageResetParams
 } from "@noldova/teamrun.protocol";
 
 import { ProviderUpdateOutcome } from "../../enums/provider-update-outcome.js";
@@ -46,6 +48,7 @@ import { ProviderKindsRead } from "../../models/provider-kinds-read.js";
 import { Resources } from "../../resources.js";
 import { PlanUsageService } from "./plan-usage.service.js";
 import type { ProviderKindRegistry } from "./provider-kind-registry.js";
+import { UsageResetAttempt } from "./usage-reset-attempt.js";
 
 export class ProviderKindsService implements IProviderKindsService {
   private readonly registry: ProviderKindRegistry;
@@ -59,6 +62,8 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly failures: Map<string, string> = new Map();
   private readonly versions: Map<string, ProviderKindVersions> = new Map();
   private readonly reads: Map<string, ProviderKindsRead> = new Map();
+  private readonly resetAttempts: Map<string, UsageResetAttempt> = new Map();
+  private readonly resetUses: Map<string, Promise<UsageResetAnswer>> = new Map();
   private readonly catalogs: Map<string, ProviderModelList> = new Map();
   private readonly keepSetting: ((providerId: string, list: ProviderModelList) => void) | null;
   private readonly lastUpdates: Map<string, ProviderUpdateRecord> = new Map();
@@ -207,7 +212,85 @@ export class ProviderKindsService implements IProviderKindsService {
     if (provider?.enabled === false)
       return null;
     const read = await this.registry.usingAsync(adapter, async () => await adapter.readPlanUsage?.(provider) ?? null);
-    return Object.isNull(read) ? null : this.planUsage.record(params.kind, params.providerId, read.windows, readAt, read.plan);
+    return Object.isNull(read) ? null : this.planUsage.record(params.kind, params.providerId, read.windows, readAt, read.plan, read.resets);
+  }
+
+  public async useUsageResetAsync(params: UsageResetParams): Promise<UsageResetAnswer> {
+    const adapter = this.registry.get(params.kind);
+    const provider = await this.resolveProviderAsync(params.kind, params.providerId);
+    const use = adapter.useUsageResetAsync?.bind(adapter);
+    if (Object.isNull(provider) || Object.isUndefined(use))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatNoUsageResets(adapter.descriptor.displayName), [params.kind]);
+    if (!provider.enabled)
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
+    const running = this.resetUses.get(provider.id);
+    if (!Object.isUndefined(running))
+      return running;
+    const done = this.useResetAsync(params, provider, t => this.registry.usingAsync(adapter, () => use(provider, t.resetId, t.key)))
+      .finally(() => this.resetUses.delete(provider.id));
+    this.resetUses.set(provider.id, done);
+    return done;
+  }
+
+  private async useResetAsync(params: UsageResetParams, provider: Provider,
+    ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
+    const lost = this.resetAttempts.get(provider.id);
+    const isOther = !Object.isUndefined(lost) && lost.resetId !== params.resetId;
+    const known = isOther ? await this.findLostResetAsync(params, provider, lost) : null;
+    if (known === UsageResetAnswer.Unclear)
+      return known;
+    const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId, this.findResetExpiry(params)) : lost;
+    if (Object.isNull(known))
+      this.resetAttempts.set(provider.id, attempt);
+    const answer = known ?? await this.askResetAsync(params, provider, attempt, ask);
+    this.resetAttempts.delete(provider.id);
+    if (answer === UsageResetAnswer.Used || answer === UsageResetAnswer.AlreadyUsed)
+      await this.planUsage.forgetLimitAsync(provider.id)
+        .catch((error: unknown) => this.log?.write(Resources.formatLimitNotForgotten(provider.label, Resources.messageOf(error))));
+    await this.readPlanUsageAsync(params).catch(() => null);
+    return answer;
+  }
+
+  private findResetExpiry(params: UsageResetParams): number | null {
+    return this.planUsage.list().filter(t => t.kind === params.kind && t.providerId === params.providerId)
+      .flatMap(t => t.resets?.known ?? []).find(t => t.id === params.resetId)?.expiry ?? null;
+  }
+
+  private async findLostResetAsync(params: UsageResetParams, provider: Provider, lost: UsageResetAttempt): Promise<UsageResetAnswer | null> {
+    const usage = await this.readPlanUsageAsync(params).catch(() => null);
+    const left = usage?.resets?.known ?? [];
+    const isNamed = !Object.isNull(lost.resetId);
+    if (isNamed && left.some(t => t.id === lost.resetId))
+      return null;
+    if (isNamed && !lost.mayHaveEnded && !Object.isNull(usage) && left.length === (usage.resets?.available ?? 0))
+      return UsageResetAnswer.AlreadyUsed;
+    if (!isNamed || Object.isNull(params.resetId) || left.length > 0)
+      this.resetAttempts.delete(provider.id);
+    return UsageResetAnswer.Unclear;
+  }
+
+  private async askResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,
+    ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
+    try {
+      return await ask(attempt);
+    }
+    catch (error) {
+      this.logUnansweredReset(params.kind, Resources.messageOf(error));
+    }
+    try {
+      const answer = await ask(attempt);
+      return answer === UsageResetAnswer.AlreadyUsed ? UsageResetAnswer.Used : answer;
+    }
+    catch (error) {
+      const reason = Resources.messageOf(error);
+      this.logUnansweredReset(params.kind, reason);
+      await this.readPlanUsageAsync(params).catch(() => null);
+      throw new ServiceException(ErrorCode.ProviderError, reason, [provider.id]);
+    }
+  }
+
+  private logUnansweredReset(kind: string, reason: string): void {
+    this.log?.write(Resources.formatUsageResetUnanswered(this.registry.get(kind).descriptor.displayName, reason));
   }
 
   private begin(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {

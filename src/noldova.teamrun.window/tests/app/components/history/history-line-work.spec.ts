@@ -417,7 +417,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1).taskWake("", 2, `m${Resources.messagePageSize - 2}`, at(LineSteps.ran, 2));
     for (let index = 0; index < 40; index++)
       feed.own("After.", 5);
-    feed.view.element().style.height = "12000px";
+    feed.view.element().style.height = "3600px";
     await feed.openAsync();
     const reply = `m${Resources.messagePageSize}`;
     const before = feed.messageIds();
@@ -462,7 +462,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     const reply = `m${feed.count() - 1}`;
     while (feed.count() < 2 * size)
       feed.own("After.", 5);
-    feed.view.element().style.height = "12000px";
+    feed.view.element().style.height = "3600px";
     await feed.openAsync();
     const readPlace = (): TaskReplyPlace => new TaskReplyPlace(feed.messageIds().includes(`m${first + 1}`), feed.messageIds().includes(reply), feed.all(stop).length,
       outline().filter(t => !/Before\.|After\./.test(t)));

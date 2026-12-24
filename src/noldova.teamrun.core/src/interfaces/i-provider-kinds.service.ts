@@ -14,7 +14,9 @@ import type {
   ProviderKindParams,
   ProviderKindInstallation,
   ProviderListModelsParams,
-  ProviderTool
+  ProviderTool,
+  UsageResetAnswer,
+  UsageResetParams
 } from "@noldova/teamrun.protocol";
 
 import type { IKnownModels } from "./i-known-models.js";
@@ -31,4 +33,5 @@ export interface IProviderKindsService extends IKnownModels {
   isInstalling(kind: string): boolean;
   cancelInstall(params: ProviderKindParams): void;
   readPlanUsageAsync(params: PlanUsageParams): Promise<PlanUsage | null>;
+  useUsageResetAsync(params: UsageResetParams): Promise<UsageResetAnswer>;
 }

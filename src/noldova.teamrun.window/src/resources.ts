@@ -13,7 +13,8 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
+  type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -75,12 +76,15 @@ export class Resources {
   public static readonly nameTextSelector: string = ".name-text";
   public static readonly lightTimeSelector: string = ".nol-message-time";
   public static readonly lightStatsSelector: string = ".stats-button:not(.nol-icon-button)";
+  public static readonly lightStatsMeasuredSelector: string = "[style*='--nol-teamrun-stats-width:']";
   public static readonly lightLabelSelector: string = ".nol-message-label";
   public static readonly lightCopySelector: string = ".nol-message-copy";
   public static readonly lightTextSelector: string = ".nol-markdown-blocks";
   public static readonly lightFilesTitleSelector: string = "nol-teamrun-edited-files .title";
   public static readonly lightFilesAddedSelector: string = "nol-teamrun-edited-files .totals .added";
   public static readonly lightFilesRemovedSelector: string = "nol-teamrun-edited-files .totals .removed";
+  public static readonly lightErrorSelector: string = ".reply-error-text";
+  public static readonly lightOutcomeSelector: string = ".nol-message-part-line > .activity-label";
   public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
   public static readonly lightWorkedSelector: string = ".name-fit";
   public static readonly lightMinimumSelector: string = ".name-minimum > span";
@@ -90,6 +94,8 @@ export class Resources {
   public static readonly workedAttribute: string = "data-worked";
   public static readonly wordsAttribute: string = "data-words";
   public static readonly lightRoomMargin: number = 1;
+  public static readonly lightCopyLimit: number = 64;
+  public static readonly scrollInputEvents: readonly string[] = ["wheel", "pointerdown", "keydown"];
   public static readonly lightCodeHeight: number = 32;
   public static readonly editsInput: string = "edits";
   public static readonly headingWordsSelector: string = ".work-fixed";
@@ -963,6 +969,8 @@ export class Resources {
   public static readonly weekMilliseconds: number = 604_800_000;
   public static readonly secondMilliseconds: number = 1_000;
   public static readonly minuteMilliseconds: number = 60_000;
+  public static readonly planReadMilliseconds: number = 300_000;
+  public static readonly planOpenedReadMilliseconds: number = 60_000;
   public static readonly hourMinutes: number = 60;
   public static readonly dayHours: number = 24;
   public static readonly usageNumberLocale: string = "en-US";
@@ -992,6 +1000,10 @@ export class Resources {
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
   public static readonly fullPercent: number = 100;
+  public static readonly planPeriods: ReadonlyMap<PlanWindowName, string> = new Map([
+    [PlanWindowName.FiveHour, "these 5 hours"],
+    [PlanWindowName.Weekly, "this week"]
+  ]);
   public static readonly planWindowLabels: Readonly<Record<PlanWindowName, string>> = {
     [PlanWindowName.FiveHour]: "5-hour",
     [PlanWindowName.Weekly]: "Weekly",
@@ -1031,6 +1043,7 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly stretchLength: number = 25;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";
@@ -1642,9 +1655,11 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly windowsPlatformPrefix: string = "Win";
+  public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
   public static readonly scratchFoldersExplanation: string = "Each chat has a folder where its teammates keep the files they make for themselves. "
-    + "Cleaning one moves its files to the Trash; the chat stays.";
+    + `Cleaning one moves its files to the ${Resources.trashName}; the chat stays.`;
   public static readonly scratchFoldersEmpty: string = "No chat's scratch folder holds anything.";
   public static readonly scratchChatColumn: string = "Chat";
   public static readonly scratchSizeColumn: string = "Size";
@@ -1669,12 +1684,24 @@ export class Resources {
   public static readonly scratchUnknownSize: string = "Unknown";
   public static readonly scratchLinkLabel: string = "Link";
   public static readonly scratchLinkNote: string = "Only the link moves, not its target";
-  public static readonly scratchItemRefused: string = "The Trash didn't take it.";
+  public static readonly scratchItemRefused: string = `The ${Resources.trashName} didn't take it.`;
   public static readonly scratchDefaultTeammate: string = "The default teammate";
-  public static readonly scratchMoveAllLabel: string = "Move all to Trash…";
-  public static readonly scratchMoveAllTitle: string = "Move everything to the Trash?";
-  public static readonly scratchMoveConfirmLabel: string = "Move to Trash";
+  public static readonly scratchMoveAllLabel: string = `Move all to ${Resources.trashName}…`;
+  public static readonly scratchMoveAllTitle: string = `Move everything to the ${Resources.trashName}?`;
+  public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
   public static readonly scratchNamedLimit: number = 3;
+  public static readonly unusedFilesTitle: string = "Files without a chat";
+  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you move them. "
+    + "TeamRun never removes them by itself.";
+  public static readonly unusedFilesColumn: string = "Files";
+  public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
+    [UnusedFilesKind.Attachments]: "Message files",
+    [UnusedFilesKind.ChatFolders]: "Work folders",
+    [UnusedFilesKind.Scratch]: "Scratch folders",
+    [UnusedFilesKind.Pages]: "Pages"
+  };
+  public static readonly unusedCheckpointsLabel: string = "Checkpoints";
+  public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -1895,6 +1922,7 @@ export class Resources {
   };
   public static readonly replyHistoryLoading: string = "Loading…";
   public static readonly replyHistoryRetry: string = "Retry";
+  public static readonly replyHistoryUnreadable: string = "TeamRun can't read some messages of this chat.";
   public static readonly replyPageSize: number = 50;
   public static readonly replyEdgeRows: number = 10;
   public static readonly replyEstimate: number = 120;
@@ -1960,7 +1988,6 @@ export class Resources {
   public static readonly shellRunNewTerminal: string = "Run in a new terminal";
   public static readonly inlineTerminalComposerKeyCode: string = "Backquote";
   public static readonly keyDownEvent: "keydown" = "keydown";
-  public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly claudeKind: string = "claude";
   public static readonly windowsProviderShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt];
   public static readonly macPlatformPrefix: string = "Mac";
@@ -2709,6 +2736,20 @@ export class Resources {
   public static readonly cancelInstallLabel: string = "Cancel";
   public static readonly removeLabel: string = "Remove";
   public static readonly keepLabel: string = "Keep";
+  public static readonly useResetLabel: string = "Use it";
+  public static readonly resetChoicesLabel: string = "Free resets";
+  public static readonly andSeparator: string = " and ";
+  public static readonly noEndDateText: string = "no end date";
+  public static readonly usingResetText: string = "Using your free reset…";
+  public static readonly resetFailedText: string = "The reset didn't work. Try again. You won't lose a second reset.";
+  public static readonly resetGoneText: string = "That reset was already used or has ended. Look at your limits first.";
+  public static readonly usageResetAnswers: ReadonlyMap<string, string> = new Map([
+    [UsageResetAnswer.Used, "Done. Your limits show what you have now."],
+    [UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."],
+    [UsageResetAnswer.NoneLeft, "That reset was already used or has ended."],
+    [UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."],
+    [UsageResetAnswer.Unclear, "TeamRun can't tell whether your last try used a reset. Look at your limits first."]
+  ]);
   public static readonly removeQuestion: string = "Remove it? Its folder and sign-in stay on this computer.";
   public static readonly providerNameLabel: string = "Name";
   public static readonly providerNameHint: string = "For example, Personal or Work";
@@ -3766,6 +3807,26 @@ export class Resources {
     return `${name}, saved as ${path}`;
   }
 
+  public static formatUnusedFiles(count: number): string {
+    return count === 1 ? "1 file" : `${count} files`;
+  }
+
+  public static formatUnusedTotal(files: number, size: string, checkpoints: number): string {
+    const inFiles = `${size} in ${Resources.formatUnusedFiles(files)}`;
+    const inCheckpoints = `${Resources.formatFileSize(checkpoints)} in checkpoints`;
+    return checkpoints === 0 ? inFiles : files === 0 ? inCheckpoints : `${inFiles}, ${inCheckpoints}`;
+  }
+
+  public static formatUnusedMoveTitle(files: number): string {
+    return `Move ${Resources.formatUnusedFiles(files)} to the ${Resources.trashName}?`;
+  }
+
+  public static formatUnusedMoveText(files: number, size: string): string {
+    const isOne = files === 1;
+    return `${Resources.formatUnusedFiles(files)}, ${size}, ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "It" : "They"} may be all that is left of a chat.`;
+  }
+
   public static formatScratchItems(count: number): string {
     return count === 1 ? "1 item" : `${count} items`;
   }
@@ -3801,29 +3862,29 @@ export class Resources {
   }
 
   public static formatScratchMove(count: number): string {
-    return count === 0 ? "Move to Trash…" : `Move ${Resources.formatScratchItems(count)} to Trash…`;
+    return count === 0 ? `Move to ${Resources.trashName}…` : `Move ${Resources.formatScratchItems(count)} to ${Resources.trashName}…`;
   }
 
   public static formatScratchMoveTitle(count: number): string {
-    return `Move ${Resources.formatScratchItems(count)} to the Trash?`;
+    return `Move ${Resources.formatScratchItems(count)} to the ${Resources.trashName}?`;
   }
 
   public static formatScratchMoveText(names: readonly string[], size: string | null): string {
     const what = names.length > Resources.scratchNamedLimit ? Resources.formatScratchItems(names.length) : new Intl.ListFormat("en-US").format(names);
     const isOne = names.length === 1;
-    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put ${isOne ? "it" : "them"} back. `
-      + `${isOne ? "Its" : "Their"} space comes free once you empty the Trash.`;
+    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "Its" : "Their"} space comes free once you empty the ${Resources.trashName}.`;
   }
 
   public static formatScratchMoveAllText(count: number, size: string | null): string {
     const isOne = count === 1;
-    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put `
-      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the Trash. `
+    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put `
+      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the ${Resources.trashName}. `
       + "The chat and its messages stay, but pictures its replies show from this folder no longer appear.";
   }
 
   public static formatScratchRefused(refused: number, count: number): string {
-    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the Trash and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
+    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the ${Resources.trashName} and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
   }
 
   public static formatScratchChats(count: number): string {
@@ -3831,7 +3892,7 @@ export class Resources {
   }
 
   public static formatScratchPlan(count: number, size: string): string {
-    return `These rules would move ${size} from ${Resources.formatScratchChats(count)} to the Trash. A chat whose reply is running is never cleaned.`;
+    return `These rules would move ${size} from ${Resources.formatScratchChats(count)} to the ${Resources.trashName}. A chat whose reply is running is never cleaned.`;
   }
 
   public static formatScratchPlanTitle(count: number): string {
@@ -3839,20 +3900,20 @@ export class Resources {
   }
 
   public static formatScratchPlanQuestion(count: number, size: string): string {
-    return `Everything in the scratch ${count === 1 ? "folder" : "folders"} of ${Resources.formatScratchChats(count)}, ${size}, goes to the Trash, where you can put it back. `
-      + "Its space comes free once you empty the Trash. The chats and their messages stay, but pictures their replies show from there no longer appear.";
+    return `Everything in the scratch ${count === 1 ? "folder" : "folders"} of ${Resources.formatScratchChats(count)}, ${size}, goes to the ${Resources.trashName}, where you can put it back. `
+      + `Its space comes free once you empty the ${Resources.trashName}. The chats and their messages stay, but pictures their replies show from there no longer appear.`;
   }
 
   public static formatScratchPlanDone(count: number, size: string): string {
-    return `Moved ${size} from ${Resources.formatScratchChats(count)} to the Trash.`;
+    return `Moved ${size} from ${Resources.formatScratchChats(count)} to the ${Resources.trashName}.`;
   }
 
   public static formatScratchPlanKept(cleaned: number, count: number): string {
-    return `Cleaned ${cleaned} of ${Resources.formatScratchChats(count)}. The rest were in use, or the Trash didn't take their files. Nothing was deleted.`;
+    return `Cleaned ${cleaned} of ${Resources.formatScratchChats(count)}. The rest were in use, or the ${Resources.trashName} didn't take their files. Nothing was deleted.`;
   }
 
   public static formatScratchMoved(count: number): string {
-    return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+    return `Moved ${Resources.formatScratchItems(count)} to the ${Resources.trashName}.`;
   }
 
   public static formatDailyBackup(time: string, size: string): string {
@@ -5017,6 +5078,50 @@ export class Resources {
     return `${kind} signs “${label}” out only in its own session. TeamRun opens it in a terminal with this connection's profile folder, ${folder}, where you type ` +
       `${command}, then leave it. ${kind} may keep its sign-in in this computer's keychain, which other connections can share, so they may sign out too, and a ` +
       "reply running now may fail.";
+  }
+
+  public static formatUsageResets(available: number, expires: string | null, title: string | null = null): string {
+    const count = title ?? (available === 1 ? "1 free reset" : `${available} free resets`);
+    return Object.isNull(expires) ? count : `${count}, use ${available === 1 ? "it" : "one"} by ${expires}`;
+  }
+
+  public static formatTimeToday(time: string): string {
+    return `${time} today`;
+  }
+
+  public static formatTimeTomorrow(time: string): string {
+    return `${time} tomorrow`;
+  }
+
+  public static formatLimitName(label: string): string {
+    return `the ${label} limit`;
+  }
+
+  public static formatLeftOf(percent: number, period: string): string {
+    return `${percent}% of ${period}`;
+  }
+
+  public static formatResetQuestion(available: number, left: string | null): string {
+    const several = available > 1;
+    const rest = !Object.isNull(left) ? ` You still have ${left} left.` : several ? ` You'll have ${available - 1} left.` : "";
+    return `Use ${several ? "one" : "your"} free reset now?${rest} You can't undo this.`;
+  }
+
+  public static formatResetName(kind: string, expires: string | null): string {
+    return `${kind}, ${Object.isNull(expires) ? Resources.noEndDateText : `ends ${expires}`}`;
+  }
+
+  public static formatNamedResetQuestion(name: string, description: string | null, left: string | null): string {
+    const gives = Object.isNull(description) ? "" : ` ${description}${/[.!?]$/u.test(description) ? "" : "."}`;
+    return `Use this reset now? ${name}.${gives}${Object.isNull(left) ? "" : ` You still have ${left} left.`} You can't undo this.`;
+  }
+
+  public static formatUseReset(name: string, provider: string): string {
+    return `${Resources.useResetLabel}: ${name}, ${provider}`;
+  }
+
+  public static formatMoreResets(count: number, provider: string): string {
+    return `${count} more, ${provider} doesn't say when ${count === 1 ? "it ends" : "they end"}`;
   }
 
   public static formatRemoveQuestion(teammates: readonly string[]): string {

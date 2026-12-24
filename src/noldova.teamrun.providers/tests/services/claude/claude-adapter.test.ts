@@ -39,6 +39,7 @@ import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
+import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
@@ -1423,6 +1424,29 @@ export class ClaudeAdapterTests {
     Assert.areEqual("1,0", [first.issued.length, second.issued.length].join(","));
     Assert.areEqual("turn-2", during);
     Assert.isNull(tokens.find(first.lastIssued));
+  }
+
+  @TestMethod
+  public async letsEachFinishedReplyButTheLastGoWhileItsChatIsOpen(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const endpoint = new RecordingMcpEndpoint();
+    const replies = new FinishedReplies();
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-kept", "none", null, []),
+      new StampedStep(SdkMessages.success("s-kept", "First")),
+      ...["Second", "Third", "Fourth"].flatMap(t => [new WaitForInputStep(), new StampedStep(SdkMessages.success("s-kept", t))]),
+      new WaitForCloseStep()
+    ]);
+    try {
+      for (let i = 0; i < 4; i++)
+        await replies.runAsync(adapter, ClaudeAdapterTests.toolRequest(host, "Next", i === 0 ? null : "s-kept", endpoint));
+
+      Assert.areEqual("4", await replies.reachableAsync("4"));
+      Assert.areEqual(1, host.factory.queries.length);
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

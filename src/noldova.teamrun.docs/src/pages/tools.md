@@ -29,6 +29,8 @@ Teammates can work with TeamRun itself:
   One stop of several replies gives one such turn, and each counts towards **Teammate turns**.
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's settings, department and manager; check a provider's sign-in; and add, change or delete a teammate.
+- **Organizations:** read an organization the teammate belongs to, and change it: its name, its units with their type, leader and colour, and which teammates are in it.
+  A teammate can also create an organization, with itself at the top, or delete one it belongs to.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Work, Edited files, Plan or Background tasks.
   TeamRun refuses while you're typing.
 - **Pages and canvases:** show an HTML file from the chat's folder as a page, edit it, and lay out pages on a canvas.
@@ -44,6 +46,10 @@ Teammates can work with TeamRun itself:
 `teamrun_list_chats` tells a teammate which provider, model, effort, speed, context window and mode each teammate's next reply in a chat uses, and which of them you chose for that chat only.
 With `teamrun_own_settings`, a teammate reads the provider, model, effort, speed and mode its running reply uses, by the names you see, so it can sign an issue, a pull request or a commit correctly.
 A change you make while a reply runs shows from the next reply on.
+
+With `teamrun_set_chat_settings`, a teammate sets the model, effort or speed that it, or another teammate of the chat, uses in this chat only, or goes back to the teammate's own.
+The next reply uses them, and the chat's history says who set what.
+The default teammate's stay yours to choose, in the [picker beside the message box](messages.md#choose-the-model-effort-and-speed).
 
 ### Who a teammate can reach
 
@@ -69,10 +75,11 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 | Asks | Tools |
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages. |
-| Medium risk | Sending a message to another chat (no card in an unrestricted mode), stopping another chat's replies, taking a teammate out of a chat, and adding or changing a teammate. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate, and running a background task (no card in an unrestricted mode). |
+| Medium risk | Sending a message to another chat, stopping another chat's replies, resetting another teammate's session, setting another teammate's model, effort or speed for a chat, taking a teammate out of a chat, moving a chat to a project, changing a chat's folders, opening a project, adding or changing a teammate, and creating or changing an organization. |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, deleting an organization, a unit or a unit type, and running a background task. |
 
 These cards offer **Allow once** and **Deny**.
+In an [unrestricted mode](permissions.md#unrestricted-modes), the medium-risk ones and starting a background task show no card.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.
 
 On Antigravity, and on an added ACP agent that names them as Gemini CLI does, only TeamRun's tools that read run without asking; the others ask.

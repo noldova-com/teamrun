@@ -69,11 +69,11 @@ The tables below have every ability: read down your provider's column.
 | TeamRun's tools in a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Shared MCP servers, stdio | Works | Works | Works | Can't | Works | Works | Not built yet | Can't | Works | Not checked yet | Not built yet |
 | Shared MCP servers, HTTP | Works | Works | Works | Works | Works | Works | Not built yet | Can't | Works | Not checked yet | Not built yet |
-| Switch the person's own servers on | Works | Works | Can't | Works | Works | Can't | Not built yet | Not built yet | Can't | Not built yet | Not built yet |
+| Switch the person's own servers on | Works | Works | Can't | Works | Works | Can't | Works | Not built yet | Can't | Not built yet | Can't |
 | List the person's own servers | Works | Works | Works | Works | Can't | Works | Works | Can't | Works | Works | Can't |
 | Sign in from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Can't | Can't | Works | Not checked yet; macOS: Can't | Can't |
+| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Not built yet | Can't | Works | Not checked yet; macOS: Can't | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
 | Install and update from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 

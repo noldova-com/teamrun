@@ -356,6 +356,16 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.reset();
   });
 
+  it("can be copied for a light row as soon as it is on the page, before the next frame, and no more once it left", () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
+    const isLaidOut = fixture.componentInstance.isLaidOut;
+
+    element().remove();
+
+    expect(isLaidOut).toBe(true);
+    expect(fixture.componentInstance.isLaidOut).toBe(false);
+  });
+
   it("shows the person's message as markdown in a bubble with no avatar or name, with its attachments, and opens its links through the window", async () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See [the docs](https://example.com/docs).")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")]));

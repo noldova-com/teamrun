@@ -21,7 +21,7 @@ export class Resources {
   public static readonly mentionTokenOpen: string = "[@";
   public static readonly mentionTokenMiddle: string = "](mention:";
   public static readonly mentionTokenClose: string = ")";
-  public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]+)\]\(mention:([^()\s]+)\)/uy;
+  public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]{1,4096})\]\(mention:([^()\s]{1,4096})\)/uy;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]> = new Map([
     ["\"", ["\""]], ["'", ["'"]], ["“", ["”"]], ["‘", ["’"]], ["„", ["“", "”"]],
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
@@ -348,12 +348,13 @@ export class Resources {
   public static readonly imageDataField: string = "imageData";
   public static readonly writtenImagePathPattern: RegExp = /\.(?:png|jpe?g|gif|webp|svg)$/i;
   public static readonly writtenImagePathSearch: RegExp = /(?:[A-Za-z]:[\\/]|\/)[^\s"'<>|*?`]+?\.(?:png|jpe?g|gif|webp|svg)\b/gi;
-  public static readonly pathBreakPattern: RegExp = /[\s"'<>|*?`]+/;
+  public static readonly pathBreakPattern: RegExp = /[\s"'<>|*?`]/;
   public static readonly imageExtensionSearch: RegExp = /\.(?:png|jpe?g|gif|webp|svg)\b/gi;
   public static readonly backslash: string = "\\";
   public static readonly slash: string = "/";
   public static readonly codeSpanReplacement: string = " ";
   public static readonly trailingSlashesPattern: RegExp = /\/+$/;
+  public static readonly markdownReadLength: number = 1_000_000;
   public static readonly markdownImageSearches: readonly RegExp[] = [
     /!\[(?:[^\]\\]|\\.)*\]\([ \t\n]*(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))+))/g,
     /^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\n?[ \t]*(?:<([^<>\n]*)>|(\S+))/gm
@@ -584,6 +585,7 @@ export class Resources {
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
   public static readonly limitPoolsField: string = "limitPools";
+  public static readonly offersUsageResetsField: string = "offersUsageResets";
   public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";
@@ -622,6 +624,7 @@ export class Resources {
   public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
+  public static readonly hasUnreadableField: string = "hasUnreadable";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
   public static readonly maximumSubAgentWaitSeconds: number = 50;
@@ -639,8 +642,11 @@ export class Resources {
   public static readonly contentPathEscape: string = "\\";
   public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;
   public static readonly contentPathEscapedPattern: RegExp = /\\(["\\])/gu;
-  public static readonly contentPathPattern: RegExp = /^\$(?:\."(?:[^"\\]|\\["\\])*"|\[\d+\])+$/u;
-  public static readonly contentPathSegmentPattern: RegExp = /\."((?:[^"\\]|\\["\\])*)"|\[(\d+)\]/gu;
+  public static readonly contentPathQuote: string = "\"";
+  public static readonly contentPathKeyOpening: string = ".\"";
+  public static readonly contentPathIndexOpening: string = "[";
+  public static readonly contentPathIndexClosing: string = "]";
+  public static readonly notDigitPattern: RegExp = /\D/u;
   public static readonly invalidCutRangeValue: string = "A cut range holds an array or an object.";
   public static readonly invalidContentPath: string = "A content path is a JSON path from the item's root, such as $.\"payload\".\"output\".";
   public static readonly contentClipLength: number = 262_144;
@@ -917,6 +923,12 @@ export class Resources {
   public static readonly planCountInvalid: string = "A plan window's used count and allowance are both non-negative numbers, or both unknown.";
   public static readonly balanceInvalid: string = "A plan window's balance is a non-negative number, or unknown.";
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
+  public static readonly fullResetTitle: string = "Full reset";
+  public static readonly usageResetsInvalid: string = "A provider's usage resets are at least one, and no more are known than available.";
+  public static readonly availableField: string = "available";
+  public static readonly knownField: string = "known";
+  public static readonly resetsField: string = "resets";
+  public static readonly resetIdField: string = "resetId";
   public static readonly planWindowRepeated: string = "A plan usage names each window once.";
   public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly invalidWrittenTime: string = "A written time names a date and time that can be read.";
@@ -1082,6 +1094,10 @@ export class Resources {
   public static readonly mcpInvalidRequest: string = "The message is not a JSON-RPC 2.0 request or notification.";
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
+
+  public static trashNameOf(platform: string): string {
+    return platform.toLowerCase().startsWith("win") ? "Recycle Bin" : "Trash";
+  }
 
   public static formatWrittenTime(time: string, isSameDay: boolean): string {
     return `${isSameDay ? "at" : "on"} ${time}`;
