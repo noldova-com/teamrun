@@ -222,10 +222,9 @@ LICENSE file in the root directory of this source tree.
     (activated)="openTeammate(organization.id, teammate)" (kept)="keepTeammate(organization.id, teammate)"
     (moved)="moveTeammate(organization, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie" [class.nol-teamrun-flag]="isForYou(teammate.id)"
-      (click)="isForYou(teammate.id) ? showFlagOf(teammate.id) : null" (dblclick)="isForYou(teammate.id) ? showFlagOf(teammate.id, false) : null"><nol-teamrun-teammate-status
+      (click)="isForYou(teammate.id) ? clickFlagOf(teammate.id) : null"><nol-teamrun-teammate-status
       [teammateId]="teammate.id" [labelled]="false" /></span>
-    <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organization.id, teammate)"
-      (dblclick)="keepTeammate(organization.id, teammate)">{{ teammate.name }}</span>
+    <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="clickTeammate(organization.id, teammate)">{{ teammate.name }}</span>
     <nol-teamrun-chat-pull-request-icons [chatIds]="chatIdsUnderTeammate(organization.id, teammate.id)" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
       [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="teammateMenu"></button>
@@ -271,7 +270,7 @@ LICENSE file in the root directory of this source tree.
   } @else if (store.isAwaitingApproval(conversationId)) {
     <span class="nol-teamrun-waiting material-symbols-rounded" role="img" [attr.aria-label]="resources.awaitingApprovalLabel">{{ resources.awaitingApprovalGlyph }}</span>
   } @else if (isFlagged(conversationId)) {
-    <span class="nol-teamrun-working nol-teamrun-flag" (click)="showFlagIn(conversationId)" (dblclick)="showFlagIn(conversationId, false)"><nol-teamrun-teammate-status
+    <span class="nol-teamrun-working nol-teamrun-flag" (click)="clickFlagIn(conversationId)"><nol-teamrun-teammate-status
       [status]="forYouStatus" [chatId]="conversationId" [labelled]="false" /></span>
   } @else if (store.isWorking(conversationId)) {
     <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-teamrun-teammate-status aria-hidden="true" [status]="workingStatus" [labelled]="false" /></span>
@@ -286,8 +285,7 @@ LICENSE file in the root directory of this source tree.
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
     [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (kept)="keepOpen(conversation)" (renamed)="rename(conversation, tree)"
     (moved)="moveConversation(conversation, tree, parentKey, $event)">
-    <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="open(conversation)"
-      (dblclick)="keepOpen(conversation)">{{ conversation.title }}</span>
+    <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="click(conversation)">{{ conversation.title }}</span>
     @if (store.isAttachedFolderMissing(conversation)) {
       <span class="nol-teamrun-glyph nol-teamrun-folder-missing material-symbols-rounded" role="img" [attr.aria-label]="resources.folderMissingLabel">{{ resources.folderMissingIcon }}</span>
     }
