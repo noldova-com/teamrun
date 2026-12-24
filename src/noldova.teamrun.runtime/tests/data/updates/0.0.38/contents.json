@@ -1,9 +1,10 @@
 {
-  "root": "/tmp/teamrun-update-data-opXnpO/data",
+  "root": "/tmp/teamrun-update-data-soaRYu/data",
   "settings": {
     "teamrun.chainHopLimit": 7,
     "teamrun.chainTurnLimit": 80,
     "teamrun.claudeMemory": "Usual",
+    "teamrun.dailyBackup": false,
     "teamrun.emptyReplies": [
       "Nothing to add."
     ],
@@ -23,6 +24,7 @@
     "teamrun.replyStepLimit": 900,
     "teamrun.runOpensIn": "Panel",
     "teamrun.sendKey": "ModEnter",
+    "teamrun.showFinishedTasks": false,
     "teamrun.showLastTextOnly": true,
     "teamrun.showLiveStep": false,
     "teamrun.showTokenCounts": true,
@@ -33,14 +35,14 @@
     {
       "kind": "claude",
       "label": "Work",
-      "profileDir": "/tmp/teamrun-update-data-opXnpO/data/profiles/work",
+      "profileDir": "/tmp/teamrun-update-data-soaRYu/data/profiles/work",
       "enabled": false,
       "ownMcpServers": true
     },
     {
       "kind": "codex",
       "label": "Spare",
-      "profileDir": "/tmp/teamrun-update-data-opXnpO/data/profiles/spare",
+      "profileDir": "/tmp/teamrun-update-data-soaRYu/data/profiles/spare",
       "enabled": true,
       "ownMcpServers": true
     }
@@ -76,11 +78,11 @@
   "projects": [
     {
       "name": "handbook",
-      "rootPath": "/tmp/teamrun-update-data-opXnpO/data/projects/handbook"
+      "rootPath": "/tmp/teamrun-update-data-soaRYu/data/projects/handbook"
     },
     {
       "name": "website",
-      "rootPath": "/tmp/teamrun-update-data-opXnpO/data/projects/website"
+      "rootPath": "/tmp/teamrun-update-data-soaRYu/data/projects/website"
     }
   ],
   "projectsLayout": {
@@ -333,7 +335,7 @@
                   "index.html"
                 ],
                 "status": "completed",
-                "scratchRoot": "/tmp/teamrun-update-data-opXnpO/data/modules/teamrun/scratch/01a2a4fb-f8e3-77c4-98ee-9192bcc3a049"
+                "scratchRoot": "/tmp/teamrun-update-data-soaRYu/data/modules/teamrun/scratch/01a2aa02-41e4-72b9-8675-0917452b440d"
               }
             },
             {
