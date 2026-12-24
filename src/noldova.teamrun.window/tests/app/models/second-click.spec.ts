@@ -7,6 +7,7 @@
  */
 
 import { SecondClick } from "../../../src/app/models/second-click";
+import { SlowDoubleClick } from "../../fixtures/slow-double-click.fixture";
 
 describe("SecondClick", () => {
   let button: HTMLButtonElement;
@@ -39,5 +40,37 @@ describe("SecondClick", () => {
     const passed = [click(1), click(2)];
 
     expect([seen, pressed, passed]).toEqual([0, 2, [true, true]]);
+  });
+
+  it("takes the second click once when what was pressed goes before the release, and leaves the next click alone", async () => {
+    button.addEventListener("click", () => SecondClick.watch(document, () => seen++), { once: true });
+
+    await SlowDoubleClick.onAsync(button, () => button.remove());
+    document.body.append(button);
+    const taken = [seen, pressed];
+    const passed = [click(1), click(2)];
+
+    expect([taken, seen, pressed, passed]).toEqual([[1, 1], 1, 3, [true, true]]);
+  });
+
+  it("takes the second click once when what was pressed stays, and keeps it from it", async () => {
+    button.addEventListener("click", () => SecondClick.watch(document, () => seen++), { once: true });
+
+    await SlowDoubleClick.onAsync(button, () => undefined);
+
+    expect([seen, pressed]).toEqual([1, 1]);
+  });
+
+  it.each([
+    ["a press that starts anew", "mousedown", 1, 0, 0],
+    ["another button's release", "mouseup", 2, 2, 1]
+  ])("takes no second click from %s", (_name, type, detail, other, after) => {
+    SecondClick.watch(document, () => seen++);
+    button.dispatchEvent(new MouseEvent(type, { bubbles: true, detail, button: other }));
+    const early = seen;
+
+    button.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 2 }));
+
+    expect([early, seen]).toEqual([0, after]);
   });
 });

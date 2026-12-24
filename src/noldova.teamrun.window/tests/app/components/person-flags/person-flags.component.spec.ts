@@ -29,6 +29,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SlowDoubleClick } from "../../../fixtures/slow-double-click.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -319,6 +320,15 @@ describe("PersonFlagsComponent", () => {
       await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
 
       expect([doubled, previews().slice(2), [...new Set(context.openedDocuments.map(t => t.instance))]]).toEqual([[true, false], [false, false], ["c3"]]);
+    });
+
+    it("keeps the flag's tab on a double-click also when the first click takes the line away before the last release", async () => {
+      await renderAll(chats, ...many(2));
+      const line = Required.of(element().querySelector<HTMLButtonElement>(".elsewhere .line"));
+
+      await SlowDoubleClick.onAsync(line, () => line.remove());
+
+      expect(context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c3", true], ["c3", false]]);
     });
 
     it("asks for the flag's message again on the second click, wherever it lands", async () => {
