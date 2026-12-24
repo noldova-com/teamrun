@@ -340,6 +340,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `BackupContents.readStep` reads the step at the same place of the same message, whole or with its stored values put back, and gives none when one of them is missing.
   It is the same step when at most one of its sequence, kind and time differs, since damage changes one place; otherwise nothing is brought back.
   `MessageTable.bringStepBackAsync` reads the message again in the transaction that writes the step, whole and not shortened, so a step that can be read by then is never overwritten, and saving a message that was read before the repair keeps the step too.
+  Once a repair brought anything back, `DailyBackupRepair` publishes `StateResyncRequested`, so a chat that is open shows it at once.
   The log says how many steps came back and how many didn't, as for the values; `StoredMessageReader` says once for each message how many of its steps couldn't be read.
   The repair doesn't find a value whose row is there but damaged, nor anything of a message whose own JSON can't be read, nor a step of a reply that was still open in the new backup.
   A value or step the older backup lacks too, or can't read either, isn't listed, since that backup can't bring it back.

@@ -11819,9 +11819,9 @@ export declare class MissingValuesRepair {
    * @param missing What `MissingValues.script` wrote.
    * @param source Where to read the values.
    * @param signal Stops before the next value.
-   * @returns A promise that resolves when it is done or stopped.
+   * @returns A promise of how many values and steps came back, which resolves when it is done or stopped.
    */
-  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number>;
 }
 
 /** Counts what came of a repair, without any content. */
@@ -13320,9 +13320,9 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param missing What `MissingValues.script` wrote.
    * @param source Where to read the values.
    * @param signal Stops before the next value.
-   * @returns A promise that resolves when it is done or stopped.
+   * @returns A promise of how many values and steps came back, which resolves when it is done or stopped.
    */
-  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number>;
 
   /**
    * Waits for the reclaim that runs, and the one requested after it, to end.

@@ -9,20 +9,24 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { IDailyBackupRepair } from "@noldova/desktop.runtime";
-import { BackupContents, type DatabaseContext, MissingValues } from "@noldova/teamrun.core";
+import { BackupContents, type DatabaseContext, type IEventSink, MissingValues } from "@noldova/teamrun.core";
+import { Event, EventName } from "@noldova/teamrun.protocol";
 
 export class DailyBackupRepair implements IDailyBackupRepair {
   public readonly script: string = MissingValues.script;
   private readonly database: DatabaseContext;
+  private readonly events: IEventSink;
 
-  public constructor(database: DatabaseContext) {
+  public constructor(database: DatabaseContext, events: IEventSink) {
     this.database = database;
+    this.events = events;
   }
 
   public async repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void> {
     const older = new DatabaseSync(backup, { readOnly: true });
     try {
-      await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal);
+      if (await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal) > 0)
+        this.events.publish(new Event(EventName.StateResyncRequested, null));
     }
     finally {
       older.close();

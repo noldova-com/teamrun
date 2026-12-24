@@ -135,7 +135,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.messageShortening.start();
   }
 
-  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void> {
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number> {
     return new MissingValuesRepair(this.messageTable, this.pace, this.log).runAsync(missing, source, signal);
   }
 
