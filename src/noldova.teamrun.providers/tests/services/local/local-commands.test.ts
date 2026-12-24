@@ -8,9 +8,10 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
+import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SharedMcpSelection, SharedMcpValues, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { LeftWork, SharedMcpSelection, SharedMcpValues, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.providers";
 
@@ -761,21 +762,25 @@ export class LocalCommandsTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
-  public async endsWhatACommandLeftRunningAfterItsShellEndedWhenTheChatClosesAsync(holdsOutput: boolean): Promise<void> {
-    const command = process.platform === "win32"
-      ? `$p = Start-Process ping -ArgumentList '-n 600 127.0.0.1' -PassThru ${holdsOutput ? "-NoNewWindow" : "-WindowStyle Hidden"}; `
-        + "Set-Content written $p.Id; Move-Item written child"
-      : `sleep 600 ${holdsOutput ? String.empty : "> /dev/null 2>&1 "}& echo $! > written; mv written child`;
-    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command, background: true }), { text: "Waiting." });
+  public async listsWhatACommandLeftAndEndsItWithTheChatOnlyWhileItHoldsTheOutputAsync(holdsOutput: boolean): Promise<void> {
+    await using chat = await SharedChat.startAsync(SharedChat.call("run_command", { command: "npm start", background: true }), { text: "Waiting." });
+    let stops = 0;
+    chat.starter.endsCommands = true;
+    chat.starter.heldOutput = holdsOutput ? new PassThrough() : null;
+    chat.starter.commandLeft = new LeftWork(new Promise(() => undefined), () => {
+      stops++;
+      return Promise.reject(new Error("The programs can't be listed."));
+    }, () => undefined);
 
     const result = await chat.runAsync([], { mode: "allow-all" });
     await LocalCommandsTests.endedAsync(chat);
-    const left = await LocalCommandsTests.childAsync(chat);
-    const ran = StdioMcpServer.isRunning(left);
+    await Wait.until(() => chat.listener.taskStarts.length === 2, "What the command left wasn't listed.");
+    const early = stops;
     await chat.adapter.closeSessions([String(result.nativeSessionId)]);
 
-    Assert.isTrue(ran);
-    await Wait.reachAsync(() => !StdioMcpServer.isRunning(left), "What the command left still runs.");
+    const [command, left] = chat.listener.taskStarts;
+    Assert.areEqual(JSON.stringify([`${command?.taskId}:left`, "npm start", true]), JSON.stringify([left?.taskId, left?.command, left?.isLeft]));
+    Assert.areEqual(JSON.stringify([0, holdsOutput ? 1 : 0]), JSON.stringify([early, stops]));
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Completed]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
   }
 

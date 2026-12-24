@@ -632,6 +632,25 @@ export declare class SaveUnfinishedException extends CoreException {
 }
 
 /**
+ * Something a finished command left running survived its stop.
+ */
+export declare class LeftWorkRunningException extends CoreException {
+  /**
+   * The exception's name, `"LeftWorkRunningException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+  /**
+   * The ids of the processes that still run.
+   */
+  public readonly processIds: readonly number[];
+
+  /**
+   * @param processIds The ids of the processes that still run.
+   */
+  public constructor(processIds: readonly number[]);
+}
+
+/**
  * The worker thread that prepares a message ended without an answer, so the message stays whole.
  */
 export declare class MessageWorkerException extends CoreException {
@@ -12364,6 +12383,62 @@ export declare class MovableCommand {
 }
 
 /**
+ * What reports background tasks to Core: the part of `ITurnListener` that tells their start, output and end.
+ */
+export type ITaskListener = Pick<ITurnListener, "onTaskStartedAsync" | "onTaskOutput" | "onTaskEndedAsync">;
+
+/**
+ * The programs a finished command left running, such as a server it started in the background.
+ */
+export declare class LeftWork {
+  /**
+   * Resolves, never rejects, with `true` once nothing of it runs any more, or with `false` once it can no longer be followed.
+   */
+  public readonly ended: Promise<boolean>;
+
+  /**
+   * Initializes the leftover.
+   * @param ended Resolves with `true` when it ends and with `false` when it is lost.
+   * @param stop Ends it, and resolves with the ids of the processes that still run.
+   * @param listen Passes on what it writes to the command's output from now on.
+   */
+  public constructor(ended: Promise<boolean>, stop: () => Promise<readonly number[]>, listen: (write: (text: string) => void) => void);
+
+  /**
+   * Ends everything the command left.
+   * @returns The ids of the processes that still run; none when everything ended.
+   */
+  public stopAsync(): Promise<readonly number[]>;
+
+  /**
+   * Passes on what the programs write to the command's output from now on.
+   * @param write Receives each text.
+   */
+  public onOutput(write: (text: string) => void): void;
+}
+
+/**
+ * Lists what a finished command left running as a task of its own, until it ends.
+ */
+export declare class LeftTask {
+  private constructor();
+
+  /**
+   * Waits for what a command left, and lists it until it ends; does nothing when the command left nothing. Its stop rejects with a
+   * `LeftWorkRunningException` while something still runs, and the task then stays listed.
+   * @param listener Receives the task's start, output and end.
+   * @param commandId The command's id within its reply.
+   * @param command The command line, which names the task.
+   * @param launched When the command was started, in milliseconds since the epoch.
+   * @param leaving Resolves with what the command left, or `null`.
+   * @param description What the command was for, or `null`, the default.
+   * @returns Resolves once the task's end was told, or at once when there is none; rejects when the listener does.
+   */
+  public static followAsync(listener: ITaskListener, commandId: string, command: string, launched: number, leaving: Promise<LeftWork | null>,
+    description?: string | null): Promise<void>;
+}
+
+/**
  * A command an adapter reports running in the background: the provider's id for it, its command
  * line, and how to stop it through the provider or the process that owns it.
  */
@@ -19075,6 +19150,11 @@ export interface IRunningCommand {
    * Resolves, never rejects, with how the command ended, including when it couldn't start.
    */
   readonly exited: Promise<CommandExit>;
+
+  /**
+   * Resolves, never rejects, once the command has ended, with what it left running, or `null` when it left nothing.
+   */
+  readonly left: Promise<LeftWork | null>;
 
   /**
    * Ends the command and what it started.

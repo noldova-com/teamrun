@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import { PassThrough } from "node:stream";
+
+import type { LeftWork } from "@noldova/teamrun.core";
 import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, StartedProcess } from "@noldova/teamrun.providers";
 
 import { LocalShell } from "../../src/services/local/local-shell.js";
@@ -23,6 +26,8 @@ export class TrackedProcessStarter implements IProcessStarter {
   public endsCommands: boolean = false;
   public playsCommands: boolean = false;
   public commandOutput: string = String.empty;
+  public commandLeft: LeftWork | null = null;
+  public heldOutput: PassThrough | null = null;
   public heldCommands: Promise<void> = Promise.resolve();
   private readonly signals: Map<string, PromiseWithResolvers<void>> = new Map<string, PromiseWithResolvers<void>>();
   private readonly programs: RealProgram[] = [];
@@ -80,9 +85,11 @@ export class TrackedProcessStarter implements IProcessStarter {
 
   private ended(): StartedProcess {
     const started = new StartedProcess();
+    if (!Object.isNull(this.heldOutput))
+      started.listen(this.heldOutput, new PassThrough().end());
     void this.heldCommands.then(() => {
       started.stdout.write(this.commandOutput);
-      started.end(0, null);
+      started.end(0, null, Promise.resolve(this.commandLeft));
     });
     return started;
   }

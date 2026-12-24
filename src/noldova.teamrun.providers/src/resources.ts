@@ -671,6 +671,7 @@ export class Resources {
   public static readonly acpTerminalCommandSeparator: string = " ";
   public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
   public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
+  public static readonly lateOutputLimit: number = 65_536;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
