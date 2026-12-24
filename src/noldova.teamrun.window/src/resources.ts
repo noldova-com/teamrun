@@ -3787,7 +3787,7 @@ export class Resources {
   }
 
   public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
-    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. Putting files back stopped partway, and these may be the only copy.`;
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
   }
 
   public static formatUnusedCheckpointsKept(folder: string | null): string {
