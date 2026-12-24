@@ -212,7 +212,7 @@ describe("HistoryComponent as a second step joins the row of an opened one", () 
       { name: "a command's output", first: command },
       { name: "a thought", first: thought }
     ].flatMap(t => [1, 2].map(frames => ({ ...t, frames }))))("keeps $name in place as a step joins in animation frame $frames after a scroll", async ({ first, frames }) => {
-      await openAsync(first, 4, 4);
+      await openAsync(first, 6, 6);
       await cdp().send("Emulation.setCPUThrottlingRate", { rate: 8 });
       await joinAfterScrollAsync(first, 200, frames);
 

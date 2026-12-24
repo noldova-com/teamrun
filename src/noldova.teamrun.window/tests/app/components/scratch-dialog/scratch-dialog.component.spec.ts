@@ -23,6 +23,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -577,7 +578,7 @@ describe("ScratchDialogComponent", () => {
         }]]);
 
       for (const isTicked of [false, true]) {
-        await gestures.get(name)!();
+        await Required.of(gestures.get(name))();
         expect(box.checked).toBe(isTicked);
         await userEvent.click(label);
         await Wait.until(() => expect(box.checked).toBe(!isTicked));

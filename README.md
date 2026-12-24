@@ -880,11 +880,9 @@ These Window tests take over 1 second:
 | `history-message.component.spec.ts`: "reveals a working reply's text at the streaming pace in the kit's bursts…", both cases | 1.3 s and 2.3 s | It reveals the text at the streaming pace, in the kit's bursts at least 48 ms apart, with batches six frames apart. |
 | `conversation.component.spec.ts`: "loads the code languages replies use most once the window is idle…" | 1.1 s | It waits for the idle preload to compile the preloaded languages. |
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
-| `history-light-rows.spec.ts`: "are drawn by a fast scroll and give way to full rows…" | 1.2 s, the median of 10 runs | It opens 240 messages and scrolls fast through them, then gives the light rows 24 frames to become full. |
-| `history-light-rows.spec.ts`: "keep the keyboard focus in the row it is in or goes to…" | 1.2 s, the median of 10 runs | It scrolls through 240 messages the same way, with the focus in a row, and gives the light rows 24 frames to become full. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
-| `history-waiting-words.spec.ts`: "leaves out the text first, then From…", three cases, and "keeps the time worked whole on an open line…", both cases | 2.7 s to 2.9 s | Each draws the chat at over 160 widths, 4 px apart, and measures the row at every one. |
+| `history-waiting-words.spec.ts`: "leaves out the text first, then From…", six cases, and "keeps the time worked whole on an open line…", four cases | 1.4 s to 1.6 s | Each draws the chat at about 80 widths, 4 px apart, and measures the row at every one. |
 | `history-ended-rows.spec.ts`: "shows a cut name or department in full in a tooltip…" | 1.0 s | It hovers eleven cut names, departments and labels with the real pointer and waits for each tooltip. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
