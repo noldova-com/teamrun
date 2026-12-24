@@ -934,6 +934,13 @@ export class Resources {
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly cardSlotKind: string = "card";
+  public static readonly imageSlotKind: string = "image";
+  public static readonly imagesSlotKind: string = "images";
+  public static readonly errorSlotKind: string = "error";
+  public static readonly stoppedSlotKind: string = "stopped";
+  public static readonly approvalsSlotKind: string = "approvals";
+  public static readonly steeredSlotKind: string = "steered";
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly nothingSlot: string = "nothing";

@@ -254,7 +254,8 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (segment of errorSegments(); track segment.key) {
-    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)">
+    <ng-template [nolMessageSlot]="errorSlotOf(segment)" [nolMessageSlotAttached]="stoppedErrors().has(segment.detail)"
+      [nolMessageSlotKind]="stoppedErrors().has(segment.detail) ? resources.stoppedSlotKind : resources.errorSlotKind">
       @if (areSlotsShown() && stoppedErrors().has(segment.detail)) {
         <p class="reply-stopped" role="status">{{ errorTextOf(segment.requiredDetail) }}</p>
       } @else if (areSlotsShown()) {
@@ -287,7 +288,7 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (unsent of unsentMessages(); track unsent.sequence) {
-    <ng-template [nolMessageSlot]="resources.formatUnsentSlot(unsent.sequence)">
+    <ng-template [nolMessageSlot]="resources.formatUnsentSlot(unsent.sequence)" [nolMessageSlotKind]="resources.errorSlotKind">
       @if (areSlotsShown()) {
         <div class="reply-error">
           <span class="reply-error-glyph material-symbols-rounded" aria-hidden="true">{{ resources.replyErrorGlyph }}</span>
@@ -299,14 +300,14 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (entry of generatedImageEntries(); track entry.key) {
-    <ng-template [nolMessageSlot]="imageSlotOf(entry.key)">
+    <ng-template [nolMessageSlot]="imageSlotOf(entry.key)" [nolMessageSlotKind]="resources.imageSlotKind">
       @if (areSlotsShown()) {
         <nol-teamrun-image-preview class="reply-image" [image]="entry.image" [images]="generatedImageList()" />
       }
     </ng-template>
   }
   @for (entry of missingImages(); track entry.key) {
-    <ng-template [nolMessageSlot]="imageSlotOf(entry.key)">
+    <ng-template [nolMessageSlot]="imageSlotOf(entry.key)" [nolMessageSlotKind]="resources.errorSlotKind">
       @if (areSlotsShown()) {
         <div class="reply-error reply-image-missing">
           <span class="reply-error-glyph material-symbols-rounded" aria-hidden="true">{{ resources.replyErrorGlyph }}</span>
@@ -322,7 +323,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (plan(); as plan) {
     @if (planSegment(); as segment) {
-      <ng-template [nolMessageSlot]="planSlotOf(segment.key)">
+      <ng-template [nolMessageSlot]="planSlotOf(segment.key)" [nolMessageSlotKind]="resources.cardSlotKind">
         @if (areSlotsShown()) {
           <nol-teamrun-plan-card class="reply-plan" [plan]="plan" [open]="isPlanOpen()" [revealStart]="ownsPlanFocus() ? flashStart() : null" [revealRow]="message().sequence" [mentions]="mentions()"
             [fileLinks]="true" [shellRuns]="runsShell()" (toggled)="togglePlan()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
@@ -351,7 +352,7 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.linkCardSlot">
+  <ng-template [nolMessageSlot]="resources.linkCardSlot" [nolMessageSlotKind]="resources.cardSlotKind">
     @if (areSlotsShown()) {
       @if (linkCard(); as card) {
         <div class="link-card">
@@ -361,7 +362,7 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.pagesSlot">
+  <ng-template [nolMessageSlot]="resources.pagesSlot" [nolMessageSlotKind]="resources.cardSlotKind">
     @if (areSlotsShown()) {
       <div class="pages">
         @for (card of pageCards(); track card.pageId) {
@@ -370,7 +371,7 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.filesSlot">
+  <ng-template [nolMessageSlot]="resources.filesSlot" [nolMessageSlotKind]="resources.cardSlotKind">
     @if (areSlotsShown()) {
       <nol-teamrun-edited-files class="reply-files" [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
     }
@@ -402,7 +403,7 @@ LICENSE file in the root directory of this source tree.
       </p>
     }
   </ng-template>
-  <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
+  <ng-template [nolMessageSlot]="resources.writtenImagesSlot" [nolMessageSlotKind]="resources.imagesSlotKind">
     @if (areSlotsShown()) {
       <div class="written-images">
         @for (image of writtenImages(); track image.key) {
@@ -412,7 +413,7 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {
-    <ng-template [nolMessageSlot]="approvalsSlotOf(group.key)">
+    <ng-template [nolMessageSlot]="approvalsSlotOf(group.key)" [nolMessageSlotKind]="resources.approvalsSlotKind">
       @if (areSlotsShown()) {
         <nol-teamrun-reply-approvals [reply]="message()" [ids]="group.ids" [controls]="state()" (focused)="approachApproval($event)" [mentions]="mentions()"
           (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" />
@@ -422,7 +423,7 @@ LICENSE file in the root directory of this source tree.
   @for (steer of steers(); track steer.id) {
     @let received = steerReceivedOf(steer);
     <ng-template [nolMessageSlot]="resources.formatSteerSlot(steer.id)" [nolMessageSlotAttached]="attachedSlots().has(resources.formatSteerSlot(steer.id))"
-      [nolMessageSlotLine]="received !== null">
+      [nolMessageSlotLine]="received !== null" [nolMessageSlotKind]="received === null ? resources.steeredSlotKind : null">
       @if (received !== null) {
         @if (steerRows(); as rows) {
           @for (reply of received.replies; track $index) {
