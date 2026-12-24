@@ -73,8 +73,8 @@ describe("BackgroundTasksViewComponent's reminders", () => {
 
   it("lists the chat's reminders between Running and Finished, with whose they are and when they're due", async () => {
     const at = (minutes: number): string => new Date(now + minutes * minute).toISOString();
-    await createAsync([new BackgroundTask("t1", chatId, "m1", "claude", "npm run dev", BackgroundTaskStatus.Running, null, at(-2), null),
-      new BackgroundTask("t2", chatId, "m1", "claude", "npm test", BackgroundTaskStatus.Completed, 0, at(-2), at(-1))]);
+    await createAsync([new BackgroundTask("t1", chatId, "m1", "claude", "npm run dev", BackgroundTaskStatus.Running, null, at(-2), null, ""),
+      new BackgroundTask("t2", chatId, "m1", "claude", "npm test", BackgroundTaskStatus.Completed, 0, at(-2), at(-1), "")]);
 
     await Wait.until(() => expect(texts(".tasks-title")).toEqual(["Running", "Reminders", "Finished"]));
     expect([texts(".tasks-reminders .tasks-count"), texts(".reminder-due"), element().querySelector(".tasks-empty")])
