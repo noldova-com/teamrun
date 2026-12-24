@@ -73,8 +73,8 @@ describe("KeptBackups", () => {
     expect([context.questions.length, asked]).toEqual([1, []]);
   });
 
-  it.each([[[]], [[unread]]])("asks nothing when there is none to let go", async kept => {
-    await start(kept).letGoAsync();
+  it.each([0, 1])("asks nothing when it keeps %i backups that couldn't be read and no other", async count => {
+    await start([unread].slice(0, count)).letGoAsync();
 
     expect([context.questions.length, asked]).toEqual([0, []]);
   });
