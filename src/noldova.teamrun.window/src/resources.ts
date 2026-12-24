@@ -88,7 +88,8 @@ export class Resources {
   public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
   public static readonly lightWorkedSelector: string = ".name-fit";
   public static readonly lightMinimumSelector: string = ".name-minimum > span";
-  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby"];
+  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby", "data-nol-fills-above"];
+  public static readonly lightLeftClass: string = "nol-markdown-gradual";
   public static readonly dateTimeAttribute: string = "datetime";
   public static readonly labelAttribute: string = "aria-label";
   public static readonly workedAttribute: string = "data-worked";
