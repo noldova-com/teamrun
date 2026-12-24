@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { createServer, request } from "node:http";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, sep } from "node:path";
+import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { FolderReference, ListRequest } from "@noldova/checkpoints.protocol";
@@ -373,6 +374,29 @@ export class RuntimePartTests {
     await drives.refreshAsync();
 
     Assert.areEqual("true", reads.map(t => t.aborted).join("|"));
+  }
+
+  @TestMethod
+  public async startsAndStopsTheDrivesTheWholeRuntimeUsesByDefault(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const calls: string[] = [];
+    const start = mock.method(KnownDrives.shared, "start", () => calls.push("start"));
+    const stop = mock.method(KnownDrives.shared, "stop", () => calls.push("stop"));
+    try {
+      const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+      await part.activateAsync(context);
+      Assert.areEqual("start", calls.join("|"));
+      await part.deactivateAsync();
+
+      Assert.areEqual("start|stop", calls.join("|"));
+    }
+    finally {
+      start.mock.restore();
+      stop.mock.restore();
+    }
   }
 
   @TestMethod

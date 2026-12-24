@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
@@ -96,6 +97,39 @@ export class KnownDrivesTests {
     finally {
       list.mock.restore();
       kind.mock.restore();
+    }
+  }
+
+  @TestMethod
+  @TestData("list", "mountvol.exe|net.exe|subst.exe")
+  @TestData("type", "powershell.exe")
+  public async endsTheProgramsItAsksWithByDefaultAsItStops(question: string, programs: string): Promise<void> {
+    const signals = new Map<string, AbortSignal | undefined>();
+    const asked = Promise.withResolvers<void>();
+    const run = mock.method(DriveTargets, "runAsync", (file: string, _: readonly string[], options: ExecFileOptionsWithStringEncoding) => {
+      const program = file.slice(file.lastIndexOf("\\") + 1);
+      if (question === "type" && program !== programs)
+        return Promise.resolve("");
+      signals.set(program, options.signal);
+      if (signals.size === programs.split("|").length)
+        asked.resolve();
+      return new Promise<string>((_resolve, reject) => options.signal?.addEventListener("abort", () => reject(new Error("ended")), { once: true }));
+    });
+    try {
+      const drives = new KnownDrives(undefined, "win32", "C:\\Windows");
+      drives.start();
+      const learning = drives.learnAsync("G");
+      await asked.promise;
+      const before = [...signals.values()].map(t => t?.aborted);
+      drives.stop();
+
+      Assert.areEqual(programs, [...signals.keys()].join("|"));
+      Assert.isTrue(before.every(t => t === false));
+      Assert.isTrue([...signals.values()].every(t => t?.aborted === true));
+      await learning;
+    }
+    finally {
+      run.mock.restore();
     }
   }
 
