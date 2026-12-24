@@ -9,7 +9,7 @@
 import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DriveTargets, ShareWalk } from "@noldova/teamrun.core";
+import { type DriveList, DriveTargets, ShareWalk } from "@noldova/teamrun.core";
 
 @TestClass
 export class DriveTargetsTests {
@@ -99,33 +99,33 @@ export class DriveTargetsTests {
     const drives = await DriveTargetsTests.listing({}).listAsync();
 
     Assert.areEqual(JSON.stringify([["C", null], ["R", null], ["Q", "\\\\localhost\\C$"], ["T", "\\\\192.0.2.1\\my plans"], ["S", "C:\\Windows"], ["U", "\\\\files\\plans\\old"]]),
-      JSON.stringify([...drives].map(([letter, drive]) => [letter, drive.target])));
+      JSON.stringify([...drives.drives].map(([letter, drive]) => [letter, drive.target])));
   }
 
   @TestMethod
-  @TestData("mountvol.exe", "QSTU")
-  @TestData("net.exe use", "CRSU")
-  @TestData("net.exe use T:", "CQRSU")
-  @TestData("subst.exe", "CQRT")
-  public async leavesOutTheDrivesOfAQuestionThatFailsOrNeverAnswersAndListsTheOthers(call: string, letters: string): Promise<void> {
+  @TestData("mountvol.exe", "QSTU,,false")
+  @TestData("net.exe use", "CRSU,,false")
+  @TestData("net.exe use T:", "CQRSU,T,true")
+  @TestData("subst.exe", "CQRT,,false")
+  public async saysWhichQuestionFailedOrNeverAnsweredAndListsTheOtherDrives(call: string, told: string): Promise<void> {
     const lists = await Promise.all([DriveTargetsTests.listing({ [call]: null }, 30_000), DriveTargetsTests.listing({ [call]: "silent" }, 1)].map(t => t.listAsync()));
 
-    Assert.areEqual(`${letters}|${letters}`, lists.map(t => [...t.keys()].sort().join("")).join("|"));
+    Assert.areEqual(`${told}|${told}`, lists.map(t => DriveTargetsTests.told(t)).join("|"));
   }
 
   @TestMethod
-  public async leavesOutADriveWhoseTargetWindowsCannotPrintOrNoLongerKnows(): Promise<void> {
+  public async namesADriveWhoseTargetWindowsCannotPrintOrNoLongerKnowsAsUnclear(): Promise<void> {
     const unprinted = await DriveTargetsTests.listing({ "net.exe use Q:": "Remote name       \\\\files\\pr\uFFFDf\r\n", "subst.exe": "R:\\: => C:\\work\\?\r\n" }).listAsync();
     const gone = await DriveTargetsTests.listing({ "net.exe use Q:": "" }).listAsync();
 
-    Assert.areEqual("CT|CRSTU", [unprinted, gone].map(t => [...t.keys()].sort().join("")).join("|"));
+    Assert.areEqual("CT,QR,true|CRSTU,Q,true", [unprinted, gone].map(t => DriveTargetsTests.told(t)).join("|"));
   }
 
   @TestMethod
   public async listsTheRealWindowsOwnDriveAndNoneWhereThereIsNoWindows(): Promise<void> {
     const drives = await new DriveTargets(undefined, undefined, 30_000).listAsync();
 
-    Assert.areEqual(process.platform === "win32" ? "null" : "undefined", String(drives.get(DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase())?.target));
+    Assert.areEqual(process.platform === "win32" ? "null" : "undefined", String(drives.drives.get(DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase())?.target));
   }
 
   @TestMethod
@@ -154,6 +154,10 @@ export class DriveTargetsTests {
     const letter = DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase();
 
     Assert.areEqual(process.platform === "win32" ? true : "no Windows", await new DriveTargets(undefined, undefined, 60_000).isLocalAsync(letter).catch(() => "no Windows"));
+  }
+
+  private static told(list: DriveList): string {
+    return [...[list.drives.keys(), list.unclear].map(t => [...t].sort().join("")), list.isWhole].join(",");
   }
 
   private static listing(changed: Readonly<Record<string, string | null>>, limit?: number): DriveTargets {

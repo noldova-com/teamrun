@@ -13271,12 +13271,12 @@ export declare class DriveTargets {
 
   /**
    * Asks for all drives at once: the local ones, the mapped ones and those a `subst` command made, within the one limit. It never fails.
-   * @returns The drives by letter. A drive Windows doesn't tell in time, or whose target it can't print, is missing.
+   * @returns The drives, those Windows named without a target TeamRun can use, and whether all three questions were answered.
    */
-  public listAsync(): Promise<ReadonlyMap<string, KnownDrive>>;
+  public listAsync(): Promise<DriveList>;
 
   /**
-   * Asks for a drive's type, as `Win32_LogicalDisk` gives it, for a drive that `listAsync` doesn't tell.
+   * Asks for a drive's type, as `Win32_LogicalDisk` gives it, for a drive that the list of `listAsync` lacks.
    * @param letter The drive's letter.
    * @returns `false` for a network drive, `true` for any other type, such as a local or removable disk, or `null` when Windows knows no such drive
    * or no type for it.
@@ -13300,6 +13300,37 @@ export declare class KnownDrive {
 }
 
 /**
+ * What Windows told about this computer's drives.
+ */
+export declare class DriveList {
+  /**
+   * The drives by letter, in upper case.
+   */
+  public readonly drives: ReadonlyMap<string, KnownDrive>;
+  /**
+   * The letters of the mapped and `subst` drives whose target Windows didn't tell or can't print.
+   */
+  public readonly unclear: ReadonlySet<string>;
+  /**
+   * Whether Windows answered for the local, the mapped and the `subst` drives.
+   */
+  public readonly isWhole: boolean;
+  /**
+   * @param drives The drives by letter; none by default.
+   * @param unclear The letters without a usable target; none by default.
+   * @param isWhole Whether Windows answered every question; false by default.
+   */
+  public constructor(drives?: ReadonlyMap<string, KnownDrive>, unclear?: ReadonlySet<string>, isWhole?: boolean);
+
+  /**
+   * Tells whether Windows answered every question and named the drive in none of its answers.
+   * @param letter The drive's letter, in upper case.
+   * @returns Whether it did.
+   */
+  public lacks(letter: string): boolean;
+}
+
+/**
  * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
  * nothing.
  */
@@ -13315,22 +13346,22 @@ export declare class KnownDrives {
    * @param platform The platform, as `process.platform` names it, which it is by default.
    * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
    * @param now Gives the time in milliseconds; a clock that never goes back by default.
-   * @param isLocalAsync Tells whether a drive missing from the list is one of this computer, or `null` without an answer;
+   * @param isLocalAsync Tells whether a drive the list lacks is one of this computer, or `null` without an answer;
    * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
    */
-  public constructor(listAsync?: () => Promise<ReadonlyMap<string, KnownDrive>>, platform?: string, systemRoot?: string, now?: () => number,
+  public constructor(listAsync?: () => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
     isLocalAsync?: (letter: string) => Promise<boolean | null>);
 
   /**
    * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
    * @param letter The drive's letter, in upper case.
-   * @returns The drive, or `null` for one that isn't known and for a network drive missing from the list.
+   * @returns The drive, or `null` for one that isn't known and for a network drive the list lacks.
    */
   public find(letter: string): KnownDrive | null;
 
   /**
-   * Reads the drives again as `refreshAsync` does, and asks for the type of a drive that is missing from them, such as a cloud drive. It asks until
-   * Windows answers, at most once in `Resources.driveListAge` milliseconds, and keeps the answer until the drive is listed.
+   * Reads the drives again as `refreshAsync` does, and asks for the type of a drive the list lacks, such as a cloud drive. It asks until Windows
+   * answers, at most once in `Resources.driveListAge` milliseconds, and keeps the answer while the list lacks the drive.
    * @param letter The drive's letter, in upper case.
    * @returns A promise that settles once the drive is read; it never fails.
    */
