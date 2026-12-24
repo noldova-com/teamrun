@@ -43,6 +43,20 @@ describe("GroupActivityService", () => {
     expect([activity.openStats(), activity.lostFocus()]).toEqual([null, null]);
   });
 
+  it("counts a group as approached by the pointer first, and by the focus only while the pointer is on no other row or the keyboard moved it", () => {
+    const activity = TestBed.configureTestingModule({ providers: [GroupActivityService] }).inject(GroupActivityService);
+    const seen = (pointed: string | null, focused: string | null, isVisible: boolean): boolean => {
+      activity.pointedId.set(pointed);
+      activity.focusedId.set(focused);
+      activity.isFocusVisible.set(isVisible);
+      return activity.isApproached([SampleData.reply]);
+    };
+    const { id } = SampleData.reply;
+
+    expect([seen(id, null, false), seen(null, id, false), seen("other", id, false), seen("other", id, true), seen("other", "other", true), seen(null, null, false)])
+      .toEqual([true, true, false, true, false, false]);
+  });
+
   it("gives the work of a part as it was made first, and another part its own", () => {
     const context = SampleData.createContext();
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, GroupActivityService] });

@@ -9,6 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ReleaseRequest, Resources } from "@noldova/teamrun.providers";
 
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { DroppingServer } from "../../fixtures/dropping-server.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 
@@ -59,9 +60,6 @@ export class ReleaseRequestTests {
     await busy.text();
     const cut = await ReleaseRequest.send(server.url("/cut"), {});
     await Assert.throwsAsync(() => cut.text(), TypeError);
-    const closed = await DroppingServer.start(false, () => false);
-    const refusing = closed.url("/release");
-    await closed[Symbol.asyncDispose]();
     const fetching = globalThis.fetch;
     let asked = 0;
     globalThis.fetch = (input, init) => {
@@ -69,7 +67,8 @@ export class ReleaseRequestTests {
       return fetching(input, init);
     };
     try {
-      await Assert.throwsAsync(() => ReleaseRequest.send(refusing, {}), TypeError);
+      const refused = await Assert.throwsAsync(() => ReleaseRequest.send(`${ClosedPort.address}/release`, {}), TypeError);
+      Assert.areEqual("ECONNREFUSED", (refused.cause as NodeJS.ErrnoException).code);
     }
     finally {
       globalThis.fetch = fetching;

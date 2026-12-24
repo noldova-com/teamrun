@@ -10,10 +10,12 @@ import { Injectable, type WritableSignal, signal } from "@angular/core";
 import "@noldova/context.core";
 import type { Message } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../resources";
 import type { FooterFocus } from "../models/footer-focus";
 import type { OpenStats } from "../models/open-stats";
 import type { PartWork } from "../models/part-work";
 import type { ReplyPart } from "../models/reply-part";
+import type { ReplySection } from "../models/reply-section";
 
 @Injectable()
 export class GroupActivityService {
@@ -23,6 +25,7 @@ export class GroupActivityService {
 
   public readonly pointedId: WritableSignal<string | null> = signal(null);
   public readonly focusedId: WritableSignal<string | null> = signal(null);
+  public readonly isFocusVisible: WritableSignal<boolean> = signal(false);
 
   public readonly openStats: WritableSignal<OpenStats | null> = signal(null);
 
@@ -44,8 +47,10 @@ export class GroupActivityService {
       this.lostFocus.set(null);
   }
 
-  public isApproached(members: readonly Message[]): boolean {
-    return members.some(t => t.id === this.pointedId() || t.id === this.focusedId());
+  public isApproached(members: readonly Message[], joinedStart?: ReplySection): boolean {
+    const ids = members.map(t => t === joinedStart?.reply && !Object.isNull(joinedStart.end) ? Resources.formatSteerSlot(joinedStart.end.id) : t.id);
+    const pointed = this.pointedId();
+    return ids.some(t => t === pointed) || (Object.isNull(pointed) || this.isFocusVisible()) && ids.some(t => t === this.focusedId());
   }
 
   public isBlank(id: string): boolean {

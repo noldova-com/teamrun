@@ -31,6 +31,10 @@ nol-virtual-list {
   isolation: isolate;
 }
 
+nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows {
+  isolation: isolate;
+}
+
 nol-virtual-list:has(> .nol-virtual-list-viewport > .nol-virtual-list-rows > .nol-virtual-list-slot > .nol-virtual-list-row > nol-teamrun-work-line.ends-in-waiting.last-row:last-child) {
   --nol-teamrun-list-over: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-4) - var(--nol-space-1) - (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2));
   --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)) - var(--nol-teamrun-list-over));

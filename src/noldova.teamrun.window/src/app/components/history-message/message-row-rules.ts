@@ -541,12 +541,13 @@ export abstract class MessageRowRules {
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
     && Object.isNull(this.groupLive()));
-  protected readonly yieldsTime: Signal<boolean> = computed(() => {
+  protected readonly yieldsButtons: Signal<boolean> = computed(() => {
     const pointed = this.groupActivity?.pointedId() ?? null;
-    return !Object.isNull(pointed) && pointed !== this.message().id;
+    return !Object.isNull(pointed) && pointed !== this.rowKey();
   });
+  protected readonly yieldsTime: Signal<boolean> = computed(() => this.yieldsButtons() && this.groupActivity?.pointedId() !== Resources.otherRowId);
   protected readonly showsFooter: Signal<boolean> = computed(() => ChatDetails.footerAlways()
-    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers()) === true);
+    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers(), this.joinedStart()) === true);
   protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly);
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
   protected readonly liveOwnStep: Signal<ActivityEntry | null> = computed(() => {
@@ -738,6 +739,7 @@ export abstract class MessageRowRules {
     new RowClass(Resources.nameActiveRowClass, this.isNameActive()),
     new RowClass(Resources.waitsForTurnRowClass, this.waitsForTurn()),
     new RowClass(Resources.foldsLineRowClass, this.isFolded()),
+    new RowClass(Resources.yieldsButtonsRowClass, this.yieldsButtons()),
     new RowClass(Resources.yieldsTimeRowClass, this.yieldsTime())
   ]));
   private readonly isPlain: Signal<boolean> = computed(() => Object.isUndefined(this.currentPart()) && !this.isActive() && this.status() !== Status.Streaming
