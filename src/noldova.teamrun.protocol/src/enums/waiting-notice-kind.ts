@@ -9,5 +9,6 @@
 export enum WaitingNoticeKind {
   Command = "Command",
   SubAgent = "SubAgent",
-  Chat = "Chat"
+  Chat = "Chat",
+  Unreached = "Unreached"
 }

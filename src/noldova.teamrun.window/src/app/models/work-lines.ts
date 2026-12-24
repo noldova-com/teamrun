@@ -556,9 +556,9 @@ export class WorkLines {
   }
 
   private static taskEntry(message: Message, task: WakeTask, end: string | null, key: string): WorkEntry {
-    if (task.kind === ProtocolResources.wakeReminderTask)
+    if (task.kind === ProtocolResources.wakeReminderTask || task.kind === ProtocolResources.wakeUnreachedTask)
       return new WorkEntry(`${message.id}:${key}`, WorkEntryKind.Notice, message, message.createdAt,
-        Resources.formatTaskWakeLabel(task.kind, WorkLines.times.wakeTaskName(task, message.createdAt), task.ending), String.empty, task.text,
+        Resources.formatTaskWakeLabel(task.kind, WorkLines.times.wakeTaskName(task, message.createdAt), task.ending, task.teammateName), String.empty, task.text,
         null, [], [], false, false, [], null, undefined, null, null, task.kind);
     const isCommand = task.kind === ProtocolResources.wakeCommandTask;
     const lost = end !== ProtocolResources.wakeLostEnd ? null : isCommand ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;

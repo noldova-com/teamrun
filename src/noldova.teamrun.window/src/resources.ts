@@ -3418,7 +3418,12 @@ export class Resources {
     return JSON.stringify({ mcpServers: { teamrun: { type: "http", url, headers: { Authorization: "Bearer ${TEAMRUN_TOKEN}" } } } }, null, 2);
   }
 
-  public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
+  public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null, teammateName: string | null = null): string {
+    if (kind === ProtocolResources.wakeUnreachedTask) {
+      const writer = teammateName ?? "a teammate";
+      const missed = name ?? "its teammate";
+      return Object.isNull(ending) ? `Told ${writer} that its message didn't reach ${missed}` : `A message from ${writer} didn't reach ${missed}`;
+    }
     if (kind === ProtocolResources.wakeReminderTask)
       return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;
@@ -3431,16 +3436,19 @@ export class Resources {
     const { kind, name } = notice;
     if (kind === WaitingNoticeKind.Chat)
       return Object.isNull(name) ? "The work in another chat ended" : `The work in "${name}" ended`;
+    if (kind === WaitingNoticeKind.Unreached)
+      return Object.isNull(name) ? "A message reached no one" : `A message didn't reach ${name}`;
     const work = kind === WaitingNoticeKind.Command ? "Background task" : "Sub-agent";
     return Object.isNull(name) ? `${work} ended` : `${work} "${name}" ended`;
   }
 
-  public static formatTasksWakeLabel(count: number, failed: number, agents: number = 0, reminders: number = 0): string {
-    const finished = count - agents - reminders;
+  public static formatTasksWakeLabel(count: number, failed: number, agents: number = 0, reminders: number = 0, unreached: number = 0): string {
+    const finished = count - agents - reminders - unreached;
     return [
       ...finished === 0 ? [] : [Resources.formatBackgroundTasks(finished)],
       ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
       ...reminders === 0 ? [] : [Resources.formatWorkReminders(reminders)],
+      ...unreached === 0 ? [] : [Resources.formatWorkTeamRunNotes(unreached)],
       ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
     ].join(Resources.workSeparator);
   }
@@ -5410,6 +5418,10 @@ export class Resources {
 
   public static formatWorkReminders(count: number): string {
     return `${count} ${count === 1 ? "reminder" : "reminders"}`;
+  }
+
+  public static formatWorkTeamRunNotes(count: number): string {
+    return `${count} ${count === 1 ? "note" : "notes"} from TeamRun`;
   }
 
   public static formatWorkSubAgents(count: number): string {

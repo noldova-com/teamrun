@@ -903,7 +903,7 @@ export class SendPlannerTests {
   }
 
   @TestMethod
-  public async startsNoOneWhenAReplyAddressesTheTeammateItsTurnSentToOrTheTeammateWhoseMessageItAnswers(): Promise<void> {
+  public async startsNoOtherTeammateWhenAReplyAddressesTheOneItsTurnSentToOrTheOneWhoseMessageItAnswers(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
@@ -924,9 +924,10 @@ export class SendPlannerTests {
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await crossed[0];
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(3, host.adapter.requests.length);
     const [, reported, ...firstRest] = await SendPlannerTests.chatAsync(host, first.id);
     Assert.isDefined(reported);
     Assert.areEqual(bob.id, reported.mentions.map(t => t.teammateId).join(","));
@@ -936,7 +937,8 @@ export class SendPlannerTests {
     const [, answered, ...secondRest] = await SendPlannerTests.chatAsync(host, second.id);
     Assert.isDefined(answered);
     Assert.areEqual(alice.id, answered.mentions.map(t => t.teammateId).join(","));
-    Assert.areEqual(0, secondRest.length);
+    Assert.areEqual(JSON.stringify([null, bob.id]), JSON.stringify(secondRest.map(t => t.teammateId)));
+    Assert.areEqual(Resources.unreachedNote, secondRest[1]?.details[0]?.text);
     Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice.id)));
   }
 

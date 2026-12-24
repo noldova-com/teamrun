@@ -5682,6 +5682,10 @@ export declare class Resources {
   public static readonly reminderRunWait: number;
   public static readonly reminderChatWait: number;
   public static readonly reminderNote: string;
+  /**
+   * The note on the reply of a teammate TeamRun told that a line in its last reply reached no one.
+   */
+  public static readonly unreachedNote: string;
   public static readonly reminderReplyStopped: string;
   public static readonly reminderProviderOff: string;
   /**
@@ -18051,6 +18055,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * the work to them: the reply keeps its resolved mentions, and each other teammate it names joins the conversation and replies after
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
+ * A line for a teammate that wrote to the reply's teammate from another chat starts no one either. Unless the reply goes back to that chat by itself, or its
+ * turn sent that teammate a message, a stored wake tells the reply's teammate so in a turn of its own, with the chat to write to; that turn gets no such wake.
  */
 export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {

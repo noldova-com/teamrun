@@ -237,6 +237,7 @@ export class Resources {
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly wakeReminderTask: string = "reminder";
+  public static readonly wakeUnreachedTask: string = "unreached";
   public static readonly endingField: string = "ending";
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";

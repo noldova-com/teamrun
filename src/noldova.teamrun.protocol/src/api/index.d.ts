@@ -2522,6 +2522,11 @@ export declare class Resources {
    */
   public static readonly wakeReminderTask: string;
   /**
+   * The `kind` in `wakeTask` of the wake that tells a teammate that a line in its reply reached no one: `unreached`. Its `name` holds the names the line
+   * was for, and its `teammateName` the teammate that wrote it.
+   */
+  public static readonly wakeUnreachedTask: string;
+  /**
    * Name of the field carrying how a sub-agent or background command ended, in words: `ending`.
    */
   public static readonly endingField: string;
@@ -8665,6 +8670,8 @@ export declare enum InstructionKey {
   WakeCommandLost = "WakeCommandLost",
   /** A sub-agent lost to a restart; its first words are locked. */
   WakeSubAgentLost = "WakeSubAgentLost",
+  /** The notice that a reply's line for a teammate that wrote from another chat reached no one. */
+  WakeUnreached = "WakeUnreached",
   /** The session's own summary at the start of a handover. */
   HandoverSummary = "HandoverSummary",
   /** The line on the messages a handover leaves out. */
@@ -19060,7 +19067,9 @@ export declare enum WaitingNoticeKind {
   /** A sub-agent of the chat. */
   SubAgent = "SubAgent",
   /** The replies the chat waited for in another chat. */
-  Chat = "Chat"
+  Chat = "Chat",
+  /** A line in a teammate's reply that reached no one. */
+  Unreached = "Unreached"
 }
 
 /** One thing that ended while the person had agents stopped: its notice starts the chat's next turn after Resume. */

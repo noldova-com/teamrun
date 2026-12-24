@@ -619,12 +619,13 @@ export class AgentStopsTests {
     await AgentStopsTests.addReadyAsync(host, chat, "wake-2", "Reply", "gone", null);
     await AgentStopsTests.addReadyAsync(host, chat, "wake-3", "SubAgent", chat.id, "Explore");
     await AgentStopsTests.addReadyAsync(host, chat, "wake-4", "Command", chat.id, null);
+    await AgentStopsTests.addReadyAsync(host, chat, "wake-5", "Unreached", chat.id, "Alice");
     const before = await AgentStopsTests.noticesAsync(host, chat);
 
     await host.engine.stopAgentsAsync();
 
     Assert.areEqual(String.empty, before);
-    Assert.areEqual(`Chat ${other.title}|Chat -|SubAgent Explore|Command -`, await AgentStopsTests.noticesAsync(host, chat));
+    Assert.areEqual(`Chat ${other.title}|Chat -|SubAgent Explore|Command -|Unreached Alice`, await AgentStopsTests.noticesAsync(host, chat));
     Assert.areEqual(String.empty, await AgentStopsTests.noticesAsync(host, other));
   }
 
