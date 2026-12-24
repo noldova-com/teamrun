@@ -773,7 +773,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - In a very fast scroll the history draws a new row light: plain elements without components, which the kit's list replaces with the full row once the scroll slows down, the rows nearest the view first (`nolVirtualRowLight`).
   `MessageRowRules` holds what decides a message row's look, and both the full row, `HistoryMessageComponent`, and the light one, `LightMessageRow`, extend it, so a rule can't differ between them.
   `LightRowsService` copies a full row the chat already shows and that has the same shape, `LightRowLook.shape`, and changes its texts, time and classes; the message's text comes from the kit's `MarkdownLightText`.
-  It keeps one copy for each shape and drops them all when the chat's width, theme or text size changes.
+  When a person turns the wheel, presses or uses a key in the chat, and while light rows are drawn, it looks through the full rows on the page, at most once a frame, and copies each shape it has no copy of.
+  A full row counts as soon as it is rendered, since a fast drag can take it off the page before the next frame.
+  So the rows in view as a scroll starts are copied before they leave, a later row can be drawn light when no full one is on the page any more, and opening a chat copies nothing.
+  It drops all copies when the chat's width, theme or text size changes and when the chat closes.
+  It keeps at most 64 copies, `lightCopyLimit`, and drops the one drawn from longest ago first.
   A light row has the full row's exact height, so nothing moves when it is replaced.
   Only the colors in a code block come with the full row.
   A row it can't draw exactly stays full: a running, failed, urgent or waiting message, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.

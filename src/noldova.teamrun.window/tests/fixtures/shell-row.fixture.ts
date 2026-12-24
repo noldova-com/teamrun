@@ -45,8 +45,8 @@ export class ShellRow {
     return new EditedFilesSummary([], TestBed.inject(FormatterService));
   }
 
-  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null): LightRowLook {
-    return new LightRowLook("shape", new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
+  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null, shape: string = "shape"): LightRowLook {
+    return new LightRowLook(shape, new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
       new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", null, files);
   }
 
@@ -54,8 +54,8 @@ export class ShellRow {
     return LightRowShell.of(this.element, look);
   }
 
-  public model(isLaidOut: boolean): ILightRowModel {
-    return { element: this.element, isLaidOut, look: () => ShellRow.look() };
+  public model(isLaidOut: boolean, look: LightRowLook = ShellRow.look()): ILightRowModel {
+    return { element: this.element, isLaidOut, look: () => look };
   }
 
   public remove(): void {
