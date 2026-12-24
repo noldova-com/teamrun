@@ -101,6 +101,7 @@ describe("HistoryComponent with a teammate's urgent messages in a reply", () => 
     await openAsync();
 
     await Wait.until(() => expect(shown()).toEqual(["Go.", "I start.", words, "I go on.", "I'm done."]));
+    expect(feed.all(`${line} .sent-toggle`).map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
   });
 
   it.each([MessageStatus.Running, MessageStatus.Completed])("folds behind a %s reply's arrow with last text only, counted in the name row, and opens as a From row where it was read", async status => {
