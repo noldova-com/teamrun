@@ -75,9 +75,11 @@ The folder button at the end of the chat's members row says how much its scratch
 
 Choose **Scratch folder** there, or **Show contents…** at its end, to list what is in it, biggest first; **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
 Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…** (**Recycle Bin** on Windows); TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
-A link moves alone, and what it points to stays where it is.
+A shortcut's row says where the shortcut goes, such as **Shortcut to …/trail-site/website**, and that moving it leaves that folder alone.
+Point to that line to see the whole path.
+When the folder or file is gone, the row says that it isn't there any more.
 
-![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
+![A chat's scratch folder: seven items with their size and last change, one of them a shortcut that says where it goes, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
 
 While a reply, a helper or a background task may still use the folder, nothing can be moved, and a message you send during a move is answered once the move ends.
 The sizes keep counting while teammates work, and a folder TeamRun can't count shows "Unknown".

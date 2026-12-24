@@ -42,6 +42,8 @@ export class ChatScratchServiceTests {
     Assert.isNull(read.size);
     Assert.areEqual("builds:Folder:null,link:Link:own,notes.md:File:5",
       read.items.map(t => `${t.name}:${t.kind}:${t.name === "link" ? "own" : t.size}`).sort().join());
+    Assert.areEqual(`${join(host.directory.path, "outside")}:Folder`,
+      read.items.filter(t => !Object.isNull(t.target)).map(t => `${t.target?.path}:${t.target?.kind}`).join());
     Assert.isTrue(read.items.every(t => !Number.isNaN(Date.parse(t.changedAt))));
   }
 

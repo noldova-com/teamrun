@@ -1322,6 +1322,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A count whose disk answers no read for 30 seconds fails with `Unavailable` and lets the next one start.
   The window's dialog counts one item at a time and keeps each size it got: a reply that starts or ends, in this chat or another, never stops the count, and after a reply of this chat ends, the items not counted yet come first and the sizes shown are then refreshed in place.
   An item whose count failed shows "Unknown".
+  A link's row says where the link goes, as `LinkTargets` read it with the folder's top: the path is only shown, never opened, and a target on a network drive, or behind a link to one, isn't asked whether it's there.
+  On Linux and macOS `NetworkMounts` knows those drives from the system's own table of mounts, and on Windows `ShareWalk` stops before a share or a drive that stands for one.
+  In every list whose rows can have two lines, the parts of a row stand on its first line.
   A whole folder's size is kept in memory for a minute and dropped by a cleaning.
   Each listed chat has its last use, which `ChatScratchService.findLastUseAsync` alone decides: now while something may use the folder, else the newest of the chat's messages, replies, commands and sub-agents, else its creation; TeamRun's own notes, such as a session reset, a rename and a move don't count.
   A cleaning takes only names that the folder's own listing holds, never paths, checks before each item that the folder is still the chat's own and no link, and never deletes for good: an item the trash refuses stays and is reported.

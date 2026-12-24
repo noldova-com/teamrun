@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { type ScratchItem, ScratchItemKind } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../resources";
 import { UnseenCharacters } from "./unseen-characters";
 
 export class ScratchRow {
@@ -16,6 +17,8 @@ export class ScratchRow {
   public readonly label: string;
   public readonly isFolder: boolean;
   public readonly isLink: boolean;
+  public readonly shortcut: string | null;
+  public readonly place: string;
   public readonly size: number | null;
   public readonly changedAt: string;
 
@@ -24,6 +27,8 @@ export class ScratchRow {
     this.label = UnseenCharacters.escapeName(item.name);
     this.isFolder = item.kind === ScratchItemKind.Folder;
     this.isLink = item.kind === ScratchItemKind.Link;
+    this.place = UnseenCharacters.escapeName(item.target?.path ?? String.empty);
+    this.shortcut = Object.isNull(item.target) ? null : Resources.formatScratchShortcut(this.place, item.target.kind);
     this.size = item.size ?? counted;
     this.changedAt = item.changedAt;
   }

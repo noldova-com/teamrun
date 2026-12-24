@@ -61,7 +61,8 @@ nol-dialog {
 .nol-teamrun-scratch-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) calc(5.5rem * var(--nol-type-scale)) calc(8.5rem * var(--nol-type-scale));
-  align-items: center;
+  align-content: center;
+  align-items: start;
   gap: var(--nol-space-3);
   box-sizing: border-box;
   width: calc(100cqi + 2 * var(--nol-space-2));
@@ -125,9 +126,15 @@ nol-dialog {
 
 .nol-teamrun-scratch-name {
   display: flex;
-  align-items: center;
   gap: var(--nol-space-2);
   min-width: 0;
+}
+
+.nol-teamrun-scratch-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
 }
 
 .nol-teamrun-scratch-text {
@@ -146,6 +153,10 @@ nol-dialog {
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
+}
+
+.nol-teamrun-scratch-shortcut {
+  overflow-wrap: anywhere;
 }
 
 .nol-teamrun-scratch-refused {

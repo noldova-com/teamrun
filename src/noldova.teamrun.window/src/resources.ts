@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
-  MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -1687,8 +1687,14 @@ export class Resources {
   public static readonly scratchChooseAllLabel: string = "Choose all";
   public static readonly scratchCountingLabel: string = "Counting…";
   public static readonly scratchUnknownSize: string = "Unknown";
-  public static readonly scratchLinkLabel: string = "Link";
-  public static readonly scratchLinkNote: string = "Only the link moves, not its target";
+  public static readonly scratchShortcutLabel: string = "Shortcut";
+  public static readonly scratchShortcutKinds: Readonly<Record<Exclude<LinkTargetKind, LinkTargetKind.Gone>, string>> = {
+    [LinkTargetKind.File]: "file",
+    [LinkTargetKind.Folder]: "folder",
+    [LinkTargetKind.Unknown]: "place"
+  };
+  public static readonly shortPathStart: string = "…";
+  public static readonly shortPathNames: number = 2;
   public static readonly scratchItemRefused: string = `The ${Resources.trashName} didn't take it.`;
   public static readonly scratchDefaultTeammate: string = "The default teammate";
   public static readonly scratchMoveAllLabel: string = `Move all to ${Resources.trashName}…`;
@@ -3884,6 +3890,18 @@ export class Resources {
 
   public static formatScratchRunning(teammate: string): string {
     return `${teammate} is replying in this chat and may be using these files. You can clean the folder once the reply ends.`;
+  }
+
+  public static formatShortPath(path: string): string {
+    const separator = path.startsWith(Resources.slash) ? Resources.slash : Resources.backslash;
+    const end = [Resources.shortPathStart, ...path.split(separator).slice(-Resources.shortPathNames)].join(separator);
+    return end.length < path.length ? end : path;
+  }
+
+  public static formatScratchShortcut(path: string, kind: LinkTargetKind): string {
+    const shortcut = `Shortcut to ${Resources.formatShortPath(path)}`;
+    return kind === LinkTargetKind.Gone ? `${shortcut}, which isn't there any more.`
+      : `${shortcut}. Moving it leaves that ${Resources.scratchShortcutKinds[kind]} alone.`;
   }
 
   public static formatScratchMove(count: number): string {
