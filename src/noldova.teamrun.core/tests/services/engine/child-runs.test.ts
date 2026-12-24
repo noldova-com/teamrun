@@ -746,7 +746,7 @@ export class ChildRunsTests {
 
     command.end(0, null, null, left);
     await host.until("the row of what the command left", async () => (await tasksAsync()).some(t => t.isLeft));
-    await host.until("the reply the command's end woke", () => host.adapter.requests.length === 2, host.runs());
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
     const listed = await tasksAsync();
     const first = listed.find(t => !t.isLeft);
