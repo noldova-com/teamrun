@@ -61,10 +61,19 @@ describe("HistoryComponent with the work of replies to other chats on their line
 
   afterEach(() => feed.release());
 
-  it("never moves the chat while ten messages arrive and their replies think, run a command and send a message", async () => {
+  it.each([
+    [1, ["1 message from Bob · 1 sent · worked for 1s · 12:10 PM", "2 messages from Bob, Carol · 2 sent · worked for 2s · 12:10–12:11 PM"]],
+    [3, ["3 messages from Bob, Carol · 3 sent · worked for 3s · 12:10–12:12 PM", "4 messages from Bob, Carol · 4 sent · worked for 4s · 12:10–12:13 PM"]],
+    [5, ["5 messages from Bob, Carol · 5 sent · worked for 5s · 12:10–12:14 PM", "6 messages from Bob, Carol · 6 sent · worked for 6s · 12:10–12:15 PM"]],
+    [7, ["7 messages from Bob, Carol · 7 sent · worked for 7s · 12:10–12:16 PM", "8 messages from Bob, Carol · 8 sent · worked for 8s · 12:10–12:17 PM"]],
+    [9, ["9 messages from Bob, Carol · 9 sent · worked for 9s · 12:10–12:18 PM", "10 messages from Bob, Carol · 10 sent · worked for 10s · 12:10–12:19 PM"]]
+  ] as const)("never moves the chat while message %i of ten and the next arrive and their replies think, run a command and send a message", async (first, lines) => {
+    const arrives = (index: number): OtherChatsFeed => feed.from(index % 2 === 0 ? "Bob" : "Carol", `Message ${index}.`, 10 + index);
     for (let minute = 0; minute < 6; minute++)
       feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
-    feed.from("Bob", "Message 0.", 10);
+    for (let index = 0; index < first - 1; index++)
+      arrives(index).put(13 + 2 * index, `m${12 + 2 * index}`, at(LineSteps.all, 10 + index), MessageStatus.Completed, 10 + index);
+    arrives(first - 1);
     await feed.openWithComposerAsync();
     await feed.scrollToEndAsync();
     const parts = [new WatchedPart("line", () => feed.all(".sent-line").at(-1)), new WatchedPart("last row", () => feed.all(".nol-virtual-list-rows")[0], true),
@@ -73,9 +82,9 @@ describe("HistoryComponent with the work of replies to other chats on their line
       new WatchedPart("composer's end", () => feed.all("nol-teamrun-composer")[0], true)];
     const shown: string[] = [];
     const shifts = await PartShifts.inWindowAsync(parts, async () => {
-      for (let index = 0; index < 10; index++) {
-        if (index > 0) {
-          feed.from(index % 2 === 0 ? "Bob" : "Carol", `Message ${index}.`, 10 + index);
+      for (const index of [first - 1, first]) {
+        if (index === first) {
+          arrives(index);
           await feed.receiveAsync();
         }
         await LineSteps.playAsync(feed, 13 + 2 * index, 10 + index);
@@ -84,8 +93,7 @@ describe("HistoryComponent with the work of replies to other chats on their line
     });
 
     expect(shifts).toEqual(["line 0 px", "last row 0 px", "answer 0 px", "composer 0 px", "composer's end 0 px"]);
-    expect([shown[0], shown[1], shown[9]]).toEqual(["1 message from Bob · 1 sent · worked for 1s · 12:10 PM",
-      "2 messages from Bob, Carol · 2 sent · worked for 2s · 12:10–12:11 PM", "10 messages from Bob, Carol · 10 sent · worked for 10s · 12:10–12:19 PM"]);
+    expect(shown).toEqual(lines);
   });
 
   it("says what the newest reply does on the line, and what still runs after it", async () => {
