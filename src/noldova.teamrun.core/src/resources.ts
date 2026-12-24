@@ -1590,9 +1590,14 @@ export class Resources {
   public static readonly messageFactsMigrationId: string = "20261221210000_MessageFacts";
   public static readonly messageFactsTable: string = "messageFacts";
   public static readonly saveMessageFacts: string =
-    `INSERT INTO messageFacts (${Resources.formatFactColumns()}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (messageId) DO UPDATE `
-    + `SET (${Resources.formatAnswerColumns(String.empty)}) = (${Resources.formatAnswerColumns("excluded.")})`
-    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}) IS NOT (${Resources.formatAnswerColumns("excluded.")})`;
+    `INSERT INTO messageFacts (${Resources.formatFactColumns()}, writtenFolders) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `
+    + "ON CONFLICT (messageId) DO UPDATE "
+    + `SET (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) = (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`
+    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) IS NOT (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`;
+  public static readonly writtenFoldersMigrationId: string = "20261224040000_WrittenFolders";
+  public static readonly addWrittenFolders: string = "ALTER TABLE messageFacts ADD COLUMN writtenFolders TEXT";
+  public static readonly writtenFoldersColumn: string = "writtenFolders";
+  public static readonly saveWrittenFolders: string = "UPDATE messageFacts SET writtenFolders = ? WHERE messageId = ?";
   public static readonly removeMessageText: string = "DELETE FROM messageText WHERE rowid = (SELECT m.rowid FROM messages m WHERE m.id = ?)";
   public static readonly removeChangedMessageText: string = `${Resources.removeMessageText} AND text IS NOT ?`;
   public static readonly addMissingMessageText: string = "INSERT INTO messageText (rowid, text) SELECT m.rowid, ? FROM messages m "
@@ -2330,7 +2335,7 @@ export class Resources {
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
-  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json("
+  private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
     + "iif(json_type(d.value, '$.payload.changes') = 'array' OR "
     + `${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
     + "json_object('sequence', json_extract(d.value, '$.sequence'), 'kind', json_extract(d.value, '$.kind'), 'text', '', "
@@ -2338,15 +2343,15 @@ export class Resources {
     + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
     + "'notebook_path', json_extract(d.value, '$.payload.input.notebook_path'))))))) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
-    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json, `
-    + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
+    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json `
     + "FROM ";
-  private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
   public static readonly selectChatWrittenReplies: string =
-    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId ${Resources.writingFolder}`
-    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 ORDER BY f.sequence LIMIT ?";
-  public static readonly selectChatWrittenReply: string = `${Resources.writingDetails}messages m ${Resources.writingFolder}`
-    + "WHERE m.chatId = ? AND m.id = ?";
+    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
+    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 AND f.writtenFolders IS NULL ORDER BY f.sequence LIMIT ?";
+  public static readonly selectWrittenFolders: string =
+    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 

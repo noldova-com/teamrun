@@ -66,6 +66,7 @@ import { MessageChangeHost } from "../../fixtures/message-change-host.fixture.js
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
 
 @TestClass
 export class MessagesServiceTests {
@@ -1341,7 +1342,7 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsTheWrittenFoldersOfOneChatAtATimeInTheirOrderButTheShownChatFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
+  public async savesTheFoldersOfOlderRepliesOneChatAtATimeInTheirOrderButTheShownChatFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chats: string[] = [];
     for (let i = 0; i < 4; i++) {
@@ -1351,6 +1352,7 @@ export class MessagesServiceTests {
         await host.messages.insertAsync(MessagesServiceTests.said(chat.id, i * 4 + j + 1, "tm-ada", MessageStatus.Completed, "t2",
           [MessagesServiceTests.wrote(`part-${j % 3}/a.ts`)]));
     }
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
     const ended: string[] = [];
     let isReading = true;
     let turns = 0;
@@ -1371,7 +1373,7 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsWrittenFoldersInOneQueryAndNoTextThatOnlyStandsBesideAPath(): Promise<void> {
+  public async savesOlderRepliesFoldersInOneQueryAStepAndReadsNoTextThatOnlyStandsBesideAPath(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const text = "a line of the file\n".repeat(400);
     const long = `${"deep/".repeat(500)}a.ts`;
@@ -1387,6 +1389,7 @@ export class MessagesServiceTests {
       const own = host.context.chatFolders.pathOf(chat.id);
       await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", MessageStatus.Completed, "t2", details));
       await host.context.messageShortening.whenEndedAsync();
+      await StoredFacts.forgetFoldersAsync(host.context.database.connection);
       using trap = new StatementTrap(host.context.database.connection);
       const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
       found.push(folders.map(t => relative(own, t)).join("|"));
@@ -1405,6 +1408,7 @@ export class MessagesServiceTests {
     const timer = new ManualTimer();
     const messages = new MessagesService(host.context, new StepPace(timer));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
     const stepCost = 20;
     using _ = new StatementTrap(host.context.database.connection, t => {
       const start = performance.now();
@@ -1437,6 +1441,9 @@ export class MessagesServiceTests {
     const timer = new ManualTimer();
     const messages = new MessagesService(host.context, new StepPace(timer));
     const held = 200;
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
+    let isRead = false;
     const asked = performance.now();
 
     const holding = host.context.database.connection.runInTransactionAsync(async () => {
@@ -1444,11 +1451,14 @@ export class MessagesServiceTests {
       const start = performance.now();
       while (performance.now() - start < held);
     });
-    const reading = messages.listWrittenFoldersAsync(chat.id, null);
+    const reading = messages.listWrittenFoldersAsync(chat.id, null).then(() => { isRead = true; });
     await holding;
     await timer.delayed;
     const shorter = timer.pendingWithin(Math.ceil(performance.now() - asked - held));
-    timer.advance(Resources.sharedPauseLimit);
+    while (!isRead) {
+      timer.advance(Resources.sharedPauseLimit);
+      await StepPace.yieldAsync();
+    }
     await reading;
 
     Assert.areEqual(1, shorter);
@@ -1459,6 +1469,7 @@ export class MessagesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
     let failures = 0;
     using _ = new StatementTrap(host.context.database.connection, t => {
       if (t.text === Resources.selectChatWrittenReplies && failures++ === 0)
@@ -1486,14 +1497,119 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsOneReplysWrittenFoldersByItsIdWithoutScanningTheChat(): Promise<void> {
+  @TestData(null)
+  @TestData("reply-1")
+  public async readsSavedFoldersThroughTheWrittenRepliesIndexWithoutSortingOrReadingAMessage(messageId: string | null): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReply}`, ["chat-1", "reply-1"])))
-      .map(t => t.readString("detail"));
+    const query = new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectWrittenFolders}`, ["chat-1", messageId]);
+    const plan = (await host.context.database.connection.queryAsync(query)).map(t => t.readString("detail"));
 
-    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING ") && t.includes("(id=?)")), plan.join("; "));
-    Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH f USING INDEX IX_messageFacts_chatId_sequence_written (chatId=?")), plan.join("; "));
+    Assert.isFalse(plan.some(t => /^(SCAN|SEARCH) (messages|m)\b/u.test(t) || t.startsWith("SCAN") || t.includes("TEMP B-TREE")), plan.join("; "));
+  }
+
+  @TestMethod
+  public async answersSavedFoldersWithoutReadingAMessageOrWaitingForAChatWhoseOlderRepliesAreRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+    const older = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const known = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const timer = new ManualTimer();
+    const messages = new MessagesService(host.context, new StepPace(timer));
+    await host.messages.insertAsync(MessagesServiceTests.said(older.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("old/a.ts")]));
+    await StoredFacts.forgetFoldersAsync(connection);
+    await host.messages.insertAsync(MessagesServiceTests.said(known.id, 2, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    let isRead = false;
+
+    const reading = messages.listWrittenFoldersAsync(older.id, null).then(t => {
+      isRead = true;
+      return t;
+    });
+    await timer.delayed;
+    using trap = new StatementTrap(connection);
+    const { folders } = await messages.listWrittenFoldersAsync(known.id, null);
+    const waited = isRead;
+    const reads = [trap.count(Resources.selectChatWrittenReplies), trap.count(Resources.selectWrittenFolders)].join();
+    while (!isRead) {
+      timer.advance(Resources.sharedPauseLimit);
+      await StepPace.yieldAsync();
+    }
+    const first = (await reading).folders;
+    const counted = trap.count(Resources.selectChatWrittenReplies);
+    const again = (await messages.listWrittenFoldersAsync(older.id, null)).folders;
+
+    Assert.isFalse(waited);
+    Assert.areEqual("0,1", reads);
+    Assert.areEqual("src|old|old", [...folders, ...first, ...again].map(t => basename(t)).join("|"));
+    Assert.areEqual(counted, trap.count(Resources.selectChatWrittenReplies));
+  }
+
+  @TestMethod
+  public async savesTheSameFoldersForAnOlderReplyAsForANewOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const scratch = host.context.chatScratch.pathOf(chat.id);
+    const tool = (name: string, input: JsonObject): MessageDetail =>
+      new MessageDetail(0, DetailKind.Command, name, { tool: name, input, scratchRoot: scratch }, "t");
+    const all = [tool("Write", { file_path: join(host.directory.path, "far", "a.ts"), content: "x" }),
+      tool("Edit", { file_path: "web/../api/b.ts", old_string: "x", new_string: "y" }),
+      tool("NotebookEdit", { notebook_path: "notes/c.ipynb", new_source: "x" }), tool("Read", { file_path: "read/d.ts" }),
+      tool("Write", { file_path: join(scratch, "e.ts"), content: "x" }),
+      new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path: "f.ts", kind: { type: "update", move_path: "lib/f.ts" }, diff: null },
+        { path: "api/g.ts", kind: "delete", diff: null }] }, "t")];
+    for (const [index, details] of [all, all.slice(0, 1), all.slice(3, 4), [], all.toReversed()].entries())
+      await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", index === 4 ? MessageStatus.Running : MessageStatus.Completed,
+        "t2", details));
+    await host.messages.updateAsync(MessagesServiceTests.said(chat.id, 5, "tm-ada", MessageStatus.Running, "t2",
+      [...all.toReversed(), MessagesServiceTests.wrote("last/h.ts")]));
+    const saved = await StoredFacts.readFoldersAsync(connection);
+    const before = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    await host.messages.findAsync("reply-5");
+    await StoredFacts.forgetFoldersAsync(connection);
+
+    const after = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const own = host.context.chatFolders.pathOf(chat.id);
+
+    Assert.areEqual(saved, await StoredFacts.readFoldersAsync(connection));
+    Assert.areEqual(before.join("|"), after.join("|"));
+    Assert.areEqual([join(host.directory.path, "far"), ...["api", "", "lib", "notes", "last"].map(t => join(own, t))].toSorted().join("|"),
+      after.map(t => join(t)).toSorted().join("|"));
+    Assert.isTrue(after.at(-1)?.endsWith("last"));
+  }
+
+  @TestMethod
+  public async keepsTheSavedFoldersAfterARewindAndFollowsTheChatsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    for (const [index, file] of ["api/a.ts", "web/b.ts", "api/c.ts"].entries())
+      await host.messages.insertAsync(MessagesServiceTests.said(chat.id, index + 1, "tm-ada", MessageStatus.Completed, "t2",
+        [MessagesServiceTests.wrote(file)]));
+    const all = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const elsewhere = join(host.directory.path, "elsewhere");
+
+    await host.chats.removeFromAsync(chat.id, 3);
+    const rewound = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const attach = new SqlQuery("UPDATE chats SET json = json_set(json, '$.attachedFolder', ?) WHERE id = ?", [elsewhere, chat.id]);
+    await host.context.database.connection.executeAsync(attach);
+    const moved = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+
+    Assert.areEqual("web,api|api,web", [all, rewound].map(t => t.map(u => basename(u)).join()).join("|"));
+    Assert.areEqual([join(elsewhere, "api"), join(elsewhere, "web")].join("|"), moved.join("|"));
+  }
+
+  @TestMethod
+  public async listsTheOtherFoldersWhenAReplysMessageIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO messageFacts "
+      + "(messageId, chatId, sequence, isFinished, hasUsage, hasAttachments, hasPlan, hasSubAgent, hasRunningSubAgent, hasWrites) VALUES ('gone', ?, 2, 0, 0, 0, 0, 0, 0, 1)", [chat.id]));
+
+    const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
+
+    Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
   }
 
   @TestMethod

@@ -129,6 +129,7 @@ export { CoalescedChangesMigration } from "../models/migrations/coalesced-change
 export { HistoryIndexesMigration } from "../models/migrations/history-indexes-migration.js";
 export { MessageChangeIdsMigration } from "../models/migrations/message-change-ids-migration.js";
 export { LimitPoolsMigration } from "../models/migrations/limit-pools-migration.js";
+export { WrittenFoldersMigration } from "../models/migrations/written-folders-migration.js";
 export { KeptRepliesMigration } from "../models/migrations/kept-replies-migration.js";
 export { MessageContentsMigration } from "../models/migrations/message-contents-migration.js";
 export { DraftWritesMigration } from "../models/migrations/draft-writes-migration.js";
@@ -167,6 +168,7 @@ export { AcpStoredAgent } from "../models/acp-stored-agent.js";
 export { RemovedApiKeyDigest } from "../models/removed-api-key-digest.js";
 export { StoredApiKey } from "../models/stored-api-key.js";
 export { StoredInstructionEdit } from "../models/stored-instruction-edit.js";
+export { WrittenFolders } from "../models/written-folders.js";
 export { MessageFacts } from "../models/message-facts.js";
 export { OpenReplyStep } from "../models/open-reply-step.js";
 export { SavedReply } from "../models/saved-reply.js";

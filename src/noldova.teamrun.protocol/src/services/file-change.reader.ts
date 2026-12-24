@@ -120,7 +120,7 @@ export class FileChangeReader {
       const found = detail.kind === DetailKind.FileChange && !Object.isNull(changes)
         ? FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)), FileChangeReader.sendsContent(detail.payload),
           detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null, withLines)
-        : FileChangeReader.readClaudeTool(detail.payload, patches);
+        : FileChangeReader.readClaudeTool(detail.payload, patches, withLines);
       const scratch = FileChangeReader.scratchKeyOf(detail.payload);
       const edits = found.filter(t => ![t.startPath, t.path].every(u => FileChangeReader.isInScratch(scratch, u)));
       for (const edit of edits)
@@ -152,7 +152,7 @@ export class FileChangeReader {
     return edits;
   }
 
-  private static readClaudeTool(payload: JsonObject, patches: ReadonlyMap<string, string>): FileEdit[] {
+  private static readClaudeTool(payload: JsonObject, patches: ReadonlyMap<string, string>, withLines: boolean): FileEdit[] {
     const tool = payload[Resources.toolField];
     const input = payload[Resources.inputField];
     if (!Object.isString(tool) || !FileChangeReader.isJsonObject(input))
@@ -164,7 +164,9 @@ export class FileChangeReader {
     const patch = Object.isString(toolUseId) ? patches.get(toolUseId) : undefined;
     if (!Object.isUndefined(patch) && Resources.patchedTools.includes(tool))
       return [new FileEdit(path, patch.startsWith(Resources.newFilePatchStart) ? Resources.addKind : Resources.updateKind,
-        UnifiedDiffReader.read(patch))];
+        withLines ? UnifiedDiffReader.read(patch) : [])];
+    if (!withLines)
+      return Resources.writingTools.includes(tool) ? [new FileEdit(path, tool === Resources.writeTool ? Resources.addKind : Resources.updateKind, [])] : [];
     switch (tool) {
       case Resources.notebookEditTool:
         return [new FileEdit(path, Resources.updateKind,
