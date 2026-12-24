@@ -1049,7 +1049,7 @@ span.sender-place {
   z-index: 3;
 }
 
-:host(.yields-buttons) > .nol-message:focus-within:not(.nol-message-actions-shown):not(:has(:focus-visible)) ::ng-deep > .nol-message-main > .nol-message-footer:not(:has([aria-expanded="true"], [data-nol-placement="End"])) {
+:host(.yields-buttons) > .nol-message:focus-within:not(.nol-message-actions-shown):not(:has(:focus-visible)) ::ng-deep > .nol-message-main > .nol-message-footer:not(:hover):not(:has([aria-expanded="true"], [data-nol-placement="End"])) {
   z-index: auto;
   opacity: 0;
 }
