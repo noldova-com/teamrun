@@ -75,6 +75,10 @@ describe("ConversationComponent", () => {
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const store = (): ChatStoreService => ChatStoreService.of(context);
+  const chatDrawnAsync = async (): Promise<void> => {
+    await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelector(".history .nol-message-bubble .nol-message-content")).not.toBeNull());
+  };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -616,7 +620,7 @@ describe("ConversationComponent", () => {
       async width => {
         element().style.width = `${width}px`;
         shown.set(true);
-        await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+        await chatDrawnAsync();
         const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [
           new WaitingMessage("w1", MessageDelivery.Steer, new MessageSendParams("c1", "look again", SampleData.provenance.requested, "a1", [file]),
@@ -645,7 +649,7 @@ describe("ConversationComponent", () => {
 
     it("starts the message box at the avatar below 34 rem and at the text from 34 rem up, and ends it with the messages at both", async () => {
       shown.set(true);
-      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())).not.toBeNull(), MarkdownWait.coldImport);
+      await chatDrawnAsync();
       const only = (edges: readonly number[]): number => {
         expect(edges).toHaveLength(1);
         return edges[0] ?? Number.NaN;

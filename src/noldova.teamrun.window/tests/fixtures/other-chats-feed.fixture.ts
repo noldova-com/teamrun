@@ -593,7 +593,7 @@ export class OtherChatsFeed {
     this.fixture.detectChanges();
     await this.view.openAsync("c1");
     await Wait.until(() => expect(this.view.element().querySelector(".nol-virtual-list-row > *")).not.toBeNull());
-    await this.view.openedAsync();
+    await this.view.settleAsync();
   }
 
   private pageOf(parameters: JsonValue): JsonValue {

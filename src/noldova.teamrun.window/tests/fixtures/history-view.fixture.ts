@@ -29,6 +29,7 @@ export class HistoryView {
   private readonly context: () => FakeWindowPartContext;
   private readonly heldStore: () => ChatStoreService;
   private readonly observers: MutationObserver[] = [];
+  private framesToOpen: number = 0;
 
   public constructor(host: () => ComponentFixture<unknown>, context: () => FakeWindowPartContext,
     store: () => ChatStoreService = () => TestBed.inject(ChatStoreService)) {
@@ -186,6 +187,8 @@ export class HistoryView {
   }
 
   public async settleAsync(): Promise<void> {
+    for (; this.framesToOpen > 0; this.framesToOpen--)
+      await HistoryView.renderedFrameAsync();
     await this.host().whenStable();
     let last = this.shape();
     for (let pass = 0; pass < 10; pass++) {
@@ -197,12 +200,6 @@ export class HistoryView {
       last = now;
     }
     throw new Error(`The feed still changed after 10 frames: ${last}.`);
-  }
-
-  public async openedAsync(): Promise<void> {
-    for (let frame = 0; frame < HistoryView.openingFrames; frame++)
-      await HistoryView.renderedFrameAsync();
-    await this.settleAsync();
   }
 
   public async decodedImageAsync(container: () => Element | null): Promise<HTMLImageElement> {
@@ -308,6 +305,7 @@ export class HistoryView {
     await this.store().selectConversation(conversationId);
     await this.host().whenStable();
     this.host().detectChanges();
+    this.framesToOpen = HistoryView.openingFrames;
   }
 
   public async showAsync(conversationId: string): Promise<void> {
