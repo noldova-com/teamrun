@@ -15,6 +15,7 @@ import { DetailKind, JsonDepth } from "@noldova/teamrun.protocol";
 import { AppServerException } from "../../exceptions/app-server.exception.js";
 import { AppServerUnavailableException } from "../../exceptions/app-server-unavailable.exception.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
+import type { ILeftGit } from "../../interfaces/i-left-git.js";
 import type { INotificationHandler } from "../../interfaces/i-notification-handler.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IServerRequestHandler } from "../../interfaces/i-server-request-handler.js";
@@ -22,6 +23,7 @@ import type { AppServerClientInfo } from "../../models/app-server-client-info.js
 import { AppServerInitialization } from "../../models/app-server-initialization.js";
 import { HandlerSubscription } from "../../models/handler-subscription.js";
 import { JsonRpcError } from "../../models/json-rpc-error.js";
+import { LeftProcess } from "../../models/left-process.js";
 import { PendingRequest } from "../../models/pending-request.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessExit } from "../../models/process-exit.js";
@@ -39,6 +41,7 @@ export class AppServerClient {
   private readonly timings: ProviderTimings;
   private readonly log: ILog | null;
   private readonly timer: ITimer;
+  private readonly leftGit: ILeftGit | null;
   private readonly pending: Map<number, PendingRequest> = new Map();
   private readonly notificationHandlers: Map<INotificationHandler, ITurnListener | null> = new Map();
   private readonly notedFailures: WeakMap<ITurnListener, Set<string>> = new WeakMap();
@@ -46,6 +49,7 @@ export class AppServerClient {
   private readonly serverRequests: Map<string, AbortController> = new Map();
   private readonly stderrTail: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
   private readonly exit: PromiseWithResolvers<ProcessExit> = Promise.withResolvers<ProcessExit>();
+  private readonly exitSeen: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private child: StartedProcess | null = null;
   private serverRequestHandler: IServerRequestHandler | null = null;
   private buffer: string = String.empty;
@@ -56,6 +60,7 @@ export class AppServerClient {
   private handlerFailures: number = 0;
   private initializationResult: AppServerInitialization | null = null;
   private queue: Promise<void> = Promise.resolve();
+  private leftAsked: Promise<void> = Promise.resolve();
 
   public constructor(
     command: ProcessCommand,
@@ -64,7 +69,8 @@ export class AppServerClient {
     starter: IProcessStarter,
     timings: ProviderTimings,
     log: ILog | null = null,
-    timer: ITimer = new NodeTimer()) {
+    timer: ITimer = new NodeTimer(),
+    leftGit: ILeftGit | null = null) {
     this.command = command;
     this.environment = environment;
     this.clientInfo = clientInfo;
@@ -72,6 +78,7 @@ export class AppServerClient {
     this.timings = timings;
     this.log = log;
     this.timer = timer;
+    this.leftGit = leftGit;
   }
 
   public get isAlive(): boolean {
@@ -128,8 +135,13 @@ export class AppServerClient {
     if (!Object.isNull(this.child))
       throw new AppServerUnavailableException(Resources.appServerAlreadyStarted);
 
+    const launched = this.timer.now();
     const child = this.starter.start(this.command, this.environment, null);
     this.child = child;
+    child.once(Resources.exitEvent, () => {
+      this.askLeftGitToStop(child, launched);
+      this.exitSeen.resolve();
+    });
     child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
       this.handleExit(new ProcessExit(code, signal));
     });
@@ -186,16 +198,30 @@ export class AppServerClient {
 
   public async stop(): Promise<void> {
     const child = this.child;
-    if (Object.isNull(child) || this.exited)
-      return;
+    if (!Object.isNull(child) && !this.exited)
+      await this.stopChildAsync(child);
+    await this.leftAsked;
+  }
 
+  private askLeftGitToStop(child: StartedProcess, launched: number): void {
+    if (!Object.isNull(this.leftGit) && !Object.isUndefined(child.pid) && !Object.isNull(child.endedAt))
+      this.leftAsked = this.leftGit.askToStopAsync(new LeftProcess(child.pid, launched, child.endedAt));
+  }
+
+  private async stopChildAsync(child: StartedProcess): Promise<void> {
     child.stdin.end();
+    if (await this.endsInGraceAsync(this.exit.promise))
+      return;
+    await child.stopAsync();
+    await this.endsInGraceAsync(this.exitSeen.promise);
+  }
+
+  private async endsInGraceAsync(work: Promise<unknown>): Promise<boolean> {
     const grace = Promise.withResolvers<boolean>();
     const timer = setTimeout(() => grace.resolve(false), this.timings.stopGrace);
-    const exited = await Promise.race([this.exit.promise.then(() => true), grace.promise]);
+    const ended = await Promise.race([work.then(() => true), grace.promise]);
     clearTimeout(timer);
-    if (!exited)
-      await child.stopAsync();
+    return ended;
   }
 
   private write(message: JsonValue): void {
@@ -364,6 +390,7 @@ export class AppServerClient {
 
   private handleSpawnError(error: Error): void {
     this.exited = true;
+    this.exitSeen.resolve();
     this.failPending(new AppServerUnavailableException(error.message));
   }
 
