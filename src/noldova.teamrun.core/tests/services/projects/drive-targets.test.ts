@@ -128,6 +128,34 @@ export class DriveTargetsTests {
     Assert.areEqual(process.platform === "win32" ? "null" : "undefined", String(drives.get(DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase())?.target));
   }
 
+  @TestMethod
+  @TestData("2\r\n", true)
+  @TestData("3\r\n", true)
+  @TestData("5\r\n", true)
+  @TestData("6\r\n", true)
+  @TestData("4\r\n", false)
+  @TestData("1\r\n", null)
+  @TestData("0\r\n", null)
+  @TestData("\r\n", null)
+  public async tellsADrivesTypeAsWindowsGivesIt(printed: string, isLocal: boolean | null): Promise<void> {
+    const calls: string[] = [];
+    const targets = new DriveTargets((file, args) => {
+      calls.push([file, ...args].join("|"));
+      return Promise.resolve(printed);
+    }, "C:\\Windows");
+
+    Assert.areEqual(isLocal, await targets.isLocalAsync("G"));
+    Assert.areEqual("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe|-NoProfile|-NonInteractive|-Command|"
+      + "(Get-CimInstance -Query \"SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='G:'\").DriveType", calls.join("\n"));
+  }
+
+  @TestMethod
+  public async asksTheRealWindowsForItsOwnDrivesType(): Promise<void> {
+    const letter = DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase();
+
+    Assert.areEqual(process.platform === "win32" ? true : "no Windows", await new DriveTargets(undefined, undefined, 60_000).isLocalAsync(letter).catch(() => "no Windows"));
+  }
+
   private static listing(changed: Readonly<Record<string, string | null>>, limit?: number): DriveTargets {
     const answers: Readonly<Record<string, string | null>> = {
       "mountvol.exe": "Possible values for VolumeName along with current mount points are:\r\n\r\n    \\\\?\\Volume{90f140b6}\\\r\n        C:\\\r\n        C:\\mount\\\r\n\r\n"

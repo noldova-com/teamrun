@@ -13274,6 +13274,15 @@ export declare class DriveTargets {
    * @returns The drives by letter. A drive Windows doesn't tell in time, or whose target it can't print, is missing.
    */
   public listAsync(): Promise<ReadonlyMap<string, KnownDrive>>;
+
+  /**
+   * Asks for a drive's type, as `Win32_LogicalDisk` gives it, for a drive that `listAsync` doesn't tell.
+   * @param letter The drive's letter.
+   * @returns `false` for a network drive, `true` for any other type, such as a local or removable disk, or `null` when Windows knows no such drive
+   * or no type for it.
+   * @throws Error When Windows can't be asked or doesn't answer within the limit, which ends the program that asks.
+   */
+  public isLocalAsync(letter: string): Promise<boolean | null>;
 }
 
 /**
@@ -13306,15 +13315,26 @@ export declare class KnownDrives {
    * @param platform The platform, as `process.platform` names it, which it is by default.
    * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
    * @param now Gives the time in milliseconds; a clock that never goes back by default.
+   * @param isLocalAsync Tells whether a drive missing from the list is one of this computer, or `null` without an answer;
+   * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
    */
-  public constructor(listAsync?: () => Promise<ReadonlyMap<string, KnownDrive>>, platform?: string, systemRoot?: string, now?: () => number);
+  public constructor(listAsync?: () => Promise<ReadonlyMap<string, KnownDrive>>, platform?: string, systemRoot?: string, now?: () => number,
+    isLocalAsync?: (letter: string) => Promise<boolean | null>);
 
   /**
-   * Gives a drive as last read, without waiting, and starts a new read as `refreshAsync` does.
+   * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
    * @param letter The drive's letter, in upper case.
-   * @returns The drive, or `null` for one that isn't known.
+   * @returns The drive, or `null` for one that isn't known and for a network drive missing from the list.
    */
   public find(letter: string): KnownDrive | null;
+
+  /**
+   * Reads the drives again as `refreshAsync` does, and asks for the type of a drive that is missing from them, such as a cloud drive. It asks until
+   * Windows answers, at most once in `Resources.driveListAge` milliseconds, and keeps the answer until the drive is listed.
+   * @param letter The drive's letter, in upper case.
+   * @returns A promise that settles once the drive is read; it never fails.
+   */
+  public learnAsync(letter: string): Promise<void>;
 
   /**
    * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails

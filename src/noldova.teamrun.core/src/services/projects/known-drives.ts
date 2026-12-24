@@ -21,24 +21,29 @@ export class KnownDrives {
   private readonly platform: string;
   private readonly systemRoot: string;
   private readonly now: () => number;
+  private readonly isLocalAsync: (letter: string) => Promise<boolean | null>;
+  private readonly unlisted: Map<string, boolean> = new Map();
+  private readonly askedAt: Map<string, number> = new Map();
   private drives: ReadonlyMap<string, KnownDrive> = new Map();
   private reading: Promise<void> | null = null;
   private readAt: number = Number.NEGATIVE_INFINITY;
 
   public constructor(listAsync: () => Promise<ReadonlyMap<string, KnownDrive>> = () => new DriveTargets(undefined, undefined, Resources.driveListLimit).listAsync(),
     platform: string = process.platform, systemRoot: string = DriveTargets.systemRootOf(process.env),
-    now: () => number = () => performance.now()) {
+    now: () => number = () => performance.now(),
+    isLocalAsync: (letter: string) => Promise<boolean | null> = t => new DriveTargets(undefined, undefined, Resources.driveKindLimit).isLocalAsync(t)) {
     this.listAsync = listAsync;
     this.platform = platform;
     this.systemRoot = systemRoot;
     this.now = now;
+    this.isLocalAsync = isLocalAsync;
   }
 
   public find(letter: string): KnownDrive | null {
-    void this.refreshAsync();
     if (win32.parse(this.systemRoot).root.toUpperCase().startsWith(letter))
       return new KnownDrive(null);
-    return this.drives.get(letter) ?? null;
+    void this.learnAsync(letter);
+    return this.drives.get(letter) ?? (this.unlisted.get(letter) === true ? new KnownDrive(null) : null);
   }
 
   public refreshAsync(): Promise<void> {
@@ -54,6 +59,18 @@ export class KnownDrives {
     return this.reading;
   }
 
+  public async learnAsync(letter: string): Promise<void> {
+    await this.refreshAsync();
+    if (this.platform !== Resources.windowsPlatform || this.drives.has(letter) || this.unlisted.has(letter)
+      || this.now() - (this.askedAt.get(letter) ?? Number.NEGATIVE_INFINITY) < Resources.driveListAge)
+      return;
+    this.askedAt.set(letter, Number.POSITIVE_INFINITY);
+    const isLocal = await this.isLocalAsync(letter).catch(() => null);
+    if (!Object.isNull(isLocal))
+      this.unlisted.set(letter, isLocal);
+    this.askedAt.set(letter, this.now());
+  }
+
   private async readAsync(): Promise<void> {
     try {
       this.drives = await this.listAsync();
@@ -61,5 +78,7 @@ export class KnownDrives {
     catch {
       this.drives = new Map();
     }
+    for (const letter of this.drives.keys())
+      this.unlisted.delete(letter);
   }
 }

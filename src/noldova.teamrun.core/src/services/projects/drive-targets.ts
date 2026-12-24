@@ -60,6 +60,14 @@ export class DriveTargets {
     return drives;
   }
 
+  public async isLocalAsync(letter: string): Promise<boolean | null> {
+    const kind = (await this.askAsync(Resources.driveKindFileName, [...Resources.driveKindArguments, Resources.formatDriveKindQuestion(letter)],
+      AbortSignal.timeout(this.limit))).trim();
+    if (kind === Resources.networkDriveKind)
+      return false;
+    return Resources.localDriveKindPattern.test(kind) ? true : null;
+  }
+
   private async findSubstitutedAsync(ending: AbortSignal): Promise<ReadonlyMap<string, string>> {
     const printed = await this.askAsync(Resources.substitutedDrivesFileName, [], ending);
     return new Map([...printed.matchAll(Resources.substitutedDrivePattern)]

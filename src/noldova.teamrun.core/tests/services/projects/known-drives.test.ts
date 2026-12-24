@@ -6,14 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
+import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DriveTargets, KnownDrive, KnownDrives } from "@noldova/teamrun.core";
 
 @TestClass
 export class KnownDrivesTests {
+  private static readonly untyped: () => Promise<null> = () => Promise.resolve(null);
+
   @TestMethod
   public async knowsADriveOnceItIsReadAndOnlyWindowsOwnBeforeThat(): Promise<void> {
-    const drives = new KnownDrives(() => Promise.resolve(new Map([["D", new KnownDrive(null)], ["Z", new KnownDrive("\\\\files\\plans")]])), "win32", "c:\\Windows", () => 0);
+    const drives = new KnownDrives(() => Promise.resolve(new Map([["D", new KnownDrive(null)], ["Z", new KnownDrive("\\\\files\\plans")]])), "win32", "c:\\Windows", () => 0,
+      KnownDrivesTests.untyped);
 
     Assert.areEqual("null|unknown|unknown", KnownDrivesTests.told(drives, "CDZ"));
     await drives.refreshAsync();
@@ -24,7 +30,8 @@ export class KnownDrivesTests {
   public async readsAgainAfterTenSecondsSoADriveMappedMeanwhileIsNoticed(): Promise<void> {
     const lists = [new Map([["Z", new KnownDrive(null)]]), new Map([["Z", new KnownDrive("\\\\files\\plans")]])];
     let [reads, time] = [0, 0];
-    const drives = new KnownDrives(() => Promise.resolve(lists[reads++] ?? new Map<string, KnownDrive>()), "win32", "C:\\Windows", () => time);
+    const drives = new KnownDrives(() => Promise.resolve(lists[reads++] ?? new Map<string, KnownDrive>()), "win32", "C:\\Windows", () => time,
+      KnownDrivesTests.untyped);
 
     await drives.refreshAsync();
     time = 9_999;
@@ -46,7 +53,7 @@ export class KnownDrivesTests {
       const read = Promise.withResolvers<ReadonlyMap<string, KnownDrive>>();
       reads.push(read);
       return read.promise;
-    }, "win32", "C:\\Windows", () => time);
+    }, "win32", "C:\\Windows", () => time, KnownDrivesTests.untyped);
 
     const first = drives.refreshAsync();
     time = 60_000;
@@ -64,13 +71,70 @@ export class KnownDrivesTests {
   }
 
   @TestMethod
-  public async asksTheRealWindowsByDefaultAndKnowsNoOtherDriveWhereThereIsNone(): Promise<void> {
-    const drives = new KnownDrives(undefined, "win32", "?:\\Windows");
+  public async listsTheDrivesAndAsksForAMissingOnesTypeThroughDriveTargetsByDefault(): Promise<void> {
+    const asked: string[] = [];
+    const list = mock.method(DriveTargets.prototype, "listAsync", () => {
+      asked.push("list");
+      return Promise.resolve(new Map([["D", new KnownDrive(null)]]));
+    });
+    const kind = mock.method(DriveTargets.prototype, "isLocalAsync", (letter: string) => {
+      asked.push(letter);
+      return Promise.resolve(true);
+    });
+    try {
+      const drives = new KnownDrives(undefined, "win32", "C:\\Windows");
+      await drives.learnAsync("D");
+      await drives.learnAsync("G");
 
-    await drives.refreshAsync();
+      Assert.areEqual("null|null", KnownDrivesTests.told(drives, "DG"));
+      Assert.areEqual("list|G", asked.join("|"));
+    }
+    finally {
+      list.mock.restore();
+      kind.mock.restore();
+    }
+  }
 
-    const letter = DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase();
-    Assert.areEqual(process.platform === "win32" ? "null" : "unknown", KnownDrivesTests.told(drives, letter));
+  @TestMethod
+  @TestData(true, "null", 1)
+  @TestData(false, "unknown", 1)
+  @TestData(null, "unknown", 2)
+  public async asksOnceForTheTypeOfADriveNoListHasAndAgainOnlyWithoutAnAnswer(isLocal: boolean | null, told: string, count: number): Promise<void> {
+    const asked: string[] = [];
+    let time = 0;
+    const drives = new KnownDrives(() => Promise.resolve(new Map([["D", new KnownDrive(null)]])), "win32", "C:\\Windows", () => time, t => {
+      asked.push(t);
+      return Object.isNull(isLocal) ? Promise.reject(new Error("refused")) : Promise.resolve(isLocal);
+    });
+
+    Assert.areEqual("unknown", KnownDrivesTests.told(drives, "G"));
+    await Promise.all([drives.learnAsync("G"), drives.learnAsync("G"), drives.learnAsync("D")]);
+    await drives.learnAsync("G");
+    Assert.areEqual("G", asked.join("|"));
+    time = 10_000;
+    await drives.learnAsync("G");
+
+    Assert.areEqual(told, KnownDrivesTests.told(drives, "G"));
+    Assert.areEqual(count, asked.length);
+  }
+
+  @TestMethod
+  public async takesAListedDriveOverTheTypeItHadBeforeAndForgetsThatType(): Promise<void> {
+    const lists = [new Map<string, KnownDrive>(), new Map([["G", new KnownDrive("\\\\files\\plans")]]), new Map<string, KnownDrive>()];
+    const types = [true, false];
+    let time = 0;
+    const drives = new KnownDrives(() => Promise.resolve(lists.shift() ?? new Map<string, KnownDrive>()), "win32", "C:\\Windows", () => time,
+      () => Promise.resolve(types.shift() ?? null));
+    const told: string[] = [];
+
+    for (const at of [0, 20_000, 40_000]) {
+      time = at;
+      await drives.learnAsync("G");
+      told.push(KnownDrivesTests.told(drives, "G"));
+    }
+
+    Assert.areEqual("null|\\\\files\\plans|unknown", told.join("|"));
+    Assert.areEqual(0, types.length);
   }
 
   @TestMethod
@@ -81,9 +145,12 @@ export class KnownDrivesTests {
     const drives = new KnownDrives(() => {
       reads++;
       return Promise.resolve(new Map<string, KnownDrive>());
-    }, platform);
+    }, platform, "C:\\Windows", undefined, () => {
+      reads++;
+      return Promise.resolve(true);
+    });
 
-    await drives.refreshAsync();
+    await drives.learnAsync("D");
 
     Assert.areEqual("unknown", KnownDrivesTests.told(drives, "D"));
     Assert.areEqual(0, reads);
