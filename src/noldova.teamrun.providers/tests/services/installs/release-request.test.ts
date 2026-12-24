@@ -14,6 +14,8 @@ import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 
 @TestClass
 export class ReleaseRequestTests {
+  private static readonly refusing: string = "http://localhost:2/release";
+
   @TestMethod
   public asksOnceMoreOnANewConnectionWhenTheServerDropsAKeptHttp1ConnectionWithoutAWord(): Promise<void> {
     return ReleaseRequestTests.asksOnceMore(false, "1.1");
@@ -59,9 +61,6 @@ export class ReleaseRequestTests {
     await busy.text();
     const cut = await ReleaseRequest.send(server.url("/cut"), {});
     await Assert.throwsAsync(() => cut.text(), TypeError);
-    const closed = await DroppingServer.start(false, () => false);
-    const refusing = closed.url("/release");
-    await closed[Symbol.asyncDispose]();
     const fetching = globalThis.fetch;
     let asked = 0;
     globalThis.fetch = (input, init) => {
@@ -69,7 +68,8 @@ export class ReleaseRequestTests {
       return fetching(input, init);
     };
     try {
-      await Assert.throwsAsync(() => ReleaseRequest.send(refusing, {}), TypeError);
+      const refused = await Assert.throwsAsync(() => ReleaseRequest.send(ReleaseRequestTests.refusing, {}), TypeError);
+      Assert.areEqual("ECONNREFUSED", (refused.cause as NodeJS.ErrnoException).code);
     }
     finally {
       globalThis.fetch = fetching;
