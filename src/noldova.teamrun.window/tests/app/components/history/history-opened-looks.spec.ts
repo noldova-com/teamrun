@@ -108,7 +108,7 @@ describe("HistoryComponent with what its lines open", () => {
     expect(feed.all(".wake-toggle, .wake-chevron")).toEqual([]);
   });
 
-  it.each([ThemeMode.Light, ThemeMode.Dark])("draws a sub-agent's answer and a lost task as an opened thought (%s)", async mode => {
+  it.each([ThemeMode.Light, ThemeMode.Dark])("draws a sub-agent's answer and a lost task as an opened thought, a little further under their line (%s)", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
     await openAsync([task(ProtocolResources.wakeSubAgentTask, "completed", "It found three files."),
       task(ProtocolResources.wakeSubAgentTask, null, "It was cut off.")]);
@@ -117,8 +117,9 @@ describe("HistoryComponent with what its lines open", () => {
     const row = one("button.call-row:has(+ .call-thought)");
 
     expect(texts.map(t => OpenedLook.ofText(t))).toEqual(texts.map(() => OpenedLook.ofText(target)));
-    expect(texts.map(t => OpenedLook.drop(Required.of(t.closest("nol-teamrun-wake-line")?.querySelector(".wake-line")), t)))
-      .toEqual(texts.map(() => OpenedLook.drop(row, target)));
+    const drops = texts.map(t => OpenedLook.drop(Required.of(t.closest("nol-teamrun-wake-line")?.querySelector(".wake-line")), t));
+    expect(drops).toEqual(drops.map(() => drops[0]));
+    expect(OpenedLook.drop(row, target)).toBeLessThan(Required.of(drops[0]));
     expect(texts.map(t => t.getBoundingClientRect().left > Required.of(t.closest("nol-teamrun-wake-line")).getBoundingClientRect().left + 4))
       .toEqual([true, true]);
   });

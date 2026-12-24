@@ -34,6 +34,7 @@ import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
+import { ThoughtWidthCase } from "../../../fixtures/thought-width-case.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -638,8 +639,8 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, element.querySelector<HTMLButtonElement>("button.call-row"));
     const shown = (): string => PartReads.one(element, ".call-thought").textContent.replace(line, `${line} `).replaceAll(/\s+/gu, " ").trim();
     const read: string[] = [];
-    for (const [width, hasLine] of [["40rem", false], ["10rem", true], ["40rem", false]] as const) {
-      element.style.width = width;
+    for (const { width, hasLine } of [new ThoughtWidthCase(640, false), new ThoughtWidthCase(160, true), new ThoughtWidthCase(640, false)]) {
+      element.style.width = `${String(width)}px`;
       await Wait.until(() => {
         fixture.detectChanges();
         expect(shown().includes(line)).toBe(hasLine);

@@ -31,7 +31,8 @@ export class RowBody {
     const end = text.indexOf(Resources.lineSeparator);
     const first = end < 0 ? text : text.slice(0, end);
     const rest = text.slice(first.length).replace(Resources.blankStartPattern, String.empty);
-    return String.isNullOrWhitespace(rest) || !this.isWholeThought(first, title) || Resources.openBlockPattern.test(text) ? text : rest;
+    const isWhole = !this.isWholeThought(first, title) || Resources.openBlockPatterns.some(t => t.test(text)) || !FormatterService.endsMarksBy(text, first.length);
+    return String.isNullOrWhitespace(rest) || isWhole ? text : rest;
   }
 
   public isWholeMessage(text: string): boolean {

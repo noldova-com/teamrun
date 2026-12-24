@@ -12,6 +12,8 @@ import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { ThoughtPlaceCase } from "../../../fixtures/thought-place-case.fixture";
+import { ThoughtWidthCase } from "../../../fixtures/thought-width-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with an opened thought's first line", () => {
@@ -28,20 +30,20 @@ describe("HistoryComponent with an opened thought's first line", () => {
     await feed.view.settleAsync();
   };
   const places = [
-    { name: "on the live line", toggle: ".step-live-toggle", openAsync: async (): Promise<void> => {
+    new ThoughtPlaceCase("on the live line", ".step-live-toggle", async (): Promise<void> => {
       feed.own("Go.", 0).put(1, "m0", [thought], running, 0);
       await feed.openAsync();
-    } },
-    { name: "in its own row", toggle: ".run-toggle", openAsync: async (): Promise<void> => {
+    }),
+    new ThoughtPlaceCase("in its own row", ".run-toggle", async (): Promise<void> => {
       feed.own("Go.", 0).put(1, "m0", [thought, done], ended, 0);
       await feed.openAsync();
-    } },
-    { name: "in the list of a run", toggle: '[data-step="0"] > button.call-row', openAsync: async (): Promise<void> => {
+    }),
+    new ThoughtPlaceCase("in the list of a run", '[data-step="0"] > button.call-row', async (): Promise<void> => {
       feed.own("Go.", 0).put(1, "m0", [thought, command, done], ended, 0);
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1));
       await feed.clickAsync(".run-toggle");
-    } }
+    })
   ];
 
   beforeEach(() => {
@@ -56,7 +58,7 @@ describe("HistoryComponent with an opened thought's first line", () => {
     await feed.clickAsync(toggle);
     await Wait.until(() => expect(feed.shownTexts(body).join()).toContain(rest), MarkdownWait.coldImport);
     const read: (readonly string[])[] = [feed.shownTexts(body)];
-    for (const [width, hasLine] of [[300, true], [900, false]] as const) {
+    for (const { width, hasLine } of [new ThoughtWidthCase(300, true), new ThoughtWidthCase(900, false)]) {
       await sizedAsync(width);
       await Wait.until(() => expect(feed.shownTexts(body).map(t => t.includes(line))).toEqual([hasLine]));
       read.push(feed.shownTexts(body).map(t => t.replace(line, `${line} `).replaceAll(/\s+/gu, " ")));

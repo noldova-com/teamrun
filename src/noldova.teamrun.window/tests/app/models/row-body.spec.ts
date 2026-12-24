@@ -8,6 +8,7 @@
 
 import { RowBody } from "../../../src/app/models/row-body";
 import { FakeLinkReferenceSource } from "../../fixtures/fake-link-reference-source.fixture";
+import { OpenedThoughtCase } from "../../fixtures/opened-thought-case.fixture";
 
 describe("RowBody", () => {
   const known = "0192e4f0-7c1a-7b2e-9d3f-111111111111";
@@ -35,16 +36,22 @@ describe("RowBody", () => {
   });
 
   it.each([
-    { name: "its first line shown whole", text: "Check **it**.\nThen go.", title: "Check it.", opened: "Then go." },
-    { name: "blank lines after its first", text: "Check it.\r\n \r\n\n  - Then go.", title: "Check it.", opened: "  - Then go." },
-    { name: "one line", text: "Check it.", title: "Check it.", opened: "Check it." },
-    { name: "one line and blank ones", text: "Check it.\n \n", title: "Check it.", opened: "Check it.\n \n" },
-    { name: "more than its title in the first line", text: "Check it. Then go.\nDone.", title: "Check it.", opened: "Check it. Then go.\nDone." },
-    { name: "another title", text: "Check it.\nThen go.", title: "Then go.", opened: "Check it.\nThen go." },
-    { name: "a link in its first line", text: "Check [it](a.md).\nThen go.", title: "Check it.", opened: "Check [it](a.md).\nThen go." },
-    { name: "a code block at its start", text: "```\nCheck it.\n```", title: "```", opened: "```\nCheck it.\n```" },
-    { name: "a table at its start", text: "Name | Size\n--- | ---\na | 1", title: "Name | Size", opened: "Name | Size\n--- | ---\na | 1" },
-    { name: "an underlined heading at its start", text: "Plan\n====\nThen go.", title: "Plan", opened: "Plan\n====\nThen go." }
+    new OpenedThoughtCase("its first line shown whole", "Check **it**.\nThen go.", "Check it.", "Then go."),
+    new OpenedThoughtCase("blank lines after its first", "Check it.\r\n \r\n\n  - Then go.", "Check it.", "  - Then go."),
+    new OpenedThoughtCase("one line", "Check it.", "Check it.", "Check it."),
+    new OpenedThoughtCase("one line and blank ones", "Check it.\n \n", "Check it.", "Check it.\n \n"),
+    new OpenedThoughtCase("more than its title in the first line", "Check it. Then go.\nDone.", "Check it.", "Check it. Then go.\nDone."),
+    new OpenedThoughtCase("another title", "Check it.\nThen go.", "Then go.", "Check it.\nThen go."),
+    new OpenedThoughtCase("a link in its first line", "Check [it](a.md).\nThen go.", "Check it.", "Check [it](a.md).\nThen go."),
+    new OpenedThoughtCase("a code block at its start", "```\nCheck it.\n```", "```", "```\nCheck it.\n```"),
+    new OpenedThoughtCase("a table at its start", "Name | Size\n--- | ---\na | 1", "Name | Size", "Name | Size\n--- | ---\na | 1"),
+    new OpenedThoughtCase("an underlined heading at its start", "Plan\n====\nThen go.", "Plan", "Plan\n====\nThen go."),
+    new OpenedThoughtCase("a list at its start", "- First point\n- Second point", "- First point", "- First point\n- Second point"),
+    new OpenedThoughtCase("a quote at its start", "> Check it\nnow.", "> Check it", "> Check it\nnow."),
+    new OpenedThoughtCase("a heading at its start", "# Plan\nThen go.", "# Plan", "# Plan\nThen go."),
+    new OpenedThoughtCase("indented code at its start", "    check()\n    go()", "check()", "    check()\n    go()"),
+    new OpenedThoughtCase("bold text over its first two lines", "**Check it\nnow**", "**Check it", "**Check it\nnow**"),
+    new OpenedThoughtCase("code over its first two lines", "Check `it\nnow`.", "Check `it", "Check `it\nnow`.")
   ])("opens a thought with $name", ({ text, title, opened }) => {
     expect(body.openedThought(text, title)).toBe(opened);
   });

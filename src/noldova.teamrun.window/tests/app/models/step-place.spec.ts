@@ -8,6 +8,7 @@
 
 import { StepPlace } from "../../../src/app/models/step-place";
 import { Required } from "../../fixtures/required.fixture";
+import { StepMoveCase } from "../../fixtures/step-move-case.fixture";
 
 describe("StepPlace", () => {
   const row = document.createElement("div");
@@ -30,10 +31,10 @@ describe("StepPlace", () => {
   afterEach(() => row.remove());
 
   it.each([
-    { name: "end where the text loses its start", after: "Then go.", moved: 20 },
-    { name: "start where the text stays", after: "Check it. Then go.", moved: -10 },
-    { name: "start where the text becomes another", after: "Then stop.", moved: -10 },
-    { name: "start where the text grows", after: "First, Check it. Then go.", moved: -10 }
+    new StepMoveCase("end where the text loses its start", "Then go.", 20),
+    new StepMoveCase("start where the text stays", "Check it. Then go.", -10),
+    new StepMoveCase("start where the text becomes another", "Then stop.", -10),
+    new StepMoveCase("start where the text grows", "First, Check it. Then go.", -10)
   ])("measures a step's move from its $name", ({ after, moved }) => {
     const before = placeOf("Check it. Then go.", 10, 60);
 
