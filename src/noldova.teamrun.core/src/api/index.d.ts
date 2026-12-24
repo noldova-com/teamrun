@@ -13113,12 +13113,29 @@ export declare class ReachedFolder {
 export declare class DriveTargets {
   /**
    * Initializes the reader.
-   * @param executeAsync Runs a program and gives what it printed; `execFile` by default.
-   * @param systemRoot Windows' own folder; from the environment by default.
+   * @param executeAsync Runs a program and gives what it printed; `DriveTargets.runAsync` by default.
+   * @param systemRoot Windows' own folder; `DriveTargets.systemRootOf` this process's environment by default.
    * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
    */
   public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
     limit?: number);
+
+  /**
+   * Runs a program without a shell.
+   * @param file The program.
+   * @param args Its arguments.
+   * @param options The options, whose signal ends the program.
+   * @returns What it printed.
+   * @throws Error When it can't start, fails or is ended.
+   */
+  public static runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string>;
+
+  /**
+   * Gives Windows' own folder.
+   * @param environment The environment variables.
+   * @returns The folder `%SystemRoot%` names, or `C:\Windows` without that variable.
+   */
+  public static systemRootOf(environment: NodeJS.ProcessEnv): string;
 
   /**
    * Asks for one drive.

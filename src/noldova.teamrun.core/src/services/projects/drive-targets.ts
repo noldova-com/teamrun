@@ -20,10 +20,18 @@ export class DriveTargets {
   private readonly limit: number;
 
   public constructor(executeAsync: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string> = DriveTargets.runAsync,
-    systemRoot: string = process.env[Resources.systemRootVariable] ?? Resources.windowsSystemRoot, limit: number = Resources.driveQuestionLimit) {
+    systemRoot: string = DriveTargets.systemRootOf(process.env), limit: number = Resources.driveQuestionLimit) {
     this.executeAsync = executeAsync;
     this.systemFolder = win32.join(systemRoot, Resources.windowsSystemFolderName);
     this.limit = limit;
+  }
+
+  public static async runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string> {
+    return (await promisify(execFile)(file, args, options)).stdout;
+  }
+
+  public static systemRootOf(environment: NodeJS.ProcessEnv): string {
+    return environment[Resources.systemRootVariable] ?? Resources.windowsSystemRoot;
   }
 
   public async findAsync(letter: string): Promise<string | null> {
@@ -54,9 +62,5 @@ export class DriveTargets {
 
   private askAsync(file: string, args: readonly string[], signal: AbortSignal): Promise<string> {
     return this.executeAsync(win32.join(this.systemFolder, file), args, { cwd: this.systemFolder, encoding: Resources.utf8Encoding, signal, windowsHide: true });
-  }
-
-  private static async runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string> {
-    return (await promisify(execFile)(file, args, options)).stdout;
   }
 }

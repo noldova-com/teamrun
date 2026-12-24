@@ -80,6 +80,20 @@ export class DriveTargetsTests {
     await Assert.throwsAsync(() => new DriveTargets(undefined, "C:\\no-windows-here").findAsync("C"), Error);
   }
 
+  @TestMethod
+  public async givesWhatAProgramPrintsAndEndsOneThatRunsOnWhenItsQuestionEnds(): Promise<void> {
+    Assert.areEqual("a b", await DriveTargets.runAsync(process.execPath, ["-e", "process.stdout.write('a b')"], { encoding: "utf8" }));
+
+    const failure = await Assert.throwsAsync(() => DriveTargets.runAsync(process.execPath, ["-e", "setInterval(() => undefined, 1000)"],
+      { encoding: "utf8", signal: AbortSignal.timeout(1) }), Error);
+    Assert.areEqual("AbortError", failure.name);
+  }
+
+  @TestMethod
+  public findsWindowsFolderInTheEnvironmentOrTakesItsUsualOne(): void {
+    Assert.areEqual("D:\\Windows|C:\\Windows", [{ SystemRoot: "D:\\Windows" }, {}].map(t => DriveTargets.systemRootOf(t)).join("|"));
+  }
+
   private static printing(substituted: string, mapped: string): DriveTargets {
     return new DriveTargets(file => Promise.resolve(file.endsWith("subst.exe") ? substituted : mapped));
   }
