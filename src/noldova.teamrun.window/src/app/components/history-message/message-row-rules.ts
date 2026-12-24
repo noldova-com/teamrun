@@ -186,7 +186,7 @@ export abstract class MessageRowRules {
     return this.work().live();
   });
   private readonly shownWorkers: Signal<readonly Message[]> = computed(() =>
-    this.hasNameWork() ? this.nameMembers() : this.hasWorkLine() ? this.work().working() : []);
+    this.hasNameWork() ? this.nameMembers() : this.hasWorkLine() ? this.working() : []);
   protected readonly isWorkActive: Signal<boolean> = computed(() => this.shownWorkers().some(t => this.formatter.isActive(t)));
   protected readonly isWorkWaiting: Signal<boolean> = computed(() => !Object.isNull(this.formatter.askingIn(this.shownWorkers())));
   protected readonly showsWorkDot: Signal<boolean> = computed(() => this.isWorkActive()
@@ -261,7 +261,7 @@ export abstract class MessageRowRules {
   });
   private readonly allowsLiveLine: Signal<boolean> = computed(() => {
     const running = this.runningMember();
-    return !this.isInLine() && !Object.isNull(running) && this.work().active().includes(running) && ChatDetails.liveStep();
+    return !this.isInLine() && !Object.isNull(running) && this.active().includes(running) && ChatDetails.liveStep();
   });
   private readonly hasLiveLine: Signal<boolean> = computed(() => this.allowsLiveLine()
     && (this.isFolded() || !(this.runningMember() === this.message() && this.isLiveRunOpen())));
@@ -472,8 +472,6 @@ export abstract class MessageRowRules {
   protected readonly sharers: Signal<readonly Message[]> = computed(() => this.withOwn(this.part().members),
     { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   protected readonly tools: ReplyTools = new ReplyTools(this.part, computed(() => this.rows()), this.sharers);
-  private readonly workers: Signal<readonly Message[]> = computed(() => this.withOwn(this.part().workers),
-    { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
   private readonly isSharing: Signal<boolean> = computed(() => this.sharers().length > 1);
   private readonly models: Signal<RowModels> = computed(() =>
     new RowModels(this.formatter, this.rows(), this.groups(), this.headerGroups(), this.nameFolds(), this.groupActivity));
@@ -481,11 +479,14 @@ export abstract class MessageRowRules {
     const models = this.models();
     const part = this.part();
     const shared = models.activity?.workOf(part, () => new PartWork(models, part, part.members, part.workers, null));
-    return shared?.isFor(this.message()) === true ? shared : new PartWork(models, part, this.sharers(), this.workers(), this.message());
+    return shared?.isFor(this.message()) === true ? shared : new PartWork(models, part, this.sharers(), this.withOwn(part.workers), this.message());
   });
+  protected readonly working: Signal<readonly Message[]> = computed(() => this.work().working());
+  private readonly active: Signal<readonly Message[]> = computed(() => this.work().active());
+  private readonly lastShown: Signal<Message> = computed(() => this.work().lastShown());
   protected readonly holdsFiles: Signal<boolean> = computed(() => Object.isNull(this.section())
     ? this.holdsFooter() : this.startsJoined() && this.work().hasVisibleDetails(this.message()));
-  protected readonly holdsFooter: Signal<boolean> = computed(() => this.work().lastShown().id === this.message().id);
+  protected readonly holdsFooter: Signal<boolean> = computed(() => this.lastShown().id === this.message().id);
   private readonly holdsTools: Signal<boolean> = computed(() =>
     this.part().first.id === this.message().id);
   protected readonly namesPart: Signal<boolean> = computed(() => !this.startsJoined() && this.part().isNamedBy(this.message()));
@@ -495,7 +496,7 @@ export abstract class MessageRowRules {
   protected readonly groupHasActivity: Signal<boolean> = computed(() => !this.isPerson() && this.work().hasActivity());
   private readonly carriesLine: Signal<boolean> = computed(() => this.isFolded()
     ? this.lineRow().id === this.message().id : this.lineCarrier().id === this.message().id);
-  protected readonly lineCarrier: Signal<Message> = computed(() => this.work().namedRunner() ?? this.work().lastShown());
+  protected readonly lineCarrier: Signal<Message> = computed(() => this.work().namedRunner() ?? this.lastShown());
   protected readonly waitsForTurn: Signal<boolean> = computed(() => !this.isPerson() && this.formatter.isWaitingForTurn(this.message()));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() =>
     this.part().isUnderLine ? [] : this.rows()?.work.waitingOn(this.shownWorkers()) ?? []);
@@ -589,7 +590,6 @@ export abstract class MessageRowRules {
   protected readonly hasStepDot: Signal<boolean> = computed(() => this.areSlotsShown() && (this.hasListedDot()
     || this.hasLiveDot() && this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.liveStepSlot)));
   protected readonly stopsOnWorkLine: Signal<boolean> = computed(() => this.hasNameWork() || this.hasWorkLine() && !this.isWorkInFooter() && this.areSlotsShown());
-  protected readonly lineHead: Signal<Message> = computed(() => this.work().head());
   protected readonly lineRow: Signal<Message> = computed(() => this.work().lineRow());
   protected readonly isBlank: Signal<boolean> = computed(() => !this.hasOwnHeader() && (this.isFolded()
     ? this.continued() && !this.hasOwnFiles() && !this.blocks().some(t => this.isOwnBlock(t))
@@ -598,12 +598,11 @@ export abstract class MessageRowRules {
     source: () => {
       const isCarried = this.isFolded() && this.carriesLine();
       return new LinePlace(this.message().id, isCarried, this.isActive(),
-        this.work().active().length > 0 && (isCarried || this.isFolded() && this.isActive()));
+        this.active().length > 0 && (isCarried || this.isFolded() && this.isActive()));
     },
     computation: (place, previous) => this.isFolded()
       && (place.isWorking || !Object.isUndefined(previous) && previous.value && place.continues(previous.source))
   });
-  protected readonly lineFollowers: Signal<readonly Message[]> = computed(() => this.work().followers());
   protected readonly liveCardMessage: Signal<Message> = computed(() =>
     this.isActive() && !this.isFolded() ? this.message() : this.work().running() ?? this.message());
   protected readonly isLiveOwn: Signal<boolean> = computed(() => this.liveCardMessage() === this.message());
@@ -1028,6 +1027,18 @@ export abstract class MessageRowRules {
     const images = this.attachedImages().length > 0 ? [new MessageSlot(Resources.attachedImagesSlot)] : [];
     const files = this.attachedFiles().length > 0 ? [new MessageSlot(Resources.attachedFilesSlot)] : [];
     return [...images, ...this.message().details.filter(t => t.kind === DetailKind.Text).flatMap(t => [new MessageText(t.text), ...this.clippedBlocks(t)]), ...files];
+  }
+
+  protected letGoOfEarlierReplies(): void {
+    this.working();
+    this.active();
+    this.lastShown();
+    this.lineCarrier();
+    this.lineRow();
+    this.groupLive();
+    this.groupHasActivity();
+    this.nameLive();
+    this.liveCall();
   }
 
   private withOwn(messages: readonly Message[]): readonly Message[] {
