@@ -134,7 +134,7 @@ export class ScratchDialogComponent {
 
   protected sizeOf(row: ScratchRow): string {
     if (row.isLink)
-      return Resources.scratchLinkLabel;
+      return Resources.scratchShortcutLabel;
     if (!Object.isNull(row.size))
       return Resources.formatFileSize(row.size);
     return this.isWaiting(row) ? Resources.scratchCountingLabel : Resources.scratchUnknownSize;

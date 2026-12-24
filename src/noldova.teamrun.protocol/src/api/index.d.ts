@@ -12174,6 +12174,73 @@ export declare enum ScratchItemKind {
 }
 
 /**
+ * What a link leads to.
+ */
+export declare enum LinkTargetKind {
+  /**
+   * A file.
+   */
+  File = "File",
+  /**
+   * A folder.
+   */
+  Folder = "Folder",
+  /**
+   * Nothing, since what it led to isn't there any more.
+   */
+  Gone = "Gone",
+  /**
+   * Not known: the path is on a network drive, which isn't asked, or it can't be read.
+   */
+  Unknown = "Unknown"
+}
+
+/**
+ * Where a link leads, as Core read it.
+ */
+export declare class LinkTarget {
+  /**
+   * The absolute path the link names; another link there isn't followed in it.
+   */
+  public readonly path: string;
+  /**
+   * What is at the path.
+   */
+  public readonly kind: LinkTargetKind;
+
+  /**
+   * Initializes the target.
+   * @param path The absolute path the link names.
+   * @param kind What is at the path.
+   * @throws ArgumentException when the path is empty.
+   */
+  public constructor(path: string, kind: LinkTargetKind);
+
+  /**
+   * Reads the target from untrusted JSON.
+   * @param value The untrusted value, expected to carry `path`, `kind`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The target.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): LinkTarget;
+
+  /**
+   * Reads the target from a JSON reader.
+   * @param reader The reader, at the target's object.
+   * @returns The target.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): LinkTarget;
+
+  /**
+   * Renders the target as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One file, folder or link at the top of a chat's scratch folder.
  */
 export declare class ScratchItem {
@@ -12193,6 +12260,10 @@ export declare class ScratchItem {
    * When the item last changed, in ISO 8601.
    */
   public readonly changedAt: string;
+  /**
+   * Where a link leads, or `null` for a file, a folder and a link that can't be read.
+   */
+  public readonly target: LinkTarget | null;
 
   /**
    * Initializes the item.
@@ -12200,13 +12271,14 @@ export declare class ScratchItem {
    * @param kind What the item is.
    * @param size The item's size in bytes; for a link the link's own, and `null` for a folder, which `ChatScratchMeasure` counts.
    * @param changedAt When the item last changed, in ISO 8601.
+   * @param target Where a link leads, or `null` for a file, a folder and a link that can't be read; `null` by default.
    * @throws ArgumentException when the name is empty or the time is blank.
    */
-  public constructor(name: string, kind: ScratchItemKind, size: number | null, changedAt: string);
+  public constructor(name: string, kind: ScratchItemKind, size: number | null, changedAt: string, target?: LinkTarget | null);
 
   /**
    * Reads the item from untrusted JSON.
-   * @param value The untrusted value, expected to carry `name`, `kind`, `size`, `changedAt`.
+   * @param value The untrusted value, expected to carry `name`, `kind`, `size`, `changedAt`, `target`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The item.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.

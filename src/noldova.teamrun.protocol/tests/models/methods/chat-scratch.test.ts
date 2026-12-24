@@ -12,7 +12,12 @@ import { ChatScratch } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ChatScratchTests {
-  private static readonly json: object = { path: "/data/scratch/c1", exists: true, items: [{ name: "a", kind: "Link", size: 3, changedAt: "t" }], size: 3 };
+  private static readonly json: object = {
+    path: "/data/scratch/c1",
+    exists: true,
+    items: [{ name: "a", kind: "Link", size: 3, changedAt: "t", target: { path: "/data/site", kind: "Folder" } }],
+    size: 3
+  };
 
   @TestMethod
   public roundTripsThroughJson(): void {

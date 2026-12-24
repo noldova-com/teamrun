@@ -1128,6 +1128,16 @@ export class Resources {
   public static readonly maximumUnansweredPlaces: number = 2;
   public static readonly maximumLinkedFileBytes: number = 4_096;
   public static readonly maximumLinkHops: number = 40;
+  public static readonly linuxPlatform: string = "linux";
+  public static readonly linuxMountsPath: string = "/proc/self/mountinfo";
+  public static readonly mountsFileName: string = "/sbin/mount";
+  public static readonly linuxMountPattern: RegExp = /^(?:\S+ ){4}(\S+) .*? - (\S+) /gmu;
+  public static readonly networkMountTypePattern: RegExp =
+    /^(?:9p|acfs|afs|autofs|ceph|cifs|coda|davfs2?|fuse(?:\..+)?|glusterfs|lustre|ncpfs|nfs4?|smb3|smbfs)$/u;
+  public static readonly mountEscapePattern: RegExp = /\\([0-7]{3})/gu;
+  public static readonly mountPattern: RegExp = /^.+? on (\/.+) \(([^()]*)\)$/gmu;
+  public static readonly mountOptionSeparator: string = ", ";
+  public static readonly localMountOption: string = "local";
   public static readonly driveRootPattern: RegExp = /^(?:\\\\[?.]\\)?([a-z]):\\?$/iu;
   public static readonly substitutedDrivePattern: RegExp = /^([A-Z]):\\: => (.+?)\s*$/gmu;
   public static readonly substitutedSharePrefixPattern: RegExp = /^UNC\\/u;

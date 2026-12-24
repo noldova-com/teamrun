@@ -10,7 +10,8 @@ import { TestBed } from "@angular/core/testing";
 import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatScratchCleanParams, ChatScratchCleanResult, ErrorCode, EventName, LinkTargetKind, Message, MessageAuthor, MessageStatus,
+  MethodName, ScratchItem, ScratchItemKind } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -21,6 +22,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -71,12 +73,47 @@ describe("ScratchDialogComponent", () => {
     await ScratchDialogPart.countedAsync();
 
     expect(ScratchDialogPart.rows()).toEqual(["map-builds | 14.8 GB | Mar 1, 4:40 PM", "photos | 6.1 GB | Mar 1, 4:40 PM", "visitors.csv | 212 MB | Mar 2, 9:12 AM",
-      "notes.md | 12 KB | Mar 2, 9:12 AM", "website | Link | Feb 12, 10:05 AM"]);
+      "notes.md | 12 KB | Mar 2, 9:12 AM", "website | Shortcut | Feb 12, 10:05 AM"]);
     expect(ScratchDialogPart.read(".nol-teamrun-scratch-summary")).toBe("5 items, 21.1 GB");
-    expect(ScratchDialogPart.read(".nol-teamrun-scratch-line")).toBe(Resources.scratchLinkNote);
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-line")).toBe("Shortcut to …/trail-site/website. Moving it leaves that folder alone.");
     expect(ScratchDialogPart.read(".nol-teamrun-scratch-path")).toBe(ScratchChat.path);
     expect([ScratchDialogPart.button("scratch-move").disabled, ScratchDialogPart.button("scratch-move-all").disabled]).toEqual([true, false]);
     expect(chat.counted).toEqual(["map-builds", "photos"]);
+  });
+
+  it("says where each shortcut goes and what moving it does, with the whole path in its tooltip", async () => {
+    await createAsync(() => {
+      chat.items = [ScratchChat.link("a", "/home/ada/work/context/_build"), ScratchChat.link("b", "C:\\work\\old\\notes.txt", LinkTargetKind.File),
+        ScratchChat.link("c", "/home/ada/old/notes.txt", LinkTargetKind.Gone), ScratchChat.link("d", "\\\\files\\team\\plans", LinkTargetKind.Unknown),
+        new ScratchItem("e", ScratchItemKind.Link, 12, "2026-02-12T10:05:00"), ScratchChat.link("f", "/srv/site")];
+    });
+    await ScratchDialogPart.countedAsync();
+    const shortcuts = [...ScratchDialogPart.element().querySelectorAll(".nol-teamrun-scratch-shortcut")];
+
+    await userEvent.hover(Required.of(shortcuts[0]));
+    await Wait.until(() => expect(PartReads.text(document, "nol-tooltip")).toBe("/home/ada/work/context/_build"));
+
+    expect(shortcuts.map(t => t.textContent)).toEqual([
+      "Shortcut to …/context/_build. Moving it leaves that folder alone.",
+      "Shortcut to …\\old\\notes.txt. Moving it leaves that file alone.",
+      "Shortcut to …/old/notes.txt, which isn't there any more.",
+      "Shortcut to …\\team\\plans. Moving it leaves that place alone.",
+      "Shortcut to /srv/site. Moving it leaves that folder alone."
+    ]);
+    expect(ScratchDialogPart.rows().map(t => t.split(" | ")[1])).toEqual(Array.from({ length: 6 }, () => "Shortcut"));
+  });
+
+  it("shows a shortcut to a folder with a folder's icon, and any other with a file's", async () => {
+    await createAsync(() => {
+      chat.items = [ScratchChat.folder("a"), ScratchChat.file("b", 1), ScratchChat.link("c"), ...[LinkTargetKind.File, LinkTargetKind.Gone, LinkTargetKind.Unknown]
+        .map((t, index) => ScratchChat.link(`d${index}`, "/home/ada/work/notes", t))];
+      chat.folderSizes = new Map([["a", ScratchChat.megabyte]]);
+    });
+    await ScratchDialogPart.countedAsync();
+    const [folder, file, ...links] = [...ScratchDialogPart.element().querySelectorAll("nol-file-badge")].map(t => t.textContent.trim());
+
+    expect(folder).not.toBe(file);
+    expect(links).toEqual([folder, file, file, file]);
   });
 
   it("says a change of today by its time, and shows a name's unseen characters", async () => {
@@ -455,6 +492,22 @@ describe("ScratchDialogComponent", () => {
         for (const selector of [".nol-dialog-title", ".nol-teamrun-scratch-path", ".nol-teamrun-scratch-head", ".nol-teamrun-scratch-item:last-child", ".nol-teamrun-scratch-move"])
           expectInside(selector);
       });
+
+    for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+      for (const width of [1100, 420])
+        it(`stands every part of a row on its first line in a ${width}px window (${mode})`, async () => {
+          await page.viewport(width, 700);
+          AppearanceFixture.apply(DefaultTheme.theme, mode);
+          await createAsync();
+          await ScratchDialogPart.countedAsync();
+          const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+          const [oneLine, twoLines] = [Required.of(rows[0]), Required.of(rows.at(-1))];
+
+          expect(twoLines.getBoundingClientRect().height).toBeGreaterThan(oneLine.getBoundingClientRect().height + 8);
+          for (const row of rows)
+            FirstLine.expectShared(row, ".nol-teamrun-scratch-label", ["input", "nol-file-badge", ".nol-teamrun-scratch-size", ".nol-teamrun-scratch-changed"]);
+          FirstLine.expectSameSpace(twoLines, oneLine, ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-shortcut", 0.1);
+        });
 
     it("stays as short as three items need, and scrolls nothing", async () => {
       await openAsync(3, 700);
