@@ -15,6 +15,7 @@ import {
   type AccentEdgeReach,
   type AccentEdgeSide,
   type CommandContribution,
+  type Confirmation,
   type DockSide,
   type DocumentContribution,
   type FileSaveOutcome,
@@ -43,6 +44,7 @@ import {
   type PlaceholderContribution,
   RuntimeRequestException,
   type SearchSourceContribution,
+  type SettingNoteAction,
   type SettingsPageContribution,
   type SettingsRow,
   StatusBarItem,
@@ -331,6 +333,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public refreshSettingOptions(setting: string): void {
     this.refreshedSettings.push(setting);
+  }
+
+  public setSettingNote(_setting: string, _note: string | null, _action?: SettingNoteAction | null): void {
+    throw new Error("The fixture shows no lines under settings.");
+  }
+
+  public confirmAsync(_question: Confirmation): Promise<boolean> {
+    return Promise.reject(new Error("The fixture asks the person nothing."));
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

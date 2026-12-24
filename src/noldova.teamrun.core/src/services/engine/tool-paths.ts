@@ -45,10 +45,25 @@ export class ToolPaths {
     }
   }
 
+  public isNear(path: string): boolean {
+    if (this.platform !== Resources.windowsPlatform)
+      return true;
+    const share = ToolPaths.shareOf(path);
+    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share);
+  }
+
+  public startOf(path: string): string {
+    return this.folders.find(t => ToolPaths.isUnder(t, path)) ?? win32.parse(path).root;
+  }
+
+  private isReallyNear(path: string): boolean {
+    return this.isNear(path) || this.folders.some(t => this.realShareOf(t) === ToolPaths.shareOf(path));
+  }
+
   private follow(path: string): string | null {
     let target = path;
     for (let hops = 0; hops <= Resources.maximumLinkHops; hops++) {
-      if (!this.isNear(target))
+      if (!this.isReallyNear(target))
         return null;
       const next = this.pastFirstLink(target);
       if (Object.isNull(next))
@@ -59,7 +74,7 @@ export class ToolPaths {
   }
 
   private pastFirstLink(path: string): string | null {
-    let current = this.folders.find(t => ToolPaths.isUnder(t, path)) ?? win32.parse(path).root;
+    let current = this.startOf(path);
     const parts = win32.relative(current, path).split(win32.sep).filter(t => t.length > 0);
     for (const [index, part] of parts.entries()) {
       const folder = current;
@@ -72,11 +87,6 @@ export class ToolPaths {
       this.plain.add(current);
     }
     return null;
-  }
-
-  private isNear(path: string): boolean {
-    const share = ToolPaths.shareOf(path);
-    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share) || this.folders.some(t => this.realShareOf(t) === share);
   }
 
   private realShareOf(folder: string): string | null {

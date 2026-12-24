@@ -19,6 +19,7 @@ import { ProviderListGroup } from "../../../../src/app/models/provider-list-grou
 import { ProviderRow } from "../../../../src/app/models/provider-row";
 import { UsageMeter } from "../../../../src/app/models/usage-meter";
 import { Resources } from "../../../../src/resources";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderListHost } from "../../../fixtures/provider-list-host.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
@@ -210,5 +211,14 @@ describe("ProviderListComponent", () => {
 
     expect([PartReads.text(root, ".nol-teamrun-found-state"), PartReads.text(root, ".test-found"), state.right <= action.left, action.right <= item.right])
       .toEqual(["Not added", "Add Found", true, true]);
+  });
+
+  it("shows an account's cut name and command, and a found profile's cut name and folder, whole in a tooltip", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Signed in", "nol-teamrun-status-dot",
+      "Sign in again", "", true, false, false, null, null, "Pro", [], null, null, "codex login")], [ProviderListHost.found()])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item-name")).toHaveLength(2));
+
+    expect([...root.querySelectorAll<HTMLElement>(".nol-teamrun-item-name, .nol-teamrun-account-command, .nol-teamrun-found-folder")].map(t => CutTooltip.of(t)))
+      .toEqual(["Desk", "codex login", "Found", "D:\\profiles\\found"]);
   });
 });

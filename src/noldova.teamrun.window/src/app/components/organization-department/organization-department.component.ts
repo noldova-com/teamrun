@@ -10,7 +10,8 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, computed, inject, type InputSignal, input, type OutputEmitterRef, output, type Signal } from "@angular/core";
 
 import { type Department, OrganizationParent, OrganizationTarget, type Teammate } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, CanvasItemDirective, DialogService, IconButtonComponent, OverlayAlignment, OverlaySide, PopoverOpening, PopoverTriggerDirective }
+import { ButtonComponent, ButtonVariant, CanvasItemDirective, DialogService, IconButtonComponent, OverlayAlignment, OverlaySide, PopoverOpening,
+  PopoverTriggerDirective, TooltipDirective }
   from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -31,7 +32,7 @@ import { OrganizationTypeIconComponent } from "../organization-type-icon/organiz
 @Component({
   selector: "nol-teamrun-organization-department",
   imports: [ButtonComponent, CanvasItemDirective, IconButtonComponent, NgTemplateOutlet, OrganizationCardComponent, OrganizationDetailsComponent,
-    OrganizationDropDirective, OrganizationAddTeammateDirective, OrganizationTypeIconComponent, PopoverTriggerDirective],
+    OrganizationDropDirective, OrganizationAddTeammateDirective, OrganizationTypeIconComponent, PopoverTriggerDirective, TooltipDirective],
   providers: [ChatStoreService.provider, OrganizationLayoutService.provider, OrganizationStoreService.provider, TeammateStatusStoreService.provider, OrganizationUnitSelection.provider],
   host: { class: "nol-teamrun-organization-department" },
   templateUrl: "./organization-department.component.html",

@@ -12,6 +12,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { OrganizationDepartmentPart } from "../../../fixtures/organization-department-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -122,5 +123,11 @@ describe("OrganizationDepartmentComponent", () => {
 
     expect([part.one(":scope > nol-teamrun-organization-card.self").getAttribute("aria-label"), part.root.querySelectorAll(":scope > .department").length])
       .toEqual(["Offline", 0]);
+  });
+
+  it.each([false, true])("shows a unit's cut name whole in a tooltip, while editing %s", async editing => {
+    part = await OrganizationDepartmentPart.unitAsync(organization, "design", editing);
+
+    expect(CutTooltip.of(part.one(":scope > .department .department-name"))).toBe("Design");
   });
 });

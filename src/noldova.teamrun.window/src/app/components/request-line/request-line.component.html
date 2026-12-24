@@ -13,9 +13,11 @@ LICENSE file in the root directory of this source tree.
     <button type="button" class="request-name request-chat" [nolTooltip]="resources.formatOpenSenderChat(own.title)" [nolTooltipSide]="below" (click)="open(own)"
       (nolTeamrunKeepsTab)="keep(own)">{{ resources.formatReplyFrom(source.name) }}</button>
   } @else {
-    <span class="request-name">{{ resources.formatReplyFrom(source.name) }}</span>
+    <span class="request-name"
+      [nolTooltip]="resources.formatReplyFrom(source.name)" [nolTooltipTruncated]="true">{{ resources.formatReplyFrom(source.name) }}</span>
     @if (source.chat; as chat) {
-      <span class="request-place">{{ resources.titleSeparator }}<button type="button" class="request-chat" (click)="open(chat)" (nolTeamrunKeepsTab)="keep(chat)">{{ chat.title }}</button></span>
+      <span class="request-place request-linked"><span class="request-separator">{{ resources.titleSeparator }}</span><button type="button" class="request-chat"
+        [nolTooltip]="chat.title" [nolTooltipTruncated]="true" (click)="open(chat)" (nolTeamrunKeepsTab)="keep(chat)">{{ chat.title }}</button></span>
     } @else {
       <span class="request-place">{{ resources.titleSeparator }}{{ resources.waitingChatGone }}</span>
     }

@@ -1371,6 +1371,20 @@ describe("FormatterService", () => {
     expect(formatter().callsOf(ended, formatter().activity(ended), null).at(-1)?.status).toBe(ToolCallStatus.Succeeded);
   });
 
+  it("starts from the first start of all the replies while one of them runs or asks for a permission, and has no start once none does", () => {
+    const start = Date.parse(SampleData.timestamp);
+    const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
+    const started = (status: MessageStatus, seconds: number | null): Message => new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", status, [],
+      SampleData.provenance, at(0), Object.isNull(seconds) ? null : at(seconds),
+      [MessageStatus.Completed, MessageStatus.Failed].includes(status) ? at(60) : null);
+    const ended = [started(MessageStatus.Completed, 5), started(MessageStatus.Failed, 20)];
+
+    expect([MessageStatus.Running, MessageStatus.AwaitingApproval].map(t => formatter().startedIn([...ended, started(t, 30), started(MessageStatus.Pending, null)])))
+      .toEqual([start + 5_000, start + 5_000]);
+    expect([ended, [...ended, started(MessageStatus.Pending, null)], [started(MessageStatus.Pending, null)], []].map(t => formatter().startedIn(t)))
+      .toEqual([null, null, null, null]);
+  });
+
   it("adds the working time of the replies a reply's group continues with to its own, counting one that hasn't started as none", () => {
     const start = Date.parse(SampleData.timestamp);
     const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();

@@ -29,7 +29,6 @@ export class OrganizationCatalog {
   private readonly subscriptions: readonly (() => void)[];
   private generation: number = 0;
   private changes: Map<string, Organization | null> = new Map();
-  private loading: Promise<void> = Promise.resolve();
   private held: readonly string[] | null = null;
 
   public readonly organizations: Signal<readonly Organization[]> = this.organizationsSignal.asReadonly();
@@ -58,15 +57,6 @@ export class OrganizationCatalog {
   public static release(context: IWindowPartContext): void {
     OrganizationCatalog.catalogs.get(context)?.dispose();
     OrganizationCatalog.catalogs.delete(context);
-  }
-
-  public async firstAsync(): Promise<Organization | null> {
-    for (let loading = this.loading; this.organizationsSignal().length === 0; loading = this.loading) {
-      await loading;
-      if (loading === this.loading)
-        break;
-    }
-    return this.organizationsSignal().at(0) ?? null;
   }
 
   public async moveAsync(organizationId: string, order: number): Promise<void> {
@@ -98,29 +88,7 @@ export class OrganizationCatalog {
     }, parent => OrganizationActions.moveDepartment(this.context, organizationId, departmentId, parent, order));
   }
 
-  public reload(): Promise<void> {
-    this.loading = this.load();
-    return this.loading;
-  }
-
-  private static ordersOf(ids: readonly string[], id: string, order: number): ReadonlyMap<string, number> {
-    const placed = ids.filter(t => t !== id);
-    placed.splice(order, 0, id);
-    return new Map(placed.map((t, i) => [t, i]));
-  }
-
-  private async arrangeAsync(organizationId: string, node: OrganizationParent, arranged: (organization: Organization, parent: OrganizationParent) => Organization,
-    send: (parent: OrganizationParent) => Promise<void>): Promise<void> {
-    const organization = this.organizationsSignal().find(t => t.id === organizationId);
-    const parent = organization?.parentOf(node) ?? null;
-    if (Object.isUndefined(organization) || Object.isNull(parent))
-      return;
-    this.change(arranged(organization, parent));
-    await send(parent);
-    await this.reload();
-  }
-
-  private async load(): Promise<void> {
+  public async reload(): Promise<void> {
     const generation = ++this.generation;
     const changes = new Map<string, Organization | null>();
     this.changes = changes;
@@ -140,6 +108,23 @@ export class OrganizationCatalog {
       if (generation === this.generation)
         this.loadErrorSignal.set(error.message);
     }
+  }
+
+  private static ordersOf(ids: readonly string[], id: string, order: number): ReadonlyMap<string, number> {
+    const placed = ids.filter(t => t !== id);
+    placed.splice(order, 0, id);
+    return new Map(placed.map((t, i) => [t, i]));
+  }
+
+  private async arrangeAsync(organizationId: string, node: OrganizationParent, arranged: (organization: Organization, parent: OrganizationParent) => Organization,
+    send: (parent: OrganizationParent) => Promise<void>): Promise<void> {
+    const organization = this.organizationsSignal().find(t => t.id === organizationId);
+    const parent = organization?.parentOf(node) ?? null;
+    if (Object.isUndefined(organization) || Object.isNull(parent))
+      return;
+    this.change(arranged(organization, parent));
+    await send(parent);
+    await this.reload();
   }
 
   private change(organization: Organization): void {

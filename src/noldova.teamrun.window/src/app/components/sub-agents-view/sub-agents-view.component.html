@@ -17,7 +17,9 @@ LICENSE file in the root directory of this source tree.
       }
       <nol-avatar class="sub-agent-mark" [name]="card.author" [initials]="card.initials" [color]="card.color" [size]="small" [unavailable]="card.isAuthorUnavailable"
         [decorative]="true" />
-      <button type="button" class="sub-agent-description" [attr.aria-current]="card.shows(selected()) ? 'true' : null">{{ card.agent.description }}</button>
+      <button type="button" class="sub-agent-description"
+        [nolTooltip]="card.agent.description" [nolTooltipTruncated]="true"
+        [attr.aria-current]="card.shows(selected()) ? 'true' : null">{{ card.agent.description }}</button>
       @if (stops().get(card.key); as task) {
         <button type="button" nol-icon-button class="sub-agent-stop" [icon]="resources.stopGlyph" [label]="resources.formatStopSubAgent(card.agent.description)"
           [nolTooltip]="card.stopRefusal ?? resources.stopSubAgentLabel" [disabled]="tasks.stopping().has(task.id)"

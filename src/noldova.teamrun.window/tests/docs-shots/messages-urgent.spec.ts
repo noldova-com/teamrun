@@ -72,6 +72,7 @@ describe("the messages page's docs shot of an urgent message from another chat t
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
       .answer(MethodName.MessagePage, () => SampleData.page([asked, replied, urgent, waited], false, false).toJson());
+    context.changeSetting(Resources.showLastTextOnlySetting, false);
     ChatDetails.register(context);
     shown = signal(false);
     TestBed.configureTestingModule({
@@ -96,7 +97,7 @@ describe("the messages page's docs shot of an urgent message from another chat t
     AppearanceFixture.reset();
   });
 
-  it("shows Bob's message with Urgent where Builder's running reply read it, between the parts written before and after it, in light and dark", async () => {
+  it("shows Bob's message with Urgent in a line where Builder's running reply read it, between the parts written before and after it, in light and dark", async () => {
     const reply = (): HTMLElement | undefined => {
       fixture.detectChanges();
       return [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].find(t => t.getAttribute("data-message-id") === "r1");
@@ -106,10 +107,9 @@ describe("the messages page's docs shot of an urgent message from another chat t
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(reply()?.textContent).toContain("add only the lake detour."), MarkdownWait.coldImport);
-    const shownIn = (selector: string): string | undefined => reply()?.querySelector(`.steered-message ${selector}`)?.textContent?.trim();
-    await Wait.until(() => expect(shownIn(".urgent-chip")).toBe(Resources.urgentChip));
-    expect(reply()?.querySelector(".steered-message")?.textContent).toContain("Stop: the Ridge loop stays closed on Saturday.");
-    expect(reply()?.querySelector(".steered-message")?.textContent).toContain("Bob");
+    const shownIn = (selector: string): string | undefined => reply()?.querySelector(`nol-teamrun-reply-line ${selector}`)?.textContent?.trim();
+    await Wait.until(() => expect(shownIn(".reply-urgent")).toBe(`${Resources.timeJoint}${Resources.urgentChip}`));
+    expect(shownIn(".sent-toggle")).toBe("1 message from Bob");
     await DocsShot.takeAsync("messages-urgent", DocsShot.rowOf(Required.of(reply())), true);
   });
 });
