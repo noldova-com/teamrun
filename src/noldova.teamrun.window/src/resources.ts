@@ -100,6 +100,7 @@ export class Resources {
   public static readonly workBelowAttribute: string = "data-work-below";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
+  public static readonly cutNamesLineSelector: string = ".work-head, .activity-line";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, .nol-markdown-item, td, th";
   public static readonly markdownCellSelector: string = "td, th";

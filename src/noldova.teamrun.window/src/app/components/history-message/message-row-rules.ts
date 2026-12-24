@@ -445,8 +445,9 @@ export abstract class MessageRowRules {
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
   protected readonly joinedStart: Signal<ReplySection | undefined> = computed(() => this.part().joinedStart);
-  protected readonly hasRunningWork: Signal<boolean> = computed(() =>
-    this.headers.runningWorkOf(this.workingMembers(), this.currentPart(), this.joinedStart()).length > 0);
+  private readonly runningWork: Signal<readonly string[]> = computed(() =>
+    this.headers.runningWorkOf(this.workingMembers(), this.currentPart(), this.joinedStart()).map(t => t.label));
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.runningWork().length > 0);
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
     const message = this.message();
@@ -540,6 +541,7 @@ export abstract class MessageRowRules {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly besideName: Signal<string> = computed(() => [...this.runningWork(), this.statusLabel(), this.waiting().length, this.canStop()].join());
   protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
     this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()

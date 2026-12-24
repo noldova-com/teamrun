@@ -3826,13 +3826,17 @@ export declare class StoppedBackupNotice implements Disposable {
 }
 
 /**
- * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
+ * Has Noldova Desktop compare each new daily backup with the older one, brings what TeamRun's database lost back from it, and has the
+ * windows read their chat again when anything came back.
  */
 export declare class DailyBackupRepair implements IDailyBackupRepair {
   /** `MissingValues.script`. */
   public readonly script: string;
-  /** @param database TeamRun's running database. */
-  public constructor(database: DatabaseContext);
+  /**
+   * @param database TeamRun's running database.
+   * @param events Where `StateResyncRequested` goes.
+   */
+  public constructor(database: DatabaseContext, events: IEventSink);
   /** @inheritdoc */
   public repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
 }
@@ -4244,8 +4248,8 @@ export declare class DiskWaits {
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  * Once the database saves in the background, a disk that stalls doesn't hold the runtime. A statement or a transaction that changed something
  * settles only once the change is on the disk, outside the connection's turn, so other work goes on meanwhile; only an `UnflushedTransaction`
- * doesn't wait. A flush that fails is asked for once more, in a turn of its own, since the database then flushes all it owes. When that fails too, the
- * promise is rejected although the change is in the database.
+ * doesn't wait, and the flush of one run by `runFollowedAsync` is followed in the background. A flush that fails is asked for once more, in a turn
+ * of its own, since the database then flushes all it owes. When that fails too, the promise is rejected although the change is in the database.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**

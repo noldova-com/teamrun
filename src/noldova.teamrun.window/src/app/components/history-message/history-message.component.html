@@ -40,14 +40,14 @@ LICENSE file in the root directory of this source tree.
         <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-label]="nameTexts()[0]" [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
           <span class="name-fit" [attr.data-worked]="nameWorked()">
             <ng-container [ngTemplateOutlet]="nameMinimum" />
-            <span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()"></span></span>
+            <span class="name-room"><span class="name-text" [nolTeamrunCutNames]="nameTexts()" [beside]="besideName()"></span></span>
           </span>
           <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
       } @else {
         <div class="name-fit" [attr.data-worked]="nameWorked()">
           <ng-container [ngTemplateOutlet]="nameMinimum" />
-          <div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()"></p></div>
+          <div class="name-room"><p class="activity-label name-text" [nolTeamrunCutNames]="nameTexts()" [beside]="besideName()"></p></div>
         </div>
       }
       @if (waiting().length > 0) {
