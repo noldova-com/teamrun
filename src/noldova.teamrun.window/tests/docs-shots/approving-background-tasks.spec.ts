@@ -22,13 +22,13 @@ import { ReminderStoreService } from "../../src/app/services/reminder-store.serv
 
 describe("the approving page's Background tasks docs shot", () => {
   const now = Date.parse(SampleData.timestamp);
-  const tasks = [
+  const tasksAt = (at: number): readonly BackgroundTask[] => [
     new BackgroundTask("t1", SampleData.conversation.id, "r1", "codex", "npm run build", BackgroundTaskStatus.Completed, 0,
-      new Date(now - 90_000).toISOString(), new Date(now - 60_000).toISOString(), "Built in 28 s\n"),
+      new Date(at - 90_000).toISOString(), new Date(at - 60_000).toISOString(), "Built in 28 s\n"),
     new BackgroundTask("t2", SampleData.conversation.id, "r1", "claude", "npm run test:e2e -- --project=chromium --reporter=line",
-      BackgroundTaskStatus.Running, null, new Date(now - 40_000).toISOString(), null, "", null, false, "Run the browser tests"),
+      BackgroundTaskStatus.Running, null, new Date(at - 40_000).toISOString(), null, "", null, false, "Run the browser tests"),
     new BackgroundTask("t3", SampleData.conversation.id, "r1", "codex", "npm run dev", BackgroundTaskStatus.Running, null,
-      new Date(now - 10_000).toISOString(), null, "Listening on http://localhost:5173\n")];
+      new Date(at - 10_000).toISOString(), null, "Listening on http://localhost:5173\n")];
   let shownTasks: readonly BackgroundTask[];
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
@@ -37,7 +37,7 @@ describe("the approving page's Background tasks docs shot", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
-    shownTasks = tasks;
+    shownTasks = tasksAt(now);
     context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(shownTasks));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }] });
@@ -76,7 +76,9 @@ describe("the approving page's Background tasks docs shot", () => {
 
   it("shows the reminders that wait between the running and the finished tasks, one of them open, in light and dark", async () => {
     const due = (days: number, hour: number, minute: number): string => new Date(2026, 6, 7 + days, hour, minute).toISOString();
-    vi.setSystemTime(new Date(2026, 6, 7, 8, 5));
+    const morning = new Date(2026, 6, 7, 8, 5).getTime();
+    vi.setSystemTime(morning);
+    shownTasks = tasksAt(morning);
     const teammates = [new Teammate("a1", "Reviewer", null, "a1", Harness.Provider, null, null, "t", "t"), new Teammate("a2", "Developer", null, "a1", Harness.Provider, null, null, "t", "t")];
     context.answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()));
     context.answer(MethodName.ReminderList, () => new ChatRemindersPayload(SampleData.conversation.id, [
