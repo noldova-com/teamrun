@@ -403,7 +403,6 @@ export class HistoryMessageComponent implements OnInit {
   private readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
     single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
   private readonly isLiveTitleCut: WritableSignal<boolean> = signal(false);
-  protected readonly liveHeadline: Signal<string | null> = computed(() => this.isLiveTitleCut() ? null : this.latestStep()?.title ?? null);
   private readonly resizes: WritableSignal<number> = signal(0);
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
@@ -1440,6 +1439,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected headlineOf(key: number): string | null {
     return this.cutTitles().has(key) ? null : this.singleStepIn(key)?.title ?? null;
+  }
+
+  protected liveHeadlineOf(step: ActivityStep): string | null {
+    return this.isLiveTitleCut() ? null : step.title;
   }
 
   protected isLiveRun(key: number): boolean {

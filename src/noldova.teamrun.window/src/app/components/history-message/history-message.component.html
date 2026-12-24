@@ -482,7 +482,7 @@ LICENSE file in the root directory of this source tree.
         [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isLiveAsking()" [askers]="liveAskers()" [catalog]="catalog()" [asked]="liveAsked()"
         [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
         (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
-        [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" [bodyOnly]="true" [headline]="liveHeadline()" />
+        [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" [bodyOnly]="true" [headline]="liveHeadlineOf(step)" />
     }
   } @else {
     <p class="activity-step" aria-hidden="true"></p>
