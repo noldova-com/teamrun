@@ -201,7 +201,7 @@ export class MissingValuesRepairTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
-    const payload = { tool: "Write", input: { file_path: "api/a.ts", content: MissingValuesRepairTests.SHARED } };
+    const payload = { changes: [{ path: "api/a.ts", kind: "update", diff: MissingValuesRepairTests.SHARED }] };
     for (const sequence of [1, 2])
       await host.messages.insertAsync(MissingValuesRepairTests.replyOf(chat.id, sequence, "wrote", payload));
     await host.context.messageShortening.whenEndedAsync();
