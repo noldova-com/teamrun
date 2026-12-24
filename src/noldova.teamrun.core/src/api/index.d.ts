@@ -16,7 +16,7 @@ import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptio
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, DeleteStorageRequest, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -54,6 +54,8 @@ import type {
   ScratchRulesResult,
   ScratchRulesRunParams,
   UnusedCheckpoints,
+  UnusedCheckpointsDeleteParams,
+  UnusedCheckpointsDeleteResult,
   UnusedFiles,
   UnusedFilesCleanParams,
   UnusedFilesKind,
@@ -21232,6 +21234,8 @@ export declare class CountedFiles {
 export interface ICheckpointStorage {
   /** Lists every folder that has checkpoints, the largest first. */
   storageAsync(signal?: AbortSignal): Promise<StorageList>;
+  /** Deletes a folder's checkpoints by what they are kept under, without reading or changing the folder. */
+  deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }
 
 /** The files in TeamRun's data folder that belong to no chat, for the person. */
@@ -21242,6 +21246,8 @@ export interface IUnusedFilesService {
   cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   /** Lists the checkpoints that belong to no project, chat or folder TeamRun knows, the largest first. */
   listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+  /** Deletes the checkpoints of one folder for good, only while nothing TeamRun knows uses them. */
+  deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 
 /**
@@ -21276,6 +21282,7 @@ export declare class UnusedFilesService implements IUnusedFilesService {
   public readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+  public deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */

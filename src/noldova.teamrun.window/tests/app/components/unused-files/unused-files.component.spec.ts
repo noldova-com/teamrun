@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ErrorCode, MethodName, UnusedCheckpoints, UnusedFilesCleanParams, UnusedFilesKind } from "@noldova/teamrun.protocol";
+import { ErrorCode, MethodName, UnusedCheckpoints, UnusedCheckpointsOutcome, UnusedFilesCleanParams, UnusedFilesKind } from "@noldova/teamrun.protocol";
 
 import { UnusedFilesComponent } from "../../../../src/app/components/unused-files/unused-files.component";
 import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
@@ -34,6 +34,8 @@ describe("UnusedFilesComponent", () => {
   const read = (selector: string): string | undefined => PartReads.text(element(), selector);
   const rows = (): string[] => [...element().querySelectorAll(".nol-teamrun-unused-row")].map(t =>
     ["title", "place", "size", "used"].map(u => PartReads.text(t, `.nol-teamrun-scratch-chat-${u}`) ?? "-").join(" | "));
+  const deleteButton = (index: number): HTMLButtonElement =>
+    PartReads.buttonOf([...element().querySelectorAll(".nol-teamrun-scratch-chat-action button")].filter(t => t.textContent?.trim() === "Delete…")[index] ?? null);
   const create = (configure: () => void): void => {
     chat = new ScratchChat();
     context = SampleData.createContext();
@@ -76,7 +78,7 @@ describe("UnusedFilesComponent", () => {
     expect(read("h2")).toBe("Files without a chat");
     expect(element().textContent).toContain(Resources.unusedFilesExplanation);
     expect(read(".nol-teamrun-scratch-total")).toBe("5 MB in 5 files, 301 MB in checkpoints");
-    expect(element().querySelectorAll(".nol-teamrun-scratch-chat-action button").length).toBe(2);
+    expect(element().querySelectorAll(".nol-teamrun-scratch-chat-action button").length).toBe(4);
   });
 
   it("counts on while it reads, and shows the first ten rows until asked for all", async () => {
@@ -121,6 +123,67 @@ describe("UnusedFilesComponent", () => {
     expect(question.text).toContain(`48 files, 4 MB, go to the ${Resources.trashName}, where you can put them back. They may be all that is left of a chat.`);
     expect(context.allParametersOf(MethodName.UnusedFilesClean).map(t => UnusedFilesCleanParams.fromJson(t)))
       .toEqual([new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["c8", "c9"])]);
+  });
+
+  it("deletes a folder's checkpoints for good once the person agrees, and leaves the others", async () => {
+    const held = new HeldCall();
+    create(() => {
+      chat.holdAsync = name => name === "p1" ? held.promise : Promise.resolve();
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300 * ScratchChat.megabyte), new UnusedCheckpoints("p2", null, ScratchChat.megabyte)];
+    });
+    await Wait.until(() => expect(rows().length).toBe(2));
+
+    deleteButton(0).click();
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const asked = context.allParametersOf(MethodName.UnusedCheckpointsDelete).length;
+    deleteButton(0).click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(deleteButton(0).disabled).toBe(true));
+    const isOtherOff = deleteButton(1).disabled;
+    held.release();
+    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
+
+    expect(question.title).toBe("Delete these checkpoints?");
+    expect(question.text).toContain("The checkpoints of shop, 300 MB, are deleted for good. Nothing in the project's folder changes.");
+    expect(question.confirmLabel).toBe("Delete");
+    expect(question.isOpenedOnCancel).toBe(true);
+    expect(asked).toBe(0);
+    expect(isOtherOff).toBe(false);
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsDelete)).toEqual([{ id: "p1" }]);
+    expect(read(".nol-teamrun-unused-notice")).toBeUndefined();
+  });
+
+  it("says why checkpoints stay, and nothing about it once a later delete worked", async () => {
+    create(() => {
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300), new UnusedCheckpoints("p2", null, 200)];
+    });
+    await Wait.until(() => expect(rows().length).toBe(2));
+    const deleteAsync = async (index: number): Promise<string | undefined> => {
+      deleteButton(index).click();
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
+      await Wait.until(() => expect([...element().querySelectorAll<HTMLButtonElement>("button")].some(t => t.disabled)).toBe(false));
+      return read(".nol-teamrun-unused-notice");
+    };
+
+    chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
+    const heldUp = await deleteAsync(0);
+    chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
+    const kept = await deleteAsync(1);
+    const during = rows().length;
+    chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
+    const deleted = await deleteAsync(1);
+    context.refuse(MethodName.UnusedCheckpointsDelete, ErrorCode.Unavailable, "The disk didn't answer.");
+    const failed = await deleteAsync(0);
+
+    expect(heldUp).toBe("TeamRun didn't delete the checkpoints of shop. Restoring files in this project stopped partway, and TeamRun still needs them to finish.");
+    expect(kept).toBe("TeamRun didn't delete the checkpoints of an unknown folder, because a project or a chat may use them now.");
+    expect(during).toBe(2);
+    expect(deleted).toBeUndefined();
+    expect(failed).toBe("The disk didn't answer.");
+    expect(rows()).toEqual(["Checkpoints | /work/shop | 300 B | "]);
   });
 
   it("keeps the kinds it could read when another can't be, says why, and reads again when asked", async () => {

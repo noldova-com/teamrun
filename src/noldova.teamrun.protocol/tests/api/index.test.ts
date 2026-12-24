@@ -176,6 +176,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ScratchItem);
     Assert.isDefined(api.ScratchItemKind);
     Assert.isDefined(api.UnusedCheckpoints);
+    Assert.isDefined(api.UnusedCheckpointsDeleteParams);
+    Assert.isDefined(api.UnusedCheckpointsDeleteResult);
+    Assert.isDefined(api.UnusedCheckpointsOutcome);
     Assert.isDefined(api.UnusedFiles);
     Assert.isDefined(api.UnusedFilesCleanParams);
     Assert.isDefined(api.UnusedFilesParams);

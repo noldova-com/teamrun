@@ -1266,6 +1266,11 @@ export declare enum MethodName {
    */
   UnusedCheckpointsList = "UnusedCheckpointsList",
   /**
+   * Deletes the checkpoints of one folder for good, checked again right before it that nothing TeamRun knows uses them. Nothing in the folder
+   * itself is read or changed. Only the app's window may ask. Parameters: `UnusedCheckpointsDeleteParams`. Result: `UnusedCheckpointsDeleteResult`.
+   */
+  UnusedCheckpointsDelete = "UnusedCheckpointsDelete",
+  /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
@@ -12085,6 +12090,24 @@ export declare class ScratchItem {
 }
 
 /**
+ * What came of deleting checkpoints that nothing TeamRun knows uses.
+ */
+export declare enum UnusedCheckpointsOutcome {
+  /**
+   * They are deleted, or were gone already.
+   */
+  Deleted = "Deleted",
+  /**
+   * They stay: a restore of the folder stopped partway and still needs them, or whether one did can't be read.
+   */
+  HeldUp = "HeldUp",
+  /**
+   * They stay: a project, a chat or an organization uses them by then, or that can't be told.
+   */
+  Kept = "Kept"
+}
+
+/**
  * Where in TeamRun's data folder files that belong to no chat are.
  */
 export declare enum UnusedFilesKind {
@@ -12313,6 +12336,69 @@ export declare class UnusedCheckpoints {
 
   /**
    * Renders the checkpoints as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `UnusedCheckpointsDelete`.
+ */
+export declare class UnusedCheckpointsDeleteParams {
+  /**
+   * What the checkpoints are kept under, as `UnusedCheckpoints` gives it.
+   */
+  public readonly id: string;
+
+  /**
+   * Initializes the parameters.
+   * @param id What the checkpoints are kept under.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `id`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when the field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedCheckpointsDeleteParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `UnusedCheckpointsDelete`.
+ */
+export declare class UnusedCheckpointsDeleteResult {
+  /**
+   * What came of it.
+   */
+  public readonly outcome: UnusedCheckpointsOutcome;
+
+  /**
+   * Initializes the result.
+   * @param outcome What came of it.
+   */
+  public constructor(outcome: UnusedCheckpointsOutcome);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `outcome`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when the field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedCheckpointsDeleteResult;
+
+  /**
+   * Renders the result as JSON.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

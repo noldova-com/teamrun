@@ -1746,6 +1746,7 @@ export declare class Resources {
   public static readonly moveWork: string;
   public static readonly scratchCleanWork: string;
   public static readonly unusedCleanWork: string;
+  public static readonly unusedCheckpointsWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;

@@ -63,6 +63,8 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   type TeammatePlacement,
+  UnusedCheckpointsDeleteResult,
+  UnusedCheckpointsOutcome,
   UnusedFiles,
   UnusedFilesParams,
   WaitingMessagesPayload
@@ -204,6 +206,7 @@ export class SampleData {
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
       .answer(MethodName.UnusedCheckpointsList, () => [])
+      .answer(MethodName.UnusedCheckpointsDelete, () => new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept).toJson())
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)

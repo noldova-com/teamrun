@@ -1687,6 +1687,9 @@ export class Resources {
   };
   public static readonly unusedCheckpointsLabel: string = "Checkpoints";
   public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
+  public static readonly unusedCheckpointsDeleteLabel: string = "Delete…";
+  public static readonly unusedCheckpointsDeleteTitle: string = "Delete these checkpoints?";
+  public static readonly unusedCheckpointsDeleted: string = "Checkpoints deleted.";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -3765,6 +3768,23 @@ export class Resources {
     const inFiles = `${size} in ${Resources.formatUnusedFiles(files)}`;
     const inCheckpoints = `${Resources.formatFileSize(checkpoints)} in checkpoints`;
     return checkpoints === 0 ? inFiles : files === 0 ? inCheckpoints : `${inFiles}, ${inCheckpoints}`;
+  }
+
+  public static formatUnusedCheckpoints(folder: string | null): string {
+    return Object.isNull(folder) ? "the checkpoints of an unknown folder" : `the checkpoints of ${folder}`;
+  }
+
+  public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
+    const checkpoints = Resources.formatUnusedCheckpoints(folder);
+    return `${checkpoints.charAt(0).toUpperCase()}${checkpoints.slice(1)}, ${size}, are deleted for good. Nothing in the project's folder changes.`;
+  }
+
+  public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. Restoring files in this project stopped partway, and TeamRun still needs them to finish.`;
+  }
+
+  public static formatUnusedCheckpointsKept(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}, because a project or a chat may use them now.`;
   }
 
   public static formatUnusedMoveTitle(files: number): string {

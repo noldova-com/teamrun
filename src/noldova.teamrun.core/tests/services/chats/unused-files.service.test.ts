@@ -12,14 +12,15 @@ import { dirname, join } from "node:path";
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { FolderUsage } from "@noldova/checkpoints.protocol";
+import { DeleteFolderOutcome, FolderUsage } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FolderState, OwedRemovalKind, RealPlaces, RequestDispatcher, Resources, ScratchMeter, UnusedFilesService, WorkFolder } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AttachmentInput, ChatCreateParams, ChatFolderAttachParams, ChatScratchCleanResult, DraftSaveParams, MessageSendParams, MethodName,
-  OrganizationCreateParams, ProjectOpenParams, Request, RequestedSettings, UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
+  OrganizationCreateParams, ProjectOpenParams, Request, RequestedSettings, UnusedCheckpoints, UnusedCheckpointsDeleteParams, UnusedCheckpointsOutcome,
+  UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -257,6 +258,38 @@ export class UnusedFilesServiceTests {
   }
 
   @TestMethod
+  public async deletesTheCheckpointsOfNothingTeamRunKnowsAndTellsWhenARestoreHoldsThemUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const deleted = await UnusedFilesServiceTests.answerAsync(host, MethodName.UnusedCheckpointsDelete, new UnusedCheckpointsDeleteParams("gone").toJson());
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
+    const heldUp = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams("old"));
+
+    Assert.areEqual(JSON.stringify({ outcome: "Deleted" }), JSON.stringify(deleted));
+    Assert.areEqual(UnusedCheckpointsOutcome.HeldUp, heldUp.outcome);
+    Assert.areEqual("gone,old", host.checkpoints.storageDeletes.map(t => t.identity).join());
+  }
+
+  @TestMethod
+  public async keepsTheCheckpointsOfAFolderThatIsInUseAgainAndAllWhileAChatCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = join(host.directory.path, "attached");
+    mkdirSync(folder);
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, folder), () => Promise.resolve(FolderState.Present));
+
+    const outcomes: UnusedCheckpointsOutcome[] = [];
+    for (const id of [project.id, chat.id, WorkFolder.attached(folder).id])
+      outcomes.push((await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(id))).outcome);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = 'not json' WHERE id = ?", [chat.id]));
+    outcomes.push((await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams("gone"))).outcome);
+
+    Assert.areEqual("Kept,Kept,Kept,Kept", outcomes.join());
+    Assert.areEqual(0, host.checkpoints.storageDeletes.length);
+  }
+
+  @TestMethod
   public async leavesAFolderAProjectOpensInWhileItsFilesAreCounted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = join(host.context.dataDirectory, "chats", "gone");
@@ -301,6 +334,7 @@ export class UnusedFilesServiceTests {
 
     await Assert.throwsAsync(() => without.readAsync(new UnusedFilesParams(UnusedFilesKind.Pages), AbortSignal.abort()), Error);
     Assert.areEqual(0, (await without.listCheckpointsAsync()).length);
+    Assert.areEqual(UnusedCheckpointsOutcome.Kept, (await without.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams("gone"))).outcome);
     Assert.areEqual(Resources.scratchTrashUnavailable,
       (await Assert.throwsAsync(() => without.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.Pages, ["gone"])), Error)).message);
   }
@@ -320,7 +354,7 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine, host.teammates);
 
-    for (const method of [MethodName.UnusedFilesRead, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsList])
+    for (const method of [MethodName.UnusedFilesRead, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsList, MethodName.UnusedCheckpointsDelete])
       Assert.areEqual("UnknownMethod", (await without.dispatch(new Request("r", method, null))).info?.name);
   }
 

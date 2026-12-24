@@ -1943,12 +1943,16 @@ export class RuntimePartTests {
     const read = await RuntimePartTests.callAsync(context, "teamrun.unusedFilesRead", { kind: "Pages" });
     const answer = await RuntimePartTests.callAsync(context, "teamrun.unusedFilesClean", clean, ShellClients.mainProcess);
     const listed = await RuntimePartTests.callAsync(context, "teamrun.unusedCheckpointsList", null);
+    const refusedDelete = await RuntimePartTests.failureCodeAsync(context, "teamrun.unusedCheckpointsDelete", { id: "gone" }, ShellClients.commandLine);
+    const deleted = await RuntimePartTests.callAsync(context, "teamrun.unusedCheckpointsDelete", { id: "gone" }, ShellClients.mainProcess);
     await part.deactivateAsync();
 
     Assert.areEqual(FailureCode.Unauthorized, refused);
     Assert.areEqual(JSON.stringify({ kind: "Pages", path: join(directory.path, "pages"), items: [] }), JSON.stringify(read));
     Assert.areEqual(JSON.stringify({ moved: [], refused: [] }), JSON.stringify(answer));
     Assert.areEqual("[]", JSON.stringify(listed));
+    Assert.areEqual(FailureCode.Unauthorized, refusedDelete);
+    Assert.areEqual(JSON.stringify({ outcome: "Deleted" }), JSON.stringify(deleted));
     Assert.areEqual(0, context.trash.callsOf("moveAsync").length);
   }
 

@@ -1289,6 +1289,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Known limit: when the drive that doesn't answer holds a link back into one of these folders and a project was opened through that link, the folder is listed as unused; a move still asks the person first and goes to the system's trash.
   While two don't answer, no other is read, and since a folder may then be in use through a link no one followed, no folder is listed or moved.
   A folder with something in it that can't be read isn't listed, nor is a file in `attachments` whose name TeamRun didn't give, such as `.DS_Store`.
+  `UnusedCheckpointsDelete` deletes one folder's checkpoints for good through the checkpoints module's `deleteStorage`, which gets only what they're kept under, never a path, so nothing in the folder changes.
+  It asks the database right before it whether a project, a chat or an organization uses them again, and keeps them then or when that can't be told; the module keeps them while an interrupted restore of the folder needs them, and the page says why they stay.
   What was written since the runtime started is left out too, since a chat may be about to use it, and so are the folders that deletes wrote down, which TeamRun removes by itself.
   The checkpoints' storage is read before the folders in use, so a folder attached meanwhile counts as used.
   A move takes only names from such a list, counts each again and only then asks the database whether it is still unused, right before it goes to the system's trash, and only the app's window may ask for it.

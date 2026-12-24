@@ -122,6 +122,7 @@ export enum MethodName {
   UnusedFilesRead = "UnusedFilesRead",
   UnusedFilesClean = "UnusedFilesClean",
   UnusedCheckpointsList = "UnusedCheckpointsList",
+  UnusedCheckpointsDelete = "UnusedCheckpointsDelete",
   ChatSearch = "ChatSearch",
   ChatFind = "ChatFind",
   ChatWrittenFolders = "ChatWrittenFolders",
