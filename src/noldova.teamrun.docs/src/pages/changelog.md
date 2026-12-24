@@ -5,6 +5,52 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.38
+
+*December 24, 2026*
+
+Chats that open at once, a daily backup of your data, and a browser that searches and downloads.
+
+- **Chats open at once.**
+  On one test Mac, a chat opened right after TeamRun's start now shows in 0.2 seconds instead of almost 4.
+  **Start chatting** and **New chat** open the chat at once on a slow disk too.
+  Very fast scrolling through a long chat shows much less empty space.
+  With **Show only a reply's last text** off, a very long reply is drawn much more smoothly while it's written.
+  A very long sub-agent result shows its first part at once; the rest follows.
+- **Codex asks you, not itself.**
+  With Codex 0.180.0 or newer, a chat in **Default** mode could have its requests approved by Codex itself.
+  TeamRun now tells Codex to ask you.
+- **A daily backup.**
+  Once a day TeamRun backs up its database and checks the copy; Settings › TeamRun › Data shows the last one.
+  If part of a message is lost, TeamRun brings it back from an older backup.
+  If the database is damaged, TeamRun offers to restore the last good backup.
+- **Search and downloads in the browser.**
+  Type words in the address field and press Enter to search with DuckDuckGo, Bing, Google or Brave Search.
+  The search engine's suggestions stay off until you turn them on.
+  Your own tabs now download files, and a list beside the address field shows them.
+  Teammates never download files.
+- **Quote what you select.**
+  Select text in a chat and choose **Quote** beside it to answer it in the message box.
+  Right-click to copy it, quote it in a new chat or search the web for it.
+- **One look for every list.**
+  Rows have the same height, gaps and corners in every list, and grow with **Interface text size**.
+  Branch names, times and paths in requests no longer use the code font; commands keep it.
+- **Drag rows where you want them.**
+  In the Explorer, a teammate moves to any place in its unit, and a unit to any place among the units.
+- **Clearer replies.**
+  A reply that has ended says **Worked for** and its time, also while a task it started still runs.
+- **Work that goes on.**
+  An update of Claude Code no longer ends your teammates' background commands, except on Windows when it was installed with npm.
+  A server left running by a command TeamRun runs itself, as for local models, has a row in Background tasks, with **Stop**.
+- **Network folders on Windows.**
+  When a teammate asks to open or add a folder on another network share, TeamRun looks at it only after you allow it.
+- **Smaller fixes.**
+  A very large picture an agent made no longer goes missing after TeamRun has run for long.
+  A teammate named in a line that begins with `>` is no longer asked to answer.
+- **Gone.**
+  The browser's blue loading line; the ring in the tab still shows loading.
+  **Show organization** in the View menu; open any organization from the Explorer.
+
 ## 0.0.37
 
 *December 23, 2026*
