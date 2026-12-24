@@ -746,6 +746,7 @@ export class ChildRunsTests {
 
     command.end(0, null, null, left);
     await host.until("the row of what the command left", async () => (await tasksAsync()).some(t => t.isLeft));
+    await host.until("the reply the command's end woke", () => host.adapter.requests.length === 2, host.runs());
     await host.engine.waitForIdle();
     const listed = await tasksAsync();
     const first = listed.find(t => !t.isLeft);
@@ -756,12 +757,13 @@ export class ChildRunsTests {
     await host.until("the output of what the command left", async () => await outputAsync() !== String.empty);
     const output = await outputAsync();
     const requests = host.adapter.requests.length;
-    await ChildRunsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
+    const deleted = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
 
     Assert.areEqual(JSON.stringify([[false, BackgroundTaskStatus.Completed], [true, BackgroundTaskStatus.Running]]),
       JSON.stringify([first, second].map(t => [t.isLeft, t.status])));
     Assert.areEqual(JSON.stringify([first.command, first.description, first.startedAt, "listening"]),
       JSON.stringify([second.command, second.description, second.startedAt, output]));
+    Assert.isFalse(deleted.hasErrors, JSON.stringify(deleted.toJson()));
     Assert.areEqual(2, requests);
     Assert.areEqual(1, stops);
   }
