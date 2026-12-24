@@ -673,7 +673,7 @@ describe("HistoryComponent with replies joined under one header", () => {
     feed.own("Check it again.", 60);
     const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 61));
-    await feed.shortenLongReads(20).openAsync();
+    await feed.tallRows().shortenLongReads(20).openAsync();
     await feed.readsToAsync(earlier.length + 1);
     const read = feed.longReads().length;
     feed.holdEarlier();

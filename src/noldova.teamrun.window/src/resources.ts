@@ -1408,6 +1408,7 @@ export class Resources {
   public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
+  public static readonly markdownHeldCodePattern: RegExp = /\ue080(\d+)\ue081/g;
   public static readonly markdownEscapeMark: string = "\\";
   public static readonly markdownCodeSpanPattern: RegExp = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
   public static readonly markdownCodeFencePattern: RegExp = /^`+|`+$/g;
@@ -4805,6 +4806,10 @@ export class Resources {
 
   public static formatShortcut(...keys: readonly string[]): string {
     return keys.join("+");
+  }
+
+  public static formatHeldCode(index: number): string {
+    return `\ue080${index}\ue081`;
   }
 
   public static formatWaitingMenu(text: string): string {
