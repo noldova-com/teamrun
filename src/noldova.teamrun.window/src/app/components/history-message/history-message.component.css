@@ -261,11 +261,11 @@
   content: attr(data-words);
 }
 
-.name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-minimum {
+.name-work.activity-line.beside-tasks .name-minimum {
   display: none;
 }
 
-.name-work.activity-line:has(~ .nol-teamrun-running-tasks) .name-fit::before {
+.name-work.activity-line.beside-tasks .name-fit::before {
   display: block;
   content: attr(data-worked);
 }
@@ -309,18 +309,18 @@
   white-space: pre;
 }
 
-.name-work.activity-line:has(> .cancel-on-line) {
+.name-work.activity-line.holds-stop {
   max-width: none;
   margin-inline-end: 0;
   anchor-name: none;
 }
 
-.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .name-fit):not(:has(~ .line-waiting)),
-.name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
+.name-work.activity-line.holds-stop:not(.holds-waiting) > :is(.activity-toggle, .name-fit),
+.name-work.activity-line.holds-stop > .line-waiting {
   anchor-name: --nol-teamrun-name-time;
 }
 
-.name-work.activity-line:has(> .cancel-on-line) > :is(.activity-toggle, .name-fit):not(:has(~ .line-waiting)) {
+.name-work.activity-line.holds-stop:not(.holds-waiting) > :is(.activity-toggle, .name-fit) {
   margin-inline-end: var(--nol-teamrun-tools-room, 0);
 }
 
@@ -328,7 +328,7 @@
   margin-inline: var(--nol-space-1) var(--nol-space-2);
 }
 
-.name-work.activity-line:has(> .cancel-on-line) > .line-waiting {
+.name-work.activity-line.holds-stop > .line-waiting {
   margin-inline-end: calc(var(--nol-space-2) + var(--nol-teamrun-tools-room, 0px));
 }
 
@@ -345,7 +345,7 @@
   visibility: hidden;
 }
 
-:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-header:has(> .name-work) > .nol-message-time {
+:host(.nol-teamrun-column:not(.from-person)) ::ng-deep nol-message.holds-name-work:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-header > .nol-message-time {
   flex: none;
   margin-inline-end: 0;
   anchor-name: none;
