@@ -174,6 +174,7 @@ import { OwedWakes } from "./owed-wakes.js";
 import { RestoreSettlement } from "./restore-settlement.js";
 import { RunKeeper } from "./run-keeper.js";
 import { RunningWork } from "./running-work.js";
+import { UnreachedLines } from "./unreached-lines.js";
 import { UrgentSends } from "./urgent-sends.js";
 import { UsageHandOffs } from "./usage-hand-offs.js";
 import { SavingSends } from "./saving-sends.js";
@@ -437,7 +438,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.keptReplies = new KeptReplies(services);
     this.savingSends = new SavingSends(services, timer, followReturnAsync);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.savingSends, this.keptReplies);
-    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
+    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(services, this.wakes, t => this.nameOf(t)), readHopLimit, readTurnLimit);
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);
@@ -2346,7 +2347,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private static continues(below: ChatWake, above: ChatWake): boolean {
-    return below.chatId === above.watchedChatId && above.isContinuedFrom(below.sourceMessageId);
+    return below.kind !== ChatWakeKind.Unreached && below.chatId === above.watchedChatId && above.isContinuedFrom(below.sourceMessageId);
   }
 
   private async settleSafelyAsync(chatId: string, settleAsync: () => Promise<void>): Promise<void> {
@@ -2432,7 +2433,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const turns = Math.max(...together.map(t => ChatEngine.turnsOf(t)));
       const received = Object.isNull(view) ? null
         : new MessageDetail(0, DetailKind.Note, wake.kind === ChatWakeKind.Reply ? Resources.formatWakeReceived(watched?.title ?? null)
-          : wake.kind === ChatWakeKind.Reminder ? Resources.reminderNote : Resources.formatTasksWakeReceived(together.length),
+          : wake.kind === ChatWakeKind.Reminder ? Resources.reminderNote : wake.kind === ChatWakeKind.Unreached ? Resources.unreachedNote
+          : Resources.formatTasksWakeReceived(together.length),
           { source: ProtocolResources.wakeReceivedSource, ...view }, now);
       const started = startsTurn ? await this.wakeStartOfAsync(chat, source, wake.recipientId ?? source?.teammateId ?? null, message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit, received,
         transaction)
@@ -2505,7 +2507,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private mayShareTurn(wake: ChatWake): boolean {
-    return wake.kind !== ChatWakeKind.Reminder && !Object.isNull(wake.view) && !Object.isNull(wake.text) && ChatEngine.hopOf(wake) <= this.readHopLimit()
+    return wake.kind !== ChatWakeKind.Reminder && wake.kind !== ChatWakeKind.Unreached && !Object.isNull(wake.view) && !Object.isNull(wake.text) && ChatEngine.hopOf(wake) <= this.readHopLimit()
       && ChatEngine.turnsOf(wake) <= this.readTurnLimit();
   }
 
@@ -2665,6 +2667,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       case ChatWakeKind.Command:
         return new LostWake(Resources.formatCommandWakeLost(wake.watchedIds.join(Resources.listSeparator), edits), ProtocolResources.wakeLostEnd);
       case ChatWakeKind.Reminder:
+      case ChatWakeKind.Unreached:
         return new LostWake(ChatEngine.readyTextOf(wake), ProtocolResources.wakeNotStartedEnd);
       case ChatWakeKind.Reply: {
         const watched = await this.chats.findAsync(wake.watchedChatId, transaction);

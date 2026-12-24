@@ -25,7 +25,7 @@ import { WorkingGroup } from "./working-group.fixture";
 export class StepsGroup {
   public static readonly now: number = 59;
 
-  private static readonly closed: string = "[aria-expanded=false]:not([aria-haspopup], .empty-reply, .stats-button, .line-waiting, .work-waiting, :disabled, [aria-disabled=true])";
+  private static readonly closed: string = "[aria-expanded=false]:not([aria-haspopup], .stats-button, .line-waiting, .work-waiting, :disabled, [aria-disabled=true])";
   private static readonly controls: readonly (readonly [string, string])[] = [
     ["name", ".nol-message-header .nol-message-author"], ["time", ".nol-message-header > .nol-message-time, .work-time"],
     ["Copy", ".nol-message-copy, .work-copy"], ["status", ".name-work .activity-dot, .footer-work .activity-dot, .work-dot"], ["Stop", ".cancel, .work-stop"], ["steps", ".activity-toggle, .work-open"]

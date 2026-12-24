@@ -406,7 +406,8 @@ export class ResourcesTests {
     Assert.isTrue(note.includes("\n`acme teamrun flag-for-person <line>` puts one line in front of the person, "));
     Assert.isTrue(note.startsWith(`${Resources.planToolInstructions}\n`));
     Assert.isTrue(note.includes("\nTo hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
-      + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.\nTeamRun's command line"));
+      + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
+      + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.\nTeamRun's command line"));
     Assert.isTrue(note.includes("`acme teamrun list-chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
       + "each of its teammates uses there, which can differ from the teammate's own, and `acme teamrun list-teammates` "
       + "lists every teammate with its own provider, model, chats, usage, and its department and manager in each organization.\n"

@@ -233,6 +233,12 @@ describe("WakeLineComponent", () => {
       "Reminder for 1:03 PM · Not started: its provider is turned off", Resources.wakeReminderLabel]);
   });
 
+  it("says whom a teammate's message didn't reach in a line with nothing to open", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeUnreachedTask, "Alice", null, null, "Bob")));
+
+    expect([part.text(".wake-label"), part.root.querySelector(".wake-toggle")]).toEqual(["Told Bob that its message didn't reach Alice", null]);
+  });
+
   it("shows a finished command's last lines in its own look", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed")));
     await part.toggleAsync();

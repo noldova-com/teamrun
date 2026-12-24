@@ -598,9 +598,15 @@ export class WaitingSends {
       if (t.kind === ChatWakeKind.Reply)
         return new WaitingNotice(t.id, WaitingNoticeKind.Chat, (await this.chats.findAsync(t.watchedChatId))?.title ?? null);
       const name = t.view?.[ProtocolResources.nameField];
-      return new WaitingNotice(t.id, t.kind === ChatWakeKind.Command ? WaitingNoticeKind.Command : WaitingNoticeKind.SubAgent,
+      return new WaitingNotice(t.id, WaitingSends.noticeKindOf(t.kind),
         Object.isString(name) ? name : null);
     }));
+  }
+
+  private static noticeKindOf(kind: ChatWakeKind): WaitingNoticeKind {
+    if (kind === ChatWakeKind.Unreached)
+      return WaitingNoticeKind.Unreached;
+    return kind === ChatWakeKind.Command ? WaitingNoticeKind.Command : WaitingNoticeKind.SubAgent;
   }
 
   private async deliverStoredAsync(message: WaitingMessage, fromOutside: boolean): Promise<void> {

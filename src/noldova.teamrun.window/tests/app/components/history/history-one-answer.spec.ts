@@ -141,6 +141,14 @@ describe("HistoryComponent with Show only a reply's last text on and several rep
     expect(named().join()).toContain("1 task finished · 1 reminder");
   });
 
+  it("counts a message that reached no one apart from the commands", async () => {
+    asked();
+    checked(2, "Sent it to her.", MessageStatus.Completed, "unreached");
+    await checked(3, "The tests pass.").openAsync();
+
+    expect(named().join()).toContain("1 task finished · 1 note from TeamRun");
+  });
+
   it("starts a new name row at the person's next message, and keeps every reply's last text under both", async () => {
     asked();
     checked(2, "The links work.");

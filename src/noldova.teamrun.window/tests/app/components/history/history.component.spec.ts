@@ -1877,8 +1877,6 @@ describe("HistoryComponent", () => {
           }, () => isAtEnd ? null : steps.paragraph("Paragraph 4") ?? null);
 
           expect([checked.places.length, feed.element().querySelectorAll("nol-teamrun-line-work").length]).toEqual([1, 0]);
-          if (isAtEnd)
-            await Wait.until(() => expect(feed.element().querySelectorAll(".empty-reply")).toHaveLength(1));
           if (!isAtEnd)
             return;
           const line = Required.of(feed.element().querySelector<HTMLElement>("nol-teamrun-work-line"));

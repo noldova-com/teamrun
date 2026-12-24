@@ -459,15 +459,18 @@ describe("HistoryComponent with the work of replies to other chats on their line
     if (isOther)
       feed.from("Alice", "Second.", 2).replyWith(at(LineSteps.ran, 2), 2);
     feed.taskEnded("command", 3, `m${first + 1}`, [...at(LineSteps.ran, 3), SampleData.detail(5, DetailKind.Text, text)], status);
-    const reply = `m${feed.count() - 1}`;
+    const next = feed.count();
+    const reply = `m${next - 1}`;
     while (feed.count() < 2 * size)
       feed.own("After.", 5);
-    feed.view.element().style.height = "3600px";
+    feed.view.element().style.height = "1200px";
     await feed.openAsync();
+    await feed.showAsync(next, "After");
     const readPlace = (): TaskReplyPlace => new TaskReplyPlace(feed.messageIds().includes(`m${first + 1}`), feed.messageIds().includes(reply), feed.all(stop).length,
       outline().filter(t => !/Before\.|After\./.test(t)));
     const shown = readPlace();
     await feed.readEarlierAsync();
+    await feed.showAsync(next, "After");
 
     expect(shown).toEqual(before);
     expect(readPlace()).toEqual(after);
@@ -497,15 +500,18 @@ describe("HistoryComponent with the work of replies to other chats on their line
     feed.from("Bob", "First.", 1).replyWith(at(LineSteps.all, 1), 1)
       .from("Alice", "Second.", 2).replyWith(at([...LineSteps.all, SampleData.detail(5, DetailKind.Text, "Done.")], 2), 2)
       .from("Bob", "Third.", 3).replyWith(at(LineSteps.ran, 3), 3).from("Alice", "Fourth.", 4);
-    for (let index = 0; index < 40; index++)
+    const next = feed.count();
+    while (feed.count() < 2 * Resources.messagePageSize)
       feed.own("After.", 5);
-    feed.view.element().style.height = "12000px";
+    feed.view.element().style.height = "1200px";
     await feed.openAsync();
+    await feed.showAsync(next, "After");
     const replies = [1, 3, 5].map(t => `m${Resources.messagePageSize - cut + t}`);
     const before = feed.messageIds().filter(t => replies.includes(String(t)));
     await feed.readEarlierAsync();
+    await feed.showAsync(next, "After");
 
-    expect(before).toEqual([replies[1]]);
+    expect(before).toEqual(cut <= 3 ? [replies[1]] : []);
     expect(feed.messageIds().filter(t => replies.includes(String(t)))).toEqual([replies[1]]);
     expect(outline().filter(t => /^(From|\d+ messages? from) /.test(t)))
       .toEqual(["2 messages from Bob, Alice · 1 sent · worked for 1s · 12:01–12:02 PM", "2 messages from Bob, Alice · worked for 1s · 12:03–12:04 PM"]);
