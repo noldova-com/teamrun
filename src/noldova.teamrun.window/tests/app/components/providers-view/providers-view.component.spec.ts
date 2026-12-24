@@ -1754,7 +1754,7 @@ describe("ProvidersViewComponent", () => {
     it.each([new ResetAnswerCase(UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."),
       new ResetAnswerCase(UsageResetAnswer.NoneLeft, "That reset was already used or has ended. Look at your limits first."),
       new ResetAnswerCase(UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."),
-      new ResetAnswerCase(UsageResetAnswer.Unclear, "Your last try may have used a free reset. Look at your limits first."),
+      new ResetAnswerCase(UsageResetAnswer.Unclear, "TeamRun can't tell whether your last try used a reset. Look at your limits first."),
       new ResetAnswerCase("Later", "The reset didn't work. Try again. You won't lose a second reset.")
     ])("says what the answer $answer means and offers the reset the account still has", async ({ answer, said }) => {
       await withReset(() => answer);

@@ -2706,7 +2706,7 @@ export class Resources {
     [UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."],
     [UsageResetAnswer.NoneLeft, "That reset was already used or has ended."],
     [UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."],
-    [UsageResetAnswer.Unclear, "Your last try may have used a free reset. Look at your limits first."]
+    [UsageResetAnswer.Unclear, "TeamRun can't tell whether your last try used a reset. Look at your limits first."]
   ]);
   public static readonly removeQuestion: string = "Remove it? Its folder and sign-in stay on this computer.";
   public static readonly providerNameLabel: string = "Name";

@@ -235,17 +235,14 @@ export class ProviderKindsService implements IProviderKindsService {
   private async useResetAsync(params: UsageResetParams, provider: Provider,
     ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
     const lost = this.resetAttempts.get(provider.id);
-    if (lost?.isUnnamedFor(params.resetId) === true) {
-      this.resetAttempts.delete(provider.id);
-      await this.readPlanUsageAsync(params).catch(() => null);
-      return UsageResetAnswer.Unclear;
-    }
-    const isOther = lost?.isOtherThan(params.resetId) ?? false;
-    const wasUsed = isOther && await this.isResetGoneAsync(params, provider, lost?.resetId ?? null);
+    const isOther = !Object.isUndefined(lost) && lost.resetId !== params.resetId;
+    const known = isOther ? await this.findLostResetAsync(params, provider, lost) : null;
+    if (known === UsageResetAnswer.Unclear)
+      return known;
     const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId) : lost;
-    if (!wasUsed)
+    if (Object.isNull(known))
       this.resetAttempts.set(provider.id, attempt);
-    const answer = wasUsed ? UsageResetAnswer.AlreadyUsed : await this.askResetAsync(params, provider, attempt, ask);
+    const answer = known ?? await this.askResetAsync(params, provider, attempt, ask);
     this.resetAttempts.delete(provider.id);
     if (answer === UsageResetAnswer.Used || answer === UsageResetAnswer.AlreadyUsed)
       await this.planUsage.forgetLimitAsync(provider.id)
@@ -254,14 +251,17 @@ export class ProviderKindsService implements IProviderKindsService {
     return answer;
   }
 
-  private async isResetGoneAsync(params: PlanUsageParams, provider: Provider, resetId: string | null): Promise<boolean> {
-    const usage = await this.readPlanUsageAsync(params);
-    const known = usage?.resets?.known ?? [];
-    if (known.some(t => t.id === resetId))
-      return false;
-    if (Object.isNull(usage) || known.length < (usage.resets?.available ?? 0))
-      throw new ServiceException(ErrorCode.ProviderError, Resources.lostResetUnclear, [provider.id]);
-    return true;
+  private async findLostResetAsync(params: UsageResetParams, provider: Provider, lost: UsageResetAttempt): Promise<UsageResetAnswer | null> {
+    const usage = await this.readPlanUsageAsync(params).catch(() => null);
+    const left = usage?.resets?.known ?? [];
+    const isNamed = !Object.isNull(lost.resetId);
+    if (isNamed && left.some(t => t.id === lost.resetId))
+      return null;
+    if (isNamed && !Object.isNull(usage) && left.length === (usage.resets?.available ?? 0))
+      return UsageResetAnswer.AlreadyUsed;
+    if (!isNamed || Object.isNull(params.resetId) || left.length > 0)
+      this.resetAttempts.delete(provider.id);
+    return UsageResetAnswer.Unclear;
   }
 
   private async askResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,

@@ -380,7 +380,7 @@ export class ProviderKindsServiceTests {
     const use = (id: string | null): Promise<UsageResetAnswer> => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, id));
 
     const lost = await Assert.throwsAsync(() => use("r1"), ServiceException);
-    const given = [await use(null), await use("r2"), await use(null)];
+    const given = [await use("r1"), await use("r2"), await use(null)];
 
     Assert.areEqual(ErrorCode.ProviderError, lost.info.name);
     Assert.areEqual("The connection closed.", lost.info.message);
@@ -418,7 +418,6 @@ export class ProviderKindsServiceTests {
   public async usesNoOtherResetAndKeepsTheLostTryWhileNoReadingTellsWhetherItWorked(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const second = new UsageReset("r2", null);
     const asks: string[] = [];
     const keys: string[] = [];
     let isLost = true;
@@ -431,38 +430,40 @@ export class ProviderKindsServiceTests {
     await Assert.throwsAsync(() => use("r1"), ServiceException);
     isLost = false;
 
-    const messages: string[] = [];
-    for (const reading of [null, new PlanReading([], null, new UsageResets(2)), new PlanReading([], null, new UsageResets(2, [second]))]) {
-      host.adapter.readPlanUsage = () => Promise.resolve(reading);
-      messages.push((await Assert.throwsAsync(() => use("r2"), ServiceException)).info.message);
+    const answers: UsageResetAnswer[] = [];
+    for (const read of [() => Promise.reject(new Error("unread")), () => Promise.resolve(null), () => Promise.resolve(new PlanReading([], null, new UsageResets(2)))]) {
+      host.adapter.readPlanUsage = read;
+      answers.push(await use("r2"));
     }
     const kept = asks.join(",");
     const again = await use("r1");
 
-    Assert.areEqual(`${Resources.lostResetUnclear},3`, [...new Set(messages), messages.length].join(","));
+    Assert.areEqual("Unclear,Unclear,Unclear", answers.join(","));
     Assert.areEqual("r1,r1 Used r1,r1,r1 1", [kept, again, asks.join(","), new Set(keys).size].join(" "));
   }
 
   @TestMethod
-  public async usesNoChosenResetRightAfterALostTryWithoutAnIdAndAsksForItOnTheNextPress(): Promise<void> {
+  public async usesNoOtherResetOnThePressAfterALostTryWhoseResetNobodyCanTellAndAsksForItOnTheNextOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const asks: string[] = [];
-    const keys: string[] = [];
-    host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, new UsageResets(1, [new UsageReset("full", null)])));
-    host.adapter.useUsageResetAsync = (_given, id, key) => {
-      asks.push(String(id));
-      keys.push(key);
-      return asks.length <= 2 ? Promise.reject(new Error("The connection closed.")) : Promise.resolve(UsageResetAnswer.Used);
+    const givenAsync = async (first: string | null, then: string | null, left: UsageResets): Promise<string> => {
+      const asks: string[] = [];
+      const keys: string[] = [];
+      host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, left));
+      host.adapter.useUsageResetAsync = (_given, id, key) => {
+        asks.push(String(id));
+        keys.push(key);
+        return asks.length <= 2 ? Promise.reject(new Error("The connection closed.")) : Promise.resolve(UsageResetAnswer.Used);
+      };
+      const use = (id: string | null): Promise<UsageResetAnswer> => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, id));
+      await Assert.throwsAsync(() => use(first), ServiceException);
+      return [await use(then), asks.join(","), await use(then), asks.join(","), new Set(keys).size].join(" ");
     };
-    const use = (id: string | null): Promise<UsageResetAnswer> => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, id));
-    await Assert.throwsAsync(() => use(null), ServiceException);
+    const full = new UsageReset("full", null);
 
-    const first = await use("full");
-    const kept = asks.join(",");
-
-    Assert.areEqual("Unclear null,null Used null,null,full 2", [first, kept, await use("full"), asks.join(","), new Set(keys).size].join(" "));
-    Assert.areEqual("full", host.planUsage.list().flatMap(t => t.resets?.known ?? []).map(t => t.id).join(","));
+    Assert.areEqual("Unclear null,null Used null,null,full 2", await givenAsync(null, "full", new UsageResets(1, [full])));
+    Assert.areEqual("Unclear r1,r1 Used r1,r1,null 2", await givenAsync("r1", null, new UsageResets(2)));
+    Assert.areEqual("Unclear r1,r1 Used r1,r1,full 2", await givenAsync("r1", "full", new UsageResets(2, [full])));
   }
 
   @TestMethod
