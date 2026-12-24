@@ -7429,14 +7429,14 @@ export class ClaudeAdapterTests {
       const [started, request] = [ClaudeAdapterTests.startedAs(number), ClaudeAdapterTests.askedBy(number)];
       const running = adapter.runTurn(asked, heard, new AbortController().signal);
       try {
-        await steps.reachAsync(started, running, 5_000);
-        await steps.reachAsync(request, running, 30_000);
+        await steps.reachAsync(started, running);
+        await steps.reachAsync(request, running);
       }
       finally {
         console.log(`Claude Code ${String(number)}: from TeamRun's call to its start: ${steps.between(name, started)}; `
           + `from there to its first model request: ${steps.between(started, request)}`);
       }
-      return await steps.withinAsync(`the rest of ${name}`, running, 25_000);
+      return await steps.endAsync(`the rest of ${name}`, running);
     };
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
@@ -7448,10 +7448,10 @@ export class ClaudeAdapterTests {
       first = await turnAsync(1, "the first turn", new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
         false, null, [definition]), listener);
       command.release();
-      reply = await steps.withinAsync("the wake", woken, 10_000);
+      reply = await steps.endAsync("the wake", woken);
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
-        await steps.withinAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 10_000);
+        await steps.endAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")));
         ownExit = true;
       }
       again = await turnAsync(2, "the turn after the wake", new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId,
@@ -7459,7 +7459,7 @@ export class ClaudeAdapterTests {
       finished = true;
     }
     finally {
-      const closed = steps.withinAsync("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)), 10_000);
+      const closed = steps.endAsync("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)));
       if (finished)
         await closed;
       else

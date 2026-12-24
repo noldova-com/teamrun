@@ -43,6 +43,18 @@ export class ProgramRecorderTests {
   }
 
   @TestMethod
+  public async failsAWaitForOneProgramAtOnceWhenItEndsWellBeforeTheStep(): Promise<void> {
+    const programs = new ProgramRecorder();
+    const command = new ProcessCommand(process.execPath, ["-e", ""]);
+    ProgramRecorderTests.start(programs, command);
+
+    const error = await Assert.throwsAsync(() => programs.untilFromOneAsync(() => false, ProgramRecorderTests.MISSING), Error);
+
+    Assert.areEqual(`${ProgramRecorderTests.MISSING} ${[command.executable, ...command.arguments].join(" ")}: The program ended first, with exit code 0. It wrote no errors.`, error.message);
+    await programs.closedAsync();
+  }
+
+  @TestMethod
   public async goesOnWaitingAfterAProgramThatEndedWellAndOneThatWasAskedToStop(): Promise<void> {
     const programs = new ProgramRecorder();
     ProgramRecorderTests.start(programs, new ProcessCommand(process.execPath, ["-e", ""]));

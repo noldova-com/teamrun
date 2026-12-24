@@ -21,6 +21,10 @@ export class RecordedProgram {
     this.wasAskedToStop = wasAskedToStop;
   }
 
+  public get hasEnded(): boolean {
+    return this.program.hasEnded && !this.wasAskedToStop();
+  }
+
   public get hasFailed(): boolean {
     return this.program.hasFailed && !this.wasAskedToStop();
   }

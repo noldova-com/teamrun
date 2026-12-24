@@ -17,7 +17,6 @@ import { ServerReply } from "./server-reply.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class RealCodex implements AsyncDisposable {
-  private static readonly CLOSE_LIMIT: number = 28_000;
   private static readonly PROXY_NAMES: readonly string[] = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"];
   private static readonly LOCAL_NAMES: readonly string[] = ["NO_PROXY", "no_proxy"];
 
@@ -77,19 +76,12 @@ export class RealCodex implements AsyncDisposable {
     this.marks.push(`${String(this.elapsed)} ms ${what}`);
   }
 
-  public async stepAsync<T>(name: string, work: Promise<T>, limit: number, by: number, detail: () => string = () => String.empty): Promise<T> {
-    this.mark(name);
-    const failed = work.catch((error: unknown) => {
-      throw new Error(`${name} failed: ${String(error)} ${this.seen}${detail()}`, { cause: error });
-    });
-    const time = Math.min(limit, Math.max(1, by - this.elapsed));
-    const done = await Wait.within(failed, time, () => `${name} had not ended after ${String(time)} ms: ${this.seen}${detail()}`);
-    this.mark(`${name} ended`);
-    return done;
+  public stepAsync<T>(name: string, work: Promise<T>, detail: () => string = () => String.empty): Promise<T> {
+    return this.endAsync(name, work, detail, (ending, missing) => this.host.programs.resultAsync(ending, missing));
   }
 
   public async closeAsync(hasPassed: boolean): Promise<void> {
-    const closed = this.stepAsync("Codex's close", this.stopAsync(), RealCodex.CLOSE_LIMIT, RealCodex.CLOSE_LIMIT);
+    const closed = this.endAsync("Codex's close", this.stopAsync(), () => String.empty, (ending, missing) => Wait.namedAsync(missing, () => ending));
     await (hasPassed ? closed : closed.catch(() => undefined));
   }
 
@@ -106,6 +98,16 @@ export class RealCodex implements AsyncDisposable {
 
   private get elapsed(): number {
     return Math.round(performance.now() - this.begun);
+  }
+
+  private async endAsync<T>(name: string, work: Promise<T>, detail: () => string, awaitAsync: (ending: Promise<T>, missing: () => string) => Promise<T>): Promise<T> {
+    this.mark(name);
+    const failed = work.catch((error: unknown) => {
+      throw new Error(`${name} failed: ${String(error)} ${this.seen}${detail()}`, { cause: error });
+    });
+    const done = await awaitAsync(failed, () => `${name} had not ended: ${this.seen}${detail()}`);
+    this.mark(`${name} ended`);
+    return done;
   }
 
   private async stopAsync(): Promise<void> {

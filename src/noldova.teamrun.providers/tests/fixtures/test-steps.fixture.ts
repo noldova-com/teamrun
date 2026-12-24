@@ -38,21 +38,21 @@ export class TestSteps {
     return Object.isUndefined(from) || Object.isUndefined(to) ? "never" : `${String(to - from)} ms`;
   }
 
-  public async withinAsync<T>(name: string, work: Promise<T>, limit: number): Promise<T> {
+  public async endAsync<T>(name: string, work: Promise<T>): Promise<T> {
     this.mark(name);
     const failed = work.catch((error: unknown) => {
       throw new Error(`${name} failed: ${String(error)} ${this.seen}`, { cause: error });
     });
-    const done = await Wait.within(failed, limit, () => `${name} had not ended after ${String(limit)} ms: ${this.seen}`);
+    const done = await Wait.namedAsync(() => `${name} had not ended: ${this.seen}`, () => failed);
     this.mark(`${name} ended`);
     return done;
   }
 
-  public async reachAsync(what: string, during: Promise<unknown>, limit: number): Promise<void> {
+  public async reachAsync(what: string, during: Promise<unknown>): Promise<void> {
     const early = during.then(ended => {
       throw new Error(`the turn ended before it: ${JSON.stringify(ended)}`);
     });
-    await this.withinAsync(`the wait for ${what}`, Promise.race([this.eventOf(what).promise, early]), limit);
+    await this.endAsync(`the wait for ${what}`, Promise.race([this.eventOf(what).promise, early]));
   }
 
   private eventOf(what: string): PromiseWithResolvers<void> {

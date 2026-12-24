@@ -36,8 +36,12 @@ export class RealProgram {
     return this.ending ?? `The program still runs. ${this.written}`;
   }
 
+  public get hasEnded(): boolean {
+    return !Object.isNull(this.ending);
+  }
+
   public get hasFailed(): boolean {
-    return !Object.isNull(this.ending) && !this.endedWell;
+    return this.hasEnded && !this.endedWell;
   }
 
   private get written(): string {

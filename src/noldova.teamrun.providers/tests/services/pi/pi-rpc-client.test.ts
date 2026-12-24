@@ -77,7 +77,7 @@ export class PiRpcClientTests {
 
     client.start(() => { throw new Error("The handler failed."); });
     await client.request("prompt", { message: "Go" }, 5000);
-    await host.programs.untilAsync(() => client.handlerFailureCount > 1, "The handler did not fail twice.");
+    await host.programs.untilFromOneAsync(() => client.handlerFailureCount > 1, "The handler did not fail twice.");
     const state = await client.request("get_state", {}, 5000);
     await client.stop();
 
@@ -91,7 +91,7 @@ export class PiRpcClientTests {
 
     client.start(() => Promise.reject(new Error("The handler failed.")));
     await client.request("prompt", { message: "Go" }, 5000);
-    await host.programs.untilAsync(() => client.handlerFailureCount > 1, "The handler did not fail twice.");
+    await host.programs.untilFromOneAsync(() => client.handlerFailureCount > 1, "The handler did not fail twice.");
     const state = await client.request("get_state", {}, 5000);
     await client.stop();
 
@@ -105,7 +105,7 @@ export class PiRpcClientTests {
 
     client.start(null);
     await client.request("prompt", { message: "Go" }, 5000);
-    await host.programs.untilAsync(() => host.commands("extension_ui_response").length === 2, "Pi did not get 2 extension_ui_response commands.");
+    await host.programs.untilFromOneAsync(() => host.commands("extension_ui_response").length === 2, "Pi did not get 2 extension_ui_response commands.");
     await client.request("get_state", {}, 5000);
     await client.stop();
 
@@ -122,7 +122,7 @@ export class PiRpcClientTests {
       events.push(event);
     });
     await client.request("prompt", { message: "Go" }, 5000);
-    await host.programs.untilAsync(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
+    await host.programs.untilFromOneAsync(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
     await client.stop();
 
     const call = events.find(t => t.readString("type") === "tool_execution_start");
@@ -139,7 +139,7 @@ export class PiRpcClientTests {
       events.push(event);
     });
     await client.request("prompt", { message: "Go" }, 5000);
-    await host.programs.untilAsync(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
+    await host.programs.untilFromOneAsync(() => events.some(t => t.readString("type") === "agent_settled"), "The client did not get agent_settled.");
     await client.stop();
 
     const types = events.map(t => t.readString("type"));
@@ -203,7 +203,7 @@ export class PiRpcClientTests {
     output.write("x".repeat(16 * 1024 * 1024 + 1));
     const failure = await waiting;
     output.write(`${JSON.stringify({ id: "teamrun-2", type: "response", command: "get_state", success: true, data: {} })}\n`);
-    await host.programs.untilAsync(() => stops.length === 1, "Pi was not stopped.");
+    await host.programs.untilFromOneAsync(() => stops.length === 1, "Pi was not stopped.");
     const refused = await Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
     await client.stop();
 
@@ -253,7 +253,7 @@ export class PiRpcClientTests {
     const client = new PiRpcClient(new ProcessCommand(host.directory.resolve("missing-pi"), []), host.environment, null, host.starter, 50);
 
     client.start(null);
-    await host.programs.untilAsync(() => !client.isAlive, "The client is still alive.");
+    await host.programs.untilFromOneAsync(() => !client.isAlive, "The client is still alive.");
     const failure = await Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
 
     Assert.areEqual(Resources.formatPiNotRunning("get_state"), failure.message);

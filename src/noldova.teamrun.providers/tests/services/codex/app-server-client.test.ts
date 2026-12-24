@@ -106,12 +106,12 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
-    await host.programs.untilAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     subscription[Symbol.dispose]();
     const later: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => { later.push(method); }));
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 5000);
-    await host.programs.untilAsync(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
+    await host.programs.untilFromOneAsync(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
     await client.stop();
 
     const decoded = JSON.parse(String(answers)) as IServerAnswer[];
@@ -139,7 +139,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
-    await host.programs.untilAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -168,7 +168,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
-    await host.programs.untilAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -202,7 +202,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 5000);
-    await host.programs.untilAsync(() => !Object.isNull(report), "The client did not report the withdrawn question.");
+    await host.programs.untilFromOneAsync(() => !Object.isNull(report), "The client did not report the withdrawn question.");
     await client.stop();
 
     Assert.areEqual(JSON.stringify({ isAnswered: false, next: { result: { answers: {} }, error: null } }), String(report));
@@ -236,7 +236,7 @@ export class AppServerClientTests {
       { id: 2, result: {} }
     ].map(t => `${JSON.stringify(t)}\n`).join(""));
     await probe;
-    await host.programs.untilAsync(() => listener.details.length > 0, "The turn did not report the first message.");
+    await host.programs.untilFromOneAsync(() => listener.details.length > 0, "The turn did not report the first message.");
     const whileHeld = [listener.details.map(t => t.text), listener.finishedDetails.map(t => t.text), turn.isComplete];
     hold.resolve();
     await turn.waitForCompletion();
@@ -391,7 +391,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
-    await host.programs.untilAsync(() => !Object.isNull(answers), "The client did not answer the question.");
+    await host.programs.untilFromOneAsync(() => !Object.isNull(answers), "The client did not answer the question.");
     await client.stop();
 
     const decoded = JSON.parse(String(answers)) as IServerAnswer[];
@@ -409,7 +409,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "deep" }] }, 1000);
-    await host.programs.untilAsync(() => items.some(t => t.startsWith("turn/completed")), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => items.some(t => t.startsWith("turn/completed")), "The client did not get turn/completed.");
     await client.stop();
 
     Assert.areEqual(0, client.droppedLineCount);
@@ -426,7 +426,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 5000);
-    await host.programs.untilAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -449,7 +449,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 5000);
-    await host.programs.untilAsync(() => texts.length > 0, "The client got no text.");
+    await host.programs.untilFromOneAsync(() => texts.length > 0, "The client got no text.");
     await client.stop();
 
     Assert.areEqual("x".repeat(256 * 1024), texts[0]);
@@ -500,7 +500,7 @@ export class AppServerClientTests {
     output.write("x".repeat(16 * 1024 * 1024 + 1));
     const failure = await starting;
     output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
-    await host.programs.untilAsync(() => stops.length === 1, "The app-server was not stopped.");
+    await host.programs.untilFromOneAsync(() => stops.length === 1, "The app-server was not stopped.");
     const survived = client.hasExited;
     await client.stop();
     const isAlive = client.isAlive;

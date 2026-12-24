@@ -879,6 +879,8 @@ A providers test that waits for a real program it started doesn't judge by a clo
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
 `Wait.reachAsync`, from the `wait.fixture.ts` beside it, waits the same way where the test has no program to watch, such as for a process to be gone.
 Where a test host starts the programs, its `programs.untilAsync` does this for all of them, and a program that ends well or was asked to stop doesn't fail the wait.
+Where the wait belongs to the one program a client starts, `programs.untilFromOneAsync` also fails when that program ends well.
+The tests with the real Claude Code and the real Codex name each step they wait for, with the steps before it, and give it no time either.
 `programs.reachAsync` is for a test that makes a program fail on purpose.
 In the runtime package, `ProcessTrees` waits this way for the process trees of a chat's commands.
 The fake ACP agent, `fake-acp-agent.fixture.ts`, imports no TeamRun package, not even through another fixture: the adapter tests start it hundreds of times, and each start would load the package again, which takes about a second on Windows.

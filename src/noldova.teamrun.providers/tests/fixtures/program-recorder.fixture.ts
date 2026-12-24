@@ -34,14 +34,11 @@ export class ProgramRecorder {
   }
 
   public untilAsync(step: () => boolean | Promise<boolean>, missing: string | (() => string)): Promise<void> {
-    return this.reachAsync(async () => {
-      if (await step())
-        return true;
-      const failed = this.recorded.find(t => t.hasFailed);
-      if (!Object.isUndefined(failed))
-        throw new Error(`${ProgramRecorder.textOf(missing)} ${failed.description}`);
-      return false;
-    }, missing);
+    return this.watchAsync(step, missing, t => t.hasFailed);
+  }
+
+  public untilFromOneAsync(step: () => boolean | Promise<boolean>, missing: string | (() => string)): Promise<void> {
+    return this.watchAsync(step, missing, t => t.hasEnded);
   }
 
   public reachAsync(step: () => boolean | Promise<boolean>, missing: string | (() => string)): Promise<void> {
@@ -70,6 +67,17 @@ export class ProgramRecorder {
 
   public closedAsync(): Promise<void> {
     return this.open.closedAsync();
+  }
+
+  private watchAsync(step: () => boolean | Promise<boolean>, missing: string | (() => string), endsWait: (program: RecordedProgram) => boolean): Promise<void> {
+    return this.reachAsync(async () => {
+      if (await step())
+        return true;
+      const ended = this.recorded.find(endsWait);
+      if (!Object.isUndefined(ended))
+        throw new Error(`${ProgramRecorder.textOf(missing)} ${ended.description}`);
+      return false;
+    }, missing);
   }
 
   private static textOf(missing: string | (() => string)): string {
