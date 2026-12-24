@@ -21,6 +21,7 @@ import { ReplyGroups } from "../../../src/app/models/reply-groups";
 import { SourceChoices } from "../../../src/app/models/source-choices";
 import { SourceLabels } from "../../../src/app/models/source-labels";
 import { SourceRows } from "../../../src/app/models/source-rows";
+import { WorkRun } from "../../../src/app/models/work-run";
 import { BackgroundTaskStoreService } from "../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -102,6 +103,7 @@ describe("HeaderGroups", () => {
     const gone = reply(7);
 
     expect(groups.partOf(gone).members).toEqual([gone]);
+    expect(groups.partHolding(new WorkRun(gone, [gone], []))).toBeNull();
     expect(folds.foldsWhole(gone)).toBe(true);
   });
 

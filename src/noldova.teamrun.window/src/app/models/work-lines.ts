@@ -349,7 +349,7 @@ export class WorkLines {
   }
 
   private heldBy(id: string | null): Message | null {
-    return Object.isNull(id) ? null : this.source.rowOf(id);
+    return this.source.rowOf(id);
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {
@@ -414,7 +414,7 @@ export class WorkLines {
   }
 
   private waitingEntry(reply: Message): WaitingEntry {
-    const asked = Object.isNull(reply.inReplyTo) ? null : this.source.rowOf(reply.inReplyTo);
+    const asked = this.source.rowOf(reply.inReplyTo);
     const [entry, ...others] = (Object.isNull(asked) ? [] : this.fromEntries(asked, [reply]))
       .map((t, index) => WorkLines.waitingOf(t, index === 0 ? `${reply.id}:waiting` : `${reply.id}:waiting:${index}`));
     return Object.isUndefined(entry)

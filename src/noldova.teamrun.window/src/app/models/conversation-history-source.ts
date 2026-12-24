@@ -85,8 +85,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     return this.rowPlaces.of(sequence);
   }
 
-  public rowOf(messageId: string): Message | null {
-    const sequence = this.sequences.of(messageId);
+  public rowOf(messageId: string | null): Message | null {
+    const sequence = Object.isNull(messageId) ? null : this.sequences.of(messageId);
     const row = Object.isNull(sequence) ? null : this.rowAt(sequence);
     return row?.id === messageId ? row : null;
   }
@@ -292,17 +292,14 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private keepAnswers(gone: readonly Message[], landed: readonly Message[]): void {
-    for (const { inReplyTo, sequence } of gone)
-      if (!Object.isNull(inReplyTo)) {
-        const left = this.answersHeld.get(inReplyTo)?.filter(t => t !== sequence) ?? [];
-        if (left.length > 0)
-          this.answersHeld.set(inReplyTo, left);
-        else
-          this.answersHeld.delete(inReplyTo);
-      }
-    for (const { inReplyTo, sequence } of landed)
-      if (!Object.isNull(inReplyTo))
-        this.answersHeld.set(inReplyTo, [...this.answersHeld.get(inReplyTo) ?? [], sequence].toSorted((a, b) => a - b));
+    const left = new Set(gone.map(t => t.sequence));
+    for (const asked of new Set([...gone, ...landed].flatMap(t => Object.isNull(t.inReplyTo) ? [] : [t.inReplyTo]))) {
+      const places = (this.answersHeld.get(asked) ?? []).filter(t => !left.has(t)).concat(landed.filter(t => t.inReplyTo === asked).map(t => t.sequence));
+      if (places.length > 0)
+        this.answersHeld.set(asked, places.toSorted((a, b) => a - b));
+      else
+        this.answersHeld.delete(asked);
+    }
   }
 
   private firstMissing(start: number, before: number): number {

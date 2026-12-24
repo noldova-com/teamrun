@@ -17,9 +17,9 @@ export class ReplyGroups {
   private readonly isHidden: (message: Message) => boolean;
   private readonly keepsName: (before: Message, message: Message, beforeSteer: boolean) => boolean;
   private readonly isQuiet: (message: Message) => boolean;
-  private readonly linked: KeyedSignals<number, boolean> = new KeyedSignals((sequence: number): boolean => {
+  private readonly linked: KeyedSignals<number, string | null> = new KeyedSignals((sequence: number): string | null => {
     const row = this.heldAt(sequence);
-    return !Object.isNull(row) && this.find(row);
+    return Object.isNull(row) || !this.find(row) ? null : row.id;
   }, new Map());
 
   public constructor(heldAt: (sequence: number) => Message | null, isHidden: (message: Message) => boolean,
@@ -62,7 +62,7 @@ export class ReplyGroups {
   }
 
   private isLinked(message: Message): boolean {
-    return this.heldAt(message.sequence)?.id === message.id ? this.linked.of(message.sequence) : this.find(message);
+    return this.linked.of(message.sequence) === message.id;
   }
 
   private find(message: Message): boolean {

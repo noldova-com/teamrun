@@ -76,6 +76,7 @@ describe("WorkLines", () => {
     work.show(wake);
 
     expect([work.runOf(plain), ...read, work.isEntryOpen(entry), work.isOpen(run)]).toEqual([null, false, true, false, true, true]);
+    expect([work.isUnderLine(plain), work.isLineOpenOver(plain)]).toEqual([false, false]);
   });
 
   it("puts a reply on a line by the message it answers, also across messages it doesn't hold, and keeps a line as it is while other messages change", () => {

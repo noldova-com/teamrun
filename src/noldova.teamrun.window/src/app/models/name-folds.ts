@@ -194,7 +194,7 @@ export class NameFolds {
   }
 
   private answersPerson(reply: Message): boolean {
-    const asked = Object.isNull(reply.inReplyTo) ? null : this.rows.source.rowOf(reply.inReplyTo);
+    const asked = this.rows.source.rowOf(reply.inReplyTo);
     return !Object.isNull(asked) && MessageHeaders.isOwnWords(asked) && Object.isNull(FormatterService.wakeReceivedOf(asked));
   }
 }
