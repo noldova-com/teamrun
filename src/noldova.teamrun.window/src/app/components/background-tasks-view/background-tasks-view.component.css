@@ -28,6 +28,10 @@
   margin-block-start: var(--nol-space-4);
 }
 
+.tasks-group:has(> .tasks-list[hidden]) + .tasks-group {
+  margin-block-start: calc(var(--nol-row-gap) / 2);
+}
+
 .tasks-delete {
   flex: none;
   color: var(--nol-text-muted);

@@ -52,7 +52,7 @@ LICENSE file in the root directory of this source tree.
     }
     @if (showsFinished()) {
       <section class="tasks-group tasks-finished" [attr.aria-labelledby]="id + '-finished'">
-        <nol-teamrun-task-group-header [name]="resources.finishedTasksTitle" [count]="finishedCount()" [isOpen]="isFinishedOpen()" [hasFailed]="hasFailed()"
+        <nol-teamrun-task-group-header [name]="resources.finishedTasksTitle" [count]="finishedCount()" [isOpen]="isFinishedOpen()"
           [headingId]="id + '-finished'" [listId]="id + '-finished-list'" (toggled)="toggleFinished($event)">
           <button #deleteButton type="button" nol-icon-button class="tasks-delete" [icon]="resources.deleteFinishedTasksIcon" [label]="resources.deleteFinishedTasksLabel"
             [nolTooltip]="resources.deleteFinishedTasksLabel" [disabled]="tasks.clearing().has(conversation)" (click)="confirmDelete(conversation)"></button>

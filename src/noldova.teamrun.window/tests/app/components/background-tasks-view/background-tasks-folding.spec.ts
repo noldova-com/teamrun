@@ -102,32 +102,46 @@ describe("BackgroundTasksViewComponent's groups", () => {
     expect([open(), texts(".nol-tool-call-title"), texts(".reminder-title")]).toEqual([["true", "true", "false"], ["npm run dev", "npm test"], ["Look again"]]);
   });
 
-  it("gives the three headings one height and one gap, folded and open", async () => {
+  it("sets a heading as close below a folded group as rows stand, and farther below an open one", async () => {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     await createAsync();
+    const boxes = (selector: string): DOMRect[] => [...element().querySelectorAll(selector)].map(t => t.getBoundingClientRect());
+    const gaps = (): number[] => {
+      const headers = boxes(".tasks-header");
+      return headers.slice(1).map((t, index) => t.top - Required.of(headers[index]).bottom);
+    };
+    const rows = boxes(".tasks-running .nol-tool-call-quiet-toggle");
+    const rowGap = Required.of(rows[1]).top - Required.of(rows[0]).bottom;
     await pressAsync("running");
+    const closedAndOpen = gaps();
+    const list = Required.of(boxes(".tasks-reminders .tasks-list")[0]);
+    const afterOpen = Required.of(boxes(".tasks-finished")[0]).top - list.bottom;
     await pressAsync("reminders");
-    const headers = [...element().querySelectorAll(".tasks-header")].map(t => t.getBoundingClientRect());
-    const [first, second, third] = [Required.of(headers[0]), Required.of(headers[1]), Required.of(headers[2])];
+    const heights = boxes(".tasks-header").map(t => t.height);
 
-    AppearanceFixture.expectPixels(second.height, first.height);
-    AppearanceFixture.expectPixels(third.height, first.height);
-    AppearanceFixture.expectPixels(second.top - first.top, third.top - second.top);
+    AppearanceFixture.expectPixels(rowGap, 2);
+    AppearanceFixture.expectPixels(Required.of(closedAndOpen[0]), rowGap);
+    AppearanceFixture.expectPixels(afterOpen, 16);
+    for (const gap of gaps())
+      AppearanceFixture.expectPixels(gap, rowGap);
+    for (const height of heights)
+      AppearanceFixture.expectPixels(height, Required.of(heights[0]));
   });
 
-  it("shows on the folded Finished that a task failed, though Running was folded and the pointer was over the panel, until Finished opens", async () => {
+  it("moves a task that failed from the folded Running to the folded Finished, whose heading then shows only its name, count, arrow and Delete", async () => {
     await createAsync();
     await pressAsync("running");
     element().dispatchEvent(new PointerEvent("pointerenter"));
     await endAsync("t1", "npm run dev", BackgroundTaskStatus.Stopped);
-    expect([texts(".tasks-count"), texts(".tasks-failed")]).toEqual([["1", "1", "2"], []]);
+    expect(texts(".tasks-count")).toEqual(["1", "1", "2"]);
 
     await endAsync("t2", "npm test", BackgroundTaskStatus.Failed);
-    expect([texts(".tasks-title"), texts(".tasks-count"), texts(".tasks-finished .tasks-failed")]).toEqual([["Reminders", "Finished"], ["1", "3"], ["error"]]);
-    expect(element().querySelector(".tasks-failed")?.getAttribute("aria-label")).toBe("A task failed");
+    expect([texts(".tasks-title"), texts(".tasks-count")]).toEqual([["Reminders", "Finished"], ["1", "3"]]);
+    expect([...Required.of(element().querySelector(".tasks-finished .tasks-header")).querySelectorAll("span:not(:has(*)), button.tasks-delete")].map(t => t.className.split(" ")[0]))
+      .toEqual(["tasks-title", "tasks-count", "tasks-twistie", "nol-icon-button"]);
 
     await pressAsync("finished");
-    expect([texts(".tasks-failed"), texts(".nol-tool-call-title")]).toEqual([[], ["npm test", "npm run dev", "make"]]);
+    expect(texts(".nol-tool-call-title")).toEqual(["npm test", "npm run dev", "make"]);
   });
 
   it("lets go of an ended task it held under the pointer once Running is folded", async () => {

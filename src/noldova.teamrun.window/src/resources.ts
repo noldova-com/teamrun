@@ -1820,8 +1820,6 @@ export class Resources {
   public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
-  public static readonly taskFailedLabel: string = "A task failed";
-  public static readonly taskFailedIcon: IconName = "error";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;

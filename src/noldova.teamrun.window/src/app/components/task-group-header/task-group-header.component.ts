@@ -8,13 +8,10 @@
 
 import { Component, input, output, type InputSignal, type OutputEmitterRef } from "@angular/core";
 
-import { TooltipDirective } from "@noldova/ui.components.angular";
-
 import { Resources } from "../../../resources";
 
 @Component({
   selector: "nol-teamrun-task-group-header",
-  imports: [TooltipDirective],
   templateUrl: "./task-group-header.component.html",
   styleUrl: "./task-group-header.component.css"
 })
@@ -22,7 +19,6 @@ export class TaskGroupHeaderComponent {
   public readonly name: InputSignal<string> = input.required<string>();
   public readonly count: InputSignal<number> = input.required<number>();
   public readonly isOpen: InputSignal<boolean> = input.required<boolean>();
-  public readonly hasFailed: InputSignal<boolean> = input(false);
   public readonly headingId: InputSignal<string> = input.required<string>();
   public readonly listId: InputSignal<string> = input.required<string>();
   public readonly toggled: OutputEmitterRef<HTMLElement> = output<HTMLElement>();

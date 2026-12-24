@@ -83,14 +83,6 @@
   color: var(--nol-text-strong);
 }
 
-.tasks-failed {
-  flex: none;
-  color: var(--nol-status-failed);
-  font-size: var(--nol-icon);
-  font-weight: normal;
-  line-height: 1;
-}
-
 .tasks-title {
   min-width: 0;
   overflow: hidden;

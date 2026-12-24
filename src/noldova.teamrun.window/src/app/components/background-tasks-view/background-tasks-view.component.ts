@@ -116,7 +116,6 @@ export class BackgroundTasksViewComponent {
     const held = this.held();
     return Object.isNull(conversationId) ? [] : this.tasks.finishedOf(conversationId).filter(t => !held.has(t.id)).reverse();
   });
-  protected readonly hasFailed: Signal<boolean> = computed(() => this.finished().some(t => t.status === BackgroundTaskStatus.Failed));
   protected readonly shownFinished: Signal<readonly BackgroundTask[]> = computed(() => this.finished().slice(0, this.shownCount()));
   protected readonly hasMore: Signal<boolean> = computed(() => {
     const conversationId = this.conversationId();

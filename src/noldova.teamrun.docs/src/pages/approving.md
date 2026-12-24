@@ -250,7 +250,6 @@ The **Background tasks** panel lists the chat's tasks under **Running**, with **
 Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
 Choose a heading to fold or open its group; the heading always shows the count.
 TeamRun remembers when you fold Running or [Reminders](#reminders-that-wait), in every chat and after a restart.
-When a task failed, the folded Finished shows a red exclamation mark beside its count.
 A task is named by what it's for, as the teammate described it or as its step in the reply is titled.
 When a row is too narrow for the whole name, point at it or move the focus to it to read the name in full.
 A task with no description is named by its command.

@@ -629,7 +629,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its Cancel sends `ReminderCancel` without a question, and the focus goes to the next row.
   The three groups share one heading, `TaskGroupHeaderComponent`, which folds its group and always shows its count.
   `TaskGroupFoldsService` keeps which of Running and Reminders is folded, in the window's local storage, so it's the same in every chat and window and after a restart; Finished starts folded each time.
-  A folded Finished shows the failed sign beside its count while a failed task is in it: a task that fails goes from Running to Finished, folded or not.
+  A folded group is one row of the list: the next group's heading stands as close below it as rows do, and farther only below an open group.
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
   A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
