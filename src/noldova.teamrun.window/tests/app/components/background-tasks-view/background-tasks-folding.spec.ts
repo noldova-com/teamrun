@@ -31,7 +31,7 @@ describe("BackgroundTasksViewComponent's groups", () => {
   const now = Date.parse(SampleData.timestamp);
   const at = (seconds: number): string => new Date(now + seconds * 1000).toISOString();
   const task = (id: string, command: string, status: BackgroundTaskStatus, ended: number | null): BackgroundTask =>
-    new BackgroundTask(id, chatId, id, "claude", command, status, status === BackgroundTaskStatus.Failed ? 1 : null, at(-60), Object.isNull(ended) ? null : at(ended), "");
+    new BackgroundTask(id, chatId, id, "claude", command, status, status === BackgroundTaskStatus.Failed ? 1 : null, at(id === "t2" ? -50 : -60), Object.isNull(ended) ? null : at(ended), "");
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
 
@@ -50,7 +50,7 @@ describe("BackgroundTasksViewComponent's groups", () => {
     await settle();
   };
   const endAsync = async (id: string, command: string, status: BackgroundTaskStatus): Promise<void> => {
-    context.emit(EventName.BackgroundTaskUpdated, task(id, command, status, 1).toJson());
+    context.emit(EventName.BackgroundTaskUpdated, task(id, command, status, id === "t2" ? 2 : 1).toJson());
     await settle();
   };
   const createAsync = async (): Promise<void> => {

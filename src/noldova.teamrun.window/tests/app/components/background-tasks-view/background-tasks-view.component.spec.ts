@@ -176,7 +176,7 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev", "npm test -- --watch"]));
     expect([toggle().getAttribute("aria-expanded"), titles(finished())]).toEqual(["false", []]);
     expect([...element().querySelectorAll("[role='heading']")].map(t => [t.textContent?.replace(/\s+/g, ""), t.getAttribute("aria-level")]))
-      .toEqual([["Running2", "3"], [`Finished2${Resources.collapsedIcon}`, "3"]]);
+      .toEqual([[`Running2${Resources.expandedIcon}`, "3"], [`Finished2${Resources.taskFailedIcon}${Resources.collapsedIcon}`, "3"]]);
     await openFinished();
     expect(titles(finished())).toEqual(["false", "make"]);
     expect([running(), finished()].map(t => t.getAttribute("aria-labelledby")).map(t => element().querySelector(`#${t}`)?.textContent?.replace(/\s+/g, "")))
@@ -592,7 +592,7 @@ describe("BackgroundTasksViewComponent", () => {
     context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
     await settle();
     expect([toggle().getAttribute("aria-expanded"), titles(finished()), texts(".tasks-count", finished())]).toEqual(["false", [], ["3"]]);
-    expect(texts(".tasks-twistie")).toEqual([Resources.collapsedIcon]);
+    expect(texts(".tasks-finished .tasks-twistie")).toEqual([Resources.collapsedIcon]);
     expect(deletes().disabled).toBe(false);
 
     toggle().focus();

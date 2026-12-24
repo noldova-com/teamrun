@@ -128,7 +128,7 @@ describe("BackgroundTasksViewComponent's reminders", () => {
     button(".reminder-cancel").click();
 
     await Wait.until(() => expect(texts(".reminder-error")).toEqual(["The disk is full."]));
-    expect([texts(".reminder-title"), button(".reminder-cancel").disabled]).toEqual([["Look at the checks again.", "Check the new version"], false]);
+    expect([texts(".reminder-title"), button(".reminder-cancel").disabled]).toEqual([["Look at the checks again.\nTell me when they pass.", "Check the new version"], false]);
   });
 
   it("names a teammate's reminder by its name and leaves out one whose teammate is gone", async () => {
