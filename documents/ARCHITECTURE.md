@@ -648,6 +648,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When a row that has the focus moves or goes, the focus follows the task under Finished, or goes to Finished while it's folded, and else to the next task or the empty message; from Finished, Delete or Show more it goes to Finished, or once that left too, to the first running task or the empty message.
   Opened from a reply's header, it opens Running when that's folded, scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
   Finished counts every finished task of the chat, listed or not: the window lists the first page, and Show more shows ten more, asks for the next page of 100 first when fewer than ten listed ones wait, and takes the focus to the first task it adds, unless the person moved it meanwhile.
+  Show more is off with `aria-disabled` while a page loads, so it keeps the focus, also when the page fails.
   A finished task that has the focus or is open keeps its place in the list, with every one above it, as newer ones end.
   A command the list cut ends with an ellipsis, and its row reads the whole command with its output when it first shows open.
   A task that runs a sub-agent is left out there and from its reply's running-tasks count, as the Sub-agents view owns it.

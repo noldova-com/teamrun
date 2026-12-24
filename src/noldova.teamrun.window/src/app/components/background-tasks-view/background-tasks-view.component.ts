@@ -253,6 +253,8 @@ export class BackgroundTasksViewComponent {
   }
 
   protected async showMore(conversationId: string): Promise<void> {
+    if (this.tasks.loadingMore().has(conversationId))
+      return;
     const shown = this.shownFinished();
     const last = shown.map(t => t.id).at(-1);
     const visit = this.visit;

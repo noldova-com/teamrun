@@ -685,32 +685,32 @@ describe("BackgroundTasksViewComponent", () => {
     let next: () => Promise<JsonValue> = () => Promise.reject(new Error("The runtime is busy."));
     await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 11) : next());
     const store = BackgroundTaskStoreService.of(context);
-    const more = (): HTMLButtonElement => finished().querySelector<HTMLButtonElement>(".tasks-more")!;
+    const isOff = (): boolean => moreButton().getAttribute("aria-disabled") === "true";
     await Wait.until(() => expect(titles(finished())).toHaveLength(10));
 
-    more().click();
+    moreButton().click();
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([["The runtime is busy."], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([["The runtime is busy."], 10, false]);
     next = () => Promise.reject("The runtime is still busy.");
-    more().click();
+    moreButton().click();
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([["The runtime is still busy."], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([["The runtime is still busy."], 10, false]);
 
     const stale: { reject: (error: Error) => void } = { reject: () => undefined };
     next = () => new Promise((_, reject) => { stale.reject = reject; });
-    more().click();
+    moreButton().click();
     await settle();
     await store.loadMore(SampleData.conversation.id);
-    expect([texts(".tasks-error"), more().disabled, context.count(MethodName.BackgroundTaskList)]).toEqual([[], true, 4]);
+    expect([texts(".tasks-error"), isOff(), context.count(MethodName.BackgroundTaskList)]).toEqual([[], true, 4]);
     context.emit(EventName.StateInvalidated, null);
     await settle();
     stale.reject(new Error("The runtime stopped."));
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([[], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([[], 10, false]);
 
     const late = new DeferredResponse();
     next = () => late.promise;
-    more().click();
+    moreButton().click();
     await settle();
     context.emit(EventName.ChatDeleted, new ChatIdParams(SampleData.conversation.id).toJson());
     late.resolve(SampleData.tasks([task("o0", "old 0", BackgroundTaskStatus.Completed, 0, -200, -150)]));
@@ -1073,6 +1073,26 @@ describe("BackgroundTasksViewComponent", () => {
 
       expect([titles(finished()).at(-1), texts(".tasks-error"), context.count(MethodName.BackgroundTaskList)]).toEqual([`old ${shownRows + 9 - count}`, [], 4]);
     });
+
+  it("keeps the focus on Show more while a page loads and after it failed, and asks once though it's pressed twice", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    const more = moreButton();
+
+    more.focus();
+    more.click();
+    await settle();
+    more.click();
+    await settle();
+    expect([document.activeElement === more, more.getAttribute("aria-disabled"), pages.count]).toEqual([true, "true", 1]);
+    pages.reject(0, new Error("The runtime is busy."));
+    await Wait.until(() => expect(texts(".tasks-error")).toEqual(["The runtime is busy."]));
+    await settle();
+
+    expect([document.activeElement === more, more.getAttribute("aria-disabled")]).toEqual([true, null]);
+  });
 
   it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
     tasks = finishedJobs(10);
