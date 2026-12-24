@@ -135,17 +135,21 @@ export class DocsShot {
   }
 
   private static async widenAsync(page: Page, session: CDPSession, name: string, frameAsync: () => Promise<IDocsFrame>): Promise<void> {
-    for (let widening = 0; widening < DocsShot.WIDENINGS; widening++) {
-      const missing = DocsShot.FULL_WIDTH - (await frameAsync()).width;
-      if (missing < 1)
-        return;
+    const reason = `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json`;
+    let framed = (await frameAsync()).width;
+    if (framed > DocsShot.FULL_WIDTH)
+      return;
+    for (let widening = 0; widening < DocsShot.WIDENINGS && Math.abs(DocsShot.FULL_WIDTH - framed) >= 1; widening++) {
+      const before = framed;
       const { width, height, scale } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scale: devicePixelRatio }));
-      const wanted = Math.ceil(width + missing);
+      const wanted = Math.ceil(width + DocsShot.FULL_WIDTH - before);
       await session.send("Emulation.setDeviceMetricsOverride", { width: wanted, height, deviceScaleFactor: scale, mobile: false });
-      await expect.poll(() => page.evaluate(() => innerWidth), { message: `the window ${wanted}px wide for ${name}` }).toBe(wanted);
+      await expect.poll(async () => {
+        framed = (await frameAsync()).width;
+        return framed;
+      }, { message: reason }).not.toBe(before);
     }
-    expect((await frameAsync()).width, `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json`)
-      .toBeGreaterThan(DocsShot.FULL_WIDTH - 1);
+    expect(Math.abs((await frameAsync()).width - DocsShot.FULL_WIDTH), reason).toBeLessThan(1);
   }
 
   private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null,
