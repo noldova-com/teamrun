@@ -67,6 +67,22 @@ In the history, choose a commit to open it with its files.
 Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands too: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
 See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start with.
 
+## Why did a check fail?
+
+The Git view's GitHub row shows your branch's pull request with its checks.
+Choose a check to see what it did: a page opens in TeamRun with the run's jobs on the left, and the steps of the chosen job beside them.
+The failed step is already open, and its log stands at the error, which is marked in red.
+Choose another job, or another step, to read its log.
+
+![A failed run's page: the Test job is chosen, its step Run the tests is open, and the log ends with the error in red](/screenshots/git-check-log.png)
+
+- While the run goes, TeamRun reads the page again every 20 seconds.
+  GitHub gives a step's log once the step has ended.
+- Of a very long log, the page shows the end.
+- **Open on GitHub** opens the run in your browser.
+- A check that isn't a GitHub Actions job opens in your browser.
+- On a GitHub Enterprise server, the page shows the jobs and steps, and you read the logs in your browser.
+
 ## A chat's pull requests
 
 A chat's row in the Explorer and in an organization shows an icon for each state of its pull requests, open, draft, merged or closed, with a count when there is more than one.
