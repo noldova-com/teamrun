@@ -82,18 +82,8 @@ export class OpeningComparison {
     }
     catch (error) {
       this.log(`start ${start} failed, so it runs once more: ${String(error)}`);
-      await this.closeTabsAsync(version, chat);
+      await version.closeTabsAsync();
       await this.measureAsync(version, chat, start, table);
-    }
-  }
-
-  private async closeTabsAsync(version: OpeningVersion, chat: OpeningChat): Promise<void> {
-    const app = await version.startAsync();
-    try {
-      await new OpeningStart(app, chat).closeLeftTabsAsync();
-    }
-    finally {
-      await app.stopAsync();
     }
   }
 

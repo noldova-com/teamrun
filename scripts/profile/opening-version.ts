@@ -9,12 +9,14 @@
 import { copyFile, cp, mkdir } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 
 import { ExecutableLocator } from "../processes/executable-locator.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
 import { FirstLaunchRecord } from "./first-launch-record.ts";
+import { OpeningTabs } from "./opening-tabs.ts";
 import { ProfileException } from "./profile.exception.ts";
 import { ProfiledApp } from "./profiled-app.ts";
 import type { ReleasedVersion } from "./released-version.ts";
@@ -28,6 +30,7 @@ export class OpeningVersion {
   private static readonly SEED: string = "opening-seed.ts";
   private static readonly SEED_FILES: readonly string[] = [OpeningVersion.SEED, "opening-chat.ts", "opening-messages.ts"];
   private static readonly SHOWN_LINES: number = 20;
+  private static readonly AFTER_START: number = 1000;
 
   public readonly isReleased: boolean;
   private readonly root: string;
@@ -78,6 +81,18 @@ export class OpeningVersion {
     const app = await this.startAsync();
     try {
       this.log(`the database settled after ${Math.round(await new SettledDatabase(this.data).waitAsync() / 1000)} s`);
+      await new OpeningTabs(app).closeAsync();
+    }
+    finally {
+      await app.stopAsync();
+    }
+  }
+
+  public async closeTabsAsync(): Promise<void> {
+    const app = await this.startAsync();
+    try {
+      await delay(OpeningVersion.AFTER_START);
+      await new OpeningTabs(app).closeAsync();
     }
     finally {
       await app.stopAsync();

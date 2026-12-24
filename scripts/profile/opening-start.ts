@@ -14,12 +14,12 @@ import type { Locator } from "playwright";
 import type { IOpeningWatch } from "./interfaces/i-opening-watch.ts";
 import { OpeningChat } from "./opening-chat.ts";
 import { OpeningTable } from "./opening-table.ts";
+import { OpeningTabs } from "./opening-tabs.ts";
 import { ProfileException } from "./profile.exception.ts";
 import type { ProfiledApp } from "./profiled-app.ts";
 
 export class OpeningStart {
   private static readonly TITLES: string = ".nol-teamrun-conversation-title";
-  private static readonly TABS: string = "nol-tab[data-tab-key^='document/']";
   private static readonly VIEWPORT: string = "nol-teamrun-history .nol-virtual-list-viewport:visible";
   private static readonly OTHER_TITLE: string = "40 messages";
   private static readonly CLICK: string = "click";
@@ -27,25 +27,25 @@ export class OpeningStart {
   private static readonly FIRST_KEY: string = "Home";
   private static readonly AFTER_START: number = 1000;
   private static readonly SETTLE: number = 1500;
-  private static readonly SHORT_SETTLE: number = 300;
   private static readonly OPEN_LIMIT: number = 60_000;
   private static readonly JUMP_LIMIT: number = 2000;
   private static readonly END_STEPS: number = 40;
   private static readonly END_PAUSE: number = 50;
-  private static readonly TAB_LIMIT: number = 12;
 
   private readonly app: ProfiledApp;
   private readonly chat: OpeningChat;
+  private readonly tabs: OpeningTabs;
 
   public constructor(app: ProfiledApp, chat: OpeningChat) {
     this.app = app;
     this.chat = chat;
+    this.tabs = new OpeningTabs(app);
   }
 
   public async measureAsync(): Promise<ReadonlyMap<string, number | null>> {
     const times = new Map<string, number | null>();
     await delay(OpeningStart.AFTER_START);
-    if (await this.tabs.count() > 0)
+    if (await this.tabs.isAnyOpenAsync())
       throw new ProfileException("A chat is still open from an earlier start, so its next opening wouldn't be the first.");
     times.set(OpeningTable.FIRST, await this.openAsync());
     await delay(OpeningStart.SETTLE);
@@ -55,13 +55,8 @@ export class OpeningStart {
     await delay(OpeningStart.SETTLE);
     times.set(OpeningTable.AGAIN, await this.openAsync());
     await delay(OpeningStart.SETTLE);
-    await this.closeTabsAsync();
+    await this.tabs.closeAsync();
     return times;
-  }
-
-  public async closeLeftTabsAsync(): Promise<void> {
-    await delay(OpeningStart.AFTER_START);
-    await this.closeTabsAsync();
   }
 
   private async openAsync(): Promise<number | null> {
@@ -84,17 +79,6 @@ export class OpeningStart {
       await this.viewport.evaluate((t: HTMLElement) => t.scrollTop = t.scrollHeight);
       await delay(OpeningStart.END_PAUSE);
     }
-  }
-
-  private async closeTabsAsync(): Promise<void> {
-    const tabs = this.tabs;
-    for (let index = 0; index < OpeningStart.TAB_LIMIT && await tabs.count() > 0; index++) {
-      await tabs.first().click({ button: "middle" });
-      await delay(OpeningStart.SHORT_SETTLE);
-    }
-    if (await tabs.count() > 0)
-      throw new ProfileException("The chats' tabs didn't close, so the next start would open them again.");
-    await delay(OpeningStart.SETTLE);
   }
 
   private async watchAsync(watch: IOpeningWatch): Promise<void> {
@@ -134,10 +118,6 @@ export class OpeningStart {
 
   private titleOf(title: string): Locator {
     return this.app.frame.locator(OpeningStart.TITLES).filter({ hasText: new RegExp(`^\\s*${title}\\s*$`, "u") }).first();
-  }
-
-  private get tabs(): Locator {
-    return this.app.frame.locator(OpeningStart.TABS);
   }
 
   private get viewport(): Locator {
