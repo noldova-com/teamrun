@@ -232,6 +232,20 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   On Linux and macOS, with Claude Code 2.1.300 or later, TeamRun hands the key to each Claude Code it starts once, as it starts, so a command or hook Claude Code runs later can't read it.
   On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
   Where a note, a log line or an error would show the key, TeamRun shows `[secret]` in its place.
+- **While it retries:** the reply's line reads **Retrying (2 of 10)…** and why, such as `HTTP 429: rate limit`.
+  The first number is this retry, and the second is the most retries Claude Code makes.
+  The line goes back to **Working for** when a retry works.
+  When a retry fails too, the next one shows, such as **Retrying (3 of 10)…**.
+  When Anthropic refuses the provider's API key, the reply stops at once.
+  It says `Anthropic refused the API key`, the key's name, and `Check the key in Settings, API keys.`
+  The key's value stays hidden.
+  When Anthropic refuses the sign-in, a first retry can still show that line.
+  From the next retry, or as soon as Claude Code's own message says the sign-in failed, the reply stops with `Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.`
+- **Your own environment variables:** a chat keeps variables you set for Claude Code, such as `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
+  Keys, tokens and certificates stay out, and so does a variable that would send the chat to a service TeamRun doesn't use, or past the chat's permission mode.
+  `CLAUDE_CODE_EFFORT_LEVEL` stays out too, so it can't override the teammate's effort.
+  `CLAUDE_CONFIG_DIR` names the usual Claude Code folder, for the provider that uses it.
+  A provider in a folder of its own ignores it.
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.

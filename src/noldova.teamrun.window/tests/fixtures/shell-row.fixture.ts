@@ -37,6 +37,10 @@ export class ShellRow {
     return `<button type="button" class="nol-message-copy" aria-label="${label}"></button>`;
   }
 
+  public static stats(label: string): string {
+    return `<button type="button" class="stats-button" style="padding: 0; border: 0; font: 14px sans-serif">${label}</button>`;
+  }
+
   public static files(title: string): string {
     return `<nol-teamrun-edited-files><span class="title">${title}</span></nol-teamrun-edited-files>`;
   }
@@ -45,17 +49,17 @@ export class ShellRow {
     return new EditedFilesSummary([], TestBed.inject(FormatterService));
   }
 
-  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null): LightRowLook {
-    return new LightRowLook("shape", new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
-      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", null, files);
+  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null, shape: string = "shape", stats: string | null = null): LightRowLook {
+    return new LightRowLook(shape, new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
+      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", stats, files);
   }
 
   public shell(look: LightRowLook = ShellRow.look()): LightRowShell | null {
     return LightRowShell.of(this.element, look);
   }
 
-  public model(isLaidOut: boolean): ILightRowModel {
-    return { element: this.element, isLaidOut, look: () => ShellRow.look() };
+  public model(isLaidOut: boolean, look: LightRowLook = ShellRow.look()): ILightRowModel {
+    return { element: this.element, isLaidOut, look: () => look };
   }
 
   public remove(): void {

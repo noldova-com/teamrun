@@ -13,10 +13,14 @@ import { ServedEndpoint } from "./served-endpoint.js";
 
 export class CodexToolGrant {
   private served: ServedEndpoint | null = null;
-  private revokeIssued: () => void = () => undefined;
+  private revokeIssued: (() => void) | null = null;
 
   public get connection(): ServedEndpoint | null {
     return this.served;
+  }
+
+  public get isIssued(): boolean {
+    return !Object.isNull(this.revokeIssued);
   }
 
   public issue(target: McpEndpoint): void {
@@ -30,6 +34,6 @@ export class CodexToolGrant {
   }
 
   public revoke(): void {
-    this.revokeIssued();
+    this.revokeIssued?.();
   }
 }

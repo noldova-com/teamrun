@@ -14,7 +14,6 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { ConfirmDialogComponent } from "../../../../src/app/components/confirm-dialog/confirm-dialog.component";
 import { ConfirmRequest } from "../../../../src/app/models/confirm-request";
-import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { DialogDescriptionFixture } from "../../../fixtures/dialog-description.fixture";
@@ -48,7 +47,7 @@ describe("ConfirmDialogComponent", () => {
     expect(answers).toEqual([true]);
   });
 
-  it("is described by its text, under the title, when Close takes the first focus", async () => {
+  it("is described by its text, under the title, when Cancel takes the first focus", async () => {
     const reference = TestBed.inject(DialogService).open(ConfirmDialogComponent, ".nol-teamrun-cancel");
     reference.componentRef?.setInput("request", request);
 
@@ -57,11 +56,11 @@ describe("ConfirmDialogComponent", () => {
     await DialogDescriptionFixture.closeAsync(reference);
   });
 
-  it("answers no from Close and from Escape", () => {
+  it("answers no from Cancel and from Escape", () => {
     const { element, answers } = create();
     const close = element.querySelector<HTMLButtonElement>(".nol-teamrun-cancel");
 
-    expect(close?.textContent?.trim()).toBe(Resources.closeLabel);
+    expect(close?.textContent?.trim()).toBe("Cancel");
     close?.click();
     element.querySelector("nol-dialog")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 

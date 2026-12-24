@@ -19,11 +19,12 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import { WrittenFolders } from "./written-folders.js";
 
 export class MessageFacts {
   private static readonly open: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
 
-  private static readonly noAnswers: string = MessageFacts.formatAnswers(false, false, false, false);
+  private static readonly noAnswers: string = MessageFacts.formatAnswers(false, false, false, false, null);
 
   public readonly messageId: string;
   public readonly chatId: string;
@@ -37,6 +38,7 @@ export class MessageFacts {
   public readonly hasSubAgent: number;
   public readonly hasRunningSubAgent: number;
   public readonly hasWrites: number;
+  public readonly writtenFolders: string | null;
   public readonly isOpen: boolean;
   public readonly text: string | null;
 
@@ -55,13 +57,14 @@ export class MessageFacts {
     this.hasSubAgent = Number(message.details.some(t => t.kind === DetailKind.SubAgent));
     this.hasRunningSubAgent = Number(message.details.some(t => MessageFacts.runsSubAgent(t)));
     this.hasWrites = Number(message.details.some(t => MessageFacts.writes(t.payload)));
+    this.writtenFolders = this.hasWrites === 0 || message.details.some(t => t.isUnreadable) ? null : WrittenFolders.formatOf(message.details);
     this.isOpen = MessageFacts.isOpenStatus(message.status);
     this.text = this.isOpen ? null : MessageFacts.textOf(message.details);
   }
 
   public get values(): readonly (string | number | null)[] {
     return [this.messageId, this.chatId, this.sequence, this.teammateId, this.endedAt, this.isFinished, this.hasUsage, this.hasAttachments, this.hasPlan,
-      this.hasSubAgent, this.hasRunningSubAgent, this.hasWrites];
+      this.hasSubAgent, this.hasRunningSubAgent, this.hasWrites, this.writtenFolders];
   }
 
   public static isOpenStatus(status: MessageStatus): boolean {
@@ -73,11 +76,12 @@ export class MessageFacts {
   }
 
   private static answersOf(detail: MessageDetail): string {
-    return MessageFacts.formatAnswers(detail.kind === DetailKind.Plan, detail.kind === DetailKind.SubAgent, MessageFacts.runsSubAgent(detail),
-      MessageFacts.writes(detail.payload));
+    const hasWrites = MessageFacts.writes(detail.payload);
+    return MessageFacts.formatAnswers(detail.kind === DetailKind.Plan, detail.kind === DetailKind.SubAgent, MessageFacts.runsSubAgent(detail), hasWrites,
+      hasWrites ? WrittenFolders.formatOf([detail]) : null);
   }
 
-  private static formatAnswers(...answers: readonly boolean[]): string {
+  private static formatAnswers(...answers: readonly (boolean | string | null)[]): string {
     return answers.join();
   }
 

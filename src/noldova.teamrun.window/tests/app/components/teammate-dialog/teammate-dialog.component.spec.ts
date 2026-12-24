@@ -1075,7 +1075,7 @@ describe("TeammateDialogComponent", () => {
   });
 
   it.each([
-    { answer: "Close", button: ".nol-teamrun-cancel", kept: "auto", saved: null },
+    { answer: "Cancel", button: ".nol-teamrun-cancel", kept: "auto", saved: null },
     { answer: "Use Full Access", button: ".nol-teamrun-confirm", kept: "full-access", saved: "full-access" }
   ])("asks before it takes an unrestricted mode, and $answer keeps $kept", async ({ button, kept, saved }) => {
     await create(new TeammateFixture(SampleData.createContext()).alice, withModes);
@@ -1308,7 +1308,7 @@ describe("TeammateDialogComponent", () => {
     expect([created, closes, element().querySelector("nol-field-message")?.textContent?.trim()]).toEqual([[], 0, "@Carol: That name is taken."]);
   });
 
-  it("asks for a first teammate on the earliest enabled provider, with a name its kind suggests that the person can change, and Not now in place of Close", async () => {
+  it("asks for a first teammate on the earliest enabled provider, with a name its kind suggests that the person can change, and Not now in place of Cancel", async () => {
     const earliest = new Provider("a3", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedIn, null, null, null, null, "2026-09-01T08:00:00.000Z");
     const disabled = new Provider("a4", "codex", "Old", "D:\\profiles\\old", AuthStatus.LoggedIn, null, null, null, null, "2026-08-01T08:00:00.000Z", false);
     await create(null, t => t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), earliest.toJson(), disabled.toJson()]));
@@ -1918,11 +1918,12 @@ describe("TeammateDialogComponent", () => {
     expect(closes).toBe(0);
   });
 
-  it("closes from Close or Escape, but not while it saves", async () => {
+  it("closes from Cancel or Escape, but not while it saves", async () => {
     const saved = new DeferredResponse();
     await create(new TeammateFixture(SampleData.createContext()).alice, t => t.answer(MethodName.TeammateUpdate, () => saved.promise));
     const dialog = fixture.debugElement.query(By.css("nol-dialog"));
 
+    expect(field(".nol-teamrun-cancel").textContent?.trim()).toBe("Cancel");
     field<HTMLButtonElement>(".nol-teamrun-cancel").click();
     dialog.triggerEventHandler("dismissed");
 

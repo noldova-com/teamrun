@@ -84,9 +84,9 @@ It can't:
 - take a message into a running turn;
 - have the model write the chat's title;
 - sign in to several accounts;
-- list its own MCP servers: the agent connection has no way to ask for them.
+- list its own MCP servers, or switch them on or off: the agent connection has no way to ask for that.
 
-Not built yet: shared MCP servers, switching on the agent's own MCP servers, and TeamRun's explorer sub-agent.
+Not built yet: shared MCP servers and TeamRun's explorer sub-agent.
 
 **Compact the context** and `/compact` work only for an agent that lists `/compact` and then reports that it compacted.
 An agent that doesn't list `/compact` isn't sent it: the reply says so and names the commands the agent lists.

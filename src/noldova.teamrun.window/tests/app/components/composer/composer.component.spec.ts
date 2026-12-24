@@ -3260,7 +3260,7 @@ describe("ComposerComponent", () => {
   });
 
   it.each([
-    new ConfirmCase("Close", ".nol-teamrun-cancel", null),
+    new ConfirmCase("Cancel", ".nol-teamrun-cancel", null),
     new ConfirmCase("Use Full Access", ".nol-teamrun-confirm", "full-access")
   ])("asks before the chat takes an unrestricted mode, and $answer keeps $kept", async ({ button, kept }) => {
     withModes();
@@ -7868,7 +7868,7 @@ describe("ComposerComponent", () => {
         expect(saves().map(t => t.text)).toEqual(["Ask @Alice"]);
       });
 
-      it.each([new ConfirmCase("Close", ".nol-teamrun-cancel", "mine"), new ConfirmCase("Replace", ".nol-teamrun-confirm", rewound)])("asks before it puts the rewound message over a typed one, and $answer leaves $kept", async ({ button, kept }) => {
+      it.each([new ConfirmCase("Cancel", ".nol-teamrun-cancel", "mine"), new ConfirmCase("Replace", ".nol-teamrun-confirm", rewound)])("asks before it puts the rewound message over a typed one, and $answer leaves $kept", async ({ button, kept }) => {
         const store = await prepare();
         await render();
         await type("mine");

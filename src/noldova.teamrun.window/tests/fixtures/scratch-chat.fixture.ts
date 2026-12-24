@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchItem,
-  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams } from "@noldova/teamrun.protocol";
+  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, type UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
+  UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 
@@ -26,6 +27,9 @@ export class ScratchChat {
   public rules: ScratchRules = ScratchRules.usual;
   public planned: ReadonlyMap<string, number> = new Map();
   public kept: number = 0;
+  public unused: ReadonlyMap<UnusedFilesKind, readonly UnusedItem[]> = new Map();
+  public checkpoints: readonly UnusedCheckpoints[] = [];
+  public readonly unusedReads: UnusedFilesKind[] = [];
   public readonly ran: (readonly string[])[] = [];
   public uses: ReadonlyMap<string, string> = new Map();
   public onRan: () => void = () => undefined;
@@ -43,11 +47,23 @@ export class ScratchChat {
     return new ScratchItem(name, ScratchItemKind.Link, 12, "2026-02-12T10:05:00");
   }
 
+  public static unusedOf(name: string, size: number, files: number = 1, changedAt: string = "2026-03-02T09:12:00"): UnusedItem {
+    return new UnusedItem(name, name.includes(".") ? ScratchItemKind.File : ScratchItemKind.Folder, size, files, changedAt);
+  }
+
   public answerOn(context: FakeWindowPartContext): this {
     context.answer(MethodName.ChatScratchRead, t => new ChatScratch(ScratchChat.pathOf(ChatIdParams.fromJson(t).chatId), true, this.items, null).toJson())
       .answer(MethodName.ChatScratchList, () => [...this.chats.keys()].map(t => new ChatScratchSize(t, null, this.uses.get(t) ?? ScratchChat.usedAt).toJson()))
       .answer(MethodName.ChatScratchMeasure, t => this.measureAsync(ChatScratchMeasureParams.fromJson(t)))
       .answer(MethodName.ChatScratchClean, t => this.clean(ChatScratchCleanParams.fromJson(t)))
+      .answer(MethodName.UnusedFilesRead, async t => {
+        const { kind } = UnusedFilesParams.fromJson(t);
+        this.unusedReads.push(kind);
+        await this.holdAsync(kind);
+        return new UnusedFiles(kind, `/home/ada/.noldova/${kind}`, this.unused.get(kind) ?? []).toJson();
+      })
+      .answer(MethodName.UnusedFilesClean, t => this.cleanUnused(UnusedFilesCleanParams.fromJson(t)))
+      .answer(MethodName.UnusedCheckpointsList, () => this.checkpoints.map(t => t.toJson()))
       .answer(MethodName.ScratchRulesRead, () => this.rules.toJson())
       .answer(MethodName.ScratchRulesSave, t => {
         this.rules = ScratchRules.fromJson(t);
@@ -75,6 +91,12 @@ export class ScratchChat {
     if (!Object.isNull(params.name))
       return this.folderSizes.get(params.name) ?? 0;
     return this.chats.get(params.chatId) ?? this.items.reduce((sum, t) => sum + (t.size ?? this.folderSizes.get(t.name) ?? 0), 0);
+  }
+
+  private cleanUnused({ kind, names }: UnusedFilesCleanParams): JsonValue {
+    const moved = names.filter(t => !this.refused.has(t));
+    this.unused = new Map([...this.unused].map(([other, items]) => [other, other === kind ? items.filter(t => !moved.includes(t.name)) : items]));
+    return new ChatScratchCleanResult(moved, names.filter(t => this.refused.has(t))).toJson();
   }
 
   private clean(params: ChatScratchCleanParams): JsonValue {

@@ -56,7 +56,7 @@ export class MuseAdapterTests {
 
     Assert.areEqual("muse:Muse Code:true:true:false:false", [descriptor.id, descriptor.displayName, descriptor.supportsResume, descriptor.supportsSignInCheck,
       descriptor.supportsFork, descriptor.supportsSignIn].join(":"));
-    Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.fxOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
+    Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.museOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
     Assert.areEqual("false:muse logout:true", [descriptor.supportsSignOut, descriptor.signOutCommand, descriptor.signOutEndsWithCommand].join(":"));
     Assert.areEqual(`XDG_CONFIG_HOME:muse login:${host.directory.resolve("person")}`, [descriptor.profile?.variable, descriptor.profile?.signInCommand, descriptor.profile?.usualFolder].join(":"));
     const refused = await Assert.throwsAsync(() => adapter.signOut(host.provider), SignOutException);

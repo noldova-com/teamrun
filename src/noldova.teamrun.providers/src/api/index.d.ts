@@ -3034,6 +3034,8 @@ export declare class Resources {
   public static readonly acpMetaField: string;
   /** The `_meta` member fx keeps its own fields in. */
   public static readonly fxMetaField: string;
+  /** fx's `_meta.fx` flag that loads the person's own servers, from fx's `mcp.json`, in the session it opens. */
+  public static readonly fxOwnServersField: string;
   /** fx's `_meta.fx` flag that joins a `session/prompt` to the running turn. */
   public static readonly fxSteerField: string;
   /** fx's `_meta.fx` field of a steering prompt's answer saying whether the turn absorbed or dropped it. */
@@ -5202,7 +5204,7 @@ export declare class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp;
   /**
    * The person's own Claude Code settings a chat turn keeps: the `CLAUDE_*` variables Claude Code's environment variables reference listed on
-   * Dec 21, 2026, that of Claude Code 2.1.354, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
+   * Dec 24, 2026, that of Claude Code 2.1.358, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
    * `CLAUDE_CODE_SESSION_ID`, those whose name holds a key, token, secret, password, credential, authentication or certificate, the routing switches
    * and the other switches that choose who serves Claude, such as `CLAUDE_CODE_USE_MANTLE`, the settings only the Agent SDK's mode reads, such as
    * `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL`,
@@ -5634,7 +5636,10 @@ export declare class Resources {
   public static readonly findPrintOptionPrefix: string;
   public static readonly commandWordBreakPattern: RegExp;
   public static readonly commandPathPrefixPattern: RegExp;
+  /** A run of characters each beside a NUL, as UTF-16 read as another encoding, of at most `longestUtf16Run`; a longer one goes on in the next match. */
   public static readonly utf16RunPattern: RegExp;
+  /** The length of the longest run that one match of `utf16RunPattern` holds. */
+  public static readonly longestUtf16Run: number;
   public static readonly utf16PairPattern: RegExp;
   public static readonly minimumUtf16Run: number;
   public static readonly changesField: string;
@@ -6271,7 +6276,7 @@ export declare class Resources {
   public static readonly fxSignInUnavailable: string;
   /** Says fx isn't signed in and that Sign in runs `fx login` for the person's own fx. */
   public static readonly fxSignedOut: string;
-  /** Named only as the kind's profile variable; fx 0.0.16 doesn't read it, and TeamRun doesn't set it for the person's own `.fx`. */
+  /** Named only as the kind's profile variable; TeamRun doesn't set it for the person's own `.fx`, and fx 0.0.16 doesn't read it, as fx 0.0.18 does. */
   public static readonly fxHomeVariable: string;
   /** `.fx`: the folder in the person's home where fx keeps its sign-in, settings, sessions and MCP servers. */
   public static readonly fxFolderName: string;
@@ -9621,6 +9626,8 @@ export declare class Resources {
   public static readonly antigravityOwnServersSwitchAbility: string;
   public static readonly piOwnServersSwitchAbility: string;
   public static readonly fxOwnServersSwitchAbility: string;
+  public static readonly museOwnServersSwitchAbility: string;
+  public static readonly acpAgentOwnServersSwitchAbility: string;
   public static readonly copilotOwnServersListAbility: string;
   public static readonly grokOwnServersListAbility: string;
   public static readonly cursorOwnServersListAbility: string;
@@ -12868,6 +12875,58 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * Marks the parent's turn as ended, so the sub-agents are idle once none still runs, and drops the events of children no call named.
    */
   public finishTurn(): void;
+
+  /**
+   * What a stop still needs of the sub-agents once they are idle, without their listener, so the finished reply can go.
+   * @returns The children's threads and the stops still running.
+   */
+  public leave(): CodexLeftAgents;
+}
+
+/**
+ * What a finished reply's sub-agents leave behind for the adapter's shutdown: the threads whose background commands may still run, and the stops still running.
+ */
+export declare class CodexLeftAgents {
+  /**
+   * @param terminals Ends the threads' background commands.
+   * @param threadIds The children's threads.
+   * @param stopped Settles once the stops running when the reply was let go have.
+   */
+  public constructor(terminals: CodexTerminals, threadIds: readonly string[], stopped: Promise<void>);
+
+  /**
+   * Settles once the stops running when the reply was let go have.
+   */
+  public readonly stopped: Promise<void>;
+
+  /**
+   * Ends the children's background commands, and waits for the stops still running.
+   * @param settled Settles once the main thread's interrupt has; the commands end only after it.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once both are done.
+   */
+  public stopAll(settled: Promise<unknown>, timeout: number): Promise<void>;
+}
+
+/**
+ * Ends the background commands of an app-server's threads.
+ */
+export declare class CodexTerminals {
+  /**
+   * @param client The app-server client that runs the threads.
+   * @param sweep On Linux, ends what the clean leaves running outside the app-server; `null` where it isn't used.
+   * @param log Where the processes the sweep ended are named, or `null`.
+   */
+  public constructor(client: AppServerClient, sweep: IOrphanSweep | null, log: ILog | null);
+
+  /**
+   * Ends every background command of the threads through `thread/backgroundTerminals/clean`, in one sweep of the
+   * app-server's orphans; a refused clean is passed over.
+   * @param threadIds The threads.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once each clean was answered or ran out of time, and the sweep ended.
+   */
+  public cleanAsync(threadIds: readonly string[], timeout: number): Promise<void>;
 }
 
 /**
@@ -16303,7 +16362,7 @@ export declare class CursorEnvironment {
 export declare class FxEnvironment {
   /**
    * Removes the person's credentials and `FX_`, `VERCEL_` and `AI_GATEWAY_` settings, so fx signs in from the person's own fx in `~/.fx`, and
-   * sets `NO_COLOR`. It sets no `FX_HOME`, which fx 0.0.16 doesn't read, and leaves `HOME` alone.
+   * sets `NO_COLOR`. It sets no `FX_HOME` and leaves `HOME` alone.
    */
   public static build(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 }
@@ -17013,9 +17072,10 @@ export interface IAcpAgent {
   memberOf(value: string, name: string): AcpModelMember | null;
 
   /**
-   * Returns the `_meta` sent when the session opens, or `null` for none.
+   * Returns the `_meta` sent each time the session opens, or `null` for none.
+   * @param usesOwnServers Whether the turn may use the provider's own MCP servers: its switch is on and the turn is a chat's, not a title's.
    */
-  sessionMeta(requested: RequestedSettings): JsonObject | null;
+  sessionMeta(requested: RequestedSettings, usesOwnServers: boolean): JsonObject | null;
 
   /**
    * Refuses an agent version the integration doesn't work with; the shared adapter fails every `initialize` it refuses with this message.
@@ -18721,7 +18781,7 @@ export declare class CursorAgent implements IAcpAgent {
 
 /**
  * The fx part of the shared ACP adapter: fx as the person installed it, started as `fx acp` in the person's own fx, whose sign-in, settings,
- * sessions and MCP servers fx keeps in `~/.fx` whatever `FX_HOME` says (`FxEnvironment`), so this computer takes one fx provider. The sign-in
+ * sessions and MCP servers fx keeps in `~/.fx`, since TeamRun passes no `FX_HOME` (`FxEnvironment`), so this computer takes one fx provider. The sign-in
  * is the person's own, made with `fx login` in a TeamRun terminal; signed out, its
  * `initialize` refuses with `-32600` naming `fx login`, which `isSignedOutRefusal` reads as signed out; any other refusal stays an error with fx's words. Its Auto, Ask and Full access modes, its `model` and `effort`
  * config options, a resumed session, images and team MCP servers over stdio and HTTP go through the shared adapter; its `provider` option stays
@@ -18836,10 +18896,11 @@ export declare class FxAgent implements IAcpAgent {
   public readEffort(session: JsonReader): string | null;
   /** Returns `null`: fx's models carry no level in their names. */
   public memberOf(value: string, name: string): AcpModelMember | null;
-  public sessionMeta(): JsonObject | null;
+  /** Returns `_meta.fx.profileMcpServers`, which fx reads anew each time a session opens, only with the person's own servers on; fx leaves them out without it. */
+  public sessionMeta(requested: RequestedSettings, usesOwnServers: boolean): JsonObject | null;
   /** Returns `null`: every fx version that runs `fx acp` is taken. */
   public formatUnsupported(version: string | null): string | null;
-  /** Lists the servers in `~/.fx/mcp.json`, which fx reads whatever `FX_HOME` says. */
+  /** Lists the servers in `~/.fx/mcp.json`, which fx reads in TeamRun, whatever the computer's `FX_HOME` says. */
   public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]>;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
