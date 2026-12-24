@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ExecutableNotFoundException, FxAgent, FxUsageReader, ProcessCommand, Resources } from "@noldova/teamrun.providers";
+import { RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -55,10 +56,13 @@ export class FxAgentTests {
   @TestMethod
   public leavesWhatTheSessionNamesToTheSessionAndSaysHowToSignIn(): void {
     const agent = new FxAgent(null, {}, undefined, "darwin");
+    const requested = new RequestedSettings("fx", null, null);
 
     Assert.areEqual("null|null|null|null|null|null|null", [agent.isSignedIn(null), agent.readModels(JsonReader.fromValue({})), agent.readSignInMethod(JsonReader.fromValue({})),
-      agent.readEffort(JsonReader.fromValue({})), agent.memberOf("openai/gpt-5", "openai/gpt-5"), agent.sessionMeta(), agent.formatUnsupported("0.0.16")].map(String).join("|"));
+      agent.readEffort(JsonReader.fromValue({})), agent.memberOf("openai/gpt-5", "openai/gpt-5"),
+      agent.sessionMeta(requested, false), agent.formatUnsupported("0.0.16")].map(String).join("|"));
     Assert.isNull(agent.readVersion(JsonReader.fromValue({})));
+    Assert.areEqual(JSON.stringify({ fx: { profileMcpServers: true } }), JSON.stringify(agent.sessionMeta(requested, true)));
     Assert.areEqual(Resources.fxSignedOut, agent.formatSignIn(null));
     Assert.isTrue(Resources.fxSignedOut.includes("fx login"));
     Assert.areEqual("fx stopped before completing the turn: max_tokens.", agent.formatStopped("max_tokens"));

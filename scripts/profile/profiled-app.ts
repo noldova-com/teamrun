@@ -15,6 +15,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import type { Browser, Frame, Page } from "playwright";
 
+import { RunningProcess } from "../processes/running-process.ts";
 import { ProfileException } from "./profile.exception.ts";
 
 export class ProfiledApp {
@@ -181,13 +182,7 @@ export class ProfiledApp {
   private static runtimeIds(data: string): readonly number[] {
     const own = (commandLine: string): boolean => commandLine.includes(ProfiledApp.RUNTIME_ENTRY) && commandLine.includes(data);
     try {
-      if (process.platform === "win32") {
-        const listed = execFileSync("powershell", ["-NoProfile", "-Command",
-          "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }"], { encoding: "utf8" });
-        return listed.split(/\r?\n/).map(t => t.split("\t")).filter(t => own(t.slice(1).join("\t"))).map(t => Number(t[0])).filter(t => t > 0 && t !== process.pid);
-      }
-      const listed = execFileSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" });
-      return listed.split("\n").map(t => t.trim()).filter(t => own(t)).map(t => Number.parseInt(t, 10)).filter(t => t > 0 && t !== process.pid);
+      return RunningProcess.readAll().filter(t => own(t.command) && t.id > 0 && t.id !== process.pid).map(t => t.id);
     }
     catch {
       return [];

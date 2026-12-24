@@ -146,6 +146,11 @@ The rest of TeamRun is fine.
 
 ## Claude Code and Codex
 
+**The reply says "Retrying".**
+Claude Code is trying the request again.
+The line says which retry this is.
+What the line means, and when a refused key or sign-in stops the reply, is under [Claude Code](providers.md#claude-code).
+
 **Codex on Windows: "setup refresh had errors".**
 Codex CLI before 0.163.0 can fail every command while the Codex app is open.
 TeamRun stops the turn and says what to do: close the Codex app, and update Codex CLI if it is older than 0.163.0.

@@ -1,0 +1,19 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+.nol-teamrun-unused {
+  margin-top: var(--nol-space-6);
+}
+
+.nol-teamrun-scratch-chat-place {
+  overflow-wrap: anywhere;
+}

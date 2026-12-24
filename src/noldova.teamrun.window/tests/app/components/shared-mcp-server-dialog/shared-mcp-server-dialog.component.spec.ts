@@ -382,11 +382,12 @@ describe("SharedMcpServerDialogComponent", () => {
     expect([closes, sent(MethodName.SharedMcpServerCreate), element().querySelector(".nol-teamrun-dialog-error")]).toEqual([[], [], null]);
   });
 
-  it("closes without saving from Close or Escape, but not while it saves", async () => {
+  it("closes without saving from Cancel or Escape, but not while it saves", async () => {
     const saved = new DeferredResponse();
     await create(docs, t => t.answer(MethodName.SharedMcpServerUpdate, () => saved.promise));
     const dialog = fixture.debugElement.query(By.css("nol-dialog"));
 
+    expect(field(".nol-teamrun-cancel").textContent?.trim()).toBe("Cancel");
     field<HTMLButtonElement>(".nol-teamrun-cancel").click();
     dialog.triggerEventHandler("dismissed");
     expect(closes).toEqual([false, false]);
