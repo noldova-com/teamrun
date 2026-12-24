@@ -497,7 +497,7 @@
   margin-block-start: calc(var(--nol-space-2) + (1cap - var(--nol-line-label)) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :has(.nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) .markdown-image-alone, .nol-markdown-item:last-child:not(.nol-markdown-blocks :not(:last-child) *) > :is(a, em, s, span, strong) .markdown-image-alone)) + .nol-message-part-line {
+:host ::ng-deep .nol-message-part:is(:has(> :is(nol-teamrun-reply-approvals, .written-images)), :where(:not(.nol-message-part-line)):has(.nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) .markdown-image-alone, .nol-markdown-item:last-child:not(.nol-markdown-blocks :not(:last-child) *) > :is(a, em, s, span, strong) .markdown-image-alone)) + .nol-message-part-line {
   margin-block-start: calc(var(--nol-teamrun-part-gap) + (1cap - var(--nol-line-label)) / 2);
 }
 
@@ -635,15 +635,15 @@
   anchor-scope: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .nol-message-copy) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-actions) > .nol-message-copy) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target));
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .stats-button) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-footer-end) > .stats-button) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer .nol-message-copy):has(> .nol-message-main > .nol-message-footer .stats-button) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-actions) > .nol-message-copy):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-footer-end) > .stats-button) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
 }
 
@@ -911,54 +911,54 @@ span.sender-place {
   font-size: var(--nol-text-message);
 }
 
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(.live-step-card) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(> :where(.nol-message-part) > .live-step-card) {
   margin-block: 0 calc((1cap - var(--nol-pointer-target)) / 2);
   font-size: var(--nol-text-message);
 }
 
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(.live-step-card) > .nol-message-part-last-shown {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(> :where(.nol-message-part) > .live-step-card) > .nol-message-part-last-shown {
   justify-content: center;
   min-height: var(--nol-pointer-target);
   margin-block: 0;
 }
 
 :host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):is(:not(:has(.step-live-end)), :has(.live-step-card)) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run nol-markdown-view > .nol-markdown-blocks[hidden]) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):is(:not(:has(> :where(.nol-message-part) > :where(.activity-step) > .step-live-end)), :has(> :where(.nol-message-part) > .live-step-card)) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run > :where(.nol-message-run-body) > :where(.nol-message-run-content) > nol-markdown-view > .nol-markdown-blocks[hidden]) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - 0.5cap);
 }
 
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)),
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)):has(> .nol-message-part-last-shown p.activity-step[aria-hidden]) {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)),
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)):has(> .nol-message-part-last-shown > p.activity-step[aria-hidden]) {
   justify-content: flex-start;
   min-height: 1cap;
   margin-block: 0;
 }
 
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)) > .nol-message-part-last-shown,
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)):has(> .nol-message-part-last-shown p.activity-step[aria-hidden]) > .nol-message-part-last-shown {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)) > .nol-message-part-last-shown,
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)):has(> .nol-message-part-last-shown > p.activity-step[aria-hidden]) > .nol-message-part-last-shown {
   height: 0;
   min-height: 0;
   margin-block: var(--nol-message-line-trim) 0;
 }
 
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)) > .nol-message-part-last-shown > .activity-step,
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card)):has(> .nol-message-part-last-shown p.activity-step[aria-hidden]) > .nol-message-part-last-shown > .activity-step {
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)) > .nol-message-part-last-shown > .activity-step,
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card)):has(> .nol-message-part-last-shown > p.activity-step[aria-hidden]) > .nol-message-part-last-shown > .activity-step {
   height: var(--nol-line-label);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run nol-markdown-view > .nol-markdown-blocks[hidden]) {
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run > :where(.nol-message-run-body) > :where(.nol-message-run-content) > nol-markdown-view > .nol-markdown-blocks[hidden]) {
   min-height: 1cap;
   margin-block: 0;
   font-size: var(--nol-text-message);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run nol-markdown-view > .nol-markdown-blocks[hidden]) > .nol-message-part-last-shown {
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-run.nol-message-part-last-shown > nol-message-run > :where(.nol-message-run-body) > :where(.nol-message-run-content) > nol-markdown-view > .nol-markdown-blocks[hidden]) > .nol-message-part-last-shown {
   min-height: 0;
 }
 
-:host(.nol-teamrun-column:not(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(.run-toggle, .activity-label) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
-:host(.nol-teamrun-column:is(.name-active, .waits-for-turn):not(.folds-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(.step-live-end):not(:has(.live-step-card)) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column:not(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(> :where(.nol-message-part) > .run-toggle, > :where(.nol-message-part) > .activity-label, > :where(.nol-message-part) > :where(.activity-line) > .activity-label) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
+:host(.nol-teamrun-column:is(.name-active, .waits-for-turn):not(.folds-line)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content:not(:has(> .nol-message-part:not(:empty) ~ .nol-message-part-last-shown)):has(> .nol-message-part-line.nol-message-part-last-shown):has(> :where(.nol-message-part) > :where(.activity-step) > .step-live-end):not(:has(> :where(.nol-message-part) > .live-step-card)) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * (var(--nol-text-message) - var(--nol-text-label)));
 }
 
@@ -968,15 +968,15 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part:not(:empty) ~ .nol-message-part-line.nol-message-part-last-shown) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
-:host(.nol-teamrun-column.before-waiting:not(.folds-line)) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-waiting:not(.folds-line)) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-line.nol-message-part-last-shown):not(:has(> :where(.nol-message-part) > .live-step-card, > :where(.nol-message-part) > p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc((var(--nol-pointer-target) - var(--nol-line-label)) / 2) !important;
 }
 
-:host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
+:host(.nol-teamrun-column.before-waiting) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown > :where(nol-teamrun-activity-block) > .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(> :where(.nol-message-part) > .live-step-card, > :where(.nol-message-part) > p.activity-step[aria-hidden])) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: 0 !important;
 }
 
-:host(.nol-teamrun-column.last-row) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(.live-step-card, p.activity-step[aria-hidden])) {
+:host(.nol-teamrun-column.last-row) > nol-message.nol-message-guttered ::ng-deep > :where(.nol-message-main) > .nol-message-content:has(> .nol-message-part-last-shown > :where(nol-teamrun-activity-block) > .calls > .call:last-child > .call-row:not([aria-expanded="true"])):not(:has(> :where(.nol-message-part) > .live-step-card, > :where(.nol-message-part) > p.activity-step[aria-hidden])) {
   margin-block-end: calc(var(--nol-teamrun-before-bubble, 0) * (0.727 * var(--nol-text-label) - var(--nol-pointer-target)) / 2);
 }
 
@@ -1094,7 +1094,7 @@ span.sender-place {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
-:host(.nol-teamrun-column.earlier-section.follows-text) ::ng-deep nol-message.nol-message-continuation:has(.nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .steered-message) {
+:host(.nol-teamrun-column.earlier-section.follows-text) ::ng-deep nol-message.nol-message-continuation:has(> :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .steered-message) {
   padding-top: 0;
 }
 
@@ -1102,7 +1102,7 @@ span.sender-place {
   margin-block-start: var(--nol-message-line-trim);
 }
 
-:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *):has(.step-live-end) {
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *):has(> :where(.activity-step) > .step-live-end) {
   margin-block-start: calc(var(--nol-teamrun-part-gap) - var(--nol-teamrun-text-gap));
 }
 
@@ -1124,9 +1124,9 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *):not(:has(:is(
-  .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
-  nol-teamrun-wake-line > .wake-line, nol-teamrun-sent-message > .sent-line, .open-steps > .calls > .call:first-child > .call-row))) {
+  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, :has(> .steered-message)):not(.nol-message-part:not(:empty, :has(> .steered-message)) ~ *):not(:has(
+  > .run-toggle, > .run-note, > .activity-step, > .activity-line, > .reply-error > .reply-error-glyph, > :is(.reply-files, .reply-plan) > .header,
+  > nol-teamrun-wake-line > .wake-line, > nol-teamrun-sent-message > .sent-line, > .open-steps > .calls > .call:first-child > .call-row)) {
   anchor-name: --nol-teamrun-first-line;
 }
 
@@ -1189,12 +1189,12 @@ span.sender-place {
   white-space: normal;
 }
 
-:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within:not(:has(.nol-message:focus-within)) > .nol-message-gutter > .nol-message-time {
+:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within:not(:has(> :where(.nol-message-main) > :where(.nol-message-content) > :where(.nol-message-part) > :where(.steered-message) > .nol-message:focus-within)) > .nol-message-gutter > .nol-message-time {
   opacity: 1;
 }
 
 @media (hover: hover) {
-  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:hover:not(.nol-virtual-list-scrolling *, :has(.nol-message:hover)) > .nol-message-gutter > .nol-message-time {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:hover:not(.nol-virtual-list-scrolling *, :has(> :where(.nol-message-main) > :where(.nol-message-content) > :where(.nol-message-part) > :where(.steered-message) > .nol-message:hover)) > .nol-message-gutter > .nol-message-time {
     opacity: 1;
   }
 }
