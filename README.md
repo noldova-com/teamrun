@@ -872,6 +872,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
 | `src/noldova.teamrun.window/tests/app/components/history/history-light-rows.spec.ts` | 183-316 ms in 10 runs of the file alone on Linux x64 | Awaiting the maintainer's acceptance. Most of its tests open a whole chat and compare every light row with its full row, in place, look, words and roles. |
 | `src/noldova.teamrun.window/tests/app/components/history/history-gradual-result.spec.ts` | 639 ms in a run on Linux x64 beside two other files; 327 ms on macOS arm64 | Awaiting the maintainer's acceptance. Each of its ten tests opens a chat with a sub-agent result of 6,000 paragraphs and follows the view frame by frame until the whole result is drawn. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-sent-buttons.spec.ts` | 1.1 s in a run on Linux x64 beside other files; 1.1 s on macOS arm64 and Windows x64 | Awaiting the maintainer's acceptance. Most of its tests move a real pointer from a sent message's box to each of its buttons and along them, 4 to 12 px at a time, since a jump over the gap wouldn't show buttons lost on the way. |
 
 These Window tests take over 1 second:
 
@@ -889,6 +890,7 @@ These Window tests take over 1 second:
 | `history-waiting-words.spec.ts`: "leaves out the text first, then From…", six cases, and "keeps the time worked whole on an open line…", four cases | 1.4 s to 1.6 s | Each draws the chat at about 80 widths, 4 px apart, and measures the row at every one. |
 | `history-ended-rows.spec.ts`: "shows a cut name or department in full in a tooltip…" | 1.0 s | It hovers eleven cut names, departments and labels with the real pointer and waits for each tooltip. |
 | `history-gradual-result.spec.ts`: all ten tests | 0.5 s to 1.5 s in 2 runs beside other files | Each opens a chat with a sub-agent result of 6,000 paragraphs and follows the view frame by frame until the whole result is drawn. |
+| `history-sent-buttons.spec.ts`: "holds them from the box down to their lower edge…", 24 cases | 1.1 s to 1.2 s | Each moves the real pointer about 40 times, a few pixels at a time, and presses every button. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
 ### Fixed pauses

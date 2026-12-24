@@ -27,6 +27,7 @@ import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { StepsPointer } from "../../../fixtures/steps-pointer.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -746,16 +747,18 @@ describe("HistoryComponent with replies joined under one header", () => {
 
   it("leaves the one row of buttons hidden while the pointer is over a message steered into one of the replies, which shows its own", async () => {
     await feed.reply(texts[0], 1).steer("Keep it short.", 2, "m1").reply(texts[1], 3).own("Thanks.", 4).openAsync();
-    await userEvent.hover(Required.of(rowOf("m4").querySelector(".nol-markdown-paragraph")));
-    await expectShownAsync("m1", "0");
-    await userEvent.hover(Required.of(rowOf("m3").querySelector(".nol-markdown-paragraph")));
-    await expectShownAsync("m1", "1");
     const steered = rowOf("m2");
-    await userEvent.hover(Required.of(steered.querySelector(".nol-markdown-paragraph")));
+    const copies = feed.all(".nol-message-copy");
+    const kindOf = (copy: HTMLElement): string => steered.contains(copy) ? "steered" : rowOf("m4").contains(copy) ? "sent" : "replies";
+    const seen: (readonly string[])[] = [];
+    for (const id of ["m4", "m3", "m2", "m3"]) {
+      await userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
+      await feed.view.settleAsync();
+      seen.push(copies.filter(t => t.isConnected && StepsPointer.isSeen(t)).map(kindOf));
+    }
 
     expect(rowOf("m1").contains(steered)).toBe(true);
-    await expectShownAsync("m2", "1");
-    await expectShownAsync("m1", "0");
+    expect(seen).toEqual([["sent"], ["replies"], ["steered"], ["replies"]]);
   });
 
   it("shows no Copy or Show stats and moves no text above while a joined reply is written, with Stop on the group's name row, and puts the one set back there once it ends", async () => {

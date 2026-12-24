@@ -62,6 +62,7 @@ export class Resources {
   public static readonly nameActiveRowClass: string = "name-active";
   public static readonly waitsForTurnRowClass: string = "waits-for-turn";
   public static readonly foldsLineRowClass: string = "folds-line";
+  public static readonly yieldsButtonsRowClass: string = "yields-buttons";
   public static readonly yieldsTimeRowClass: string = "yields-time";
   public static readonly lastRowRowClass: string = "last-row";
   public static readonly afterLineRowClass: string = "after-line";
