@@ -51,6 +51,7 @@ import {
   FolderProbe,
   type ILog,
   type ITimer,
+  KnownDrives,
   MessagesService,
   PlanUsageService,
   ProjectsService,
@@ -141,6 +142,7 @@ import { OrganizationPlaceTool } from "./organization-place-tool.js";
 import { OrganizationReadTool } from "./organization-read-tool.js";
 import { ReportTool } from "./report-tool.js";
 import { ChatSettingsTool } from "./chat-settings-tool.js";
+import { SaveLog } from "./save-log.js";
 import { SessionResetTool } from "./session-reset-tool.js";
 import { SendTool } from "./send-tool.js";
 import { ServedCalls } from "./served-calls.js";
@@ -190,6 +192,7 @@ export class RuntimePart implements IRuntimePart {
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
+  private readonly drives: KnownDrives;
   private diskWaits: DiskWaits | null = null;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
@@ -220,18 +223,20 @@ export class RuntimePart implements IRuntimePart {
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
     commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
-    databaseTimer: ITimer = new NodeTimer()) {
+    databaseTimer: ITimer = new NodeTimer(), drives: KnownDrives = KnownDrives.shared) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
     this.endpoints = endpoints;
     this.databaseTimer = databaseTimer;
+    this.drives = drives;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     if (!Object.isNull(this.database))
       throw new RuntimePartException(Resources.partAlreadyActive);
 
+    this.drives.start();
     try {
       await this.composeAsync(context);
     }
@@ -291,6 +296,7 @@ export class RuntimePart implements IRuntimePart {
         throw new RuntimePartException(Resources.providersDidNotStop);
     }
     finally {
+      this.drives.stop();
       try {
         await this.sweeping;
         await this.recorder?.whenIdleAsync();
@@ -334,7 +340,7 @@ export class RuntimePart implements IRuntimePart {
     const events = new EventHub(context.log);
     const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
     this.diskWaits = diskWaits;
-    const provider = new ModuleDatabaseProvider(context.database, diskWaits);
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer));
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;

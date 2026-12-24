@@ -9,6 +9,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
+import { VirtualListAlign } from "@noldova/ui.components.angular";
 import { userEvent } from "vitest/browser";
 
 import { FooterTimeCase } from "../../../fixtures/footer-time-case.fixture";
@@ -790,8 +791,8 @@ describe("HistoryComponent with messages from other chats", () => {
     feed.from("Bob", "First.", 1).from("Alice", "Second.", 2).reply(".", 2).from("Bob", "Third.", 3);
     for (let index = 0; index < 48; index++)
       feed.own("After.", 4);
-    feed.view.element().style.height = "6000px";
     await feed.openAsync();
+    feed.view.list().reveal(101, VirtualListAlign.Start);
     await Wait.until(() => expect([feed.lines(), feed.outline()[0]]).toEqual([["1 message from Bob · 12:03 PM"], "no name | no time | After."]),
       MarkdownWait.coldImport);
     await feed.readEarlierAsync();

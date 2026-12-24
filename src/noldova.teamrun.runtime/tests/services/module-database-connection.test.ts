@@ -17,15 +17,17 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatCreateParams, ChatIdParams, ChatListParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
-import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
+import { ChatCreateParams, ChatIdParams, ChatListParams, ChatRenameParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
+import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources, SaveLog } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
 import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { PowerCutDatabase } from "../fixtures/power-cut-database.fixture.js";
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { SeededChat } from "../fixtures/seeded-chat.fixture.js";
+import { SettableClock } from "../fixtures/settable-clock.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 
@@ -150,6 +152,46 @@ export class ModuleDatabaseConnectionTests {
   }
 
   @TestMethod
+  public async asksAgainForTheFailedFlushOfAFollowedTransactionThatSettledAlready(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, new DiskWaits(timer));
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const flush = Promise.withResolvers<void>();
+    database.backgroundSaves.flush = flush.promise;
+
+    await BoundedWait.endAsync(UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)"))));
+    const before = database.backgroundSaves.flushes;
+    database.backgroundSaves.flush = Promise.resolve();
+    flush.reject(new Error("The disk is full."));
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
+
+    Assert.areEqual(1, before);
+    Assert.areEqual(2, database.backgroundSaves.flushes);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async endsTheFollowingOfASettledTransactionWithoutAnErrorWhenTeamRunClosesWhileTheDiskFails(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    const waits = new DiskWaits(timer);
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, waits);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const before = database.backgroundSaves.flushes;
+    database.backgroundSaves.failures = Number.POSITIVE_INFINITY;
+
+    const insert = UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)")));
+    waits.close();
+    const inserted = await BoundedWait.endAsync(insert);
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
+
+    Assert.areEqual(1, inserted);
+    Assert.areEqual(2, database.backgroundSaves.flushes - before);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async keepsAskingForAFlushThatFailedUntilTheChangeIsOnTheDiskOrTeamRunCloses(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const timer = new ManualTimer();
@@ -171,6 +213,74 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual("2,3", [failed, saved].join());
     Assert.areEqual(2, (await connection.queryAsync(new SqlQuery("SELECT id FROM notes"))).length);
+  }
+
+  @TestMethod
+  public async logsWhichStepALongSaveIsInAndWhoHasTheTurn(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    const clock = new SettableClock();
+    const log = new RecordingLog();
+    const provider = new ModuleDatabaseProvider(database, new DiskWaits(timer), new SaveLog(log, timer, clock));
+    await using connection = provider.openConnection(new DataSource("teamrun", "/module"));
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const passAsync = async (milliseconds: number): Promise<void> => {
+      await new Promise(resolve => setImmediate(resolve));
+      clock.time += milliseconds;
+      timer.advance(milliseconds);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    const [ready, worked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+
+    database.backgroundSaves.ready = ready.promise;
+    const restarting = connection.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)"));
+    await passAsync(Resources.longSaveDelay);
+    ready.resolve();
+    await restarting;
+    const working = connection.runInTransactionAsync(async t => {
+      await t.queryAsync(new SqlQuery("SELECT id FROM notes"));
+      await worked.promise;
+    });
+    await passAsync(1);
+    const waiting = connection.insertAsync(new SqlQuery("INSERT INTO notes (id) VALUES (2)"));
+    await passAsync(Resources.longSaveDelay - 1);
+    worked.resolve();
+    await Promise.all([working, waiting]);
+    database.backgroundSaves.failures = 3;
+    const refused = connection.executeAsync(new SqlQuery("DELETE FROM notes"));
+    await passAsync(Resources.diskRetryPause);
+    await passAsync(Resources.diskRetryPause);
+    await refused;
+    database.backgroundSaves.failures = 3;
+    const transaction = connection.runInTransactionAsync(async t => {
+      await t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (3)"));
+      await t.executeAsync(new SqlQuery("UPDATE notes SET id = 4 WHERE id = 3"));
+      await t.queryAsync(new SqlQuery("SELECT id FROM notes"));
+    });
+    await passAsync(Resources.diskRetryPause);
+    await passAsync(Resources.diskRetryPause);
+    await transaction;
+    database.backgroundSaves.failures = 3;
+    await UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (5)")));
+    await passAsync(Resources.diskRetryPause);
+    await passAsync(Resources.diskRetryPause);
+
+    Assert.areEqual([
+      "A save takes long: INSERT notes, waiting for the database's log to start anew for 1000 ms, 1000 ms in all; the turn is with no other; "
+        + "last error: none; other saves waiting: 0.",
+      "The long save is done: INSERT notes, 1000 ms in all; its longest step was waiting for the database's log to start anew, 1000 ms.",
+      "A save takes long: SELECT notes, writing for 1000 ms, 1000 ms in all; the turn is with no other; last error: none; other saves waiting: 1.",
+      "The long save is done: SELECT notes, 1000 ms in all; its longest step was writing, 1000 ms.",
+      "A save takes long: DELETE notes, waiting for the disk to flush it for 1000 ms, 1000 ms in all; the turn is with no other; "
+        + "last error: Error; other saves waiting: 0.",
+      "The long save is done: DELETE notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms.",
+      "A save takes long: UPDATE notes, waiting for the disk to flush it for 1000 ms, 1000 ms in all; the turn is with no other; "
+        + "last error: Error; other saves waiting: 0.",
+      "The long save is done: UPDATE notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms.",
+      "A save takes long: INSERT notes, waiting for the disk to flush it for 1000 ms, 1000 ms in all; the turn is with no other; "
+        + "last error: Error; other saves waiting: 0.",
+      "The long save is done: INSERT notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms."
+    ].join("\n"), log.lines.join("\n"));
   }
 
   @TestMethod
@@ -264,6 +374,33 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual("list,log,page asks,log,page,save asks,log,save", order.join());
     Assert.areEqual("Before,After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async startsAChatAndTakesAnEmptyOneUpAgainWhileTheDiskStandsStillAndOnlyALaterChangeWaitsForIt(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    using database = await PowerCutDatabase.openAsync(folder.path);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", folder.path)), folder.path);
+    const chats = new ChatsService(context);
+    const saves = database.backgroundSaves;
+    const order: string[] = [];
+
+    saves.hold();
+    const work: Promise<unknown>[] = [];
+    try {
+      const chat = await BoundedWait.endAsync(chats.createAsync(new ChatCreateParams(null, "Before")));
+      await BoundedWait.endAsync(chats.touchAsync(new ChatIdParams(chat.id)));
+      work.push(chats.renameAsync(new ChatRenameParams(chat.id, "After")).then(() => order.push("renamed")));
+      await ModuleDatabaseConnectionTests.giveTurnsAsync();
+      order.push("disk");
+    }
+    finally {
+      saves.release();
+    }
+    await Promise.all(work);
+
+    Assert.areEqual("disk,renamed", order.join());
+    Assert.areEqual("After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
   }
 
   @TestMethod

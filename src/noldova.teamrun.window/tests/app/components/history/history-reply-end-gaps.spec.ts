@@ -74,11 +74,16 @@ describe("HistoryComponent's gap after a reply's end", () => {
     new ReplyEnd("a picture that couldn't be generated", ".reply-image-missing .reply-error-text", [said(0), generated(null, null)], true),
     new ReplyEnd("an error", ".reply-error-text", [said(0), failed("The provider's turn failed.", null)], true, MessageStatus.Failed),
     new ReplyEnd("an error with a button", ".show-providers", [said(0), failed("Codex isn't signed in.", { action: ReplyAction.SignIn })], false, MessageStatus.Failed)];
-  const others: readonly ReplyEnd[] = [...shownInPlace, ...picturesInText, ...textsAfterPictures,
+  const stoppedOrWritten: readonly ReplyEnd[] = [
     new ReplyEnd("a stopped line", ".reply-stopped", [said(0), failed("Stopped: Claude reached its usage limit.", { usedUp: true, stopped: true })], true, MessageStatus.Failed),
     new ReplyEnd("a written picture's name", "figcaption", [wrote("D:\\repo\\out\\graph.png"), said(1)], true),
     new ReplyEnd("a written picture named above it", frame, [wrote("D:\\repo\\out\\graph.png"), said(1, "I saved `D:\\repo\\out\\graph.png`.")]),
     new ReplyEnd("a written picture that can't be read", ".nol-teamrun-image-failed", [wrote("D:\\repo\\out\\gone.png"), said(1)], true)];
+  const others: readonly ReplyEnd[] = [...shownInPlace, ...picturesInText, ...textsAfterPictures, ...stoppedOrWritten];
+  const parts: ReadonlyMap<string, readonly ReplyEnd[]> = new Map([
+    ["every card and what is shown in place", [...cards, ...shownInPlace]],
+    ["every picture in a text", picturesInText],
+    ["every text after a picture, a stopped line and a written picture", [...textsAfterPictures, ...stoppedOrWritten]]]);
   const asking = new ReplyEnd("a permission card", "nol-permission-card", [], false, MessageStatus.AwaitingApproval);
   const followers = new Map<string, (feed: OtherChatsFeed, minute: number) => unknown>([
     ["the line of work", (t, minute) => t.from("Bob", "Hello.", minute)],
@@ -158,24 +163,25 @@ describe("HistoryComponent's gap after a reply's end", () => {
     expect({ gap: gap.toFixed(1), uneven: gapsOf(new Map(uneven)) }).toEqual({ gap: gap.toFixed(1), uneven: [] });
   };
 
-  it.each([...followers.keys()].flatMap(t => GapCase.all.map(u => u.before(t))))(
-    "is the same after every card, picture and error as after a text, before $follower, at $width and $size px, with only the last text shown: $isLastTextOnly",
-    async ({ follower, width, size, isLastTextOnly }) => {
-      chat(width, size, isLastTextOnly);
-      const ends = new Map<string, ReplyEnd>();
-      const joins = follower === "a reply to a command that ended" || isLastTextOnly && follower === "the line of work with a reply under it";
-      for (const end of [text, ...cards.filter(t => !joins || t.edge !== "nol-teamrun-edited-files"), ...others]) {
-        ends.set(add(end, ends.size + 1), end);
-        Required.of(followers.get(follower))(feed, ends.size);
-      }
-      await feed.own("Go.", 20).openAsync();
-      await readyAsync(ends);
+  for (const [part, partEnds] of parts)
+    it.each([...followers.keys()].flatMap(t => GapCase.all.map(u => u.before(t))))(
+      `is the same after ${part} as after a text, before $follower, at $width and $size px, with only the last text shown: $isLastTextOnly`,
+      async ({ follower, width, size, isLastTextOnly }) => {
+        chat(width, size, isLastTextOnly);
+        const ends = new Map<string, ReplyEnd>();
+        const joins = follower === "a reply to a command that ended" || isLastTextOnly && follower === "the line of work with a reply under it";
+        for (const end of [text, ...partEnds.filter(t => !joins || t.edge !== "nol-teamrun-edited-files")]) {
+          ends.set(add(end, ends.size + 1), end);
+          Required.of(followers.get(follower))(feed, ends.size);
+        }
+        await feed.own("Go.", 20).openAsync();
+        await readyAsync(ends);
 
-      const gap = gapAfter("m1", text);
-      ends.delete("m1");
-      expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap);
-      expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
-    });
+        const gap = gapAfter("m1", text);
+        ends.delete("m1");
+        expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap);
+        expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
+      });
 
   for (const end of [text, ...cards, ...others])
     it.each(GapCase.all)(
@@ -197,21 +203,22 @@ describe("HistoryComponent's gap after a reply's end", () => {
         expect(gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding))).toEqual([]);
       });
 
-  it.each(GapCase.all)(
-    "is the same before a message sent into the reply as before an ordinary one, at $width and $size px, with only the last text shown: $isLastTextOnly",
-    async ({ width, size, isLastTextOnly }) => {
-      chat(width, size, isLastTextOnly);
-      const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
-      for (const end of [text, ...cards, ...others]) {
-        const id = add(end, ends.size + 2);
-        ends.set(id, end);
-        feed.steer("Thanks.", ends.size + 1, id);
-      }
-      await feed.own("Go.", 40).openAsync();
-      await readyAsync(new Map(ends).set(plain, text));
+  for (const [part, partEnds] of parts)
+    it.each(GapCase.all)(
+      `is the same after ${part} before a message sent into the reply, at $width and $size px, with only the last text shown: $isLastTextOnly`,
+      async ({ width, size, isLastTextOnly }) => {
+        chat(width, size, isLastTextOnly);
+        const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
+        for (const end of [text, ...partEnds]) {
+          const id = add(end, ends.size + 2);
+          ends.set(id, end);
+          feed.steer("Thanks.", ends.size + 1, id);
+        }
+        await feed.own("Go.", 40).openAsync();
+        await readyAsync(new Map(ends).set(plain, text));
 
-      expectEven(ends, gapAfter(plain, text));
-    });
+        expectEven(ends, gapAfter(plain, text));
+      });
 
   for (const end of [text, ...cards])
     it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async ({ width, size }) => {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -2840,7 +2840,7 @@ export class CodexAdapterTests {
       const listener = new RecordingTurnListener();
       await adapter.runTurn(host.createRequest("echo", null, null, null, null, null, mode), listener, new AbortController().signal);
       const echoed = JSON.parse(String(listener.texts[0])) as { thread: Record<string, unknown> };
-      return `${String(echoed.thread["sandbox"])}+${String(echoed.thread["approvalPolicy"])}`;
+      return `${String(echoed.thread["sandbox"])}+${String(echoed.thread["approvalPolicy"])}+${String(echoed.thread["approvalsReviewer"])}`;
     };
 
     const list = await adapter.listModels(null);
@@ -2858,7 +2858,7 @@ export class CodexAdapterTests {
     Assert.isFalse("answersPersonByTool" in adapter);
     Assert.isTrue(adapter.takesTeamRunTools);
     Assert.areEqual("plan", adapter.planMode);
-    Assert.areEqual("workspace-write+on-request|read-only+on-request|workspace-write+on-request|danger-full-access+never|read-only+on-request|workspace-write+on-request",
+    Assert.areEqual("workspace-write+on-request+user|read-only+on-request+user|workspace-write+on-request+user|danger-full-access+never+user|read-only+on-request+user|workspace-write+on-request+user",
       threads.join("|"));
   }
 
@@ -3835,8 +3835,8 @@ export class CodexAdapterTests {
 
     const roots = [...Object.isNull(scratch) ? [] : [scratch], ...extras];
     const workspace = { type: "workspaceWrite", writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
-    Assert.areEqual([[null, null], ["on-request", workspace], ["on-request", workspace], [null, null], ["on-request", { type: "readOnly", networkAccess: false }],
-      ["never", { type: "dangerFullAccess" }]].map(t => JSON.stringify(t)).join("|"), policies.join("|"));
+    Assert.areEqual([[null, null, null], ["on-request", "user", workspace], ["on-request", "user", workspace], [null, null, null],
+      ["on-request", "user", { type: "readOnly", networkAccess: false }], ["never", "user", { type: "dangerFullAccess" }]].map(t => JSON.stringify(t)).join("|"), policies.join("|"));
   }
 
   @TestMethod
@@ -4286,10 +4286,11 @@ export class CodexAdapterTests {
     }
     finally { await adapter.shutdown(); }
 
-    const first = JSON.parse(String(started.texts[0])) as { thread: { config: Record<string, unknown> } };
-    const second = JSON.parse(String(resumed.texts[0])) as { thread: { config: Record<string, unknown> }; fork: { config: Record<string, unknown> } };
+    const first = JSON.parse(String(started.texts[0])) as { thread: Record<string, unknown> };
+    const second = JSON.parse(String(resumed.texts[0])) as { thread: Record<string, unknown>; resume: Record<string, unknown>; fork: Record<string, unknown> };
+    Assert.areEqual("user|user|user", [first.thread, second.resume, second.fork].map(t => String(t["approvalsReviewer"])).join("|"));
     Assert.areEqual(Array(3).fill("{\"update_plan\":{\"enabled\":true}}").join("|"),
-      [first.thread, second.thread, second.fork].map(t => JSON.stringify(t.config["tools"])).join("|"));
+      [first.thread, second.thread, second.fork].map(t => JSON.stringify((t["config"] as Record<string, unknown>)["tools"])).join("|"));
   }
 
   @TestMethod
@@ -6702,6 +6703,16 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async leavesTheApprovalsOfARealCodexDefaultTurnToThePersonAsync(): Promise<void> {
+    await CodexAdapterTests.expectPersonReviewsAsync(String.empty);
+  }
+
+  @TestMethod
+  public async leavesTheApprovalsToThePersonWhenTheirOwnCodexSettingsNameTheAutomaticReviewerAsync(): Promise<void> {
+    await CodexAdapterTests.expectPersonReviewsAsync("approvals_reviewer = 'auto_review'\n");
+  }
+
+  @TestMethod
   public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const gone = await LocalChatServer.start();
@@ -6726,6 +6737,35 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
+  }
+
+  private static async expectPersonReviewsAsync(settings: string): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    const provider = host.createProvider();
+    const adapter = codex.createAdapter();
+    const cancel = new AbortController();
+    const profile = host.directory.resolve("profile");
+    const reviewers = (): readonly string[] => readdirSync(profile, { recursive: true, encoding: "utf8" }).filter(t => t.endsWith(".jsonl"))
+      .flatMap(t => readFileSync(join(profile, t), "utf8").split("\n").slice(0, -1)).map(t => JSON.parse(t) as { type: string; payload: Record<string, unknown> })
+      .filter(t => t.type === "turn_context").map(t => String(t.payload["approvals_reviewer"]));
+    let found: readonly string[] = [];
+    try {
+      mkdirSync(profile, { recursive: true });
+      writeFileSync(join(profile, "config.toml"), settings);
+      const turn = adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), cancel.signal);
+      await host.programs.untilAsync(() => {
+        found = reviewers();
+        return found.length > 0;
+      }, () => `Codex wrote no turn's context. ${codex.seen}`);
+      cancel.abort();
+      await codex.stepAsync("the stopped turn", turn);
+    }
+    finally {
+      await codex.closeAsync(found.length > 0);
+    }
+
+    Assert.areEqual("user", found.join(), codex.seen);
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

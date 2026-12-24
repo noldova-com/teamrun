@@ -12,6 +12,8 @@ import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { EventName, Resources as ProtocolResources, UrgentDelivery } from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
+import { SaveStep } from "./enums/save-step.js";
+
 export class Resources {
   public static readonly acpAgentsFolderName: string = "acp-agents";
   public static readonly acpRegistryFileName: string = "registry.json";
@@ -176,6 +178,18 @@ export class Resources {
   public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
   public static readonly diskWaitNoticeDelay: number = 5_000;
   public static readonly diskRetryPause: number = 1_000;
+  public static readonly longSaveDelay: number = 1_000;
+  public static readonly unnamedSave: string = "a change";
+  public static readonly changePattern: RegExp = /^\s*(?:ALTER|CREATE|DELETE|DROP|INSERT|REPLACE|UPDATE)\b/i;
+  public static readonly transactionPattern: RegExp = /^\s*(?:BEGIN|COMMIT|END|RELEASE|ROLLBACK|SAVEPOINT)\b/i;
+  public static readonly statementNamePattern: RegExp = /^\s*(?=(\w+))(?:[\s\S]*?\b(?:INTO|FROM|UPDATE|TABLE)\s+(\w+))?[\s\S]*$/;
+  public static readonly statementNameReplacement: string = "$1 $2";
+  public static readonly saveSteps: Readonly<Record<SaveStep, string>> = {
+    [SaveStep.Turn]: "waiting for its turn",
+    [SaveStep.LogRestart]: "waiting for the database's log to start anew",
+    [SaveStep.Write]: "writing",
+    [SaveStep.Flush]: "waiting for the disk to flush it"
+  };
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -1128,6 +1142,21 @@ export class Resources {
     return canLetGo
       ? `${count} older backups have saved data that is missing now, so they are kept. Let them go to get new backups again. The last backup is from ${time}.`
       : `${count} older backups couldn't be compared with the last one, so they are kept. The last backup is from ${time}.`;
+  }
+
+  public static formatLongSave(name: string, step: SaveStep, stepTime: number, time: number, holder: string | null, failure: string | null,
+    others: number): string {
+    return `A save takes long: ${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms, ${Math.round(time)} ms in all; `
+      + `the turn is with ${holder ?? "no other"}; last error: ${failure ?? "none"}; other saves waiting: ${others}.`;
+  }
+
+  public static formatTurnHolder(name: string, step: SaveStep, stepTime: number): string {
+    return `${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms`;
+  }
+
+  public static formatLongSaveDone(name: string, time: number, longest: SaveStep, longestTime: number): string {
+    return `The long save is done: ${name}, ${Math.round(time)} ms in all; `
+      + `its longest step was ${Resources.saveSteps[longest]}, ${Math.round(longestTime)} ms.`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

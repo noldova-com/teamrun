@@ -20,6 +20,7 @@ import { CheckSelection } from "./check-selection.ts";
 import type { FlakyRecord } from "./flaky-record.ts";
 import { FlakyTest } from "./flaky-test.ts";
 import type { ISelectableCheck } from "./interfaces/i-selectable-check.ts";
+import type { SlowTests } from "./slow-tests.ts";
 
 export class AngularTestCheck implements ISelectableCheck {
   public static readonly RUNNER: string = "angular";
@@ -30,14 +31,16 @@ export class AngularTestCheck implements ISelectableCheck {
   private static readonly LOG_HINT: string = `The Angular tests' full output is in ${AngularProject.LOG_FILE}.\n`;
 
   private readonly project: AngularProject;
+  private readonly slow: SlowTests;
   private readonly flaky: FlakyRecord | null;
   private readonly part: SpecPart | null;
   private readonly mergedParts: string | null;
 
   public readonly title: string = "Angular tests and coverage";
 
-  public constructor(project: AngularProject, flaky: FlakyRecord | null, part: SpecPart | null = null, mergedParts: string | null = null) {
+  public constructor(project: AngularProject, slow: SlowTests, flaky: FlakyRecord | null, part: SpecPart | null = null, mergedParts: string | null = null) {
     this.project = project;
+    this.slow = slow;
     this.flaky = flaky;
     this.part = part;
     this.mergedParts = mergedParts;
@@ -86,8 +89,11 @@ export class AngularTestCheck implements ISelectableCheck {
 
   private async checkAsync(output: Writable, include: readonly string[] = []): Promise<boolean> {
     try {
-      if (!Object.isNull(this.mergedParts))
-        return await this.totalAsync(await this.project.mergeAsync(this.mergedParts, output), await this.project.specFilesAsync(), null, true, output);
+      if (!Object.isNull(this.mergedParts)) {
+        const merged = await this.project.mergeAsync(this.mergedParts, output);
+        await this.slow.reportAsync(merged.slow, output);
+        return await this.totalAsync(merged, await this.project.specFilesAsync(), null, true, output);
+      }
       await this.project.prepareAsync(output);
       if (!Object.isNull(this.part)) {
         const specs = await this.project.partSpecsAsync(this.part);
@@ -96,6 +102,7 @@ export class AngularTestCheck implements ISelectableCheck {
       }
       const run = await this.project.testAsync(include, !Object.isNull(this.flaky), output);
       await this.flaky?.addAsync(run.retried.map(t => new FlakyTest(AngularTestCheck.TOTALS_TITLE, t.file, t.name, t.failure)), output);
+      await this.slow.reportAsync(run.slow, output);
       return await this.totalAsync(run, include.length === 0 ? await this.project.specFilesAsync() : include, null, include.length === 0, output);
     }
     catch (error) {
