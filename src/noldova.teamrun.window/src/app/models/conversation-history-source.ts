@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { Message, MessagePage } from "@noldova/teamrun.protocol";
@@ -19,7 +19,7 @@ import { HeldMessages } from "./held-messages";
 import { HeldStretch } from "./held-stretch";
 import { HistoryView } from "./history-view";
 import { KeyedSignals } from "./keyed-signals";
-import { PlaceSignals } from "./place-signals";
+import { ToldSignals } from "./told-signals";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: HeldMessages = new HeldMessages();
@@ -39,21 +39,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
   private readonly stretchesSignal: WritableSignal<readonly HeldStretch[]> = signal([], { equal: KeyedSignals.areSame });
   private readonly stretchesHeld: Map<number, HeldStretch> = new Map();
-  private readonly rowPlaces: PlaceSignals<Message> = new PlaceSignals((sequence: number): Message | null => this.rows.at(sequence));
-  private readonly stretchPlaces: PlaceSignals<HeldStretch> = new PlaceSignals((sequence: number): HeldStretch | null => this.stretchesHeld.get(sequence) ?? null);
-  private readonly sequences: KeyedSignals<string, number | null> = new KeyedSignals((id: string): number | null => {
-    this.revision();
-    return this.find(id)?.sequence ?? null;
-  }, new Map());
-  private readonly answers: Signal<ReadonlyMap<string, readonly number[]>> = computed(() => {
-    const answers = new Map<string, number[]>();
-    for (const { inReplyTo, sequence } of this.stretches().flatMap(t => t.messages))
-      if (!Object.isNull(inReplyTo))
-        answers.set(inReplyTo, [...answers.get(inReplyTo) ?? [], sequence]);
-    return answers;
-  });
-  private readonly answeredAt: KeyedSignals<string, readonly number[]> = new KeyedSignals((id: string): readonly number[] => this.answers().get(id) ?? [],
-    new Map(), KeyedSignals.areSame);
+  private readonly answersHeld: Map<string, readonly number[]> = new Map();
+  private readonly rowPlaces: ToldSignals<number, Message | null> = new ToldSignals((sequence: number): Message | null => this.rows.at(sequence));
+  private readonly stretchPlaces: ToldSignals<number, HeldStretch | null> =
+    new ToldSignals((sequence: number): HeldStretch | null => this.stretchesHeld.get(sequence) ?? null);
+  private readonly sequences: ToldSignals<string, number | null> = new ToldSignals((id: string): number | null => this.find(id)?.sequence ?? null);
+  private readonly answeredAt: ToldSignals<string, readonly number[]> = new ToldSignals((id: string): readonly number[] => this.answersHeld.get(id) ?? [],
+    KeyedSignals.areSame);
   private readonly inside: KeyedSignals<number, boolean> = new KeyedSignals((sequence: number): boolean => sequence >= 0 && sequence < this.length(), new Map());
 
   public readonly stretches: Signal<readonly HeldStretch[]> = this.stretchesSignal.asReadonly();
@@ -80,7 +72,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public stretchAt(sequence: number): HeldStretch | null {
-    return this.stretchPlaces.at(sequence);
+    return this.stretchPlaces.of(sequence);
   }
 
   public stretchOf(message: Message): HeldStretch | null {
@@ -92,7 +84,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public rowAt(sequence: number): Message | null {
-    return this.rowPlaces.at(sequence);
+    return this.rowPlaces.of(sequence);
   }
 
   public rowOf(messageId: string): Message | null {
@@ -285,11 +277,30 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     gone.forEach(t => this.stretchesHeld.delete(t.sequence));
     for (const stretch of come)
       stretch.messages.forEach(t => this.stretchesHeld.set(t.sequence, stretch));
+    const landed = come.flatMap(t => t.messages);
+    this.keepAnswers(gone, landed);
     this.stretchesSignal.set(stretches);
-    for (const { sequence } of [...gone, ...come.flatMap(t => t.messages)]) {
+    for (const { id, inReplyTo, sequence } of [...gone, ...landed]) {
       this.rowPlaces.tell(sequence);
       this.stretchPlaces.tell(sequence);
+      this.sequences.tell(id);
+      if (!Object.isNull(inReplyTo))
+        this.answeredAt.tell(inReplyTo);
     }
+  }
+
+  private keepAnswers(gone: readonly Message[], landed: readonly Message[]): void {
+    for (const { inReplyTo, sequence } of gone)
+      if (!Object.isNull(inReplyTo)) {
+        const left = this.answersHeld.get(inReplyTo)?.filter(t => t !== sequence) ?? [];
+        if (left.length > 0)
+          this.answersHeld.set(inReplyTo, left);
+        else
+          this.answersHeld.delete(inReplyTo);
+      }
+    for (const { inReplyTo, sequence } of landed)
+      if (!Object.isNull(inReplyTo))
+        this.answersHeld.set(inReplyTo, [...this.answersHeld.get(inReplyTo) ?? [], sequence].toSorted((a, b) => a - b));
   }
 
   private firstMissing(start: number, before: number): number {

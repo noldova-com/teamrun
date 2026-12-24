@@ -107,6 +107,24 @@ describe("ConversationHistorySource", () => {
     expect([near(), worked.length]).toEqual([["m20", "m21", "m21", "m22"], 2]);
   });
 
+  it("lists a question's answers by their places as they come, change and go", () => {
+    const answer = (sequence: number): Message => new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, "m0", MessageStatus.Completed, [],
+      SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp);
+    const source = new ConversationHistorySource(page([message(0), answer(4)], 5), () => Promise.resolve([]));
+    const placesOf = (): readonly number[] => source.answersTo("m0").map(t => t.sequence);
+    const places = [placesOf()];
+    source.upsert(answer(2));
+    places.push(placesOf());
+    source.upsert(answer(4));
+    places.push(placesOf());
+    source.removeFrom(3);
+    places.push(placesOf());
+    source.removeFrom(1);
+    places.push(placesOf());
+
+    expect(places).toEqual([[4], [2, 4], [2, 4], [2], []]);
+  });
+
   it("finds the stretch of a message whose copy names an older place", () => {
     const source = new ConversationHistorySource(page(range(0, 3), 3), () => Promise.resolve([]));
     source.place([new Message("new", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp),

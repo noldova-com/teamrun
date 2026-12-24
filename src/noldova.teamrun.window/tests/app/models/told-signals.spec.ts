@@ -8,24 +8,24 @@
 
 import { computed } from "@angular/core";
 
-import { PlaceSignals } from "../../../src/app/models/place-signals";
+import { ToldSignals } from "../../../src/app/models/told-signals";
 
-describe("PlaceSignals", () => {
-  it("tells a place's reader when what stands there changed, and no reader of another place", () => {
+describe("ToldSignals", () => {
+  it("tells a key's reader when its value changed, and no reader of another key", () => {
     const rows = new Map([[1, "a"], [2, "b"]]);
-    const places = new PlaceSignals((sequence: number): string | null => rows.get(sequence) ?? null);
+    const places = new ToldSignals((sequence: number): string | null => rows.get(sequence) ?? null);
     const worked: number[] = [];
     const [first, second] = [1, 2].map(t => computed(() => {
       worked.push(t);
-      return places.at(t);
+      return places.of(t);
     }));
-    const before = [first?.(), second?.(), places.at(3)];
+    const before = [first?.(), second?.(), places.of(3)];
     rows.set(2, "c");
     rows.set(9, "z");
     [1, 2, 9].forEach(t => places.tell(t));
 
     expect(before).toEqual(["a", "b", null]);
-    expect([first?.(), second?.(), places.at(9)]).toEqual(["a", "c", "z"]);
+    expect([first?.(), second?.(), places.of(9)]).toEqual(["a", "c", "z"]);
     expect(worked).toEqual([1, 2, 2]);
   });
 });
