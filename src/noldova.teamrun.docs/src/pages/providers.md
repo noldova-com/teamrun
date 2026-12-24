@@ -173,6 +173,9 @@ What runs isn't stopped for an update:
 - **The others** update beside the version in use.
   A reply keeps the version it started with, and the next one takes the new version.
 
+A Claude Code chat with background tasks keeps the version it started with until they end, and your next message then starts the new version.
+Only on Windows, when npm installed Claude Code, your next message ends those tasks, and the reply says that the update did.
+
 When an update fails, the version you had stays in use.
 A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
 When npm fails, the notification has the one line that says why, and TeamRun's log keeps all it printed.

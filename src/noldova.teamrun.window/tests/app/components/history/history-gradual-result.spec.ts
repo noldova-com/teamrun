@@ -19,10 +19,11 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent with a very long sub-agent result just opened", { timeout: 2 * HistoryView.revealLimit }, () => {
-  const count = 6_000;
+  const longCount = 6_000;
+  const shortCount = 2_000;
   const before = 12;
   const mostFrames = 200;
-  const result = Array.from({ length: count }, (_, index) => `Finding ${index} in the parser.`).join("\n\n");
+  let count = longCount;
   let feed: OtherChatsFeed;
 
   const blocks = (): HTMLElement[] => feed.all(".sub-agent-output p");
@@ -41,15 +42,15 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     }
   };
   const agent = new SubAgent("ta", "Explore", "Explore the parser", null, SubAgentStatus.Completed, false, 3, 1200);
-  const explored = [new MessageDetail(0, DetailKind.SubAgent, agent.description, agent.toJson(), SampleData.timestamp),
-    new MessageDetail(1, DetailKind.Note, result, { toolUseId: "ta" }, SampleData.timestamp)];
+  const explored = (): readonly MessageDetail[] => [new MessageDetail(0, DetailKind.SubAgent, agent.description, agent.toJson(), SampleData.timestamp),
+    new MessageDetail(1, DetailKind.Note, Array.from({ length: count }, (_, index) => `Finding ${index} in the parser.`).join("\n\n"), { toolUseId: "ta" }, SampleData.timestamp)];
   const askBefore = (): OtherChatsFeed => {
     for (let index = 0; index < before; index++)
       feed.own(`Message ${index}.\n\nIts second line.`, 0);
     return feed;
   };
   const openAsync = async (after: number): Promise<void> => {
-    askBefore().replyWith([...explored, SampleData.detail(2, DetailKind.Text, "All read.")], 1, MessageStatus.Completed);
+    askBefore().replyWith([...explored(), SampleData.detail(2, DetailKind.Text, "All read.")], 1, MessageStatus.Completed);
     for (let index = 0; index < after; index++)
       feed.own(`Later ${index}.\n\nIts second line.`, 2);
     await feed.openAsync();
@@ -73,6 +74,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
   };
 
   beforeEach(() => {
+    count = longCount;
     feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, false);
   });
 
@@ -113,6 +115,54 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     expectStill(places, place);
   });
 
+  it.each(FilledResultCase.places)("grows a result of 58 KB downward only, with the pressed step and the paragraph being read in their places, in $place", async ({ after }) => {
+    count = shortCount;
+    await openAsync(after);
+    const place = feed.view.insideOf(feed.all(".run-toggle")[0]);
+    const heights = [viewport().scrollHeight];
+    await pressAsync();
+    const read = Required.of(blocks()[10]);
+    const line = feed.view.insideOf(read);
+    const isFilling = !isWhole();
+    const offs: number[] = [];
+    const see = (): void => {
+      heights.push(viewport().scrollHeight);
+      offs.push(Math.abs(feed.view.insideOf(feed.all(".run-toggle")[0]) - place), Math.abs(feed.view.insideOf(read) - line));
+    };
+    see();
+    await framesAsync(isWhole, see);
+    await feed.view.settleAsync();
+    see();
+
+    expect([isFilling, read.isConnected]).toEqual([true, true]);
+    expect(heights.filter((t, index) => index > 0 && t < Required.of(heights[index - 1]))).toEqual([]);
+    expect(Required.of(heights.at(-1))).toBeGreaterThan(Required.of(heights[1]));
+    expect(offs.filter(t => !(t < 1))).toEqual([]);
+  });
+
+  it.each(FilledResultCase.places)("keeps the scrollbar at the chat's end while a result of 58 KB fills in $place", async ({ after }) => {
+    count = shortCount;
+    await openAsync(after);
+    await pressAsync();
+    const isFilling = !isWhole();
+    scrollTo(viewport().scrollHeight);
+    const last = (): Element | undefined => feed.all("nol-teamrun-history-message .nol-markdown-view").at(-1);
+    const ends: number[] = [];
+    const places: number[] = [];
+    const see = (): void => {
+      ends.push(Math.round(feed.view.fromEnd()));
+      places.push(feed.view.insideOf(last()));
+    };
+    await HistoryView.renderedFrameAsync();
+    see();
+    await framesAsync(isWhole, see);
+    await feed.view.settleAsync();
+    see();
+
+    expect([isFilling, ends.filter(t => t !== 0)]).toEqual([true, []]);
+    expect(places.filter(t => !(Math.abs(t - Required.of(places.at(-1))) < 1))).toEqual([]);
+  });
+
   it.each([new FilledResultCase("above", 12, 2), new FilledResultCase("below", 12, before + 6)])("keeps the message the person jumped to in its place while a result fills in, with the message $place the result", async ({ after, asked }) => {
     await openAsync(after);
     await pressAsync();
@@ -130,7 +180,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
 
   it("draws a result opened on the live line whole at once when the next step starts, and keeps the paragraph the person scrolled to within a row of its place", async () => {
     const next = new MessageDetail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tb", title: "Run the tests" }, SampleData.timestamp);
-    askBefore().put(before, `m${before - 1}`, explored, MessageStatus.Running, 1);
+    askBefore().put(before, `m${before - 1}`, explored(), MessageStatus.Running, 1);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1), MarkdownWait.coldImport);
     await pressAsync(".step-live-toggle");
@@ -143,7 +193,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     const sizes: number[] = [];
     const drawn = new MutationObserver(() => sizes.push(blocks().length));
     drawn.observe(viewport(), { childList: true, subtree: true });
-    await feed.putAsync(before, `m${before - 1}`, [...explored, next], MessageStatus.Running, 1);
+    await feed.putAsync(before, `m${before - 1}`, [...explored(), next], MessageStatus.Running, 1);
     await framesAsync(isWhole);
     drawn.disconnect();
 
@@ -152,7 +202,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
   });
 
   it("starts with the first piece of a result opened from a line of work", async () => {
-    feed.own("Go.", 0).reply("Asking Bob.", 1).from("Bob", "It's checked.", 2).put(3, "m2", explored, MessageStatus.Running, 3);
+    feed.own("Go.", 0).reply("Asking Bob.", 1).from("Bob", "It's checked.", 2).put(3, "m2", explored(), MessageStatus.Running, 3);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     await Wait.until(() => expect(feed.all("button.work-row")).toHaveLength(1), MarkdownWait.coldImport);

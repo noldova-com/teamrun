@@ -41,6 +41,9 @@ Two of these are TeamRun's own:
 
 Antigravity's **YOLO** starts the Antigravity CLI with its own `--dangerously-skip-permissions`, and its session stays in Default.
 
+In Read Only, Default and Plan, Codex's requests come to you, also when your own Codex settings name Codex's own reviewer for the whole chat.
+Codex settings that your organization manages can still choose another reviewer.
+
 ## Unrestricted modes
 
 Choosing a mode that lifts the provider's restrictions asks you first, such as **Use Bypass permissions?**: the provider won't ask you before it acts, so choose it only for work you'd let it do unattended.

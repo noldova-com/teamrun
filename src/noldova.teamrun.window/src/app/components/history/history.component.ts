@@ -93,7 +93,8 @@ export class HistoryComponent implements IRowReveal {
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
-  private isOpening: boolean = false;
+  private readonly isOpening: WritableSignal<boolean> = signal(false);
+  private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
@@ -116,6 +117,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
   protected readonly lastRowId: Signal<string | undefined> = computed(() =>
     this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t) || this.isFoldedAway(t)));
+  protected readonly opensAtEnd: Signal<boolean> = computed(() => this.isOpening() && this.isReaderAtEnd() && !this.opensAtMessage());
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
   protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
@@ -218,7 +220,7 @@ export class HistoryComponent implements IRowReveal {
     });
     effect(() => {
       if (this.list()?.isSettled() === true)
-        this.isOpening = false;
+        this.isOpening.set(false);
     });
     effect(() => {
       const id = this.flashRowId();
@@ -365,7 +367,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected remember(position: VirtualListPosition): void {
-    this.isOpening = false;
+    this.isOpening.set(false);
     this.isReaderAtEnd.set(position.isFollowing);
     if (!Object.isNull(position.key))
       this.store.rememberPosition(this.chatId(), new ReadingPosition(position.key, position.index, position.distance, position.isFollowing));
@@ -438,7 +440,7 @@ export class HistoryComponent implements IRowReveal {
   private holdReader(rows: SourceRows): void {
     const list = this.list();
     const view = this.host.querySelector(Resources.listViewportSelector);
-    if (Object.isUndefined(list) || Object.isNull(view) || this.isOpening || this.isAtReveal || list.isAligning())
+    if (Object.isUndefined(list) || Object.isNull(view) || this.isOpening() || this.isAtReveal || list.isAligning())
       return;
     const shown = view.getBoundingClientRect();
     for (const row of [...view.querySelectorAll(Resources.listRowSelector)].filter(t => HistoryComponent.isInView(t, shown))) {
@@ -502,7 +504,8 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private start(source: ConversationHistorySource): void {
-    this.isOpening = true;
+    this.isOpening.set(true);
+    this.opensAtMessage.set(this.store.opensAtMessage(this.chatId()));
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
