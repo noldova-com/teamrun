@@ -108,6 +108,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - It is built and tested in the Angular project in `src/`, the root's npm workspace, which installs those versions from the root's `package-lock.json`.
 - The app's window entry, `app/src/noldova.teamrun.window.app/src/main.ts`, gives the window the kit's code highlighting worker through Noldova Desktop's `providers`, started from `app/src/noldova.teamrun.window.app/src/code-highlighting.worker.ts`, which Angular's build bundles only from the app's own code.
   So a reply's code is tokenized and its grammars load in that worker, off the frames the window draws; a worker that fails is reported once, and the kit then highlights on the page.
+  The entry also loads the kit's Markdown parser as the app starts (`provideMarkdown({ preload: true })`), so the first chat a person opens doesn't wait for it.
 - The window activates it with its context, and the part keeps that context until the window deactivates it.
 - While active, the part gives Terminal the folder new terminals start in, through `TerminalStartFolder`: the shown chat's project folder, or the folder of its own of a chat without a project, or the home folder with no chat tab open.
 - While active, the part also provides the window's terminal owners, through `TerminalOwners`: a chat's own terminals belong to the owner `teamrun.chat/<id>`, which the protocol's `Resources.chatTerminalOwnerPrefix` starts.
@@ -689,7 +690,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `documents` holds the Markdown and text files, `.md`, `.markdown` and `.txt`, its replies created or changed, by the provider's report or the checkpoint's comparison, at most 20, each once at the end of the reply that last changed it, the newest first; a path relative to the working folder is made absolute, a file whose last change deleted it or moved it away is left out, and a moved file is listed at the path it moved to.
 - A chat's reading position, where its history was left, is the window part's view state, which Noldova Desktop gives to the module's database: the engine keeps it in the `readingPositions` table, one row per chat, with the message the view was at, that message's sequence and its distance from the view's top.
   A chat left at its end has no row, so it opens at its end, as it does when its row's message is gone.
-  While a chat opens at its end, its last reply shows its own end first and fills in the rest above it, a piece per frame, with the shown lines staying in place (the kit message's `fromEnd`); a chat that opens at its row's message, or at one a search found or a flag names, draws every reply whole.
+  While a chat opens at its end, the reply that was last when it opened shows its own end first and fills in the rest above it, a piece per frame, with the shown lines staying in place (the kit message's `fromEnd`); a chat that opens at its row's message, or at one a search found or a flag names, draws every reply whole.
+  A reply that comes while the chat still opens is drawn whole at once too.
+  However a chat opens, its first frame draws only the rows in view, and those within 600 px of it come in the next four frames without moving what's shown (the kit list's `viewFirst`).
   A chat opened at its row reads only the page around that message, so Jump to latest there first reads the chat's newest page, and the history shows it as a new history at its end and follows it, never drawing the old window's end; the kit's list keeps the view where it is until it comes.
   A history that already holds the newest page scrolls to its end without a read, and when the read fails the store posts it and the list scrolls to the end of the rows it has.
   A rewind drops the chat's row in its own transaction when the row names a removed message, and each window only forgets its copy; a window that finds its row's message gone opens the chat at its end and drops the row only while the row still names that message, so a newer position another window stored stays.
@@ -735,6 +738,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply-panel row reads on a cut `MessageDetails` or `MessageDetailsAfter` reply with `MessageDetailsAfter` after its last sequence.
   A reply-panel page, such as `MessageActivityPage`, keeps as many replies as fit `messagePageLength` from the end it reads from, at least one, and says `hasEarlier` or `hasLater`, as a message page does.
   When a part of the database is damaged, core reads the panel's replies in ever smaller runs of messages until only the messages it can't read are left out, and the page says `hasUnreadable`; the window then shows one line for it and keeps it while the panel stays on that chat.
+  A reply that fails with a damaged database carries `ReplyAction.RestoreBackup` in its error detail's payload.
+  The window then asks `RestorableBackupRead`, which passes on Desktop's `findRestorableAsync`, and shows **Restore the backup** under the error only while there is a backup that passed its check.
+  It asks again after each restart of the runtime, since Desktop names a backup only once a read in that run has met the damage.
+  The press asks again and gives that time to Desktop's `desktop.restoreDatabase` command, which asks its own question; when the backup is gone by then, the reply says so instead.
+  That line is in the secondary text color, since it's no second error, and takes the focus the button had; it shows the focus ring only after a press by keyboard.
   An unfinished plan stays in Plan when only a later one that may have replaced it can't be read, and the log names each message left out once.
   An approval crosses with every string over 4,096 characters cut to its first 4,096, named in its `clips` the same way, since its card and the command line show only its summary, options and short fields, so a write of a very large file waiting for approval still lists.
   A waiting message's text, alone or in its chat's list, is cut as a detail's strings are; the engine keeps and sends the whole text, and the window offers no Edit for a cut one, whose preview would replace it.
@@ -1324,6 +1332,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A count whose disk answers no read for 30 seconds fails with `Unavailable` and lets the next one start.
   The window's dialog counts one item at a time and keeps each size it got: a reply that starts or ends, in this chat or another, never stops the count, and after a reply of this chat ends, the items not counted yet come first and the sizes shown are then refreshed in place.
   An item whose count failed shows "Unknown".
+  A link's row says where the link goes, as `LinkTargets` read it with the folder's top: the path is only shown, never opened, and a target on a network drive, or behind a link to one, isn't asked whether it's there.
+  On Linux and macOS `NetworkMounts` knows those drives from the system's own table of mounts, and on Windows `ShareWalk` stops before a share or a drive that stands for one.
+  In every list whose rows can have two lines, the parts of a row stand on its first line.
   A whole folder's size is kept in memory for a minute and dropped by a cleaning.
   Each listed chat has its last use, which `ChatScratchService.findLastUseAsync` alone decides: now while something may use the folder, else the newest of the chat's messages, replies, commands and sub-agents, else its creation; TeamRun's own notes, such as a session reset, a rename and a move don't count.
   A cleaning takes only names that the folder's own listing holds, never paths, checks before each item that the folder is still the chat's own and no link, and never deletes for good: an item the trash refuses stays and is reported.
@@ -2139,7 +2150,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   What is found for a message is kept by its stretch, place or id, never by the message itself, since a signal that isn't asked again would hold a message's older version.
   A chat where the person never writes is one stretch from gap to gap.
   What the rows under one name need from all its replies, such as the last one shown and the one that works, is worked out once in `PartWork`, which `GroupActivityService` shares between them; only a row that draws another version of its message than the list holds works it out for itself.
-  Whether the replies under one name are open is worked out once for all of them too, in `NameFolds`.
+  A computed value that nothing reads any more keeps its last value and what it was worked out from, so a row reads the `PartWork` through values that `MessageRowRules.letGoOfEarlierReplies` reads again after each change; otherwise a drawn row would hold an earlier version of a reply, with all its steps.
+  Whether the replies under one name are open is worked out once for all of them too, in `NameFolds`, which keeps it by the first reply's id, not by the reply itself, for the same reason.
   Every part the history puts in the name line (`[nolMessageHeader]`) has `order: 1`, so the time stays right after the name, before any chip.
   The replies under one name line share one footer, which the last of them that shows something holds: a reply that runs and has nothing to show yet leaves it with the reply above, so no room opens and closes under the text, and the others have no footer and keep the gap of two paragraphs to the next.
   Its Copy takes every reply's text in order, an empty line between them, and its stats button shows their totals (`UsageFormatterService.groupStatsOf`) and a line for each, also for a background task's reply that has no row of its own; a total only some replies reported says how many, and New is left out when a reply reported its input without its cache counts.

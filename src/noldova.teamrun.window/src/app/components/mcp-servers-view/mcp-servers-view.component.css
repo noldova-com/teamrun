@@ -102,7 +102,8 @@
 .nol-teamrun-mcp-row {
   display: grid;
   box-sizing: border-box;
-  align-items: center;
+  align-content: center;
+  align-items: start;
   width: 100%;
   min-height: 3.25rem;
   column-gap: var(--nol-space-3);
@@ -157,7 +158,7 @@
 }
 
 .nol-teamrun-shared-mcp-row > .nol-teamrun-status-dot {
-  margin: 0;
+  margin: calc((1lh - 0.5rem) / 2) 0 0;
 }
 
 .nol-teamrun-shared-mcp-server {
@@ -189,14 +190,20 @@
   min-width: 0;
 }
 
+.nol-teamrun-mcp-row .nol-teamrun-mcp-chips {
+  margin-block: calc((1lh - var(--nol-chip)) / 2);
+}
+
 .nol-teamrun-mcp-chevron {
   justify-self: end;
   color: var(--nol-text-muted);
   font-size: var(--nol-icon);
+  line-height: inherit;
 }
 
 .nol-teamrun-own-mcp-row {
   grid-template-columns: minmax(8rem, 0.8fr) minmax(12rem, 1.4fr) var(--nol-switch-width);
+  padding-block: max(var(--nol-space-2), (3.25rem - 1lh) / 2);
 }
 
 .nol-teamrun-own-mcp-servers {

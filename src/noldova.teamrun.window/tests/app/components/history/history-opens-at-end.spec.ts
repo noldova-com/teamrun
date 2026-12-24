@@ -30,6 +30,16 @@ describe("HistoryComponent with a very long last reply", () => {
   const wholeAsync = (frames: OpeningFrames): Promise<void> =>
     Wait.until(() => expect(frames.frame().map(t => t.paragraphs)).toEqual([count]), MarkdownWait.coldImport);
 
+  const rowDrawnAsync = (id: string): Promise<void> => new Promise<void>(resolve => {
+    const observer = new MutationObserver(() => {
+      if (Object.isNull(feed.view.element().querySelector(`[data-message-id="${id}"]`)))
+        return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(feed.view.element(), { childList: true, subtree: true, attributes: true });
+  });
+
   it("shows the reply's end first and fills in the rest above it, with the end in its place, when the chat opens for the first time and again", async () => {
     feed.reply(long, 0);
     const reply = new OpeningFrames(feed.view, "m1");
@@ -89,6 +99,33 @@ describe("HistoryComponent with a very long last reply", () => {
       });
     }
 
+  for (const status of [MessageStatus.Pending, MessageStatus.Running])
+    it(`begins the reply at its end when only a reply that has just begun stands below it, when the chat opens for the first time and again (${status})`, async () => {
+      feed.reply(long, 0).replyWith([], 0, status);
+      const reply = new OpeningFrames(feed.view, "m1");
+      for (const open of [() => feed.openAsync(), () => feed.reopenAsync()]) {
+        const frames = await reply.recordAsync(async () => {
+          await open();
+          await wholeAsync(reply);
+        });
+
+        expect(Required.of(frames[0]).paragraphs).toBeLessThan(count);
+        expect(reply.beginsAtEnd()).toBe(true);
+      }
+    });
+
+  it("draws the reply whole at once when a reply that already shows something stands below it", async () => {
+    feed.reply(long, 0).replyWith([SampleData.detail(0, DetailKind.Text, "On it.")], 0, MessageStatus.Running);
+    const reply = new OpeningFrames(feed.view, "m1");
+
+    const frames = await reply.recordAsync(async () => {
+      await feed.openAsync();
+      await wholeAsync(reply);
+    });
+
+    expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+  });
+
   it("draws a long reply above the last one whole at once", async () => {
     feed.reply(long, 0).own("Thanks.", 1).reply("You're welcome.", 1);
     const reply = new OpeningFrames(feed.view, "m1");
@@ -112,5 +149,24 @@ describe("HistoryComponent with a very long last reply", () => {
     });
 
     expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+  });
+
+  it("draws a reply that comes while the chat is still opening whole at once", async () => {
+    feed.reply("Which trip?", 0).own("The ridge.", 1);
+    const reply = new OpeningFrames(feed.view, "m3");
+    let wasOpening = false;
+
+    const frames = await reply.recordAsync(async () => {
+      const drawn = rowDrawnAsync("m2");
+      const opened = feed.openAsync();
+      await drawn;
+      wasOpening = !feed.view.list().isSettled();
+      await Promise.all([opened, feed.putAsync(3, "m2", [SampleData.detail(0, DetailKind.Text, long)], MessageStatus.Completed, 1)]);
+      await wholeAsync(reply);
+    });
+
+    expect(wasOpening).toBe(true);
+    expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+    expect(reply.beginsAtEnd()).toBe(false);
   });
 });

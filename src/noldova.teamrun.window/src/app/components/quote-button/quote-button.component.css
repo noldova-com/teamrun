@@ -20,7 +20,10 @@
   position: absolute;
   top: min(var(--nol-teamrun-quote-top) + var(--nol-space-1), 100% - var(--nol-button-height) - var(--nol-space-1));
   left: clamp(var(--nol-space-1), var(--nol-teamrun-quote-start), 100% - var(--nol-teamrun-quote-width) - var(--nol-space-1));
+  display: flex;
   max-width: var(--nol-teamrun-quote-width);
+  border-radius: var(--nol-radius-small);
+  background-color: var(--nol-menu);
   box-shadow: var(--nol-shadow-large);
   pointer-events: auto;
 }

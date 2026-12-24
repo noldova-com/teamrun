@@ -391,6 +391,7 @@ export class Resources {
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;
 
   public static readonly kindField: string = "kind";
+  public static readonly targetField: string = "target";
   public static readonly idField: string = "id";
   public static readonly versionField: string = "version";
   public static readonly foundField: string = "found";

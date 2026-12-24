@@ -19,22 +19,11 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 
 import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
+import { LinkRights } from "../../fixtures/link-rights.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
-const canMakeLinks = (): boolean => {
-  using directory = new TemporaryDataDirectory();
-  try {
-    symlinkSync("target", join(directory.path, "link"), "file");
-    return true;
-  }
-  catch (error) {
-    if (Resources.formatFailureReason(error) === "EPERM")
-      return false;
-    throw error;
-  }
-};
 const windowsOnly = process.platform === "win32" ? (): void => undefined : Skip("Only Windows compares paths without case.");
-const makesLinks = canMakeLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a file link needs on Windows.");
+const makesLinks = LinkRights.canMakeFileLinks() ? (): void => undefined : Skip(LinkRights.missing);
 
 @TestClass
 export class ChatFoldersTests {

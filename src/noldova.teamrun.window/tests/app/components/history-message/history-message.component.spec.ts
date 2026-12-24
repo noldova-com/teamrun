@@ -135,6 +135,7 @@ import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
 import { PlanTitleCase } from "../../../fixtures/plan-title-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { ReplyHeader } from "../../../fixtures/reply-header.fixture";
+import { ReplyHistoryHost } from "../../../fixtures/reply-history-host.fixture";
 import { ReplyLinePlace } from "../../../fixtures/reply-line-place.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
@@ -172,6 +173,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
@@ -1889,6 +1891,28 @@ describe("HistoryMessageComponent", () => {
     }, { message: "whether the reply without steps is gone from memory", timeout: 5_000 }).toBe(true);
   });
 
+  it("lets go of a running reply in a row that showed its work line and no longer does, once the reply ended", async () => {
+    const step = detail(0, DetailKind.Command, "$ npm test\n12 of 12 passed", { command: "npm test", exitCode: 0, status: "completed" });
+    const showFirstAsync = async (): Promise<WeakRef<Message>> => {
+      const first = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step]);
+      render(first);
+      fixture.componentRef.setInput("replyRow", 0);
+      await show(first);
+      expect(element().querySelectorAll(".activity-label, .activity-text").length).toBeGreaterThan(0);
+      fixture.componentRef.setInput("replyRow", null);
+      await show(first);
+      return new WeakRef(first);
+    };
+    const first = await showFirstAsync();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step, detail(1, DetailKind.Text, "All tests pass.")]));
+
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(first.deref());
+    }, { message: "whether the running reply is gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
   it.each([
     { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
       title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
@@ -2968,6 +2992,135 @@ describe("HistoryMessageComponent", () => {
 
     expect([textOf(".reply-error-text"), element().querySelectorAll(".reply-error").length, element().querySelector(".reply-error button"),
       element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
+  });
+
+  describe("a reply that failed because TeamRun's database is damaged", () => {
+    const madeAt = "2026-12-23T08:00:00.000Z";
+    const show = (payload: Record<string, unknown> | null = { action: ReplyAction.RestoreBackup }): void =>
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(1, DetailKind.Error, "TeamRun's database is damaged.", payload)]));
+    const shownAsync = (): Promise<void> => Wait.until(() => expect(textOf(".restore-backup")).toBe("Restore the backup"));
+
+    it("offers the newest checked backup under the error, and asks to restore it", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync").mockResolvedValue(null);
+      show();
+      await shownAsync();
+      expect(box(".restore-backup").left).toBeCloseTo(box(".reply-error-text").left, 1);
+      expect(box(".restore-backup").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect(run.mock.calls).toEqual([["desktop.restoreDatabase", { module: "teamrun", backupMadeAt: madeAt }]]));
+      expect([element().querySelector(".reply-restore-problem"), element().querySelector(".restore-backup")]).toEqual([null, expect.any(HTMLElement)]);
+    });
+
+    it("says that the backup is gone when it went away before the press, in the button's place and with the focus", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync");
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe("The backup isn't there any more."));
+      await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".reply-restore-problem")));
+      expect([element().querySelector(".restore-backup"), run.mock.calls]).toEqual([null, []]);
+    });
+
+    it("asks again when the runtime restarted, so neither a button nor a word about a lost backup stays from the run before", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+
+      EngineResync.request(context);
+
+      await Wait.until(() => expect(element().querySelector(".restore-backup")).toBeNull());
+      expect(element().querySelector(".reply-restore-problem")).toBeNull();
+    });
+
+    it("offers the backup again once a later run finds it, and drops an earlier run's late answer", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+      await click(element().querySelector(".restore-backup"));
+      await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe("The backup isn't there any more."));
+      const late = new DeferredResponse();
+      context.answer(MethodName.RestorableBackupRead, () => late.promise);
+      context.emit(EventName.StateResyncRequested, null);
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+
+      context.emit(EventName.StateResyncRequested, null);
+      await shownAsync();
+      late.resolve(null);
+      await ReplyHistoryHost.settleAsync();
+      await fixture.whenStable();
+
+      expect([element().querySelector(".reply-restore-problem"), textOf(".restore-backup")]).toEqual([null, "Restore the backup"]);
+    });
+
+    it("rings that line only after a press by keyboard, in the kit's focus colour, and leaves the red to the error above it", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      const pressAsync = async (press: (button: HTMLElement) => Promise<void>): Promise<CSSStyleDeclaration> => {
+        context.answer(MethodName.RestorableBackupRead, () => madeAt);
+        show();
+        await shownAsync();
+        context.answer(MethodName.RestorableBackupRead, () => null);
+        await press(Required.of(element().querySelector<HTMLElement>(".restore-backup")));
+        await Wait.until(() => expect(document.activeElement).toBe(Required.of(element().querySelector(".reply-restore-problem"))));
+        return getComputedStyle(Required.of(element().querySelector(".reply-restore-problem")));
+      };
+
+      const clicked = await pressAsync(t => userEvent.click(t));
+      expect(clicked.outlineStyle).toBe("none");
+      expect(clicked.color).not.toBe(getComputedStyle(Required.of(element().querySelector(".reply-error"))).color);
+      fixture.destroy();
+
+      const pressed = await pressAsync(async t => {
+        t.focus();
+        await userEvent.keyboard("{Enter}");
+      });
+      const probe = document.createElement("span");
+      probe.style.color = "var(--nol-accent)";
+      element().append(probe);
+      expect([pressed.outlineStyle, pressed.outlineColor, pressed.outlineOffset]).toEqual(["solid", getComputedStyle(probe).color, "2px"]);
+      probe.remove();
+    });
+
+    it("says why it couldn't ask, keeps the button, and drops that on the next press", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync").mockRejectedValueOnce(new Error("The runtime is gone.")).mockRejectedValueOnce("Closed.").mockResolvedValue(null);
+      show();
+      await shownAsync();
+      for (const problem of ["The runtime is gone.", "Closed."]) {
+        await click(element().querySelector(".restore-backup"));
+        await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe(problem));
+      }
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect([run.mock.calls.length, element().querySelector(".reply-restore-problem")]).toEqual([3, null]));
+    });
+
+    it("offers nothing without a checked backup, when the search fails, or when the reply failed for another reason", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => null);
+      show();
+      await Wait.until(() => expect(context.count(MethodName.RestorableBackupRead)).toBe(1));
+      await fixture.whenStable();
+      expect(element().querySelector(".restore-backup")).toBeNull();
+
+      context.fail(MethodName.RestorableBackupRead, "The folder can't be read.");
+      show();
+      await Wait.until(() => expect(context.count(MethodName.RestorableBackupRead)).toBe(2));
+      await fixture.whenStable();
+      expect(element().querySelector(".restore-backup")).toBeNull();
+
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show(null);
+      await fixture.whenStable();
+      expect([element().querySelector(".restore-backup"), context.count(MethodName.RestorableBackupRead)]).toEqual([null, 2]);
+    });
   });
 
   it("offers Providers under the error of a reply whose provider needs a sign-in, until the provider is signed in", async () => {
