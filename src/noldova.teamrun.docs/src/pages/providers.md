@@ -206,26 +206,19 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
   Where a note, a log line or an error would show the key, TeamRun shows `[secret]` in its place.
 - **While it retries:** the reply's line reads **Retrying (2 of 10)…** and why, such as `HTTP 429: rate limit`.
-  The first number is this try, and the second is the most tries Claude Code makes.
-  The line goes back to **Working for** when a try works.
-  When a try fails too, the next one shows, such as **Retrying (3 of 10)…**.
+  The first number is this retry, and the second is the most retries Claude Code makes.
+  The line goes back to **Working for** when a retry works.
+  When a retry fails too, the next one shows, such as **Retrying (3 of 10)…**.
   When Anthropic refuses the provider's API key, the reply stops at once.
   It says `Anthropic refused the API key`, the key's name, and `Check the key in Settings, API keys.`
   The key's value stays hidden.
   When Anthropic refuses the sign-in, a first retry can still show that line.
   From the next retry, or as soon as Claude Code's own message says the sign-in failed, the reply stops with `Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.`
-- **Your own settings:** a chat keeps the Claude Code settings you set, such as `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
-  It keeps a `CLAUDE_` or `ANTHROPIC_` setting only when TeamRun passes that name on to Claude Code.
-  A key, a sign-in token, a client certificate and `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` are not among them.
-  `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL` are not among them, so your shell can't pick another profile or override the teammate's effort.
-  Markers from a Claude Code session you started TeamRun inside, such as `CLAUDECODE` and `CLAUDE_CODE_SESSION_ID`, are not among them.
-  The chat follows the same routing switches as the sign-in and the model list, such as `CLAUDE_CODE_USE_BEDROCK`.
-  A switch that would send the chat to another service, such as `CLAUDE_CODE_USE_MANTLE`, is left out.
-  Settings your own Claude Code ignores, and one that would skip this chat's permission mode, are left out.
-  A sign-in, a sign-out, a model list and a chat title keep none of these settings.
-  An older Claude Code ignores a name it doesn't know.
-  TeamRun still turns Claude Code's to-do tools on, whatever `CLAUDE_CODE_ENABLE_TODO_TOOLS` says.
-  A window you set on the teammate still wins over `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, as [Context window](messages.md#context-window) says.
+- **Your own environment variables:** a chat keeps variables you set for Claude Code, such as `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
+  Keys, tokens and certificates stay out, and so does a variable that would send the chat to a service TeamRun doesn't use, or past the chat's permission mode.
+  `CLAUDE_CODE_EFFORT_LEVEL` stays out too, so it can't override the teammate's effort.
+  `CLAUDE_CONFIG_DIR` names the usual Claude Code folder, for the provider that uses it.
+  A provider in a folder of its own ignores it.
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.

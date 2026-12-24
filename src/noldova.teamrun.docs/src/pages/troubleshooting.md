@@ -143,7 +143,7 @@ The rest of TeamRun is fine.
 
 **The reply says "Retrying".**
 Claude Code is trying the request again.
-The line says which try this is.
+The line says which retry this is.
 What the line means, and when a refused key or sign-in stops the reply, is under [Claude Code](providers.md#claude-code).
 
 **Codex on Windows: "setup refresh had errors".**
