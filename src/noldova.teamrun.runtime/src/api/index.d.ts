@@ -39,6 +39,7 @@ import type {
   Registration,
   RequestContext,
   ToolCall,
+  ToolContent,
   ToolFailure,
   ToolResult,
   ToolRisk,
@@ -3192,6 +3193,11 @@ export declare class RuntimeToolSession implements ITurnToolSession {
   public constructor(session: ToolSession, openPage?: ((signal: AbortSignal) => Promise<void>) | null, timer?: ITimer,
     record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null,
     former?: readonly ToolSession[]);
+
+  /**
+   * The registry's session's id, which its tool calls and permission requests name.
+   */
+  public get id(): string;
 
   /**
    * Whether an id is the registry's session's or one of the former ones'.
