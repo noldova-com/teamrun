@@ -90,7 +90,7 @@ describe("ScratchDialogComponent", () => {
     await ScratchDialogPart.countedAsync();
     const shortcuts = [...ScratchDialogPart.element().querySelectorAll(".nol-teamrun-scratch-shortcut")];
 
-    await userEvent.hover(shortcuts[0]!);
+    await userEvent.hover(Required.of(shortcuts[0]));
     await Wait.until(() => expect(PartReads.text(document, "nol-tooltip")).toBe("/home/ada/work/context/_build"));
 
     expect(shortcuts.map(t => t.textContent)).toEqual([
@@ -500,11 +500,12 @@ describe("ScratchDialogComponent", () => {
           await createAsync();
           await ScratchDialogPart.countedAsync();
           const rows = [...ScratchDialogPart.element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-item")];
+          const [oneLine, twoLines] = [Required.of(rows[0]), Required.of(rows.at(-1))];
 
-          expect(rows.at(-1)!.getBoundingClientRect().height).toBeGreaterThan(rows[0]!.getBoundingClientRect().height + 8);
+          expect(twoLines.getBoundingClientRect().height).toBeGreaterThan(oneLine.getBoundingClientRect().height + 8);
           for (const row of rows)
             FirstLine.expectShared(row, ".nol-teamrun-scratch-label", ["input", "nol-file-badge", ".nol-teamrun-scratch-size", ".nol-teamrun-scratch-changed"]);
-          FirstLine.expectSameSpace(rows.at(-1)!, rows[0]!, ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-shortcut", 0.1);
+          FirstLine.expectSameSpace(twoLines, oneLine, ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-shortcut", 0.1);
         });
 
     it("stays as short as three items need, and scrolls nothing", async () => {

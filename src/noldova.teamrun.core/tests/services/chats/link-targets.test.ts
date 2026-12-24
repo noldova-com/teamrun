@@ -12,23 +12,12 @@ import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
-import { LinkTargets, NetworkMounts, ReachedFolder, Resources, ShareWalk } from "@noldova/teamrun.core";
+import { LinkTargets, NetworkMounts, ReachedFolder, ShareWalk } from "@noldova/teamrun.core";
 
+import { LinkRights } from "../../fixtures/link-rights.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
-const canMakeFileLinks = (): boolean => {
-  using directory = new TemporaryDataDirectory();
-  try {
-    symlinkSync("target", join(directory.path, "link"), "file");
-    return true;
-  }
-  catch (error) {
-    if (Resources.formatFailureReason(error) === "EPERM")
-      return false;
-    throw error;
-  }
-};
-const makesFileLinks = canMakeFileLinks() ? (): void => undefined : Skip("This account lacks the right to create symbolic links, which a file link needs on Windows.");
+const makesFileLinks = LinkRights.canMakeFileLinks() ? (): void => undefined : Skip(LinkRights.missing);
 
 @TestClass
 export class LinkTargetsTests {
