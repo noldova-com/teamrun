@@ -26,6 +26,8 @@ import { UpdateCheckException } from "./update-check.exception.ts";
 export class UpdateCheck {
   private static readonly USAGE: string = "Usage, on a Mac: npm run check:update -- <the last release's .pkg> <the new .pkg>\n";
   private static readonly USAGE_EXIT_CODE: number = 2;
+  private static readonly STOPPED_EXIT_CODE: number = 130;
+  private static readonly STOP_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
   private static readonly MAC: string = "darwin";
   private static readonly WORK_PREFIX: string = "teamrun-update-";
   private static readonly READ_LIMIT: number = 60_000;
@@ -37,6 +39,7 @@ export class UpdateCheck {
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
+  private readonly stop: AbortController = new AbortController();
 
   public constructor(runner: ProcessRunner, environment: NodeJS.ProcessEnv, output: Writable) {
     this.runner = runner;
@@ -50,6 +53,19 @@ export class UpdateCheck {
       this.output.write(UpdateCheck.USAGE);
       return UpdateCheck.USAGE_EXIT_CODE;
     }
+    const stop = (): void => this.stop.abort();
+    for (const signal of UpdateCheck.STOP_SIGNALS)
+      process.on(signal, stop);
+    try {
+      return await this.checkInFolderAsync(options);
+    }
+    finally {
+      for (const signal of UpdateCheck.STOP_SIGNALS)
+        process.off(signal, stop);
+    }
+  }
+
+  private async checkInFolderAsync(options: UpdateCheckOptions): Promise<number> {
     const folders = new TemporaryFolder();
     const work = await folders.createAsync(process.platform, UpdateCheck.WORK_PREFIX);
     try {
@@ -58,6 +74,10 @@ export class UpdateCheck {
       return 0;
     }
     catch (error) {
+      if (this.stop.signal.aborted) {
+        this.log("STOPPED: the check says nothing about the update.");
+        return UpdateCheck.STOPPED_EXIT_CODE;
+      }
       if (!(error instanceof UpdateCheckException))
         throw error;
       this.log(`FAILED: ${error.message}`);
@@ -69,8 +89,10 @@ export class UpdateCheck {
   }
 
   private async checkAsync(options: UpdateCheckOptions, work: string): Promise<void> {
-    const [released, next] = await Promise.all([UnpackedApp.unpackAsync(this.runner, options.released, path.join(work, "released")),
-      UnpackedApp.unpackAsync(this.runner, options.next, path.join(work, "next"))]);
+    const unpacking = [UnpackedApp.unpackAsync(this.runner, options.released, path.join(work, "released")),
+      UnpackedApp.unpackAsync(this.runner, options.next, path.join(work, "next"))] as const;
+    await Promise.allSettled(unpacking);
+    const [released, next] = await Promise.all(unpacking);
     this.log(`updating TeamRun ${released.version} to ${next.version}, both signed and notarized`);
     if (!next.signature.equals(released.signature))
       throw new UpdateCheckException("The two apps aren't signed by the same team under the same name, so the Keychain would ask the person.");
@@ -98,7 +120,8 @@ export class UpdateCheck {
   }
 
   private async whileStartedAsync(bundle: string, work: string, keychain: ApartKeychain, use: (app: StartedApp) => Promise<void>): Promise<void> {
-    const app = new StartedApp(this.runner, bundle, work, keychain.environment);
+    this.stop.signal.throwIfAborted();
+    const app = new StartedApp(this.runner, bundle, work, keychain.environment, this.stop.signal);
     try {
       await use(app);
       await app.quitAsync();
@@ -113,7 +136,7 @@ export class UpdateCheck {
     while (await UpdateCheck.askAsync(port, key) !== UpdateCheck.ACCEPTED) {
       if (Date.now() - began > UpdateCheck.READ_LIMIT)
         throw new UpdateCheckException(`TeamRun ${version} didn't read the key within ${UpdateCheck.READ_LIMIT / 1000} seconds; the Keychain may be asking a question.`);
-      await delay(UpdateCheck.PAUSE);
+      await delay(UpdateCheck.PAUSE, undefined, { signal: this.stop.signal });
     }
     this.log(`TeamRun ${version} has the key after ${Math.round((Date.now() - began) / 100) / 10} seconds`);
     if (await UpdateCheck.askAsync(port, `${key}-other`) !== UpdateCheck.REFUSED)

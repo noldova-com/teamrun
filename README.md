@@ -444,7 +444,7 @@ npm run check:update -- <the last release's .pkg> <the new .pkg>
 macOS gives a Keychain entry only to an app with the signature that made it, so only the signed and notarized packages can show this, and the check refuses any other.
 It runs between signing and publishing a release that moves Electron or changes how the app is signed, on a Mac with Apple silicon and on an Intel Mac, and the release isn't published when it fails.
 It starts the last release, saves a made-up key as the token for outside sessions, quits, puts the new app in the same place and starts it; the new app must accept that key, and refuse another one, within a minute.
-Everything stays in a temporary folder that the check removes at the end: both unpacked apps, the app's data and device folders, and a home folder with a Keychain of its own, so the Mac's own Keychain, its Applications folder and another TeamRun's data stay as they are.
+Everything stays in a temporary folder that the check removes at the end, also when it fails or is stopped with Ctrl+C, once every program of the app in it has ended: both unpacked apps, the app's data and device folders, and a home folder with a Keychain of its own, so the Mac's own Keychain, its Applications folder and another TeamRun's data stay as they are.
 The app opens its window meanwhile, so the Mac needs a signed-in desktop.
 
 ### Data after a release

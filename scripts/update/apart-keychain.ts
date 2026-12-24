@@ -41,6 +41,8 @@ export class ApartKeychain {
     const file = path.join(folder, "login.keychain-db");
     const moved: NodeJS.ProcessEnv = { ...environment, HOME: home, CFFIXED_USER_HOME: home };
     const keychain = new ApartKeychain(runner, file, await ApartKeychain.describeAsync(runner, home, environment), environment, moved);
+    if (await ApartKeychain.readDefaultAsync(runner, home, moved) === await ApartKeychain.readDefaultAsync(runner, home, environment))
+      throw new UpdateCheckException("macOS doesn't take the check's own home folder, so nothing was changed or started.");
     for (const args of [
       ["create-keychain", "-p", ApartKeychain.PASSWORD, file],
       ["set-keychain-settings", file],
@@ -71,6 +73,10 @@ export class ApartKeychain {
     const texts = [await ApartKeychain.requireAsync(runner, ["default-keychain"], folder, environment), await ApartKeychain.requireAsync(runner, ["list-keychains"], folder, environment)];
     const entry = await runner.captureAsync(ApartKeychain.COMMAND, ["find-generic-password", "-s", ApartKeychain.ENTRY], folder, ApartKeychain.TIMEOUT, environment);
     return [...texts, entry.output].join("\n");
+  }
+
+  private static async readDefaultAsync(runner: ProcessRunner, folder: string, environment: NodeJS.ProcessEnv): Promise<string> {
+    return (await runner.captureAsync(ApartKeychain.COMMAND, ["default-keychain"], folder, ApartKeychain.TIMEOUT, environment)).text;
   }
 
   private static async requireAsync(runner: ProcessRunner, args: readonly string[], folder: string, environment: NodeJS.ProcessEnv): Promise<string> {

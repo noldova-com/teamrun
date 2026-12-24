@@ -13,6 +13,7 @@ import path from "node:path";
 export class TemporaryFolder {
   private static readonly WINDOWS_PLATFORM: string = "win32";
   private static readonly SHORT_ROOT: string = "/tmp";
+  private static readonly REMOVAL_TRIES: number = 10;
 
   public static locateRoot(platform: string): string {
     return platform === TemporaryFolder.WINDOWS_PLATFORM ? tmpdir() : TemporaryFolder.SHORT_ROOT;
@@ -23,6 +24,6 @@ export class TemporaryFolder {
   }
 
   public async removeAsync(folder: string): Promise<void> {
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true, maxRetries: TemporaryFolder.REMOVAL_TRIES });
   }
 }
