@@ -124,7 +124,16 @@ export class HistoryView {
   public async paintedAsync(change: () => Promise<void>, part: () => Element | null = () => null): Promise<PaintedFrames> {
     const places = new Set<number>();
     const heights: number[] = [];
+    const rowHeights = new Map<string, number>();
+    const resizedRows = new Set<string>();
     const add = (place: number, height: number): void => {
+      for (const row of this.element().querySelectorAll(".nol-virtual-list-slot[data-nol-row]")) {
+        const key = row.getAttribute("data-nol-row") ?? String.empty;
+        const now = Math.round(row.getBoundingClientRect().height);
+        if ((rowHeights.get(key) ?? now) !== now)
+          resizedRows.add(key);
+        rowHeights.set(key, now);
+      }
       places.add(Math.round(place) || 0);
       if (heights.at(-1) !== Math.round(height))
         heights.push(Math.round(height));
@@ -179,7 +188,7 @@ export class HistoryView {
     }
     await look();
 
-    return new PaintedFrames([...places], heights);
+    return new PaintedFrames([...places], heights, [...resizedRows]);
   }
 
   public shape(): string {
