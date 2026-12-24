@@ -10,6 +10,7 @@ import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } fr
 
 import { EarlierStepsCase } from "../../../fixtures/earlier-steps-case.fixture";
 import { FilledResultCase } from "../../../fixtures/filled-result-case.fixture";
+import { FoldedStepsCase } from "../../../fixtures/folded-steps-case.fixture";
 import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -221,11 +222,14 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     expect(Math.abs(feed.view.insideOf(blocks()[count / 2]) - 100)).toBeLessThan(1);
   });
 
-  it("keeps the pressed line in its place when the person opens the steps with the live one's result in view", async () => {
+  it.each([
+    new FoldedStepsCase("in a run opened before", [earlier], [".activity-toggle", ".step-live-toggle", ".activity-toggle"]),
+    new FoldedStepsCase("alone in its run after a step and a text", [earlier, SampleData.detail(1, DetailKind.Text, "Installed.")], [])
+  ])("keeps the pressed line in its place when the person opens the steps with the live one's result in view, $place", async ({ steps, openers }) => {
     count = shortCount;
     feed.set(Resources.showLastTextOnlySetting, true);
-    await openRunningAsync(1, [earlier, ...explored(1)]);
-    for (const opener of [".activity-toggle", ".step-live-toggle", ".activity-toggle"])
+    await openRunningAsync(1, [...steps, ...explored(steps.length)]);
+    for (const opener of openers)
       await feed.clickAsync(opener);
     await pressAsync(".step-live-toggle");
     await framesAsync(isWhole);
@@ -235,7 +239,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     await feed.view.settleAsync();
     const place = feed.view.insideOf(toggle());
     toggle().click();
-    await framesAsync(() => feed.all(".live-step-card").length === 0 && isWhole());
+    await framesAsync(() => toggle().getAttribute("aria-expanded") === "true" && isWhole());
     await feed.view.settleAsync();
 
     expect([toggle().getAttribute("aria-expanded"), Math.round(place)]).toEqual(["true", 100]);

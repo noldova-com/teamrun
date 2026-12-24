@@ -871,7 +871,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/outside-connection-view/outside-connection-view.component.spec.ts` | 86-167 ms in 3 runs on Linux x64 beside the other slow files; 66 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests click through the browser's real pointer. |
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
 | `src/noldova.teamrun.window/tests/app/components/history/history-light-rows.spec.ts` | 183-316 ms in 10 runs of the file alone on Linux x64 | Awaiting the maintainer's acceptance. Most of its tests open a whole chat and compare every light row with its full row, in place, look, words and roles. |
-| `src/noldova.teamrun.window/tests/app/components/history/history-gradual-result.spec.ts` | 639 ms in a run on Linux x64 beside two other files; 327 ms on macOS arm64 | Awaiting the maintainer's acceptance. Each of its nineteen tests opens a chat with a sub-agent result of 2,000 or 6,000 paragraphs and follows the view frame by frame until the whole result is drawn. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-gradual-result.spec.ts` | 639 ms in a run on Linux x64 beside two other files; 327 ms on macOS arm64 | Awaiting the maintainer's acceptance. Each of its twenty tests opens a chat with a sub-agent result of 2,000 or 6,000 paragraphs and follows the view frame by frame until the whole result is drawn. |
 
 These Window tests take over 1 second:
 
