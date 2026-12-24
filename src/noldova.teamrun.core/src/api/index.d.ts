@@ -13828,7 +13828,8 @@ export declare class MessagesService implements IMessagesService {
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
    * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
-   * work gets a turn after each step. Such reads run one after another, the one asked for last first. With a reply, it is one query by its id, at once.
+   * work gets as much time after each step as it took. Such reads run one after another, the one asked for last first. With a reply, it is one
+   * query by its id, at once.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
 
