@@ -90,6 +90,7 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
   public readonly statuses: Map<string, ChangeStatus> = new Map();
   private readonly checkpoints: Map<string, Map<string, Buffer>> = new Map();
   private readonly folders: Map<string, Checkpoint[]> = new Map();
+  private readonly heldCaptures: ((error: Error | null) => void)[] = [];
   private readonly heldRestores: ((error: Error | null) => void)[] = [];
   private taken: number = 0;
 
@@ -99,8 +100,13 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
     ChangeSignal.notify();
     if (signal?.aborted === true)
       return Promise.reject(signal.reason);
-    if (this.holds === "capture")
-      return this.holdAsync(signal);
+    if (this.holds === "capture") {
+      const held = this.holdAsync<CaptureResult>(signal);
+      const { promise: settled, resolve, reject } = Promise.withResolvers<CaptureResult>();
+      this.heldCaptures.push(error => Object.isNull(error)
+        ? resolve(new CaptureResult(CaptureOutcome.Captured, this.take(request.label), null, null)) : reject(error));
+      return Promise.race([held, settled]);
+    }
     if (!Object.isNull(this.captureError))
       return Promise.reject(this.captureError);
     if (!Object.isNull(this.captureOutcome))
@@ -266,6 +272,11 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
     if (!Object.isNull(this.releaseGate))
       return this.releaseGate.then(() => { this.releasesAnswered += 1; });
     return Promise.resolve();
+  }
+
+  public settleHeldCaptures(error: Error | null): void {
+    for (const settle of this.heldCaptures.splice(0))
+      settle(error);
   }
 
   public settleHeldRestores(error: Error | null): void {
