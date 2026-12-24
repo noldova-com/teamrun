@@ -3756,8 +3756,8 @@ export class Resources {
     return `The waiting reminders of Claude session ${sessionId} weren't kept: ${reason}`;
   }
 
-  public static formatClaudeReminderNotChecked(sessionId: string | null, reason: string): string {
-    return `Whether a reminder of Claude session ${sessionId ?? ""} was cancelled couldn't be read, so it ran: ${reason}`;
+  public static formatClaudeReminderNotChecked(sessionId: string, reason: string): string {
+    return `Whether a reminder of Claude session ${sessionId} was cancelled couldn't be read, so it ran: ${reason}`;
   }
 
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {

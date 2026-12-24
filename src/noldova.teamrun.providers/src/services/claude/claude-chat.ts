@@ -1481,7 +1481,7 @@ export class ClaudeChat {
       });
   }
 
-  public async refusesPromptAsync(prompt: string): Promise<boolean> {
+  public async refusesPromptAsync(sessionId: string, prompt: string): Promise<boolean> {
     if (this.sentPrompts.has(prompt.trim()))
       return false;
     try {
@@ -1491,7 +1491,7 @@ export class ClaudeChat {
       return isRefused;
     }
     catch (error) {
-      this.diagnostics.write(Resources.formatClaudeReminderNotChecked(this.currentSessionId, this.diagnostics.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeReminderNotChecked(sessionId, this.diagnostics.describe(error)));
       return false;
     }
   }

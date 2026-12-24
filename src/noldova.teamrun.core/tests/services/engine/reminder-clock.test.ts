@@ -15,8 +15,8 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ChatEngine, type ITurnListener, ReminderReport, Resources, SessionReminder, TeammateCommand, TurnOutcome, TurnReminder, type TurnRequest,
-  TurnResult, TurnWake
+  ChatEngine, type ITurnListener, ReminderReport, Resources, SessionReminder, SessionReminders, TeammateCommand, TurnOutcome, TurnReminder,
+  type TurnRequest, TurnResult, TurnWake
 } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, type ChatReminder, ChatRemindersPayload, ChatSessionResetParams, CommandStartParams,
@@ -948,6 +948,32 @@ export class ReminderClockTests {
     Assert.areEqual(2, (await ReminderClockTests.messagesAsync(host, chat)).length);
     Assert.isFalse((await ReminderClockTests.storedAsync(host)).includes("c0ffee01"));
     await engine.shutdown();
+  }
+
+  @TestMethod
+  public async neverStartsAReminderCancelledBetweenItsCheckAndItsStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once());
+    const cancelled = Listed.at(await ReminderClockTests.remindersAsync(host), 0).cancelled();
+    const cancels: Promise<void>[] = [];
+
+    {
+      using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
+        if (t.text === Resources.selectChatReminders && !Object.isNull(transaction) && cancels.length === 0)
+          cancels.push(new SessionReminders(host.context, host.messages, null, () => undefined).updateAsync(cancelled, transaction));
+        return t;
+      });
+      await ReminderClockTests.passAsync(host, 60);
+      await ReminderClockTests.passAsync(host, 1);
+    }
+    await Promise.all(cancels);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(1, cancels.length);
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(2, (await ReminderClockTests.messagesAsync(host, chat)).length);
+    await host.engine.shutdown();
   }
 
   @TestMethod

@@ -8650,7 +8650,7 @@ export declare class Resources {
    * @param sessionId The chat's Claude session, or null before it has one.
    * @param reason Why it couldn't be read.
    */
-  public static formatClaudeReminderNotChecked(sessionId: string | null, reason: string): string;
+  public static formatClaudeReminderNotChecked(sessionId: string, reason: string): string;
 
   /**
    * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
@@ -11656,7 +11656,7 @@ export declare class ClaudeChat {
   public noteRemindersAsync(input: StopHookInput): Promise<void>;
 
   /** Says whether Claude Code must drop a prompt before the model reads it, as the person cancelled its reminder; never a message TeamRun sent itself. */
-  public refusesPromptAsync(prompt: string): Promise<boolean>;
+  public refusesPromptAsync(sessionId: string, prompt: string): Promise<boolean>;
 }
 
 /**

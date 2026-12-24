@@ -1176,7 +1176,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           return {};
         }] }],
         [Resources.userPromptSubmitHookEvent]: [{ hooks: [async input =>
-          input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.prompt)
+          input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.session_id, input.prompt)
             ? { decision: Resources.blockDecision, reason: Resources.claudeReminderCancelled,
               hookSpecificOutput: { hookEventName: Resources.userPromptSubmitHookEvent, suppressOriginalPrompt: true } }
             : {}] }],
