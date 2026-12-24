@@ -19,6 +19,7 @@ import { AcpRegistryListing } from "../../models/acp-registry-listing.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { DownloadAddress } from "../installs/download-address.js";
+import { ReleaseRequest } from "../installs/release-request.js";
 
 export class AcpRegistrySource {
   private readonly url: string;
@@ -70,7 +71,7 @@ export class AcpRegistrySource {
   private async fetchAsync(): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(this.url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, redirect: Resources.acpRegistryRedirect,
+      response = await ReleaseRequest.send(this.url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, redirect: Resources.acpRegistryRedirect,
         signal: AbortSignal.timeout(this.timeout) });
     }
     catch (error) {

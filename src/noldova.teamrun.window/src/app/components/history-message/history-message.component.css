@@ -485,12 +485,49 @@
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > .steered-message), :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph:has(.markdown-image), :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) .nol-markdown-paragraph):last-child:not(.nol-markdown-blocks :not(:last-child) *),
-:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > .steered-message), :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list:has(.markdown-image) .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *),
-:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph:has(.markdown-image), :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) .nol-markdown-paragraph):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))),
-:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list:has(.markdown-image) .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
-  text-box-trim: trim-end;
+:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, :has(+ .nol-message-part > .steered-message), :has(+ .nol-message-part > :is(.reply-plan, .reply-files, .link-card, .written-images, .pages))) {
+  --nol-teamrun-picture-end: trim-end;
+}
+
+:host ::ng-deep .nol-message-part:has(+ .nol-message-part-line) {
+  --nol-teamrun-alone-picture-end: trim-end;
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) {
+  --nol-teamrun-pictured-end: var(--nol-teamrun-picture-end, none);
+  --nol-teamrun-alone-pictured-end: var(--nol-teamrun-alone-picture-end, var(--nol-teamrun-picture-end, none));
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list:has(.markdown-image) {
+  --nol-teamrun-pictured-list-end: var(--nol-teamrun-pictured-end);
+  --nol-teamrun-alone-pictured-list-end: var(--nol-teamrun-alone-pictured-end);
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote) .nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) {
+  text-box-trim: var(--nol-teamrun-pictured-end, none);
   text-box-edge: cap alphabetic;
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote) .nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
+  text-box-trim: var(--nol-teamrun-alone-pictured-end, none);
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
+  text-box-trim: var(--nol-teamrun-pictured-list-end, none);
+  text-box-edge: cap alphabetic;
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
+  text-box-trim: var(--nol-teamrun-alone-pictured-list-end, none);
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
+  text-box-trim: var(--nol-teamrun-picture-end, none);
+  text-box-edge: cap alphabetic;
+}
+
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
+  text-box-trim: var(--nol-teamrun-alone-picture-end, var(--nol-teamrun-picture-end, none));
 }
 
 :host ::ng-deep .nol-message-part:has(> :is(.reply-plan, .reply-files, .link-card, .pages, .reply-image, .reply-error, .reply-stopped)) + .nol-message-part-line {
@@ -1262,7 +1299,14 @@ span.sender-place {
   --nol-teamrun-text-step: calc(var(--nol-teamrun-text-gap) - var(--nol-space-2) - var(--nol-text-message) * var(--nol-line-message) + 1cap);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) :is(:is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote) + :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote), .nol-markdown-item + .nol-markdown-item),
-:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) .nol-markdown-block-run:has(> :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):last-child) + .nol-markdown-block-run > :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):first-child {
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) :is(:is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote) + :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote), .nol-markdown-item + .nol-markdown-item) {
   margin-block-start: var(--nol-teamrun-text-step);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) .nol-markdown-block-run:has(> :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):last-child) + .nol-markdown-block-run {
+  --nol-teamrun-run-step: var(--nol-teamrun-text-step);
+}
+
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) .nol-markdown-block-run + .nol-markdown-block-run > :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):first-child {
+  margin-block-start: var(--nol-teamrun-run-step, 0);
 }

@@ -11,6 +11,8 @@ import { page } from "vitest/browser";
 import { Required } from "./required.fixture";
 
 export class PaintedPixels {
+  private static readonly INSET: number = 20;
+
   public static async countAsync(element: HTMLElement, color: string): Promise<number> {
     const patch = document.body.appendChild(document.createElement("div"));
     patch.style.cssText = `width: 20px; height: 20px; forced-color-adjust: none; background: ${color}`;
@@ -24,15 +26,25 @@ export class PaintedPixels {
     return count;
   }
 
+  public static async nearEndAsync(picture: string): Promise<readonly number[]> {
+    const { data, width, height } = await PaintedPixels.drawAsync(picture);
+    const index = ((height - PaintedPixels.INSET) * width + width - PaintedPixels.INSET) * 4;
+    return [...data.subarray(index, index + 3)];
+  }
+
   private static async readAsync(element: HTMLElement): Promise<Uint8ClampedArray> {
+    return (await PaintedPixels.drawAsync(await page.screenshot({ element, save: false }))).data;
+  }
+
+  private static async drawAsync(picture: string): Promise<ImageData> {
     const image = new Image();
-    image.src = `data:image/png;base64,${await page.screenshot({ element, save: false })}`;
+    image.src = `data:image/png;base64,${picture}`;
     await image.decode();
     const canvas = document.createElement("canvas");
     canvas.width = image.width;
     canvas.height = image.height;
     const drawing = Required.of(canvas.getContext("2d"));
     drawing.drawImage(image, 0, 0);
-    return drawing.getImageData(0, 0, image.width, image.height).data;
+    return drawing.getImageData(0, 0, image.width, image.height);
   }
 }
