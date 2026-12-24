@@ -95,6 +95,7 @@ export class HistoryComponent implements IRowReveal {
   private isAtReveal: boolean = false;
   private readonly isOpening: WritableSignal<boolean> = signal(false);
   private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
+  private readonly openingRowId: WritableSignal<string | undefined> = signal(undefined);
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
@@ -117,7 +118,8 @@ export class HistoryComponent implements IRowReveal {
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
   protected readonly lastRowId: Signal<string | undefined> = computed(() =>
     this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t) || this.isFoldedAway(t)));
-  protected readonly opensAtEnd: Signal<boolean> = computed(() => this.isOpening() && this.isReaderAtEnd() && !this.opensAtMessage());
+  protected readonly rowOpenedAtEnd: Signal<string | undefined> = computed(() =>
+    this.isOpening() && this.isReaderAtEnd() && !this.opensAtMessage() ? this.openingRowId() : undefined);
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
   protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
@@ -524,6 +526,7 @@ export class HistoryComponent implements IRowReveal {
     const headerGroups = new HeaderGroups(rows, groups, headers, this.formatter, this.isHidden);
     this.headerGroups.set(headerGroups);
     this.nameFolds.set(new NameFolds(rows, headerGroups, this.formatter, this.store.sourceChoicesOf(this.chatId()), this.isReaderAtEnd));
+    this.openingRowId.set(this.lastRowId());
     this.source.set(source);
   }
 
