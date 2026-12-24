@@ -1691,6 +1691,7 @@ export class Resources {
     [UnusedFilesKind.Scratch]: "Scratch folders",
     [UnusedFilesKind.Pages]: "Pages"
   };
+  public static readonly unusedRowButtonSelector: string = ".nol-teamrun-scratch-chat-action button";
   public static readonly unusedCheckpointsLabel: string = "Checkpoints";
   public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
   public static readonly unusedCheckpointsDeleteLabel: string = "Delete…";
@@ -3786,7 +3787,7 @@ export class Resources {
   }
 
   public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
-    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It still needs them to finish putting files back.`;
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
   }
 
   public static formatUnusedCheckpointsKept(folder: string | null): string {

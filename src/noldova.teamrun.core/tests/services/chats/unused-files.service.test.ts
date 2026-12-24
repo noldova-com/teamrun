@@ -27,6 +27,10 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class UnusedFilesServiceTests {
+  private static readonly GONE_ID: string = "0193f2c4-7a51-7d3e-9b10-5c2f8e6a4d01";
+  private static readonly GONE_FOLDER_ID: string = `folder-${"0a1b2c3d".repeat(4)}`;
+  private static readonly GIT_ID: string = `git-${"0a1b2c3d".repeat(4)}`;
+
   @TestMethod
   public async listsNothingWhereNothingWasEverKept(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -140,7 +144,7 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     UnusedFilesServiceTests.write(join(host.context.dataDirectory, "chats", "gone", "a.txt"), "1");
-    host.checkpoints.stored.push(new FolderUsage("gone", null, 5));
+    host.checkpoints.stored.push(new FolderUsage(UnusedFilesServiceTests.GONE_ID, null, 5));
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = 'not json' WHERE id = ?", [chat.id]));
 
     Assert.areEqual("", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.ChatFolders));
@@ -243,17 +247,20 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const owed = "0193f2c4-7a51-7d3e-9b10-5c2f8e6a4d02";
     const folder = join(host.directory.path, "attached");
     mkdirSync(folder);
     await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, folder), () => Promise.resolve(FolderState.Present));
-    await host.context.database.connection.runInTransactionAsync(t => host.context.owedRemovals.addAsync(OwedRemovalKind.ChatFolder, ["owed"], t));
-    host.checkpoints.stored.push(new FolderUsage("p-gone", "/work/shop", 300), new FolderUsage(project.id, project.rootPath, 200),
-      new FolderUsage(chat.id, null, 100), new FolderUsage(WorkFolder.attached(folder).id, folder, 90), new FolderUsage("owed", null, 80),
-      new FolderUsage("old", null, 70));
+    await host.context.database.connection.runInTransactionAsync(t => host.context.owedRemovals.addAsync(OwedRemovalKind.ChatFolder, [owed], t));
+    host.checkpoints.stored.push(new FolderUsage(UnusedFilesServiceTests.GONE_ID, "/work/shop", 300), new FolderUsage(project.id, project.rootPath, 200),
+      new FolderUsage(chat.id, null, 100), new FolderUsage(WorkFolder.attached(folder).id, folder, 90), new FolderUsage(owed, null, 80),
+      new FolderUsage(UnusedFilesServiceTests.GONE_FOLDER_ID, null, 70), new FolderUsage(UnusedFilesServiceTests.GIT_ID, project.rootPath, 60),
+      new FolderUsage("other", null, 50));
 
     const listed = await UnusedFilesServiceTests.answerAsync(host, MethodName.UnusedCheckpointsList, null);
 
-    Assert.areEqual(JSON.stringify([new UnusedCheckpoints("p-gone", "/work/shop", 300).toJson(), new UnusedCheckpoints("old", null, 70).toJson()]),
+    Assert.areEqual(JSON.stringify([new UnusedCheckpoints(UnusedFilesServiceTests.GONE_ID, "/work/shop", 300).toJson(),
+      new UnusedCheckpoints(UnusedFilesServiceTests.GONE_FOLDER_ID, null, 70).toJson()]),
       JSON.stringify(listed));
   }
 
@@ -261,13 +268,13 @@ export class UnusedFilesServiceTests {
   public async deletesTheCheckpointsOfNothingTeamRunKnowsAndTellsWhenARestoreHoldsThemUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
-    const deleted = await UnusedFilesServiceTests.answerAsync(host, MethodName.UnusedCheckpointsDelete, new UnusedCheckpointsDeleteParams("gone").toJson());
+    const deleted = await UnusedFilesServiceTests.answerAsync(host, MethodName.UnusedCheckpointsDelete, new UnusedCheckpointsDeleteParams(UnusedFilesServiceTests.GONE_ID).toJson());
     host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
-    const heldUp = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams("old"));
+    const heldUp = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(UnusedFilesServiceTests.GONE_FOLDER_ID));
 
     Assert.areEqual(JSON.stringify({ outcome: "Deleted" }), JSON.stringify(deleted));
     Assert.areEqual(UnusedCheckpointsOutcome.HeldUp, heldUp.outcome);
-    Assert.areEqual("gone,old", host.checkpoints.storageDeletes.map(t => t.identity).join());
+    Assert.areEqual([UnusedFilesServiceTests.GONE_ID, UnusedFilesServiceTests.GONE_FOLDER_ID].join(), host.checkpoints.storageDeletes.map(t => t.identity).join());
   }
 
   @TestMethod
@@ -283,9 +290,23 @@ export class UnusedFilesServiceTests {
     for (const id of [project.id, chat.id, WorkFolder.attached(folder).id])
       outcomes.push((await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(id))).outcome);
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chats SET json = 'not json' WHERE id = ?", [chat.id]));
-    outcomes.push((await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams("gone"))).outcome);
+    outcomes.push((await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(UnusedFilesServiceTests.GONE_ID))).outcome);
 
     Assert.areEqual("Kept,Kept,Kept,Kept", outcomes.join());
+    Assert.areEqual(0, host.checkpoints.storageDeletes.length);
+  }
+
+  @TestMethod
+  public async keepsTheCheckpointsOfAnotherModuleWhoseFolderAProjectHas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    host.checkpoints.stored.push(new FolderUsage(UnusedFilesServiceTests.GIT_ID, project.rootPath, 60));
+
+    const listed = await host.unusedFiles.listCheckpointsAsync();
+    const { outcome } = await host.unusedFiles.deleteCheckpointsAsync(new UnusedCheckpointsDeleteParams(UnusedFilesServiceTests.GIT_ID));
+
+    Assert.areEqual(0, listed.length);
+    Assert.areEqual(UnusedCheckpointsOutcome.Kept, outcome);
     Assert.areEqual(0, host.checkpoints.storageDeletes.length);
   }
 
@@ -318,12 +339,12 @@ export class UnusedFilesServiceTests {
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = join(host.directory.path, "attached");
     mkdirSync(folder);
-    host.checkpoints.stored.push(new FolderUsage("gone", null, 2), new FolderUsage(WorkFolder.attached(folder).id, folder, 1));
+    host.checkpoints.stored.push(new FolderUsage(UnusedFilesServiceTests.GONE_ID, null, 2), new FolderUsage(WorkFolder.attached(folder).id, folder, 1));
     host.checkpoints.onStorage = async (): Promise<void> => {
       await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, folder), () => Promise.resolve(FolderState.Present));
     };
 
-    Assert.areEqual("gone", (await host.unusedFiles.listCheckpointsAsync()).map(t => t.id).join());
+    Assert.areEqual(UnusedFilesServiceTests.GONE_ID, (await host.unusedFiles.listCheckpointsAsync()).map(t => t.id).join());
   }
 
   @TestMethod

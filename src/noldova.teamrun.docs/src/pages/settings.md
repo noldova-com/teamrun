@@ -246,7 +246,7 @@ They may be all that is left of a chat, for example after TeamRun's database was
 **Show contents…** opens them, where you can move them to the system's trash; TeamRun asks first, and says how many files go and how much room they take.
 **Delete…** beside a project's checkpoints deletes them for good, and TeamRun asks first.
 You can't go back to earlier versions of that project's files after that; the files as they are now don't change.
-While TeamRun still needs the checkpoints to finish putting files back, it keeps them.
+When TeamRun stopped while putting files back, it keeps that project's checkpoints, because some of those files may be only there.
 TeamRun never removes any of these by itself, and the cleanup rules never touch them.
 Files written since TeamRun started aren't listed until its next start.
 When nothing is left over, this part of the page isn't there.

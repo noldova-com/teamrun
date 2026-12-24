@@ -5689,6 +5689,8 @@ export declare class Resources {
    */
   public static readonly addHandoverSummaryKind: string;
   public static readonly checkpointFoldersMigrationId: string;
+  /** Matches what TeamRun names checkpoints by: a project's or a chat's id, or an attached folder's. Other modules' names in the same storage don't match. */
+  public static readonly checkpointIdentityPattern: RegExp;
   public static readonly addMessageCheckpointFolder: string;
   public static readonly checkpointFolderIdColumn: string;
   /** The departments migration's fixed id: `20261120120000_Departments`. */

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
+import { Component, DestroyRef, ElementRef, Injector, type OutputEmitterRef, type Signal, type WritableSignal, afterNextRender, computed,
+  inject, output, signal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -37,7 +38,7 @@ export class UnusedFilesComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly notice: WritableSignal<string | null> = signal(null);
-  protected readonly deleting: WritableSignal<string | null> = signal(null);
+  protected readonly deleting: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly limit: WritableSignal<number> = signal(Resources.scratchChatLimit);
   private readonly isCounting: WritableSignal<boolean> = signal(false);
   private readonly files: WritableSignal<ReadonlyMap<UnusedFilesKind, UnusedFiles>> = signal(new Map());
@@ -49,6 +50,9 @@ export class UnusedFilesComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly folders: ScratchFolders = new ScratchFolders(this.context);
   private readonly leaving: AbortController = new AbortController();
+  private readonly injector: Injector = inject(Injector);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private reads: number = 0;
 
   protected readonly rows: Signal<readonly UnusedFilesRow[]> = computed(() => [
     ...Object.values(UnusedFilesKind).flatMap(t => this.rowOf(t)),
@@ -60,6 +64,8 @@ export class UnusedFilesComponent {
     return Resources.formatUnusedTotal(ofFiles.reduce((sum, t) => sum + t.files, 0),
       Resources.formatScratchSize(ofFiles.reduce((sum, t) => sum + t.size, 0), this.isCounting()), this.checkpoints().reduce((sum, t) => sum + t.size, 0));
   });
+
+  public readonly emptied: OutputEmitterRef<void> = output();
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => this.leaving.abort());
@@ -86,6 +92,8 @@ export class UnusedFilesComponent {
   }
 
   protected askDelete({ id, path, size }: UnusedCheckpoints): void {
+    if (this.deleting().has(id))
+      return;
     const folder = Object.isNull(path) ? null : ConversationActions.folderNameOf(path);
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-cancel");
     dialog.componentRef?.setInput("request", new ConfirmRequest(Resources.unusedCheckpointsDeleteTitle,
@@ -98,12 +106,14 @@ export class UnusedFilesComponent {
   }
 
   private async deleteAsync(id: string, folder: string | null): Promise<void> {
-    this.deleting.set(id);
+    this.deleting.update(t => new Set(t).add(id));
     this.notice.set(null);
     try {
       const outcome = await this.folders.deleteUnusedCheckpointsAsync(id);
-      if (outcome === UnusedCheckpointsOutcome.Deleted)
+      if (outcome === UnusedCheckpointsOutcome.Deleted) {
+        this.show(this.checkpoints().filter(t => t.id !== id));
         this.announcer.announce(Resources.unusedCheckpointsDeleted, AnnouncementPoliteness.Polite);
+      }
       else
         this.notice.set(outcome === UnusedCheckpointsOutcome.HeldUp ? Resources.formatUnusedCheckpointsHeldUp(folder) : Resources.formatUnusedCheckpointsKept(folder));
     }
@@ -111,7 +121,7 @@ export class UnusedFilesComponent {
       this.notice.set(OrganizationStoreService.messageOf(error));
     }
     await this.attemptAsync(() => this.readCheckpointsAsync());
-    this.deleting.set(null);
+    this.deleting.update(t => new Set([...t].filter(u => u !== id)));
   }
 
   private rowOf(kind: UnusedFilesKind): readonly UnusedFilesRow[] {
@@ -133,7 +143,34 @@ export class UnusedFilesComponent {
   }
 
   private async readCheckpointsAsync(): Promise<void> {
-    this.checkpoints.set(await this.folders.listUnusedCheckpointsAsync(this.leaving.signal));
+    const read = ++this.reads;
+    const listed = await this.folders.listUnusedCheckpointsAsync(this.leaving.signal);
+    if (read === this.reads)
+      this.show(listed);
+  }
+
+  private show(checkpoints: readonly UnusedCheckpoints[]): void {
+    const at = this.rowButtons().findIndex(t => t === this.host.ownerDocument.activeElement);
+    const focused = this.rowButtons()[at];
+    this.checkpoints.set(checkpoints);
+    if (!Object.isUndefined(focused))
+      afterNextRender(() => {
+        if (!focused.isConnected)
+          this.focusRow(at);
+      }, { injector: this.injector });
+  }
+
+  private focusRow(at: number): void {
+    const buttons = this.rowButtons();
+    const next = buttons[at] ?? buttons.at(-1);
+    if (Object.isUndefined(next))
+      this.emptied.emit();
+    else
+      next.focus();
+  }
+
+  private rowButtons(): readonly HTMLButtonElement[] {
+    return [...this.host.querySelectorAll<HTMLButtonElement>(Resources.unusedRowButtonSelector)];
   }
 
   private async readFilesAsync(kind: UnusedFilesKind): Promise<void> {

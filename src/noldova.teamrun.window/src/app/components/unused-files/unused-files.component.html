@@ -43,7 +43,7 @@ LICENSE file in the root directory of this source tree.
                 }
                 @if (row.checkpoints; as checkpoints) {
                   <button type="button" nol-button [variant]="secondary" attr.aria-label="{{ resources.unusedCheckpointsDeleteLabel }} {{ row.label }} {{ row.path }}"
-                    [disabled]="deleting() === row.id" (click)="askDelete(checkpoints)">{{ resources.unusedCheckpointsDeleteLabel }}</button>
+                    [attr.aria-disabled]="deleting().has(row.id)" (click)="askDelete(checkpoints)">{{ resources.unusedCheckpointsDeleteLabel }}</button>
                 }
               </td>
             </tr>

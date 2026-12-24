@@ -33,6 +33,7 @@ export class Resources {
   public static readonly guidEmptyText: string = "00000000-0000-0000-0000-000000000000";
   public static readonly guidGroupLengths: readonly number[] = [8, 4, 4, 4, 12];
   public static readonly guidGroupSeparator: string = "-";
+  public static readonly checkpointIdentityPattern: RegExp = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|folder-[0-9a-f]{32})$/;
   public static readonly guidPattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   public static readonly guidTextInvalid: string = "The text is not a Guid in the hyphenated form of thirty-two hexadecimal digits.";
   public static readonly timestampParameterName: string = "timestamp";

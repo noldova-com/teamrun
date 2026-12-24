@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, EventName, MessageStatus, MethodName, OrganizationChat, ScratchRules } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, EventName, MessageStatus, MethodName, OrganizationChat, ScratchRules, UnusedCheckpoints } from "@noldova/teamrun.protocol";
 
 import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
@@ -67,6 +67,22 @@ describe("ScratchFoldersPageComponent", () => {
 
     expect(rows()).toEqual(["Booking form | - | 2 GB | Today", `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]);
     expect(chat.counted).toEqual(["c1", "c2", "c3", "gone"]);
+  });
+
+  it("moves the focus to the chats once the last file without a chat is gone", async () => {
+    await createAsync([], () => {
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 1024)];
+    });
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-unused-row button")).not.toBeNull());
+
+    PartReads.buttonOf(element().querySelector(".nol-teamrun-unused-row button")).focus();
+    PartReads.buttonOf(element().querySelector(".nol-teamrun-unused-row button")).click();
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".nol-teamrun-scratch-chats")));
+
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(Resources.scratchFoldersTitle);
+    expect(element().querySelector(".nol-teamrun-unused-row")).toBeNull();
   });
 
   it("shows when a chat was last used, not when it was renamed or moved, and reads it again once a reply ends", async () => {

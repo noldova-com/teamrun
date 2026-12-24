@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" (click)="retry()">{{ resources.retryLabel }}</button>
   </div>
 }
-<nol-configuration-table [label]="resources.scratchFoldersTitle" [explanation]="resources.scratchFoldersExplanation">
+<nol-configuration-table #chats class="nol-teamrun-scratch-chats" role="group" tabindex="-1" [attr.aria-label]="resources.scratchFoldersTitle" [label]="resources.scratchFoldersTitle" [explanation]="resources.scratchFoldersExplanation">
   @if (isRead()) {
     <table nolConfigurationTable [attr.aria-label]="resources.scratchFoldersTitle">
       <thead>
@@ -56,5 +56,5 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
 }
-<nol-teamrun-unused-files />
+<nol-teamrun-unused-files (emptied)="focusChats()" />
 <nol-teamrun-scratch-rules [isReady]="isRead() && !isCounting()" (cleaned)="retry()" />

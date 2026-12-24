@@ -9,3 +9,7 @@
 :host {
   display: block;
 }
+
+.nol-teamrun-scratch-chats:focus {
+  outline: none;
+}
