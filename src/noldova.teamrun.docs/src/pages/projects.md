@@ -22,8 +22,10 @@ A teammate stays in its unit, and whom it reports to doesn't change; a project's
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
 The order survives a restart and shows in every window.
 
-Forgetting a project removes it and its chats from TeamRun and asks you first.
-The folder's files stay.
+Forgetting a project asks you first.
+The question says the project and every chat under it are removed from TeamRun, and that its checkpoints are deleted: the saved states of its files that a rewind can put back.
+When it has none, the question says only that the project and its chats are removed.
+The folder itself stays.
 
 ### A missing folder
 
