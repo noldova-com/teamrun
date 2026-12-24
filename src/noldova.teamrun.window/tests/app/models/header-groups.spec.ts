@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -42,6 +42,7 @@ describe("HeaderGroups", () => {
   let source: ConversationHistorySource;
   let groups: HeaderGroups;
   let folds: NameFolds;
+  let isReaderAtEnd: WritableSignal<boolean>;
 
   const build = (messages: readonly Message[], count: number): void => {
     const formatter = TestBed.inject(FormatterService);
@@ -52,7 +53,7 @@ describe("HeaderGroups", () => {
     const headers = new MessageHeaders(store, formatter, TestBed.inject(BackgroundTaskStoreService));
     groups = new HeaderGroups(rows, new ReplyGroups(t => source.rowAt(t), t => rows.isWork(t), (before, t, beforeSteer) => headers.keepsName(before, t, beforeSteer),
       () => false), headers, formatter, () => false);
-    folds = new NameFolds(rows, groups, formatter, new SourceChoices(), signal(true));
+    folds = new NameFolds(rows, groups, formatter, new SourceChoices(), isReaderAtEnd);
   };
   const partAt = (sequence: number): readonly string[] => groups.partOf(Required.of(source.heldAt(sequence))).members.map(t => t.id);
 
@@ -64,6 +65,7 @@ describe("HeaderGroups", () => {
       providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider, BackgroundTaskStoreService.provider]
     });
     store = ChatStoreService.of(context);
+    isReaderAtEnd = signal(true);
   });
 
   afterEach(() => {
@@ -106,5 +108,18 @@ describe("HeaderGroups", () => {
     await source.readAsync(60, 63);
 
     expect([1, 2].map(t => folds.foldsWhole(reply(t)))).toEqual(before);
+  });
+
+  it("keeps the last reply shown when another joins while the reader is away from the end, and folds it once they're back", () => {
+    const quiet = (sequence: number): Message => reply(sequence).withDetails([SampleData.detail(0, DetailKind.Reasoning, "I look at it.")]);
+    build([asked(0), quiet(1), quiet(2)], 3);
+    isReaderAtEnd.set(false);
+    const folded = (): readonly boolean[] => [1, 2].map(t => folds.foldsWhole(Required.of(source.heldAt(t))));
+    const alone = folded();
+    source.upsert(quiet(3));
+    const away = folded();
+    isReaderAtEnd.set(true);
+
+    expect([alone, away, folded()]).toEqual([[true, false], [true, false], [true, true]]);
   });
 });

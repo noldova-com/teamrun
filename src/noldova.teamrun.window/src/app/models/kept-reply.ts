@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class KeptReplies {
-  public constructor(public readonly ids: ReadonlySet<string>, public readonly isReaderAtEnd: boolean) {
+export class KeptReply {
+  public constructor(public readonly isKept: boolean, public readonly isReaderAtEnd: boolean) {
   }
 }
