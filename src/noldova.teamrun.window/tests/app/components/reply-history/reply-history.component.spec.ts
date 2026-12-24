@@ -730,6 +730,31 @@ describe("ReplyHistoryComponent", () => {
     expect(pages.map(t => MessagePageParams.fromJson(t.parameters).beforeSequence)).toEqual([null, 20]);
   });
 
+  it("says above the replies, without Retry, that some messages of the chat can't be read", async () => {
+    await create(ActivityViewComponent, false);
+    context.answer(MethodName.MessageActivityPage, t => {
+      const read = page(ReplyPanel.Activity, t, Resources.replyPageSize);
+      return new ReplyPage(read.replies, read.hasEarlier, read.hasLater, false, true).toJson();
+    });
+    await store.conversationInView(SampleData.conversation.id);
+
+    await Wait.until(() => expect(headers()).toHaveLength(3));
+    const line = element().querySelector(".nol-teamrun-reply-unreadable") as HTMLElement;
+    const list = element().querySelector("nol-virtual-list") as HTMLElement;
+    expect(line.textContent).toBe("TeamRun can't read some messages of this chat.");
+    expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().top);
+    expect(element().querySelector(".nol-teamrun-reply-failure")).toBeNull();
+  });
+
+  it("says that messages can't be read instead of that the chat has none", async () => {
+    await create(ActivityViewComponent, false);
+    context.answer(MethodName.MessageActivityPage, () => new ReplyPage([], false, false, false, true).toJson());
+    await store.conversationInView(SampleData.conversation.id);
+
+    await Wait.until(() => expect(texts(".nol-teamrun-reply-unreadable")).toEqual([Resources.replyHistoryUnreadable]));
+    expect(texts(".nol-teamrun-reply-empty")).toEqual([]);
+  });
+
   it("says why a page failed and reads it again on Retry", async () => {
     await create(ActivityViewComponent, false);
     context.fail(MethodName.MessageActivityPage, "The runtime is busy.");

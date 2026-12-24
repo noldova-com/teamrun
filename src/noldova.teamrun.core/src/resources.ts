@@ -4377,6 +4377,10 @@ export class Resources {
       + "WHERE total = size OR total <= ?)";
   }
 
+  public static formatReplyPlacesQuery(ascending: boolean): string {
+    return `SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? AND sequence > ? ORDER BY sequence ${ascending ? "ASC" : "DESC"}`;
+  }
+
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
     return `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", `(SELECT json_group_array(json(d.stored)) FROM ${Resources.formatStoredSteps("m")} d `
       + `WHERE json_extract(d.value, '$.kind') IS NOT '${DetailKind.Text}')`)} AS json FROM ${Resources.formatReplySource(panel)} `

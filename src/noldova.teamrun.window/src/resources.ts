@@ -1874,6 +1874,7 @@ export class Resources {
   };
   public static readonly replyHistoryLoading: string = "Loading…";
   public static readonly replyHistoryRetry: string = "Retry";
+  public static readonly replyHistoryUnreadable: string = "TeamRun can't read some messages of this chat.";
   public static readonly replyPageSize: number = 50;
   public static readonly replyEdgeRows: number = 10;
   public static readonly replyEstimate: number = 120;

@@ -12,6 +12,9 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { MessagePageRead } from "../../models/message-page-read.js";
+import type { MessageQuery } from "../../models/message-query.js";
+import type { ReplyPageRead } from "../../models/reply-page-read.js";
+import { ReplyRows } from "../../models/reply-rows.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { StepPace } from "../step-pace.js";
@@ -29,6 +32,31 @@ export class MessagePagesReader {
 
   public async readAsync(read: MessagePageRead, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     return DatabaseDamage.recoverAsync(() => this.table.queryAsync(read.query, undefined, signal), () => this.readSinglyAsync(read, signal));
+  }
+
+  public async readRepliesAsync(read: ReplyPageRead): Promise<ReplyRows> {
+    const places = await this.readableAsync(read.places);
+    if (Object.isNull(places))
+      return new ReplyRows([], true);
+    const records: DataRecord[] = [];
+    const parts = places.length === 0 ? [] : [places.map(t => t.readInteger(Resources.sequenceColumn))];
+    let hasUnreadable = false;
+    for (let part = parts.pop(); !Object.isUndefined(part) && records.length < read.limit; part = parts.pop()) {
+      const found = await this.readableAsync(read.queryAt(part, read.limit - records.length));
+      if (!Object.isNull(found))
+        records.push(...found);
+      else if (part.length === 1)
+        hasUnreadable = true;
+      else {
+        const middle = Math.ceil(part.length / 2);
+        parts.push(part.slice(middle), part.slice(0, middle));
+      }
+    }
+    return new ReplyRows(records, hasUnreadable);
+  }
+
+  private readableAsync(query: MessageQuery): Promise<readonly DataRecord[] | null> {
+    return DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.table.queryDamagedAsync(query), () => Promise.resolve(null));
   }
 
   private async readSinglyAsync(read: MessagePageRead, signal?: AbortSignal): Promise<readonly DataRecord[]> {
