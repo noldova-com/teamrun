@@ -12395,6 +12395,10 @@ export declare class TaskStart {
    * then names it when it can.
    */
   public readonly description: string | null;
+  /**
+   * For what a finished command left running, the ISO 8601 timestamp of that command's start, which the task's time counts from; `null` for any other task.
+   */
+  public readonly leftSince: string | null;
 
   /**
    * Initializes the start.
@@ -12404,10 +12408,33 @@ export declare class TaskStart {
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param hasOwnStop Whether the task has a stop of its own; `true` by default.
    * @param description What the task is for, or `null`, the default; blank is `null`.
+   * @param leftSince The start of the finished command that left the task running, or `null`, the default, for any other task.
    * @throws ArgumentException when `taskId` or `command` is blank.
    */
   public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean,
-    description?: string | null);
+    description?: string | null, leftSince?: string | null);
+
+  /**
+   * Whether the task is what a finished command left running; Core lists it but lets it hold nothing up.
+   */
+  public get isLeft(): boolean;
+
+  /**
+   * The id of the finished command that left the task running, or the task's own id for any other task.
+   */
+  public get commandId(): string;
+
+  /**
+   * Creates the start of what a finished command left running, with an id of its own beside the command's.
+   * @param commandId The provider's id of the finished command.
+   * @param command The command line, which names the task as it named the command.
+   * @param since ISO 8601 timestamp of the command's start.
+   * @param stop Ends everything the command left; rejects when something of it still runs.
+   * @param description What the command was for, or `null`, the default; blank is `null`.
+   * @returns The start.
+   * @throws ArgumentException when `command` is blank.
+   */
+  public static leftBy(commandId: string, command: string, since: string, stop: () => Promise<void>, description?: string | null): TaskStart;
 }
 
 /**

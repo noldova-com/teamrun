@@ -351,6 +351,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
+    if (start.isLeft)
+      return this.parent.onTaskStartedAsync(new TaskStart(this.idOf(start.taskId), start.command, start.stop, null, true, start.description, start.leftSince));
     this.owned.set(start.taskId, start);
     if (this.isReleased)
       this.rewatch();

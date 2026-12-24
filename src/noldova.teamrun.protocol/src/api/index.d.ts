@@ -5365,6 +5365,11 @@ export declare class BackgroundTask {
    * Why TeamRun ended the task itself, as a sentence a person reads, or `null` when it ended another way or no reason is known.
    */
   public readonly endReason: string | null;
+  /**
+   * Whether the task is what a finished command left running, such as a server it started; such a task holds nothing up,
+   * so its reply can end, the chat can change and its session can be compacted while it runs.
+   */
+  public readonly isLeft: boolean;
 
   /**
    * Initializes the task.
@@ -5382,6 +5387,7 @@ export declare class BackgroundTask {
    * @param commandCut Whether a list cut the command; `false` by default.
    * @param description What the task is for, or `null`, the default; blank is `null`.
    * @param endReason Why TeamRun ended the task itself, or `null`, the default; blank is `null`.
+   * @param isLeft Whether the task is what a finished command left running; `false` by default.
    * @throws ArgumentException when `id`, `chatId`, `messageId`, `kind`, `command` or
    * `startedAt` is blank, when a running task has an end time or an ended one has none, or when a
    * running task has an exit code.
@@ -5400,7 +5406,8 @@ export declare class BackgroundTask {
     subAgentId?: string | null,
     commandCut?: boolean,
     description?: string | null,
-    endReason?: string | null);
+    endReason?: string | null,
+    isLeft?: boolean);
 
   /**
    * Whether the task still runs.
@@ -5411,7 +5418,7 @@ export declare class BackgroundTask {
    * Reads the task from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `chatId`, `messageId`,
    * `kind`, `command`, `status`, the nullable integer `exitCode`, `startedAt`, the nullable
-   * `endedAt`, and `output`, and optionally `subAgentId`, the boolean `commandCut`, `false` when missing, and the nullable `description` and `endReason`, `null` when missing.
+   * `endedAt`, and `output`, and optionally `subAgentId`, the booleans `commandCut` and `left`, `false` when missing, and the nullable `description` and `endReason`, `null` when missing.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The task.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5422,7 +5429,7 @@ export declare class BackgroundTask {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `chatId`, `messageId`, `kind`, `command`, `status`,
-   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut` and the nullable `description` and `endReason`.
+   * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId`, `commandCut`, the nullable `description` and `endReason`, and `left`.
    */
   public toJson(): JsonObject;
 

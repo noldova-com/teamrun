@@ -753,6 +753,7 @@ export class Resources {
   public static readonly ownToolPrefix: string = "teamrun_";
   public static readonly commandCutField: string = "commandCut";
   public static readonly endReasonField: string = "endReason";
+  public static readonly leftField: string = "left";
   public static readonly afterTaskIdField: string = "afterTaskId";
   public static readonly tasksField: string = "tasks";
 

@@ -86,7 +86,7 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onTaskStartedAsync(start: TaskStart): Promise<void> {
     return this.#listener.onTaskStartedAsync(new TaskStart(start.taskId, this.#diagnostics.hide(start.command), () => this.stopAsync(start),
-      start.subAgentId, start.hasOwnStop, Object.isNull(start.description) ? null : this.#diagnostics.hide(start.description)));
+      start.subAgentId, start.hasOwnStop, Object.isNull(start.description) ? null : this.#diagnostics.hide(start.description), start.leftSince));
   }
 
   public onTaskOutput(taskId: string, text: string): void {

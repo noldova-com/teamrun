@@ -1210,6 +1210,7 @@ export class Resources {
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
+  public static readonly leftTaskSuffix: string = ":left";
   public static readonly backgroundTaskOutputInterval: number = 100;
   public static readonly backgroundTaskStopWait: number = 10000;
   public static readonly panelAnswerWait: number = 5000;
