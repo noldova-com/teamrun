@@ -40,6 +40,8 @@ Right-click selected text for more:
   Nothing is sent before you choose it.
   It needs the Browser module and shows for up to 500 characters.
 
+On a link to a file in the selected text, the menu also has the file's own rows: **Open**, and the one that shows the file in its folder.
+
 ![The menu of the selected answer: Copy, Copy as Markdown, Quote, Quote in a new chat and Search the web](/screenshots/messages-quote-menu.png)
 
 ## Who answers
