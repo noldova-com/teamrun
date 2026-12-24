@@ -25,7 +25,6 @@ import { HeldAcpClientListener } from "../../fixtures/held-acp-client-listener.f
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { ElapsedDelayTimer } from "../../fixtures/elapsed-delay-timer.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class AcpClientTests {
@@ -658,7 +657,7 @@ export class AcpClientTests {
     client.start();
     try {
       await Assert.throwsAsync(() => client.request("initialize", {}, null), Error);
-      await Wait.until(() => exits > 0, "The client did not report the agent's exit.");
+      await host.programs.reachAsync(() => exits > 0, "The client did not report the agent's exit.");
       await client.stop();
       await client.whenHandledAsync();
       await AcpClientTests.settleAsync();

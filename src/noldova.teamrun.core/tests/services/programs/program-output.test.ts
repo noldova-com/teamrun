@@ -26,7 +26,6 @@ const holder = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 90000
 holder.unref();
 holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${String(ProgramOutputTests.LENGTH)}) + " END"));`;
   private static readonly WRITES: number = 200;
-  private static readonly NEXT_OUTPUT_LIMIT: number = 5000;
   private static readonly PIECE_COST: number = 1;
 
   @TestMethod
@@ -64,8 +63,8 @@ holder.once("spawn", () => process.stdout.write(holder.pid + " " + "x".repeat(${
       await ProgramOutput.readRestAsync(program.stdout);
 
       const [, body, end] = output.split(" ");
-      await once(program.stdout, "data", { signal: AbortSignal.timeout(ProgramOutputTests.NEXT_OUTPUT_LIMIT) });
-      Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END"]), JSON.stringify([body?.length, end]));
+      const next = await Promise.race([once(program.stdout, "data").then(() => "output"), once(program.stdout, "end").then(() => "end")]);
+      Assert.areEqual(JSON.stringify([ProgramOutputTests.LENGTH, "END", "output"]), JSON.stringify([body?.length, end, next]));
     }
     finally {
       program.stdout.destroy();
