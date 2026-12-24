@@ -448,6 +448,7 @@ export class Resources {
   public static readonly grokDisplayName: string = "Grok";
   public static readonly acpMetaField: string = "_meta";
   public static readonly fxMetaField: string = "fx";
+  public static readonly fxOwnServersField: string = "profileMcpServers";
   public static readonly fxSteerField: string = "steer";
   public static readonly fxSteeringField: string = "steering";
   public static readonly fxAbsorbedSteering: string = "absorbed";
@@ -3408,7 +3409,9 @@ export class Resources {
   public static readonly cursorOwnServersSwitchAbility: string = "it always reads your own servers' file and can't be told to skip it";
   public static readonly antigravityOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off until Antigravity is shown to read a profile's servers";
   public static readonly piOwnServersSwitchAbility: string = "they run as you set them up in Pi, and TeamRun can't switch them";
-  public static readonly fxOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off";
+  public static readonly fxOwnServersSwitchAbility: string = "its session's profileMcpServers option; a project's .mcp.json you approved in fx loads either way";
+  public static readonly museOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off";
+  public static readonly acpAgentOwnServersSwitchAbility: string = "the agent protocol has no way to tell an agent to load or skip its own servers";
   public static readonly copilotOwnServersListAbility: string = "its files";
   public static readonly grokOwnServersListAbility: string = "x.ai/mcp/list";
   public static readonly cursorOwnServersListAbility: string = "your ~/.cursor/mcp.json; a project's .cursor/mcp.json isn't listed";
@@ -3470,7 +3473,7 @@ export class Resources {
     "setup-bedrock", "setup-vertex", "simplify", "skill-doctor", "skills", "slides", "stats", "status", "statusline", "stickers", "stop", "subtask", "tasks", "team-onboarding",
     "teleport", "terminal-setup", "theme", "tui", "ultraplan", "ultrareview", "update-config", "upgrade", "usage", "usage-credits", "verify", "vim", "voice", "web-setup",
     "workflow-authoring", "workflows"];
-  public static readonly fxSeveralAccountsAbility: string = "it keeps everything in one folder and can't be pointed at another, so TeamRun takes one fx per computer";
+  public static readonly fxSeveralAccountsAbility: string = "TeamRun doesn't support this for it yet; it uses the .fx in your home folder, so TeamRun takes one fx per computer";
   public static readonly fxChooseSpeedAbility: string = "Standard or Fast, from its session's Fast Mode option, set before each turn; its Ultra mode isn't offered, since fx's listing doesn't say which models support it";
   public static readonly fxChooseContextAbility: string = "it offers no context size";
   public static readonly fxOwnServersListAbility: string = "your ~/.fx/mcp.json; a project's .mcp.json isn't listed, even once approved";

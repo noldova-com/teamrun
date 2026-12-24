@@ -96,7 +96,7 @@ export interface IAcpAgent {
   readSignInMethod(initialized: JsonReader): string | null;
   readEffort(session: JsonReader): string | null;
   memberOf(value: string, name: string): AcpModelMember | null;
-  sessionMeta(requested: RequestedSettings): JsonObject | null;
+  sessionMeta(requested: RequestedSettings, usesOwnServers: boolean): JsonObject | null;
   formatUnsupported(version: string | null): string | null;
   formatSignIn(provider: Provider | null): string;
   formatStopped(reason: string): string;
