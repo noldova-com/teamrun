@@ -33,12 +33,12 @@ export class ChatFileReferences implements ILinkReferenceSource {
     this.rootPath = rootPath;
   }
 
-  public static of(store: ChatStoreService, chatId: Signal<string>, rootPath: Signal<string | null>, isWritten: Signal<boolean>): Signal<ILinkReferenceSource | null> {
+  public static of(store: ChatStoreService, chatId: Signal<string>, rootPath: Signal<string | null>, ...renewals: readonly Signal<boolean>[]): Signal<ILinkReferenceSource | null> {
     const linkedFolders = computed(() => store.linkedFoldersKeyOf(chatId()));
     return computed(() => {
       const root = rootPath();
       linkedFolders();
-      isWritten();
+      renewals.forEach(t => t());
       return Object.isNull(root) ? null : new ChatFileReferences(store, chatId(), root);
     });
   }

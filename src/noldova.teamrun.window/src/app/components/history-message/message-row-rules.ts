@@ -347,7 +347,7 @@ export abstract class MessageRowRules {
   private readonly chatId: Signal<string> = computed(() => this.message().chatId);
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.chatId()));
   private readonly linkRootPath: Signal<string | null> = computed(() => this.isPerson() ? null : this.rootPath());
-  private readonly fileReferences: Signal<ILinkReferenceSource | null> = ChatFileReferences.of(this.store, this.chatId, this.linkRootPath, computed(() => !this.isActive()));
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = ChatFileReferences.of(this.store, this.chatId, this.linkRootPath, this.isActive);
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => MessageRowRules.cardOf(this.onlyLinkRead()));

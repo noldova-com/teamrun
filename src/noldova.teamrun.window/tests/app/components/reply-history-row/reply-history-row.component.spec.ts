@@ -772,6 +772,30 @@ describe("ReplyHistoryRowComponent", () => {
     expect(block().references()).not.toBe(source);
   });
 
+  it("looks for a linked file again when a finished reply's step is opened again, so a file a later reply wrote is found", async () => {
+    void store.initialize();
+    await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
+    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Reasoning, "Weighing the fix.\nIt goes into [the notes](notes.md).", null, SampleData.timestamp)]);
+    await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+    fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+    await fixture.whenStable();
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a")).not.toBeNull(), MarkdownWait.coldImport);
+    await store.readLinkedFileAsync("c1", "D:\\repo\\notes.md");
+    await fixture.whenStable();
+    const missing = element().querySelector(".call-thought a.nol-link-reference-chip");
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a")).toBeNull());
+    context.answer(MethodName.LinkedFileRead, u => new LinkedFile("notes.md", "repo", "# Notes", SampleData.timestamp, LinkedFileReadParams.fromJson(u).path).toJson());
+
+    await click("nol-teamrun-activity-block button.call-row");
+    await Wait.until(() => expect(element().querySelector(".call-thought a.nol-link-reference-chip")).not.toBeNull());
+
+    expect(missing).toBeNull();
+  });
+
   it("opens a file a thought links to in the Activity panel from the chat's folder, without choosing the row", async () => {
     void store.initialize();
     await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
