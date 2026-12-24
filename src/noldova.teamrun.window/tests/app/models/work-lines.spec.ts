@@ -92,6 +92,7 @@ describe("WorkLines", () => {
 
     expect(lines.map(t => Object.isNull(t))).toEqual([false, false, true, true]);
     expect([work.runOf(answerAt(9, "m0")) === lines[1], work.runOf(answerAt(12, "m13"))]).toEqual([true, null]);
+    expect(work.isUnderLine(answerAt(18, "m0"))).toBe(false);
     expect(work.runOf(new Message("gone", "c3", 18, MessageAuthor.User, null, MessageStatus.Completed, [], null, at, null, at))).toBeNull();
   });
 
