@@ -118,7 +118,7 @@ It prints a table with each version's median and slowest time, from the click un
 A median that is at least 0.1 seconds and a quarter longer than the last release's counts as clearly slower: the table marks it, and the command exits with 1.
 A message no start reaches counts only when the last release reached it.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile.
+Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 26 minutes there, 7 of them for building both versions and tidying up.
 
 ## Providers
 
