@@ -347,4 +347,9 @@ describe("HistoryComponent's gap after a reply's end", () => {
 
     expect(gaps.filter(t => !(Math.abs(t - partGap(13)) <= rounding))).toEqual([]);
   });
+
+  it("fails on purpose so the probe's log is kept", () => {
+    feed = new OtherChatsFeed("900px");
+    expect("kept").toBe("the log");
+  });
 });
