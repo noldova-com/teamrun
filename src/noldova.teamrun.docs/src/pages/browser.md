@@ -17,6 +17,7 @@ It opens any public site, as any browser does.
 Type words instead of an address and press Enter: TeamRun searches for them with DuckDuckGo, or with the engine you choose under **Search engine** in Settings, on the **Browser** page.
 As you type, a list under the field shows what Enter does, then the open pages, your [bookmarks](#keep-a-page-as-a-bookmark) and the [pages you visited](#find-a-page-you-visited) that match.
 Choose an open page to go to its tab, or a bookmark or a visited page to open it.
+Chosen in the chat's Browser page, it opens there, so the chat's teammates can read the page and its whole address, and its site joins those they may open.
 
 ![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, two open tabs, Trail closures and Trail news, and the visited page Trail maps](/screenshots/browser-address-list.png)
 
@@ -78,8 +79,8 @@ Pages in a chat's Browser page and pages a teammate opened aren't kept, and Team
 
 To remove pages from it:
 
-- **Remove from history** in a row's menu, or the Delete key, removes one page;
-- the row's menu also removes everything from its site;
+- the cross at the end of a row, **Remove from history**, or the Delete key removes one page;
+- the row's menu removes everything from its site;
 - **Clear history…** removes all of it, and you stay signed in to your sites;
 - **Clear browsing data…**, in the **More** menu of a tab of your own, also signs you out of the sites you opened in your own tabs.
   Your bookmarks stay.

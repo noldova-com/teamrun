@@ -26,6 +26,8 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **The browser's history:** the addresses and titles of the pages you visit in tabs of your own are kept for 90 days, on your computer only, in a file of their own that is in no backup of TeamRun's.
   Pages of a chat's Browser page and pages a teammate opened aren't in it.
   A page you remove is overwritten in the file about a second later; if another program is using the file just then, TeamRun tries again until it's done.
+  A page that only got older than 90 days leaves the list without that, so parts of it can stay in the file until you next remove something.
+  After you remove a site or the whole history, the file keeps the names of the removed sites that the address field completed until then, so that it stops completing them; a name goes when you type an address there, or press a link to it, again.
   Turn off **Save history** in [Settings](settings.md) to add no new pages.
   [Find a page you visited](browser.md#find-a-page-you-visited) says how to remove them.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
