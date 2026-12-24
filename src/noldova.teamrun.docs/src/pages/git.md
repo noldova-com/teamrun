@@ -142,6 +142,8 @@ Signed out, offline, or with the GitHub module off, a link stays a plain link, a
 
 ![The same reply with the commit's card open: Commit, the repository and commit, Fix the greeting, its author, +12 −3 and 2 files](/screenshots/git-commit-card.png)
 
+![A reply with a chip for a branch, its card open: the branch fix-greeting, its latest commit and its open pull request](/screenshots/git-branch-card.png)
+
 ## In the Organization view
 
 A teammate's card can show its **Git branch** and **Pull requests**: see [Choose what cards show](organization.md#choose-what-cards-show).

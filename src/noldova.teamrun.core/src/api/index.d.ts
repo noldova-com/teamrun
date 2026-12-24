@@ -251,7 +251,8 @@ import type {
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams,
-  WrittenTime
+  WrittenTime,
+  LinkTarget
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -21532,9 +21533,10 @@ export declare class ChatScratchService implements IChatScratchService {
   /**
    * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
    * @param log Where an item the trash failed on is noted, without its name.
+   * @param createLinks Creates the reader of the links' targets for each reading of a folder.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
-    log?: ILog | null, timer?: ITimer);
+    log?: ILog | null, timer?: ITimer, createLinks?: () => LinkTargets);
   public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public findLastUseAsync(chatId: string): Promise<string | null>;
   public isInUseAsync(chatId: string): Promise<boolean>;
@@ -21656,6 +21658,39 @@ export declare class UnusedFilesService implements IUnusedFilesService {
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
   public deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
+}
+
+/** The folders of this computer where a network drive is mounted, on Linux and macOS, from the system's own table, so no drive is asked. */
+export declare class NetworkMounts {
+  /**
+   * @param platform The platform whose table it reads; this process's by default.
+   * @param readTableAsync Gives the system's table of mounts; `NetworkMounts.tableOfAsync` by default.
+   */
+  public constructor(platform?: string, readTableAsync?: () => Promise<string>);
+  /** Reads the system's table of mounts: `/proc/self/mountinfo` on Linux, and what `/sbin/mount` prints on macOS. */
+  public static tableOfAsync(platform: string): Promise<string>;
+  /** Gives the folders, or `null` when the table can't be read. The table is read once. */
+  public readAsync(): Promise<readonly string[] | null>;
+}
+
+/** Reads where the links in one folder lead, for one reading of that folder: what it learns about drives is kept until then. */
+export declare class LinkTargets {
+  /**
+   * @param platform The platform whose rules decide what is on the network; this process's by default.
+   * @param mounts The folders where a network drive is mounted, for Linux and macOS.
+   * @param walk Follows a path on Windows up to a network share.
+   */
+  public constructor(platform?: string, mounts?: NetworkMounts, walk?: ShareWalk);
+  /** Wraps a question about a drive letter so that each letter is asked about once. */
+  public static askingOnce(askAsync?: (letter: string) => Promise<string | null>): (letter: string) => Promise<string | null>;
+  /**
+   * Reads where a link leads and what is there. A target on a network drive, or behind a link to one, isn't looked at and is `Unknown`, as is one
+   * that can't be read; a network drive the folder itself is on is asked.
+   * @param folder The folder that holds the link.
+   * @param name The link's name in it.
+   * @returns The target, or `null` when the link itself can't be read.
+   */
+  public findAsync(folder: string, name: string): Promise<LinkTarget | null>;
 }
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */

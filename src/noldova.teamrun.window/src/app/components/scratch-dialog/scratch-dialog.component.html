@@ -37,11 +37,11 @@ LICENSE file in the root directory of this source tree.
             <div #item class="nol-teamrun-scratch-row nol-teamrun-scratch-item" (mousedown)="hold($event)" (click)="press(item, $event)">
               <nol-checkbox [checked]="isPicked(row)" [disabled]="isBusy()" [label]="row.label" (checkedChange)="pick(row, $event)" />
               <span class="nol-teamrun-scratch-name">
-                <nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" />
+                <span class="nol-teamrun-scratch-icon"><nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" /></span>
                 <span class="nol-teamrun-scratch-text">
                   <span class="nol-teamrun-scratch-label" [nolTooltip]="row.label" [nolTooltipTruncated]="true">{{ row.label }}</span>
-                  @if (row.isLink) {
-                    <span class="nol-teamrun-scratch-line">{{ resources.scratchLinkNote }}</span>
+                  @if (row.shortcut; as shortcut) {
+                    <span class="nol-teamrun-scratch-line nol-teamrun-scratch-shortcut" [nolTooltip]="row.place">{{ shortcut }}</span>
                   }
                   @if (refused().has(row.name)) {
                     <span class="nol-teamrun-scratch-line nol-teamrun-scratch-refused">{{ resources.scratchItemRefused }}</span>

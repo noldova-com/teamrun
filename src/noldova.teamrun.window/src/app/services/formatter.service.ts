@@ -395,6 +395,10 @@ export class FormatterService {
     return FormatterService.offers(detail, ReplyAction.SignIn);
   }
 
+  public offersRestore(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.RestoreBackup);
+  }
+
   public failedSessionOf(detail: MessageDetail): string | null {
     const session = FormatterService.payloadOf(detail)?.[ProtocolResources.nativeSessionIdField];
     return Object.isString(session) ? session : null;

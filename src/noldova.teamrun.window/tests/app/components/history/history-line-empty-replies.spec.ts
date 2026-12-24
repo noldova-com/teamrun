@@ -11,6 +11,7 @@ import { userEvent } from "vitest/browser";
 
 import { Resources } from "../../../../src/resources";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -19,10 +20,10 @@ import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
 describe("HistoryComponent with the empty replies of a line", () => {
-  const check = "nol-teamrun-work-line .empty-reply";
+  const line = ".work-open";
   let feed: OtherChatsFeed;
   const listed = (): readonly string[] => feed.shownTexts(".work-entry .work-text");
-  const state = (): readonly (string | null)[] => feed.all(`${check}, .work-open`).map(t => t.getAttribute("aria-expanded"));
+  const state = (): readonly (string | null)[] => feed.all(line).map(t => t.getAttribute("aria-expanded"));
   const stepped = (minute: number): readonly MessageDetail[] => [...LineSteps.timed(LineSteps.ran, minute), SampleData.detail(9, DetailKind.Text, ".")];
 
   beforeEach(() => {
@@ -31,25 +32,23 @@ describe("HistoryComponent with the empty replies of a line", () => {
 
   afterEach(() => feed.release());
 
-  it.each([1, 2, 4, 20])("shows one check for %s messages whose replies were all empty, which opens and closes the group with no row for them", async count => {
+  it.each([1, 2, 4, 20])("opens and closes a group of %s messages whose replies were all empty, with no row for them", async count => {
     for (let index = 0; index < count; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(index % 2 === 0 ? "." : "", index);
     await feed.openAsync();
-    const closed = [feed.all(check).length, feed.all(check)[0]?.getAttribute("aria-label"), state(), feed.messageIds().length];
-    const shifts = await PartShifts.inWindowAsync([new WatchedPart("check", () => feed.all(check)[0]),
-      new WatchedPart("line", () => feed.all(".work-open")[0])], () => feed.clickAsync(check));
+    const closed = [state(), feed.messageIds().length];
+    const shifts = await PartShifts.inWindowAsync([new WatchedPart("line", () => feed.all(line)[0])], () => feed.clickAsync(line));
     const opened = [listed(), state(), feed.messageIds().length];
-    await feed.clickAsync(check);
+    await feed.clickAsync(line);
 
-    expect(closed).toEqual([1, count === 1 ? "1 empty reply" : `${String(count)} empty replies`, ["false", "false"], 0]);
-    expect(opened).toEqual([Array.from({ length: count }, (_, index) => `From Bob · Ping ${String(index)}?`),
-      ["true", "true"], 0]);
-    expect([listed(), state()]).toEqual([[], ["false", "false"]]);
+    expect(closed).toEqual([["false"], 0]);
+    expect(opened).toEqual([Array.from({ length: count }, (_, index) => `From Bob · Ping ${String(index)}?`), ["true"], 0]);
+    expect([listed(), state()]).toEqual([[], ["false"]]);
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
   });
 
-  it.each(["Open", "Folded"].flatMap(setting => [1, 2, 3].flatMap(heads => [check, ".work-open"].map(control => [setting, heads, control] as const))))(
-    "closes and opens a line, %s by default, that joined from %s lines, also after a split and a rejoin, by %s", async (setting, heads, control) => {
+  it.each(["Open", "Folded"].flatMap(setting => [1, 2, 3].map((heads): [string, number] => [setting, heads])))(
+    "closes and opens a line, %s by default, that joined from %s lines, also after a split and a rejoin", async (setting, heads) => {
       const isOpen = setting === "Open";
       feed.set(Resources.emptyRepliesSetting, []).set(Resources.otherChatMessagesSetting, setting);
       for (const [index, name] of ["Bob", "Alice", "Carol"].slice(0, heads).entries())
@@ -59,7 +58,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
         await feed.changeAsync(Resources.emptyRepliesSetting, ["."]);
         const states = [state().join()];
         for (let click = 0; click < 3; click++) {
-          await feed.clickAsync(control);
+          await feed.clickAsync(line);
           states.push(state().join());
         }
         return states;
@@ -71,34 +70,22 @@ describe("HistoryComponent with the empty replies of a line", () => {
       const rejoined = await statesAsync();
       await feed.changeAsync(Resources.emptyRepliesSetting, []);
 
-      const both = (shown: boolean): string => `${String(shown)},${String(shown)}`;
       const each = (shown: boolean): readonly string[] => Array.from({ length: heads }, () => String(shown));
       expect([before, split, state()]).toEqual([each(isOpen), each(!isOpen), each(isOpen)]);
-      const turns = (first: boolean): readonly string[] => [first, !first, first, !first].map(both);
+      const turns = (first: boolean): readonly string[] => [first, !first, first, !first].map(String);
       expect([joined, rejoined]).toEqual([turns(isOpen), turns(!isOpen)]);
     });
-
-  it("lists in its tooltip every empty reply, who answered, when and for how long, also one that ran steps", async () => {
-    feed.from("Bob", "One?", 1).reply(".", 2).from("Alice", "Two?", 3).replyWith(LineSteps.timed(LineSteps.ran, 3), 3).from("Carol", "Three?", 4).reply("", 5);
-    await feed.openAsync();
-    const shown = feed.all(check);
-    await userEvent.hover(Required.of(shown[0]));
-    const tooltip = (): string | undefined => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim();
-    await Wait.until(() => expect(tooltip()).toContain("Lead · 12:02 PM · 1s"));
-
-    expect([shown.length, tooltip()]).toEqual([1, ["12:02", "12:03", "12:05"].map(t => `Lead · ${t} PM · 1s`).join(Resources.teammateDocumentSeparator)]);
-  });
 
   it("lists the thought and the steps of an empty reply in the opened group, and no row for its missing text", async () => {
     feed.from("Bob", "One?", 1).thought(".", 1).from("Alice", "Two?", 2).replyWith(stepped(2), 2).from("Carol", "Three?", 3).reply(".", 3);
     await feed.openAsync();
-    await feed.clickAsync(".work-open");
+    await feed.clickAsync(line);
     const rows = listed();
 
     expect(rows.map(t => t.startsWith("From "))).toEqual([true, false, true, false, true]);
     expect(rows).not.toContain("Lead · Empty reply");
     expect(rows.filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
-    expect([feed.all(check).length, feed.messageIds()]).toEqual([1, []]);
+    expect(feed.messageIds()).toEqual([]);
   });
 
   it.each([
@@ -108,21 +95,21 @@ describe("HistoryComponent with the empty replies of a line", () => {
     const timed = LineSteps.timed(steps, 2);
     feed.from("Bob", "One?", 1).from("Alice", "Two?", 2).replyWith(timed, 2, MessageStatus.Running);
     await feed.openAsync();
-    await feed.clickAsync(".work-open");
+    await feed.clickAsync(line);
     const running = listed();
-    const shifts = await PartShifts.inWindowAsync([new WatchedPart("line", () => feed.all(".work-open")[0]),
+    const shifts = await PartShifts.inWindowAsync([new WatchedPart("line", () => feed.all(line)[0]),
       ...rows.map((row, index) => new WatchedPart(row, () => feed.all(".work-entry")[index])),
       new WatchedPart("the list's end", () => feed.all(".work-entries")[0], true)],
     () => feed.putAsync(2, "m1", [...timed, SampleData.detail(9, DetailKind.Text, ".")], MessageStatus.Completed, 2));
 
-    expect([running, listed(), feed.all(check).length]).toEqual([rows, rows, 1]);
+    expect([running, listed()]).toEqual([rows, rows]);
     expect(shifts.filter(t => !t.endsWith(" 0 px"))).toEqual([]);
   });
 
   it("has no empty row in the list of a background command's reply, which has only steps", async () => {
     feed.own("Run the tests.", 0).reply("They run.", 0).taskEnded(ProtocolResources.wakeCommandTask, 3, "m1", stepped(3));
     await feed.openAsync();
-    await feed.clickAsync(check);
+    await feed.clickAsync(line);
 
     expect([listed().length > 1, listed().some(t => t.startsWith("From ")), listed().includes("Lead · Empty reply")]).toEqual([true, false, false]);
   });
@@ -131,7 +118,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
     feed.from("Bob", "One?", 1).reply(".", 1).from("Alice", "Two?", 2)
       .replyWith(LineSteps.timed([SampleData.detail(0, DetailKind.Note, "The reply was cancelled.")], 2), 2, MessageStatus.Cancelled);
     await feed.openAsync();
-    await feed.clickAsync(".work-open");
+    await feed.clickAsync(line);
 
     expect(listed()).toEqual(["From Bob · One?", "From Alice · Two?", "The reply was cancelled."]);
   });
@@ -140,7 +127,7 @@ describe("HistoryComponent with the empty replies of a line", () => {
     feed.from("Bob", "One?", 1).reply(".", 1).from("Alice", "Two?", 2).replyWith([], 2, MessageStatus.Failed);
     await feed.openAsync();
     const closed = feed.messageIds();
-    await feed.clickAsync(".work-open");
+    await feed.clickAsync(line);
 
     expect([closed, feed.messageIds()]).toEqual([["m3"], ["m3"]]);
     expect(listed()).toEqual(["From Bob · One?", "From Alice · Two?"]);
@@ -151,14 +138,13 @@ describe("HistoryComponent with the empty replies of a line", () => {
     const before: ReadonlyMap<string, readonly MessageDetail[]> = new Map([["nothing", []], ["a thought", [LineSteps.thought]],
       ["steps", LineSteps.ran.slice(1)], ["a thought and steps", LineSteps.ran], ["a thought, steps and a sent message", LineSteps.all]]);
     const detailsOf = (kind: string, minute: number): readonly MessageDetail[] => [...LineSteps.timed(Required.of(before.get(kind)), minute), ...said(9)];
-    const opened = async (): Promise<readonly (string | number | boolean)[]> => {
-      const label = feed.all(check).map(t => t.getAttribute("aria-label")).join();
-      await feed.clickAsync(check);
-      return [label, listed().filter(t => t === "Lead · Empty reply").length, listed().length > 0, feed.messageIds().length];
+    const opened = async (): Promise<readonly (number | boolean)[]> => {
+      await feed.clickAsync(line);
+      return [listed().filter(t => t === "Lead · Empty reply").length, listed().length > 0, feed.messageIds().length];
     };
 
     it.each([...before.keys()].flatMap(kind => [true, false].map(isLastTextOnly => [kind, isLastTextOnly] as const)))(
-      "counts one after %s, alone on its line and beside others, with only the last text shown: %s", async (kind, isLastTextOnly) => {
+      "has no row for one after %s, alone on its line and beside others, with only the last text shown: %s", async (kind, isLastTextOnly) => {
         feed.set(Resources.showLastTextOnlySetting, isLastTextOnly).from("Bob", "One?", 1).replyWith(detailsOf(kind, 1), 1);
         await feed.openAsync();
         const closed = feed.messageIds().length;
@@ -166,19 +152,19 @@ describe("HistoryComponent with the empty replies of a line", () => {
         await feed.from("Alice", "Two?", 2).receiveAsync();
         await feed.putAsync(3, "m2", detailsOf("nothing", 2), MessageStatus.Completed, 2);
         await feed.from("Carol", "Three?", 3).receiveAsync();
-        const mixed = [feed.all(check).map(t => t.getAttribute("aria-label")), listed().filter(t => t === "Lead · Empty reply").length];
+        const mixed = [listed().includes("Lead · Empty reply"), listed().includes("From Alice · Two?")];
 
-        expect([closed, alone]).toEqual([0, ["1 empty reply", 0, true, 0]]);
-        expect(mixed).toEqual([["2 empty replies"], 0]);
+        expect([closed, alone]).toEqual([0, [0, true, 0]]);
+        expect(mixed).toEqual([false, true]);
         expect(listed().filter(t => t === "." || t.endsWith("· ."))).toEqual([]);
       });
 
     it.each([ProtocolResources.wakeCommandTask, ProtocolResources.wakeSubAgentTask].flatMap(task => [...before.keys()].map(kind => [task, kind] as const)))(
-      "counts one on the line of a finished %s, after %s", async (task, kind) => {
+      "has no row for one on the line of a finished %s, after %s", async (task, kind) => {
         feed.own("Run the tests.", 0).reply("They run.", 0).taskEnded(task, 3, "m1", detailsOf(kind, 3));
         await feed.openAsync();
 
-        expect(await opened()).toEqual(["1 empty reply", 0, true, 2]);
+        expect(await opened()).toEqual([0, true, 2]);
       });
   });
 
@@ -206,10 +192,10 @@ describe("HistoryComponent with the empty replies of a line", () => {
         for (const details of kind === "all of them" ? replies.values() : [Required.of(replies.get(kind))])
           feed.from("Bob", "Any news?", 1).replyWith(details, 1).measured(12_000, 3_400);
         await feed.openAsync();
-        await pointAsync(`.work-open, ${check}`);
-        await feed.clickAsync(".work-open");
+        await pointAsync(line);
+        await feed.clickAsync(line);
         const rows = feed.all(".work-entry").length;
-        await pointAsync(`.work-open, ${check}, .work-entry`);
+        await pointAsync(`${line}, .work-entry`);
 
         expect([found, rows >= (kind === "all of them" ? 6 : kind === "a text of the setting" ? 1 : 2)]).toEqual([[], true]);
         if (!isUnderReply)
@@ -219,20 +205,12 @@ describe("HistoryComponent with the empty replies of a line", () => {
       });
   });
 
-  it.each([MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Running])(
-    "doesn't count a reply without a text that is %s", async status => {
-      feed.from("Bob", "One?", 1).replyWith(LineSteps.timed(LineSteps.ran, 1), 1, status);
-      await feed.openAsync();
-
-      expect(feed.all(check)).toEqual([]);
-    });
-
-  it("doesn't count a reply whose last text says something, or whose earlier steps aren't read yet", async () => {
+  it("keeps the last text of a reply that thought after it, beside a reply whose earlier steps aren't read yet", async () => {
     feed.from("Bob", "One?", 1).replyWith([SampleData.detail(0, DetailKind.Text, "Done."), SampleData.detail(1, DetailKind.Reasoning, "That's all.")], 1)
       .from("Alice", "Two?", 2).replyWith(LineSteps.timed(LineSteps.ran, 2), 2).leaveOutSteps();
     await feed.openAsync();
 
-    expect(feed.all(check)).toEqual([]);
+    await Wait.until(() => expect(feed.shownTexts("nol-teamrun-history-message .nol-markdown-view")).toContain("Done."), MarkdownWait.coldImport);
   });
 
   it("shows an empty reply to a message with a note once a jump goes to it, and keeps it hidden until then", async () => {
@@ -244,12 +222,12 @@ describe("HistoryComponent with the empty replies of a line", () => {
     expect([closed, feed.messageIds()]).toEqual([["m2", "m3"], ["m1", "m2", "m3"]]);
   });
 
-  it("shows the check on the line of a background command whose reply says nothing", async () => {
+  it("opens the line of a background command whose reply says nothing, with only the command in it", async () => {
     feed.own("Run the tests.", 0).reply("They run.", 0).taskWake(".", 3);
     await feed.openAsync();
-    const closed = feed.all(check).length;
-    await feed.clickAsync(check);
+    const closed = state();
+    await feed.clickAsync(line);
 
-    expect([closed, state(), listed()]).toEqual([1, ["true", "true"], ["Run the tests"]]);
+    expect([closed, state(), listed()]).toEqual([["false"], ["true"], ["Run the tests"]]);
   });
 });

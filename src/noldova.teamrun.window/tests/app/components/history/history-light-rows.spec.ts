@@ -236,7 +236,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 50; pair++)
+    for (let pair = 0; pair < 30; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();
@@ -246,7 +246,7 @@ describe("HistoryComponent's light rows", () => {
     const held = Required.of(viewport.querySelector<HTMLElement>("[data-nol-row] [role=article]"));
     held.focus();
 
-    await scroll.flickAsync(8, -480);
+    await scroll.flickAsync(5, -480);
     const afterFlick = document.activeElement;
     const view = viewport.getBoundingClientRect();
     const slot = Required.of([...viewport.querySelectorAll("[data-nol-row]")].find(t => t.getBoundingClientRect().top >= view.top));

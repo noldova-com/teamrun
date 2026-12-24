@@ -253,12 +253,12 @@ A reply with something to read ends the group: the message it answers stays in t
 A reply to one of these messages stays in its line from its first moment.
 While it works, the line says what it does, such as **Running a command…**, or shows the words it writes, with a green dot before them and **Stop** at the end.
 Stop stops every reply that works in the line; with more than one, its tooltip names their teammates.
-While any reply in the line works or asks for a permission, the line says **working for** and the time since the first one started, and shows no check; its range runs to the current minute.
-Only once all of them ended does it say **worked for** with the total time of the replies in the line, and the check; a reply that stays on a row of its own, such as one that asked for a permission, keeps its time there.
+While any reply in the line works or asks for a permission, the line says **working for** and the time since the first one started; its range runs to the current minute.
+Only once all of them ended does it say **worked for** with the total time of the replies in the line; a reply that stays on a row of its own, such as one that asked for a permission, keeps its time there.
 While background tasks or sub-agents of its replies run and no name of theirs stands over the line, the line says how many at its end, after **Stop**, such as **1 task running**, as a [name row](approving.md#when-a-reply-ends) does.
 Under their teammate's name, the name row counts them.
 A line under another teammate's name keeps its own count.
-The count stays once the reply ended, for as long as the work runs, beside **worked for** and the check.
+The count stays once the reply ended, for as long as the work runs, beside **worked for**.
 Select it to open the **Background tasks** or **Sub-agents** panel at that work.
 
 ![A line of five messages from Bob and Carol that says working for 1s and Running a command, with Stop at its end](/screenshots/messages-grouped-working.png)
@@ -291,21 +291,16 @@ A message with a note under it, such as why a chat wasn't woken, always keeps it
 
 A finished reply in a line is empty when it has no last text, or its last text is listed under **Settings › TeamRun › Treat as an empty reply**, such as `.`.
 It doesn't matter whether it ran steps, thought or sent messages before that.
-Once every reply in it ended, a line with such a reply has one check beside its time, however many of its replies were empty, also the line of a finished sub-agent or background task.
-A line that counts a failed background task, such as **3 tasks · 1 failed**, has no check.
 A reply that failed, was stopped or still works doesn't count.
-Point at the check to see who answered, when and how long each took.
-Select it to open the group; select the check or the line again to close it.
-The opened group shows the messages, the steps and what a teammate thought, and has no row for a reply that was empty.
+The opened line shows the messages, the steps and what a teammate thought, and has no row for a reply that was empty.
+An empty reply to a message with a note under it shows under that message while you have the message open.
 A finished background task of Claude Code that has no line of its own leaves no row when the reply it started says nothing.
 
 A reply to another chat's message or to a background task that ran steps, changed files or sent messages shows, unless a line holds it, but without a last text that counts as empty.
 Its result is then the last text before that one.
 A reply that failed, was stopped, waits for your approval or has a note shows its text too, and a reply to your own message always does, even when it says only `.`.
 
-![Three messages from Bob, Carol and Alice folded into one line with a check that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line with a check beside its time](/screenshots/messages-grouped.png)
-
-![An open line of three messages from Bob, Carol and Alice with one check beside its time for Lead's two empty replies](/screenshots/messages-grouped-check.png)
+![Three messages from Bob, Carol and Alice folded into one line that counts one sent message, Lead's answer about the lake detour under it, and a later message from Bob in its own line](/screenshots/messages-grouped.png)
 
 One teammate's replies in a row stand under one avatar and name, also with a line between them.
 Once they ended, the name row's time worked and its buttons speak for the replies above the first such line, and each line's row for [the replies right under it](#a-replys-name-row).

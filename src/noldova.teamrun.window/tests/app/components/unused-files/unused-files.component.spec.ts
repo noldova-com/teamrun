@@ -7,10 +7,13 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { ErrorCode, MethodName, UnusedCheckpoints, UnusedCheckpointsOutcome, UnusedFilesCleanParams, UnusedFilesKind } from "@noldova/teamrun.protocol";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { UnusedFilesComponent } from "../../../../src/app/components/unused-files/unused-files.component";
 import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
@@ -18,6 +21,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { Resources } from "../../../../src/resources";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -283,5 +287,30 @@ describe("UnusedFilesComponent", () => {
 
     expect(chat.unusedReads).toEqual([UnusedFilesKind.Attachments]);
     expect(context.allParametersOf(MethodName.UnusedCheckpointsList)).toEqual([]);
+  });
+
+  describe("in Settings' page", () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+
+    afterEach(async () => {
+      AppearanceFixture.reset();
+      await page.viewport(viewport.width, viewport.height);
+    });
+
+    for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+      for (const width of [1100, 420])
+        it(`stands every part of a row on its first line in a ${width}px window (${mode})`, async () => {
+          await page.viewport(width, 700);
+          AppearanceFixture.apply(DefaultTheme.theme, mode);
+          create(() => {
+            chat.checkpoints = [new UnusedCheckpoints("p1", "/home/ada/work/old-trail-site", 1024)];
+          });
+          await readAll();
+
+          const row = PartReads.one(element(), ".nol-teamrun-unused-row");
+          expect(PartReads.text(row, ".nol-teamrun-scratch-chat-place")).toBe("/home/ada/work/old-trail-site");
+          FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size"]);
+          FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
+        });
   });
 });

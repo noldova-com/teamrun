@@ -8,7 +8,8 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchItem,
+import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, LinkTarget,
+  LinkTargetKind, MethodName, ScratchItem,
   ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, type UnusedCheckpoints, UnusedCheckpointsDeleteParams,
   UnusedCheckpointsDeleteResult, UnusedCheckpointsOutcome, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
@@ -45,8 +46,8 @@ export class ScratchChat {
     return new ScratchItem(name, ScratchItemKind.Folder, null, "2026-03-01T16:40:00");
   }
 
-  public static link(name: string): ScratchItem {
-    return new ScratchItem(name, ScratchItemKind.Link, 12, "2026-02-12T10:05:00");
+  public static link(name: string, path: string = "/home/ada/work/trail-site/website", kind: LinkTargetKind = LinkTargetKind.Folder): ScratchItem {
+    return new ScratchItem(name, ScratchItemKind.Link, 12, "2026-02-12T10:05:00", new LinkTarget(path, kind));
   }
 
   public static unusedOf(name: string, size: number, files: number = 1, changedAt: string = "2026-03-02T09:12:00"): UnusedItem {

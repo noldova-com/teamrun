@@ -11,9 +11,11 @@ import "@noldova/context.core";
 export class PaintedFrames {
   public readonly places: readonly number[];
   public readonly heights: readonly number[];
+  public readonly resizedRows: readonly string[];
 
-  public constructor(places: readonly number[], heights: readonly number[]) {
+  public constructor(places: readonly number[], heights: readonly number[], resizedRows: readonly string[]) {
     this.places = places;
     this.heights = heights;
+    this.resizedRows = resizedRows;
   }
 }

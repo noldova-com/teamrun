@@ -10,6 +10,7 @@ import { AuthStatus, MethodName, Provider, ProviderKind, ProviderModel, Teammate
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { Resources } from "../../../../src/resources";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -61,6 +62,8 @@ describe("SustainSettingsComponent", () => {
     part = await SustainSettingsPart.createAsync();
     await part.turnOnAsync();
     const own = PartReads.texts(part.one(".nol-teamrun-fallback-own"), ".nol-teamrun-fallback-line");
+    FirstLine.expectShared(part.one(".nol-teamrun-fallback-own"), ".nol-teamrun-fallback-line",
+      ["td", ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line"]);
 
     await part.addAsync(1);
 
