@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ChatScratchCleanResult, UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, UnusedFilesParams } from "@noldova/teamrun.protocol";
+import type { ChatScratchCleanResult, UnusedCheckpoints, UnusedCheckpointsDeleteParams, UnusedCheckpointsDeleteResult, UnusedFiles, UnusedFilesCleanParams,
+  UnusedFilesParams } from "@noldova/teamrun.protocol";
 
 export interface IUnusedFilesService {
   readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
   cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+  deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }

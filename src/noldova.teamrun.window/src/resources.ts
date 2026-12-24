@@ -1695,7 +1695,7 @@ export class Resources {
   public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
   public static readonly scratchNamedLimit: number = 3;
   public static readonly unusedFilesTitle: string = "Files without a chat";
-  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you move them. "
+  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you remove them. "
     + "TeamRun never removes them by itself.";
   public static readonly unusedFilesColumn: string = "Files";
   public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
@@ -1704,8 +1704,12 @@ export class Resources {
     [UnusedFilesKind.Scratch]: "Scratch folders",
     [UnusedFilesKind.Pages]: "Pages"
   };
+  public static readonly unusedRowButtonSelector: string = ".nol-teamrun-scratch-chat-action button";
   public static readonly unusedCheckpointsLabel: string = "Checkpoints";
   public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
+  public static readonly unusedCheckpointsDeleteLabel: string = "Delete…";
+  public static readonly unusedCheckpointsDeleteTitle: string = "Delete these checkpoints?";
+  public static readonly unusedCheckpointsDeleted: string = "Checkpoints deleted.";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -3799,6 +3803,22 @@ export class Resources {
     const inFiles = `${size} in ${Resources.formatUnusedFiles(files)}`;
     const inCheckpoints = `${Resources.formatFileSize(checkpoints)} in checkpoints`;
     return checkpoints === 0 ? inFiles : files === 0 ? inCheckpoints : `${inFiles}, ${inCheckpoints}`;
+  }
+
+  public static formatUnusedCheckpoints(folder: string | null): string {
+    return Object.isNull(folder) ? "these checkpoints" : `the checkpoints of the folder “${folder}”`;
+  }
+
+  public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
+    return `This deletes ${size} of checkpoints${Object.isNull(folder) ? String.empty : ` of the folder “${folder}”`} for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.`;
+  }
+
+  public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
+  }
+
+  public static formatUnusedCheckpointsKept(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. A project or a chat may use them now.`;
   }
 
   public static formatUnusedMoveTitle(files: number): string {
