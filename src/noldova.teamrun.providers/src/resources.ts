@@ -2243,6 +2243,8 @@ export class Resources {
   public static readonly readOnlyPolicy: string = "readOnly";
   public static readonly workspaceWritePolicy: string = "workspaceWrite";
   public static readonly approvalPolicyField: string = "approvalPolicy";
+  public static readonly approvalsReviewerField: string = "approvalsReviewer";
+  public static readonly personReviewer: string = "user";
   public static readonly sandboxPolicyField: string = "sandboxPolicy";
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
