@@ -16548,6 +16548,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
    * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
+   * @param extraFolders The chat's extra folders that are present, whose shares count as its own for `ToolPaths`; none by default.
    */
   public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[]): Promise<void>;
 

@@ -93,6 +93,7 @@ export class WakeTurns {
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
@@ -140,6 +141,7 @@ export class WakeTurns {
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.requireChatAsync = callbacks.requireChatAsync;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
   }
 
@@ -328,8 +330,8 @@ export class WakeTurns {
       resume();
     try {
       await wake.useToolsAsync(tools);
-      const chat = await this.chats.findAsync(item.message.chatId);
-      await run.followAsync(wake, this.registry.get(requested.kind), Object.isNull(chat) ? [] : await this.extraFoldersOfAsync(chat, folder.path));
+      const extraFolders = await this.extraFoldersOfAsync(await this.requireChatAsync(item.message.chatId), folder.path);
+      await run.followAsync(wake, this.registry.get(requested.kind), extraFolders);
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);
       this.ownCompactions.afterTurn(item.message, item.provider, requested, folder.path, participants);
     }
