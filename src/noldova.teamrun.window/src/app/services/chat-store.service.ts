@@ -168,7 +168,8 @@ import {
   type WaitingNotice,
   ReplyRetryingPayload,
   WindowIdParams,
-  WrittenImageReadParams
+  WrittenImageReadParams,
+  UsageResetParams
 } from "@noldova/teamrun.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -204,6 +205,7 @@ import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
+import { ResetNote } from "../models/reset-note";
 import { RewoundDraft } from "../models/rewound-draft";
 import { SessionResetNote } from "../models/session-reset-note";
 import { SourceChoices } from "../models/source-choices";
@@ -1249,6 +1251,14 @@ export class ChatStoreService {
       this.planReads.delete(key);
       ChatStoreService.rethrowUnlessRead(error);
     }
+  }
+
+  public async useUsageReset(kind: string, providerId: string, resetId: string | null, report: (note: ResetNote) => void): Promise<void> {
+    await this.attempt(async () => {
+      const answer = await this.request(MethodName.UsageResetUse, new UsageResetParams(kind, providerId, resetId).toJson());
+      const said = Resources.usageResetAnswers.get(String(answer));
+      report(Object.isUndefined(said) ? new ResetNote(Resources.resetFailedText, String(answer)) : new ResetNote(said));
+    }, t => report(new ResetNote(Resources.resetFailedText, t)));
   }
 
   public membersOf(conversationId: string | null): readonly ChatMember[] {

@@ -64,6 +64,7 @@ Each provider's row shows:
 - a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
 - the account and the plan, such as Max or Pro, where the tool reports them;
 - up to two meters of the plan's usage, such as "58% left", amber from 75% used and red from 90%;
+- the free resets a Codex account has and when to use them by, such as "1 free reset, use it by Dec 25" (see [Using a free reset](#using-a-free-reset));
 - **Same sign-in as** another provider, when two are signed in to one account.
 
 A **Not installed** provider offers **Install** beside its menu, the same install as Add provider's, with its progress on the kind's heading.
@@ -72,6 +73,27 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 **Check every provider again** checks them all, and the heading says when they were last checked.
 
 ![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
+
+### Using a free reset
+
+Sometimes Codex gives you a free reset.
+It makes your limits full again right away.
+
+![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
+
+Press **Use it** next to the reset.
+TeamRun asks first, because you can't undo it.
+If none of your limits is used up, the question also tells you how much you still have.
+With several free resets, point at their text to see when each one ends.
+TeamRun always uses the one that ends first.
+
+![The row asking whether to use the free reset now, with Not now and Use it](/screenshots/providers-full-reset-asked.png)
+
+If the reset didn't work, try again.
+You won't lose a second reset.
+Point at the message to see what Codex said.
+
+Teammates can see your free resets, but only you can use one.
 
 ### The row's menu
 

@@ -28,6 +28,8 @@ import {
   ProviderKindInstallState,
   ProviderProfile,
   ProviderSignIns,
+  UsageReset,
+  UsageResets,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -77,6 +79,24 @@ describe("ProviderRows", () => {
   });
 
   afterEach(() => ChatStoreService.release(context));
+
+  it("says how many resets a signed-in provider has left and when the next expires, and nothing without one, once they expire or while it is signed out", async () => {
+    const at = Date.parse("2026-12-24T12:00:00.000Z");
+    const early = new UsageReset("early", "2026-12-25T12:00:00.000Z");
+    const late = new UsageReset("late", "2026-12-30T12:00:00.000Z");
+    let sequence = 0;
+    const said = async (resets: UsageResets | null, now: number = at, provider: Provider = lounge): Promise<string | null> => {
+      const usage = new PlanUsage(provider.kind, provider.id, [], new Date(at + ++sequence).toISOString(), null, false, null, null, resets);
+      context.emit(EventName.PlanUsageUpdated, usage.toJson());
+      await Wait.until(() => expect(store.planUsagesOf(provider.kind, provider.id).map(t => t.readAt)).toEqual([usage.readAt]));
+      return new ProviderRows(store, TestBed.inject(UsageFormatterService), "Win32", () => now).groupOf(provider.kind, [provider]).rows[0]?.reset?.text ?? null;
+    };
+
+    expect([await said(new UsageResets(1, [early])), await said(new UsageResets(2, [late, early])), await said(new UsageResets(2, [late, early]), Date.parse("2026-12-26T00:00:00.000Z")),
+      await said(new UsageResets(1)), await said(new UsageResets(3)), await said(new UsageResets(1, [early]), Date.parse("2026-12-26T00:00:00.000Z")), await said(null),
+      await said(new UsageResets(1, [early]), at, desk)])
+      .toEqual(["1 free reset, use it by Dec 25", "2 free resets, use one by Dec 25", "1 free reset, use it by Dec 30", "1 free reset", "3 free resets", null, null, null]);
+  });
 
   it("orders kinds by the fixed order, then as the store lists them, then by name, each once, and names a kind it doesn't know by its id", () => {
     expect([rows.kindsInOrder(["zed", "pi", "claude", "codex", "claude", "abc"]), rows.kindNameOf("pi"), rows.kindNameOf("zed")])

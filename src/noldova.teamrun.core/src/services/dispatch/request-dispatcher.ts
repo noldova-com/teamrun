@@ -135,6 +135,7 @@ import {
   ProviderUpdateParams,
   ProviderEnabledParams,
   PlanUsageParams,
+  UsageResetParams,
   ProviderContextWindows,
   ProviderListModelsParams,
   ProviderModel,
@@ -774,6 +775,8 @@ export class RequestDispatcher {
         return RequestDispatcher.require(this.planUsage, method).list().map(t => t.toJson());
       case MethodName.PlanUsageRead:
         return (await this.kinds.readPlanUsageAsync(PlanUsageParams.fromJson(payload)))?.toJson() ?? null;
+      case MethodName.UsageResetUse:
+        return this.kinds.useUsageResetAsync(UsageResetParams.fromJson(payload));
       case MethodName.TeammateUsageList:
         return (await this.messages.listTeammateUsageAsync()).map(t => t.toJson());
       case MethodName.TeammateLastReplyList:

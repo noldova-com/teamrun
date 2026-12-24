@@ -23,6 +23,7 @@ import { Resources } from "../../resources";
 import { ProviderFoundRow } from "../models/provider-found-row";
 import { ProviderGroup } from "../models/provider-group";
 import { ProviderRow } from "../models/provider-row";
+import { ResetOffer } from "../models/reset-offer";
 import type { ChatStoreService } from "./chat-store.service";
 import type { UsageFormatterService } from "./usage-formatter.service";
 
@@ -30,11 +31,14 @@ export class ProviderRows {
   private readonly store: ChatStoreService;
   private readonly usage: UsageFormatterService;
   private readonly platform: string;
+  private readonly now: () => number;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService, platform: string = navigator.platform) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, platform: string = navigator.platform,
+    now: () => number = () => Date.now()) {
     this.store = store;
     this.usage = usage;
     this.platform = platform;
+    this.now = now;
   }
 
   public groupOf(kind: string, providers: readonly Provider[]): ProviderGroup {
@@ -156,7 +160,18 @@ export class ProviderRows {
       : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
         this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
-      command, apiKey);
+      command, apiKey, provider.authStatus === AuthStatus.LoggedIn ? this.resetOf(provider, plans) : null);
+  }
+
+  private resetOf(provider: Provider, plans: readonly PlanUsage[]): ResetOffer | null {
+    const now = this.now();
+    for (const plan of plans) {
+      const resets = plan.resets?.leftAt(now) ?? null;
+      if (!Object.isNull(resets))
+        return new ResetOffer(provider, resets.next?.id ?? null, this.usage.resetsLine(resets, now), this.usage.resetQuestion(plan, resets.available),
+          this.usage.resetDates(resets, now));
+    }
+    return null;
   }
 
   private usesKeyHelper(provider: Provider): boolean {

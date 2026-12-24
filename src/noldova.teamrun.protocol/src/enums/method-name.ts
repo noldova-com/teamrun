@@ -152,6 +152,7 @@ export enum MethodName {
   ApprovalDecide = "ApprovalDecide",
   PlanUsageList = "PlanUsageList",
   PlanUsageRead = "PlanUsageRead",
+  UsageResetUse = "UsageResetUse",
   TeammateUsageList = "TeammateUsageList",
   TeammateLastReplyList = "TeammateLastReplyList",
   BackgroundTaskList = "BackgroundTaskList",

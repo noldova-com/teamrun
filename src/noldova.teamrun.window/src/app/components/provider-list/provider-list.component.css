@@ -116,6 +116,15 @@
   min-width: 0;
 }
 
+.nol-teamrun-asked > .nol-teamrun-name-cell {
+  grid-column: main-start / limits-end;
+}
+
+.nol-teamrun-asked > .nol-teamrun-plan-cell,
+.nol-teamrun-asked > .nol-teamrun-limits-cell {
+  display: none;
+}
+
 .nol-teamrun-name-cell > .nol-teamrun-status-dot {
   flex-shrink: 0;
   margin-block-start: calc((1lh - 0.5rem) / 2);
@@ -141,11 +150,37 @@
   gap: 0;
 }
 
-.nol-teamrun-question {
+.nol-teamrun-resets-text {
+  min-width: 0;
+  color: var(--nol-text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-reset-dates {
+  --nol-popover-border: var(--nol-hover-widget-border);
+  --nol-popover-surface: var(--nol-hover-widget);
+  --nol-popover-text: var(--nol-text);
+
+  gap: 0;
+  width: max-content;
+  padding: var(--nol-tooltip-padding);
+  border-radius: var(--nol-radius-hover);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-tooltip);
+}
+
+.nol-teamrun-question,
+.nol-teamrun-reset-note {
   display: block;
   color: var(--nol-text-muted);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.nol-teamrun-reset-note {
+  grid-column: main-start / limits-end;
+  padding-inline-start: calc(0.5rem + var(--nol-space-2));
 }
 
 .nol-teamrun-item-name {
@@ -318,6 +353,11 @@ nol-chip.nol-teamrun-same-account {
 
   .nol-teamrun-many-limits .nol-teamrun-item-line {
     grid-column: text;
+  }
+
+  .nol-teamrun-many-limits > .nol-teamrun-reset-note {
+    grid-column: text;
+    padding-inline-start: 0;
   }
 
   .nol-teamrun-many-limits > .nol-teamrun-plan-cell {

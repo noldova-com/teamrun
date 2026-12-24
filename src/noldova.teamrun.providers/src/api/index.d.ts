@@ -77,7 +77,7 @@ import type {
   QuestionAnswer,
   SharedMcpSecret
 } from "@noldova/teamrun.protocol";
-import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities } from "@noldova/teamrun.protocol";
+import type { InstructionKey, MessageAttachment, OwnMcpServer, ProviderAbilities, UsageResetAnswer, UsageResets } from "@noldova/teamrun.protocol";
 
 /**
  * How a shell quotes its words and joins its commands.
@@ -3640,6 +3640,18 @@ export declare class Resources {
   public static readonly codexChildNotifications: readonly string[];
   public static readonly rateLimitsUpdatedNotification: string;
   public static readonly rateLimitsReadMethod: string;
+  public static readonly resetCreditConsumeMethod: string;
+  public static readonly resetCreditsField: string;
+  public static readonly availableCountField: string;
+  public static readonly idempotencyKeyField: string;
+  public static readonly creditIdField: string;
+  public static readonly outcomeField: string;
+  public static readonly expiresAtField: string;
+  public static readonly availableCreditStatus: string;
+  /**
+   * What each outcome of Codex's reset call means.
+   */
+  public static readonly codexResetAnswers: ReadonlyMap<string, UsageResetAnswer>;
   public static readonly tokenUsageField: string;
   public static readonly totalField: string;
   public static readonly lastField: string;
@@ -8318,6 +8330,20 @@ export declare class Resources {
   public static formatAppServerError(method: string, message: string, code: number): string;
 
   /**
+   * Composes what a person reads when Codex refuses a reset, in Codex's own words.
+   * @param message What Codex said.
+   * @returns The text.
+   */
+  public static formatCodexSaid(message: string): string;
+
+  /**
+   * Composes the message for a reset outcome TeamRun doesn't know.
+   * @param outcome The outcome Codex named.
+   * @returns The text.
+   */
+  public static formatUnknownResetOutcome(outcome: string): string;
+
+  /**
    * Formats the words in which Codex says that it doesn't know a method: "unknown variant" and the method between backticks.
    * @param method The method.
    * @returns The text.
@@ -12084,9 +12110,22 @@ export declare class CodexAdapter implements IProviderAdapter {
   /**
    * Reads the provider's plan use now.
    * @param provider The provider, or `null` for the default profile.
-   * @returns The five-hour and weekly windows and the credits from `account/rateLimits/read` on the profile's app-server, merged with those its turns reported, each under its own name, or `null` when Codex was not found, or the read fails or answers in another shape; a figure is never estimated.
+   * @returns The five-hour and weekly windows and the credits from `account/rateLimits/read` on the profile's app-server, each under its own name, with the extra resets the account has, or `null` when Codex was not found, or the read fails or answers in another shape; a figure is never estimated.
    */
   public readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
+
+  /**
+   * Uses one of the account's extra usage resets with `account/rateLimitResetCredit/consume`, which can't be taken back.
+   * @param provider The provider; one with a server address or an API key has no resets, so Codex isn't asked.
+   * @param resetId The reset to use, or `null` to leave the choice to Codex.
+   * @param attemptKey The attempt's own key: Codex uses one reset for it however often it is asked.
+   * @returns What Codex answered.
+   * @throws ArgumentOutOfRangeException when Codex answers with an outcome TeamRun doesn't know.
+   * @throws ExecutableNotFoundException when Codex was not found.
+   * @throws AppServerUnavailableException when the app-server cannot start or answer.
+   * @throws AppServerException when the server answers with an error.
+   */
+  public useUsageResetAsync(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer>;
 
   /**
    * Reads the summary Codex wrote when it last compacted a thread's context.
@@ -12547,6 +12586,20 @@ export declare class CodexRateLimits {
    * @returns Every window kept, or `null` when the snapshot is out of shape or for another limit than Codex's own.
    */
   public merge(snapshot: JsonValue | undefined): readonly PlanWindow[] | null;
+
+  /**
+   * Reads a whole snapshot, which replaces the windows kept, so one it leaves out is gone.
+   * @param snapshot The `rateLimits` value of a read.
+   * @returns The snapshot's windows, or `null`, with the windows kept as they were, when it is out of shape or for another limit than Codex's own.
+   */
+  public read(snapshot: JsonValue | undefined): readonly PlanWindow[] | null;
+
+  /**
+   * Reads the extra usage resets the account has.
+   * @param value The `rateLimitResetCredits` value of a read.
+   * @returns How many there are, with each available one Codex describes, or `null` when there are none or Codex names none.
+   */
+  public static resetsOf(value: JsonValue | undefined): UsageResets | null;
 }
 
 /**

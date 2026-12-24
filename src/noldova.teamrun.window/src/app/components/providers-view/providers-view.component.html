@@ -58,7 +58,8 @@ LICENSE file in the root directory of this source tree.
               }
               <nol-teamrun-provider-list [label]="resources.yourProvidersTitle" [groups]="yourGroups()"
                 [empty]="found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders" [kindActions]="kindActions" [rowStep]="rowStep"
-                [rowActions]="rowActions" [asking]="asking()" [question]="question()" />
+                [rowActions]="rowActions" [asking]="asked()" [question]="question()" [danger]="resetAsked() === null" [resetAction]="resetAction"
+                [resetNotes]="resetNotes()" />
               @for (line of terminals(); track line.sessionId) {
                 <nol-teamrun-provider-terminal class="nol-teamrun-sign-in-terminal" [sessionId]="line.sessionId" [title]="line.title"
                   (closed)="hideTerminal(line.sessionId)" />
@@ -130,14 +131,28 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 
 <ng-template #rowStep let-row>
-  @if (row.provider.id !== asking()) {
+  @if (row.provider.id !== asked()) {
     <nol-teamrun-provider-step [store]="store" [provider]="row.provider" [report]="report" (terminalShown)="showTerminal(row.provider.id)" />
+  }
+</ng-template>
+
+<ng-template #resetAction let-reset>
+  @if (!usingResets().has(reset.provider.id)) {
+    <button type="button" nol-button class="nol-teamrun-use-reset" [variant]="secondary" [size]="compact"
+      [attr.aria-label]="resources.formatRowAction(resources.useResetLabel, reset.provider.label)" (click)="askReset(reset)">{{ resources.useResetLabel }}</button>
   }
 </ng-template>
 
 <ng-template #rowActions let-row>
   @let provider = row.provider;
-  @if (provider.id === asking()) {
+  @let reset = resetAsked();
+  @if (reset !== null && reset.provider.id === provider.id) {
+    <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.notNowLabel, provider.label)"
+      [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keepReset(provider)" (click)="keepReset(provider)">{{ resources.notNowLabel }}</button>
+    <button type="button" nol-button class="nol-teamrun-confirm-reset"
+      [attr.aria-label]="resources.formatRowAction(resources.useResetLabel, provider.label)" [attr.aria-describedby]="questionIdOf(provider.id)"
+      (keydown.escape)="keepReset(provider)" (click)="useReset(reset)">{{ resources.useResetLabel }}</button>
+  } @else if (provider.id === asking()) {
     <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.keepLabel, provider.label)"
       [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keep(provider)" (click)="keep(provider)">{{ resources.keepLabel }}</button>
     <button type="button" nol-button class="nol-teamrun-confirm-remove" [danger]="true" [disabled]="store.isBusy()"

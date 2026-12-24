@@ -31,7 +31,7 @@ LICENSE file in the root directory of this source tree.
       <ul class="nol-teamrun-provider-list" [attr.aria-label]="group.name" [attr.data-kind]="group.kind">
         @for (row of group.rows; track row.provider.id) {
           @let asked = row.provider.id === asking();
-          <li class="nol-teamrun-item" [class.nol-teamrun-asking]="asked" [class.nol-teamrun-item-failed]="!asked && row.isError"
+          <li class="nol-teamrun-item" [class.nol-teamrun-asked]="asked" [class.nol-teamrun-asking]="asked && danger()" [class.nol-teamrun-item-failed]="!asked && row.isError"
             [class.nol-teamrun-item-warning]="!asked && row.warning !== null"
             [class.nol-teamrun-many-limits]="row.limits.length > resources.limitsBesideName" [attr.data-provider]="row.provider.id">
             <span class="nol-teamrun-name-cell">
@@ -59,6 +59,24 @@ LICENSE file in the root directory of this source tree.
                       @if (row.sameAccountAs; as same) {
                         <nol-chip class="nol-teamrun-same-account" [kind]="chips.Status">{{ resources.formatSameSignIn(same) }}</nol-chip>
                       }
+                    </span>
+                  }
+                  @if (row.reset; as reset) {
+                    <span class="nol-teamrun-item-line nol-teamrun-resets">
+                      @if (reset.dates.length > 0) {
+                        <span class="nol-teamrun-resets-text" role="button" tabindex="0" [nolPopoverTrigger]="dates" [nolPopoverOpenOn]="hover"
+                          [nolPopoverSide]="below" [nolPopoverAlignment]="start">{{ reset.text }}</span>
+                        <ng-template #dates>
+                          <div class="nol-teamrun-reset-dates" nolPopover [label]="resources.resetDatesLabel">
+                            @for (date of reset.dates; track $index) {
+                              <span>{{ date }}</span>
+                            }
+                          </div>
+                        </ng-template>
+                      } @else {
+                        <span class="nol-teamrun-resets-text">{{ reset.text }}</span>
+                      }
+                      <ng-container [ngTemplateOutlet]="resetAction()" [ngTemplateOutletContext]="{ $implicit: reset }" />
                     </span>
                   }
                 }
@@ -99,6 +117,9 @@ LICENSE file in the root directory of this source tree.
                 <ng-container [ngTemplateOutlet]="rowActions()" [ngTemplateOutletContext]="{ $implicit: row }" />
               </span>
             </span>
+            @if (asked ? null : resetNotes().get(row.provider.id); as note) {
+              <span class="nol-teamrun-reset-note" [nolTooltip]="note.detail ?? ''" [nolTooltipDisabled]="note.detail === null">{{ note.text }}</span>
+            }
           </li>
         }
         @for (row of group.found; track row.profile.profileDir) {

@@ -9,7 +9,8 @@
 import { TestBed } from "@angular/core/testing";
 import { StatusBarItemState } from "@noldova/desktop.window";
 import {
-  ContextUsage, Message, MessageAuthor, MessageStatus, ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, ReplyUsage, RequestedSettings
+  ContextUsage, Message, MessageAuthor, MessageStatus, ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, ReplyUsage, RequestedSettings,
+  UsageReset, UsageResets
 } from "@noldova/teamrun.protocol";
 
 import { UsageLevel } from "../../../src/app/enums/usage-level";
@@ -39,6 +40,46 @@ describe("UsageFormatterService", () => {
   const plan = (...windows: PlanWindow[]): PlanUsage => new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z");
   const limits = (usage: UsageFormatterService, shown: PlanUsage): readonly (readonly unknown[])[] =>
     usage.limitsOf(shown).map(t => [t.label, t.percent, t.text, t.level, t.description]);
+
+  it("says at what time the next reset expires within a day, today or tomorrow, and its date before that", () => {
+    const usage = formatter();
+    const now = new Date(2026, 11, 24, 9, 0).getTime();
+    const said = (day: number, hour: number, minute: number): string =>
+      usage.resetsLine(new UsageResets(2, [new UsageReset("r1", new Date(2026, 11, day, hour, minute).toISOString())]), now);
+
+    expect([said(24, 20, 26), said(25, 8, 59), said(25, 9, 0)])
+      .toEqual(["2 free resets, use one by 8:26 PM today", "2 free resets, use one by 8:59 AM tomorrow", "2 free resets, use one by Dec 25"]);
+  });
+
+  it("says before a reset is used what is left of the week, or else of the first limit, and nothing once a limit is used up or none is known", () => {
+    const usage = formatter();
+    const asked = (...windows: PlanWindow[]): string => usage.resetQuestion(plan(...windows), 1);
+    const week = new PlanWindow(PlanWindowName.Weekly, 62, null);
+    const plain = "Use your free reset now? You can't undo this.";
+
+    expect(asked(week, new PlanWindow(PlanWindowName.FiveHour, 12, null))).toBe("Use your free reset now? You still have 38% of this week left. You can't undo this.");
+    expect(asked(new PlanWindow(PlanWindowName.FiveHour, 12, null))).toBe("Use your free reset now? You still have 88% of these 5 hours left. You can't undo this.");
+    expect(asked(new PlanWindow(PlanWindowName.WeeklyOpus, 40, null))).toBe("Use your free reset now? You still have 60% of the Weekly Opus limit left. You can't undo this.");
+    expect(asked(week, new PlanWindow(PlanWindowName.FiveHour, 100, null))).toBe(plain);
+    expect(asked(new PlanWindow(PlanWindowName.MonthlyCompletions, null, null, null, null, true))).toBe(plain);
+    expect(usage.resetQuestion(new PlanUsage("codex", "a1", [week], SampleData.timestamp, null, true), 1)).toBe(plain);
+    expect(usage.resetQuestion(plan(week), 2)).toBe("Use one free reset now? You still have 38% of this week left. You can't undo this.");
+    expect(usage.resetQuestion(plan(), 3)).toBe("Use one free reset now? You'll have 2 left. You can't undo this.");
+  });
+
+  it("lists when each of several resets ends, the earliest first, with those without a date and those it only counts, and nothing for one or only a count", () => {
+    const usage = formatter();
+    const now = new Date(2026, 11, 24, 9, 0).getTime();
+    const ends = (id: string, day: number, hour: number): UsageReset => new UsageReset(id, new Date(2026, 11, day, hour, 30).toISOString());
+    const open = new UsageReset("open", null);
+    const dates = (available: number, ...known: UsageReset[]): readonly string[] => usage.resetDates(new UsageResets(available, known), now);
+
+    expect(dates(2, ends("late", 30, 9), ends("early", 27, 9))).toEqual(["Dec 27", "Dec 30"]);
+    expect(dates(4, open, ends("late", 30, 9), ends("early", 24, 20))).toEqual(["8:30 PM today", "Dec 30", "no end date", "and 1 more"]);
+    expect([dates(1, ends("only", 30, 9)), dates(3)]).toEqual([[], []]);
+    expect(usage.resetsLine(new UsageResets(2, [open, ends("early", 27, 9)]), now)).toBe("2 free resets, use one by Dec 27");
+    expect(usage.resetsLine(new UsageResets(2, [open]), now)).toBe("2 free resets");
+  });
 
   it("rounds the context in use to a percent of the window, caps it at full, and places the compact point the same way", () => {
     const usage = formatter();

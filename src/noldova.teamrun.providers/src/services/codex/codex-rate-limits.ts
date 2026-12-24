@@ -8,13 +8,22 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { PlanWindow, PlanWindowName } from "@noldova/teamrun.protocol";
+import { PlanWindow, PlanWindowName, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
 import { UsageValues } from "../usage-values.js";
 
 export class CodexRateLimits {
   private readonly windows: Map<PlanWindowName, PlanWindow> = new Map();
+
+  public read(snapshot: JsonValue | undefined): readonly PlanWindow[] | null {
+    const before = [...this.windows];
+    this.windows.clear();
+    const windows = this.merge(snapshot);
+    if (Object.isNull(windows))
+      before.forEach(([name, window]) => this.windows.set(name, window));
+    return windows;
+  }
 
   public merge(snapshot: JsonValue | undefined): readonly PlanWindow[] | null {
     const limits = UsageValues.objectOf(snapshot);
@@ -36,6 +45,24 @@ export class CodexRateLimits {
     }
 
     return [...this.windows.values()];
+  }
+
+  public static resetsOf(value: JsonValue | undefined): UsageResets | null {
+    const summary = UsageValues.objectOf(value);
+    const available = UsageValues.count(summary?.[Resources.availableCountField]) ?? 0;
+    const credits = summary?.[Resources.creditsField];
+    const known = (Array.isArray(credits) ? credits : []).flatMap(t => CodexRateLimits.resetOf(t))
+      .toSorted((a, b) => a.expiry === b.expiry ? 0 : a.expiry - b.expiry).slice(0, available);
+    return available === 0 ? null : new UsageResets(available, known);
+  }
+
+  private static resetOf(value: JsonValue): readonly UsageReset[] {
+    const credit = UsageValues.objectOf(value);
+    const id = credit?.[Resources.idField];
+    if (credit?.[Resources.statusField] !== Resources.availableCreditStatus || !Object.isString(id) || String.isNullOrWhitespace(id))
+      return [];
+    const expiresAt = UsageValues.count(credit[Resources.expiresAtField]);
+    return [new UsageReset(id, Object.isNull(expiresAt) ? null : new Date(expiresAt * Resources.millisecondsPerSecond).toISOString())];
   }
 
   private static creditsOf(credits: JsonObject): PlanWindow | null {

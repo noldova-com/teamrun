@@ -30,6 +30,7 @@ import {
   AnnouncementPoliteness,
   Announcer,
   ButtonComponent,
+  ButtonSize,
   ButtonVariant,
   ConfigurationTableComponent,
   IconButtonComponent,
@@ -48,6 +49,8 @@ import { ProviderInstallLine } from "../../models/provider-install-line";
 import { ProviderListGroup } from "../../models/provider-list-group";
 import { ProviderTerminalLine } from "../../models/provider-terminal-line";
 import type { ProviderRow } from "../../models/provider-row";
+import { ResetNote } from "../../models/reset-note";
+import type { ResetOffer } from "../../models/reset-offer";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
@@ -74,6 +77,8 @@ export class ProvidersViewComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly states: typeof ProviderKindInstallState = ProviderKindInstallState;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -145,12 +150,20 @@ export class ProvidersViewComponent {
   protected readonly addKind: WritableSignal<string | null> = signal(null);
   protected readonly chooseFolder: () => Promise<string | null> = () => this.context.chooseFolderAsync();
   protected readonly asking: WritableSignal<string | null> = signal(null);
+  protected readonly resetAsked: WritableSignal<ResetOffer | null> = signal(null);
+  protected readonly asked: Signal<string | null> = computed(() => this.resetAsked()?.provider.id ?? this.asking());
+  protected readonly usingResets: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  protected readonly resetNotes: WritableSignal<ReadonlyMap<string, ResetNote>> = signal(new Map());
   protected readonly question: Signal<string> = computed(() => {
+    const reset = this.resetAsked();
+    if (!Object.isNull(reset))
+      return reset.question;
     const id = this.asking();
     return Resources.formatRemoveQuestion(this.store.teammates().filter(t => t.providerId === id).map(t => t.name));
   });
   protected readonly questionIdOf: (providerId: string) => string = ProviderListComponent.questionIdOf;
   protected readonly askRemove: (provider: Provider) => void = t => {
+    this.resetAsked.set(null);
     this.asking.set(t.id);
     afterNextRender(() => this.focusIn(t.id, ".nol-teamrun-keep"), { injector: this.injector });
   };
@@ -168,7 +181,7 @@ export class ProvidersViewComponent {
   private readonly clock: ClockService = inject(ClockService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
-  private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService));
+  private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
   private readonly announcer: Announcer = inject(Announcer);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
@@ -319,6 +332,34 @@ export class ProvidersViewComponent {
   protected keep(provider: Provider): void {
     this.asking.set(null);
     afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-row-menu"), { injector: this.injector });
+  }
+
+  protected askReset(reset: ResetOffer): void {
+    this.asking.set(null);
+    this.resetAsked.set(reset);
+    this.noteReset(reset.provider.id, null);
+    afterNextRender(() => this.focusIn(reset.provider.id, ".nol-teamrun-keep"), { injector: this.injector });
+  }
+
+  protected keepReset(provider: Provider): void {
+    this.resetAsked.set(null);
+    afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-use-reset"), { injector: this.injector });
+  }
+
+  protected async useReset({ provider, resetId }: ResetOffer): Promise<void> {
+    this.resetAsked.set(null);
+    this.usingResets.update(t => new Set(t).add(provider.id));
+    this.noteReset(provider.id, new ResetNote(Resources.usingResetText));
+    afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-row-menu"), { injector: this.injector });
+    await this.store.useUsageReset(provider.kind, provider.id, resetId, t => {
+      this.noteReset(provider.id, t);
+      this.announcer.announce(t.text, AnnouncementPoliteness.Polite);
+    });
+    this.usingResets.update(t => new Set([...t].filter(u => u !== provider.id)));
+  }
+
+  private noteReset(providerId: string, note: ResetNote | null): void {
+    this.resetNotes.update(t => new Map([...[...t].filter(([id]) => id !== providerId), ...Object.isNull(note) ? [] : [[providerId, note] as const]]));
   }
 
   protected async remove(provider: Provider): Promise<void> {

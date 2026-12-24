@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { PlanWindow } from "@noldova/teamrun.protocol";
 import { CodexRateLimits } from "@noldova/teamrun.providers";
@@ -60,6 +62,38 @@ export class CodexRateLimitsTests {
     Assert.areEqual("FiveHour 12 null,Credits 12.5", CodexRateLimitsTests.formatCredits(balance));
     Assert.areEqual("FiveHour 12 null,Credits 12.5", CodexRateLimitsTests.formatCredits(kept));
     Assert.areEqual("FiveHour 12 null", CodexRateLimitsTests.formatCredits(none));
+  }
+
+  @TestMethod
+  public replacesTheWindowsWithAWholeReadAndKeepsThemWhenItCannotReadIt(): void {
+    const limits = new CodexRateLimits();
+    limits.merge({ primary: { usedPercent: 100, windowDurationMins: 300 }, secondary: { usedPercent: 60, windowDurationMins: 10080 } });
+
+    const read = limits.read({ limitId: "codex", primary: null, secondary: { usedPercent: 0, windowDurationMins: 10080 } });
+    const unread = limits.read("rate limits");
+    const kept = limits.merge({});
+
+    Assert.areEqual("Weekly 0 null", CodexRateLimitsTests.format(read));
+    Assert.isNull(unread);
+    Assert.areEqual("Weekly 0 null", CodexRateLimitsTests.format(kept));
+  }
+
+  @TestMethod
+  public readsTheResetsItCanUseAndNoneWithoutACount(): void {
+    const credits = [{ id: "a", status: "available", expiresAt: 1_792_656_000 }, { id: "b", status: "redeemed", expiresAt: 1_792_656_000 }, { id: " ", status: "available" },
+      { status: "available" }, "c", { id: "d", status: "available", expiresAt: null }];
+    const format = (value: JsonValue | undefined): string => {
+      const resets = CodexRateLimits.resetsOf(value);
+      return Object.isNull(resets) ? "none" : `${resets.available} ${resets.known.map(t => `${t.id} ${t.expiresAt}`).join(",")}`;
+    };
+
+    Assert.areEqual("2 a 2026-10-22T08:00:00.000Z,d null", format({ availableCount: 2, credits }));
+    Assert.areEqual("3 ", format({ availableCount: 3, credits: null }));
+    const dated = [{ id: "open", status: "available", expiresAt: null }, { id: "plain", status: "available", expiresAt: null }, { id: "late", status: "available", expiresAt: 1_793_260_800 },
+      { id: "early", status: "available", expiresAt: 1_792_656_000 }];
+    Assert.areEqual("5 early 2026-10-22T08:00:00.000Z,late 2026-10-29T08:00:00.000Z,open null,plain null", format({ availableCount: 5, credits: dated }));
+    Assert.areEqual("1 early 2026-10-22T08:00:00.000Z", format({ availableCount: 1, credits: dated }));
+    Assert.areEqual("none|none|none|none", [undefined, null, { availableCount: 0, credits: [] }, { availableCount: "2", credits: null }].map(format).join("|"));
   }
 
   @TestMethod

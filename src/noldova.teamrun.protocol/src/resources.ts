@@ -905,6 +905,11 @@ export class Resources {
   public static readonly planCountInvalid: string = "A plan window's used count and allowance are both non-negative numbers, or both unknown.";
   public static readonly balanceInvalid: string = "A plan window's balance is a non-negative number, or unknown.";
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
+  public static readonly usageResetsInvalid: string = "A provider's usage resets are at least one, and no more are known than available.";
+  public static readonly availableField: string = "available";
+  public static readonly knownField: string = "known";
+  public static readonly resetsField: string = "resets";
+  public static readonly resetIdField: string = "resetId";
   public static readonly planWindowRepeated: string = "A plan usage names each window once.";
   public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly invalidWrittenTime: string = "A written time names a date and time that can be read.";

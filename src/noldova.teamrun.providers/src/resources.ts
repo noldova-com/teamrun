@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus, UsageResetAnswer } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -631,6 +631,14 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatCodexSaid(message: string): string {
+    return `Codex said: ${message}`;
+  }
+
+  public static formatUnknownResetOutcome(outcome: string): string {
+    return `Codex answered the reset with "${outcome}", which TeamRun doesn't know.`;
+  }
+
   public static formatClaudeStoredKeyUnreadable(reason: string): string {
     return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
   }
@@ -2808,6 +2816,20 @@ export class Resources {
     Resources.itemCompletedNotification, Resources.tokenUsageUpdatedNotification, Resources.turnCompletedNotification];
   public static readonly rateLimitsUpdatedNotification: string = "account/rateLimits/updated";
   public static readonly rateLimitsReadMethod: string = "account/rateLimits/read";
+  public static readonly resetCreditConsumeMethod: string = "account/rateLimitResetCredit/consume";
+  public static readonly resetCreditsField: string = "rateLimitResetCredits";
+  public static readonly availableCountField: string = "availableCount";
+  public static readonly idempotencyKeyField: string = "idempotencyKey";
+  public static readonly creditIdField: string = "creditId";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly expiresAtField: string = "expiresAt";
+  public static readonly availableCreditStatus: string = "available";
+  public static readonly codexResetAnswers: ReadonlyMap<string, UsageResetAnswer> = new Map([
+    ["reset", UsageResetAnswer.Used],
+    ["nothingToReset", UsageResetAnswer.NothingToReset],
+    ["noCredit", UsageResetAnswer.NoneLeft],
+    ["alreadyRedeemed", UsageResetAnswer.AlreadyUsed]
+  ]);
   public static readonly tokenUsageField: string = "tokenUsage";
   public static readonly totalField: string = "total";
   public static readonly lastField: string = "last";
