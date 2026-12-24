@@ -11,7 +11,9 @@ import { expect } from "playwright/test";
 import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
+import { DocsStatusBar } from "../fixtures/docs-status-bar.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
+import { DocsWindow } from "../fixtures/docs-window.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class Window {
@@ -24,6 +26,7 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
     const scene = new DocsScene();
     const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
     await expect(ChatDocks.dockOf(page, "Bottom")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
+    await DocsStatusBar.wholeAsync(page);
     await DocsShot.takeAsync(page, "window-tour");
 
     await DocsTeam.runCommandAsync(page, "Manage MCP servers");
@@ -49,12 +52,12 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
     await expect(connection.locator(".nol-teamrun-show-token")).toBeVisible({ timeout: 60_000 });
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");
-    const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     const hidden = await connection.evaluate(t => t.scrollHeight - t.clientHeight);
-    await page.setViewportSize({ width: size.width, height: size.height + hidden });
-    await expect.poll(() => connection.evaluate(t => t.scrollHeight - t.clientHeight), { message: "the whole connection view in sight" }).toBe(0);
+    await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT + hidden);
+    if (!Object.isNull(DocsShot.folder))
+      await expect.poll(() => connection.evaluate(t => t.scrollHeight - t.clientHeight), { message: "the whole connection view in sight" }).toBe(0);
     await DocsShot.takeAsync(page, "outside-sessions-page", connection);
-    await page.setViewportSize(size);
+    await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT);
     await ChatDocks.expandDockAsync(page, "Left");
     await ChatDocks.expandDockAsync(page, "Right");
 

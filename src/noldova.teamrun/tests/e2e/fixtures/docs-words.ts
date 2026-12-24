@@ -10,6 +10,7 @@ import type { JSHandle, Page } from "playwright/test";
 
 export class DocsWords {
   private static readonly RULES: Readonly<Record<string, string>> = {
+    "\\b[A-Z][a-z]{2} \\d{1,2}, \\d{4}(?=, \\d{1,2}:\\d{2}\\s[AP]M\\b)": "Dec 16, 2026",
     "\\b\\d{1,2}:\\d{2}(?=\\s[AP]M\\b)": "10:24",
     "(?<=\\b10:24\\s)[AP]M\\b": "AM",
     "(?<=\\bWork(?:ed|ing) for )\\d+s\\b": "4s",

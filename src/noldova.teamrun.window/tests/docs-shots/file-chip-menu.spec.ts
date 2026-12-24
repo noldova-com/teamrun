@@ -32,7 +32,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
   const thought = "The fix goes in the runtime.\n[The architecture](documents/ARCHITECTURE.md) lays out its parts.";
   const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
     at, at, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, thought, null, at)]);
-  const chip = ".step-thought a.nol-link-reference-chip";
+  const chip = ".call-thought a.nol-link-reference-chip";
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ActivityViewComponent>;
 
@@ -69,8 +69,8 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
-    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block button.step")).not.toBeNull(), MarkdownWait.coldImport);
-    Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block button.step")).click();
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block button.call-row")).not.toBeNull(), MarkdownWait.coldImport);
+    Required.of(element().querySelector<HTMLButtonElement>("nol-teamrun-activity-block button.call-row")).click();
     await Wait.until(() => expect(element().querySelector(chip)?.textContent ?? "").toContain("ARCHITECTURE.md"), MarkdownWait.coldImport);
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")?.textContent ?? "").toContain("lays out its parts."));
     await document.fonts.ready;
@@ -81,7 +81,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     const menu = Required.of(document.querySelector<HTMLElement>(".nol-menu-pane nol-menu"));
     menu.style.transformOrigin = "top left";
     menu.style.transform = "scale(2)";
-    await DocsShot.takeAsync("file-chip-menu", element());
+    await DocsShot.takeAsync("file-chip-menu", element(), true);
     expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]);
   });
 });
