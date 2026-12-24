@@ -296,6 +296,8 @@ See [What each provider can do](provider-features.md).
   See [Download a file](browser.md#download-a-file).
 - **Save history**, on by default, keeps the pages you visit in the browser's tabs of your own, for 90 days and on this computer only; turning it off keeps what is already saved.
   See [Find a page you visited](browser.md#find-a-page-you-visited).
+- **Show favorites on a new tab**, on by default, shows your favorites and the tabs you closed last on a new tab of your own.
+  See [Start from a new tab](browser.md#start-from-a-new-tab).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).
