@@ -1341,10 +1341,10 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsTheWrittenFoldersOfOneChatAtATimeTheLastAskedFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
+  public async readsTheWrittenFoldersOfOneChatAtATimeInTheirOrderButTheShownChatFirstAndGivesOtherWorkATurnAfterEachStep(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chats: string[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
       chats.push(chat.id);
       for (let j = 0; j < 4; j++)
@@ -1356,7 +1356,7 @@ export class MessagesServiceTests {
     let turns = 0;
 
     const reads = chats.map(async (chatId, i) => {
-      const { folders } = await host.messages.listWrittenFoldersAsync(chatId, null);
+      const { folders } = await host.messages.listWrittenFoldersAsync(chatId, null, i === 3);
       ended.push(`${i} ${folders.map(t => basename(t)).join(" ")}`);
     });
     const reading = Promise.all(reads).then(() => { isReading = false; });
@@ -1366,7 +1366,7 @@ export class MessagesServiceTests {
     }
     await reading;
 
-    Assert.areEqual("0 part-1 part-2 part-0|2 part-1 part-2 part-0|1 part-1 part-2 part-0", ended.join("|"));
+    Assert.areEqual("0 part-1 part-2 part-0|3 part-1 part-2 part-0|1 part-1 part-2 part-0|2 part-1 part-2 part-0", ended.join("|"));
     Assert.isTrue(turns >= 6, String(turns));
   }
 
@@ -1422,12 +1422,35 @@ export class MessagesServiceTests {
       while (timer.pending === 0)
         await StepPace.yieldAsync();
       waits.push(isRead || timer.pendingWithin(stepCost - 1) > 0);
-      timer.advance(Resources.reclaimRestLimit);
+      timer.advance(Resources.sharedPauseLimit);
     }
     const { folders } = await reading;
 
     Assert.areEqual("false,false", waits.join());
     Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
+  }
+
+  @TestMethod
+  public async countsNoWaitForTheDatabaseAsAStepOfAChatsWrittenFolders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const timer = new ManualTimer();
+    const messages = new MessagesService(host.context, new StepPace(timer));
+    const held = 200;
+
+    const holding = host.context.database.connection.runInTransactionAsync(async () => {
+      await StepPace.yieldAsync();
+      const start = performance.now();
+      while (performance.now() - start < held);
+    });
+    const reading = messages.listWrittenFoldersAsync(chat.id, null);
+    await holding;
+    await timer.delayed;
+    const shorter = timer.pendingWithin(held - 1);
+    timer.advance(Resources.sharedPauseLimit);
+    await reading;
+
+    Assert.areEqual(1, shorter);
   }
 
   @TestMethod

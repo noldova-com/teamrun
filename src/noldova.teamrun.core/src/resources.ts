@@ -1745,6 +1745,7 @@ export class Resources {
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
+  public static readonly sharedPauseLimit: number = 250;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";

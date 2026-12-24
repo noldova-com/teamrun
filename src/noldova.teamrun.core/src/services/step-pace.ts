@@ -33,7 +33,7 @@ export class StepPace {
   }
 
   public async shareAsync(milliseconds: number): Promise<void> {
-    await this.timer.delayAsync(Math.min(Math.ceil(milliseconds), Resources.reclaimRestLimit), new AbortController().signal);
+    await this.timer.delayAsync(Math.min(Math.ceil(milliseconds), Resources.sharedPauseLimit), new AbortController().signal);
   }
 
   public async restAsync(milliseconds: number, signal: AbortSignal): Promise<void> {

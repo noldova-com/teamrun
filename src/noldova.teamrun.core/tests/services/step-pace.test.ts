@@ -52,7 +52,7 @@ export class StepPaceTests {
     timer.advance(1);
     await sharing;
     const slept = pace.shareAsync(8 * 60 * 60 * 1_000);
-    timer.advance(Resources.reclaimRestLimit);
+    timer.advance(Resources.sharedPauseLimit);
     await slept;
 
     Assert.isFalse(isOverEarly);

@@ -36,7 +36,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
-import { NewestFirstWork } from "../newest-first-work.js";
+import { OrderedWork } from "../ordered-work.js";
 import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MessagePagesReader } from "./message-pages.reader.js";
@@ -50,7 +50,7 @@ export class MessagesService implements IMessagesService {
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
   private readonly pace: StepPace;
-  private readonly folderReads: NewestFirstWork = new NewestFirstWork();
+  private readonly folderReads: OrderedWork = new OrderedWork();
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
@@ -380,10 +380,10 @@ export class MessagesService implements IMessagesService {
     return new TeammateWork(teammateId, ordered[0] ?? null, ordered, [...documents.values()].slice(0, Resources.teammateDocumentLimit));
   }
 
-  public async listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders> {
+  public async listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown: boolean = false): Promise<ChatWrittenFolders> {
     const folders = new Set<string>();
     if (Object.isNull(messageId))
-      await this.folderReads.runAsync(() => this.addChatFoldersAsync(chatId, folders));
+      await this.folderReads.runAsync(() => this.addChatFoldersAsync(chatId, folders), isShown);
     else {
       const query = new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
       this.addWrittenFolders(await this.table.queryAsync(query), folders);
@@ -395,9 +395,12 @@ export class MessagesService implements IMessagesService {
     let after = -1;
     let replies = Resources.firstWrittenStepReplies;
     for (;;) {
-      const started = performance.now();
+      let started = 0;
       const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId));
-      const records = await this.table.readInTransactionAsync(t => this.table.queryAsync(query, t));
+      const records = await this.table.readInTransactionAsync(t => {
+        started = performance.now();
+        return this.table.queryAsync(query, t);
+      });
       this.addWrittenFolders(records, folders);
       const elapsed = performance.now() - started;
       await this.pace.shareAsync(elapsed);

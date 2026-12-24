@@ -8,13 +8,14 @@
 
 import "@noldova/context.core";
 
-export class NewestFirstWork {
+export class OrderedWork {
+  private readonly urgent: (() => Promise<void>)[] = [];
   private readonly waiting: (() => Promise<void>)[] = [];
   private isWorking: boolean = false;
 
-  public runAsync<T>(work: () => Promise<T>): Promise<T> {
+  public runAsync<T>(work: () => Promise<T>, isUrgent: boolean): Promise<T> {
     const result = Promise.withResolvers<T>();
-    this.waiting.push(() => work().then(result.resolve, result.reject));
+    (isUrgent ? this.urgent : this.waiting).push(() => work().then(result.resolve, result.reject));
     if (!this.isWorking)
       void this.workAsync();
     return result.promise;
@@ -22,8 +23,12 @@ export class NewestFirstWork {
 
   private async workAsync(): Promise<void> {
     this.isWorking = true;
-    for (let next = this.waiting.pop(); !Object.isUndefined(next); next = this.waiting.pop())
+    for (let next = this.take(); !Object.isUndefined(next); next = this.take())
       await next();
     this.isWorking = false;
+  }
+
+  private take(): (() => Promise<void>) | undefined {
+    return this.urgent.shift() ?? this.waiting.shift();
   }
 }

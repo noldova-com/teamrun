@@ -2590,9 +2590,10 @@ export interface IMessagesService {
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
 
   /**
-   * Lists the folders of the files a chat's replies changed, each once, or only one reply's when given.
+   * Lists the folders of the files a chat's replies changed, each once, or only one reply's when given; `isShown` tells that the window
+   * shows the chat, so its read goes ahead of the others.
    */
-  listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
+  listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations.
@@ -6589,6 +6590,11 @@ export declare class Resources {
    * without a limit the reclaim would rest for several times as long as the sleep.
    */
   public static readonly reclaimRestLimit: number;
+  /**
+   * The longest pause in milliseconds after a step someone waits for. A step the computer slept through took hours by the clock, and whoever
+   * waits for its work would wait as long again without a limit.
+   */
+  public static readonly sharedPauseLimit: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -11801,7 +11807,7 @@ export declare class StepPace {
   public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 
   /**
-   * Leaves the thread to other work after a step someone waits for, for as long as the step took, at most `Resources.reclaimRestLimit`: such
+   * Leaves the thread to other work after a step someone waits for, for as long as the step took, at most `Resources.sharedPauseLimit`: such
    * work ends sooner than with `restAsync`, and a request that comes meanwhile still gets half of the time.
    * @param milliseconds How long the step took.
    * @returns A promise that resolves once that time is over.
@@ -13825,13 +13831,14 @@ export declare class MessagesService implements IMessagesService {
    * Lists the folders of the files a chat's replies changed, as the files card reads them, so a file in the chat's scratch folder is left out.
    * @param chatId The chat's id.
    * @param messageId The one reply to read, or `null` for every reply of the chat.
+   * @param isShown Whether the window shows the chat, so its read goes ahead of the waiting ones; `false` by default.
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
    * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
-   * work gets as much time after each step as it took. Such reads run one after another, the one asked for last first. With a reply, it is one
-   * query by its id, at once.
+   * work gets as much time after each step as it took. Such reads run one after another in the order they were asked for, a shown
+   * chat's first. With a reply, it is one query by its id, at once.
    */
-  public listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
+  public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
   /**
    * Lists every reply still pending, running, or awaiting an approval, across conversations, oldest first.

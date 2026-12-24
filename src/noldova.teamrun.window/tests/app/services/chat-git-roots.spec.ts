@@ -342,6 +342,8 @@ describe("ChatGitRoots", () => {
     await store.conversationInView("c9");
 
     await Wait.until(() => expect(roots()).toEqual(["D:\\far"]));
+    expect(context.requests.filter(t => t.method === Resources.formatQualifiedName(MethodName.ChatWrittenFolders))
+      .every(t => ChatWrittenFoldersParams.fromJson(t.parameters).isShown)).toBe(true);
     expect(store.conversation("c9")).toBeNull();
   });
 

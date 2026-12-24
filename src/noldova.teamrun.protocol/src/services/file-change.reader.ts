@@ -32,8 +32,8 @@ export class FileChangeReader {
   }
 
   public pathsIn(details: readonly MessageDetail[]): readonly string[] {
-    return FileChangeReader.trailsIn(details, true, null, false).map(t => new FileEdit(t.path, t.kind, [], t.earlierPaths, t.past))
-      .filter(t => !t.isBackInPlace).flatMap(t => [...t.earlierPaths, t.path]);
+    const edits = FileChangeReader.trailsIn(details, true, null, false).map(t => new FileEdit(t.path, t.kind, [], t.earlierPaths, t.past));
+    return (edits.some(t => t.isBackInPlace) ? this.editsIn(details) : edits).flatMap(t => [...t.earlierPaths, t.path]);
   }
 
   public editedFilesOf(message: Message): readonly FileEdit[] {
