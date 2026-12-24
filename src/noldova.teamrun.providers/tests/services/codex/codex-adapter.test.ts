@@ -31,6 +31,7 @@ import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
+import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { KeptRunningStarter } from "../../fixtures/kept-running-starter.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
@@ -3648,6 +3649,99 @@ export class CodexAdapterTests {
       Assert.areEqual(JSON.stringify([true, TurnOutcome.Interrupted, true]), JSON.stringify([whileHeld, stopped.outcome, endpoint.isLive(otherToken)]));
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async letsEachFinishedReplyGoWhileItsThreadIsKeptAndTakesTheTokenBackOnceTheThreadIsReleased(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const endpoint = new RecordingMcpEndpoint();
+    const replies = new FinishedReplies();
+    let threadId: string | null = null;
+    try {
+      for (let i = 0; i < 4; i++)
+        threadId = (await replies.runAsync(adapter, CodexAdapterTests.toolRequest(host, "echo", threadId, endpoint))).nativeSessionId;
+      const reachable = await replies.reachableAsync(String.empty);
+      const kept = endpoint.isLive(endpoint.lastIssued);
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "The four turns were not kept for the idle limit.", 4);
+      await host.programs.untilAsync(() => !endpoint.isLive(endpoint.lastIssued), "The thread's token was not taken back.");
+
+      Assert.areEqual(String.empty, reachable);
+      Assert.areEqual("true,1", [kept, endpoint.issued.length].join());
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async holdsAFinishedReplyOnlyWhileATaskItStartedRuns(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const replies = new FinishedReplies();
+    try {
+      const { nativeSessionId } = await replies.runAsync(adapter, host.createRequest("background"));
+      await replies.runAsync(adapter, host.createRequest("echo", null, nativeSessionId));
+      await replies.runAsync(adapter, host.createRequest("echo", null, nativeSessionId));
+      const during = await replies.reachableAsync("1");
+      const ends = await replies.stopTaskOfAsync(1);
+      const after = await replies.reachableAsync(String.empty);
+
+      Assert.areEqual("1|1|", [during, ends, after].join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false, TurnOutcome.Interrupted)
+  @TestData(true, TurnOutcome.Completed)
+  public async reportsASubAgentThatRunsOnToItsOwnReplyWhenALaterTurnOfTheThreadIsStoppedOrSteered(steers: boolean, outcome: TurnOutcome): Promise<void> {
+    await using host = new CodexTestHost();
+    const signal = host.directory.resolve("sub-agent-end");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: signal });
+    const first = new RecordingTurnListener();
+    const later = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    later.onSteerable = t => offers.push(t);
+    const stop = new AbortController();
+    try {
+      const { nativeSessionId } = await adapter.runTurn(host.createRequest("subAgentWakes"), first, new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("hold", null, nativeSessionId), later, stop.signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      if (steers)
+        await offers[0]?.(new TurnSteer("Now", []));
+      else
+        stop.abort();
+      const result = await running;
+      const before = first.taskEnds.length;
+      writeFileSync(signal, "completed");
+      await host.programs.untilAsync(() => first.wakes.length === 1, "The sub-agent's end did not reach the reply that started it.");
+
+      Assert.areEqual(outcome, result.outcome);
+      Assert.areEqual("0,1|0,0", [[before, first.taskEnds.length].join(), [later.taskEnds.length, later.wakes.length].join()].join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async cleansTheCommandsAFinishedSubAgentOfAFinishedReplyLeftWhenItShutsDown(): Promise<void> {
+    await using host = new CodexTestHost();
+    const signal = host.directory.resolve("sub-agent-end");
+    const listener = new RecordingTurnListener();
+    const swept: string[] = [];
+    const sweep: IOrphanSweep = { endOrphaned: async (_processId, _isRunning, threadIds, stop) => {
+      swept.push(...threadIds);
+      await stop();
+      return [];
+    } };
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: signal };
+    const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, null, "linux", sweep);
+
+    await adapter.runTurn(host.createRequest("subAgentWakes"), listener, new AbortController().signal);
+    writeFileSync(signal, "completed");
+    await host.programs.untilAsync(() => listener.wakes.length === 1, "The sub-agent's end was not reported.");
+    const before = swept.length;
+    await adapter.shutdown();
+
+    Assert.areEqual("0|child", [before, swept.join()].join("|"));
   }
 
   @TestMethod

@@ -24,6 +24,7 @@ import {
 } from "@noldova/teamrun.providers";
 import type { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
 import { FailureKeepingAcpAdapter } from "../../fixtures/failure-keeping-acp-adapter.fixture.js";
+import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import type { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
@@ -334,6 +335,23 @@ export class AcpAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first, second, third].map(t => t.outcome)));
     Assert.areEqual(JSON.stringify([opened, ["sender-1"]]), JSON.stringify([kept, adopted]));
     Assert.areEqual(kept[0]! + 1, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async letsEachFinishedReplyButTheLastGoWhileItsSessionIsKept(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [], AcpAdapterTests.http, {}, host.idleTimer);
+    const endpoint = new RecordingMcpEndpoint();
+    const replies = new FinishedReplies();
+    let sessionId: string | null = null;
+    for (let i = 0; i < 4; i++) {
+      const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
+      sessionId = (await replies.runAsync(adapter, new TurnRequest(null, host.directory.path, "methods", new RequestedSettings("grok", null, null), sessionId,
+        [], null, null, {}, false, tools))).nativeSessionId;
+    }
+
+    Assert.areEqual("4", await replies.reachableAsync("4"));
+    Assert.areEqual(1, host.programs.started.length);
   }
 
   @TestMethod
