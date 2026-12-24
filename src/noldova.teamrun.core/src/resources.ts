@@ -265,6 +265,7 @@ export class Resources {
   public static readonly projectsLayoutPreference: string = "projectsLayout";
   public static readonly composerDefaultPreference: string = "composerDefault";
   public static readonly firstLaunchPreference: string = "firstLaunch";
+  public static readonly stoppedBackupPreference: string = "stoppedBackup";
   public static readonly outsideChatsPreference: string = "outsideChats";
   public static readonly outsideMessagesPreference: string = "outsideMessages";
   public static readonly outsideMessageIdBytes: number = 16;
@@ -983,6 +984,12 @@ export class Resources {
   public static readonly storedLengthField: string = "storedLength";
   public static readonly contentsField: string = "contents";
   public static readonly workerEndedUnanswered: string = "The worker that prepares a message ended without an answer.";
+  public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
+  public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
+  public static readonly selectStoredContentId: string = "SELECT id FROM messageContents WHERE hash = ?";
+  public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
+  public static readonly messageContentsTable: string = "messageContents";
   public static readonly deleteMessageContentUses: string = "DELETE FROM messageContentUses WHERE messageId = ?";
   public static readonly deleteOtherMessageContentUses: string =
     "DELETE FROM messageContentUses WHERE messageId = ? AND contentId NOT IN (SELECT value FROM json_each(?))";
@@ -2193,6 +2200,8 @@ export class Resources {
   public static readonly scratchCountStuck: string = "Counting a folder stopped, since its disk didn't answer for 30 seconds.";
   public static readonly scratchRulesPreference: string = "scratchRules";
   public static readonly scratchFollowedPreference: string = "scratchRulesFollowed";
+  public static readonly scratchRestoredPreference: string = "scratchRulesRestored";
+  public static readonly scratchRestoredField: string = "restoredAt";
   public static readonly scratchFollowedField: string = "followedAt";
   public static readonly scratchRulesStartWait: number = 600_000;
   public static readonly scratchRulesCheckWait: number = 3_600_000;
@@ -2871,6 +2880,25 @@ export class Resources {
 
   public static formatMessagesNotShortened(reason: string): string {
     return `New messages couldn't be stored compactly: ${reason}; the next start carries on.`;
+  }
+
+  public static formatMissingValuesScript(module: string): string {
+    return `import(${JSON.stringify(module)}).then(({ MissingValues }) => { `
+      + "for (const value of MissingValues.read(process.argv[1], process.argv[2])) process.stdout.write(value + '\\n'); });";
+  }
+
+  public static formatStoredValueKind(kind: string, field: string): string {
+    return `${kind} ${field}`;
+  }
+
+  public static formatLostValueKind(kind: string): string {
+    return `${kind} damaged in the older backup`;
+  }
+
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    const lostCount = [...lost.values()].reduce((sum, t) => sum + t.length, 0);
+    const kinds = [...lost].map(([kind, messageIds]) => ` ${kind}: ${messageIds.length}, first in message ${String(messageIds[0])}.`).join(String.empty);
+    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
   }
 
   public static formatMessageNotShortened(reason: string): string {
@@ -3964,6 +3992,27 @@ export class Resources {
 
   public static formatFinishedTasksNotDeleted(reason: string): string {
     return `The finished tasks couldn't be deleted, so they're still listed: ${reason}`;
+  }
+
+  public static formatRestored(restoredFrom: Date): string {
+    return `TeamRun's data was restored from its backup of ${Resources.formatBackupTime(restoredFrom)}`;
+  }
+
+  public static formatReplyRestored(restoredFrom: Date): string {
+    return `${Resources.formatRestored(restoredFrom)}, when this reply hadn't ended. What it did after that is missing here.`;
+  }
+
+  public static formatWaitingMessageRestored(restoredFrom: Date): string {
+    return `${Resources.formatRestored(restoredFrom)}, when this message was still waiting. It may have been sent after that.`;
+  }
+
+  public static formatWakeRestored(restoredFrom: Date): string {
+    return Resources.formatWakeNotStarted(`${Resources.formatRestored(restoredFrom)}.`);
+  }
+
+  public static formatBackupTime(at: Date): string {
+    const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    return `${at.toLocaleString("en-US", { month: "short" })} ${at.getDate()}, ${at.getFullYear()} at ${time}`;
   }
 
   public static formatWakeNotStarted(reason: string): string {

@@ -103,10 +103,6 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("database");
   }
 
-  public get dailyBackup(): IRuntimePartContext["dailyBackup"] {
-    return CheckpointsPartContext.unused("dailyBackup");
-  }
-
   public get permissions(): IPermissionsContext {
     return CheckpointsPartContext.unused("permissions");
   }
@@ -129,6 +125,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public get appWindows(): IRuntimePartContext["appWindows"] {
     return CheckpointsPartContext.unused("appWindows");
+  }
+
+  public get dailyBackup(): IRuntimePartContext["dailyBackup"] {
+    return CheckpointsPartContext.unused("dailyBackup");
   }
 
   public get updates(): IRuntimePartContext["updates"] {

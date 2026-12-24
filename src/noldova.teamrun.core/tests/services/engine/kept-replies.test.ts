@@ -51,6 +51,28 @@ export class KeptRepliesTests {
   }
 
   @TestMethod
+  public async endsAMessageKeptInARestoredBackupWithoutAnsweringIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.engine.prepareUpdate();
+    const sent = Listed.at((await KeptRepliesTests.askAsync(host, chat, "While it updates")).replies, 0);
+    await KeptRepliesTests.keptAsync(host, 1);
+    await host.engine.shutdown();
+    const restoredFrom = new Date(2026, 11, 22, 17, 5);
+
+    const engine = await KeptRepliesTests.startAgainAsync(host, false, restoredFrom);
+    await engine.waitForIdle();
+    await engine.shutdown();
+    await KeptRepliesTests.restartAsync(host);
+
+    const ended = await host.messages.findAsync(sent.id);
+    Assert.areEqual(0, host.adapter.requests.length);
+    Assert.areEqual(MessageStatus.Interrupted, ended?.status);
+    Assert.areEqual(Resources.formatReplyRestored(restoredFrom), ended?.details.map(t => t.text).join());
+    Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+  }
+
+  @TestMethod
   public async startsAMessageThatWaitedAsSoonAsTheUpdateIsGivenUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -1022,11 +1044,13 @@ export class KeptRepliesTests {
     return engine;
   }
 
-  private static async startAgainAsync(host: CoreHost, isUpdating: boolean = false): Promise<ChatEngine> {
+  private static async startAgainAsync(host: CoreHost, isUpdating: boolean = false, restoredFrom: Date | null = null): Promise<ChatEngine> {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events, null, undefined, host.log);
     if (isUpdating)
       engine.prepareUpdate();
+    if (!Object.isNull(restoredFrom))
+      await engine.settleRestoredAsync(restoredFrom, () => Promise.resolve());
     await engine.reconcileAsync();
     return engine;
   }

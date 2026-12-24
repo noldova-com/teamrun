@@ -9,6 +9,7 @@
 import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
@@ -241,6 +242,18 @@ import type {
   OrganizationUpdateParams,
   WrittenTime
 } from "@noldova/teamrun.protocol";
+
+/**
+ * What came of bringing one of a message's stored values back.
+ */
+export declare enum ValueReturn {
+  /** The database holds the value already, or the message no longer uses it. */
+  Whole = "Whole",
+  /** The value was missing and is written. */
+  Back = "Back",
+  /** The value is missing, and there is nothing to write. */
+  Lost = "Lost"
+}
 
 /**
  * The kinds of record TeamRun writes to the change feed, as the feed's entity names.
@@ -4683,6 +4696,8 @@ export declare class Resources {
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
   public static readonly firstLaunchPreference: string;
+  /** The preference with when the daily backups stopped, as the person was last told of it. */
+  public static readonly stoppedBackupPreference: string;
   /**
    * The name of the preference that maps each teammate's id to its outside chat's id.
    */
@@ -5440,6 +5455,18 @@ export declare class Resources {
   public static readonly contentsField: string;
   /** Says that a worker thread ended before it answered. */
   public static readonly workerEndedUnanswered: string;
+  /** Lists every message as it is stored: `id`, `json`. */
+  public static readonly selectMessageJson: string;
+  /** Reads a message as it is stored, by its id: `json`. */
+  public static readonly selectOneMessageJson: string;
+  /** Reads the steps of an open reply, by its message's id: `json`. */
+  public static readonly selectStepJson: string;
+  /** Finds the row that holds the value of a hash: `id`. */
+  public static readonly selectStoredContentId: string;
+  /** Lists the tables a database has: `name`. */
+  public static readonly selectTableNames: string;
+  /** The table of the stored values. */
+  public static readonly messageContentsTable: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -7429,6 +7456,8 @@ export declare class Resources {
    * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
    */
   public static readonly scratchFollowedPreference: string;
+  public static readonly scratchRestoredPreference: string;
+  public static readonly scratchRestoredField: string;
   /**
    * Name of that preference's field, in milliseconds since 1970: `followedAt`.
    */
@@ -8113,6 +8142,11 @@ export declare class Resources {
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
   /** The message that shows a reminder whose turn didn't start, with the reason. */
+  public static formatRestored(restoredFrom: Date): string;
+  public static formatReplyRestored(restoredFrom: Date): string;
+  public static formatWaitingMessageRestored(restoredFrom: Date): string;
+  public static formatWakeRestored(restoredFrom: Date): string;
+  public static formatBackupTime(at: Date): string;
   public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string;
   /** Says, in the log, that a session wasn't opened for its reminder. */
   public static formatReminderSessionNotOpened(chatId: string, reason: string): string;
@@ -9332,6 +9366,34 @@ export declare class Resources {
    */
   public static formatMessagesNotShortened(reason: string): string;
 
+  /**
+   * Makes the program that lists the stored values a newer backup lacks and an older one holds.
+   * @param module The address of the module with `MissingValues`.
+   * @returns The program, for `node -e`.
+   */
+  public static formatMissingValuesScript(module: string): string;
+  /**
+   * Says how a repair from an older backup went, without any content.
+   * @param backCount How many values it brought back.
+   * @param lost The ids of the messages of those still missing, by their kind.
+   * @returns The line.
+   */
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+
+  /**
+   * Names the kind of a stored value, without its content.
+   * @param kind The kind of its step.
+   * @param field The step's field that holds it.
+   * @returns The name.
+   */
+  public static formatStoredValueKind(kind: string, field: string): string;
+
+  /**
+   * Says of a kind of stored value that the older backup holds it damaged.
+   * @param kind The name of the kind.
+   * @returns The words.
+   */
+  public static formatLostValueKind(kind: string): string;
   /**
    * Composes the log line for one message whose short form couldn't be made.
    * @param reason What went wrong.
@@ -11632,6 +11694,93 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
+/** Where missing stored values are read from, such as an older backup. */
+export interface IStoredContentSource {
+  /**
+   * Reads a value.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   * @returns What to store, or `null` when the source doesn't hold the value or holds it damaged.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
+   */
+  read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/**
+ * Reads stored values from a backup of TeamRun's database, which may be from before a migration: a backup without `messageContents`, or one made
+ * before a message was stored compactly, holds the value whole in the message or in a step of an open reply.
+ */
+export declare class BackupContents implements IStoredContentSource {
+  /** @param database The backup, opened only to read. */
+  public constructor(database: DatabaseSync);
+
+  /**
+   * Reads whether `messageContents` has a row for a value.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public hasStored(hash: string): boolean;
+
+  /**
+   * Reads whether the backup holds a value, in `messageContents` or whole in the message. A row counts even when its bytes are damaged.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public holds(messageId: string, hash: string): boolean;
+
+  /** @inheritdoc */
+  public read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
+export declare class StoppedBackupStore {
+  /** @param context The database, whose preferences hold it. */
+  public constructor(context: DatabaseContext);
+  /** Reads the time as it was saved, or `null` when none was. */
+  public readAsync(): Promise<string | null>;
+  /** @param stoppedSince The time the person was told of. */
+  public saveAsync(stoppedSince: string): Promise<void>;
+}
+
+/** Lists the stored values a newer backup lacks and an older one holds. */
+export declare class MissingValues {
+  /**
+   * The program that writes what `read` gives, one line for each value: `node -e` runs it with the newer backup's path in `process.argv[1]` and
+   * the older one's in `process.argv[2]`.
+   */
+  public static get script(): string;
+
+  /**
+   * Compares two backups, which it opens only to read.
+   * @param newer The newer backup's path.
+   * @param older The older backup's path, which may have the schema from before a migration.
+   * @returns For each value a message of the newer backup uses and lacks and the older one holds, an object as JSON with
+   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind.
+   */
+  public static read(newer: string, older: string): Generator<string>;
+}
+
+/**
+ * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ */
+export declare class MissingValuesRepair {
+  /**
+   * @param table The messages table.
+   * @param pace Rests after each value, so a running reply's saves don't wait.
+   * @param log Where the counts go, without any content.
+   */
+  public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
+
+  /**
+   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
+   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+}
+
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
@@ -11744,6 +11893,45 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the hashes of the stored values a message's JSON names, each once. */
+  public static hashesOf(json: string): readonly string[];
+
+  /** Gives the kind of each stored value a message's JSON names, its step's kind and the step's field, by the value's hash. */
+  public static kindsOf(json: string): ReadonlyMap<string, string>;
+
+  /**
+   * Reads whether stored bytes are the value of a hash.
+   * @param hash The SHA-256 of the value's text.
+   * @param packed The bytes as hexadecimal digits.
+   * @returns What to store, or `null` when the bytes don't unpack to the text of the hash.
+   */
+  public static restored(hash: string, packed: string): PreparedContent | null;
+
+  /**
+   * Finds every text and list in JSON, however deep, so that a value kept whole is found by the hash it is stored under.
+   * @param jsons The JSON of messages or steps; JSON that can't be read gives nothing.
+   * @returns The texts and lists by the SHA-256 of their JSON.
+   */
+  public static wholeIn(jsons: readonly string[]): ReadonlyMap<string, JsonValue>;
+
+  /**
+   * Prepares a whole value to be stored.
+   * @param value The value.
+   * @returns What to store.
+   */
+  public static packedOf(value: JsonValue): PreparedContent;
+
+  /**
+   * Writes a value a message uses and the database lacks, and has the message use the values its JSON names and no other.
+   * @param messageId The message's id.
+   * @param json The message's JSON, read in the same transaction.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @param transaction The transaction to write in.
+   * @returns A promise of what came of it. A value the database holds is never written again.
+   */
+  public static bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null, transaction: SqlTransaction): Promise<ValueReturn>;
 
   /**
    * Stops a message from using any stored value but those its JSON names.
@@ -13016,6 +13204,15 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * so an owed reclaim doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
+
+  /**
+   * Runs `MissingValuesRepair.runAsync` on this database.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
 
   /**
    * Waits for the reclaim that runs, and the one requested after it, to end.
@@ -17673,6 +17870,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
 
   /**
+   * Settles a database that was restored from a backup, so that nothing which waited when the backup was made starts by itself. In one
+   * transaction, it marks open replies as interrupted and cancels their pending approvals, keeps every waiting message and every answer
+   * that wasn't handed over as a message that wasn't sent, shows each wake and each reminder whose time has passed as not started, and
+   * moves repeating reminders to their next time. Later reminders stay. It publishes the changes after the commit.
+   * Call before `reconcileAsync`.
+   * @param restoredFrom When the backup was made; the texts name it.
+   * @param endAsync Runs last in the same transaction, such as to remove the mark "restored". When it rejects, nothing is changed.
+   */
+  public settleRestoredAsync(restoredFrom: Date, endAsync: (transaction: SqlTransaction) => Promise<void>): Promise<void>;
+
+  /**
    * Marks every reply left pending, running, or awaiting an approval by an earlier runtime as interrupted, with a note,
    * and cancels its pending approvals. Marks every sub-agent an earlier runtime left running as stopped, in any reply, and cancels every approval
    * still pending, such as one a sub-agent asked after its reply ended. Keeps open the questions posted through
@@ -20379,6 +20587,14 @@ export declare class MessageTable {
    * one's `Update` to the change feed. The caller gives each sequence to one message only.
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
+  /**
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * @param messageId The message's id.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @returns A promise of what came of it; `Whole` when the message is gone.
+   */
+  public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -20952,6 +21168,8 @@ export declare class ScratchRulesService implements IScratchRulesService {
   public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
   public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Notes that the database was restored now: a chat's uses since the backup are missing, so it counts as unused only from now on. */
+  public noteRestoredAsync(transaction: SqlTransaction): Promise<void>;
   /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
   public followAsync(signal: AbortSignal): Promise<void>;
 }

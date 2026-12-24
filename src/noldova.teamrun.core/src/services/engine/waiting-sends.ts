@@ -251,6 +251,19 @@ export class WaitingSends {
     return this.waiting.chatIdsAsync();
   }
 
+  public async keepUnsentAnswerAsync(params: MessageSendParams, failure: string, transaction: SqlTransaction): Promise<void> {
+    const id = Guid.createVersion7().toString();
+    await this.waiting.addAsync(new WaitingMessage(id, MessageDelivery.Queue, params, new Date().toISOString(), failure), transaction);
+  }
+
+  public async holdAllAsync(failure: string, transaction: SqlTransaction): Promise<readonly string[]> {
+    const chatIds = await this.waiting.chatIdsAsync(transaction);
+    for (const chatId of chatIds)
+      for (const message of (await this.waiting.listAsync(chatId, transaction)).filter(t => Object.isNull(t.failure)))
+        await this.waiting.updateAsync(message.withFailure(failure), transaction);
+    return chatIds;
+  }
+
   public async resumeAsync(): Promise<void> {
     for (const chatId of await this.waiting.chatIdsAsync())
       await this.sendWaitingAsync(chatId);
@@ -568,7 +581,7 @@ export class WaitingSends {
     });
   }
 
-  private async publishWaitingAsync(chatId: string): Promise<void> {
+  public async publishWaitingAsync(chatId: string): Promise<void> {
     this.events.publish(new Event(EventName.WaitingMessagesChanged, (await this.shownOfAsync(chatId)).toJson()));
   }
 

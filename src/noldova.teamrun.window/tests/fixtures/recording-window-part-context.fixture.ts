@@ -124,6 +124,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
   public readonly grownViewDocks: GrownViewDock[] = [];
+  public readonly settingNotes: Map<string, string | null> = new Map();
+  public readonly settingNoteActions: Map<string, SettingNoteAction | null> = new Map();
+  public readonly questions: Confirmation[] = [];
+  public isConfirmed: boolean = true;
   public readonly badges: Map<string, ViewBadge | null> = new Map();
   public paletteHost: (<T>(type: Type<T>) => IWindowPalette<T> | null) | null = null;
   public chosenFolder: string | null = null;
@@ -335,12 +339,16 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     this.refreshedSettings.push(setting);
   }
 
-  public setSettingNote(_setting: string, _note: string | null, _action?: SettingNoteAction | null): void {
-    throw new Error("The fixture shows no lines under settings.");
+  public confirmAsync(question: Confirmation): Promise<boolean> {
+    this.questions.push(question);
+    return Promise.resolve(this.isConfirmed);
   }
 
-  public confirmAsync(_question: Confirmation): Promise<boolean> {
-    return Promise.reject(new Error("The fixture asks the person nothing."));
+  public setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null = null): void {
+    if (!declaration.contributes.settings.includes(setting))
+      throw new Error(`TeamRun's module.json does not declare the setting ${setting}.`);
+    this.settingNotes.set(setting, note);
+    this.settingNoteActions.set(setting, action);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {

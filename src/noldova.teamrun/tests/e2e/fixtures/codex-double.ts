@@ -90,6 +90,7 @@ export class CodexDouble {
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
+  public static readonly STANDARD_ANSWER: string = "The double runs only a prompt that starts with run: or is tools.";
   public static readonly HOLD_PREFIX: string = "hold: ";
   public static readonly FLAG_PREFIX: string = "flag: ";
   public static readonly FLAG_SEPARATOR: string = " | ";
@@ -372,7 +373,7 @@ export class CodexDouble {
       return;
     }
     if (command === null) {
-      this.answer(turn, "The double runs only a prompt that starts with run: or is tools.");
+      this.answer(turn, CodexDouble.STANDARD_ANSWER);
       return;
     }
     const client = this.connect(threadId);

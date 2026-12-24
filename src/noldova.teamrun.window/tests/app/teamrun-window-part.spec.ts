@@ -257,6 +257,9 @@ describe("TeamRun's window part", () => {
       ["teamrun.moveRowDown", "Move row down", "arrow_downward", "Mod+Shift+ArrowDown"],
       ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
+      ["teamrun.showBackupsFolder", "Show backups folder", "folder_open", undefined],
+      ["teamrun.letBackupsGo", "Let kept backups go", "delete", undefined],
+      ["teamrun.showKeptBackup", "Show kept backup", "folder_open", undefined],
       ["teamrun.openDocumentation", "TeamRun documentation", "open_in_new", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
@@ -264,7 +267,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(19, 23), ...context.commands.slice(30)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(19, 23), ...context.commands.slice(33)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
@@ -468,6 +471,19 @@ describe("TeamRun's window part", () => {
       "Where TeamRun keeps its database. The command-line client uses the same folder.",
       { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "TeamRun", "Data"]);
     expect(context.commands.map(t => t.name)).toContain("teamrun.showDataFolder");
+  });
+
+  it("declares the daily backup, on until the person turns it off, and the Backups folder row after the Data folder", async () => {
+    const context = new RecordingWindowPartContext();
+    await createPart().activateAsync(context);
+    const rows = settings.settings.filter(t => t.group === "Data");
+
+    expect(rows.map(t => [t.title, t.type, t.default, t.locality])).toEqual([
+      ["Data folder", { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "Shared"],
+      ["Daily backup", { kind: "Boolean" }, true, "Shared"],
+      ["Backups folder", { kind: "Action", command: "teamrun.showBackupsFolder", label: "Show in folder" }, null, "Shared"]
+    ]);
+    expect(context.commands.map(t => t.name)).toContain("teamrun.showBackupsFolder");
   });
 
   it("declares the Default teammate row on the TeamRun page, a button that runs a command TeamRun registers", async () => {
@@ -701,14 +717,14 @@ describe("TeamRun's window part", () => {
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.ChatList, MethodName.TeammateList]
-      .map(t => context.count(t))).toEqual([2, 2, 2, 2]));
+    await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.ChatList, MethodName.TeammateList, MethodName.DailyBackupRead]
+      .map(t => context.count(t))).toEqual([2, 2, 2, 2, 2]));
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([12, 0]);
+      .toEqual([14, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -726,7 +742,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect([MethodName.WindowFocused, MethodName.ChatList, MethodName.TeammateList].map(t => context.count(t))).toEqual([1, 1, 1]);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([6, 0]);
+      .toEqual([7, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

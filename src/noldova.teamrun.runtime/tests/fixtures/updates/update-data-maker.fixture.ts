@@ -29,6 +29,7 @@ export class UpdateDataMaker {
     "teamrun.chainHopLimit": 7,
     "teamrun.chainTurnLimit": 80,
     "teamrun.claudeMemory": "Usual",
+    "teamrun.dailyBackup": false,
     "teamrun.emptyReplies": ["Nothing to add."],
     "teamrun.groupMinutes": 25,
     "teamrun.idleCompaction": false,

@@ -16,6 +16,8 @@ import { BrowserAvailability } from "./services/browser-availability";
 import { ChatStoreService } from "./services/chat-store.service";
 import { CommandTargetsService } from "./services/command-targets.service";
 import { ConversationActions } from "./services/conversation-actions";
+import { DailyBackupNote } from "./services/daily-backup-note";
+import { KeptBackups } from "./services/kept-backups";
 import { SelectedFiles } from "./services/selected-files";
 import { SelectionQuotes } from "./services/selection-quotes";
 
@@ -71,6 +73,12 @@ export class TeamRunCommands {
         () => done(() => TeamRunCommands.chooseDefaultTeammate(context, store()))),
       new CommandContribution(Resources.showDataFolderCommand, Resources.showDataFolderTitle, Resources.dataFolderIcon, null,
         () => done(async () => context.showInFolderAsync((await store().readDataFolder()).databaseFile))),
+      new CommandContribution(Resources.showBackupsFolderCommand, Resources.showBackupsFolderTitle, Resources.dataFolderIcon, null,
+        () => done(async () => context.showInFolderAsync((await store().readDailyBackup()).file ?? (await store().readDataFolder()).databaseFile))),
+      new CommandContribution(Resources.letBackupsGoCommand, Resources.letBackupsGoTitle, Resources.letBackupsGoIcon, null,
+        () => done(() => new KeptBackups(context).letGoAsync()), () => DailyBackupNote.canLetGo(context)),
+      new CommandContribution(Resources.showKeptBackupCommand, Resources.showKeptBackupTitle, Resources.dataFolderIcon, null,
+        () => done(() => new KeptBackups(context).showAsync()), () => DailyBackupNote.hasKept(context)),
       new CommandContribution(Resources.openDocumentationCommand, Resources.openDocumentationTitle, Resources.openDocumentationIcon, null,
         () => done(() => context.openLinkAsync(Resources.documentationLink, { place: LinkPlace.System }))),
       new CommandContribution(Resources.openChatCommand, Resources.openChatTitle, Resources.openChatIcon, null,

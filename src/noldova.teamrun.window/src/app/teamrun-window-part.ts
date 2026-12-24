@@ -41,6 +41,7 @@ import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
 import { ComputerUseBorder } from "./services/computer-use-border";
 import { ComposerDefaultService } from "./services/composer-default.service";
+import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
 import { InlineTerminals } from "./services/inline-terminals";
@@ -84,6 +85,7 @@ export class TeamRunWindowPart implements IWindowPart {
     ComputerUseBorder.register(context);
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
+    DailyBackupNote.register(context);
     ChatDetails.register(context);
     void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
@@ -166,6 +168,7 @@ export class TeamRunWindowPart implements IWindowPart {
     PanelRequests.reportAgain(context);
     SubAgentsBadge.reload(context);
     ComputerUseBorder.reload(context);
+    DailyBackupNote.reload(context);
     EngineResync.request(context);
     PagesViewComponent.resync(context);
     return ChatStoreService.resync(context).then(t => {
@@ -195,6 +198,7 @@ export class TeamRunWindowPart implements IWindowPart {
       PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
+      DailyBackupNote.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
       ChatDetails.release(this.activeContext);
