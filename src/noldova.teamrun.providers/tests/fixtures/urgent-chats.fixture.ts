@@ -33,19 +33,22 @@ export class UrgentChats implements AsyncDisposable {
   private readonly messages: MessagesService;
   private readonly engine: ChatEngine;
   private readonly requests: TurnRequest[];
+  private readonly readerText: string;
   private readonly log: RecordingLog;
   private readonly projects: ProjectsService;
   private readonly chats: ChatsService;
   private readonly opened: Map<string, Chat> = new Map();
   private readonly settings: Map<string, RequestedSettings> = new Map();
 
-  private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[]) {
+  private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[],
+    readerText: string) {
     const events = new EventHub();
     this.codex = codex;
     this.data = data;
     this.context = context;
     this.calls = new OpenDatabaseCalls(context.database.connection);
     this.requests = requests;
+    this.readerText = readerText;
     this.log = new RecordingLog();
     this.messages = new MessagesService(context);
     this.chats = new ChatsService(context);
@@ -56,7 +59,7 @@ export class UrgentChats implements AsyncDisposable {
       new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
   }
 
-  public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false): Promise<UrgentChats> {
+  public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false, readerText: string = "hold the build"): Promise<UrgentChats> {
     const codex = new CodexTestHost();
     const adapter = codex.createAdapter();
     const requests: TurnRequest[] = [];
@@ -75,14 +78,14 @@ export class UrgentChats implements AsyncDisposable {
     if (!Object.isNull(reader))
       registry.register(reader);
     const data = new TemporaryDirectory();
-    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => DatabaseContext.openAsync(data.path)), registry, requests);
+    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => DatabaseContext.openAsync(data.path)), registry, requests, readerText);
     await made.stepAsync("opening the project and its chats", () => made.openAsync(adapter, reader ?? adapter));
     return made;
   }
 
   public async startAsync(): Promise<void> {
     await this.stepAsync("sending the first message to Other", () => this.writeAsync("Other", UrgentChats.SENDER_TEXT));
-    await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", "hold the build"));
+    await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", this.readerText));
     await this.untilAsync("both replies", async () => (await this.repliesAsync("Other")).concat(await this.repliesAsync("Home")).filter(t => t.details.length > 0).length === 2);
   }
 

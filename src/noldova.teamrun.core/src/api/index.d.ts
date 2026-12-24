@@ -3539,7 +3539,7 @@ export interface IChatEngine {
    * @param params The waiting reply's id.
    * @returns The message the waiting reply answers, with its mark.
    * @throws ServiceException named `ErrorCode.NotFound` when the reply does not exist, and `ErrorCode.Conflict` when it no longer waits, or when its
-   * message can't go in: `Resources.messageNotSteerable` when it is the person's or a wake's, names several teammates, or no reply of its teammate
+   * message can't go in: `Resources.messageNotSteerable` when it is the person's or a wake's, is urgent, names several teammates, or no reply of its teammate
    * runs that takes messages; `Resources.steerJoinedByHandOff` when a hand-off joined it; `Resources.steerOnlyAtReplyEnd` when that reply takes
    * none before its end; and `Resources.steerNeedsPermission` when that reply may do more than the message's sender.
    */
@@ -22571,6 +22571,36 @@ export declare class ReplyWork {
    * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
   public join(handOff: Message, hop: number, turns?: number): void;
+
+  /**
+   * Whether another teammate's reply that is being saved is about to join this one, so that its message can't go into a running reply any more.
+   */
+  public get expectsHandOff(): boolean;
+
+  /**
+   * Records that a reply that is being saved hands its work to this one, until `endHandOff`.
+   */
+  public expectHandOff(): void;
+
+  /**
+   * Ends one `expectHandOff`, once the hand-off has joined or its save failed.
+   */
+  public endHandOff(): void;
+
+  /**
+   * Whether the person's Steer of this reply's message is being saved, so that a hand-off gets a reply of its own.
+   */
+  public get isBeingSteered(): boolean;
+
+  /**
+   * Records that the person's Steer of this reply's message is being saved, until `endSteer`.
+   */
+  public beginSteer(): void;
+
+  /**
+   * Ends `beginSteer`, once the message is marked or its save failed.
+   */
+  public endSteer(): void;
 
   /**
    * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in

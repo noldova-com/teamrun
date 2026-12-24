@@ -339,6 +339,7 @@ export class ChatStoreService {
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly steeringSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly steerableSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly slowQueuesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -1937,6 +1938,10 @@ export class ChatStoreService {
     }
   }
 
+  public canSteer(reply: Message): boolean {
+    return this.steerableSignal().get(reply.chatId)?.includes(reply.id) === true;
+  }
+
   public isSteering(replyId: string): boolean {
     return this.steeringSignal().has(replyId);
   }
@@ -3111,6 +3116,7 @@ export class ChatStoreService {
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
     this.noticesSignal.update(t => new Map(t).set(payload.chatId, payload.notices));
+    this.steerableSignal.update(t => new Map(t).set(payload.chatId, payload.steerableReplyIds));
     this.slowQueuesSignal.update(t => new Set([...[...t].filter(u => u !== payload.chatId), ...payload.isSending ? [payload.chatId] : []]));
     if (payload.hasLater)
       void this.readWaitingAsync(payload.chatId, payload.messages, ticket).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));

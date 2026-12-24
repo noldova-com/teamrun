@@ -65,7 +65,7 @@ LICENSE file in the root directory of this source tree.
       @let queued = queuedOf(entry);
       @let opens = needsOpening(entry);
       @let opened = opens && isEntryOpen(entry);
-      <li #row class="work-entry" [class.steerable]="queued !== null && canSteer(queued)" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
+      <li #row class="work-entry" [class.steerable]="queued !== null && store.canSteer(queued.reply)" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
         <ng-template #stamp>
           @if (saysTime(entry)) {
             <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
@@ -98,7 +98,7 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
             (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
         }
-        @if (queued !== null && canSteer(queued)) {
+        @if (queued !== null && store.canSteer(queued.reply)) {
           @let steering = isSteering(entry);
           <button type="button" nol-icon-button class="work-steer" [icon]="resources.deliveryGlyphs[steer]" [label]="resources.deliveryLabels[steer]"
             [nolTooltip]="steering ? resources.steeringNote : resources.deliveryLabels[steer]" [attr.aria-description]="describe(queued)" [attr.aria-disabled]="steering || store.isSteering(queued.reply.id) ? 'true' : null"

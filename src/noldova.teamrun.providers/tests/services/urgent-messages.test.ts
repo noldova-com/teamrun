@@ -10,7 +10,9 @@ import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/conte
 import { type MessageSendResult, MessageStatus, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { GateStep } from "../fixtures/gate-step.fixture.js";
+import { GrokTestHost } from "../fixtures/grok-test-host.fixture.js";
 import { MessageStateStep } from "../fixtures/message-state-step.fixture.js";
+import { PiTestHost } from "../fixtures/pi-test-host.fixture.js";
 import { SteeredClaude } from "../fixtures/steered-claude.fixture.js";
 import { SteeredTool } from "../fixtures/steered-tool.fixture.js";
 import { UrgentChats } from "../fixtures/urgent-chats.fixture.js";
@@ -119,6 +121,34 @@ export class UrgentMessagesTests {
     Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
     await UrgentMessagesTests.assertAnsweredAsync(chats);
     UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(claude.query.inputs));
+  }
+
+  @TestMethod
+  @Timeout(120_000)
+  public async goIntoARunningGrokReplyOnceWhenThePersonSteersThem(): Promise<void> {
+    await using host = new GrokTestHost();
+    await using chats = await UrgentChats.createAsync(host.createAdapter(), false, "cancel");
+    await chats.startAsync();
+
+    const sent = await chats.sendSteeredAsync("Stop the build");
+    await chats.endAsync();
+
+    await UrgentMessagesTests.assertReadAsync(chats);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", (await chats.codexInputsAsync()).split(",\"content\":")[0] ?? "");
+  }
+
+  @TestMethod
+  @Timeout(120_000)
+  public async goIntoARunningPiReplyOnceWhenThePersonSteersThem(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold-working" });
+    await using chats = await UrgentChats.createAsync(host.createAdapter());
+    await chats.startAsync();
+
+    const sent = await chats.sendSteeredAsync("Stop the build");
+    await chats.endAsync();
+
+    await UrgentMessagesTests.assertReadAsync(chats);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(host.commands("steer").map(t => t["message"])));
   }
 
   private static assertGivenOnce(chats: UrgentChats, sent: MessageSendResult, text: string, inputs: string): void {

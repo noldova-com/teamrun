@@ -2414,7 +2414,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The message's text detail says so (`steered`) until the reply has it, so that its row says it's on its way and a restart goes on with it (`UrgentSends.resume`); a reply that refuses it takes the mark off again, and it waits in its place.
   Steered and urgent messages of one teammate go in by their place in the chat, after every waiting message of the person's.
   A hand-off joins no waiting message that is on its way into a reply but gets a reply of its own, so neither of them is lost.
-  The engine refuses one that names several teammates, that a hand-off joined before, whose sender may do less than the running reply, or whose teammate has no running reply that takes messages, and says which of the last three it was, since the window can't tell them beforehand.
+  Steer and a hand-off each claim the waiting message before they save (`ReplyWork.beginSteer`, `ReplyWork.expectHandOff`), so whichever comes second while the other still saves sees it: the hand-off gets its own reply, or Steer is refused.
+  The engine refuses one that names several teammates, that is urgent, that a hand-off joined before, whose sender may do less than the running reply, or whose teammate has no running reply that takes messages.
+  The same check decides where the window shows Steer: `UrgentSends.steerableIn` names the waiting replies whose message can go in, and they go to the window in the chat's waiting list (`WaitingMessagesPayload.steerableReplyIds`).
+  `TurnState` says when a reply starts, joins or ends and the run says when its hold changes; `UrgentSends.tellSteerable` then publishes `WaitingMessagesChanged` if the names changed.
+  When that happens between the drawing and the press, the refusal says the reason.
   The engine keeps each waiting message as a row of `waitingMessages`, keyed by id, with its chat and its JSON: the send, how it goes, when it was added and, once its send failed, why.
   A new row is stored as not sent and freed for sending only once it is on the disk, so nothing sends, steers or lists it before, and a start that finds one still marked shows it as not sent.
   When the disk refuses to free it, it stays in the queue as not sent, and nothing it asked for happens: a Stop and send leaves the running reply working.

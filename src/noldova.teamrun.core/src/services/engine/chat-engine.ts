@@ -393,6 +393,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       findGroup: chatId => this.findGroup(chatId),
       findOpenReplyAsync: chatId => this.savingSends.findOpenReplyAsync(chatId),
       followUrgent: chatId => this.urgentSends.follow(chatId),
+      steerableIn: chatId => this.urgentSends.steerableIn(chatId),
       requireWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.requireWorkFolderAsync(chat, prepare, transaction),
       stopForSendAsync: (chatId, group) => this.replyStops.stopForSendAsync(group, t => this.track(chatId, t)),
       isIdleAsync: (chatId, held) => this.isIdleAsync(chatId, undefined, held),
@@ -469,9 +470,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       raisesMode: (item, run) => this.replyTurns.raisesMode(item, run),
       noteStep: item => this.noteStep(item),
       personGoesFirstAsync: (reply, waits) => this.waitingSends.goesFirstAsync(reply, waits),
-      tellUnfinishedAsync: work => this.tellUnfinishedAsync(work)
+      tellUnfinishedAsync: work => this.tellUnfinishedAsync(work),
+      showWaitingAsync: chatId => this.waitingSends.showWaitingAsync(chatId)
     };
     this.urgentSends = new UrgentSends(services, this.state, callbacks, urgent, this.wakes);
+    this.state.watchReplies(t => this.urgentSends.tellSteerable(t));
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
@@ -1814,6 +1817,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     finally {
       this.urgentSends.follow(chatId);
+      this.urgentSends.tellSteerable(chatId);
     }
   }
 

@@ -46,21 +46,36 @@ export class TeammateHandOffs {
   }
 
   public async handOffAsync(item: ReplyWork, work: ReplyWork[]): Promise<void> {
-    const handed = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const waiting: ReplyWork[] = [];
+    try {
+      const handed = await this.saveAsync(item, work, waiting);
+      if (!Object.isNull(handed))
+        this.follow(item, work, waiting, handed);
+    }
+    finally {
+      for (const open of waiting)
+        open.endHandOff();
+      this.state.noteReplies(item.message.chatId);
+    }
+  }
+
+  private async saveAsync(item: ReplyWork, work: ReplyWork[], waiting: ReplyWork[]): Promise<HandOffResult | null> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.messages.findAsync(item.message.id, transaction);
       if (Object.isNull(found))
         return null;
       const finished = item.run.isStoppedAfterTurn && item.run.isStoppedByPerson && found.status === MessageStatus.Completed
         ? found.withStatus(MessageStatus.Cancelled, new Date().toISOString()) : found;
-      const handed = await this.handOffOfAsync(item, work, finished, transaction);
+      const handed = await this.handOffOfAsync(item, work, waiting, finished, transaction);
       if (!Object.isNull(handed) || finished === found)
         return handed;
       await this.messages.updateAsync(finished, transaction);
-      return new HandOffResult(finished, [], [], false);
+      return new HandOffResult(finished, [], false);
     });
-    if (Object.isNull(handed))
-      return;
-    const { stored, pending, waiting, joined } = handed;
+  }
+
+  private follow(item: ReplyWork, work: ReplyWork[], waiting: readonly ReplyWork[], handed: HandOffResult): void {
+    const { stored, pending, joined } = handed;
     for (const open of waiting)
       open.join(stored, item.hop + 1, item.turns + 1);
     for (const next of pending) {
@@ -75,7 +90,7 @@ export class TeammateHandOffs {
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
-  private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], finished: Message, transaction: SqlTransaction)
+  private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], waiting: ReplyWork[], finished: Message, transaction: SqlTransaction)
     : Promise<HandOffResult | null> {
     if (Object.isNull(finished.teammateId))
       return null;
@@ -102,11 +117,11 @@ export class TeammateHandOffs {
       : finished.withMentions(mentions);
     const sequence = await this.messages.nextSequenceAsync(finished.chatId, transaction);
     const pending: ReplyWork[] = [];
-    const waiting: ReplyWork[] = [];
     for (const teammate of stopped ? [] : others) {
       const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake)
-        && !ReplyOrder.goesIntoReply(t.trigger));
+        && !t.isBeingSteered && !ReplyOrder.goesIntoReply(t.trigger));
       if (!Object.isUndefined(open)) {
+        open.expectHandOff();
         waiting.push(open);
         continue;
       }
@@ -126,6 +141,6 @@ export class TeammateHandOffs {
     await this.messages.updateAsync(stored, transaction);
     for (const next of pending)
       await this.messages.insertAsync(next.message, transaction);
-    return new HandOffResult(stored, pending, waiting, joined);
+    return new HandOffResult(stored, pending, joined);
   }
 }

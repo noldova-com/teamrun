@@ -376,13 +376,14 @@ It goes into the running reply as an [urgent message](#urgent-messages) does: no
 Until the reply can take it, the row says **steering**, such as **From Mira · steering · The patch for item 2 is ready**.
 Your own waiting messages still go first, and the other messages keep their order.
 If the reply ends before it takes the message, the message goes into the teammate's next reply or gets its own turn.
-**Steer** shows while a reply runs that can take a message, on Codex, Claude Code, Grok and Pi.
-A message to several teammates has no button, since each of them answers it, and neither has one sent as urgent, which goes in by itself.
-In three cases TeamRun can only tell when you press **Steer**; it then says why, and the message waits for its turn:
+**Steer** shows only on a message that can go in, while a reply runs that can take one, on Codex, Claude Code, Grok and Pi.
+It doesn't show on these messages, which wait for their turn:
 
-- the teammate who sent it may do less than the running reply
-- another reply has handed work to the same teammate, who does it together with this message
-- the running reply takes no message before it ends, as on a Claude Code before 2.1.286
+- one to several teammates, since each of them answers it
+- one sent as urgent, which goes in by itself
+- one from a teammate who may do less than the running reply
+- one the teammate does together with work that another reply handed over
+- any message while the running reply takes none before it ends, as on a Claude Code before 2.1.286
 
 ![Two waiting messages at the end of a chat: the one from Mira says steering, and the one from Bob waits, with the Steer button and the trash can at the end of its row](/screenshots/messages-steer-waiting.png)
 

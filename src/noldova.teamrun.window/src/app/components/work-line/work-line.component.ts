@@ -11,7 +11,7 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import { AbilityAnswer, ContentClip, DetailKind, type Message, MessageDelivery, MessageStatus, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, ContentClip, DetailKind, type Message, MessageDelivery, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
   ToolCallViews, TooltipDirective
@@ -450,15 +450,6 @@ export class WorkLineComponent {
 
   protected isSteering(entry: WorkEntry): boolean {
     return entry.kind === WorkEntryKind.From && FormatterService.isSteered(entry.message);
-  }
-
-  protected canSteer(queued: WaitingEntry): boolean {
-    const { entry, reply } = queued;
-    if (entry.kind !== WorkEntryKind.From || entry.message.mentions.length > 1 || FormatterService.isUrgent(entry.message)
-      || !Object.isNull(FormatterService.wakeReceivedOf(entry.message)))
-      return false;
-    const reader = this.store.workingReplies().find(t => t.chatId === reply.chatId && t.teammateId === reply.teammateId && t.status !== MessageStatus.Pending);
-    return this.store.kinds().find(t => t.id === reader?.provenance?.requested.kind)?.takesSteers === true;
   }
 
   protected describe(queued: WaitingEntry): string {

@@ -9,13 +9,14 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ChatEngine, Resources, type TurnSteer } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ErrorCode, EventName, type Message,
+import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ErrorCode, EventName, type Message,
   MessageDelivery, MessageIdParams, MessageSendParams, MessageStatus, MethodName, ProviderAbilities, ProviderAbility, ProviderKind, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, SteerHold,
-  WaitingMessageIdParams } from "@noldova/teamrun.protocol";
+  WaitingMessageIdParams, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { SaveGap } from "../../fixtures/save-gap.fixture.js";
 
 @TestClass
 export class SteeredWaitingTests {
@@ -186,6 +187,8 @@ export class SteeredWaitingTests {
     const refused = await SteeredWaitingTests.dispatchAsync(host, reason === "person" ? Listed.at(own.replies, 1).id : (await chat.replyToAsync("s")).id);
     const unknown = await SteeredWaitingTests.dispatchAsync(host, "gone");
     const marked = (await chat.messagesAsync()).filter(t => SteeredWaitingTests.isMarked(t)).length;
+    const offered = await SteeredWaitingTests.offeredAsync(host, chat);
+    const expected = reason === "person" ? (await chat.replyToAsync("s")).id : String.empty;
     release();
     await chat.endsAsync(2);
 
@@ -193,6 +196,7 @@ export class SteeredWaitingTests {
       SteeredWaitingTests.failureOf(refused));
     Assert.areEqual(`${ErrorCode.NotFound} ${Resources.formatMessageNotFound("gone")}`, SteeredWaitingTests.failureOf(unknown));
     Assert.areEqual(0, marked);
+    Assert.areEqual(expected, offered);
   }
 
   @TestMethod
@@ -210,11 +214,13 @@ export class SteeredWaitingTests {
     await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
 
     const refused = await SteeredWaitingTests.steerAsync(host, chat, "s");
+    const offered = await SteeredWaitingTests.offeredAsync(host, chat);
     await host.engine.cancelAsync(new MessageIdParams((await chat.replyToAsync("s")).id));
     release();
 
     Assert.areEqual("a", await chat.endsAsync(1));
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.steerNeedsPermission}`, SteeredWaitingTests.failureOf(refused));
+    Assert.areEqual(String.empty, offered);
   }
 
   @TestMethod
@@ -251,11 +257,7 @@ export class SteeredWaitingTests {
     const releaseBob = chat.hold("b");
     host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
     await chat.startOutsiderAsync();
-    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
-      [new ApprovalOption("accept", "Allow once", ApprovalOutcome.Approved, ApprovalScope.Once)]);
-    const reply = Listed.at((await chat.startAsync("a")).replies, 0);
-    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
-    host.adapter.approvalAsk = null;
+    const reply = await SteeredWaitingTests.startAskingAsync(host, chat);
     const listener = host.adapter.lastListener;
     listener?.onSteerable?.(null, SteerHold.Question);
     await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
@@ -267,6 +269,8 @@ export class SteeredWaitingTests {
       await SteeredWaitingTests.steerAsync(host, chat, "s");
     }
     await chat.sendUrgentAsync("t");
+    const offered = await SteeredWaitingTests.offeredAsync(host, chat);
+    const steered = (await chat.replyToAsync("s")).id;
     releaseBob();
     await host.until("the end of Bob's reply", async () => (await chat.replyToAsync("b")).status === MessageStatus.Completed);
 
@@ -275,14 +279,102 @@ export class SteeredWaitingTests {
       return Promise.resolve(true);
     });
     await host.until("both", async () => (await chat.replyToAsync("t")).status === MessageStatus.Completed);
-    const [ask] = await host.approvals.listPendingAsync(reply.id);
-    Assert.isDefined(ask);
-    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await SteeredWaitingTests.allowAsync(host, reply);
     await chat.endsAsync(3);
 
     Assert.areEqual("s,t", steers.join());
+    Assert.areEqual(isUrgent ? String.empty : steered, offered);
     Assert.areEqual(Resources.urgentReadNote, (await chat.replyToAsync("s")).details.at(-1)?.text);
     Assert.areEqual(3, chat.order().length);
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("please check it.") === true, host.adapter.requests.at(-1)?.prompt);
+  }
+
+  @TestMethod
+  public async saysWhichMessagesCanGoInEachTimeThatChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredWaitingTests.createAsync(host);
+    const releaseBob = chat.hold("b");
+    host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
+    await chat.startOutsiderAsync();
+    const reply = await SteeredWaitingTests.startAskingAsync(host, chat);
+    const listener = host.adapter.lastListener;
+    listener?.onSteerable?.(null, SteerHold.Question);
+    await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
+    await chat.startedAsync("b");
+    const [first, second] = [await chat.sendFromOtherAsync("s"), await chat.sendFromOtherAsync("t")].map(t => Listed.at(t.replies, 0).id);
+    const toldAsync = (what: string, expected: string): Promise<void> => host.until(what, () => SteeredWaitingTests.told(host, chat) === expected);
+
+    await toldAsync("both messages", `${first},${second}`);
+    listener?.onSteerable?.(null, SteerHold.ReplyEnd);
+    await toldAsync("the reply that takes none", String.empty);
+    listener?.onSteerable?.(null, SteerHold.Tool);
+    await toldAsync("both messages again", `${first},${second}`);
+    releaseBob();
+    await toldAsync("the message no hand-off joined", String(second));
+    await SteeredWaitingTests.allowAsync(host, reply);
+    await chat.endsAsync(4);
+    await toldAsync("the end", String.empty);
+
+    Assert.areEqual(String.empty, await SteeredWaitingTests.offeredAsync(host, chat));
+  }
+
+  @TestMethod
+  public async refusesAMessageAHandOffIsAboutToJoin(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredWaitingTests.createAsync(host);
+    const refusals: string[] = [];
+    host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
+    const releaseBob = chat.hold("b");
+    await chat.startOutsiderAsync();
+    const reply = await SteeredWaitingTests.startAskingAsync(host, chat);
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Question);
+    await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
+    await chat.startedAsync("b");
+    await chat.sendFromOtherAsync("s");
+    using gap = new SaveGap(host.context.database.connection, ["please check it.", "\"mentions\":["], async () => {
+      refusals.push(SteeredWaitingTests.failureOf(await SteeredWaitingTests.steerAsync(host, chat, "s")));
+    });
+    releaseBob();
+    await host.until("the press", () => refusals.length > 0);
+    await SteeredWaitingTests.allowAsync(host, reply);
+    const order = await chat.endsAsync(3);
+
+    Assert.isTrue(gap.isHeld);
+    Assert.areEqual("a,b,s", order);
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.steerJoinedByHandOff}`, refusals.join());
+    Assert.isTrue(chat.requestOf("s").prompt.includes("please check it."), chat.requestOf("s").prompt);
+  }
+
+  @TestMethod
+  public async givesAHandOffItsOwnReplyWhileTheMessageIsBeingSteered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredWaitingTests.createAsync(host);
+    const steers: string[] = [];
+    host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
+    const releaseBob = chat.hold("b");
+    await chat.startOutsiderAsync();
+    const reply = await SteeredWaitingTests.startAskingAsync(host, chat);
+    const listener = host.adapter.lastListener;
+    listener?.onSteerable?.(null, SteerHold.Question);
+    await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
+    await chat.startedAsync("b");
+    const sent = await chat.sendFromOtherAsync("s");
+    using gap = new SaveGap(host.context.database.connection, [sent.sent.id, "\"steered\":true"], async () => {
+      releaseBob();
+      await host.until("Bob's hand-off", async () => (await chat.replyToAsync("b")).mentions.length > 0);
+    });
+    await SteeredWaitingTests.steerAsync(host, chat, "s");
+    const waiting = (await chat.messagesAsync()).filter(t => t.teammateId === chat.ada.id && t.status === MessageStatus.Pending).length;
+    listener?.onSteerable?.(t => {
+      steers.push(t.text.slice(-1));
+      return Promise.resolve(true);
+    });
+    await SteeredWaitingTests.allowAsync(host, reply);
+    await chat.endsAsync(3);
+
+    Assert.isTrue(gap.isHeld);
+    Assert.areEqual(2, waiting);
+    Assert.areEqual("s", steers.join());
     Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("please check it.") === true, host.adapter.requests.at(-1)?.prompt);
   }
 
@@ -329,12 +421,39 @@ export class SteeredWaitingTests {
     return await BusyChat.createAsync(host);
   }
 
+  private static async startAskingAsync(host: CoreHost, chat: BusyChat): Promise<Message> {
+    const ask = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
+      [new ApprovalOption("accept", "Allow once", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    chat.duringTurn = async label => {
+      if (label === "a")
+        await host.adapter.lastListener?.onApprovalRequested(ask);
+    };
+    const reply = Listed.at((await chat.startAsync("a")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    return reply;
+  }
+
+  private static async allowAsync(host: CoreHost, reply: Message): Promise<void> {
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+  }
+
   private static async steerAsync(host: CoreHost, chat: BusyChat, label: string): Promise<Response> {
     return await SteeredWaitingTests.dispatchAsync(host, (await chat.replyToAsync(label)).id);
   }
 
   private static async dispatchAsync(host: CoreHost, replyId: string): Promise<Response> {
     return await host.dispatcher.dispatch(new Request("steer", MethodName.MessageSteer, new MessageIdParams(replyId).toJson()));
+  }
+
+  private static async offeredAsync(host: CoreHost, chat: BusyChat): Promise<string> {
+    return (await host.engine.listWaitingAsync(new ChatIdParams(chat.home.id))).steerableReplyIds.join();
+  }
+
+  private static told(host: CoreHost, chat: BusyChat): string | null {
+    return host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged).map(t => WaitingMessagesPayload.fromJson(t.payload))
+      .findLast(t => t.chatId === chat.home.id)?.steerableReplyIds.join() ?? null;
   }
 
   private static idOf(response: Response): string {

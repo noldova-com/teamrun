@@ -50,9 +50,11 @@ export class UrgentSends {
   private readonly noteStep: IUrgentSendsCallbacks["noteStep"];
   private readonly personGoesFirstAsync: IUrgentSendsCallbacks["personGoesFirstAsync"];
   private readonly tellUnfinishedAsync: IUrgentSendsCallbacks["tellUnfinishedAsync"];
+  private readonly showWaitingAsync: IUrgentSendsCallbacks["showWaitingAsync"];
   private readonly handing: Map<ReplyWork, Promise<void>> = new Map();
   private readonly missed: Set<ReplyWork> = new Set();
   private readonly marking: Map<ReplyWork, Promise<Message>> = new Map();
+  private readonly told: Map<string, string> = new Map();
   private waiting: readonly ReplyWork[] = [];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, urgent: IUrgentSendsCallbacks, wakes: ChatWakes) {
@@ -71,6 +73,7 @@ export class UrgentSends {
     this.noteStep = urgent.noteStep;
     this.personGoesFirstAsync = urgent.personGoesFirstAsync;
     this.tellUnfinishedAsync = urgent.tellUnfinishedAsync;
+    this.showWaitingAsync = urgent.showWaitingAsync;
   }
 
   public async addAsync(pending: readonly ReplyWork[]): Promise<UrgentDelivery | null> {
@@ -100,9 +103,28 @@ export class UrgentSends {
     const refusal = this.steerRefusalOf(item);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [params.messageId]);
-    const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
+    item.beginSteer();
+    const marked = this.steerOnceAsync(item).finally(() => {
+      this.marking.delete(item);
+      item.endSteer();
+    });
     this.marking.set(item, marked);
     return await marked;
+  }
+
+  public steerableIn(chatId: string): readonly string[] {
+    return (this.findGroup(chatId) ?? []).filter(t => !t.isStarted && !t.isEnded && Object.isNull(this.steerRefusalOf(t))).map(t => t.message.id);
+  }
+
+  public tellSteerable(chatId: string): void {
+    const steerable = this.steerableIn(chatId).join();
+    if (this.state.closing || steerable === (this.told.get(chatId) ?? String.empty))
+      return;
+    if (steerable.length > 0)
+      this.told.set(chatId, steerable);
+    else
+      this.told.delete(chatId);
+    this.track(chatId, this.showWaitingAsync(chatId).then(() => undefined));
   }
 
   public resume(work: readonly ReplyWork[]): void {
@@ -150,7 +172,7 @@ export class UrgentSends {
   private steerRefusalOf(item: ReplyWork): string | null {
     const { trigger } = item;
     const run = this.state.replyRuns.get(this.readerOf(item));
-    if (trigger.author !== MessageAuthor.User || ReplyOrder.isFromPerson(trigger) || ReplyOrigins.isNotice(trigger) || trigger.mentions.length > 1
+    if (trigger.author !== MessageAuthor.User || ReplyOrder.isFromPerson(trigger) || ReplyOrigins.isNotice(trigger) || ReplyOrder.isUrgent(trigger) || trigger.mentions.length > 1
       || item.continuesWork || Object.isUndefined(run) || !this.registry.get(run.requested.kind).descriptor.takesSteers)
       return Resources.messageNotSteerable;
     if (!UrgentSends.asksOnce(item))
@@ -288,6 +310,6 @@ export class UrgentSends {
   }
 
   private static asksOnce(item: ReplyWork): boolean {
-    return item.handOffs.length === 0 && item.standsFor.length === 0;
+    return item.handOffs.length === 0 && item.standsFor.length === 0 && !item.expectsHandOff;
   }
 }

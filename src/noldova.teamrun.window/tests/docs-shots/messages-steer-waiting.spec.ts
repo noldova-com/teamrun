@@ -6,13 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageStatus, MethodName, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../fixtures/other-chats-feed.fixture";
 import { Required } from "../fixtures/required.fixture";
-import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { Resources } from "../../src/resources";
 
@@ -22,8 +21,7 @@ describe("the messages page's docs shot of Steer on waiting messages from other 
   beforeEach(() => {
     DocsShot.showColumn();
     feed = new OtherChatsFeed("426px", "Trail notes").set(Resources.showLastTextOnlySetting, false);
-    const kind = ProviderKind.fromJson({ ...SampleData.codex.toJson(), abilities: SampleData.abilities().toJson() });
-    feed.context.answer(MethodName.ProviderKindList, () => [kind.toJson(), SampleData.claude.toJson()]);
+    feed.context.answer(MethodName.WaitingMessageList, () => new WaitingMessagesPayload("c1", [], false, [], false, ["m3", "m5"]).toJson());
     feed.view.element().style.zoom = "2";
   });
 

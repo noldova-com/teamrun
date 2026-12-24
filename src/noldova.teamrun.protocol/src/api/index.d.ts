@@ -19031,22 +19031,28 @@ export declare class WaitingMessagesPayload {
   /** Whether a message that left the queue has waited long to be saved, so that Stop can still take it back. */
   public readonly isSending: boolean;
   /**
+   * The ids of the replies that wait in the chat for messages from other chats and whose message `MessageSteer` gives to the running reply now, in the order they go. An id
+   * leaves the list once the running reply can't take its message, and `WaitingMessagesChanged` says so.
+   */
+  public readonly steerableReplyIds: readonly string[];
+  /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
    * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
+   * @param steerableReplyIds The ids of the waiting replies whose message the running reply can take; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
-    isSending?: boolean);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices` or `isSending` has none. */
+    isSending?: boolean, steerableReplyIds?: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending` or `steerableReplyIds` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and steerable replies and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` and `steerableReplyIds` when any. */
   public toJson(): JsonObject;
 }
 
