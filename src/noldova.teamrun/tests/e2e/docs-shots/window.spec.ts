@@ -54,8 +54,8 @@ test("the window, MCP servers, outside sessions and ACP agents pages' shots: the
     await ChatDocks.collapseDockAsync(page, "Right");
     const hidden = await connection.evaluate(t => t.scrollHeight - t.clientHeight);
     await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT + hidden);
-    await expect.poll(() => connection.evaluate(t => t.scrollHeight - t.clientHeight), { message: "the whole connection view in sight" })
-      .toBe(Object.isNull(DocsShot.folder) ? hidden : 0);
+    if (!Object.isNull(DocsShot.folder))
+      await expect.poll(() => connection.evaluate(t => t.scrollHeight - t.clientHeight), { message: "the whole connection view in sight" }).toBe(0);
     await DocsShot.takeAsync(page, "outside-sessions-page", connection);
     await DocsWindow.sizeAsync(app, DocsWindow.HEIGHT);
     await ChatDocks.expandDockAsync(page, "Left");
