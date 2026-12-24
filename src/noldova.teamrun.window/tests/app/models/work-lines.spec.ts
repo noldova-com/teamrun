@@ -155,12 +155,14 @@ describe("WorkLines", () => {
     expect(work.runOf(wake)?.entries[0]?.lead).toBe("Reminder for 13:03 · Not started: its provider is turned off");
   });
 
-  it("lists a message that reached no one as a line with both names and nothing to open", () => {
+  it.each([
+    { started: true, line: "Told Bob that its message didn't reach Alice" },
+    { started: false, line: "A message from Bob didn't reach Alice" }
+  ])("lists a message that reached no one with both names and nothing to open, and says $line when its turn started is $started", ({ started, line }) => {
     const wake = HistorySamples.sentWake("m0", 0, "Told.", { wakeTask: { kind: ProtocolResources.wakeUnreachedTask, name: "Alice", ending: null, text: null,
-      teammateName: "Bob" } }, []);
+      teammateName: "Bob" }, ...started ? { [ProtocolResources.wakeReplyField]: "r1" } : {} }, []);
 
-    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
-      .toEqual([[WorkEntryKind.Notice, "Told Bob that its message didn't reach Alice", "", null]]);
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text])).toEqual([[WorkEntryKind.Notice, line, "", null]]);
   });
 
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {

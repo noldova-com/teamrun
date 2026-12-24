@@ -8665,6 +8665,8 @@ export declare enum InstructionKey {
   WakeCommandLost = "WakeCommandLost",
   /** A sub-agent lost to a restart; its first words are locked. */
   WakeSubAgentLost = "WakeSubAgentLost",
+  /** The notice that a reply's line for a teammate that wrote from another chat reached no one. */
+  WakeUnreached = "WakeUnreached",
   /** The session's own summary at the start of a handover. */
   HandoverSummary = "HandoverSummary",
   /** The line on the messages a handover leaves out. */

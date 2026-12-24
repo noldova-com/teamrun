@@ -80,8 +80,6 @@ export class TeammateHandOffs {
 
   private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], finished: Message, transaction: SqlTransaction)
     : Promise<HandOffResult | null> {
-    if (Object.isNull(finished.teammateId))
-      return null;
     const halted = item.run.isStoppedByPerson;
     if (finished.status !== MessageStatus.Completed && !halted)
       return null;
@@ -91,9 +89,14 @@ export class TeammateHandOffs {
     const mentions = MentionResolver.resolveTeammateText(text, available);
     if (mentions.length === 0)
       return null;
+    const addressed = MentionResolver.resolveAddressed(text, available);
+    if (Object.isNull(finished.teammateId)) {
+      if (!halted)
+        await this.unreachedLines.tellAsync(item, finished, addressed, transaction);
+      return null;
+    }
     const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo,
       ...UnreachedLines.toldOf(item.trigger)]);
-    const addressed = MentionResolver.resolveAddressed(text, available);
     const others = addressed.filter(t => !skipped.has(t.teammateId))
       .flatMap(t => teammates.filter(u => u.id === t.teammateId));
     const limit = this.readHopLimit();

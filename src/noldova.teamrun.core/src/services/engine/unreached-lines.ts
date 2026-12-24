@@ -19,15 +19,21 @@ import { JsonObjects } from "../../models/json-objects.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { UnreachedTeammate } from "../../models/unreached-teammate.js";
 import { Resources } from "../../resources.js";
+import type { InstructionEditStore } from "../instructions/instruction-edit-store.js";
 import { ChatWakes } from "./chat-wakes.js";
+import type { EngineServices } from "./engine-services.js";
 
 export class UnreachedLines {
   private readonly messages: IMessagesService;
+  private readonly edits: InstructionEditStore;
   private readonly wakes: ChatWakes;
+  private readonly nameOf: (reply: Message) => string;
 
-  public constructor(messages: IMessagesService, wakes: ChatWakes) {
-    this.messages = messages;
+  public constructor(services: EngineServices, wakes: ChatWakes, nameOf: (reply: Message) => string) {
+    this.messages = services.messages;
+    this.edits = services.context.instructionEdits;
     this.wakes = wakes;
+    this.nameOf = nameOf;
   }
 
   public static toldOf(asked: Message): readonly string[] {
@@ -44,13 +50,14 @@ export class UnreachedLines {
     const names = Resources.formatNames(unreached.map(t => t.name));
     const view = {
       ...ChatWakes.taskViewOf(ProtocolResources.wakeUnreachedTask, names, null, null),
-      [ProtocolResources.teammateNameField]: reply.teammateName,
+      [ProtocolResources.teammateNameField]: this.nameOf(reply),
       [Resources.unreachedIdsField]: unreached.map(t => t.teammateId)
     };
     const waiting = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Unreached, reply.chatId, reply.id, reply.chatId, [reply.id], ChatWakeState.Waiting,
       null, item.hop, new Date().toISOString(), view);
+    const text = Resources.formatUnreachedWake(unreached, await this.edits.readTextsAsync(transaction));
     await this.wakes.addAsync(waiting, transaction);
-    await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, Resources.formatUnreachedWake(unreached), item.hop, item.turns + 1), transaction);
+    await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, text, item.hop, item.turns + 1), transaction);
   }
 
   private async unreachedOfAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], transaction: SqlTransaction): Promise<readonly UnreachedTeammate[]> {
