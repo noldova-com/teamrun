@@ -12,8 +12,8 @@ LICENSE file in the root directory of this source tree.
     [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
     [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
 }
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="hasFooter() || holdsToolsOnly() || endsPart()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
-  [class.holds-name-work]="hasNameWork()"
+<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
+  [class.holds-name-work]="hasNameWork()" [class.holds-copy]="drawsFooter() && copyable()" [class.holds-stats]="drawsFooter() && holdsStats()" [class.is-urgent]="isUrgent()"
   [fromEnd]="beginsAtEnd()" [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [timeTooltipSide]="timeTooltipSide()" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"

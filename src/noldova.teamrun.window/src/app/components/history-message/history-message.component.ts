@@ -236,6 +236,8 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
   protected readonly planRunOutputs: Signal<ReadonlySet<number>> = computed(() => this.runBlocks().get(Resources.runPlanSite) ?? new Set());
   protected readonly planRunStates: Signal<ReadonlyMap<number, ShellRunState>> = computed(() => this.runStates().get(Resources.runPlanSite) ?? new Map());
+  protected readonly drawsFooter: Signal<boolean> = computed(() => this.hasFooter() || this.holdsToolsOnly() || this.endsPart());
+  protected readonly holdsStats: Signal<boolean> = computed(() => !Object.isNull(this.footerLabelled()) || !Object.isNull(this.footerStats()));
   protected readonly stopping: Signal<boolean> = computed(() => this.canStop() && this.stoppable().every(t => this.store.isCancelling(t.id)));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>

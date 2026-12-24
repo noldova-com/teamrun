@@ -672,15 +672,15 @@
   anchor-scope: --nol-teamrun-name-time;
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-actions) > .nol-message-copy) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message.holds-copy:not(.nol-message-continuation) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target));
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-footer-end) > .stats-button) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message.holds-stats:not(.nol-message-continuation) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
 }
 
-:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message:not(.nol-message-continuation):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-actions) > .nol-message-copy):has(> .nol-message-main > .nol-message-footer > :where(.nol-message-footer-end) > .stats-button) {
+:host(.nol-teamrun-column:not(.from-person, .follows-text)) ::ng-deep nol-message.holds-copy.holds-stats:not(.nol-message-continuation) {
   --nol-teamrun-tools-room: calc(var(--nol-space-1) + var(--nol-icon-button-target) + var(--nol-teamrun-stats-width, var(--nol-icon-button-target)));
 }
 
@@ -1125,7 +1125,7 @@ span.sender-place {
   margin-block: 0 !important;
 }
 
-:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered > .nol-message-main > .nol-message-header:has(> .urgent-chip) > .nol-message-time {
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-guttered.is-urgent > .nol-message-main > .nol-message-header > .nol-message-time {
   margin-inline-end: 0;
   anchor-name: none;
 }
