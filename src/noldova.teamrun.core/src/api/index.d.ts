@@ -18056,6 +18056,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  * A line for a teammate that wrote to the reply's teammate from another chat starts no one either. Unless the reply goes back to that chat by itself, or its
  * turn sent that teammate a message, a stored wake tells the reply's teammate so in a turn of its own, with the chat to write to; that turn gets no such wake.
+ * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
+ * wake tells the reply's teammate.
  */
 export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {

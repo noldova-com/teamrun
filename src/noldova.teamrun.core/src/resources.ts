@@ -24,6 +24,7 @@ import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
 import type { UnreachedTeammate } from "./models/unreached-teammate.js";
+import type { UnstartedTeammate } from "./models/unstarted-teammate.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -4126,6 +4127,15 @@ export class Resources {
 
   public static formatNames(names: readonly string[]): string {
     return names.length < 2 ? names.join(Resources.listSeparator) : `${names.slice(0, -1).join(Resources.listSeparator)} and ${names.slice(-1).join(Resources.listSeparator)}`;
+  }
+
+  public static formatHandOffUnstarted(unstarted: readonly UnstartedTeammate[]): string {
+    return unstarted.map(t => `${t.name} didn't start: its provider ${t.reason}.`).join(Resources.space);
+  }
+
+  public static formatUnstartedWake(unstarted: readonly UnstartedTeammate[]): string {
+    return `Your last reply handed work to ${Resources.formatNames(unstarted.map(t => t.name))}, and nobody took it. ${Resources.formatHandOffUnstarted(unstarted)} `
+      + "TeamRun won't try again by itself. Go on without that answer, ask another teammate, or say so to the person. If nothing is left to do, end your turn.";
   }
 
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[]): string {

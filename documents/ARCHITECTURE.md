@@ -1766,7 +1766,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply already running when its provider is disabled runs to its end, and so does a wake-up reply already waiting behind it, since that provider's turn is already running.
   Any other reply on it still waiting to start in that chat, one naming it or one with no provider while it is its kind's usual one, fails with the provider-disabled text.
   The window offers it in no teammate or composer picker, shows its teammates greyed, with "(provider disabled)" after their names, and names it with "(disabled)" on the default teammate's row and in the composer's default responder.
-  The person's send to one of its teammates, or with it as the chosen provider, is refused with `Unavailable` before anything is stored, with a message naming the provider; a teammate's hand-off to one of its teammates starts no one, as for a signed-out provider.
+  The person's send to one of its teammates, or with it as the chosen provider, is refused with `Unavailable` before anything is stored, with a message naming the provider; a teammate's hand-off to one of its teammates starts no one and says why, as for a signed-out provider.
   Enabling it brings everything back as it was.
 - A reply in a project's chat whose folder is missing, is no longer a folder, or can't be read, fails before its provider starts, with a note that names the folder and says to restore it or move the chat with its menu's Move to another project…; the next reply runs once the folder is back.
   The check is an asynchronous read raced against a 3 s deadline, once for all the replies of a send, so a disconnected drive or share holds up only those replies: past the deadline, they fail with their own note, that the folder didn't answer in time and to check its drive or share is connected.
@@ -1887,6 +1887,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its view keeps their ids, so a line for them in the turn it starts brings no one into the chat and starts no second notice, and another chat that waits for the reply gets that reply's text and doesn't wait for the notice's turn.
   A token's send starts teammates by the same rule, whether it comes from `send`, `teamrun_send_message` or `teamrun_message_report`; a person's message starts every teammate it names.
   A reply the person stopped, even after its answer arrived, starts no one, and it notes each teammate it addressed, as in "Stopped before handing off to Bob."
+  A hand-off to a teammate whose provider can't answer starts no one, and the handing reply gets a note with the reason, as in "Bob didn't start: its provider is turned off."
+  The teammate that handed the work over gets the same note once, through the `Unreached` wake, in one notice with any line that reached no one; the turn it starts gets no notice of its own.
   A hand-off to a teammate with a reply queued in the chat that hasn't started yet joins that reply.
   The teammate answers once, its prompt closes with each hand-off it joined, and its own hand-offs count from the longest chain among them.
   The queued reply always comes after the handing one, so its transcript holds the handing reply.

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
+import type { JsonObject } from "@noldova/context.json";
 import { type Message, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -18,6 +19,7 @@ import { Guid } from "../../models/guid.js";
 import { JsonObjects } from "../../models/json-objects.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { UnreachedTeammate } from "../../models/unreached-teammate.js";
+import type { UnstartedTeammate } from "../../models/unstarted-teammate.js";
 import { Resources } from "../../resources.js";
 import { ChatWakes } from "./chat-wakes.js";
 
@@ -31,17 +33,19 @@ export class UnreachedLines {
   }
 
   public static toldOf(asked: Message): readonly string[] {
-    return asked.details.map(t => t.payload).filter(JsonObjects.is).map(t => t[ProtocolResources.wakeTaskField]).filter(t => JsonObjects.is(t))
-      .map(t => t[Resources.unreachedIdsField]).filter(t => Array.isArray(t)).flat().filter(t => Object.isString(t));
+    return UnreachedLines.noticesOf(asked).map(t => t[Resources.unreachedIdsField]).filter(t => Array.isArray(t)).flat().filter(t => Object.isString(t));
   }
 
-  public async tellAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], transaction: SqlTransaction): Promise<void> {
-    if (UnreachedLines.toldOf(item.trigger).length > 0)
+  public async tellAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], unstarted: readonly UnstartedTeammate[],
+    transaction: SqlTransaction): Promise<void> {
+    if (UnreachedLines.noticesOf(item.trigger).length > 0)
       return;
     const unreached = await this.unreachedOfAsync(item, reply, addressed, transaction);
-    if (unreached.length === 0)
+    if (unreached.length === 0 && unstarted.length === 0)
       return;
-    const names = Resources.formatNames(unreached.map(t => t.name));
+    const names = Resources.formatNames([...unreached, ...unstarted].map(t => t.name));
+    const text = [...unreached.length === 0 ? [] : [Resources.formatUnreachedWake(unreached)], ...unstarted.length === 0 ? [] : [Resources.formatUnstartedWake(unstarted)]]
+      .join(Resources.transcriptSeparator);
     const view = {
       ...ChatWakes.taskViewOf(ProtocolResources.wakeUnreachedTask, names, null, null),
       [ProtocolResources.teammateNameField]: reply.teammateName,
@@ -50,7 +54,12 @@ export class UnreachedLines {
     const waiting = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Unreached, reply.chatId, reply.id, reply.chatId, [reply.id], ChatWakeState.Waiting,
       null, item.hop, new Date().toISOString(), view);
     await this.wakes.addAsync(waiting, transaction);
-    await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, Resources.formatUnreachedWake(unreached), item.hop, item.turns + 1), transaction);
+    await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, text, item.hop, item.turns + 1), transaction);
+  }
+
+  private static noticesOf(asked: Message): readonly JsonObject[] {
+    return asked.details.map(t => t.payload).filter(JsonObjects.is).map(t => t[ProtocolResources.wakeTaskField]).filter(t => JsonObjects.is(t))
+      .filter(t => t[ProtocolResources.kindField] === ProtocolResources.wakeUnreachedTask);
   }
 
   private async unreachedOfAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], transaction: SqlTransaction): Promise<readonly UnreachedTeammate[]> {
