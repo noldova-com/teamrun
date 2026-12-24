@@ -73,6 +73,7 @@ export class WorkLines {
     groups.push(group);
     const runs = new Map<string, WorkRun>();
     const followers = new Map<WorkRun, Message>();
+    const linesOver = new Map<string, WorkRun>();
     for (const messages of groups) {
       const first = messages[0];
       if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
@@ -85,10 +86,13 @@ export class WorkLines {
         runs.set(id, run);
       this.heads.add(host.id);
       const follower = followed.get(messages);
-      if (!Object.isUndefined(follower))
-        followers.set(run, follower);
+      if (Object.isUndefined(follower))
+        continue;
+      followers.set(run, follower);
+      if (WorkLines.drawsHead(run))
+        linesOver.set(follower.id, run);
     }
-    return new FoundRuns(runs, followers);
+    return new FoundRuns(runs, followers, linesOver);
   }, new WeakMap());
   private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() =>
     new Map(this.source.stretches().flatMap(t => [...this.found.of(t).runs])));
@@ -208,8 +212,7 @@ export class WorkLines {
   }
 
   public isUnderLine(message: Message): boolean {
-    const stretch = this.source.stretchOf(message);
-    return !Object.isNull(stretch) && [...this.found.of(stretch).followers].some(([run, follower]) => follower.id === message.id && WorkLines.drawsHead(run));
+    return !Object.isNull(this.lineOver(message));
   }
 
   public drawsLine(message: Message): boolean {
@@ -252,7 +255,8 @@ export class WorkLines {
   }
 
   public isLineOpenOver(reply: Message): boolean {
-    return [...this.followers()].some(([run, follower]) => follower.id === reply.id && WorkLines.drawsHead(run) && this.isOpen(run));
+    const line = this.lineOver(reply);
+    return !Object.isNull(line) && this.isOpen(line);
   }
 
   public isWaitingOpen(waiting: readonly WaitingEntry[]): boolean {
@@ -423,14 +427,19 @@ export class WorkLines {
       entry.files, entry.runningCall, entry.sourceKey, null, null, entry.wakeKind, entry.isFailedTask);
   }
 
+  private lineOver(reply: Message): WorkRun | null {
+    const stretch = this.source.stretchOf(reply);
+    return Object.isNull(stretch) ? null : this.found.of(stretch).linesOver.get(reply.id) ?? null;
+  }
+
   private unreadBefore(run: WorkRun): number | null {
     const first = run.first.sequence;
-    return first > 0 && WorkLines.lastOf(run) - first < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(first - 1)) ? first : null;
+    return first > 0 && WorkLines.lastOf(run) - first < Resources.joinedRepliesReach && Object.isNull(this.source.rowAt(first - 1)) ? first : null;
   }
 
   private unreadAfter(run: WorkRun): number | null {
     const after = WorkLines.lastOf(run) + 1;
-    return after < this.source.length() && after - run.first.sequence < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(after)) ? after : null;
+    return this.source.isInside(after) && after - run.first.sequence < Resources.joinedRepliesReach && Object.isNull(this.source.rowAt(after)) ? after : null;
   }
 
   private static drawsHead(run: WorkRun): boolean {

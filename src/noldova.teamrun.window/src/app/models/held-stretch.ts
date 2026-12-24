@@ -14,7 +14,12 @@ import { FormatterService } from "../services/formatter.service";
 import { KeyedSignals } from "./keyed-signals";
 
 export class HeldStretch {
-  public constructor(public readonly start: number, public readonly messages: readonly Message[]) {
+  public readonly start: number;
+  public readonly messages: readonly Message[];
+
+  public constructor(start: number, messages: readonly Message[]) {
+    this.start = start;
+    this.messages = messages;
   }
 
   public get end(): number {

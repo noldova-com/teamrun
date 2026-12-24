@@ -39,6 +39,7 @@ export class SourceRows {
   private readonly arranged: KeyedSignals<HeldStretch, ArrangedRows> = new KeyedSignals((stretch: HeldStretch): ArrangedRows => {
     const sources = new Map<string, Message>();
     const rows: SourceRow[] = [];
+    const answered = new Map<string, Message>();
     let shown: Message | null = null;
     for (const message of stretch.messages) {
       const member = this.memberOf(message);
@@ -49,10 +50,12 @@ export class SourceRows {
       const isQuiet = answers === message && Object.isNull(FormatterService.wakeReceivedOf(message));
       const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers);
       rows.push(row);
+      if (!Object.isNull(answers))
+        answered.set(message.id, answers);
       if (!row.isPassed && (shown?.author !== MessageAuthor.Provider || !NoteRows.isLine(message)))
         shown = message;
     }
-    return new ArrangedRows(rows, shown);
+    return new ArrangedRows(rows, shown, answered);
   }, new WeakMap());
 
   public readonly arrangement: Signal<SourceArrangement> = computed(() =>
@@ -180,7 +183,7 @@ export class SourceRows {
 
   private answeredOf(message: Message): Message | null {
     const stretch = this.source.stretchOf(message);
-    return Object.isNull(stretch) ? null : this.arranged.of(stretch).rows.find(t => t.message.id === message.id)?.answers ?? null;
+    return Object.isNull(stretch) ? null : this.arranged.of(stretch).answered.get(message.id) ?? null;
   }
 
   private shownAhead(stretch: HeldStretch): Message | null {

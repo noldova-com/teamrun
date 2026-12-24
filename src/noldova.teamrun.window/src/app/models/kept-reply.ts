@@ -7,6 +7,11 @@
  */
 
 export class KeptReply {
-  public constructor(public readonly isKept: boolean, public readonly isReaderAtEnd: boolean) {
+  public readonly isKept: boolean;
+  public readonly away: symbol | null;
+
+  public constructor(isKept: boolean, away: symbol | null) {
+    this.isKept = isKept;
+    this.away = away;
   }
 }

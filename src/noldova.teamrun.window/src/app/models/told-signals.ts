@@ -11,9 +11,13 @@ import { signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 
 export class ToldSignals<TKey, TValue> {
+  private readonly now: (key: TKey) => TValue;
+  private readonly equal: (a: TValue, b: TValue) => boolean;
   private readonly signals: Map<TKey, WritableSignal<TValue>> = new Map();
 
-  public constructor(private readonly now: (key: TKey) => TValue, private readonly equal: (a: TValue, b: TValue) => boolean = Object.is) {
+  public constructor(now: (key: TKey) => TValue, equal: (a: TValue, b: TValue) => boolean = Object.is) {
+    this.now = now;
+    this.equal = equal;
   }
 
   public of(key: TKey): TValue {

@@ -55,6 +55,8 @@ describe("HeaderGroups", () => {
       () => false), headers, formatter, () => false);
     folds = new NameFolds(rows, groups, formatter, new SourceChoices(), isReaderAtEnd);
   };
+  const quiet = (sequence: number): Message => reply(sequence).withDetails([SampleData.detail(0, DetailKind.Reasoning, "I look at it.")]);
+  const isFolded = (sequence: number): boolean => folds.foldsWhole(Required.of(source.heldAt(sequence)));
   const partAt = (sequence: number): readonly string[] => groups.partOf(Required.of(source.heldAt(sequence))).members.map(t => t.id);
 
   beforeEach(() => {
@@ -112,15 +114,36 @@ describe("HeaderGroups", () => {
   });
 
   it("keeps the last reply shown when another joins while the reader is away from the end, and folds it once they're back", () => {
-    const quiet = (sequence: number): Message => reply(sequence).withDetails([SampleData.detail(0, DetailKind.Reasoning, "I look at it.")]);
     build([asked(0), quiet(1), quiet(2)], 3);
     isReaderAtEnd.set(false);
-    const folded = (): readonly boolean[] => [1, 2].map(t => folds.foldsWhole(Required.of(source.heldAt(t))));
+    const folded = (): readonly boolean[] => [1, 2].map(isFolded);
     const alone = folded();
     source.upsert(quiet(3));
     const away = folded();
     isReaderAtEnd.set(true);
 
     expect([alone, away, folded()]).toEqual([[true, false], [true, false], [true, true]]);
+  });
+
+  it("folds a reply kept while the reader was away once they've been at the end, though nothing asked for it there", () => {
+    build([asked(0), quiet(1)], 2);
+    isReaderAtEnd.set(false);
+    const alone = isFolded(1);
+    source.upsert(quiet(2));
+    const away = isFolded(1);
+    isReaderAtEnd.set(true);
+    const newest = isFolded(2);
+    isReaderAtEnd.set(false);
+
+    expect([alone, away, newest, isFolded(1), isFolded(2)]).toEqual([false, false, false, true, false]);
+  });
+
+  it("folds a reply that another joined at the end, when it's asked for again only once the reader is away", () => {
+    build([asked(0), quiet(1)], 2);
+    const alone = isFolded(1);
+    source.upsert(quiet(2));
+    isReaderAtEnd.set(false);
+
+    expect([alone, isFolded(1)]).toEqual([false, true]);
   });
 });

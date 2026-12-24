@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { linkedSignal, type Signal } from "@angular/core";
+import { computed, linkedSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -30,6 +30,7 @@ export class NameFolds {
   private readonly keptOf: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
     new Set(this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))), new WeakMap());
   private readonly kept: Map<string, Signal<boolean>> = new Map();
+  private readonly away: Signal<symbol | null> = computed(() => this.isReaderAtEnd() ? null : Symbol());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
     private readonly choices: SourceChoices, private readonly isReaderAtEnd: Signal<boolean>) {
@@ -126,8 +127,8 @@ export class NameFolds {
       return known();
     const { id } = reply;
     const kept = linkedSignal<KeptReply, boolean>({
-      source: () => new KeptReply(this.isKeptNow(id), this.isReaderAtEnd()),
-      computation: (now, previous) => now.isKept || !now.isReaderAtEnd && previous?.value === true
+      source: () => new KeptReply(this.isKeptNow(id), this.away()),
+      computation: (now, previous) => now.isKept || !Object.isNull(now.away) && previous?.source.away === now.away && previous.value
     });
     this.kept.set(id, kept);
     return kept();

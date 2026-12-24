@@ -13,8 +13,14 @@ import "@noldova/context.core";
 import type { ISignalStore } from "../interfaces/i-signal-store";
 
 export class KeyedSignals<TKey, TValue> {
-  public constructor(private readonly work: (key: TKey) => TValue, private readonly signals: ISignalStore<TKey, TValue>,
-    private readonly equal: (a: TValue, b: TValue) => boolean = Object.is) {
+  private readonly work: (key: TKey) => TValue;
+  private readonly signals: ISignalStore<TKey, TValue>;
+  private readonly equal: (a: TValue, b: TValue) => boolean;
+
+  public constructor(work: (key: TKey) => TValue, signals: ISignalStore<TKey, TValue>, equal: (a: TValue, b: TValue) => boolean = Object.is) {
+    this.work = work;
+    this.signals = signals;
+    this.equal = equal;
   }
 
   public of(key: TKey): TValue {

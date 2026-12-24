@@ -321,10 +321,12 @@ export class ChatStoreService {
   private readonly confirmations: Map<string, Promise<boolean>> = new Map();
   private readonly approvalsSignal: WritableSignal<readonly Approval[]> = signal([]);
   private readonly approvalsByMessage: Signal<ReadonlyMap<string, readonly Approval[]>> = computed(() => ChatStoreService.byMessage(this.approvalsSignal()));
+  private readonly approvalSignals: Map<string, Signal<readonly Approval[]>> = new Map();
+  private readonly steerSignals: Map<string, Signal<readonly Message[]>> = new Map();
   private readonly approvals: KeyedSignals<string, readonly Approval[]> = new KeyedSignals((messageId: string): readonly Approval[] =>
-    this.approvalsByMessage().get(messageId) ?? [], new Map(), KeyedSignals.areSame);
+    this.approvalsByMessage().get(messageId) ?? [], this.approvalSignals, KeyedSignals.areSame);
   private readonly steers: KeyedSignals<string, readonly Message[]> = new KeyedSignals((replyId: string): readonly Message[] =>
-    this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId), new Map(), KeyedSignals.areSame);
+    this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId), this.steerSignals, KeyedSignals.areSame);
   private readonly asked: KeyedSignals<Message, boolean> = new KeyedSignals((reply: Message): boolean =>
     this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true, new WeakMap());
   private readonly answersSignal: WritableSignal<ReadonlyMap<string, ApprovalAnswer>> = signal(new Map());
@@ -3623,6 +3625,8 @@ export class ChatStoreService {
     window.loading = null;
     this.linkedFolders.delete(window.conversationId);
     this.linkedFiles.delete(window.conversationId);
+    this.approvalSignals.clear();
+    this.steerSignals.clear();
     this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, window.conversationId));
     this.windowsSignal.update(t => {
       const next = new Map(t);
