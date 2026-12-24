@@ -93,6 +93,11 @@ Replies that were running show as stopped, waiting messages show as not sent and
 
 ![The message in TeamRun's place after its database was damaged, with Restore the backup and when that backup was made](/screenshots/troubleshooting-restore-backup.png)
 
+When only a part of the database is damaged, TeamRun opens and shows what it can still read.
+**Activity**, **Changes**, **Plan** and **Sub-agents** then list those replies and say "TeamRun can't read some messages of this chat."
+The replies they leave out come back only with a backup from before the damage.
+Noldova Desktop's notice about the damage offers **Restore the backup** when there is one that passed its check.
+
 **TeamRun didn't start: there wasn't enough disk space.**
 Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.
 On a Mac the copy usually takes almost no space at first, and grows to about the database's size while TeamRun stores older chats compactly.

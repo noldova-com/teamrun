@@ -12,7 +12,6 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { MessagePageRead } from "../../models/message-page-read.js";
-import type { MessageQuery } from "../../models/message-query.js";
 import type { ReplyPageRead } from "../../models/reply-page-read.js";
 import { ReplyRows } from "../../models/reply-rows.js";
 import { Resources } from "../../resources.js";
@@ -35,14 +34,15 @@ export class MessagePagesReader {
   }
 
   public async readRepliesAsync(read: ReplyPageRead): Promise<ReplyRows> {
-    const places = await this.readableAsync(read.places);
+    const places = await DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.table.queryDamagedAsync(read.places),
+      t => Promise.resolve(this.leaveOut(read.chatId, t)));
     if (Object.isNull(places))
       return new ReplyRows([], true);
     const records: DataRecord[] = [];
     const parts = places.length === 0 ? [] : [places.map(t => t.readInteger(Resources.sequenceColumn))];
     let hasUnreadable = false;
     for (let part = parts.pop(); !Object.isUndefined(part) && records.length < read.limit; part = parts.pop()) {
-      const found = await this.readableAsync(read.queryAt(part, read.limit - records.length));
+      const found = await this.readPartAsync(read, part, read.limit - records.length);
       if (!Object.isNull(found))
         records.push(...found);
       else if (part.length === 1)
@@ -55,8 +55,30 @@ export class MessagePagesReader {
     return new ReplyRows(records, hasUnreadable);
   }
 
-  private readableAsync(query: MessageQuery): Promise<readonly DataRecord[] | null> {
-    return DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.table.queryDamagedAsync(query), () => Promise.resolve(null));
+  private readPartAsync(read: ReplyPageRead, part: readonly number[], limit: number): Promise<readonly DataRecord[] | null> {
+    const [place, ...others] = part;
+    return DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.table.queryDamagedAsync(read.queryAt(part, limit)),
+      t => Object.isUndefined(place) || others.length > 0 ? Promise.resolve(null) : this.readAloneAsync(read, place, t));
+  }
+
+  private async readAloneAsync(read: ReplyPageRead, place: number, error: unknown): Promise<readonly DataRecord[] | null> {
+    const leaveOutAsync = async (reason: unknown): Promise<null> => this.leaveOut(MessagePagesReader.nameAt(await this.idsAsync(read.chatId), read.chatId, place), reason);
+    return read.isOfPlans ? DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.readPlanAsync(read, place), leaveOutAsync) : leaveOutAsync(error);
+  }
+
+  private async readPlanAsync(read: ReplyPageRead, place: number): Promise<readonly DataRecord[]> {
+    const found = await this.table.queryDamagedAsync(read.planAt(place));
+    for (const later of await this.table.queryDamagedAsync(read.laterPlansOf(place))) {
+      const replaced = read.replacedAt(place, later.readInteger(Resources.sequenceColumn));
+      if ((await DatabaseDamage.recoverAsync(() => this.table.queryDamagedAsync(replaced), () => Promise.resolve([]))).length > 0)
+        return [];
+    }
+    return found;
+  }
+
+  private leaveOut(name: string, error: unknown): null {
+    this.table.reader.noteUnreadable(name, error);
+    return null;
   }
 
   private async readSinglyAsync(read: MessagePageRead, signal?: AbortSignal): Promise<readonly DataRecord[]> {
@@ -67,7 +89,7 @@ export class MessagePagesReader {
       await StepPace.hearStopAsync(signal);
       const sequence = place.readInteger(Resources.sequenceColumn);
       const found = await DatabaseDamage.recoverAsync(() => this.table.queryDamagedAsync(read.queryAt(sequence), signal),
-        error => Promise.resolve([this.standIn(ids.get(sequence) ?? Resources.formatMessagePlace(read.chatId, sequence), read.chatId, sequence, error)]));
+        error => Promise.resolve([this.standIn(MessagePagesReader.nameAt(ids, read.chatId, sequence), read.chatId, sequence, error)]));
       length += found.reduce((sum, t) => sum + Math.min(read.messageLength, Buffer.byteLength(t.readString(Resources.jsonColumn), Resources.utf8Encoding)), 0);
       if (records.length > 0 && length > read.readLength)
         break;
@@ -91,6 +113,10 @@ export class MessagePagesReader {
     const query = new SqlQuery(Resources.selectMessageFactIds, [chatId]);
     const records = await DatabaseDamage.recoverAsync(() => this.context.database.connection.queryAsync(query), () => Promise.resolve([]));
     return new Map(records.map(t => [t.readInteger(Resources.sequenceColumn), t.readString(Resources.idColumn)]));
+  }
+
+  private static nameAt(ids: ReadonlyMap<number, string>, chatId: string, sequence: number): string {
+    return ids.get(sequence) ?? Resources.formatMessagePlace(chatId, sequence);
   }
 
   private static timeOf(id: string): string {

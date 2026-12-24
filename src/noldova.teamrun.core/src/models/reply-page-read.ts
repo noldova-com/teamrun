@@ -6,15 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ReplyPanel } from "@noldova/teamrun.protocol";
+import { ReplyPanel } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { MessageQuery } from "./message-query.js";
 import { MessageReach } from "./message-reach.js";
 
 export class ReplyPageRead {
+  public readonly chatId: string;
   public readonly limit: number;
-  private readonly chatId: string;
   private readonly panel: ReplyPanel;
   private readonly before: number;
   private readonly after: number;
@@ -35,6 +35,22 @@ export class ReplyPageRead {
 
   public get places(): MessageQuery {
     return new MessageQuery(Resources.formatReplyPlacesQuery(this.isAscending), [this.chatId, this.before, this.after], MessageReach.ofChat(this.chatId));
+  }
+
+  public get isOfPlans(): boolean {
+    return this.panel === ReplyPanel.Plan;
+  }
+
+  public planAt(place: number): MessageQuery {
+    return new MessageQuery(Resources.formatPlanReplyQuery(this.isAscending), [this.chatId, place + 1, place - 1, 1], MessageReach.none);
+  }
+
+  public laterPlansOf(place: number): MessageQuery {
+    return new MessageQuery(Resources.selectLaterPlanPlaces, [this.chatId, place], MessageReach.none);
+  }
+
+  public replacedAt(place: number, later: number): MessageQuery {
+    return new MessageQuery(Resources.selectPlanReplacedAt, [this.chatId, place, later], MessageReach.none);
   }
 
   public queryAt(places: readonly number[], limit: number): MessageQuery {

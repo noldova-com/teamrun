@@ -304,7 +304,10 @@ export class MessagesService implements IMessagesService {
   private async commandRowsAsync(chatId: string, transaction?: SqlTransaction): Promise<ReplyRows> {
     const readAsync = async (): Promise<ReplyRows> =>
       new ReplyRows(await this.table.queryAsync(new MessageQuery(Resources.selectCommandReply, [chatId], MessageReach.none), transaction), false);
-    return Object.isUndefined(transaction) ? DatabaseDamage.recoverAsync(readAsync, () => Promise.resolve(new ReplyRows([], true))) : readAsync();
+    return Object.isUndefined(transaction) ? DatabaseDamage.recoverAsync(readAsync, error => {
+      this.table.reader.noteUnreadable(chatId, error);
+      return Promise.resolve(new ReplyRows([], true));
+    }) : readAsync();
   }
 
   public async findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null> {

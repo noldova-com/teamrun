@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, ObservedSettings, Provenance,
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, ObservedSettings, PlanStepStatus, Provenance,
   type ReplyPage, ReplyPanel, RequestedSettings } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.core";
 
@@ -37,6 +37,40 @@ export class DamagedReplyPagesTests {
   }
 
   @TestMethod
+  @TestData(ReplyPanel.Activity, DetailKind.Command)
+  @TestData(ReplyPanel.Changes, DetailKind.FileChange)
+  @TestData(ReplyPanel.Plan, DetailKind.Plan)
+  @TestData(ReplyPanel.SubAgents, DetailKind.SubAgent)
+  public async listsTheRepliesOnBothSidesOfADamagedOneInEveryPanelAndNamesItInTheLogOnce(panel: ReplyPanel, kind: DetailKind): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id: chatId } = await host.createChatAsync();
+    await DamagedReplyPagesTests.addAsync(host, chatId, 5, () => kind);
+    await DamagedPages.breakAsync(host, "messages", "text 2 ");
+    const readAsync = (): Promise<ReplyPage> => host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 10), panel);
+
+    const pages = [await readAsync(), await readAsync()];
+
+    Assert.areEqual("4,3,1,0 false false true|4,3,1,0 false false true", pages.map(t => DamagedReplyPagesTests.shownIn(t)).join("|"));
+    Assert.areEqual(1, DamagedReplyPagesTests.countNamed(host, "m2"));
+  }
+
+  @TestMethod
+  public async keepsAnUnfinishedPlanUnlessALaterPlanItCanReadReplacedIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id: chatId } = await host.createChatAsync();
+    const teammates = ["tm-ada", "tm-bob", "tm-ada", "tm-bob"];
+    await DamagedReplyPagesTests.addAsync(host, chatId, 4, () => DetailKind.Plan, PlanStepStatus.Pending, t => teammates[t] ?? null);
+    const readAsync = (): Promise<ReplyPage> => host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 10), ReplyPanel.Plan);
+    const whole = await readAsync();
+    await DamagedPages.breakAsync(host, "messages", "text 3 ");
+
+    const page = await readAsync();
+
+    Assert.areEqual("3,2 false false false", DamagedReplyPagesTests.shownIn(whole));
+    Assert.areEqual("2,1 false false true", DamagedReplyPagesTests.shownIn(page));
+  }
+
+  @TestMethod
   public async listsTheChangesWhenTheReplyThatMayHaveRunACommandCannotBeRead(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id: chatId } = await host.createChatAsync();
@@ -49,6 +83,7 @@ export class DamagedReplyPagesTests {
 
     Assert.areEqual("3,2 true false false true", `${DamagedReplyPagesTests.shownIn(whole)} ${whole.ranCommands}`);
     Assert.areEqual("3,2 true false true false", `${DamagedReplyPagesTests.shownIn(page)} ${page.ranCommands}`);
+    Assert.areEqual(1, DamagedReplyPagesTests.countNamed(host, chatId));
   }
 
   @TestMethod
@@ -66,6 +101,7 @@ export class DamagedReplyPagesTests {
     const page = await host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 10), ReplyPanel.Activity);
 
     Assert.areEqual(" false false true", DamagedReplyPagesTests.shownIn(page));
+    Assert.areEqual(1, DamagedReplyPagesTests.countNamed(host, chatId));
   }
 
   @TestMethod
@@ -79,13 +115,21 @@ export class DamagedReplyPagesTests {
       host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 10), ReplyPanel.Activity, t)), Error);
   }
 
-  private static async addAsync(host: CoreHost, chatId: string, count: number, kindOf: (sequence: number) => DetailKind): Promise<void> {
+  private static async addAsync(host: CoreHost, chatId: string, count: number, kindOf: (sequence: number) => DetailKind,
+    status: PlanStepStatus = PlanStepStatus.Completed, teammateOf: (sequence: number) => string | null = () => null): Promise<void> {
+    const plan = { steps: [{ text: "Read", status, activeText: null }], explanation: null };
+    const change = { source: "workingTree", changes: [{ path: "a.ts", diff: "-old\n+new" }] };
     for (let sequence = 0; sequence < count; sequence++) {
       const text = `text ${String(sequence)} `.padEnd(2_500, "x");
-      const detail = new MessageDetail(0, kindOf(sequence), text, { source: "workingTree", changes: [{ path: "a.ts", diff: "-old\n+new" }] }, "t");
+      const kind = kindOf(sequence);
+      const detail = new MessageDetail(0, kind, text, kind === DetailKind.Plan ? plan : change, "t");
       await host.messages.insertAsync(new Message(`m${String(sequence)}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed, [detail],
-        new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t"));
+        new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [], teammateOf(sequence), teammateOf(sequence)));
     }
+  }
+
+  private static countNamed(host: CoreHost, name: string): number {
+    return host.log.lines.filter(t => t.startsWith(`The saved message or approval ${name} `)).length;
   }
 
   private static shownIn(page: ReplyPage): string {
