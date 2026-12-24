@@ -397,7 +397,7 @@ The two computer use shots, `computer-use-card` and `computer-use-page`, are the
 Given a folder with another run's pictures, `npm run docs:shots:compare -- <folder>` compares with those instead: two runs on the same commit show the same in every picture, so one that visibly differs is a fault in its spec, which is fixed there.
 At most, some pixels where a rounded corner ends differ by a shade nobody sees, since the browser doesn't always smooth them the same.
 The comparison allows no difference, so it can list such a picture, which then looks the same on both sides.
-For that, the app's shots show the same time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
+For that, the app's shots show the same date and time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
 A spec whose picture shows an age or running seconds counts them from a fixed clock, or from a date that is always as far back.
 The script uses Node.js's own modules alone, and writes the version in `version.json`, the root, `src/`, `app/` and window app `package.json` files, `src/noldova.teamrun/module.json` and both lockfiles, where it also renames the archives of this repository's packages, such as `noldova-teamrun.runtime-<version>.tgz`, and leaves other packages' pins alone.
 In [CHANGELOG.md](CHANGELOG.md) it puts `## <version>` under the `## Unreleased` heading, which stays empty, and moves into it every entry under [changes/](changes/README.md), the file of its own each pull request adds, its sections in Added, Changed, Deprecated, Removed, Fixed and Security order, and deletes the files.

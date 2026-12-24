@@ -81,7 +81,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     const menu = Required.of(document.querySelector<HTMLElement>(".nol-menu-pane nol-menu"));
     menu.style.transformOrigin = "top left";
     menu.style.transform = "scale(2)";
-    await DocsShot.takeAsync("file-chip-menu", element());
+    await DocsShot.takeAsync("file-chip-menu", element(), true);
     expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]);
   });
 });

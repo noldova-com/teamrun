@@ -11,6 +11,7 @@ import { expect } from "playwright/test";
 import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
+import { DocsStatusBar } from "../fixtures/docs-status-bar.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
 import { test } from "../fixtures/teamrun-app.fixture.ts";
 
@@ -62,7 +63,7 @@ test("the organization pages' shots: the tree, the Explorer, the canvas controls
     await view.getByRole("button", { name: `Message ${DocsTeam.REVIEWER}`, exact: true }).click();
     await expect(messages.getByRole("heading", { name: DocsTeam.REVIEWER })).toBeVisible({ timeout: 60_000 });
     await expect(messages.getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
-    await expect(page.getByText("main", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await DocsStatusBar.wholeAsync(page);
     await DocsShot.takeAsync(page, "organization-tree");
     await DocsShot.takeAsync(page, "organization-one-teammate", messages);
 
