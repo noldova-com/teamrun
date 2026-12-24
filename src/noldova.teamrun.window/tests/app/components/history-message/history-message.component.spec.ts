@@ -135,6 +135,7 @@ import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
 import { PlanTitleCase } from "../../../fixtures/plan-title-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { ReplyHeader } from "../../../fixtures/reply-header.fixture";
+import { ReplyHistoryHost } from "../../../fixtures/reply-history-host.fixture";
 import { ReplyLinePlace } from "../../../fixtures/reply-line-place.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
@@ -3015,7 +3016,7 @@ describe("HistoryMessageComponent", () => {
       context.emit(EventName.StateResyncRequested, null);
       await shownAsync();
       late.resolve(null);
-      await late.promise;
+      await ReplyHistoryHost.settleAsync();
       await fixture.whenStable();
 
       expect([element().querySelector(".reply-restore-problem"), textOf(".restore-backup")]).toEqual([null, "Restore the backup"]);
