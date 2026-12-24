@@ -16,7 +16,7 @@ export class LightRowLook {
   public readonly author: MessageAuthor;
   public readonly classes: readonly string[];
   public readonly messageId: string;
-  public readonly text: string;
+  public readonly text: string | null;
   public readonly options: MarkdownLightTextOptions;
   public readonly at: Date;
   public readonly time: string;
@@ -26,11 +26,13 @@ export class LightRowLook {
   public readonly worked: string;
   public readonly stats: string | null;
   public readonly files: EditedFilesSummary | null;
+  public readonly error: string | null;
+  public readonly outcome: string | null;
 
-  public constructor(shape: string, author: MessageAuthor, classes: readonly string[], messageId: string, text: string,
+  public constructor(shape: string, author: MessageAuthor, classes: readonly string[], messageId: string, text: string | null,
     options: MarkdownLightTextOptions, at: Date, time: string, fullTime: string, name: string | null,
     minimum: readonly string[], worked: string, stats: string | null,
-    files: EditedFilesSummary | null) {
+    files: EditedFilesSummary | null, error: string | null, outcome: string | null) {
     this.shape = shape;
     this.author = author;
     this.classes = classes;
@@ -45,6 +47,8 @@ export class LightRowLook {
     this.worked = worked;
     this.stats = stats;
     this.files = files;
+    this.error = error;
+    this.outcome = outcome;
   }
 
   public hasAuthorOf(other: LightRowLook): boolean {

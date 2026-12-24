@@ -51,7 +51,7 @@ export class ShellRow {
 
   public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null, shape: string = "shape", stats: string | null = null): LightRowLook {
     return new LightRowLook(shape, new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
-      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", stats, files);
+      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", stats, files, null, null);
   }
 
   public shell(look: LightRowLook = ShellRow.look()): LightRowShell | null {

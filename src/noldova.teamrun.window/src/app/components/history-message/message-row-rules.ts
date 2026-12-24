@@ -758,16 +758,23 @@ export abstract class MessageRowRules {
     new RowClass(Resources.foldsLineRowClass, this.isFolded()),
     new RowClass(Resources.yieldsTimeRowClass, this.yieldsTime())
   ]));
-  private readonly isPlain: Signal<boolean> = computed(() => Object.isUndefined(this.currentPart()) && !this.isActive() && this.status() === Status.Complete
-    && !this.isBlank() && Object.isNull(this.replyRow()) && Object.isNull(this.flashStart()) && Object.isNull(this.statusLabel()) && !this.hasRunningWork()
+  private readonly isPlain: Signal<boolean> = computed(() => Object.isUndefined(this.currentPart()) && !this.isActive() && this.status() !== Status.Streaming
+    && !this.isBlank() && Object.isNull(this.replyRow()) && Object.isNull(this.flashStart()) && !this.hasRunningWork()
     && Object.isNull(this.senderLine()) && !this.isUrgent() && !this.waitsForTurn() && !this.canStop()
     && this.waiting().length === 0 && Object.isNull(this.keptStats()) && this.bodyRunOutputs().size === 0 && !this.showsFooterWork()
     && !this.message().details.some(t => this.formatter.isHandOffNote(t)));
+  private readonly plainError: Signal<ReplySegment | null> = computed(() =>
+    this.segments().find(t => !Object.isNull(t.detail) && t.detail.kind === DetailKind.Error && this.hasTextOnly(t.detail)) ?? null);
   public readonly look: Signal<LightRowLook | null> = computed(() => {
-    const [text, card, ...others] = this.blocks();
-    const files = card instanceof MessageSlot && card.id === Resources.filesSlot && !this.filesExpansion().fileList()
-      ? new EditedFilesSummary(this.edits(), this.formatter) : null;
-    if (!(text instanceof MessageText) || text.interim || others.length > 0 || Object.isUndefined(card) !== Object.isNull(files) || !this.isPlain())
+    const blocks = this.blocks();
+    const [first] = blocks;
+    const text = first instanceof MessageText && !first.interim ? first : null;
+    const cards = blocks.slice(Object.isNull(text) ? 0 : 1).map(t => t instanceof MessageSlot ? t.id : null);
+    const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
+    const [error, outcome] = [this.plainError(), this.outcome()];
+    const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
+      ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];
+    if (cards.length !== known.length || cards.some((t, index) => t !== known.at(index)) || !this.isPlain())
       return null;
     const [message, author] = [this.message(), this.author()];
     const [name = null] = this.hasNameWork() ? this.nameTexts() : [];
@@ -776,11 +783,13 @@ export abstract class MessageRowRules {
     const shape = [author.id, this.isOwnWords(), this.grouped() && !this.isInLine(), this.hasFooter(), this.holdsToolsOnly(), this.endsPart(),
       this.showsFooter(), this.copyable(), Object.isNull(this.authorDescription()),
       name?.split(Resources.workSeparator).length, minimum.length, this.nameOpens(), this.isActivityOpen(),
-      Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals].join(Resources.shapeSeparator);
+      Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals, this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
+      Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);
-    return new LightRowLook(shape, author, this.rowClasses(), message.id, text.text, options, this.time(), this.written.time(message.createdAt),
-      this.written.dateTime(message.createdAt), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files);
+    return new LightRowLook(shape, author, this.rowClasses(), message.id, text?.text ?? null, options, this.time(), this.written.time(message.createdAt),
+      this.written.dateTime(message.createdAt), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files,
+      Object.isNull(error) ? null : this.errorTextOf(error.requiredDetail), outcome);
   });
   protected readonly copyText: Signal<string | null> = computed(() => this.isOwnWords() || !this.namesPart() ? null : this.tools.copyText());
   protected readonly copyable: Signal<boolean> = computed(() => this.isOwnWords() || this.namesPart() && this.tools.isCopyable());
@@ -812,6 +821,15 @@ export abstract class MessageRowRules {
 
   protected errorSlotOf(segment: ReplySegment): string {
     return Resources.formatErrorSlot(segment.key);
+  }
+
+  protected errorTextOf(detail: MessageDetail): string {
+    return this.written.writtenText(detail.text, detail.payload, detail.createdAt);
+  }
+
+  private hasTextOnly(error: MessageDetail): boolean {
+    return !FormatterService.stopsSustain(error) && Object.isUndefined(this.formatter.usedUpUntilOf(error)) && !this.formatter.offersNewSession(error)
+      && !this.formatter.offersSignIn(error);
   }
 
   protected imageSlotOf(key: number): string {
