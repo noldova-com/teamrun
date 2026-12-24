@@ -29,6 +29,8 @@ Select text in a message and choose **Quote** beside it.
 The text goes into the message box as a quote, with its formatting, and you write your answer under it.
 Quote as often as you like before you send.
 
+![Reviewer's answer selected in a chat, with the Quote button beside it](/screenshots/messages-quote.png)
+
 Right-click selected text for more:
 
 - **Copy** copies the text, and **Copy as Markdown** copies it with its formatting, such as headings, lists and code.
@@ -37,6 +39,8 @@ Right-click selected text for more:
 - **Search the web** searches for the text in TeamRun's browser, with the search engine from the browser's settings.
   Nothing is sent before you choose it.
   It needs the Browser module and shows for up to 500 characters.
+
+![The menu of the selected answer: Copy, Copy as Markdown, Quote, Quote in a new chat and Search the web](/screenshots/messages-quote-menu.png)
 
 ## Who answers
 

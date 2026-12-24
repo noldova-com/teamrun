@@ -23,7 +23,7 @@ class Messages {
   public static readonly WAITING: readonly string[] = ["Then add an elevation field the same way.", "Keep the README's feature list in step."];
 }
 
-test("the home, messages and permissions pages' shots: two answers, an @mention, the Permissions menu and two waiting messages", async ({ app }) => {
+test("the home, messages and permissions pages' shots: two answers, an @mention, a quoted answer, the Permissions menu and two waiting messages", async ({ app }) => {
   const scene = new DocsScene().reply(Messages.BUILD, Messages.BUILT).reply(Messages.REVIEW, Messages.REVIEWED)
     .command(Messages.TESTS, "npm test", "The tests pass.");
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
@@ -37,6 +37,18 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await page.mouse.move(0, 0);
   await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
   await DocsShot.takeAsync(page, "home-window");
+
+  const answered = team.panel.getByText(Messages.REVIEWED, { exact: true });
+  await answered.selectText();
+  await expect(page.getByRole("button", { name: "Quote", exact: true })).toBeVisible();
+  await DocsShot.takeAsync(page, "messages-quote", team.panel);
+  await answered.click({ button: "right" });
+  const quoteRow = page.getByRole("menuitem", { name: "Quote in a new chat", exact: true });
+  await expect(quoteRow).toBeVisible();
+  await DocsShot.takeAsync(page, "messages-quote-menu", team.panel);
+  await page.keyboard.press("Escape");
+  await expect(quoteRow).toHaveCount(0);
+  await page.evaluate(() => getSelection()?.removeAllRanges());
 
   const composer = team.panel.getByRole("combobox", { name: "Message", exact: true });
   await composer.pressSequentially("@");
