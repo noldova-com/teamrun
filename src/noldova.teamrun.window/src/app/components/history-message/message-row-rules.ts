@@ -85,6 +85,7 @@ import { OpenFilePart } from "../../models/open-file-part";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import { RowModels } from "../../models/row-models";
+import { RunWords } from "../../models/run-words";
 import { SentMessage } from "../../models/sent-message";
 import { SingleStep } from "../../models/single-step";
 import type { SourceRows } from "../../models/source-rows";
@@ -135,6 +136,7 @@ export abstract class MessageRowRules {
 
   protected readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   protected readonly formatter: FormatterService = inject(FormatterService);
+  private readonly runWords: RunWords = new RunWords(this.formatter);
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
@@ -864,9 +866,8 @@ export abstract class MessageRowRules {
   }
 
   protected runSummaryOf(segment: ReplySegment): string {
-    const entries = this.stepsIn(segment);
     return this.singleStepIn(segment.key)?.textOf(this.isRunOpen(segment.key))
-      ?? this.formatter.activitySummary(entries, null, this.formatter.sentOf(this.message(), entries), this.store.teammates());
+      ?? this.runWords.of(this.message(), segment.key, this.stepsIn(segment), this.store.teammates());
   }
 
   private singleStepsOf(segment: ReplySegment): readonly SingleStep[] {
