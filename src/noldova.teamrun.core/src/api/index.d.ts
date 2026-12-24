@@ -17402,7 +17402,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * `IChatEngine` over the record, the registry, and the event sink: one open reply per
  * conversation, the provider's session resumed for the same kind and provider, and every change
  * of a reply persisted and published as it happens.
- * A teammate's completed reply that mentions other teammates, outside code and quotation marks, hands
+ * A teammate's completed reply that mentions other teammates, outside code, quotation marks and quoted lines, hands
  * the work to them: the reply keeps its resolved mentions, and each other teammate it names joins the conversation and replies after
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.

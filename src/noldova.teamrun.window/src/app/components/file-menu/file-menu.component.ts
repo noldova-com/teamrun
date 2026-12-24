@@ -50,6 +50,6 @@ export class FileMenuComponent {
   }
 
   protected showFile(target: FileMenuTarget): void {
-    this.links.showInFolder(target.path, this.message());
+    this.links.showInFolder(target.path, this.message().chatId);
   }
 }

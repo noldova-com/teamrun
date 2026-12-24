@@ -1424,7 +1424,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A flag raised now has a line under the same rule (`PersonFlag.requireSeenLine`), so the person sees all of what they send; one stored earlier is still read as it is.
   **Answer** then puts the quote and that answer under the draft as one edit of the field, so Undo takes it out, selects only the answer, scrolls the field to its end, and closes the name list that a name at its end would open, so Enter sends it.
   The composer looks at the whole text it would send, the draft, the quote and the answer: when that wouldn't reach the teammate who raised the flag, because another one answers the chat or the text names only others, it adds that teammate's name; it looks at the text without the answer too, so typing over an answer that names them still reaches them.
-  Under code that isn't finished, the quote and the answer would be code and a name wouldn't count, so they go above the draft instead, and so they do where a lone backtick in the flag's line would hide the name (`AnswerSuggestion`).
+  Under code that isn't finished, the quote and the answer would be code and a name wouldn't count, so they go above the draft instead (`AnswerSuggestion`).
   Nothing in it acts before the person sends it.
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing; an undo or redo that itself brings the quote back takes the id up again while the flag is open.
   The quote is part of the chat's draft like typed text, so the id stays while that draft is read, apart from the ids answered meanwhile until the read ends; an edit drops only the ids whose quotes it took out of its own box.
@@ -1780,7 +1780,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A message mentions a teammate with a token, `[@<label>](mention:<teammate id>)`, whose label may be the full name or only its first words, or with `@` and a name in plain text, as older messages and teammates' replies do.
   Plain text matches the longest full name first, then a first word that begins exactly one teammate's name; a word followed by `/`, or by `.` and a letter, such as `@angular/core`, is a package or a path and names no one, and the same word after a name's first word ends the name before it, so `@Angular Bot/core` takes only `Angular`.
   The engine checks a send's mentioned ids against the text and every teammate, and a provider reads each token as `@` and the teammate's current full name.
-  No mention counts inside code or after `\`.
+  No mention counts inside code, after `\` or in a quoted line, one that begins with `>` after at most three spaces, whoever wrote it.
+  The message box shows a name in a quoted line as plain text, also one picked from its list (`MessageQuote.withoutMentions`).
   In what a teammate writes, its replies and its sends, a name inside quotation marks is text too, so a reply that quotes a chat's title, such as `"@Opus hi"`, hands nothing off.
   A quote opens at a quotation mark with no letter, digit or `_` right before it and closes at its closing mark on the same line with none of them right after it, so the marks in `'90s` and `didn't` close nothing.
   A teammate's reply hands off only to the teammates it addresses: a mention that starts the reply or a line, after at most three spaces, a list marker such as `-` or `1.` and emphasis such as `**`, or that follows such a mention on its line with only emphasis, spaces, a comma or "and" between them, as in `@Bob, @Carol: please check` or `- **@Bob** and @Carol`.

@@ -16,6 +16,7 @@ export class Resources {
   public static readonly mentionFenceLength: number = 3;
   public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}_@.\/:\-])@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
+  public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
   public static readonly mentionTokenStart: string = "[";
   public static readonly mentionTokenOpen: string = "[@";
   public static readonly mentionTokenMiddle: string = "](mention:";

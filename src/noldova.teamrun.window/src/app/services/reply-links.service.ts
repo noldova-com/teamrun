@@ -84,17 +84,17 @@ export class ReplyLinksService {
       ImageDialogComponent.open(this.dialogs, this.viewer, new ImageViewerData(image, viewed), null);
   }
 
-  public showInFolder(path: string, message: Message): void {
-    void this.showInFolderAsync(path, message);
+  public showInFolder(path: string, chatId: string): void {
+    void this.showInFolderAsync(path, chatId);
   }
 
-  private async showInFolderAsync(path: string, message: Message): Promise<void> {
+  private async showInFolderAsync(path: string, chatId: string): Promise<void> {
     try {
-      await this.context.showInFolderAsync((await this.store.locateLinkedFileAsync(message.chatId, path).catch(() => null))?.path ?? path);
+      await this.context.showInFolderAsync((await this.store.locateLinkedFileAsync(chatId, path).catch(() => null))?.path ?? path);
     }
     catch {
-      if (!this.store.isDeleted(message.chatId))
-        this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(ReplyLinksService.nameOf(path)), message.chatId);
+      if (!this.store.isDeleted(chatId))
+        this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(ReplyLinksService.nameOf(path)), chatId);
     }
   }
 
