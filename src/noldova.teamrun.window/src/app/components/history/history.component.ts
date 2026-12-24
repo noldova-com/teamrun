@@ -271,11 +271,18 @@ export class HistoryComponent implements IRowReveal {
     this.list()?.reveal(index, align, part);
   }
 
-  protected approach(approached: WritableSignal<string | null>, target: EventTarget | null): void {
-    let message = target instanceof Element ? target.closest(Resources.messageIdSelector) : null;
-    for (let around = message; !Object.isNull(around); around = around.parentElement?.closest(Resources.messageIdSelector) ?? null)
-      message = around;
-    approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
+  protected approachPointer(target: EventTarget | null): void {
+    const isInRow = target instanceof Element && !Object.isNull(target.closest(Resources.listRowSelector));
+    this.groupActivity.pointedId.set(this.messageIdAt(target) ?? (isInRow ? Resources.otherRowId : null));
+  }
+
+  protected approachFocus(target: EventTarget | null): void {
+    this.groupActivity.focusedId.set(this.messageIdAt(target));
+    this.groupActivity.isFocusVisible.set(target instanceof Element && target.matches(Resources.focusVisibleSelector));
+  }
+
+  private messageIdAt(target: EventTarget | null): string | null {
+    return target instanceof Element ? target.closest(Resources.messageIdSelector)?.getAttribute(Resources.messageIdAttribute) ?? null : null;
   }
 
   protected placeOf(item: Message, rows: SourceRows, previousEnd: string | null): readonly string[] {
