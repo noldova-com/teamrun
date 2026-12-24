@@ -39,6 +39,7 @@ import { PreInstallImportCheck } from "./checks/pre-install-import-check.ts";
 import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
+import { SlowTests } from "./checks/slow-tests.ts";
 import { TypeCheck } from "./checks/type-check.ts";
 import { TypeOnlyPackageCheck } from "./checks/type-only-package-check.ts";
 import { UpdateDataCheck } from "./checks/update-data-check.ts";
@@ -242,7 +243,7 @@ export class Test {
 
   private createAngularChecks(flaky: FlakyRecord | null, options: TestOptions): readonly ICheck[] {
     const project = new AngularProject(this.root, this.runner);
-    const check = new AngularTestCheck(project, flaky, options.angularPart, options.mergedParts);
+    const check = new AngularTestCheck(project, new SlowTests(this.environment), flaky, options.angularPart, options.mergedParts);
     const part = options.angularPart;
     if (!Object.isNull(options.mergedParts) || (!Object.isNull(part) && !part.isFirst))
       return [check];
@@ -274,7 +275,7 @@ export class Test {
     return [
       new ReadingChecks(await this.createReadingChecksAsync(new RepositoryFiles(this.root, new Git(this.root, this.runner)))),
       new PackageTestCheck(this.root, new PackageBuild(this.root, this.runner, this.environment), this.runner, this.environment, flaky, options),
-      new AngularTestCheck(new AngularProject(this.root, this.runner), flaky)
+      new AngularTestCheck(new AngularProject(this.root, this.runner), new SlowTests(this.environment), flaky)
     ];
   }
 

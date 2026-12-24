@@ -64,6 +64,29 @@ describe("npm test -- angular in parts", () => {
     assert.equal(existsSync(path.join(root, "_build", "totals", "angular.json")), true);
   });
 
+  it("lists the tests close to their own time limit after a merge, in the log, as a warning and in the job's summary, and still passes", async () => {
+    const root = folders.create(thresholds);
+    const summary = path.join(root, "summary.md");
+
+    const run = await folders.runAsync(root, ["--merge", "parts"], { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summary });
+
+    assert.equal(run.exitCode, 0, run.text);
+    assert.match(run.text, /\nWindow tests close to their time limit: 1\n {2}7\.0 s of 15\.0 s: a <b> \| works \(app\/a\.spec\.ts\)\n/u);
+    assert.match(run.text, /\n::warning::Window tests close to their time limit: 1\. /u);
+    assert.match(readFileSync(summary, "utf8"), /\| a &lt;b&gt; &#124; works \| app\/a\.spec\.ts \| 7\.0 s \| 15\.0 s \|\n/u);
+  });
+
+  it("lists them in the log alone outside a workflow, and leaves them to the merge in a part", async () => {
+    const root = folders.create(thresholds);
+
+    const merged = await folders.runAsync(root, ["--merge", "parts"]);
+    const part = await folders.runAsync(root, ["--shard=1/2"]);
+
+    assert.match(merged.text, /\nWindow tests close to their time limit: 1\n/u);
+    assert.doesNotMatch(merged.text, /::warning::/u);
+    assert.doesNotMatch(part.text, /close to their time limit/u);
+  });
+
   it("fails a merge of a folder that holds no blob report, before it runs Vitest", async () => {
     const root = folders.create(thresholds);
 

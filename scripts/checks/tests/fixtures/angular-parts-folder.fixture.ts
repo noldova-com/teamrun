@@ -21,6 +21,11 @@ export class AngularPartsFolder {
   public static readonly SPECS: readonly string[] = ["app/a.spec.ts", "app/b.spec.ts", "app/c.spec.ts"];
   public static readonly TIMES: Readonly<Record<string, number>> = { "app/c.spec.ts": 300 };
 
+  private static readonly TEST_TIMES: Readonly<Record<string, unknown>> = {
+    "app/a.spec.ts": { fullName: "a <b> | works", duration: 7_000, meta: { limit: 15_000 } },
+    "app/b.spec.ts": { duration: 6_999, meta: { limit: 15_000 } },
+    "app/c.spec.ts": { duration: 20_000, meta: { limit: 60_000 } }
+  };
   private static readonly PREFIX: string = "angular-parts-";
   private static readonly CLI_RUN: readonly string[] = ["_build", "cli-run.json"];
   private static readonly FAKE_CLI: string = [
@@ -34,7 +39,8 @@ export class AngularPartsFolder {
     "const included = args.flatMap((t, i) => t === \"--include\" ? [args[i + 1]] : []);",
     `const specs = included.length > 0 ? included : ${JSON.stringify(AngularPartsFolder.SPECS)};`,
     "const passed = { ancestorTitles: [], title: \"works\", fullName: \"works\", status: \"passed\" };",
-    "const results = specs.map(t => ({ name: path.resolve(t), status: \"passed\", assertionResults: [passed] }));",
+    `const times = ${JSON.stringify(AngularPartsFolder.TEST_TIMES)};`,
+    "const results = specs.map(t => ({ name: path.resolve(t), status: \"passed\", assertionResults: [{ ...passed, ...times[t] }] }));",
     "if (at >= 0) fs.writeFileSync(args[at + 1], JSON.stringify({ testResults: results }));",
     "fs.mkdirSync(path.join(build, \"angular-coverage\"), { recursive: true });",
     "const statements = { covered: 10, total: 10 };",
@@ -62,10 +68,10 @@ export class AngularPartsFolder {
     return root;
   }
 
-  public async runAsync(root: string, args: readonly string[]): Promise<SeparateTestRun> {
+  public async runAsync(root: string, args: readonly string[], environment: NodeJS.ProcessEnv = {}): Promise<SeparateTestRun> {
     let text = "";
     const output = new Writable({ write: (chunk, _encoding, done): void => { text += String(chunk); done(); } });
-    const exitCode = await new Test(root, new ProcessRunner(), output, {}).runAsync(["angular", ...args]);
+    const exitCode = await new Test(root, new ProcessRunner(), output, environment).runAsync(["angular", ...args]);
     return new SeparateTestRun(root, exitCode, text);
   }
 
