@@ -40,6 +40,26 @@ export class StepPaceTests {
   }
 
   @TestMethod
+  public async sharesTheThreadForAsLongAsTheStepTookAndNoLongerThanTheLimit(): Promise<void> {
+    const timer = new ManualTimer();
+    const pace = new StepPace(timer);
+    let isOver = false;
+
+    const sharing = pace.shareAsync(9.2).then(() => isOver = true);
+    timer.advance(9);
+    await StepPace.yieldAsync();
+    const isOverEarly = isOver;
+    timer.advance(1);
+    await sharing;
+    const slept = pace.shareAsync(8 * 60 * 60 * 1_000);
+    timer.advance(Resources.reclaimRestLimit);
+    await slept;
+
+    Assert.isFalse(isOverEarly);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async hearsAStopThatArrivesWhileItLetsTheEventLoopTurnAndWaitsForNothingWithoutASignal(): Promise<void> {
     const stop = new AbortController();
     let isTurned = false;

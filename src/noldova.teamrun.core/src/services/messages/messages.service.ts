@@ -49,13 +49,15 @@ export class MessagesService implements IMessagesService {
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
+  private readonly pace: StepPace;
   private readonly folderReads: NewestFirstWork = new NewestFirstWork();
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, pace: StepPace = new StepPace()) {
     this.context = context;
+    this.pace = pace;
     this.table = context.messageTable;
     this.pages = new MessagePagesReader(context);
   }
@@ -397,12 +399,13 @@ export class MessagesService implements IMessagesService {
       const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId));
       const records = await this.table.readInTransactionAsync(t => this.table.queryAsync(query, t));
       this.addWrittenFolders(records, folders);
-      await StepPace.yieldAsync();
+      const elapsed = performance.now() - started;
+      await this.pace.shareAsync(elapsed);
       const last = records.at(-1);
       if (Object.isUndefined(last) || records.length < replies)
         return;
       after = last.readInteger(Resources.sequenceColumn);
-      replies = StepPace.next(replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, performance.now() - started);
+      replies = StepPace.next(replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, elapsed);
     }
   }
 

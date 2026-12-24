@@ -15,7 +15,8 @@ import { ChangeOperation, DataException } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChangeEntity, FolderState, Resources, StepPace } from "@noldova/teamrun.core";
+import { ChangeEntity, FolderState, MessagesService, Resources, StepPace } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
   Approval,
   ApprovalKind,
@@ -1395,6 +1396,32 @@ export class MessagesServiceTests {
 
     Assert.areEqual("written", found[0]);
     Assert.areEqual([join(dirname(long)), "", ...files.map(t => dirname(t.path))].join("|"), found[1]);
+  }
+
+  @TestMethod
+  public async leavesOtherWorkAsMuchTimeAfterEachStepOfAChatsWrittenFoldersAsTheStepTook(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const timer = new ManualTimer();
+    const messages = new MessagesService(host.context, new StepPace(timer));
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
+    let isRead = false;
+
+    const reading = messages.listWrittenFoldersAsync(chat.id, null).then(t => {
+      isRead = true;
+      return t;
+    });
+    const waits: boolean[] = [];
+    for (let step = 0; step < 2; step++) {
+      while (timer.pending === 0)
+        await StepPace.yieldAsync();
+      waits.push(isRead);
+      timer.advance(Resources.reclaimRestLimit);
+    }
+    const { folders } = await reading;
+
+    Assert.areEqual("false,false", waits.join());
+    Assert.areEqual("src", folders.map(t => basename(t)).join("|"));
   }
 
   @TestMethod

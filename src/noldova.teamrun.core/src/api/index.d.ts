@@ -11799,6 +11799,14 @@ export declare class StepPace {
    * @throws Error when the timer fails while the signal isn't aborted.
    */
   public restAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
+
+  /**
+   * Leaves the thread to other work after a step someone waits for, for as long as the step took, at most `Resources.reclaimRestLimit`: such
+   * work ends sooner than with `restAsync`, and a request that comes meanwhile still gets half of the time.
+   * @param milliseconds How long the step took.
+   * @returns A promise that resolves once that time is over.
+   */
+  public shareAsync(milliseconds: number): Promise<void>;
 }
 
 /**
@@ -13662,8 +13670,9 @@ export declare class MessagesService implements IMessagesService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
+   * @param pace Leaves other work its time between the steps of `listWrittenFoldersAsync`; one with Node's own timers by default.
    */
-  public constructor(context: DatabaseContext);
+  public constructor(context: DatabaseContext, pace?: StepPace);
 
   /**
    * @inheritdoc
