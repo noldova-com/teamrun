@@ -95,7 +95,7 @@ describe("SourceRows", () => {
     expect(replies.map(t => rows.leavesLine(t))).toEqual([true, false]);
   });
 
-  it("folds an empty reply in an open run until the message that asked for it from outside the run shows its replies", () => {
+  it("folds an empty reply in an open run until the message that asked for it from outside the run is open", () => {
     const wake = notedWake("m0", 0);
     const empty = reply("m1", 1, "m0", []);
     const rows = rowsOf([wake, empty]);
@@ -106,9 +106,9 @@ describe("SourceRows", () => {
     expect(looks()).toEqual([true, true, false]);
     rows.work.setOpen(run, true);
     expect(looks()).toEqual([true, true, false]);
-    rows.showReplies(wake, true);
+    rows.toggleLine(wake, 0);
     expect(looks()).toEqual([false, false, true]);
-    rows.showReplies(wake, false);
+    rows.toggleLine(wake, 0);
     expect(looks()).toEqual([true, true, false]);
   });
 
@@ -135,7 +135,7 @@ describe("SourceRows", () => {
     cases.forEach(({ rows, message }) => rows.show(message));
 
     expect(cases.map(({ rows, message }) => rows.isFolded(message))).toEqual([false, false, false]);
-    expect(cases.map(({ rows }) => [...rows.work.choices.replies()])).toEqual([["m1"], [], []]);
+    expect(cases.map(({ rows }) => [...rows.work.choices.lines()])).toEqual([[["m0:0", true]], [], []]);
   });
 
   it("counts the ended empty replies to the messages it's given and their own, without those a message outside asked for", () => {

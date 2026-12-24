@@ -89,9 +89,7 @@ export class SourceRows {
   }
 
   public toggleLine(message: Message, index: number): void {
-    const key = SourceChoices.lineKeyOf(message.id, index);
-    const open = !this.isLineOpen(message, index);
-    this.choices.lines.update(t => new Map(t).set(key, open));
+    this.setLineOpen(message, index, !this.isLineOpen(message, index));
   }
 
   public isSource(message: Message): boolean {
@@ -105,12 +103,6 @@ export class SourceRows {
   public emptyRepliesOn(messages: readonly Message[]): readonly Message[] {
     const own = messages.filter(t => SourceRows.endsEmpty(t) && !this.isAnsweredOutside(t, messages));
     return [...new Set([...messages.flatMap(t => this.emptyRepliesTo(t)), ...own])].filter(t => t.status === MessageStatus.Completed);
-  }
-
-  public showReplies(message: Message, isShown: boolean): void {
-    const ids = this.emptyRepliesTo(message).map(t => t.id);
-    if (ids.length > 0)
-      this.choices.replies.update(t => new Set(isShown ? [...t, ...ids] : [...t].filter(u => !ids.includes(u))));
   }
 
   public isEmptyReply(message: Message): boolean {
@@ -154,12 +146,17 @@ export class SourceRows {
     this.work.show(message);
     if (!Object.isNull(run))
       this.work.setOpen(run, true);
-    if (!Object.isNull(this.askedOutside(message)))
-      this.showReply(message);
+    const asked = this.askedOutside(message);
+    if (!Object.isNull(asked))
+      this.setLineOpen(asked.message, SourceRows.lastLineOf(asked), true);
   }
 
-  private showReply(reply: Message): void {
-    this.choices.replies.update(t => new Set([...t, reply.id]));
+  private setLineOpen(message: Message, index: number, isOpen: boolean): void {
+    this.choices.lines.update(t => new Map(t).set(SourceChoices.lineKeyOf(message.id, index), isOpen));
+  }
+
+  private static lastLineOf(asked: SourceMember): number {
+    return asked.received.replies.length - 1;
   }
 
   private isAnsweredOutside(reply: Message, messages: readonly Message[]): boolean {
@@ -172,9 +169,9 @@ export class SourceRows {
     return reply.author === MessageAuthor.Provider && (Object.isUndefined(last) ? !reply.hasEarlierDetails : ChatDetails.isEmptyText(last.text.trim()));
   }
 
-  private askedOutside(reply: Message): Message | null {
+  private askedOutside(reply: Message): SourceMember | null {
     const source = this.answeredOf(reply);
-    return Object.isNull(source) || source.id === reply.id || this.isWork(source) ? null : source;
+    return Object.isNull(source) || source.id === reply.id || this.isWork(source) ? null : this.memberOf(source);
   }
 
   private answeredOf(message: Message): Message | null {
@@ -195,15 +192,16 @@ export class SourceRows {
   }
 
   private isHiddenEmptyReply(message: Message): boolean {
-    return !Object.isNull(this.askedOutside(message)) && !this.isReplyOpen(message);
+    return this.isLineOpenFor(message) === false;
   }
 
   private isShownEmptyReply(message: Message): boolean {
-    return !Object.isNull(this.askedOutside(message)) && this.isReplyOpen(message);
+    return this.isLineOpenFor(message) === true;
   }
 
-  private isReplyOpen(reply: Message): boolean {
-    return this.choices.replies().has(reply.id);
+  private isLineOpenFor(reply: Message): boolean | null {
+    const asked = this.askedOutside(reply);
+    return Object.isNull(asked) ? null : this.isLineOpen(asked.message, SourceRows.lastLineOf(asked));
   }
 
   private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: () => Message | null): Message | null {

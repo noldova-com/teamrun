@@ -44,6 +44,31 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
     expect(shown()).toEqual([0, 0]);
   });
 
+  it("shows the empty reply to a message with a note from the start with messages from other chats Open, until its line is closed", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.otherChatMessagesSetting, Resources.otherChatMessagesOpen)
+      .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).reply(".", 3);
+    await feed.openAsync();
+    const shown = (): readonly number[] => [feed.all("nol-teamrun-reply-line .sent-text").length, feed.messageIds().length];
+    const opened = shown();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+    const closed = shown();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+
+    expect([opened, closed, shown()]).toEqual([[1, 1], [0, 0], [1, 1]]);
+  });
+
+  it("shows a reply that ends empty under a message with a note opened while the reply still ran, until the message is closed", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).replyWith([SampleData.detail(0, DetailKind.Text, "One moment.")], 3, MessageStatus.Running);
+    await feed.openAsync();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+    await feed.putAsync(1, "m0", [SampleData.detail(0, DetailKind.Text, ".")], MessageStatus.Completed, 3);
+    const ended = feed.messageIds();
+    await feed.clickAsync("nol-teamrun-reply-line .sent-toggle");
+
+    expect([ended, feed.messageIds()]).toEqual([["m1"], []]);
+  });
+
   it("opens an empty reply to a message with a note with the message and with the thought it had, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
       .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).thought(".", 3);

@@ -153,10 +153,7 @@ export class ReplyLineComponent {
   }
 
   protected toggle(): void {
-    const isOpening = !this.isOpen();
     this.rows().toggleLine(this.message(), this.replyIndex());
-    if (this.replyIndex() === this.received().replies.length - 1)
-      this.rows().showReplies(this.message(), isOpening);
   }
 
   protected open(chat: Chat): void {
