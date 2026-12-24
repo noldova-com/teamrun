@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import "@noldova/context.core";
 
 import { Resources } from "../../resources";
 import type { SourceMember } from "./source-member";
