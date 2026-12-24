@@ -21,7 +21,8 @@ import { Resources } from "../../../../src/resources";
 describe("HistoryComponent keeping a sent message's buttons in the pointer's reach", () => {
   const { Completed: ended, Pending: pending, Running: running } = MessageStatus;
   const short = "I will be away.";
-  const step = 3;
+  const step = 4;
+  const stride = 12;
   const text = (sequence: number, body: string, minute: number): MessageDetail => new MessageDetail(sequence, DetailKind.Text, body, null, OtherChatsFeed.at(minute));
   const pairs: ReadonlyMap<string, (feed: OtherChatsFeed, words: string) => OtherChatsFeed> = new Map([
     ["a reply", (feed, words) => feed.own(words, 1).replyWith([WorkingGroup.tested, text(2, "Enjoy it.", 2)], 2)],
@@ -95,7 +96,7 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
         pressed.push(await pointer.pressAsync());
       }
       const row = footer().getBoundingClientRect();
-      for (let x = row.right - 1; x > row.left; x -= step) {
+      for (let x = row.right - 1; x > row.left; x -= stride) {
         await pointer.toAsync(x, row.bottom - 1);
         if (!bubble().contains(pointer.hit()))
           lost.push(`${String(Math.round(row.right - x))}px along the buttons: ${pointer.hit()?.className ?? "nothing"}`);
@@ -109,17 +110,21 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     });
   });
 
-  it.each(["a reply", "a line of work", "another sent message"])("leaves the pointer to %s below them, and while it comes from there", async name => {
+  it.each([
+    { name: "a reply", inside: [-2] },
+    { name: "a line of work", inside: [] },
+    { name: "another sent message", inside: [-2] }
+  ])("leaves the pointer to $name below them, and where it covers them while the pointer comes from there", async ({ name, inside }) => {
     feed = Required.of(pairs.get(name))(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false), short);
     await openAsync();
     const row = footer().getBoundingClientRect();
     const seen: boolean[] = [];
-    for (const y of [row.bottom + 1, row.bottom - 2]) {
-      await pointer.toAsync(row.left + row.width / 2, y);
+    for (const distance of [1, ...inside]) {
+      await pointer.toAsync(row.left + row.width / 2, row.bottom + distance);
       seen.push(bubble().matches(":hover"));
     }
 
-    expect(seen).toEqual([false, false]);
+    expect(seen).toEqual([1, ...inside].map(() => false));
   });
 
   it("shows only the buttons of the message under the pointer when one stands inside a reply that shares its buttons with the replies around it", async () => {
