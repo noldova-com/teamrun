@@ -9,6 +9,17 @@
 import "@noldova/context.core";
 
 export class SentShape {
-  public constructor(public readonly name: string, public readonly next: string, public readonly words: string, public readonly width: string = "900px",
-    public readonly size: string = String.empty) {}
+  public readonly name: string;
+  public readonly next: string;
+  public readonly words: string;
+  public readonly width: string;
+  public readonly size: string;
+
+  public constructor(name: string, next: string, words: string, width: string = "900px", size: string = String.empty) {
+    this.name = name;
+    this.next = next;
+    this.words = words;
+    this.width = width;
+    this.size = size;
+  }
 }

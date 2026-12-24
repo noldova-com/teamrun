@@ -7,5 +7,11 @@
  */
 
 export class OwnedText {
-  public constructor(public readonly text: string, public readonly owner: string) {}
+  public readonly text: string;
+  public readonly owner: string;
+
+  public constructor(text: string, owner: string) {
+    this.text = text;
+    this.owner = owner;
+  }
 }
