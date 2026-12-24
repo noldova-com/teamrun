@@ -13,19 +13,22 @@ import { NodeTimer } from "@noldova/teamrun.core";
 
 import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseConnection } from "./module-database-connection.js";
+import { SaveLog } from "./save-log.js";
 
 export class ModuleDatabaseProvider extends SqlProvider {
   private readonly database: IModuleDatabase;
   private readonly waits: DiskWaits;
+  private readonly log: SaveLog;
 
-  public constructor(database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer())) {
+  public constructor(database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer()), log: SaveLog = new SaveLog()) {
     super();
 
     this.database = database;
     this.waits = waits;
+    this.log = log;
   }
 
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection {
-    return new ModuleDatabaseConnection(dataSource, this.database, this.waits);
+    return new ModuleDatabaseConnection(dataSource, this.database, this.waits, this.log);
   }
 }
