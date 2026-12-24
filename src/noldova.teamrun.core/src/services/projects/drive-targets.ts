@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 
 import "@noldova/context.core";
 
+import { KnownDrive } from "../../models/known-drive.js";
 import { Resources } from "../../resources.js";
 
 export class DriveTargets {
@@ -36,16 +37,48 @@ export class DriveTargets {
 
   public async findAsync(letter: string): Promise<string | null> {
     const ending = AbortSignal.timeout(this.limit);
-    const target = await this.findSubstitutedAsync(letter, ending) ?? await this.findMappedAsync(letter, ending);
+    const target = (await this.findSubstitutedAsync(ending)).get(letter) ?? await this.findMappedAsync(letter, ending);
     if (!Object.isNull(target) && Resources.unprintedPathPattern.test(target))
       throw new Error(Resources.formatDriveTargetUnreadable(letter));
     return target;
   }
 
-  private async findSubstitutedAsync(letter: string, ending: AbortSignal): Promise<string | null> {
+  public async listAsync(): Promise<ReadonlyMap<string, KnownDrive>> {
+    const ending = AbortSignal.timeout(this.limit);
+    const [local, mapped, substituted] = await Promise.all([
+      this.findLettersAsync(Resources.volumesFileName, [], Resources.volumeDrivePattern, ending).catch(() => []),
+      this.findAllMappedAsync(ending).catch(() => new Map<string, string>()),
+      this.findSubstitutedAsync(ending).catch(() => new Map<string, string>())
+    ]);
+    const drives = new Map(local.map(t => [t, new KnownDrive(null)]));
+    for (const [letter, target] of [...mapped, ...substituted]) {
+      if (Resources.unprintedPathPattern.test(target))
+        drives.delete(letter);
+      else
+        drives.set(letter, new KnownDrive(target));
+    }
+    return drives;
+  }
+
+  private async findSubstitutedAsync(ending: AbortSignal): Promise<ReadonlyMap<string, string>> {
     const printed = await this.askAsync(Resources.substitutedDrivesFileName, [], ending);
-    const drive = [...printed.matchAll(Resources.substitutedDrivePattern)].find(t => t[1] === letter);
-    return drive?.[2]?.replace(Resources.substitutedSharePrefixPattern, Resources.sharePrefix) ?? null;
+    return new Map([...printed.matchAll(Resources.substitutedDrivePattern)]
+      .map(([, letter = String.empty, target = String.empty]) => [letter, target.replace(Resources.substitutedSharePrefixPattern, Resources.sharePrefix)]));
+  }
+
+  private async findAllMappedAsync(ending: AbortSignal): Promise<ReadonlyMap<string, string>> {
+    const letters = await this.findLettersAsync(Resources.mappedDrivesFileName, [Resources.mappedDriveArgument], Resources.mappedLetterPattern, ending);
+    const targets = new Map<string, string>();
+    await Promise.all(letters.map(async t => {
+      const target = await this.findMappedAsync(t, ending).catch(() => null);
+      if (!Object.isNull(target))
+        targets.set(t, target);
+    }));
+    return targets;
+  }
+
+  private async findLettersAsync(file: string, args: readonly string[], pattern: RegExp, ending: AbortSignal): Promise<readonly string[]> {
+    return [...(await this.askAsync(file, args, ending)).matchAll(pattern)].map(([, letter = String.empty]) => letter);
   }
 
   private async findMappedAsync(letter: string, ending: AbortSignal): Promise<string | null> {

@@ -94,6 +94,59 @@ export class DriveTargetsTests {
     Assert.areEqual("D:\\Windows|C:\\Windows", [{ SystemRoot: "D:\\Windows" }, {}].map(t => DriveTargets.systemRootOf(t)).join("|"));
   }
 
+  @TestMethod
+  public async listsTheLocalMappedAndSubstitutedDrivesAtOnce(): Promise<void> {
+    const drives = await DriveTargetsTests.listing({}).listAsync();
+
+    Assert.areEqual(JSON.stringify([["C", null], ["R", null], ["Q", "\\\\localhost\\C$"], ["T", "\\\\192.0.2.1\\my plans"], ["S", "C:\\Windows"], ["U", "\\\\files\\plans\\old"]]),
+      JSON.stringify([...drives].map(([letter, drive]) => [letter, drive.target])));
+  }
+
+  @TestMethod
+  @TestData("mountvol.exe", "QSTU")
+  @TestData("net.exe use", "CRSU")
+  @TestData("net.exe use T:", "CQRSU")
+  @TestData("subst.exe", "CQRT")
+  public async leavesOutTheDrivesOfAQuestionThatFailsOrNeverAnswersAndListsTheOthers(call: string, letters: string): Promise<void> {
+    const lists = await Promise.all([DriveTargetsTests.listing({ [call]: null }, 30_000), DriveTargetsTests.listing({ [call]: "silent" }, 1)].map(t => t.listAsync()));
+
+    Assert.areEqual(`${letters}|${letters}`, lists.map(t => [...t.keys()].sort().join("")).join("|"));
+  }
+
+  @TestMethod
+  public async leavesOutADriveWhoseTargetWindowsCannotPrintOrNoLongerKnows(): Promise<void> {
+    const unprinted = await DriveTargetsTests.listing({ "net.exe use Q:": "Remote name       \\\\files\\pr\uFFFDf\r\n", "subst.exe": "R:\\: => C:\\work\\?\r\n" }).listAsync();
+    const gone = await DriveTargetsTests.listing({ "net.exe use Q:": "" }).listAsync();
+
+    Assert.areEqual("CT|CRSTU", [unprinted, gone].map(t => [...t.keys()].sort().join("")).join("|"));
+  }
+
+  @TestMethod
+  public async listsTheRealWindowsOwnDriveAndNoneWhereThereIsNoWindows(): Promise<void> {
+    const drives = await new DriveTargets(undefined, undefined, 30_000).listAsync();
+
+    Assert.areEqual(process.platform === "win32" ? "null" : "undefined", String(drives.get(DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase())?.target));
+  }
+
+  private static listing(changed: Readonly<Record<string, string | null>>, limit?: number): DriveTargets {
+    const answers: Readonly<Record<string, string | null>> = {
+      "mountvol.exe": "Possible values for VolumeName along with current mount points are:\r\n\r\n    \\\\?\\Volume{90f140b6}\\\r\n        C:\\\r\n        C:\\mount\\\r\n\r\n"
+        + "    \\\\?\\Volume{3b335bdb}\\\r\n        R:\\\r\n\r\n    \\\\?\\Volume{5b402b06}\\\r\n        *** NO MOUNT POINTS ***\r\n",
+      "net.exe use": "Status       Local     Remote                    Network\r\n\r\n-----\r\nOK           Q:        \\\\localhost\\C$            Microsoft Windows Network\r\n"
+        + "Unavailable  T:        \\\\192.0.2.1\\my plans      Microsoft Windows Network\r\nOK                     \\\\files\\IPC$              Microsoft Windows Network\r\n",
+      "net.exe use Q:": "Local name        Q:\r\nRemote name       \\\\localhost\\C$\r\nResource type     Disk\r\n",
+      "net.exe use T:": "Local name        T:\r\nRemote name       \\\\192.0.2.1\\my plans\r\nResource type     Disk\r\n",
+      "subst.exe": "S:\\: => C:\\Windows\r\nU:\\: => UNC\\files\\plans\\old\r\n",
+      ...changed
+    };
+    return new DriveTargets((file, args, options) => {
+      const answer = answers[[file.slice(file.lastIndexOf("\\") + 1), ...args].join(" ")] ?? null;
+      if (answer === "silent")
+        return DriveTargetsTests.untilEndedAsync(options);
+      return Object.isNull(answer) ? Promise.reject(new Error("refused")) : Promise.resolve(answer);
+    }, "C:\\Windows", limit);
+  }
+
   private static printing(substituted: string, mapped: string): DriveTargets {
     return new DriveTargets(file => Promise.resolve(file.endsWith("subst.exe") ? substituted : mapped));
   }

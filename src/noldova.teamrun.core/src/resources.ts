@@ -1119,7 +1119,12 @@ export class Resources {
   public static readonly substitutedDrivesFileName: string = "subst.exe";
   public static readonly mappedDrivesFileName: string = "net.exe";
   public static readonly mappedDriveArgument: string = "use";
+  public static readonly volumesFileName: string = "mountvol.exe";
+  public static readonly volumeDrivePattern: RegExp = /^\s+([A-Z]):\\\s*$/gmu;
+  public static readonly mappedLetterPattern: RegExp = /\s([A-Z]):\s+\\\\/gu;
   public static readonly driveQuestionLimit: number = 1_000;
+  public static readonly driveListLimit: number = 5_000;
+  public static readonly driveListAge: number = 10_000;
   public static readonly driveNotMappedExitCode: number = 2;
   public static readonly maximumLinkedFileLines: number = 6;
   public static readonly linkedFileLineBreakPattern: RegExp = /\r?\n/u;

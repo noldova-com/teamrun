@@ -13268,6 +13268,60 @@ export declare class DriveTargets {
    * it can't print.
    */
   public findAsync(letter: string): Promise<string | null>;
+
+  /**
+   * Asks for all drives at once: the local ones, the mapped ones and those a `subst` command made, within the one limit. It never fails.
+   * @returns The drives by letter. A drive Windows doesn't tell in time, or whose target it can't print, is missing.
+   */
+  public listAsync(): Promise<ReadonlyMap<string, KnownDrive>>;
+}
+
+/**
+ * A drive TeamRun knows about.
+ */
+export declare class KnownDrive {
+  /**
+   * The network share or the folder the drive stands for, or `null` for a drive of this computer.
+   */
+  public readonly target: string | null;
+  /**
+   * @param target The share or folder, or `null`.
+   */
+  public constructor(target: string | null);
+}
+
+/**
+ * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
+ * nothing.
+ */
+export declare class KnownDrives {
+  /**
+   * The drives the whole runtime uses.
+   */
+  public static readonly shared: KnownDrives;
+
+  /**
+   * Initializes the drives, none of them known but Windows' own.
+   * @param listAsync Lists the drives; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
+   * @param now Gives the time in milliseconds; a clock that never goes back by default.
+   */
+  public constructor(listAsync?: () => Promise<ReadonlyMap<string, KnownDrive>>, platform?: string, systemRoot?: string, now?: () => number);
+
+  /**
+   * Gives a drive as last read, without waiting, and starts a new read as `refreshAsync` does.
+   * @param letter The drive's letter, in upper case.
+   * @returns The drive, or `null` for one that isn't known.
+   */
+  public find(letter: string): KnownDrive | null;
+
+  /**
+   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails
+   * leaves no drive known.
+   * @returns A promise that settles once the running read ends, at once when none runs; it never fails.
+   */
+  public refreshAsync(): Promise<void>;
 }
 
 /**
@@ -16199,8 +16253,8 @@ export declare class CommandWrites {
 
 /**
  * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as one of the
- * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be
- * looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link, a mapped drive or a `subst`
+ * drive, and one on a drive that isn't known, unless one of the folders is on that drive. Elsewhere every path may be looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
  */
 export declare class ToolPaths {
   /**
@@ -16214,15 +16268,17 @@ export declare class ToolPaths {
    * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
    * @param realPathOf Resolves a folder's links and mapped drive, called at most once for each, and only for a path whose share none of the
    * folders names; `realpathSync.native` by default.
+   * @param driveOf Gives a drive by its letter, or null for one that isn't known; `KnownDrives.shared` by default.
    */
-  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string,
+    driveOf?: (letter: string) => KnownDrive | null);
 
   /**
-   * Follows a path's links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each target as
-   * text, without case, before anything looks at it.
+   * Follows a path's drive and links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each
+   * target as text, without case, before anything looks at it.
    * @param path The absolute path.
-   * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
-   * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
+   * @returns The path to look at, with its drive and links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, its
+   * drive isn't known, it has more than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
 
@@ -16240,6 +16296,13 @@ export declare class ToolPaths {
    * @returns The folder.
    */
   public startOf(path: string): string;
+
+  /**
+   * Gives the letter of a path's drive when none of the folders is on that drive.
+   * @param path The absolute path, on Windows.
+   * @returns The letter in upper case, or null for a drive one of the folders is on and for a path without a drive.
+   */
+  public otherDriveOf(path: string): string | null;
 }
 
 /**
