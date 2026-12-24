@@ -26,6 +26,7 @@ import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe.each([false, true])("HistoryComponent with a name row whose reply's background work runs, last text only: %s", isLastTextOnly => {
@@ -214,5 +215,32 @@ describe("HistoryComponent with a running reply under its name row", () => {
 
     const name = Required.of(feed.all("[data-message-id=m1] .name-work .name-text")[0]).textContent.trim();
     expect([name.startsWith("Working for"), checks.mock.results.length > 0, checks.mock.results.every(t => t.value === true)]).toEqual([true, true, true]);
+  });
+});
+
+describe("HistoryComponent with an agent and then a task running under an ended reply's name row", () => {
+  let feed: OtherChatsFeed;
+
+  afterEach(() => feed.release());
+
+  it.each([
+    ["on a row of their own, 30.75rem", "30.75rem", "Worked for 1s", "Worked for 1s · 2 messages to Dan…"],
+    ["beside a shorter line, 41.5rem", "41.5rem", "Worked for 1s · 2 messages to Dan, Carol", "Worked for 1s"]
+  ])("fits the row's words again as a task starts and ends beside the agent, with both %s wide", async (_, width, withAgent, withBoth) => {
+    const agent = new MessageDetail(9, DetailKind.SubAgent, "Read the links",
+      new SubAgent("a1", "Explore", "Read the links", null, SubAgentStatus.Running, true).toJson(), OtherChatsFeed.at(1));
+    const task = new BackgroundTask("b1", "c1", "m1", "codex", "npm test", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(1), null, "");
+    feed = new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, true);
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]));
+    feed.own("Check the links.", 0).put(1, "m0", [...LineSteps.timed([...LineSteps.ran, ...SendSteps.sent(3, "Dan"), ...SendSteps.sent(5, "Carol")], 1),
+      agent, SampleData.detail(20, DetailKind.Text, "The links work.")], MessageStatus.Completed, 1);
+    const shows = (words: string, chip: string): Promise<void> => Wait.until(() =>
+      expect([feed.shownTexts("[data-message-id=m1] .name-work .name-text"), feed.shownTexts(".nol-teamrun-running-tasks")]).toEqual([[words], [chip]]));
+    await feed.openAsync();
+    await shows(withAgent, "1 agent running");
+    feed.context.emit(EventName.BackgroundTaskUpdated, task.toJson());
+    await shows(withBoth, "1 task, 1 agent running");
+    feed.context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(4)).toJson());
+    await shows(withAgent, "1 agent running");
   });
 });
