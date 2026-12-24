@@ -17,6 +17,7 @@ import { Resources } from "../../resources.js";
 export class StoredMessageReader {
   private readonly log: ILog | null;
   private readonly logged: Set<string> = new Set();
+  private readonly counted: Set<string> = new Set();
 
   public constructor(log: ILog | null = null) {
     this.log = log;
@@ -92,7 +93,7 @@ export class StoredMessageReader {
     const start = places[first];
     let last = Math.max(0, (StoredMessageReader.isPosition(start) ? start : 0) - Math.max(0, first)) - 1;
     const createdAt = StoredMessageReader.timeOf(json[ProtocolResources.createdAtField]);
-    return details.map((detail, index) => {
+    const read = details.map((detail, index) => {
       const place = places[index];
       last = StoredMessageReader.isPosition(place) ? place : last + 1;
       try {
@@ -105,11 +106,25 @@ export class StoredMessageReader {
           { [ProtocolResources.storedJsonField]: JSON.stringify(detail) }, createdAt);
       }
     });
+    this.count(StoredMessageReader.nameOf(record, json), read);
+    return read;
+  }
+
+  private count(name: string, details: readonly MessageDetail[]): void {
+    const count = details.filter(t => t.isUnreadable).length;
+    if (count === 0 || this.counted.has(name))
+      return;
+    this.log?.write(Resources.formatUnreadableSteps(name, count, details.length));
+    this.counted.add(name);
   }
 
   private note(record: DataRecord, json: JsonObject, error: unknown): void {
+    this.noteUnreadable(StoredMessageReader.nameOf(record, json), error);
+  }
+
+  private static nameOf(record: DataRecord, json: JsonObject): string {
     const id = record.hasField(Resources.idColumn) ? record.readString(Resources.idColumn) : json[ProtocolResources.idField];
-    this.noteUnreadable(Object.isString(id) ? id : Resources.storedWithoutId, error);
+    return Object.isString(id) ? id : Resources.storedWithoutId;
   }
 
   private static placeOf(record: DataRecord): JsonObject {

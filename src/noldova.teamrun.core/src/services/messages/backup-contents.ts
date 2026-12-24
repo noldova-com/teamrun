@@ -10,10 +10,12 @@ import type { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { IStoredContentSource } from "../../interfaces/i-stored-content-source.js";
 import type { PreparedContent } from "../../models/prepared-content.js";
 import { Resources } from "../../resources.js";
+import { DamagedSteps } from "./damaged-steps.js";
 import { StoredValues } from "./stored-values.js";
 
 export class BackupContents implements IStoredContentSource {
@@ -42,6 +44,29 @@ export class BackupContents implements IStoredContentSource {
     const stored = Object.isUndefined(row) ? null : StoredValues.restored(hash, String(row[Resources.dataColumn]));
     const value = Object.isNull(stored) ? this.wholeOf(messageId).get(hash) : undefined;
     return Object.isUndefined(value) ? stored : StoredValues.packedOf(value);
+  }
+
+  public readStep(messageId: string, place: number): JsonValue | null {
+    const json = String(this.database.prepare(Resources.selectOneMessageJson).get(messageId)?.[Resources.jsonColumn]);
+    const status = StoredValues.fieldOf(StoredValues.messageOf(json), ProtocolResources.statusField);
+    if (!Resources.endedMessageStatuses.some(t => t === status))
+      return null;
+    const open = this.tables.has(Resources.openReplyStepsTable) ? this.database.prepare(Resources.selectOneStepJson).get(messageId, place) : undefined;
+    const [step] = Object.isUndefined(open) ? StoredValues.stepsOf(json).slice(place)
+      : StoredValues.stepsOf(Resources.formatOnlyStep(String(open[Resources.jsonColumn])));
+    if (Object.isUndefined(step))
+      return null;
+    const data = new Map<string, string>();
+    for (const hash of StoredValues.contentsOf(step)) {
+      const content = this.read(messageId, hash);
+      if (!Object.isNull(content))
+        data.set(hash, content.data);
+    }
+    return DamagedSteps.wholeOf(step, data);
+  }
+
+  public hasSameMessage(messageId: string, json: string): boolean {
+    return this.database.prepare(Resources.selectOneMessageJson).get(messageId)?.[Resources.jsonColumn] === json;
   }
 
   private wholeOf(messageId: string): ReadonlyMap<string, JsonValue> {

@@ -345,8 +345,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Once a repair brought anything back, `DailyBackupRepair` publishes `StateResyncRequested`, so a chat that is open shows it at once.
   Only bytes that unpack to the text of the value's SHA-256 are written, so a damaged value in the backup isn't used; the log says how many values were missing, brought back and not repairable.
   For those not repairable, which the older backup holds damaged, it gives the kind, which is the step's kind and field, how many, and the id of the first message, never the content.
-  The repair finds only values whose row is gone: not one whose row is there but damaged, nor those of a message whose own JSON can't be read.
-  A value the older backup lacks too is neither listed nor logged, since that backup can't bring it back.
+  The script also writes a line for each step the new backup has and can't read and the older one can, which `DamagedSteps` decides: a step that isn't a `MessageDetail`, or a shortened one that no longer matches its own hash.
+  It passes by a message whose JSON is the same in both backups, so it reads the steps of only those that changed.
+  `BackupContents.readStep` reads the step at the same place of the same message, whole or with its stored values put back, and gives none when one of them is missing.
+  It gives none either when that message hadn't ended in the older backup, since a step keeps its sequence and time while it is written, so a half-written one would pass as whole.
+  It is the same step when at most one of its sequence, kind and time differs, since damage changes one place; otherwise nothing is brought back.
+  `MessageTable.bringStepBackAsync` reads the message again in the transaction that writes the step, whole and not shortened, so a step that can be read by then is never overwritten, and saving a message that was read before the repair keeps the step too.
+  The log says how many steps came back and how many didn't, as for the values; `StoredMessageReader` says once for each message how many of its steps couldn't be read.
+  The repair doesn't find a value whose row is there but damaged, nor anything of a message whose own JSON can't be read, nor a step of a reply that was still open in the new backup or in the older one.
+  A value or step the older backup lacks too, or can't read either, isn't listed, since that backup can't bring it back.
   Desktop keeps the older backup until a later daily backup has everything it has, or until the person lets it go, and asks for the repair again after each daily backup until then.
   It keeps three such backups at most and makes no new one while a fourth would be needed, so nothing that is missing leaves the last backup that has it by itself.
   `DailyBackup.kept` lists them for the window, whose line under the setting says how many there are and how large they are together, with a button that lets them go.

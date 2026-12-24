@@ -792,6 +792,7 @@ export class Resources {
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
   public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  public static readonly endedMessageStatuses: readonly MessageStatus[] = Object.values(MessageStatus).filter(t => !Resources.openMessageStatuses.includes(t));
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
@@ -987,6 +988,11 @@ export class Resources {
   public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
   public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
+  public static readonly selectOneStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ? AND position = ?";
+  public static readonly repairMessage: string = "UPDATE messages SET json = ? WHERE id = ?";
+  public static readonly stepField: string = "step";
+  public static readonly stepIdentityFields: readonly string[] =
+    [ProtocolResources.sequenceField, ProtocolResources.kindField, ProtocolResources.createdAtField];
   public static readonly selectStoredContentId: string = "SELECT id FROM messageContents WHERE hash = ?";
   public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
   public static readonly messageContentsTable: string = "messageContents";
@@ -2900,10 +2906,26 @@ export class Resources {
     return `${kind} damaged in the older backup`;
   }
 
+  public static formatOnlyStep(json: string): string {
+    return `{"${ProtocolResources.detailsField}":[${json}]}`;
+  }
+
+  public static formatUnreadableSteps(id: string, count: number, all: number): string {
+    return `${count} of the ${all} steps of the saved message ${id} couldn't be read whole.`;
+  }
+
+  public static formatDamagedSteps(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("steps that couldn't be read", backCount, lost);
+  }
+
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("saved values missing", backCount, lost);
+  }
+
+  private static formatRepair(what: string, backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
     const lostCount = [...lost.values()].reduce((sum, t) => sum + t.length, 0);
     const kinds = [...lost].map(([kind, messageIds]) => ` ${kind}: ${messageIds.length}, first in message ${String(messageIds[0])}.`).join(String.empty);
-    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
+    return `The daily backup found ${backCount + lostCount} ${what}: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
   }
 
   public static formatMessageNotShortened(reason: string): string {
