@@ -27,7 +27,7 @@ export class RuntimeCall {
     const requests: readonly JsonObject[] = JSON.parse(calls);
     for (const { method, payload = null } of requests) {
       const { failure } = await client.callAsync(QualifiedName.parse(String(method)), payload);
-      if (!Object.isNull(failure))
+      if (!Object.isUndefined(failure))
         return `${String(method)} failed: ${failure.message}`;
     }
     return RuntimeCall.ANSWER;
