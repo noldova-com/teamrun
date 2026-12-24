@@ -18,8 +18,8 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class StoppedBackupNoticeTests {
-  public static readonly since: string = new Date(2026, 11, 20, 17, 20).toISOString();
-  public static readonly later: string = new Date(2026, 11, 28, 17, 20).toISOString();
+  private static readonly since: string = new Date(2026, 11, 20, 17, 20).toISOString();
+  private static readonly later: string = new Date(2026, 11, 28, 17, 20).toISOString();
 
   @TestMethod
   public async tellsOnceSinceWhenNoBackupIsMadeAndAgainOnlyForALaterStop(): Promise<void> {
@@ -29,9 +29,9 @@ export class StoppedBackupNoticeTests {
     const context = new RecordingPartContext("/module", database);
     const counts: number[] = [];
     {
-      using notice = noticeOf(context, data);
+      using notice = StoppedBackupNoticeTests.noticeOf(context, data);
       for (const since of [null, StoppedBackupNoticeTests.since, StoppedBackupNoticeTests.since]) {
-        answer(context, since, ["a", null, "b"]);
+        StoppedBackupNoticeTests.answer(context, since, ["a", null, "b"]);
         await notice.refreshAsync();
         counts.push(context.shownNotices().length);
       }
@@ -40,13 +40,13 @@ export class StoppedBackupNoticeTests {
         + "Let them go to get new backups again. The last backup is from Dec 20, 2026, 5:20 PM.", [shown?.kind.text, shown?.title, shown?.text].join("|"));
       Assert.areEqual("Let them go teamrun.letBackupsGo|Show in folder teamrun.showKeptBackup",
         shown?.actions.map(t => `${t.title} ${t.command.name.text}`).join("|"));
-      answer(context, null, []);
+      StoppedBackupNoticeTests.answer(context, null, []);
       await notice.refreshAsync();
       counts.push(context.shownNotices().length);
     }
-    using next = noticeOf(context, data);
+    using next = StoppedBackupNoticeTests.noticeOf(context, data);
     for (const since of [StoppedBackupNoticeTests.since, StoppedBackupNoticeTests.later]) {
-      answer(context, since, ["a"]);
+      StoppedBackupNoticeTests.answer(context, since, ["a"]);
       await next.refreshAsync();
       counts.push(context.shownNotices().length);
     }
@@ -60,13 +60,13 @@ export class StoppedBackupNoticeTests {
     using database = new MemoryModuleDatabase();
     await using data = await DatabaseContext.openAsync(directory.path);
     const context = new RecordingPartContext("/module", database);
-    const notice = noticeOf(context, data);
-    answer(context, StoppedBackupNoticeTests.since, [null, null, null]);
+    const notice = StoppedBackupNoticeTests.noticeOf(context, data);
+    StoppedBackupNoticeTests.answer(context, StoppedBackupNoticeTests.since, [null, null, null]);
 
     context.dailyBackup.raiseChanged();
     await notice.refreshAsync();
     notice[Symbol.dispose]();
-    answer(context, StoppedBackupNoticeTests.later, [null]);
+    StoppedBackupNoticeTests.answer(context, StoppedBackupNoticeTests.later, [null]);
     context.dailyBackup.raiseChanged();
 
     const [shown] = context.shownNotices();
@@ -81,8 +81,8 @@ export class StoppedBackupNoticeTests {
     using database = new MemoryModuleDatabase();
     await using data = await DatabaseContext.openAsync(directory.path);
     const context = new RecordingPartContext("/module", database);
-    using notice = noticeOf(context, data);
-    answer(context, StoppedBackupNoticeTests.since, ["a"]);
+    using notice = StoppedBackupNoticeTests.noticeOf(context, data);
+    StoppedBackupNoticeTests.answer(context, StoppedBackupNoticeTests.since, ["a"]);
     context.notificationFailure = new TypeError("refused");
 
     await notice.refreshAsync();
@@ -93,13 +93,13 @@ export class StoppedBackupNoticeTests {
     Assert.areEqual(Resources.formatNoticeNotPosted("teamrun.backupsStopped", "TypeError"), context.lines.join());
     Assert.areEqual("0,1", [refused, context.shownNotices().length].join());
   }
-}
 
-function noticeOf(context: RecordingPartContext, data: DatabaseContext): StoppedBackupNotice {
-  return new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(data), new WrittenTimes(new DeclaredSettings()));
-}
+  private static noticeOf(context: RecordingPartContext, data: DatabaseContext): StoppedBackupNotice {
+    return new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(data), new WrittenTimes(new DeclaredSettings()));
+  }
 
-function answer(context: RecordingPartContext, stoppedSince: string | null, ids: readonly (string | null)[]): void {
-  context.dailyBackup.answer("readStatusAsync", () => Promise.resolve(new DailyBackupStatus(null, null, null, null,
-    ids.map(t => new HeldBackup(t, StoppedBackupNoticeTests.since, 1, "/data/backups/a.sqlite")), stoppedSince)));
+  private static answer(context: RecordingPartContext, stoppedSince: string | null, ids: readonly (string | null)[]): void {
+    context.dailyBackup.answer("readStatusAsync", () => Promise.resolve(new DailyBackupStatus(null, null, null, null,
+      ids.map(t => new HeldBackup(t, StoppedBackupNoticeTests.since, 1, "/data/backups/a.sqlite")), stoppedSince)));
+  }
 }
