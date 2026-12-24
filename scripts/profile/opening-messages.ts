@@ -12,11 +12,13 @@ import { DetailKind, Message, MessageAuthor, MessageDetail, MessageSender, Messa
 import { OpeningChat } from "./opening-chat.ts";
 
 export class OpeningMessages {
-  private static readonly WORDS: readonly string[] = ("account action adapter answer approval array batch block branch buffer build cache call card change chat check child client column command "
-    + "commit config content context copy count cursor data database date delay detail diff draft entry error event file filter flag folder frame handle header history hook index input item job "
-    + "key label layout length limit line list load lock log map mark measure message mode model module name node note offset option order output owner packet page pane parent part patch path "
-    + "payload plan pool position process project provider query queue range reader record reply request result route row rule run sample scope search session setting shape signal size source "
-    + "state status step store stream task text thread time timer token tool total tree turn update user value version view wake window worker write").split(" ");
+  private static readonly WORDS: readonly string[] = ("account action adapter answer approval array batch block branch buffer build cache call card change "
+    + "chat check child client column command commit config content context copy count cursor data database date delay detail diff draft entry "
+    + "error event file filter flag folder frame handle header history hook index input item job key label layout length limit line list load lock "
+    + "log map mark measure message mode model module name node note offset option order output owner packet page pane parent part patch path "
+    + "payload plan pool position process project provider query queue range reader record reply request result route row rule run sample scope "
+    + "search session setting shape signal size source state status step store stream task text thread time timer token tool total tree turn update "
+    + "user value version view wake window worker write").split(" ");
   private static readonly SIGNS: readonly string[] = ["+", "-", " "];
   private static readonly PROVENANCE: Provenance =
     new Provenance(null, new RequestedSettings("Synthetic", "synthetic", null), new ObservedSettings("Synthetic", "synthetic", null, null), null, false);
@@ -43,7 +45,8 @@ export class OpeningMessages {
         [new MessageDetail(0, DetailKind.Text, this.requestOf(pair), null, asked)], null, asked, null, asked, [], null, null, [], this.senderOf(pair));
       yield request;
       yield new Message(this.formatId(pair * 2 + 1), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, MessageStatus.Completed,
-        [...this.stepsOf(pair), new TurnDetail(DetailKind.Text, this.answerOf(pair), null, null)].map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, ended)),
+        [...this.stepsOf(pair), new TurnDetail(DetailKind.Text, this.answerOf(pair), null, null)]
+          .map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, ended)),
         OpeningMessages.PROVENANCE, asked, asked, ended);
     }
   }
@@ -81,8 +84,10 @@ export class OpeningMessages {
   }
 
   private commandOf(pair: number, index: number, lines: number): TurnDetail {
-    const output = Array.from({ length: lines }, () => `  ok ${this.words(5)} src/${this.word()}/${this.word()}-${this.number(400)}.test.ts (${this.number(5000)} ms)`).join("\n");
-    return new TurnDetail(DetailKind.Command, output, { tool: "Bash", toolUseId: `tool-${pair}-${index}`, input: { command: `npm test -- ${this.word()}-${this.word()}` }, output: null }, null);
+    const output = Array.from({ length: lines }, () =>
+      `  ok ${this.words(5)} src/${this.word()}/${this.word()}-${this.number(400)}.test.ts (${this.number(5000)} ms)`).join("\n");
+    return new TurnDetail(DetailKind.Command, output,
+      { tool: "Bash", toolUseId: `tool-${pair}-${index}`, input: { command: `npm test -- ${this.word()}-${this.word()}` }, output: null }, null);
   }
 
   private changeOf(pair: number, index: number, lines: number): TurnDetail {
@@ -93,11 +98,13 @@ export class OpeningMessages {
   }
 
   private codeLine(): string {
-    return `${this.pick(OpeningMessages.SIGNS)}    const ${this.word()}${this.number(99)} = await this.${this.word()}.${this.word()}Async(${this.word()}, ${this.word()}, ${this.word()});`;
+    return `${this.pick(OpeningMessages.SIGNS)}    const ${this.word()}${this.number(99)} = `
+      + `await this.${this.word()}.${this.word()}Async(${this.word()}, ${this.word()}, ${this.word()});`;
   }
 
   private prose(paragraphs: number): string {
-    return Array.from({ length: paragraphs }, () => Array.from({ length: 2 + this.number(3) }, () => `The ${this.words(6 + this.number(12))}.`).join(" ")).join("\n\n");
+    return Array.from({ length: paragraphs }, () =>
+      Array.from({ length: 2 + this.number(3) }, () => `The ${this.words(6 + this.number(12))}.`).join(" ")).join("\n\n");
   }
 
   private words(count: number): string {

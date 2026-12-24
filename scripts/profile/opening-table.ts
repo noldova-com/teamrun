@@ -38,7 +38,8 @@ export class OpeningTable {
 
   public toString(): string {
     const rows = OpeningChat.ALL.flatMap(chat => OpeningTable.ACTIONS.map(t =>
-      `| ${chat.pairs * 2} messages | ${t} | ${this.timesOf(true, chat, t)} | ${this.timesOf(false, chat, t)} | ${this.isSlower(chat, t) ? "clearly slower" : ""} |`));
+      `| ${chat.pairs * 2} messages | ${t} | ${this.timesOf(true, chat, t)} | ${this.timesOf(false, chat, t)} | `
+      + `${this.isSlower(chat, t) ? "clearly slower" : ""} |`));
     return [`| Chat | Median (slowest) of | ${this.released} | this version | |`, "| --- | --- | --- | --- | --- |", ...rows].join("\n");
   }
 

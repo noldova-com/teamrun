@@ -43,7 +43,8 @@ export class SettledDatabase {
       if (work.length === 0 ? polls >= SettledDatabase.CALM_POLLS : work.every(t => t === SettledDatabase.VACUUM) && polls >= SettledDatabase.STILL_POLLS)
         return Date.now() - started;
     }
-    throw new ProfileException(`The app didn't finish tidying up the made-up database within ${SettledDatabase.LIMIT / 60_000} minutes; left: ${this.readWork().join(", ")}.`);
+    throw new ProfileException(`The app didn't finish tidying up the made-up database within ${SettledDatabase.LIMIT / 60_000} minutes; `
+      + `left: ${this.readWork().join(", ")}.`);
   }
 
   private readWork(): readonly string[] {

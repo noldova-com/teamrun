@@ -72,7 +72,8 @@ export class OpeningComparison {
       await folders.removeAsync(work);
     }
     await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n`);
-    this.output.write(`\n${table}\n\n${table.slower.length === 0 ? "Nothing is clearly slower." : `Clearly slower, so it holds the release: ${table.slower.join("; ")}.`}\n`);
+    const verdict = table.slower.length === 0 ? "Nothing is clearly slower." : `Clearly slower, so it holds the release: ${table.slower.join("; ")}.`;
+    this.output.write(`\n${table}\n\n${verdict}\n`);
     return table.slower.length === 0 ? 0 : 1;
   }
 
