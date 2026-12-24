@@ -3434,7 +3434,7 @@ export class Resources {
       ...finished === 0 ? [] : [Resources.formatBackgroundTasks(finished)],
       ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
       ...reminders === 0 ? [] : [Resources.formatWorkReminders(reminders)],
-      ...unreached === 0 ? [] : [Resources.formatWorkUndelivered(unreached)],
+      ...unreached === 0 ? [] : [Resources.formatWorkTeamRunNotes(unreached)],
       ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
     ].join(Resources.workSeparator);
   }
@@ -5402,8 +5402,8 @@ export class Resources {
     return `${count} ${count === 1 ? "reminder" : "reminders"}`;
   }
 
-  public static formatWorkUndelivered(count: number): string {
-    return `${count} undelivered ${count === 1 ? "message" : "messages"}`;
+  public static formatWorkTeamRunNotes(count: number): string {
+    return `${count} ${count === 1 ? "note" : "notes"} from TeamRun`;
   }
 
   public static formatWorkSubAgents(count: number): string {
