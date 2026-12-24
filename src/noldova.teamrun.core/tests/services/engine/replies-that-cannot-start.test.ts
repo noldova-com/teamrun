@@ -8,7 +8,7 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DetailKind, EventName, Message, MessagePageParams, MessageSendParams, MessageStatus, RequestedSettings } from "@noldova/teamrun.protocol";
+import { DetailKind, EventName, Message, MessagePageParams, MessageSendParams, MessageStatus, ReplyAction, RequestedSettings } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.core";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -19,6 +19,7 @@ import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 export class RepliesThatCannotStartTests {
   @TestMethod
   @TestData("damage", "TeamRun's database is damaged.")
+  @TestData("damage in the turn", "TeamRun's database is damaged.")
   @TestData("program", "The provider's turn failed: spawn fake ENOENT")
   @TestData("tools", "No tools today.")
   public async keepTheSentMessageAndShowTheError(reason: string, error: string): Promise<void> {
@@ -36,6 +37,8 @@ export class RepliesThatCannotStartTests {
     });
     if (reason === "program")
       host.adapter.failWith = new Error("spawn fake ENOENT");
+    else if (reason === "damage in the turn")
+      host.adapter.failWith = Object.assign(new Error(error), { errcode: 267 });
     else if (reason === "tools")
       tools.open = () => {
         throw new Error(error);
@@ -47,7 +50,8 @@ export class RepliesThatCannotStartTests {
     const [sent, reply] = (await host.messages.pageAsync(new MessagePageParams(chatId, null, null, 10))).messages.slice(-2);
     Assert.areEqual("Is the plan still here?", sent?.details[0]?.text);
     Assert.areEqual(`${MessageStatus.Failed} ${DetailKind.Error} ${error}`, `${reply?.status} ${reply?.details.at(-1)?.kind} ${reply?.details.at(-1)?.text}`);
-    Assert.areEqual(1, host.adapter.requests.length - (reason === "program" ? 1 : 0));
+    Assert.areEqual(JSON.stringify(reason.startsWith("damage") ? { action: ReplyAction.RestoreBackup } : null), JSON.stringify(reply?.details.at(-1)?.payload));
+    Assert.areEqual(1, host.adapter.requests.length - (["program", "damage in the turn"].includes(reason) ? 1 : 0));
   }
 
   @TestMethod

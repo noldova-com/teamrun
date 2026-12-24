@@ -180,6 +180,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatScratchCleanResult);
     Assert.isDefined(api.ChatScratchMeasureParams);
     Assert.isDefined(api.ChatScratchSize);
+    Assert.isDefined(api.LinkTarget);
+    Assert.isDefined(api.LinkTargetKind);
     Assert.isDefined(api.ScratchItem);
     Assert.isDefined(api.ScratchItemKind);
     Assert.isDefined(api.UnusedCheckpoints);

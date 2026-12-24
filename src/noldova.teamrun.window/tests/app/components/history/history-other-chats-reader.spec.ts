@@ -52,7 +52,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.finishAsync("m3", "");
 
     expect(before).toBeLessThan(-200);
-    expect([feed.all(head).length, feed.all(".empty-reply").length]).toEqual([1, 1]);
+    expect([feed.all(head).length, feed.messageIds()]).toEqual([1, ["m0", "m1"]]);
     expect(Math.abs(feed.placeOf(said) - before)).toBeLessThan(1);
   });
 
@@ -191,7 +191,7 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
       await Wait.until(() => expect(feed.lines().at(-1)).toBe("no time | From Carol · Third."), MarkdownWait.coldImport);
       await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
-      expect([feed.rows(), feed.lines()]).toEqual([["3 messages from Bob, Alice, Carol | 12:01–12:02 PM | check"],
+      expect([feed.rows(), feed.lines()]).toEqual([["3 messages from Bob, Alice, Carol | 12:01–12:02 PM"],
         ["3 messages from Bob, Alice, Carol · 12:01–12:02 PM",
         "12:01 PM | From Bob · First.", "12:01 PM | From Alice · Second.", "12:02 PM | From Carol · Third."]]);
     });
@@ -215,9 +215,9 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
 
     expect([...shown, feed.rows()]).toEqual([["2 messages from Bob, Alice · working for 1s · 12:01 PM"],
       ["3 messages from Bob, Alice, Carol · working for 1s · 12:01–12:02 PM"],
-      ["3 messages from Bob, Alice, Carol | 12:01–12:02 PM | check"]]);
+      ["3 messages from Bob, Alice, Carol | 12:01–12:02 PM"]]);
     await feed.clickAsync(head);
-    expect([feed.all(".empty-reply").length, feed.lines().length]).toEqual([1, 4]);
+    expect(feed.lines()).toHaveLength(4);
   });
 
   it("keeps a line open when the text of its reply is listed as empty, after it was closed and opened again", async () => {
@@ -234,19 +234,19 @@ describe("HistoryComponent keeping a reader's place among messages from other ch
     await feed.changeAsync(Resources.emptyRepliesSetting, ["ok"]);
 
     expect(closed).toEqual(["2 messages from Bob, Alice · 12:01 PM"]);
-    expect([feed.lines(), feed.rows()]).toEqual([open, ["2 messages from Bob, Alice | 12:01 PM | check"]]);
+    expect([feed.lines(), feed.rows()]).toEqual([open, ["2 messages from Bob, Alice | 12:01 PM"]]);
   });
 
-  it("keeps the times and checks of the lines below where they are when a line opens to longer names", async () => {
+  it("keeps the times of the lines below where they are when a line opens to longer names", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
       .from("Bartholomew of the second platform team", "First.", 1).from("Alice", "Second?", 1).reply("Yes.", 1)
       .from("Bob", "Third.", 2).reply("", 2);
     await feed.openAsync();
-    const before = [feed.lastLeftOf(time), feed.lastLeftOf(".empty-reply")];
+    const before = feed.lastLeftOf(time);
     await feed.clickAsync(head);
 
     expect(feed.lines()).toHaveLength(4);
-    expect([feed.lastLeftOf(time), feed.lastLeftOf(".empty-reply")]).toEqual(before);
+    expect(feed.lastLeftOf(time)).toBe(before);
   });
 });

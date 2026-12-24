@@ -207,6 +207,7 @@ import { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
+import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
@@ -2043,7 +2044,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const text = error instanceof Error ? error.message : String(error);
     const last = reply.details.at(-1);
     const isTold = last?.kind === DetailKind.Error && last.text.includes(text);
-    return (isTold ? reply : reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Error, text, null, now)))
+    return (isTold ? reply : reply.withDetail(new MessageDetail(reply.details.length, DetailKind.Error, text, DatabaseDamage.payloadOf(error), now)))
       .withStatus(item.run.isCancelled ? MessageStatus.Cancelled : MessageStatus.Failed, now);
   }
 

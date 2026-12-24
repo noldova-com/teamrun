@@ -13,7 +13,7 @@ import { ScratchItem, ScratchItemKind } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ScratchItemTests {
-  private static readonly json: object = { name: " map builds", kind: "Folder", size: null, changedAt: "2026-12-22T09:00:00.000Z" };
+  private static readonly json: object = { name: " map builds", kind: "Folder", size: null, changedAt: "2026-12-22T09:00:00.000Z", target: null };
 
   @TestMethod
   public roundTripsThroughJson(): void {
@@ -22,13 +22,15 @@ export class ScratchItemTests {
     Assert.areEqual(ScratchItemKind.Folder, value.kind);
     Assert.areEqual(JSON.stringify(ScratchItemTests.json), JSON.stringify(value.toJson()));
     Assert.areEqual(12, ScratchItem.fromJson({ ...ScratchItemTests.json, kind: "File", size: 12 }).size);
+    const link = { ...ScratchItemTests.json, kind: "Link", size: 12, target: { path: "/work/map", kind: "Folder" } };
+    Assert.areEqual(JSON.stringify(link), JSON.stringify(ScratchItem.fromJson(link).toJson()));
   }
 
   @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
     Assert.throws(() => new ScratchItem(String.empty, ScratchItemKind.File, 1, "t"), ArgumentException);
     Assert.throws(() => new ScratchItem("a", ScratchItemKind.File, 1, " "), ArgumentException);
-    for (const [field, value] of [["name", 1], ["kind", "Pipe"], ["size", "1"], ["changedAt", " "]] as const)
+    for (const [field, value] of [["name", 1], ["kind", "Pipe"], ["size", "1"], ["changedAt", " "], ["target", 1]] as const)
       Assert.areEqual(`$.${field}`, Assert.throws(() => ScratchItem.fromJson({ ...ScratchItemTests.json, [field]: value }), JsonException).path);
   }
 }

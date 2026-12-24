@@ -25,6 +25,7 @@ import { CountedSize } from "../../models/counted-size.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { NodeTimer } from "../node-timer.js";
+import { LinkTargets } from "./link-targets.js";
 import { ScratchMeter } from "./scratch-meter.js";
 
 export class ChatScratchService implements IChatScratchService {
@@ -35,13 +36,14 @@ export class ChatScratchService implements IChatScratchService {
   private readonly trash: IScratchTrash | null;
   private readonly log: ILog | null;
   private readonly timer: ITimer;
+  private readonly createLinks: () => LinkTargets;
   private readonly chatMeter: ScratchMeter = new ScratchMeter();
   private readonly itemMeter: ScratchMeter = new ScratchMeter();
   private readonly sizes: Map<string, CountedSize> = new Map();
   private cleanings: number = 0;
 
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
-    log: ILog | null = null, timer: ITimer = new NodeTimer()) {
+    log: ILog | null = null, timer: ITimer = new NodeTimer(), createLinks: () => LinkTargets = () => new LinkTargets()) {
     this.context = context;
     this.chats = chats;
     this.messages = messages;
@@ -49,6 +51,7 @@ export class ChatScratchService implements IChatScratchService {
     this.trash = trash;
     this.log = log;
     this.timer = timer;
+    this.createLinks = createLinks;
   }
 
   public async listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]> {
@@ -87,7 +90,7 @@ export class ChatScratchService implements IChatScratchService {
     const folder = this.context.chatScratch.findOwn(params.chatId);
     if (Object.isNull(folder))
       return new ChatScratch(this.context.chatScratch.pathOf(params.chatId), false, [], 0);
-    return new ChatScratch(folder, true, await ChatScratchService.itemsAsync(folder), this.keptSizeOf(params.chatId));
+    return new ChatScratch(folder, true, await ChatScratchService.itemsAsync(folder, this.createLinks()), this.keptSizeOf(params.chatId));
   }
 
   public async measureAsync(params: ChatScratchMeasureParams, signal?: AbortSignal): Promise<number> {
@@ -183,21 +186,22 @@ export class ChatScratchService implements IChatScratchService {
     return this.sizes.get(chatId)?.size ?? null;
   }
 
-  private static async itemsAsync(folder: string): Promise<readonly ScratchItem[]> {
+  private static async itemsAsync(folder: string, links: LinkTargets): Promise<readonly ScratchItem[]> {
     const items: ScratchItem[] = [];
     await ScratchMeter.readNamesAsync(folder, async names => {
-      const found = await Promise.all(names.map(t => ChatScratchService.itemAsync(folder, t)));
+      const found = await Promise.all(names.map(t => ChatScratchService.itemAsync(folder, t, links)));
       items.push(...found.filter(t => !Object.isNull(t)));
     });
     return items;
   }
 
-  private static async itemAsync(folder: string, name: string): Promise<ScratchItem | null> {
+  private static async itemAsync(folder: string, name: string, links: LinkTargets): Promise<ScratchItem | null> {
     const stats = await ScratchMeter.statAsync(join(folder, name));
     if (Object.isNull(stats))
       return null;
     const kind = stats.isSymbolicLink() ? ScratchItemKind.Link : stats.isDirectory() ? ScratchItemKind.Folder : ScratchItemKind.File;
-    return new ScratchItem(name, kind, kind === ScratchItemKind.Folder ? null : stats.size, stats.mtime.toISOString());
+    return new ScratchItem(name, kind, kind === ScratchItemKind.Folder ? null : stats.size, stats.mtime.toISOString(),
+      kind === ScratchItemKind.Link ? await links.findAsync(folder, name) : null);
   }
 
   private static requireName(name: string): void {

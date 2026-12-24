@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 <div class="work-heading">
 @if (run().entries.length > 0) {
-  <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()" [class.has-check]="checked().length > 0">
+  <div #head class="work-head" [class.has-tools]="part() !== null && !showsWork()">
   <button type="button" class="sent-line work-open" data-nol-resizes-row [id]="labelId()" [attr.aria-expanded]="isOpen()" (click)="toggle()">
     <span class="work-words">
       <span class="sent-toggle">
@@ -30,9 +30,6 @@ LICENSE file in the root directory of this source tree.
     </span>
     <span class="sent-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-  @if (checked().length > 0) {
-    <span class="work-checks"><nol-teamrun-empty-reply-check [replies]="checked()" [isOpen]="isOpen()" (toggled)="toggle()" /></span>
-  }
   </div>
 }
 @if (showsWork() || (part() !== null && run().entries.length > 0)) {

@@ -47,7 +47,14 @@ const items: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ["https://api.github.com/repos/octocat/hello-world/commits/4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", {
     sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", html_url: "https://github.com/octocat/hello-world/commit/4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
     commit: { message: "Fix the greeting\n\nSay hello to the person by name.", author: { name: "Octo E2E", date: daysAgo(3) } }, author,
-    stats: { additions: 12, deletions: 3 }, files: [{ filename: "src/greeting.ts" }, { filename: "tests/greeting.test.ts" }] }]
+    stats: { additions: 12, deletions: 3 }, files: [{ filename: "src/greeting.ts" }, { filename: "tests/greeting.test.ts" }] }],
+  ["https://api.github.com/repos/octocat/hello-world/branches/fix-greeting", {
+    name: "fix-greeting", commit: { sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", author,
+      commit: { message: "Fix the greeting\n\nSay hello to the person by name.", author: { name: "Octo E2E", date: daysAgo(3) } } } }],
+  ["https://api.github.com/repos/octocat/hello-world/pulls?head=octocat%3Afix-greeting&state=open&per_page=100", [{
+    number: 42, title: "Fix the greeting", html_url: "https://github.com/octocat/hello-world/pull/42",
+    head: { ref: "fix-greeting", sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", repo: { full_name: "octocat/hello-world" } },
+    base: { ref: "main", repo: { full_name: "octocat/hello-world", default_branch: "main" } } }]]
 ]);
 const realFetch = globalThis.fetch;
 

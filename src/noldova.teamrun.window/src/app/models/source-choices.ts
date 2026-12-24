@@ -16,7 +16,6 @@ export class SourceChoices {
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
 
   public readonly lines: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
-  public readonly replies: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly names: WritableSignal<ReadonlySet<string>> = signal(new Set());
   public readonly runs: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
   public readonly entries: WritableSignal<ReadonlySet<string>> = signal(new Set());
