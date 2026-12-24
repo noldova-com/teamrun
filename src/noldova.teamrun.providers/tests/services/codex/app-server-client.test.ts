@@ -25,6 +25,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 import type { IServerAnswer } from "../../interfaces/i-server-answer.js";
 
 @TestClass
