@@ -37,7 +37,7 @@ export class AnswerLineRow {
     this.heading = Resources.answerLineHeadings[approval.kind];
     this.hiddenKeys = HiddenKeys.wordsOf(approval, nameOf);
     this.terminalId = HiddenKeys.terminalIdOf(approval);
-    this.isCode = Resources.answerLineCodeKinds.includes(approval.kind);
+    this.isCode = approval.kind === ApprovalKind.Command;
     this.risk = approval.kind === ApprovalKind.Permission ? PermissionPayload.fromJson(approval.payload).risk : null;
     this.isCut = ApprovalPermission.isCut(approval);
     this.line = ApprovalPermission.lineOf(approval);

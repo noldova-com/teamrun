@@ -445,6 +445,21 @@ describe("WaitingLineComponent", () => {
     expect([heights[2], wordsOf(2)]).toEqual([heights[1], `Next: Run a command npm run build && npm test && npm run lint ${Resources.answerLineClosedGlyph}`]);
   });
 
+  it("shows a command in the code font, and a file change's path in the line's own font", async () => {
+    part = await WaitingLinePart.createAsync(note, [command, file]);
+    await widen(900);
+    await part.showAsync(2);
+    const probe = document.createElement("span");
+    probe.style.fontFamily = "var(--nol-font-mono)";
+    part.root.append(probe);
+    const code = getComputedStyle(probe).fontFamily;
+    probe.remove();
+
+    expect([...part.root.querySelectorAll<HTMLElement>(".nol-teamrun-answer-words")].map(t => [t.textContent, getComputedStyle(t).fontFamily]))
+      .toEqual([["npm run docs:build", code], ["src/notes/trail-form.ts", getComputedStyle(part.root).fontFamily]]);
+    expect(code).not.toBe(getComputedStyle(part.root).fontFamily);
+  });
+
   it("shows every space of a command, as the card does", async () => {
     part = await WaitingLinePart.createAsync(note, [ask("a0", ApprovalKind.Command, "cat \"Jun  notes.txt\""),
       ask("a1", ApprovalKind.Command, "cat \"May  notes.txt\""), ask("a2", ApprovalKind.Command, "cat \"May notes.txt\"")]);

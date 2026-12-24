@@ -349,6 +349,7 @@ describe("TeammateWorkComponent", () => {
       const branch = one(element, ".work-branch");
       expect(branch.scrollWidth).toBeGreaterThan(branch.clientWidth);
       AppearanceFixture.expectPixels(box(branch).right, box(element).right);
+      expect(getComputedStyle(branch).fontFamily).toBe(getComputedStyle(one(element, ".work-title")).fontFamily);
       const dot = one(element, ".work-dot");
       AppearanceFixture.expectPixels(box(dot).width, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels(box(dot).height, AppearanceFixture.measureLook("space-2"));
