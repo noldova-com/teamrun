@@ -32,10 +32,10 @@
   gap: var(--nol-space-2);
   box-sizing: border-box;
   min-width: 0;
-  height: 1.875rem;
+  height: var(--nol-row-height);
   margin: 0 0.375rem;
   padding: 0 0.625rem;
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   background: var(--nol-window);
 }
 

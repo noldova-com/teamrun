@@ -38,7 +38,7 @@
 .sub-agents-list {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-2);
+  gap: var(--nol-row-gap);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -46,13 +46,22 @@
 }
 
 .sub-agent {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-1);
   min-width: 0;
   padding: var(--nol-space-2);
-  border-radius: var(--nol-radius-large);
+  border-radius: var(--nol-row-radius);
   cursor: pointer;
+}
+
+.sub-agent:not(:last-child)::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 .sub-agent-selected {

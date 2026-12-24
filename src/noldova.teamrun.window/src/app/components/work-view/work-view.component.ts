@@ -33,6 +33,7 @@ import { PullRequestLooks } from "../../services/pull-request-looks";
 import { TeammateOpenPullRequests } from "../../services/teammate-open-pull-requests";
 import { UncommittedLines } from "../../services/uncommitted-lines";
 import { WorkPanelState } from "../../services/work-panel-state";
+import { LineTotalsComponent } from "../line-totals/line-totals.component";
 import { NumberedPullRequestRowComponent } from "../numbered-pull-request-row/numbered-pull-request-row.component";
 import { PullRequestRowComponent } from "../pull-request-row/pull-request-row.component";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
@@ -42,7 +43,7 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [ChatStoreService.provider],
   templateUrl: "./work-view.component.html",
   styleUrl: "./work-view.component.css",
-  imports: [ChoicePillsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
+  imports: [ChoicePillsComponent, LineTotalsComponent, NumberedPullRequestRowComponent, PullRequestRowComponent, TeammateAvatarComponent, TooltipDirective]
 })
 export class WorkViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -170,11 +171,6 @@ export class WorkViewComponent {
 
   protected retryLabelOf(group: WorkGroup, failure: SourceFailure): string {
     return Resources.formatTryAgain(Resources.formatNamedFailure(group.name, failure.text));
-  }
-
-  protected totalsOf(lines: RepositoryLines): string | null {
-    const totals = lines.totals;
-    return Object.isNull(totals) ? null : Resources.formatUncommittedTotals(totals.files, totals.added, totals.removed);
   }
 
   protected nameOf(folder: string): string {

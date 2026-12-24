@@ -96,6 +96,7 @@ import { RowAsk } from "../../../fixtures/row-ask.fixture";
 import { RowEnd } from "../../../fixtures/row-end.fixture";
 import { RowPair } from "../../../fixtures/row-pair.fixture";
 import { RowTooltip } from "../../../fixtures/row-tooltip.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -1414,26 +1415,29 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
-    it("draws chat rows 1.5rem high and 0.125rem apart under the Explorer's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
-      async () => {
-        const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
-        conversations = [SampleData.conversation, scratch, notes];
-        await create();
-        AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
-        try {
-          const box = (target: Element): DOMRect => target.getBoundingClientRect();
-          const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
-          const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
+    it("gives chats, actions and headers the kit's one row, its height, corners and gap, also between a header and its first row", async () => {
+      const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
+      conversations = [SampleData.conversation, scratch, notes];
+      await create();
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      try {
+        const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
+        const [newChat, openFolder, chatsHeader] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel), header(Resources.chatsTitle)];
+        const project = projectRow(SampleData.project.name);
 
-          AppearanceFixture.expectPixels(box(first).height, AppearanceFixture.toPixels(1.5));
-          AppearanceFixture.expectPixels(box(next).top - box(first).bottom, AppearanceFixture.toPixels(0.125));
-          for (const row of [newChat, openFolder, header(Resources.chatsTitle)])
-            AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.toPixels(1.625));
-          AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, AppearanceFixture.toPixels(0.25));
-        } finally {
-          AppearanceFixture.reset();
+        for (const row of [first, next, newChat, openFolder, project, chatsHeader]) {
+          RowSize.expectHeight(row);
+          RowSize.expectCorners(row);
         }
-      });
+        RowSize.expectGap(newChat, openFolder);
+        RowSize.expectGapAnswers(newChat, openFolder);
+        RowSize.expectGap(header(Resources.projectsViewTitle), project);
+        RowSize.expectGap(chatsHeader, first);
+        RowSize.expectGap(first, next);
+      } finally {
+        AppearanceFixture.reset();
+      }
+    });
 
     it("sets each group's title in capitals, while the rows under it keep their own case", async () => {
       conversations = [SampleData.conversation, second, scratch];
@@ -2453,9 +2457,8 @@ describe("ProjectsViewComponent", () => {
     { look: "forced colors", mode: ThemeMode.Light, forcedColors: "active" }
   ])("in $look", ({ mode, forcedColors }) => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
-    const treeRow = (): number => AppearanceFixture.measureLook("space-6");
-    const treeGap = (): number => AppearanceFixture.measureLook("space-half");
-    const actionRow = (): number => treeRow() + treeGap();
+    const treeRow = (): number => AppearanceFixture.measureLook("row-height");
+    const headerRow = (): number => AppearanceFixture.measureLook("section-header-height");
     const box = (target: Element): DOMRect => target.getBoundingClientRect();
     const closeInset = (): number => AppearanceFixture.measureLook("pill-padding") + (AppearanceFixture.measureLook("icon") - AppearanceFixture.measureLook("tab-action-slot")) / 2;
 
@@ -2565,12 +2568,12 @@ describe("ProjectsViewComponent", () => {
       const row = action(Resources.newConversationLabel);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      AppearanceFixture.expectPixels(box(row).height, actionRow());
+      AppearanceFixture.expectPixels(box(row).height, treeRow());
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-glyph")).left - box(row).left, space(2));
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-label")).left - box(part(row, ".nol-teamrun-glyph")).right, space(2));
     });
 
-    it("stands each tree row a tab's inset below the row above it, a rem and a half high, so a hovered row and a selected one never touch", async () => {
+    it("stands each tree row the rows' gap below the row above it, at the kit's row height, so a hovered row and a selected one never touch", async () => {
       const later = scratchOf("c6", "Later", "2026-09-14T08:00:00.000Z");
       const kept = scratchOf("c7", "Kept", "2026-09-15T08:00:00.000Z");
       const saved = scratchOf("c8", "Saved", "2026-09-16T08:00:00.000Z");
@@ -2587,7 +2590,7 @@ describe("ProjectsViewComponent", () => {
       const pairs = [new RowPair(pinAbove, pinBelow), new RowPair(projectRow(SampleData.project.name), nestedAbove),
         new RowPair(nestedAbove, nestedBelow), new RowPair(nestedBelow, next), new RowPair(next, find<HTMLElement>(".nol-teamrun-conversation-list .nol-teamrun-muted", Resources.noConversations)),
         new RowPair(conversationRow(later.title), conversationRow(scratch.title))];
-      const gap = treeGap();
+      const gap = rowGap();
 
       await store.conversationInView(SampleData.conversation.id);
       await PointerFixture.hoverAsync(nestedAbove);
@@ -2608,7 +2611,7 @@ describe("ProjectsViewComponent", () => {
           .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected")]);
     });
 
-    it("stands a project's Show more a tab's inset below its last shown chat", async () => {
+    it("stands a project's Show more the rows' gap below its last shown chat", async () => {
       conversations = Array.from({ length: 12 }, (_, i) => {
         const at = `2026-09-11T${String(i).padStart(2, "0")}:00:00.000Z`;
         return new Chat(`n${i}`, "p1", `Talk ${i}`, at, at);
@@ -2619,7 +2622,7 @@ describe("ProjectsViewComponent", () => {
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(showMore.textContent?.trim()).toBe(Resources.formatShowMore(2));
-      AppearanceFixture.expectPixels(box(showMore).top - box(lastShown).bottom, treeGap());
+      AppearanceFixture.expectPixels(box(showMore).top - box(lastShown).bottom, rowGap());
       AppearanceFixture.expectPixels(box(showMore).height, treeRow());
     });
 
@@ -2637,7 +2640,7 @@ describe("ProjectsViewComponent", () => {
       AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(part(element(), ".nol-teamrun-pins")).bottom, rowGap());
     });
 
-    it("stands each section header the rows' gap under the row or header above, a tree row and that gap under the last row, the actions' pitch under a header",
+    it("stands each section header the rows' gap under the row or header above, a tree row and that gap under the last row, a header and that gap under a header",
       async () => {
         conversations = [SampleData.conversation, scratch, second];
         await createOrganization();
@@ -2652,7 +2655,6 @@ describe("ProjectsViewComponent", () => {
         };
         const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
         const actionGap = box(openFolder).top - box(newChat).bottom;
-        const pitch = box(openFolder).top - box(newChat).top;
         const expanded = [below(Resources.organizationsTitle, part(element(), ".nol-teamrun-pins")),
           below(Resources.projectsViewTitle, part(element(), ".nol-teamrun-organization-list")), below(Resources.chatsTitle, part(element(), ".nol-teamrun-project-list"))];
         const expandedSteps = [step(Resources.organizationsTitle, lastRowOf(".nol-teamrun-pins")), step(Resources.projectsViewTitle, lastRowOf(".nol-teamrun-organization-list")),
@@ -2674,11 +2676,11 @@ describe("ProjectsViewComponent", () => {
         for (const distance of expandedSteps)
           AppearanceFixture.expectPixels(distance, treeRow() + actionGap);
         for (const distance of collapsedSteps)
-          AppearanceFixture.expectPixels(distance, pitch);
+          AppearanceFixture.expectPixels(distance, headerRow() + actionGap);
         AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, rowGap());
       });
 
-    it("stands New chat, Open folder, Organizations, Projects with none and Chats the rows' gap apart, each at a tree row's height", async () => {
+    it("stands New chat, Open folder, Organizations, Projects with none and Chats the rows' gap apart, the actions at a tree row's height and the headings at a header's", async () => {
       conversations = [SampleData.conversation, scratch];
       await create();
       const header = (label: string): HTMLElement => find<HTMLElement>("nol-section-header", label);
@@ -2686,13 +2688,13 @@ describe("ProjectsViewComponent", () => {
       await settle();
       const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
       const [organizations, projects, chats] = [header(Resources.organizationsTitle), header(Resources.projectsViewTitle), header(Resources.chatsTitle)];
-      const height = actionRow();
 
       expect(element().querySelector(".nol-teamrun-project-row")).toBeNull();
-      expect(height).toBeLessThan(AppearanceFixture.measureLook("section-header-height"));
-      expect(treeRow()).toBeLessThan(height);
-      for (const row of [newChat, openFolder, organizations, projects, chats])
-        AppearanceFixture.expectPixels(box(row).height, height);
+      expect(treeRow()).toBeLessThan(headerRow());
+      for (const row of [newChat, openFolder])
+        AppearanceFixture.expectPixels(box(row).height, treeRow());
+      for (const row of [organizations, projects, chats])
+        AppearanceFixture.expectPixels(box(row).height, headerRow());
       AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, rowGap());
       AppearanceFixture.expectPixels(box(organizations).top - box(openFolder).bottom, rowGap());
       AppearanceFixture.expectPixels(box(projects).top - box(organizations).bottom, rowGap());
@@ -2789,11 +2791,11 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(text).left - box(row).left, space(2));
         AppearanceFixture.expectPixels(box(row).right, end);
         AppearanceFixture.expectPixels(box(row).height, treeRow());
-        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
+        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, headerRow());
       }
     });
 
-    it("sets each heading in capitals, in the small text size below a label's and the rows' text, in the full text colour, at a tree row's height",
+    it("sets each heading in capitals, in the small text size below a label's and the rows' text, in the full text colour, at a header's height",
       async () => {
         conversations = [SampleData.conversation, second, scratch];
         await create();
@@ -2808,7 +2810,7 @@ describe("ProjectsViewComponent", () => {
 
         for (const title of titles) {
           expect([labelOf(title).textTransform, labelOf(title).color]).toEqual(["uppercase", forcedColors === "active" ? canvasText : theme("text")]);
-          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
+          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, headerRow());
         }
         document.documentElement.style.setProperty("--nol-text-panel", "1rem");
         try {
@@ -3102,14 +3104,14 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(conversationRow(title)).height, treeRow());
     });
 
-    it("parts the Organizations group's rows by a tab's inset, as Projects and Chats part theirs, in a department, after one and an empty one", async () => {
+    it("parts the Organizations group's rows by the rows' gap, as Projects and Chats part theirs, in a department, after one and an empty one", async () => {
       await createOrganization();
       const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-organization-list .nol-teamrun-row")];
       const gaps = rows.slice(1).map((t, index) => box(t).top - box(Required.of(rows[index])).bottom);
 
       expect(rows.map(t => t.textContent?.trim().split(/\s+/u).at(-1))).toHaveLength(names().length);
       for (const gap of gaps)
-        AppearanceFixture.expectPixels(gap, treeGap());
+        AppearanceFixture.expectPixels(gap, rowGap());
     });
   });
 

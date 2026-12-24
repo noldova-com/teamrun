@@ -2854,13 +2854,8 @@ export class Resources {
     return Resources.formatCount(count, `${Resources.pullRequestStateWords[state]} pull request`, `${Resources.pullRequestStateWords[state]} pull requests`);
   }
 
-  public static formatLineTotals(added: number, removed: number): string {
-    return `+${added} −${removed}`;
-  }
-
-  public static formatUncommittedTotals(files: number, added: number, removed: number): string {
-    const count = files === 1 ? "1 file" : `${files} files`;
-    return added + removed === 0 ? count : `${count}, ${Resources.formatLineTotals(added, removed)}`;
+  public static formatUncommittedFiles(count: number): string {
+    return Resources.formatCount(count, "file", "files");
   }
 
   public static formatChatLinesUnread(folder: string, message: string): string {

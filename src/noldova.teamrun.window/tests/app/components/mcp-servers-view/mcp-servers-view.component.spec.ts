@@ -52,6 +52,8 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { Listed } from "../../../fixtures/listed.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -1157,6 +1159,18 @@ describe("McpServersViewComponent", () => {
         AppearanceFixture.expectPixels(add.left - offer.right, space(2));
         AppearanceFixture.expectPixels(offer.top + offer.height / 2, add.top + add.height / 2);
         AppearanceFixture.expectPixels(add.right, rect(part(element(), ".nol-teamrun-shared-mcp-list")).right);
+      });
+
+      it("lists the providers a server goes to in rows of the kit's height and gap", async () => {
+        await shown();
+        const lines = [...details().querySelectorAll(".nol-teamrun-shared-mcp-provider")];
+
+        expect(lines.length).toBeGreaterThan(1);
+        for (const [index, line] of lines.entries()) {
+          RowSize.expectHeight(line);
+          if (index > 0)
+            RowSize.expectGap(Listed.at(lines, index - 1), line);
+        }
       });
 
       it("tops the details panel at the first list's top, not its heading, in its own column a space-4 after the lists, which end together", async () => {

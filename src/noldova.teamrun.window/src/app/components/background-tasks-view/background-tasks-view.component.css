@@ -33,7 +33,8 @@
   align-items: center;
   gap: var(--nol-space-1);
   box-sizing: border-box;
-  min-height: calc(var(--nol-space-4) * 2);
+  min-height: var(--nol-row-height);
+  margin-block-end: calc(var(--nol-row-gap) / 2);
   padding-inline: var(--nol-space-1);
   color: var(--nol-text-strong);
   font-size: var(--nol-text-label);
@@ -55,19 +56,28 @@
 }
 
 .tasks-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--nol-space-1);
   min-width: 0;
-  min-height: var(--nol-section-header-height);
+  min-height: var(--nol-row-height);
   margin: 0;
   border: 0;
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.tasks-toggle::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: calc(var(--nol-row-gap) / 2);
+  content: "";
 }
 
 .tasks-toggle:is(:focus-visible, [data-nol-state="Focus"]) {
