@@ -562,11 +562,12 @@ describe("ProviderDialogComponent", () => {
     expect(closes).toBe(0);
   });
 
-  it("closes from Close or Escape, but not while it adds", async () => {
+  it("closes from Cancel or Escape, but not while it adds", async () => {
     const added = new DeferredResponse();
     await create(t => t.answer(MethodName.ProviderCreate, () => added.promise));
     const dialog = fixture.debugElement.query(By.css("nol-dialog"));
 
+    expect(field(".nol-teamrun-cancel").textContent?.trim()).toBe("Cancel");
     field<HTMLButtonElement>(".nol-teamrun-cancel").click();
     dialog.triggerEventHandler("dismissed");
 
