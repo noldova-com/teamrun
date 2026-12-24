@@ -27,7 +27,7 @@ export class PowershellSessionTests {
 
     const answers = await Promise.all(["pid", "'quoted'", "env TEAMRUN_SESSION_VALUE", "noise", "many", "pid", "Get-Thing"]
       .map(t => session.run(t, PowershellSessionTests.LIMIT)));
-    await Wait.until(() => !PowershellSessionTests.runs(Number(answers[0])), "The shell's process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(Number(answers[0])), "The shell's process still ran.");
 
     const line = Resources.lineSeparator;
     const many = Array.from({ length: 20_000 }, (_, index) => `line ${String(index)}${line}`).join("");
@@ -41,9 +41,9 @@ export class PowershellSessionTests {
     const session = new PowershellSession(process.execPath, [FakePowershell.create(directory.path)], process.env, 1);
 
     const first = Number(await session.run("pid", PowershellSessionTests.LIMIT));
-    await Wait.until(() => !PowershellSessionTests.runs(first), "The first process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(first), "The first process still ran.");
     const second = Number(await session.run("pid", PowershellSessionTests.LIMIT));
-    await Wait.until(() => !PowershellSessionTests.runs(second), "The second process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(second), "The second process still ran.");
 
     Assert.areNotEqual(first, second);
   }
@@ -58,8 +58,8 @@ export class PowershellSessionTests {
     const next = session.run("pid", PowershellSessionTests.LIMIT);
     const failure = await Assert.throwsAsync(() => hung, TimeoutException);
     const second = Number(await next);
-    await Wait.until(() => !PowershellSessionTests.runs(first), "The first process still ran.");
-    await Wait.until(() => !PowershellSessionTests.runs(second), "The second process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(first), "The first process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(second), "The second process still ran.");
 
     Assert.areEqual(Resources.formatPowershellSessionTimedOut(50), failure.message);
     Assert.areNotEqual(first, second);
@@ -75,8 +75,8 @@ export class PowershellSessionTests {
     const queued = session.run("pid", 20);
     const failures = await Promise.all([Assert.throwsAsync(() => hung, TimeoutException), Assert.throwsAsync(() => queued, TimeoutException)]);
     const second = Number(await session.run("pid", PowershellSessionTests.LIMIT));
-    await Wait.until(() => !PowershellSessionTests.runs(first), "The first process still ran.");
-    await Wait.until(() => !PowershellSessionTests.runs(second), "The second process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(first), "The first process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(second), "The second process still ran.");
 
     Assert.areEqual(JSON.stringify([Resources.formatPowershellSessionTimedOut(50), Resources.formatPowershellSessionTimedOut(20)]),
       JSON.stringify(failures.map(t => t.message)));
@@ -101,8 +101,8 @@ export class PowershellSessionTests {
 
     const failure = await Assert.throwsAsync(() => session.run("exit", PowershellSessionTests.LIMIT), Error);
     const second = Number(await session.run("pid", PowershellSessionTests.LIMIT));
-    await Wait.until(() => !PowershellSessionTests.runs(first), "The first process still ran.");
-    await Wait.until(() => !PowershellSessionTests.runs(second), "The second process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(first), "The first process still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(second), "The second process still ran.");
 
     Assert.areEqual(Resources.powershellSessionEnded, failure.message);
     Assert.areNotEqual(first, second);
@@ -158,7 +158,7 @@ export class PowershellSessionTests {
     const session = new PowershellSession(Resources.powershellExecutable, Resources.powershellSessionArguments, process.env, 1);
 
     const shell = Number(await session.run("$PID", Resources.processListTimeout));
-    await Wait.until(() => !PowershellSessionTests.runs(shell), "The shell still ran.");
+    await Wait.reachAsync(() => !PowershellSessionTests.runs(shell), "The shell still ran.");
 
     Assert.isTrue(shell > 0);
   }

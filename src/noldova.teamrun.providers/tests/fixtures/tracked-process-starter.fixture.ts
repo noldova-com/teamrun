@@ -11,6 +11,8 @@ import { type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessT
 import { LocalShell } from "../../src/services/local/local-shell.js";
 import { OpenPrograms } from "./open-programs.fixture.js";
 import { PlayedCommand } from "./played-command.fixture.js";
+import { RealProgram } from "./real-program.fixture.js";
+import { Wait } from "./wait.fixture.js";
 
 export class TrackedProcessStarter implements IProcessStarter {
   public readonly started: ProcessCommand[] = [];
@@ -23,6 +25,7 @@ export class TrackedProcessStarter implements IProcessStarter {
   public commandOutput: string = String.empty;
   public heldCommands: Promise<void> = Promise.resolve();
   private readonly signals: Map<string, PromiseWithResolvers<void>> = new Map<string, PromiseWithResolvers<void>>();
+  private readonly programs: RealProgram[] = [];
   private readonly open: OpenPrograms = new OpenPrograms();
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
@@ -36,10 +39,15 @@ export class TrackedProcessStarter implements IProcessStarter {
     this.open.add(started, command.executable, command.arguments);
     this.started.push(command);
     this.processes.push(started);
+    this.programs.push(new RealProgram(started));
     this.directories.push(directory);
     if (isServer)
       this.onServerStart?.();
     return started;
+  }
+
+  public untilAsync(index: number, step: () => boolean, missing: string): Promise<void> {
+    return Wait.reachAsync(() => this.programs[index]?.hasReached(step, missing) ?? false, () => `${missing} ${this.programs[index]?.state ?? "The program was never started."}`);
   }
 
   public signal(name: string): void {

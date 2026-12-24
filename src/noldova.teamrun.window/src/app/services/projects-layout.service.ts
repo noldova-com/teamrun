@@ -103,6 +103,10 @@ export class ProjectsLayoutService {
     this.update(t => t.orderConversations(projectId, order));
   }
 
+  public orderOrganizationRows(key: string, order: readonly string[]): void {
+    this.update(t => t.orderOrganizationRows(key, order));
+  }
+
   private update(change: (layout: ProjectsLayout) => ProjectsLayout): void {
     const next = change(this.current());
     this.edits++;

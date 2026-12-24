@@ -367,6 +367,25 @@ describe("HistoryComponent with messages from other chats", () => {
     expect(names).toEqual(["Lead", "Lead", "Lead", "Dana", "Dana", "Dana", "Dana"]);
   });
 
+  it("stands the person's message as far below a line whether or not the reply above the line read a message in between", async () => {
+    const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3))];
+    feed = new OtherChatsFeed()
+      .set(Resources.showLastTextOnlySetting, false)
+      .own("Go.", 0).reply("First.", 0).from("Bob", "More?", 2).replyWith(steps, 2).own("Thanks.", 3)
+      .reply("Welcome.", 3).from("Bob", "And now?", 4).replyWith(steps, 4).steer("Keep it short.", 4, "m5").own("Thanks again.", 5);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all("nol-teamrun-history-message[data-message-id=m9]")).toHaveLength(1), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const rows = ["m4", "m9"].map(t => Required.of(feed.all(`nol-teamrun-history-message[data-message-id=${t}]`)[0]));
+    const lines = feed.all("nol-teamrun-work-line");
+    const spaces = rows.map((t, index) => Required.of(t.querySelector(".nol-message-content")).getBoundingClientRect().top
+      - Required.of(lines[index]).getBoundingClientRect().bottom);
+
+    expect(lines).toHaveLength(2);
+    expect(Required.of(spaces[0])).toBeGreaterThan(0);
+    AppearanceFixture.expectPixels(Required.of(spaces[1]), Required.of(spaces[0]));
+  });
+
   it("sets the first text of a reply joined to a line its message text gap under the line's words, and gives a reply to the person after a later line no row of its own",
     async () => {
     const steps = [new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, OtherChatsFeed.at(3)),
@@ -434,10 +453,12 @@ describe("HistoryComponent with messages from other chats", () => {
     const lines = feed.all("nol-teamrun-work-line");
 
     expect(lines.map(t => [lefts(t, ".work-stamp").length, lefts(t, ".work-said").length])).toEqual([[1, 1], [2, 2]]);
-    for (const line of lines)
+    for (const line of lines) {
       for (const selector of [".work-stamp", ".work-said"])
         for (const left of lefts(line, selector))
           AppearanceFixture.expectPixels(left, Required.of(lefts(line, selector)[0]));
+      AppearanceFixture.expectPixels(Required.of(lefts(line, ".work-stamp")[0]) - Required.of(lefts(line, ".work-entries")[0]), AppearanceFixture.measureLook("space-3"));
+    }
   });
 
   it.each(["13.75rem", "24rem", "60rem"])("cuts long sender names before their line's time and wraps them beside each message's time, with none covered or cut, in a chat %s wide",

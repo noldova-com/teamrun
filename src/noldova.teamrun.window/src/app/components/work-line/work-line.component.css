@@ -403,10 +403,15 @@
   grid-template-columns: max-content calc(var(--nol-teamrun-running-dot) + var(--nol-teamrun-running-dot-gap) * 2) minmax(0, 1fr) max-content;
   row-gap: var(--nol-space-1);
   margin: 0;
-  margin-block: calc(var(--nol-space-2) + var(--nol-space-half)) calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2);
+  margin-block: calc(var(--nol-space-2) + var(--nol-space-half)) var(--nol-teamrun-work-entries-end, calc((var(--nol-line-label) - var(--nol-pointer-target)) / 2));
   padding: 0;
   padding-inline-start: var(--nol-space-3);
   list-style: none;
+}
+
+:host(.ends-in-waiting) > .work-heading:empty + .work-entries {
+  margin-block-start: var(--nol-space-1);
+  padding-inline-start: 0;
 }
 
 .work-entry {
