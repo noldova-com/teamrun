@@ -151,6 +151,42 @@ export class ReplySendersTests {
   }
 
   @TestMethod
+  public async startsATeammateOfTheSameChatThatAskedThereWhenTheWokenTurnHasALineForThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const across = await WokenAcross.createAsync(host);
+    await across.askAsync(across.alice, across.answering, token => host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test")));
+    const before = await ReplySendersTests.repliesOfAliceAsync(across);
+    across.sayNext(ReplySendersTests.line, "Good.");
+
+    Listed.at(host.commands.started, 0).end(0);
+    await across.endedAsync(4);
+
+    Assert.areEqual("1 2", `${before} ${await ReplySendersTests.repliesOfAliceAsync(across)}`);
+    Assert.areEqual(String.empty, (await across.noticesAsync()).join());
+  }
+
+  @TestMethod
+  public async readsNoMessageOfTheSenderFromBeforeTheOneTheWorkBelongsTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const across = await WokenAcross.createAsync(host);
+    const earlier = await across.askAsync(across.alice, across.asking);
+    const asked = await across.askAsync(across.alice, across.asking, token => host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test")));
+    across.sayNext(ReplySendersTests.line, "Nothing needs to arrive.");
+    const read: string[] = [];
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = (messageId, transaction) => {
+      read.push(messageId);
+      return find(messageId, transaction);
+    };
+
+    Listed.at(host.commands.started, 0).end(0);
+    await across.endedAsync(6);
+
+    await ReplySendersTests.assertToldAsync(across, 1, "Alice");
+    Assert.areEqual("true false", [asked, earlier].map(t => String(read.includes(String(t.inReplyTo)))).join(" "));
+  }
+
+  @TestMethod
   public async letsTheSenderJoinOnceThePersonNamedThemInBetween(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const across = await WokenAcross.createAsync(host);
@@ -163,7 +199,7 @@ export class ReplySendersTests {
     await across.endedAsync(5);
 
     Assert.areEqual("Alice", await across.othersAsync());
-    Assert.areEqual(2, (await across.answersAsync()).filter(t => t.teammateId === across.alice.id).length);
+    Assert.areEqual(2, await ReplySendersTests.repliesOfAliceAsync(across));
     Assert.areEqual(String.empty, (await across.noticesAsync()).join());
   }
 
@@ -227,6 +263,10 @@ export class ReplySendersTests {
     Assert.areEqual(String.empty, await across.othersAsync());
     Assert.areEqual(notices, told.length, told.join("|"));
     Assert.isTrue(told.every(t => t.startsWith(`Your last reply had a line for ${names}, and`)), told.join("|"));
+  }
+
+  private static async repliesOfAliceAsync(across: WokenAcross): Promise<number> {
+    return (await across.answersAsync()).filter(t => t.teammateId === across.alice.id).length;
   }
 
   private static async remindAsync(host: CoreHost, reply: Message): Promise<void> {

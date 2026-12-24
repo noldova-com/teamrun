@@ -31,12 +31,12 @@ export class ReplySenders {
       return senders;
     const asked = await this.followAsync(replies, transaction);
     replies.add(reply.id);
-    const outlines = await this.messages.listOutlinesAsync(reply.chatId, null, transaction);
+    const outlines = await this.messages.listOutlinesAsync(reply.chatId, Math.min(reply.sequence, ...asked.map(t => t.sequence)), transaction);
     for (const { id, sender } of outlines)
-      if (!Object.isNull(sender) && others.has(sender.teammateId))
+      if (ReplySenders.isAcross(sender, reply) && others.has(sender.teammateId))
         asked.push(...[await this.messages.findAsync(id, transaction)].filter(t => !Object.isNull(t)).filter(t => replies.has(String(ReplyDivision.steeredIntoOf(t)))));
     for (const { sender, sequence } of asked)
-      if (!Object.isNull(sender) && others.has(sender.teammateId) && !outlines.some(t => t.sequence > sequence && ReplySenders.isPersonNaming(t, sender.teammateId)))
+      if (ReplySenders.isAcross(sender, reply) && others.has(sender.teammateId) && !outlines.some(t => t.sequence > sequence && ReplySenders.isPersonNaming(t, sender.teammateId)))
         senders.push(sender);
     return senders;
   }
@@ -66,6 +66,10 @@ export class ReplySenders {
 
   private static payloadOf(message: Message, source: string): JsonObject | null {
     return message.details.map(t => t.payload).filter(JsonObjects.is).find(t => t[ProtocolResources.sourceField] === source) ?? null;
+  }
+
+  private static isAcross(sender: MessageSender | null, reply: Message): sender is MessageSender {
+    return !Object.isNull(sender) && sender.chatId !== reply.chatId;
   }
 
   private static isPersonNaming(message: Message, teammateId: string | null): boolean {
