@@ -26,6 +26,7 @@ import type { ExecutableVersionReader } from "../executables/executable-version.
 import { InstallRename } from "../installs/install-rename.js";
 import { InstallStaging } from "../installs/install-staging.js";
 import { ReleaseDownload } from "../installs/release-download.js";
+import { ReleaseRequest } from "../installs/release-request.js";
 import type { CommandRunner } from "../process/command-runner.js";
 
 export class CopilotInstaller implements IProviderKindInstallation {
@@ -210,7 +211,7 @@ export class CopilotInstaller implements IProviderKindInstallation {
 
   private async readRelease(target: string, signal: AbortSignal): Promise<ToolRelease> {
     const text = await ReleaseDownload.reachable(Resources.copilotDisplayName, signal, async () => {
-      const response = await ReleaseDownload.request(this.channel, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseRequest.send(this.channel, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.copilotDisplayName, response.status));
       return response.text();

@@ -19,6 +19,7 @@ import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { InstallStaging } from "../installs/install-staging.js";
 import { ReleaseDownload } from "../installs/release-download.js";
+import { ReleaseRequest } from "../installs/release-request.js";
 import type { CommandRunner } from "../process/command-runner.js";
 
 export class CodexAppServerDownload {
@@ -116,7 +117,7 @@ export class CodexAppServerDownload {
 
   private async readPackage(version: string, target: string, signal: AbortSignal): Promise<ReleaseFile> {
     const text = await ReleaseDownload.reachable(Resources.codexAppServerDisplayName, signal, async () => {
-      const response = await ReleaseDownload.request(`${this.releaseAddress}${Resources.codexTagPrefix}${version}`, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseRequest.send(`${this.releaseAddress}${Resources.codexTagPrefix}${version}`, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatCodexAppServerReleaseFailed(version, response.status));
       return response.text();

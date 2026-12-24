@@ -21,6 +21,7 @@ import type { CommandRunner } from "../process/command-runner.js";
 import { NpmGlobalPackage } from "./npm-global-package.js";
 import { NpmOutput } from "./npm-output.js";
 import { ReleaseDownload } from "./release-download.js";
+import { ReleaseRequest } from "./release-request.js";
 
 export class NpmFoundInstallation implements IProviderKindInstallation {
   private readonly inner: IProviderKindInstallation;
@@ -149,7 +150,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   }
 
   private async readAsync(address: string, type: string, signal: AbortSignal): Promise<string> {
-    const response = await ReleaseDownload.request(address, { headers: { [Resources.acceptHeader]: type }, signal });
+    const response = await ReleaseRequest.send(address, { headers: { [Resources.acceptHeader]: type }, signal });
     if (!response.ok)
       throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(this.displayName, response.status));
     return await response.text();

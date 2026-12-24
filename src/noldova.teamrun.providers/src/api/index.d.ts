@@ -4283,8 +4283,8 @@ export declare class Resources {
   public static readonly macPlatform: string;
   public static readonly acceptEncodingHeader: string;
   public static readonly identityEncoding: string;
-  public static readonly connectionHeader: string;
-  public static readonly connectionClose: string;
+  /** The codes `fetch`'s failure has as its cause when the other side closed or reset the connection. */
+  public static readonly droppedConnectionCodes: readonly string[];
   public static readonly executableMode: number;
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
@@ -19480,6 +19480,22 @@ export declare class UpdateHints {
   public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
 }
 
+/**
+ * Asks a release server with `fetch`, which keeps a connection for later requests: a server can close a kept one just as the next request goes out.
+ */
+export declare class ReleaseRequest {
+  /**
+   * Sends a GET request as `fetch` does, and once more when the other side closed or reset the connection before it answered, which HTTP allows for a GET
+   * (RFC 9110, 9.2.2).
+   * Any other failure, a second closed connection and an aborted signal fail at once, and an answer whose body breaks off isn't asked for again.
+   * @param url The address to ask.
+   * @param init The request's settings as `fetch` takes them, without a method or a body.
+   * @returns The server's answer.
+   * @throws What `fetch` throws.
+   */
+  public static send(url: string, init: RequestInit): Promise<Response>;
+}
+
 export declare class ReleaseDownload {
   /**
    * Downloads the file to a path no file is at yet, uncompressed, checking its size while it streams and its SHA-256, or its SHA-512 when it lists one,
@@ -19499,15 +19515,6 @@ export declare class ReleaseDownload {
    */
   public static save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
     limit?: number, redirect?: NonNullable<RequestInit["redirect"]>): Promise<void>;
-
-  /**
-   * Asks a release server with `fetch` over a connection of its own, which closes with the answer.
-   * A connection kept from an earlier request can be closed by the server just as the next request goes out, which would fail that request.
-   * @param url The address to ask.
-   * @param init The request's settings as `fetch` takes them; its `connection` header is always `close`.
-   * @returns The server's answer.
-   */
-  public static request(url: string, init: RequestInit): Promise<Response>;
 
   /**
    * Runs a request to a tool's releases, and turns a network failure, such as a host that can't be reached or a connection that drops, into one reason.

@@ -23,6 +23,7 @@ import { Resources } from "../../resources.js";
 import type { ExecutableVersionReader } from "../executables/executable-version.reader.js";
 import { InstallStaging } from "../installs/install-staging.js";
 import { ReleaseDownload } from "../installs/release-download.js";
+import { ReleaseRequest } from "../installs/release-request.js";
 import type { CommandRunner } from "../process/command-runner.js";
 
 export class ClaudeInstaller implements IProviderKindInstallation {
@@ -163,7 +164,7 @@ export class ClaudeInstaller implements IProviderKindInstallation {
 
   private read(url: string, signal: AbortSignal): Promise<string> {
     return ReleaseDownload.reachable(Resources.claudeDisplayName, signal, async () => {
-      const response = await ReleaseDownload.request(url, { signal });
+      const response = await ReleaseRequest.send(url, { signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.claudeDisplayName, response.status));
       return response.text();
