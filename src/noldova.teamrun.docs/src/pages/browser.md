@@ -78,7 +78,7 @@ Choose one of them, or type an address or a search as before.
   The page shows the first 12, in the order of your Bookmarks page.
 - **Recently closed** shows the last 8 tabs you closed.
   Choose one to open its address again, or press Ctrl+Shift+T, on macOS Cmd+Shift+T, to open the last one in a tab of its own.
-  The list is empty after TeamRun restarts, and clearing the history or the browsing data empties it too.
+  The list is empty after TeamRun restarts, and clearing the history, or the browsing data in a tab of your own, empties it too.
 
 TeamRun loads nothing from the web for this page and gives teammates no tool that reads it.
 To start with an empty tab instead, turn off **Show favorites on a new tab** in Settings, on the **Browser** page.

@@ -22,7 +22,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
 - **The browser's bookmarks:** the pages you keep with the star, with their names, folders and icons, are in the browser's own database on your computer.
-  That database has a daily backup of its own, so a bookmark you removed can stay there until a newer backup replaces it.
+  A bookmark you removed can stay in that database's free space until it's written over, and in its daily backup until a newer one replaces it.
 - **The browser's history:** the addresses and titles of the pages you visit in tabs of your own are kept for 90 days, on your computer only, in a file of their own that is in no backup of TeamRun's.
   Pages of a chat's Browser page and pages a teammate opened aren't in it.
   A page you remove is overwritten in the file about a second later; if another program is using the file just then, TeamRun tries again until it's done.
@@ -30,7 +30,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   Turn off **Save history** in [Settings](settings.md) to add no new pages.
   [Find a page you visited](browser.md#find-a-page-you-visited) says how to remove them.
 - **The browser's open tabs:** the address and icon of each open page, and the title of each tab of your own, are kept in the browser's own database, so the tabs come back after a restart.
-  They go when you close the tab, but can stay in that database's daily backup until a newer one replaces it.
+  They go when you close the tab, but can stay in the same two places as a removed bookmark.
 - **The tabs you closed last:** the browser remembers the last 25 tabs of your own that you closed, with their addresses, titles and icons, in memory only, so the list is gone once TeamRun ends.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
   Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
