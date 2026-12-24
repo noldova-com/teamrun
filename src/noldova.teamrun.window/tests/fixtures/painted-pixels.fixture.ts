@@ -43,6 +43,12 @@ export class PaintedPixels {
     return count;
   }
 
+  public static async sideColorsAsync(element: HTMLElement): Promise<readonly string[]> {
+    const { data, width, height } = await PaintedPixels.drawAsync(await page.screenshot({ element, save: false }));
+    const [side, below] = [Math.ceil(width * PaintedPixels.SIDE), 2 * width];
+    return [side, below, below + width - 1, (height - 1) * width + side].map(t => data.subarray(t * 4, t * 4 + 3).join(" "));
+  }
+
   public static async nearEndAsync(picture: string): Promise<readonly number[]> {
     const { data, width, height } = await PaintedPixels.drawAsync(picture);
     const index = ((height - PaintedPixels.INSET) * width + width - PaintedPixels.INSET) * 4;

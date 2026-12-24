@@ -25,6 +25,19 @@ export class CoveredEdge {
     await CoveredEdge.expectAsync(scroller, moved, rows, true, CoveredEdge.EDGE);
   }
 
+  public static expectClearOfScrollbar(stripped: HTMLElement, scroller: HTMLElement): void {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    try {
+      const strip = Number.parseFloat(getComputedStyle(stripped, "::after").width);
+      const scrollbar = Number.parseFloat(getComputedStyle(scroller, "::-webkit-scrollbar").width);
+      expect(scrollbar).toBeGreaterThan(0);
+      expect(scroller.offsetWidth - strip).toBeCloseTo(scrollbar, 1);
+    }
+    finally {
+      AppearanceFixture.reset();
+    }
+  }
+
   private static async expectAsync(scroller: HTMLElement, moved: HTMLElement, rows: string, isAtEnd: boolean, depth: number): Promise<void> {
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const paint = document.head.appendChild(document.createElement("style"));

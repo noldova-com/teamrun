@@ -7,7 +7,7 @@
  */
 
 import { TestBed } from "@angular/core/testing";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { DialogService } from "@noldova/ui.components.angular";
@@ -18,6 +18,7 @@ import { CoveredEdge } from "../../fixtures/covered-edge.fixture";
 import { EmulatedMediaFixture } from "../../fixtures/emulated-media.fixture";
 import { LineSteps } from "../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../fixtures/other-chats-feed.fixture";
+import { PaintedPixels } from "../../fixtures/painted-pixels.fixture";
 import { PartReads } from "../../fixtures/part-reads.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -52,6 +53,7 @@ describe("Rows that stay in place while a list scrolls", () => {
       list.scrollTop = 205;
 
       const frame = PartReads.one(ScratchDialogPart.element(), ".nol-teamrun-scratch-frame");
+      CoveredEdge.expectClearOfScrollbar(frame, list);
       await CoveredEdge.expectTopAsync(list, frame, ".nol-teamrun-scratch-list, .nol-teamrun-scratch-list *");
     }
     finally {
@@ -77,34 +79,70 @@ describe("Rows that stay in place while a list scrolls", () => {
   });
 
   describe("in the chat, with an opened line", () => {
-    const openAsync = async (place: string): Promise<OtherChatsFeed> => {
-      const feed = new OtherChatsFeed();
-      feed.view.element().style.height = "500px";
-      feed.own("Collect the updates.", 0);
-      for (let index = 0; index < 40; index++)
+    let feed: OtherChatsFeed;
+
+    afterEach(() => feed.release());
+
+    const openAsync = async (): Promise<void> => {
+      feed.view.element().style.height = "300px";
+      for (let index = 0; index < 15; index++)
         feed.from(index % 2 === 0 ? "Bob" : "Alice", `Update ${index + 1}.`, 1 + index).replyWith(LineSteps.timed(LineSteps.ran, 1 + index), 1 + index);
-      feed.reply("Here is the summary.", 62);
+      feed.reply("Here is the summary.", 20);
       await feed.openAsync();
       await feed.clickAsync(".work-open");
-      await feed.readAsync(".work-entry", 20, 10);
-      const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
-      for (const name of ["in-run", "after-line"])
-        line.classList.toggle(name, name === place);
-      return feed;
+      await feed.readAsync(".work-entry", 12, 10);
     };
 
     it("cover the list's outermost pixels from outside it", async () => {
-      const feed = await openAsync("in-run");
+      feed = new OtherChatsFeed().own("Collect the updates.", 0);
+      await openAsync();
+      Required.of(feed.all("nol-teamrun-work-line")[0]).classList.add("in-run");
+      const viewport = Required.of(feed.view.viewport());
 
-      await CoveredEdge.expectTopAsync(Required.of(feed.view.viewport()), feed.view.element(), ".nol-virtual-list-viewport, .nol-virtual-list-viewport *");
+      CoveredEdge.expectClearOfScrollbar(Required.of(viewport.parentElement), viewport);
+      await CoveredEdge.expectTopAsync(viewport, feed.view.element(), ".nol-virtual-list-viewport, .nol-virtual-list-viewport *");
     });
 
     for (const colors of ["none", "active"])
-      it(`show nothing of the line's steps above its name after another line (forced colors: ${colors})`, async () => {
+      it(`show nothing of the line's steps above its name right under another line (forced colors: ${colors})`, async () => {
         await EmulatedMediaFixture.emulateAsync("forced-colors", colors);
-        const feed = await openAsync("after-line");
+        feed = new OtherChatsFeed().own("Collect the updates.", 0).woken(["Bob"], 0, ["Bob's answer was cut."]);
+        await openAsync();
 
+        expect(feed.all("nol-teamrun-work-line.after-line.opened")).toHaveLength(1);
         await CoveredEdge.expectTopAsync(Required.of(feed.view.viewport()), feed.view.element(), ".work-entry, .work-entries, .work-row", 6);
+      });
+
+    it("cover nothing of the line above while nothing is scrolled", async () => {
+      feed = new OtherChatsFeed().own("Collect the updates.", 0).woken(["Bob"], 0, ["Bob's answer was cut."])
+        .from("Bob", "It passes.", 1).replyWith(LineSteps.timed(LineSteps.ran, 1), 1).reply("Here is the summary.", 2);
+      await feed.openAsync();
+      const above = Required.of(feed.all("nol-teamrun-reply-line")[0]);
+      above.style.background = "rgb(255, 0, 0)";
+      const height = Math.floor(above.getBoundingClientRect().height);
+      const shown = await PaintedPixels.reddishAtEdgeAsync(above, true, height);
+
+      await feed.clickAsync(".work-open");
+
+      const line = Required.of(feed.all("nol-teamrun-work-line.after-line.opened")[0]);
+      expect(line.getBoundingClientRect().top).toBeCloseTo(above.getBoundingClientRect().bottom, 0);
+      expect(shown).toBeGreaterThan(0);
+      expect(await PaintedPixels.reddishAtEdgeAsync(above, true, height)).toBe(shown);
+    });
+
+    for (const colors of ["none", "active"])
+      it(`show the whole outline of a focused list (forced colors: ${colors})`, async () => {
+        await EmulatedMediaFixture.emulateAsync("forced-colors", colors);
+        feed = new OtherChatsFeed().own("Collect the updates.", 0).reply("Here is the summary.", 1);
+        await feed.openAsync();
+        const viewport = Required.of(feed.view.viewport());
+        const unfocused = await PaintedPixels.sideColorsAsync(viewport);
+        await userEvent.keyboard("{Shift}");
+        viewport.focus();
+
+        const outline = await PaintedPixels.sideColorsAsync(viewport);
+        expect(outline).toEqual(outline.map(() => outline[3]));
+        expect(outline.filter((t, index) => t === unfocused[index])).toEqual([]);
       });
   });
 });

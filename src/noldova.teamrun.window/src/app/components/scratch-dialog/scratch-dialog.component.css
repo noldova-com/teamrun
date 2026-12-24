@@ -62,7 +62,8 @@ nol-dialog {
   content: "";
   position: absolute;
   z-index: 1;
-  inset: calc(-1 * var(--nol-space-half)) 0 auto;
+  inset-block-start: calc(-1 * var(--nol-space-half));
+  inset-inline: 0 var(--nol-scrollbar-size);
   height: calc(2 * var(--nol-space-half));
   background-color: var(--nol-dialog);
   pointer-events: none;
