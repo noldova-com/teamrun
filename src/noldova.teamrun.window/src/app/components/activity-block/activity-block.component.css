@@ -20,7 +20,7 @@
 .calls {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
-  row-gap: var(--nol-row-gap);
+  row-gap: var(--nol-teamrun-step-gap);
   margin: 0;
   padding: 0;
   padding-inline-start: var(--nol-space-3);
@@ -40,7 +40,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-width: 0;
-  min-height: var(--nol-row-height);
+  min-height: var(--nol-teamrun-step-height);
   padding: 0;
   border: 0;
   background: none;
@@ -68,7 +68,7 @@ div.call-row:focus-visible {
   position: absolute;
   inset-block-end: 100%;
   inset-inline: 0;
-  height: var(--nol-row-gap);
+  height: var(--nol-teamrun-step-gap);
   content: "";
 }
 
@@ -106,7 +106,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 
 .call-note .call-row {
   align-items: start;
-  padding-block: calc((var(--nol-row-height) - var(--nol-line-label)) / 2);
+  padding-block: calc((var(--nol-teamrun-step-height) - var(--nol-line-label)) / 2);
 }
 
 .call-note .call-glyph {
@@ -160,7 +160,7 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 }
 
 .step-unreadable {
-  padding-block: calc((var(--nol-row-height) - max(var(--nol-line-label), var(--nol-icon))) / 2);
+  padding-block: calc((var(--nol-teamrun-step-height) - max(var(--nol-line-label), var(--nol-icon))) / 2);
 }
 
 .sub-agent-output {
