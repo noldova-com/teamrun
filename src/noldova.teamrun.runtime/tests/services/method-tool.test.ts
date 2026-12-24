@@ -21,9 +21,10 @@ import {
 } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
-import type { IOrganizationService } from "@noldova/teamrun.core";
+import { FolderState, type IOrganizationService } from "@noldova/teamrun.core";
 import {
   Chat,
+  ChatPlace,
   ChatStoppedReply,
   Department,
   DetailKind,
@@ -37,7 +38,9 @@ import {
   NodeType,
   ObservedSettings,
   Organization,
+  OrganizationChat,
   OrganizationParent,
+  Project,
   Provenance,
   RequestedSettings,
   Teammate,
@@ -1101,6 +1104,196 @@ export class MethodToolTests {
 
     Assert.areEqual("Stale What the person allowed changed before TeamRun acted, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
     Assert.areEqual(JSON.stringify([one, 0]), JSON.stringify([permissions.requests[0]?.details[folderRow]?.value, handler.payloads.length]));
+  }
+
+  @TestMethod
+  @TestData("teamrun_attach_chat_folder", "attached")
+  @TestData("teamrun_add_chat_folder", "folder of null")
+  @TestData("teamrun_open_project", "folder of null")
+  public async asksWithTheGivenPathBeforeItLooksAtAFolderOnAnotherShareOnWindows(tool: string, check: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    const looked: string[] = [];
+    services.realPathOfAsync = t => {
+      looked.push(t);
+      return Promise.resolve("\\\\Far\\Share\\Plans");
+    };
+    const before: string[] = [];
+    const permissions = new ScriptedPermissions(() => {
+      before.push(JSON.stringify([services.checkedFolders, looked]));
+      return PermissionDecision.AllowedOnce;
+    });
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf(tool, services, handler).handleAsync(MethodToolTests.callOf("c1/t1", MethodToolTests.inputOf(tool, "\\\\far\\share\\old\\..\\plans"), permissions));
+
+    Assert.areEqual("[[],[]]", before.join("|"));
+    Assert.areEqual(JSON.stringify([[["Folder", "\\\\far\\share\\plans"], ["As given", "\\\\far\\share\\old\\..\\plans"]]]),
+      JSON.stringify(permissions.requests.map(t => t.details.filter(u => u.label !== "Chat").map(u => [u.label, u.value]))));
+    Assert.areEqual(JSON.stringify([[`${check} \\\\far\\share\\plans`], ["\\\\far\\share\\plans"]]), JSON.stringify([services.checkedFolders, looked]));
+    Assert.areEqual(JSON.stringify([tool === "teamrun_open_project" ? { rootPath: "\\\\Far\\Share\\Plans" } : { chatId: "c5", folder: "\\\\Far\\Share\\Plans" }]),
+      JSON.stringify(handler.payloads));
+  }
+
+  @TestMethod
+  @TestData("teamrun_attach_chat_folder")
+  @TestData("teamrun_add_chat_folder")
+  @TestData("teamrun_open_project")
+  public async refusesAFolderOnAnotherShareOnceAllowedWhenItIsMissingUnreadableOrReallyElsewhere(tool: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.folderStates.set("\\\\far\\share\\gone", FolderState.Missing);
+    services.folderStates.set("\\\\far\\share\\mute", FolderState.Unreachable);
+    services.realPathOfAsync = t => t.endsWith("lost") ? Promise.reject(new Error("ENOENT")) : Promise.resolve("\\\\other\\share\\plans");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const messages: string[] = [];
+
+    for (const name of ["gone", "mute", "lost", "link"]) {
+      const call = MethodToolTests.callOf("c1/t1", MethodToolTests.inputOf(tool, `\\\\far\\share\\${name}`), permissions);
+      const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf(tool, services, handler).handleAsync(call), ToolFailureException);
+      messages.push(`${failure.failure.code} ${failure.failure.message}`);
+      Assert.isFalse(call.hasMarkedSending);
+    }
+
+    Assert.areEqual(JSON.stringify([
+      "Refused The folder \"\\\\far\\share\\gone\" doesn't exist, so nothing changed.",
+      "Refused The folder \"\\\\far\\share\\mute\" can't be read or didn't answer in time, so nothing changed.",
+      "Refused The folder \"\\\\far\\share\\lost\" doesn't exist, so nothing changed.",
+      "Refused The folder \"\\\\far\\share\\link\" is really \"\\\\other\\share\\plans\", so nothing changed. Ask again with \"\\\\other\\share\\plans\" if that is the folder you mean."
+    ]), JSON.stringify(messages));
+    Assert.areEqual(JSON.stringify([4, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length]));
+  }
+
+  @TestMethod
+  public async neverLooksAtAFolderOnAnotherShareThePersonDenied(): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    const call = MethodToolTests.callOf("c1/t1", MethodToolTests.inputOf("teamrun_add_chat_folder", "\\\\far\\share\\plans"),
+      new ScriptedPermissions(() => PermissionDecision.Denied));
+
+    await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_add_chat_folder", services, new RecordingMethod(() => Promise.resolve(null))).handleAsync(call),
+      ToolFailureException);
+
+    Assert.areEqual(0, services.checkedFolders.length);
+  }
+
+  @TestMethod
+  @TestData("c1", "C:\\plans", "win32")
+  @TestData("c6", "\\\\files\\project\\plans", "win32")
+  @TestData("c7", "\\\\files\\attached\\plans", "win32")
+  @TestData("c7", "\\\\files\\extra\\plans", "win32")
+  @TestData("c8", "\\\\files\\studio\\plans", "win32")
+  @TestData("c9", "\\\\files\\studio\\plans", "win32")
+  @TestData("c1", "//far/share/plans", "linux")
+  @TestData("c1", "//far/share/plans", "darwin")
+  public async looksBeforeItAsksAtALocalFolderOneOnAShareOfTheCallersChatAndAnyOffWindows(chatId: string, folder: string, platform: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.platform = platform;
+    let before = 0;
+    const permissions = new ScriptedPermissions(() => {
+      before = services.checkedFolders.length;
+      return PermissionDecision.AllowedOnce;
+    });
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf("teamrun_add_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf(`${chatId}/t1`, MethodToolTests.inputOf("teamrun_add_chat_folder", folder), permissions));
+
+    Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([before, handler.payloads.length]));
+  }
+
+  @TestMethod
+  @TestData("teamrun_attach_chat_folder", "C:\\near\\far")
+  @TestData("teamrun_add_chat_folder", "C:\\near\\far")
+  @TestData("teamrun_open_project", "C:\\near\\far")
+  @TestData("teamrun_add_chat_folder", "\\\\files\\attached\\notes\\far")
+  @TestData("teamrun_add_chat_folder", "Z:\\")
+  public async asksBeforeItLooksWhenALinkOrAMappedDriveLeadsToAnotherShareAndShowsItsTarget(tool: string, folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share").set("\\\\files\\attached\\notes\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    let before = -1;
+    const permissions = new ScriptedPermissions(() => {
+      before = services.checkedFolders.length;
+      return PermissionDecision.AllowedOnce;
+    });
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const plans = `${folder.replace(/\\$/u, "")}\\plans`;
+
+    await MethodToolTests.toolOf(tool, services, handler).handleAsync(MethodToolTests.callOf("c7/t1", MethodToolTests.inputOf(tool, plans), permissions));
+
+    Assert.areEqual(JSON.stringify([0, 1, 1]), JSON.stringify([before, services.checkedFolders.length, handler.payloads.length]));
+    Assert.areEqual(JSON.stringify([["Folder", "\\\\far\\share\\plans"], ["As given", plans]]),
+      JSON.stringify(permissions.requests[0]?.details.filter(t => t.label !== "Chat").map(t => [t.label, t.value])));
+    Assert.isTrue(JSON.stringify(handler.payloads).includes(JSON.stringify("\\\\far\\share\\plans")));
+    Assert.isFalse(services.readLinks.some(t => t.startsWith("\\\\far")));
+  }
+
+  @TestMethod
+  public async refusesAFolderWhoseWayDoesNotAnswerInTimeBeforeItAsks(): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.silentFolders.push("\\\\files\\attached\\plans");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_add_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c7/t1", MethodToolTests.inputOf("teamrun_add_chat_folder", "\\\\files\\attached\\plans"), permissions)), ToolFailureException);
+
+    Assert.areEqual("The folder \"\\\\files\\attached\\plans\" can't be read or didn't answer in time, so nothing changed.", failure.failure.message);
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length, services.checkedFolders.length]));
+  }
+
+  @TestMethod
+  @TestData("\\\\far\\share\\plans")
+  @TestData("C:\\near\\far\\plans")
+  @TestData("Z:\\plans")
+  @TestData("\\\\files\\attached\\silent")
+  public async refusesToRemoveAFolderThatIsNoExtraOneWithoutALookAtAnotherShare(folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    services.silentFolders.push("\\\\files\\attached\\silent");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_remove_chat_folder", services, new RecordingMethod(() => Promise.resolve(null)))
+      .handleAsync(MethodToolTests.callOf("c7/t1", { chat_id: "c7", folder }, permissions)), ToolFailureException);
+
+    Assert.areEqual(`The folder "${folder}" isn't one of the chat "Files"'s extra folders, so nothing changed.`, failure.failure.message);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([permissions.requests.length, services.checkedFolders.length]));
+    Assert.isFalse(services.readLinks.some(t => t.startsWith("\\\\far")));
+  }
+
+  @TestMethod
+  @TestData("C:\\near\\far\\plans")
+  @TestData("Z:\\plans")
+  public async removesAnExtraFolderOnAnotherShareByALinkOrADriveThatLeadsToItWithoutALook(folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    services.chats.push(ChangeServices.chatOf("c10", null, "Far", null, ["\\\\Far\\share\\plans"]));
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf("teamrun_remove_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c7/t1", { chat_id: "c10", folder }, new ScriptedPermissions(() => PermissionDecision.AllowedOnce)));
+
+    Assert.areEqual(JSON.stringify([{ chatId: "c10", folder: "\\\\Far\\share\\plans" }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(0, services.checkedFolders.length);
+  }
+
+  private static onWindows(): ChangeServices {
+    const at = MethodToolTests.at;
+    const services = new ChangeServices();
+    services.platform = "win32";
+    services.realPathOfAsync = t => Promise.resolve(t);
+    services.projects.push(new Project("p3", "Share", "\\\\files\\project\\site", at));
+    services.organizations.push(new Organization("o1", "Studio", "\\\\files\\studio\\work", 0, at, at, [], [], [new TeammatePlacement("t1", OrganizationParent.person, 0)]));
+    services.chats.push(ChangeServices.chatOf("c6", "p3", "Site"),
+      ChangeServices.chatOf("c7", null, "Files", "\\\\files\\attached\\notes", ["\\\\files\\extra\\notes"]),
+      new Chat("c8", null, "Report", at, at, false, null, null, false, null, false, [], false, false, null, new OrganizationChat("o1", "t1")),
+      new Chat("c9", null, "Studio plans", at, at, false, null, null, false, null, false, [], false, false, null, null, new ChatPlace("o1", OrganizationParent.teammate("t1"))));
+    return services;
+  }
+
+  private static inputOf(tool: string, folder: string): JsonObject {
+    return tool === "teamrun_open_project" ? { folder } : { chat_id: "c5", folder };
   }
 
   private static organized(): ChangeServices {
