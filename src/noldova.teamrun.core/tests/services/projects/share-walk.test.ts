@@ -10,7 +10,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type ReachedFolder, ShareWalk } from "@noldova/teamrun.core";
+import { DriveTargets, type ReachedFolder, ShareWalk } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
@@ -100,7 +100,9 @@ export class ShareWalkTests {
     Assert.isNull(await ShareWalk.readLinkAsync(target));
     Assert.isNull(await ShareWalk.readLinkAsync(join(directory.path, "gone")));
     await Assert.throwsAsync(() => ShareWalk.readLinkAsync("a\0b"), Error);
-    ShareWalkTests.isReached(await new ShareWalk().followAsync("C:\\no-such-folder-here\\a", []), "C:\\no-such-folder-here\\a", process.platform === "win32");
+    const patient = new ShareWalk(undefined, t => new DriveTargets(undefined, undefined, 30_000).findAsync(t));
+    ShareWalkTests.isReached(await patient.followAsync("C:\\no-such-folder-here\\a", []), "C:\\no-such-folder-here\\a", process.platform === "win32");
+    Assert.areEqual("C:\\no-such-folder-here\\a", (await new ShareWalk().followAsync("C:\\no-such-folder-here\\a", [])).path);
   }
 
   private static walk(read: string[], asked: string[] = []): ShareWalk {
