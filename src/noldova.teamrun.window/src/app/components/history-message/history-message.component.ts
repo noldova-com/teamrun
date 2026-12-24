@@ -703,6 +703,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleLiveStep(sequence: number): void {
+    this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
     const run = this.runStoodFor();
     if (!Object.isNull(run)) {
       this.state().chooseRun(run, RunChoice.Opened);
@@ -735,8 +736,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const isOpen = !this.isRunOpen(key);
     const single = this.singleStepIn(key);
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
-    if (!Object.isNull(single))
+    if (!Object.isNull(single)) {
+      this.state().expansion.noteOpening(single.sequence, isOpen);
       this.state().chooseStep(single.sequence, isOpen);
+    }
   }
 
   protected liveHeadlineOf(step: ActivityStep): string | null {

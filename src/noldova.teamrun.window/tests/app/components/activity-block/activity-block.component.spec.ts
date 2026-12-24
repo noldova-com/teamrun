@@ -12,10 +12,10 @@ import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { AttachmentContent, ContentClip, ContentRange, DetailKind, FileChangeSummary, type Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName,
   PlanStep, PlanStepStatus, ReplyPlan, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
-import { Announcer, ThemeMode, ToolCallStatus } from "@noldova/ui.components.angular";
+import { Announcer, ClipboardWriter, ThemeMode, ToolCallStatus } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent, provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
-import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, ClipboardWriterFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -28,6 +28,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { ResultLengthCase } from "../../../fixtures/result-length-case.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SendSteps } from "../../../fixtures/send-steps.fixture";
@@ -729,6 +730,110 @@ describe("ActivityBlockComponent", () => {
 
     const output = Required.of(root.querySelector(".sub-agent-output"));
     expect([output.scrollHeight - output.clientHeight, root.textContent.includes("Show more")]).toEqual([0, false]);
+  });
+
+  describe("with a very long sub-agent's result", () => {
+    const paragraphs = Array.from({ length: 400 }, (_, index) => `Finding ${index} in the parser. ${"It reads each row again. ".repeat(6)}`.trim());
+    const resultOf = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("ta", "Explore", "Explore the parser", null, SubAgentStatus.Completed, false).toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, text, { toolUseId: "ta" }, SampleData.timestamp)
+    ]);
+    const blocksOf = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".sub-agent-output p")];
+    const isWhole = (root: HTMLElement): boolean => blocksOf(root).at(-1)?.textContent === paragraphs.at(-1);
+    const openAsync = async (text: string = paragraphs.join("\n\n")): Promise<ComponentFixture<ActivityBlockComponent>> => {
+      const block = render(new ReplyExpansion(), resultOf(text));
+      const root = PartReads.elementOf(block.nativeElement);
+      await click(block, new CallRows(root).toggle(0));
+      await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
+      return block;
+    };
+    const frameAsync = async (block: ComponentFixture<ActivityBlockComponent>): Promise<void> => {
+      vi.advanceTimersToNextFrame();
+      await block.whenStable();
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+      TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    });
+
+    afterEach(() => {
+      getSelection()?.removeAllRanges();
+      vi.useRealTimers();
+    });
+
+    it("draws the result a piece at a time and keeps the person's selection and scroll position while the rest comes", async () => {
+      const block = await openAsync();
+      const root = PartReads.elementOf(block.nativeElement);
+      root.style.cssText = "display: block; height: 10rem; overflow: auto";
+      const start = Required.of(blocksOf(root).at(20));
+      const end = Required.of(blocksOf(root).at(24));
+      start.scrollIntoView({ block: "start" });
+      getSelection()?.setBaseAndExtent(start, 0, end, end.childNodes.length);
+      const read = (): unknown[] => [getSelection()?.toString(), root.scrollTop, start.getBoundingClientRect().top];
+      const before = read();
+      const counts = [blocksOf(root).length];
+      while (!isWhole(root) && counts.length < paragraphs.length) {
+        await frameAsync(block);
+        counts.push(blocksOf(root).length);
+        expect(read()).toEqual(before);
+      }
+
+      expect(before[0]).toContain("Finding 21 in the parser.");
+      expect(before[1]).toBeGreaterThan(0);
+      expect(counts.length).toBeGreaterThan(2);
+      expect(counts.every((t, i) => i === 0 || t > Required.of(counts[i - 1]))).toBe(true);
+      expect(blocksOf(root).slice(-paragraphs.length).map(t => t.textContent)).toEqual(paragraphs);
+    });
+
+    it.each([new ResultLengthCase(65_536, true), new ResultLengthCase(65_537, false)])("draws a result of $length characters whole at once: $isWholeAtOnce", async ({ length, isWholeAtOnce }) => {
+      const start = `${Array.from({ length: 1_000 }, (_, index) => `Finding ${index}.`).join("\n\n")}\n\n`;
+      const block = await openAsync(start.padEnd(length, "x"));
+      const texts = blocksOf(PartReads.elementOf(block.nativeElement)).map(t => t.textContent);
+
+      expect([texts.includes("Finding 999."), texts.at(-1)?.length === length - start.length]).toEqual([isWholeAtOnce, isWholeAtOnce]);
+    });
+
+    it("draws a result whole at once when its step was left open and shows again", async () => {
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([0]));
+      const root = PartReads.elementOf(render(expansion, resultOf(paragraphs.join("\n\n"))).nativeElement);
+      await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
+
+      expect(isWhole(root)).toBe(true);
+    });
+
+    it("draws a result opened outside the block a piece at a time in the first block made for it, and whole at once in the next", async () => {
+      const expansion = new ReplyExpansion();
+      expansion.activity.set(new Set([0]));
+      expansion.noteOpening(0, true);
+      const shown: boolean[] = [];
+      for (let block = 0; block < 2; block++) {
+        const root = PartReads.elementOf(render(expansion, resultOf(paragraphs.join("\n\n"))).nativeElement);
+        await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
+        shown.push(isWhole(root));
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+        provideContent();
+      }
+
+      expect(shown).toEqual([false, true]);
+    });
+
+    it("copies the whole result while only its first pieces show", async () => {
+      const block = await openAsync();
+      const root = PartReads.elementOf(block.nativeElement);
+      await frameAsync(block);
+      const writer = TestBed.inject(ClipboardWriter) as ClipboardWriterFixture;
+      const wasWhole = isWhole(root);
+
+      PartReads.buttonOf(root.querySelector(".nol-tool-call-result .nol-tool-call-copy")).click();
+      await Wait.until(() => expect(writer.texts).toHaveLength(1));
+
+      expect(wasWhole).toBe(false);
+      expect(writer.texts[0]).toContain(paragraphs.join("\n\n"));
+    });
   });
 
   it("says only how a sub-agent's own step ended when it failed, with no sign, depth or line of its own", async () => {
