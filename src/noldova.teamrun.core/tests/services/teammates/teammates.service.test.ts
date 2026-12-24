@@ -11,15 +11,34 @@ import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, type IOrganizationService, Resources, TeammatesService } from "@noldova/teamrun.core";
+import { ChangeEntity, type IOrganizationService, Resources, TeammatesService, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ComposerDefaultSaveParams, DepartmentCreateParams, OrganizationParent, DepartmentMemberSetParams, DepartmentUpdateParams, ContextUsage, ChatIdParams, ChatMemberParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, Harness, Message, MessageAuthor,
   MessageSendParams, MessageStatus, ObservedSettings, Provenance, ProviderIdParams, ReplyUsage, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateIdParams,
   TeammateMention, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
 export class TeammatesServiceTests {
+  @TestMethod
+  public async createsATeammateWithoutWaitingForTheDiskWhileAnUpdateWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const marks: boolean[] = [];
+    {
+      using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
+        if ([Resources.insertTeammate, Resources.updateTeammate].includes(t.text))
+          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+        return t;
+      });
+      const created = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider));
+      await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { name: "Grace" }, provider.id));
+    }
+
+    Assert.areEqual("true,false", marks.join());
+  }
+
   @TestMethod
   public async keepsATeammatesChosenSpeedThroughCreateAndAnUpdateThatLeavesItOutAndClearsItOnlyWhenNamedAsNull(): Promise<void> {
     await using host = await CoreHost.createAsync();

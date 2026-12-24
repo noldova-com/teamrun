@@ -17,7 +17,7 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatCreateParams, ChatIdParams, ChatListParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, ChatListParams, ChatRenameParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
 import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -264,6 +264,33 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual("list,log,page asks,log,page,save asks,log,save", order.join());
     Assert.areEqual("Before,After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async startsAChatAndTakesAnEmptyOneUpAgainWhileTheDiskStandsStillAndOnlyALaterChangeWaitsForIt(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    using database = await PowerCutDatabase.openAsync(folder.path);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", folder.path)), folder.path);
+    const chats = new ChatsService(context);
+    const saves = database.backgroundSaves;
+    const order: string[] = [];
+
+    saves.hold();
+    const work: Promise<unknown>[] = [];
+    try {
+      const chat = await BoundedWait.endAsync(chats.createAsync(new ChatCreateParams(null, "Before")));
+      await BoundedWait.endAsync(chats.touchAsync(new ChatIdParams(chat.id)));
+      work.push(chats.renameAsync(new ChatRenameParams(chat.id, "After")).then(() => order.push("renamed")));
+      await ModuleDatabaseConnectionTests.giveTurnsAsync();
+      order.push("disk");
+    }
+    finally {
+      saves.release();
+    }
+    await Promise.all(work);
+
+    Assert.areEqual("disk,renamed", order.join());
+    Assert.areEqual("After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
   }
 
   @TestMethod

@@ -70,6 +70,7 @@ import { OrganizationService } from "../organization/organization.service.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { StepPace } from "../step-pace.js";
+import { UnflushedTransaction } from "../unflushed-transaction.js";
 import { ChatFolders } from "./chat-folders.js";
 
 export class ChatsService implements IChatsService {
@@ -140,7 +141,7 @@ export class ChatsService implements IChatsService {
   public async createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat: OrganizationChat | null = null,
     members: readonly string[] = []): Promise<Chat> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.createAsync(params, t, organizationChat, members));
+      return UnflushedTransaction.runAsync(this.context.database.connection, t => this.createAsync(params, t, organizationChat, members));
     if (!Object.isNull(params.projectId))
       await this.requireProjectAsync(params.projectId, transaction);
     const now = new Date().toISOString();
@@ -195,7 +196,7 @@ export class ChatsService implements IChatsService {
 
   public async touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.touchAsync(params, t));
+      return UnflushedTransaction.runAsync(this.context.database.connection, t => this.touchAsync(params, t));
     const now = new Date().toISOString();
     const chat = await this.requireAsync(params.chatId, transaction);
     const touched = chat.withTitle(chat.title, now);

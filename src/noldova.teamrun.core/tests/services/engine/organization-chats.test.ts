@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatsService, Resources } from "@noldova/teamrun.core";
+import { ChatsService, Resources, UnflushedTransaction } from "@noldova/teamrun.core";
 import {
   ChatPlace, ChatPlaceParams, Chat, ChatCreateParams, ChatIdParams, type Department, DepartmentCreateParams, DepartmentIdParams,
   DepartmentMemberSetParams, ErrorCode, EventName, Harness, MessageSendParams, MethodName, OrganizationChat, OrganizationCreateParams, OrganizationIdParams,
@@ -18,6 +18,7 @@ import {
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
 @TestClass
 export class OrganizationChatsTests {
@@ -38,6 +39,23 @@ export class OrganizationChatsTests {
       JSON.stringify(reopened?.place?.toJson()));
     Assert.areEqual(tree.copilot.id, reopened?.responder?.teammateId);
     Assert.areEqual(before + 1, host.listener.count(EventName.StateInvalidated));
+  }
+
+  @TestMethod
+  public async startsAUnitsChatWithItsPeopleWithoutWaitingForTheDisk(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const tree = await OrganizationChatsTests.treeAsync(host);
+    const marks: boolean[] = [];
+    {
+      using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
+        if ([Resources.insertChat, Resources.insertMember, Resources.updateChat].includes(t.text))
+          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+        return t;
+      });
+      await OrganizationChatsTests.createAsync(host, OrganizationParent.department(tree.devs.id));
+    }
+
+    Assert.areEqual("true,true,true,true", marks.join());
   }
 
   @TestMethod

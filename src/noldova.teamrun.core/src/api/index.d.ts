@@ -2079,7 +2079,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Creates a conversation in a project, not edited, with the teammate it starts with as its member when one is given;
-   * a `null` title becomes `Resources.defaultChatTitle`.
+   * a `null` title becomes `Resources.defaultChatTitle`. In its own transaction it settles before the chat is on the disk, in an
+   * `UnflushedTransaction`, so a slow disk doesn't hold up opening it; a power loss may undo it. The save of a message in it waits for both.
    * @param params The project id, the optional title and the optional teammate.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation.
@@ -2150,6 +2151,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
 
   /**
    * Marks a conversation as just used, so it lists first among the newest, as a new one does; its title and messages stay.
+   * In its own transaction it settles before the change is on the disk, in an `UnflushedTransaction`; a power loss may undo it.
    * @param params The conversation id.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation with its new update time.
@@ -3792,7 +3794,7 @@ export interface IChatEngine {
 
   /**
    * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
-   * placed teammate as member and responder.
+   * placed teammate as member and responder. It settles before the chat is on the disk, as `IChatsService.createAsync` does.
    * @param params The chat's project, title, teammate and place.
    * @returns The chat.
    * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
@@ -12040,8 +12042,9 @@ export declare class MessageChangeCut extends SteppedWork {
 
 /**
  * A transaction that settles before its changes are on the disk, for what a provider streams into a running reply, for a read that writes such saved
- * steps into the reply, and for background work that can be taken again. SQLite's log is one sequence in which each frame is checked against all
- * before it, so a power loss loses the end of it and nothing in between. A later save that waits for the disk waits for this one too.
+ * steps into the reply, for background work that can be taken again, and for a teammate or an empty chat a person starts with, which opens at once.
+ * SQLite's log is one sequence in which each frame is checked against all before it, so a power loss loses the end of it and nothing in
+ * between. A later save that waits for the disk waits for this one too.
  */
 export declare class UnflushedTransaction {
   /**
@@ -18798,6 +18801,8 @@ export interface ITeammatesService {
 
   /**
    * Creates a unique participant bound to an existing provider.
+   * It settles before the teammate is on the disk, in an `UnflushedTransaction`, so a slow disk doesn't hold up starting a chat with it;
+   * a power loss may undo it. Any later save that waits for the disk waits for it too.
    */
   createAsync(params: TeammateCreateParams): Promise<Teammate>;
 
@@ -18893,6 +18898,8 @@ export declare class TeammatesService implements ITeammatesService {
 
   /**
    * Creates a unique participant bound to an existing provider.
+   * It settles before the teammate is on the disk, in an `UnflushedTransaction`, so a slow disk doesn't hold up starting a chat with it;
+   * a power loss may undo it. Any later save that waits for the disk waits for it too.
    */
   public createAsync(params: TeammateCreateParams): Promise<Teammate>;
 

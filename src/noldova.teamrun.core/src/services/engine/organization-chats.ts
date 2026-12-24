@@ -23,6 +23,7 @@ import { PlacePeople } from "../../models/place-people.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
+import { UnflushedTransaction } from "../unflushed-transaction.js";
 import type { EngineServices } from "./engine-services.js";
 
 export class OrganizationChats {
@@ -46,7 +47,7 @@ export class OrganizationChats {
     const place = params.place;
     if (Object.isNull(place))
       return await this.chats.createAsync(params);
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+    return await UnflushedTransaction.runAsync(this.context.database.connection, async transaction => {
       const people = await this.peopleOfAsync(place, transaction);
       const chat = await this.chats.createAsync(params, transaction, null, people.members);
       return Object.isNull(people.lead) ? chat
