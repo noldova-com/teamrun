@@ -1499,6 +1499,7 @@ describe("ConversationMembersComponent", () => {
         const shown = box(FoldersMenu.action(name, showLabel));
         AppearanceFixture.expectPixels(label.left, box(PartReads.one(add, ".nol-menu-item-label")).left);
         AppearanceFixture.expectPixels(box(part(name, ".nol-menu-item-description")).left, label.left);
+        expect(getComputedStyle(part(name, ".nol-menu-item-description")).fontFamily).toBe(getComputedStyle(part(name, ".nol-menu-item-label")).fontFamily);
         AppearanceFixture.expectPixels(box(part(name, ".nol-menu-item-icon")).left, box(PartReads.one(add, ".nol-menu-item-icon")).left);
         AppearanceFixture.expectPixels(FoldersMenu.centreOf(shown), FoldersMenu.centreOf(label));
         AppearanceFixture.expectPixels(FoldersMenu.centreOf(box(part(name, ".nol-menu-item-icon"))), FoldersMenu.centreOf(label));

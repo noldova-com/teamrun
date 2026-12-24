@@ -122,8 +122,8 @@
 .act-for {
   flex: none;
   color: var(--nol-text-muted);
-  font-family: var(--nol-font-mono);
   font-size: var(--nol-text-code);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

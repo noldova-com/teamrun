@@ -39,6 +39,21 @@ describe("HistoryComponent with an answered request", () => {
     });
 
   it.each([
+    ["a command in the code font", ApprovalKind.Command, "npm test", true],
+    ["a file change's path in the line's own font", ApprovalKind.FileChange, "src/notes/trail-form.ts", false]
+  ] as const)("shows %s", async (_, kind, words, isCode) => {
+    const answered = new Approval("q1", "r9", kind, "commandExecution", words, null, SampleData.approval.options, ApprovalStatus.Pending, null,
+      SampleData.timestamp, null).withDecision("yes", SampleData.timestamp);
+    feed = new OtherChatsFeed("42rem").own("Build it.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });
+    feed.context.answer(MethodName.ApprovalList, () => [answered.toJson()]);
+    await openLineAsync();
+    const shown = Required.of(feed.all(".nol-teamrun-answered .nol-teamrun-answer-words")[0]);
+    const line = getComputedStyle(Required.of(feed.all(".nol-teamrun-answered .nol-teamrun-answer-outcome")[0])).fontFamily;
+
+    expect([shown.innerText.trim(), getComputedStyle(shown).fontFamily !== line]).toEqual([words, isCode]);
+  });
+
+  it.each([
     [ApprovalKind.Command, ApprovalRefusal.Expired, "Expired", "Nobody answered this request in time."],
     [ApprovalKind.Command, ApprovalRefusal.Stopped, "Withdrawn", "The reply was stopped before this request was answered."],
     [ApprovalKind.Command, ApprovalRefusal.Withdrawn, "Withdrawn", "The teammate withdrew this request."],
