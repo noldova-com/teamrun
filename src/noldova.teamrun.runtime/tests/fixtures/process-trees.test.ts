@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProcessRequest, ProcessStartFailedException, ProcessSupervisor } from "@noldova/desktop.runtime";
+import { ProcessRequest, ProcessSupervisor, ProgramNotFoundException } from "@noldova/desktop.runtime";
 
 import { OpenShellDatabase } from "./open-shell-database.fixture.js";
 import { ProcessTrees } from "./process-trees.fixture.js";
@@ -76,7 +76,7 @@ export class ProcessTreesTests {
     const file = join(directory.path, "tree.pids");
     try {
       const trees = new ProcessTrees(supervisor);
-      await Assert.throwsAsync(() => trees.startAsync(ProcessTreesTests.requestOf(directory, "teamrun-missing-program", String.empty)), ProcessStartFailedException);
+      await Assert.throwsAsync(() => trees.startAsync(ProcessTreesTests.requestOf(directory, "teamrun-missing-program", String.empty)), ProgramNotFoundException);
 
       const error = await Assert.throwsAsync(() => trees.startedAsync(file), Error);
 
