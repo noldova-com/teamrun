@@ -58,7 +58,6 @@ test("the settings and troubleshooting pages' shots of the daily backup: its row
   const scene = new DocsScene();
   const first = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   await DocsTeam.seedAsync(app, first, scene);
-  await ChatDocks.collapseDockAsync(first, "Left");
   await ChatDocks.collapseDockAsync(first, "Right");
   await Backups.quitAsync(app);
   Backups.clear(app);
@@ -75,11 +74,9 @@ test("the settings and troubleshooting pages' shots of the daily backup: its row
   Backups.damage(app);
 
   const damaged = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
-  await expect(ChatDocks.dockOf(damaged, "Left")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
-  await ChatDocks.expandDockAsync(damaged, "Left");
-  await damaged.getByRole("button", { name: "Maximize the left dock", exact: true }).click();
   const card = damaged.locator("nol-module-failure-card:visible").first();
   await expect(card.getByRole("button", { name: /^Restore the backup of .*\d/u })).toBeVisible({ timeout: 60_000 });
+  await damaged.getByRole("button", { name: "Maximize the left dock", exact: true }).click();
   await DocsWindow.fitColumnAsync(app, card);
   await DocsShot.takeAsync(damaged, "troubleshooting-restore-backup", card);
 });
