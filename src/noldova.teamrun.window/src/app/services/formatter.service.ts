@@ -49,6 +49,7 @@ import { TimeFormatService } from "./time-format.service";
 export class FormatterService {
   private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
   private static readonly times: TimeFormatService = new TimeFormatService();
+  private static readonly steeredIntoHeld: WeakMap<Message, string | null> = new WeakMap();
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
@@ -323,8 +324,15 @@ export class FormatterService {
   }
 
   public static steeredIntoOf(message: Message): string | null {
-    return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
+    if (message.author !== MessageAuthor.User)
+      return null;
+    const known = FormatterService.steeredIntoHeld.get(message);
+    if (!Object.isUndefined(known))
+      return known;
+    const replyId = message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
+    FormatterService.steeredIntoHeld.set(message, replyId);
+    return replyId;
   }
 
   public isWakeReceivedNote(detail: MessageDetail): boolean {

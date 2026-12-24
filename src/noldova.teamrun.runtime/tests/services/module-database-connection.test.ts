@@ -17,7 +17,7 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
 import { ChatsService, DatabaseContext, Guid, MessagesService, Resources as CoreResources, SaveUnfinishedException, UnflushedTransaction } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatCreateParams, ChatIdParams, ChatListParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, ChatIdParams, ChatListParams, ChatRenameParams, ChatSearchParams, Message, MessagePageParams } from "@noldova/teamrun.protocol";
 import { DiskWaits, HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -150,6 +150,46 @@ export class ModuleDatabaseConnectionTests {
   }
 
   @TestMethod
+  public async asksAgainForTheFailedFlushOfAFollowedTransactionThatSettledAlready(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, new DiskWaits(timer));
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const flush = Promise.withResolvers<void>();
+    database.backgroundSaves.flush = flush.promise;
+
+    await BoundedWait.endAsync(UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)"))));
+    const before = database.backgroundSaves.flushes;
+    database.backgroundSaves.flush = Promise.resolve();
+    flush.reject(new Error("The disk is full."));
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
+
+    Assert.areEqual(1, before);
+    Assert.areEqual(2, database.backgroundSaves.flushes);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
+  public async endsTheFollowingOfASettledTransactionWithoutAnErrorWhenTeamRunClosesWhileTheDiskFails(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    const waits = new DiskWaits(timer);
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, waits);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const before = database.backgroundSaves.flushes;
+    database.backgroundSaves.failures = Number.POSITIVE_INFINITY;
+
+    const insert = UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)")));
+    waits.close();
+    const inserted = await BoundedWait.endAsync(insert);
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
+
+    Assert.areEqual(1, inserted);
+    Assert.areEqual(2, database.backgroundSaves.flushes - before);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async keepsAskingForAFlushThatFailedUntilTheChangeIsOnTheDiskOrTeamRunCloses(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const timer = new ManualTimer();
@@ -264,6 +304,33 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual("list,log,page asks,log,page,save asks,log,save", order.join());
     Assert.areEqual("Before,After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
+  }
+
+  @TestMethod
+  public async startsAChatAndTakesAnEmptyOneUpAgainWhileTheDiskStandsStillAndOnlyALaterChangeWaitsForIt(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    using database = await PowerCutDatabase.openAsync(folder.path);
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", folder.path)), folder.path);
+    const chats = new ChatsService(context);
+    const saves = database.backgroundSaves;
+    const order: string[] = [];
+
+    saves.hold();
+    const work: Promise<unknown>[] = [];
+    try {
+      const chat = await BoundedWait.endAsync(chats.createAsync(new ChatCreateParams(null, "Before")));
+      await BoundedWait.endAsync(chats.touchAsync(new ChatIdParams(chat.id)));
+      work.push(chats.renameAsync(new ChatRenameParams(chat.id, "After")).then(() => order.push("renamed")));
+      await ModuleDatabaseConnectionTests.giveTurnsAsync();
+      order.push("disk");
+    }
+    finally {
+      saves.release();
+    }
+    await Promise.all(work);
+
+    Assert.areEqual("disk,renamed", order.join());
+    Assert.areEqual("After", (await chats.listAsync(new ChatListParams(null))).map(t => t.title).join());
   }
 
   @TestMethod

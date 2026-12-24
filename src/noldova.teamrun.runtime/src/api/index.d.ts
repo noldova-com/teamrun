@@ -4246,8 +4246,8 @@ export declare class DiskWaits {
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  * Once the database saves in the background, a disk that stalls doesn't hold the runtime. A statement or a transaction that changed something
  * settles only once the change is on the disk, outside the connection's turn, so other work goes on meanwhile; only an `UnflushedTransaction`
- * doesn't wait. A flush that fails is asked for once more, in a turn of its own, since the database then flushes all it owes. When that fails too, the
- * promise is rejected although the change is in the database.
+ * doesn't wait, and the flush of one run by `runFollowedAsync` is followed in the background. A flush that fails is asked for once more, in a turn
+ * of its own, since the database then flushes all it owes. When that fails too, the promise is rejected although the change is in the database.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**

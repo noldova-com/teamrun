@@ -11,10 +11,11 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import { ApprovalsService, ChatsService, type DatabaseContext, MessagesService, Resources as CoreResources, SaveUnfinishedException } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ApprovalStatus, ChatIdParams, ChatRenameParams, MessageDelivery, MessageListParams, MessageSendParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ApprovalStatus, ChatCreateParams, ChatIdParams, ChatRenameParams, MessageDelivery, MessageListParams, MessageSendParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { Resources } from "@noldova/teamrun.runtime";
 
 import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
+import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { RunningReplyScene } from "../fixtures/running-reply-scene.fixture.js";
 
 class KeptAfterCut<T> {
@@ -75,6 +76,41 @@ export class PowerCutTests {
 
     Assert.isTrue(wasPending);
     Assert.areEqual(change.title, kept?.title);
+  }
+
+  @TestMethod
+  public async opensANewTeammatesChatWhileTheDiskFailsAndGivesTheProviderItsFirstMessageOnlyOnceAllAreSaved(): Promise<void> {
+    await using scene = await RunningReplyScene.startAsync();
+    const disk = scene.database.backgroundSaves;
+    disk.hold();
+    disk.isFailing = true;
+    const idOfAsync = async (method: string, payload: JsonValue): Promise<string> =>
+      IdentifiedResult.fromJson(await BoundedWait.endAsync(scene.callAsync(method, payload))).id;
+
+    const teammate = await idOfAsync("teamrun.teammateCreate", scene.teammateParams("Grace").toJson());
+    const chat = await idOfAsync("teamrun.chatCreate", new ChatCreateParams(null, "A first chat", teammate).toJson());
+    await scene.waitLongAsync();
+    const told = scene.shownNotices();
+    const next = scene.adapter.nextTurnAsync();
+    const send = new MessageSendParams(chat, "@Grace what I sent first", null, null, [], [teammate]);
+    const sending = scene.callAsync("teamrun.messageSend", send.toJson());
+    await scene.waitLongAsync();
+    const early = scene.adapter.turns;
+    disk.release();
+    disk.isFailing = false;
+    await scene.waitLongAsync();
+    await BoundedWait.endAsync(sending);
+    await BoundedWait.endAsync(next);
+    disk.hold();
+    const kept = await scene.database.readAfterCutAsync(async t =>
+      new KeptAfterCut(JSON.stringify(await new MessagesService(t).listAsync(new MessageListParams(chat, null))), await new ChatsService(t).listMembersAsync(new ChatIdParams(chat))));
+
+    Assert.areEqual("teamrun.diskWaiting", told);
+    Assert.areEqual(1, early);
+    Assert.areEqual(2, scene.adapter.turns);
+    Assert.areEqual(String.empty, scene.shownNotices());
+    Assert.isTrue(kept.reply.includes(send.text), kept.reply);
+    Assert.areEqual(teammate, kept.kept.map(t => t.teammateId).join());
   }
 
   @TestMethod
