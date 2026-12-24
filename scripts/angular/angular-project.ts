@@ -216,7 +216,7 @@ export class AngularProject {
   }
 
   private static selectionArguments(include: readonly string[]): readonly string[] {
-    return include.length === 0 ? [] : [AngularProject.NO_COVERAGE_OPTION, ...AngularProject.includeArguments(include)];
+    return include.length === 0 ? [] : [...AngularProject.includeArguments(include)];
   }
 
   private static includeArguments(include: readonly string[]): readonly string[] {
