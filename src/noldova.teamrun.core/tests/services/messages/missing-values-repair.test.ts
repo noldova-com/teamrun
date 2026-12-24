@@ -28,6 +28,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeContentSource } from "../../fixtures/fake-content-source.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
@@ -193,6 +194,32 @@ export class MissingValuesRepairTests {
 
     Assert.areEqual(1, kept.size);
     Assert.areEqual(JSON.stringify([replies[1]?.toJson()]), await MissingValuesRepairTests.readAsync(host, replies.slice(1)));
+  }
+
+  @TestMethod
+  public async findsTheFoldersOfEveryReplyAgainOnceTheValueTheyShareIsBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const payload = { tool: "Write", input: { file_path: "api/a.ts", content: MissingValuesRepairTests.SHARED } };
+    for (const sequence of [1, 2])
+      await host.messages.insertAsync(MissingValuesRepairTests.replyOf(chat.id, sequence, "wrote", payload));
+    await host.context.messageShortening.whenEndedAsync();
+    const kept = await MissingValuesRepairTests.readContentsAsync(host);
+    await MissingValuesRepairTests.keepAsync(host);
+    await MissingValuesRepairTests.runAsync(host, MissingValuesRepairTests.loseAll);
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
+    const without = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const missing = MissingValuesRepairTests.findMissing(host);
+
+    await host.context.bringBackValuesAsync(missing, new FakeContentSource(), MissingValuesRepairTests.signal);
+    const lost = await StoredFacts.readFoldersAsync(host.context.database.connection);
+    await host.context.bringBackValuesAsync(missing, MissingValuesRepairTests.sourceOf(kept), MissingValuesRepairTests.signal);
+    const found = (await Promise.all(["reply-1", "reply-2"].map(t => host.messages.listWrittenFoldersAsync(chat.id, t)))).map(t => t.folders.join());
+
+    Assert.areEqual("", without.join());
+    Assert.areEqual("reply-1 []|reply-2 []", lost.replaceAll("\n", "|"));
+    Assert.areEqual([1, 2].map(() => join(project.rootPath, "api")).join(), found.join());
   }
 
   @TestMethod

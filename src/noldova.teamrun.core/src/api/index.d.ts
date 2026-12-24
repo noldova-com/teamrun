@@ -5851,7 +5851,7 @@ export declare class Resources {
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
   public static readonly writtenFoldersColumn: string;
-  /** Saves the folders of one message that had none, by the message's id. */
+  /** Saves the folders of one message by its id, or null, which has them worked out again. */
   public static readonly saveWrittenFolders: string;
   /** Removes a message's text from `messageText`, by the message's id. */
   public static readonly removeMessageText: string;
@@ -20624,7 +20624,8 @@ export declare class MessageTable {
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /**
-   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed. Unless the value is lost, the
+   * folders the message wrote in count as not known, since they were worked out without its step, and the next one who asks works them out again.
    * @param messageId The message's id.
    * @param hash The value's hash.
    * @param content What to store, or `null` when there is nothing.
