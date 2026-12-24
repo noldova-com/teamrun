@@ -745,6 +745,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A shortened step reads its text back when it is opened, and its row keeps its height; answers, thoughts and plans, steps that change files, commands and paths, running replies, drawn rows, steps left open and every chat with a selection keep their texts, so with many of those the window can hold more.
   A reply still over the frame, less a 65,536-character margin, fails with `FrameTooLarge` naming the method, never a cut frame; an event still over it is not sent but logged by name, and `StateInvalidated` goes in its place, so the window reloads rather than missing it.
   Agents' tools and the in-process command line reach the same methods, so they see the same previews.
+- In a very fast scroll the history draws a new row light: plain elements without components, which the kit's list replaces with the full row once the scroll slows down, the rows nearest the view first (`nolVirtualRowLight`).
+  `MessageRowRules` holds what decides a message row's look, and both the full row, `HistoryMessageComponent`, and the light one, `LightMessageRow`, extend it, so a rule can't differ between them.
+  `LightRowsService` copies a full row the chat already shows and that has the same shape, `LightRowLook.shape`, and changes its texts, time and classes; the message's text comes from the kit's `MarkdownLightText`.
+  It keeps one copy for each shape and drops them all when the chat's width, theme or text size changes.
+  A light row has the full row's exact height, so nothing moves when it is replaced.
+  Only the colors in a code block come with the full row.
+  A row it can't draw exactly stays full: a running, failed, urgent or waiting message, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
+  A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up and one hidden files card from its first light row on.
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.
   `DataFolderRead` answers the module's folder, `modules/teamrun` in the data directory, and its database there, `teamrun.sqlite`, as Noldova Desktop keeps them; the command-line client works through the same runtime, so it uses the same folder.
   The part's connection turns foreign keys on, whatever the host does.
