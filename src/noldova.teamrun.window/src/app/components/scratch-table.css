@@ -13,6 +13,7 @@
 
 .nol-teamrun-scratch-chat-place {
   display: block;
+  margin-block-end: max(0px, (var(--nol-button-height) - var(--nol-line-panel)) / 2);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);

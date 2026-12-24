@@ -71,6 +71,8 @@ describe("ScratchFoldersPageComponent", () => {
     const row = PartReads.elementOf(element().querySelectorAll(".nol-teamrun-scratch-chat")[1]);
     FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size", ".nol-teamrun-scratch-chat-used"]);
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
+    const oneLine = PartReads.one(element(), ".nol-teamrun-scratch-chat");
+    FirstLine.expectSameSpace(row, oneLine, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-place", 1);
   });
 
   it("moves the focus to the chats once the last file without a chat is gone", async () => {

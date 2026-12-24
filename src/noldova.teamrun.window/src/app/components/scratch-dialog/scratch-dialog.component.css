@@ -67,7 +67,7 @@ nol-dialog {
   box-sizing: border-box;
   width: calc(100cqi + 2 * var(--nol-space-2));
   min-height: calc(2rem * var(--nol-type-scale));
-  padding: var(--nol-space-1) var(--nol-space-2);
+  padding: max(var(--nol-space-1), (2rem * var(--nol-type-scale) - 1lh) / 2) var(--nol-space-2);
 }
 
 .nol-teamrun-scratch-item {

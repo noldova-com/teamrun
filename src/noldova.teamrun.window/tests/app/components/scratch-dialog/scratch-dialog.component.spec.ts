@@ -102,6 +102,19 @@ describe("ScratchDialogComponent", () => {
     expect(ScratchDialogPart.rows().map(t => t.split(" | ")[1])).toEqual(Array.from({ length: 5 }, () => "Shortcut"));
   });
 
+  it("shows a shortcut to a folder with a folder's icon, and any other with a file's", async () => {
+    await createAsync(() => {
+      chat.items = [ScratchChat.folder("a"), ScratchChat.file("b", 1), ScratchChat.link("c"), ...[LinkTargetKind.File, LinkTargetKind.Gone, LinkTargetKind.Unknown]
+        .map((t, index) => ScratchChat.link(`d${index}`, "/home/ada/work/notes", t))];
+      chat.folderSizes = new Map([["a", ScratchChat.megabyte]]);
+    });
+    await ScratchDialogPart.countedAsync();
+    const [folder, file, ...links] = [...ScratchDialogPart.element().querySelectorAll("nol-file-badge")].map(t => t.textContent.trim());
+
+    expect(folder).not.toBe(file);
+    expect(links).toEqual([folder, file, file, file]);
+  });
+
   it("says a change of today by its time, and shows a name's unseen characters", async () => {
     const now = new Date();
     now.setHours(9, 14, 0, 0);
@@ -491,6 +504,7 @@ describe("ScratchDialogComponent", () => {
           expect(rows.at(-1)!.getBoundingClientRect().height).toBeGreaterThan(rows[0]!.getBoundingClientRect().height + 8);
           for (const row of rows)
             FirstLine.expectShared(row, ".nol-teamrun-scratch-label", ["input", "nol-file-badge", ".nol-teamrun-scratch-size", ".nol-teamrun-scratch-changed"]);
+          FirstLine.expectSameSpace(rows.at(-1)!, rows[0]!, ".nol-teamrun-scratch-label", ".nol-teamrun-scratch-shortcut", 0.1);
         });
 
     it("stays as short as three items need, and scrolls nothing", async () => {
