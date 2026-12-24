@@ -152,6 +152,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.LimitPool);
     Assert.isDefined(api.PlanUsage);
     Assert.isDefined(api.PlanUsageParams);
+    Assert.isDefined(api.UsageReset);
+    Assert.isDefined(api.UsageResetAnswer);
+    Assert.isDefined(api.UsageResetParams);
+    Assert.isDefined(api.UsageResets);
     Assert.isDefined(api.PlanWindow);
     Assert.isDefined(api.PlanWindowName);
     Assert.isDefined(api.PlanStepStatus);
@@ -175,6 +179,12 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatScratchSize);
     Assert.isDefined(api.ScratchItem);
     Assert.isDefined(api.ScratchItemKind);
+    Assert.isDefined(api.UnusedCheckpoints);
+    Assert.isDefined(api.UnusedFiles);
+    Assert.isDefined(api.UnusedFilesCleanParams);
+    Assert.isDefined(api.UnusedFilesParams);
+    Assert.isDefined(api.UnusedItem);
+    Assert.isDefined(api.UnusedFilesKind);
     Assert.isDefined(api.ScratchRules);
     Assert.isDefined(api.ScratchRulesResult);
     Assert.isDefined(api.ScratchRulesRunParams);

@@ -63,6 +63,8 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   type TeammatePlacement,
+  UnusedFiles,
+  UnusedFilesParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
@@ -71,8 +73,10 @@ import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 export class SampleData {
   public static readonly timestamp: string = "2026-09-10T08:00:00.000Z";
   public static readonly touchedAt: string = "2026-09-20T08:00:00.000Z";
-  public static readonly codex: ProviderKind = new ProviderKind("codex", "Codex", true, false, null,
-    new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex")).withNamesChats(true);
+  public static readonly codex: ProviderKind = ProviderKind.fromJson({
+    ...new ProviderKind("codex", "Codex", true, false, null, new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex")).withNamesChats(true).toJson(),
+    offersUsageResets: true
+  });
   public static readonly claude: ProviderKind = new ProviderKind("claude", "Claude Code", true);
   public static readonly provider: Provider =
     new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
@@ -200,6 +204,8 @@ export class SampleData {
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
+      .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
+      .answer(MethodName.UnusedCheckpointsList, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)

@@ -68,6 +68,25 @@ describe("SourceRows", () => {
     expect(replies.map(t => rows.leavesLine(t))).toEqual([false, true, false, false]);
   });
 
+  it("goes on across messages it doesn't hold: a quiet wake after the reply shown before them, and an empty reply to a message on a line", () => {
+    const sourceOf = (messages: readonly Message[]): ConversationHistorySource =>
+      new ConversationHistorySource(new MessagePage(messages, false, false, 20), () => Promise.resolve([]));
+    const over = (messages: readonly Message[], hidden: readonly string[] = []): SourceRows => new SourceRows(sourceOf(messages), new SourceChoices(), store,
+      TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)), t => hidden.includes(t.id),
+      t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
+    const shown = said("m0", 0, null, "The build runs.");
+    const quiet = reply("m9", 9, "m0", [woken], MessageStatus.Running);
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const empty = reply("m9", 9, "m0", []);
+    const answered = over([wake, empty]);
+
+    expect(over([shown, quiet]).isEmptyReply(quiet)).toBe(true);
+    expect(over([shown, asked("m4", 4), quiet], ["m4"]).isEmptyReply(quiet)).toBe(true);
+    expect(over([shown, asked("m4", 4), quiet]).isEmptyReply(quiet)).toBe(false);
+    expect(over([quiet]).isEmptyReply(quiet)).toBe(false);
+    expect([answered.isEmptyReply(empty), answered.emptyRepliesTo(wake).map(t => t.id)]).toEqual([true, ["m9"]]);
+  });
+
   it("takes a reply that another chat's replies woke off the line when the message that asked that chat is held and on a line", () => {
     const received = new MessageDetail(0, DetailKind.Note, "Bob replied.", { source: "wakeReceived", ...HistorySamples.wakeView }, at);
     const replies = [reply("m2", 2, "m1", [received]), reply("m3", 3, "m9", [received])];

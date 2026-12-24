@@ -8,10 +8,13 @@
 
 import { DatabaseSync } from "node:sqlite";
 
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
 import { BackupContents } from "./backup-contents.js";
+import { DamagedSteps } from "./damaged-steps.js";
 import { StoredValues } from "./stored-values.js";
 
 export class MissingValues {
@@ -39,9 +42,24 @@ export class MissingValues {
     const contents = new BackupContents(database);
     for (const row of database.prepare(Resources.selectMessageJson).iterate()) {
       const messageId = String(row[Resources.idColumn]);
-      for (const [hash, kind] of StoredValues.kindsOf(String(row[Resources.jsonColumn])))
+      const json = String(row[Resources.jsonColumn]);
+      for (const [hash, kind] of StoredValues.kindsOf(json))
         if (!contents.hasStored(hash) && older.holds(messageId, hash))
           yield JSON.stringify({ [Resources.messageIdColumn]: messageId, [Resources.hashColumn]: hash, [ProtocolResources.kindField]: kind });
+      if (!older.hasSameMessage(messageId, json))
+        yield* MissingValues.compareSteps(messageId, StoredValues.stepsOf(json), older);
     }
+  }
+
+  private static *compareSteps(messageId: string, steps: readonly JsonValue[], older: BackupContents): Generator<string> {
+    for (const [place, step] of steps.entries())
+      if (DamagedSteps.isDamaged(step)) {
+        const whole = older.readStep(messageId, place);
+        if (!Object.isNull(whole) && DamagedSteps.isSame(step, whole))
+          yield JSON.stringify({
+            [Resources.messageIdColumn]: messageId, [Resources.stepField]: place,
+            [ProtocolResources.kindField]: String(StoredValues.fieldOf(whole, ProtocolResources.kindField))
+          });
+      }
   }
 }

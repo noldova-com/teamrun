@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, FileChangeSummary, MessageDetail } from "@noldova/teamrun.protocol";
+import { DetailKind, FileChangeSummary, MessageDetail, MessageStatus, ReplyAction } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -19,7 +19,10 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's light rows", () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   for (const width of ["900px", "420px"])
     for (const isLastTextOnly of [true, false])
@@ -102,6 +105,69 @@ describe("HistoryComponent's light rows", () => {
       expect(icons).toEqual([!isShown, !isShown, !isShown, !isShown, true]);
     });
 
+  it("look as the full rows do for stopped replies, and say so", async () => {
+    const feed = new OtherChatsFeed("420px");
+    const statuses = [MessageStatus.Cancelled, MessageStatus.Interrupted];
+    statuses.flatMap(t => [t, t]).forEach((t, i) => feed.own(`Question ${i}.`, 2 * i)
+      .replyWith([SampleData.detail(0, DetailKind.Text, `I start with part ${i} of it. `.repeat(3 * i + 1))], 2 * i + 1, t));
+    feed.own("Last.", 10).reply("Yes.", 11);
+    feed.view.element().style.height = "4000px";
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const check = new LightRowCheck(feed);
+
+    const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
+    const chips = check.slots().slice(0, -1).filter((_, i) => i % 2 === 1).map(t => check.light(t)?.element.querySelector(".header-chip")?.textContent);
+
+    expect(rows).toEqual(check.slots().map((_, i, all) => `${i} ${i === all.length - 1 ? "full" : "light"}`));
+    expect(chips).toEqual(["Cancelled", "Cancelled", "Interrupted", "Interrupted"]);
+  });
+
+  it("look as the full rows do for failed replies, with their errors, and one that offers something or stopped a hand-off stays full", async () => {
+    const errors = ["The provider's turn failed.",
+      "The connection was lost while the reply was written, and three more tries didn't bring it back. Send the message again."];
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
+    const feed = new OtherChatsFeed("420px").set(Resources.showLastTextOnlySetting, true);
+    errors.forEach((t, i) => feed.own(`Question ${i}.`, 4 * i)
+      .replyWith([SampleData.detail(0, DetailKind.Text, `Part ${i}.`), SampleData.detail(1, DetailKind.Error, t)], 4 * i + 1, MessageStatus.Failed)
+      .own("Again.", 4 * i + 2).replyWith([step, SampleData.detail(1, DetailKind.Error, t)], 4 * i + 3, MessageStatus.Failed));
+    [{ action: ReplyAction.SignIn }, { action: ReplyAction.NewSession }, { usedUp: true }, { stopped: true }].forEach((t, i) => feed.own("And now?", 10 + 2 * i)
+      .replyWith([new MessageDetail(0, DetailKind.Error, "It failed.", t, SampleData.timestamp)], 11 + 2 * i, MessageStatus.Failed));
+    feed.own("Last.", 20).reply("Yes.", 21);
+    feed.view.element().style.height = "6000px";
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const check = new LightRowCheck(feed);
+
+    const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
+    const shown = check.slots().slice(0, 8).filter((_, i) => i % 2 === 1).map(t => check.light(t)?.element.querySelector(".reply-error-text")?.textContent);
+
+    expect(rows).toEqual(check.slots().map((_, i) => `${i} ${[9, 11, 13, 15, 17].includes(i) ? "full" : "light"}`));
+    expect(shown).toEqual(errors.flatMap(t => [t, t]));
+  });
+
+  it("look as the full rows do for replies without a text, with what they did last and their closed files card", async () => {
+    const titles = ["Run the tests", "Run the much longer script that has an option and another one"];
+    const edited = new FileChangeSummary("src/a.ts", "update", 12, 3, true);
+    const feed = new OtherChatsFeed("420px").set(Resources.showLastTextOnlySetting, true);
+    titles.map(t => new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", title: t }, SampleData.timestamp)).forEach((t, i) => feed
+      .own(`Question ${i}.`, 4 * i).replyWith([t], 4 * i + 1).own("Again.", 4 * i + 2).shortened([t], 4 * i + 3, [edited]));
+    feed.own("Last.", 10).reply("Yes.", 11);
+    feed.view.element().style.height = "4000px";
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const check = new LightRowCheck(feed);
+    const outcome = Resources.lightOutcomeSelector;
+
+    const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
+    const wanted = check.slots().slice(0, 8).filter((_, i) => i % 2 === 1).map(t => t.querySelector(outcome)?.textContent);
+    const shown = check.slots().slice(0, 8).filter((_, i) => i % 2 === 1).map(t => check.light(t)?.element.querySelector(outcome)?.textContent);
+
+    expect(rows).toEqual(check.slots().map((_, i, all) => `${i} ${i === all.length - 1 ? "full" : "light"}`));
+    expect(shown).toEqual(wanted);
+    expect(wanted).toEqual(titles.flatMap(t => [t, t]));
+  });
+
   it("stay full for a reply with a message sent into it, and look as the full rows do beside it", async () => {
     const feed = new OtherChatsFeed("700px").own("First.", 0).reply("First answer.", 1).own("Second.", 2);
     const into = `m${feed.count()}`;
@@ -137,9 +203,37 @@ describe("HistoryComponent's light rows", () => {
     expect(scroll.missing()).toBe(0);
   });
 
+  it("are drawn for every row of a kind whose only full one left the page before the next came", async () => {
+    const edited = new FileChangeSummary("src/a.ts", "update", 12, 3, true);
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
+    const words = SampleData.detail(1, DetailKind.Text, "I changed the files.");
+    const feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true);
+    for (let pair = 0; pair < 70; pair++) {
+      feed.own(`Question ${pair}, please.`, pair);
+      if (pair < 50 || pair === 68)
+        feed.shortened([step, words], pair, [edited]);
+      else
+        feed.reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
+    }
+    await feed.openAsync();
+    feed.showAll();
+    await feed.view.settleAsync();
+    const draw = vi.spyOn(feed.view.history()["lightRows"], "draw");
+    const atEnd = feed.all("nol-teamrun-edited-files .header").length;
+    const scroll = new FastScroll(Required.of(feed.view.viewport()));
+
+    await scroll.flickAsync(16, -480);
+    const drawn = draw.mock.calls.flatMap(([look], i) => Object.isNull(look.files) ? [] : [draw.mock.results.at(i)?.value]);
+    await scroll.restAsync();
+
+    expect(atEnd).toBe(1);
+    expect(drawn.length).toBeGreaterThan(5);
+    expect(drawn.filter(t => Object.isNull(t))).toEqual([]);
+  });
+
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 70; pair++)
+    for (let pair = 0; pair < 50; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();

@@ -78,6 +78,7 @@ Saved secrets and sign-ins reach only providers that keep them out of their own 
 Under **From your providers' own settings**, each provider shows the servers it's set up with, by name when there are up to three and otherwise how many, and a switch, **Use** *provider*'s **own servers**, that lets its teammates use them in TeamRun.
 
 - **Claude Code's** switch also covers the connectors on your Claude account, and **Codex's** the apps connected to your Codex account, so their rows show how many servers, such as `2 servers and your Claude account's connectors`.
+- **fx's** switch covers the servers in your `~/.fx/mcp.json`; a project's `.mcp.json` you approved in fx loads either way.
 - **OpenCode** can't list its servers, so its row says **Can't list them**.
 - **Grok** and **Cursor** always use their own servers in TeamRun.
 - **Pi** uses its servers as it's set up.

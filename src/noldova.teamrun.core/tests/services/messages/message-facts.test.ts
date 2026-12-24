@@ -9,7 +9,7 @@
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MessageFacts } from "@noldova/teamrun.core";
-import { DetailKind, Message, MessageAuthor, MessageStatus, ReplyUsage } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, type MessageDetail, MessageStatus, ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
@@ -109,6 +109,29 @@ export class MessageFactsTests {
     Assert.areNotEqual(marked, changed);
     await host.messages.findAsync("r1");
     await MessageFactsTests.checkAsync(host, 1);
+  }
+
+  @TestMethod
+  public async savesTheFoldersARunningReplysStepsWroteInAsTheyChange(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const connection = host.context.database.connection;
+    const { answer, listed } = ToldReplies;
+    const wrote = (...files: readonly string[]): MessageDetail =>
+      ToldReplies.step(1, DetailKind.FileChange, { changes: files.map(t => ({ path: t, kind: "update", diff: null })) });
+    const unread = ToldReplies.step(2, DetailKind.Note, { [ProtocolResources.storedJsonField]: "{}" });
+    await host.messages.insertAsync(ToldReplies.reply(chat.id, 1, MessageStatus.Running, []));
+    const saved: string[] = [];
+
+    for (const details of [[answer], [answer, wrote("api/a.ts")], [answer, wrote("api/a.ts", "web/b.ts")], [answer, wrote("web/b.ts", "api/a.ts")],
+      [answer, wrote("web/b.ts", "api/a.ts"), listed]]) {
+      await host.messages.updateAsync(ToldReplies.reply(chat.id, 1, MessageStatus.Running, details));
+      saved.push(await StoredFacts.readFoldersAsync(connection));
+    }
+    const facts = [[unread, wrote("a/b.ts")], [answer]].map(t => new MessageFacts(ToldReplies.reply(chat.id, 2, MessageStatus.Completed, t)));
+
+    Assert.areEqual(["r1 -", "r1 [\"api\"]", "r1 [\"api\",\"web\"]", "r1 [\"web\",\"api\"]", "r1 [\"web\",\"api\"]"].join("|"), saved.join("|"));
+    Assert.areEqual("1:null,0:null", facts.map(t => `${t.hasWrites}:${t.writtenFolders}`).join());
   }
 
   @TestMethod

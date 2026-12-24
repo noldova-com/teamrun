@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, linkedSignal, type Signal } from "@angular/core";
+import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -15,7 +15,8 @@ import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
 import type { HeaderGroups } from "./header-groups";
-import { KeptReplies } from "./kept-replies";
+import type { HeldStretch } from "./held-stretch";
+import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
 import { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
@@ -25,20 +26,22 @@ import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
 
 export class NameFolds {
-  private readonly keptNow: Signal<ReadonlySet<string>> = computed(() =>
-    new Set(this.groups.parts().filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))));
-  private readonly kept: Signal<ReadonlySet<string>> = linkedSignal<KeptReplies, ReadonlySet<string>>({
-    source: () => new KeptReplies(this.keptNow(), this.isReaderAtEnd()),
-    computation: (now, previous) => now.isReaderAtEnd || Object.isUndefined(previous) ? now.ids : new Set([...previous.value, ...now.ids])
-  });
+  private readonly keptOf: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
+    new Set(this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))), new WeakMap());
+  private readonly keysIn: KeyedSignals<ReplyPart, readonly string[]> = new KeyedSignals((part: ReplyPart): readonly string[] =>
+    part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id), new WeakMap());
+  private readonly openIn: KeyedSignals<ReplyPart, boolean> = new KeyedSignals((part: ReplyPart): boolean => {
+    const names = this.choices.names();
+    return this.keysIn.of(part).some(t => names.has(t));
+  }, new WeakMap());
+  private readonly shownAway: Signal<Set<string> | null> = computed(() => this.isReaderAtEnd() ? null : new Set<string>());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
     private readonly choices: SourceChoices, private readonly isReaderAtEnd: Signal<boolean>) {
   }
 
   public isOpen(message: Message): boolean {
-    const names = this.choices.names();
-    return this.keysOf(message).some(t => names.has(t));
+    return this.openIn.of(this.groups.partOf(message));
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -50,7 +53,7 @@ export class NameFolds {
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    this.chooseSections(this.keysOf(message), isOpen);
+    this.chooseSections(this.keysIn.of(this.groups.partOf(message)), isOpen);
   }
 
   public isSectionOpen(key: string): boolean {
@@ -83,7 +86,7 @@ export class NameFolds {
   }
 
   public foldsWhole(message: Message): boolean {
-    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.kept().has(message.id) && !this.rows.isEmptyReply(message);
+    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.isKept(message) && !this.rows.isEmptyReply(message);
   }
 
   public hides(message: Message): boolean {
@@ -110,7 +113,7 @@ export class NameFolds {
 
   public holdsMore(message: Message): boolean {
     const part = this.groups.partOf(message);
-    return this.countsIn(part, message).length > 0 || part.members.some(t => !this.kept().has(t.id) || this.foldsText(t.id === message.id ? message : t));
+    return this.countsIn(part, message).length > 0 || part.members.some(t => !this.isKept(t) || this.foldsText(t.id === message.id ? message : t));
   }
 
   public countsOf(message: Message, part: ReplyPart = this.groups.partOf(message)): readonly string[] {
@@ -121,9 +124,18 @@ export class NameFolds {
     return this.groups.partOf(message).lines.filter(t => this.staysInView(t)).flatMap(t => t.replies);
   }
 
-  private keysOf(message: Message): readonly string[] {
-    const part = this.groups.partOf(message);
-    return part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id);
+  private isKept(reply: Message): boolean {
+    const shown = this.shownAway();
+    if (!this.isKeptNow(reply.id))
+      return shown?.has(reply.id) === true;
+    shown?.add(reply.id);
+    return true;
+  }
+
+  private isKeptNow(id: string): boolean {
+    const reply = this.rows.source.rowOf(id);
+    const stretch = Object.isNull(reply) ? null : this.rows.source.stretchAt(reply.sequence);
+    return !Object.isNull(stretch) && this.keptOf.of(stretch).has(id);
   }
 
   private keyOf(message: Message): string {
@@ -182,7 +194,7 @@ export class NameFolds {
   }
 
   private answersPerson(reply: Message): boolean {
-    const asked = Object.isNull(reply.inReplyTo) ? null : this.rows.source.find(reply.inReplyTo);
+    const asked = this.rows.source.rowOf(reply.inReplyTo);
     return !Object.isNull(asked) && MessageHeaders.isOwnWords(asked) && Object.isNull(FormatterService.wakeReceivedOf(asked));
   }
 }

@@ -9,7 +9,7 @@
 import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, InstructionKey, LimitPool, PlanStepStatus, PlanWindowName, Resources as ProtocolResources, SubAgentStatus, UsageResetAnswer } from "@noldova/teamrun.protocol";
 
 import { CommandKind } from "./enums/command-kind.js";
 import { ShellDialect } from "./enums/shell-dialect.js";
@@ -448,6 +448,7 @@ export class Resources {
   public static readonly grokDisplayName: string = "Grok";
   public static readonly acpMetaField: string = "_meta";
   public static readonly fxMetaField: string = "fx";
+  public static readonly fxOwnServersField: string = "profileMcpServers";
   public static readonly fxSteerField: string = "steer";
   public static readonly fxSteeringField: string = "steering";
   public static readonly fxAbsorbedSteering: string = "absorbed";
@@ -631,6 +632,14 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatCodexSaid(message: string): string {
+    return `Codex said: ${message}`;
+  }
+
+  public static formatUnknownResetOutcome(outcome: string): string {
+    return `Codex answered the reset with "${outcome}", which TeamRun doesn't know.`;
+  }
+
   public static formatClaudeStoredKeyUnreadable(reason: string): string {
     return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
   }
@@ -810,7 +819,7 @@ export class Resources {
   public static readonly opencodeBaselineSuffix: string = "-baseline";
   public static readonly opencodeArguments: readonly string[] = ["acp"];
   public static readonly opencodeLevelArguments: readonly string[] = ["models", "--verbose"];
-  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]+\/[^\s{}"]+\r?$/gm;
+  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]{1,1024}\/[^\s{}"]{1,1024}\r?$/gm;
   public static readonly opencodeVariantsField: string = "variants";
   public static readonly opencodeDefaultVariant: string = "default";
   public static readonly opencodeAuthMethod: string = "opencode-login";
@@ -1548,7 +1557,7 @@ export class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
-    "CLAUDE_AUTO_BACKGROUND_TASKS", "CLAUDE_AX_PREPARK_MS", "CLAUDE_AX_SCREEN_READER", "CLAUDE_AX_STARTUP_QUIET_MS",
+    "CLAUDE_AUTO_BACKGROUND_TASKS", "CLAUDE_AX_ANNOUNCEMENT_HOLD_MS", "CLAUDE_AX_PREPARK_MS", "CLAUDE_AX_SCREEN_READER", "CLAUDE_AX_STARTUP_QUIET_MS",
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_CLIENT_PRESENCE_FILE", "CLAUDE_CODE_ACCESSIBILITY",
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT",
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN", "CLAUDE_CODE_ARTIFACT_COMMENTS", "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT", "CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS",
@@ -1757,9 +1766,10 @@ export class Resources {
   public static readonly searchCommandAction: string = "search";
   public static readonly writingCommandWords: readonly string[] = ["tee", "tee-object", "xargs", "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls"];
   public static readonly findPrintOptionPrefix: string = "-fprint";
-  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]+/;
+  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]/;
   public static readonly commandPathPrefixPattern: RegExp = /^.*[\\/]/;
-  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0)+|(?:\0[^\0])+)/g;
+  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0){1,1000000}|(?:\0[^\0]){1,1000000})/g;
+  public static readonly longestUtf16Run: number = 2_000_000;
   public static readonly utf16PairPattern: RegExp = /([^\0])\0|\0([^\0])/g;
   public static readonly minimumUtf16Run: number = 4;
   public static readonly changesField: string = "changes";
@@ -2811,6 +2821,20 @@ export class Resources {
     Resources.itemCompletedNotification, Resources.tokenUsageUpdatedNotification, Resources.turnCompletedNotification];
   public static readonly rateLimitsUpdatedNotification: string = "account/rateLimits/updated";
   public static readonly rateLimitsReadMethod: string = "account/rateLimits/read";
+  public static readonly resetCreditConsumeMethod: string = "account/rateLimitResetCredit/consume";
+  public static readonly resetCreditsField: string = "rateLimitResetCredits";
+  public static readonly availableCountField: string = "availableCount";
+  public static readonly idempotencyKeyField: string = "idempotencyKey";
+  public static readonly creditIdField: string = "creditId";
+  public static readonly outcomeField: string = "outcome";
+  public static readonly expiresAtField: string = "expiresAt";
+  public static readonly availableCreditStatus: string = "available";
+  public static readonly codexResetAnswers: ReadonlyMap<string, UsageResetAnswer> = new Map([
+    ["reset", UsageResetAnswer.Used],
+    ["nothingToReset", UsageResetAnswer.NothingToReset],
+    ["noCredit", UsageResetAnswer.NoneLeft],
+    ["alreadyRedeemed", UsageResetAnswer.AlreadyUsed]
+  ]);
   public static readonly tokenUsageField: string = "tokenUsage";
   public static readonly totalField: string = "total";
   public static readonly lastField: string = "last";
@@ -3407,7 +3431,9 @@ export class Resources {
   public static readonly cursorOwnServersSwitchAbility: string = "it always reads your own servers' file and can't be told to skip it";
   public static readonly antigravityOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off until Antigravity is shown to read a profile's servers";
   public static readonly piOwnServersSwitchAbility: string = "they run as you set them up in Pi, and TeamRun can't switch them";
-  public static readonly fxOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off";
+  public static readonly fxOwnServersSwitchAbility: string = "its session's profileMcpServers option; a project's .mcp.json you approved in fx loads either way";
+  public static readonly museOwnServersSwitchAbility: string = "TeamRun doesn't support this for it yet; TeamRun keeps them off";
+  public static readonly acpAgentOwnServersSwitchAbility: string = "the agent protocol has no way to tell an agent to load or skip its own servers";
   public static readonly copilotOwnServersListAbility: string = "its files";
   public static readonly grokOwnServersListAbility: string = "x.ai/mcp/list";
   public static readonly cursorOwnServersListAbility: string = "your ~/.cursor/mcp.json; a project's .cursor/mcp.json isn't listed";
@@ -3469,7 +3495,7 @@ export class Resources {
     "setup-bedrock", "setup-vertex", "simplify", "skill-doctor", "skills", "slides", "stats", "status", "statusline", "stickers", "stop", "subtask", "tasks", "team-onboarding",
     "teleport", "terminal-setup", "theme", "tui", "ultraplan", "ultrareview", "update-config", "upgrade", "usage", "usage-credits", "verify", "vim", "voice", "web-setup",
     "workflow-authoring", "workflows"];
-  public static readonly fxSeveralAccountsAbility: string = "it keeps everything in one folder and can't be pointed at another, so TeamRun takes one fx per computer";
+  public static readonly fxSeveralAccountsAbility: string = "TeamRun doesn't support this for it yet; it uses the .fx in your home folder, so TeamRun takes one fx per computer";
   public static readonly fxChooseSpeedAbility: string = "Standard or Fast, from its session's Fast Mode option, set before each turn; its Ultra mode isn't offered, since fx's listing doesn't say which models support it";
   public static readonly fxChooseContextAbility: string = "it offers no context size";
   public static readonly fxOwnServersListAbility: string = "your ~/.fx/mcp.json; a project's .mcp.json isn't listed, even once approved";

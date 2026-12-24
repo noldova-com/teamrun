@@ -19,6 +19,7 @@ import {
   ChatEngine,
   ChatScratchService,
   ScratchRulesService,
+  UnusedFilesService,
   ChatsService,
   DatabaseContext,
   DraftsService,
@@ -124,6 +125,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly trash: FakeScratchTrash;
   public readonly scratch: ChatScratchService;
   public readonly scratchRules: ScratchRulesService;
+  public readonly unusedFiles: UnusedFilesService;
   public allowsSends: boolean = true;
   public allowsCommands: boolean = true;
   public readonly commandCards: Approval[] = [];
@@ -178,10 +180,11 @@ export class CoreHost implements AsyncDisposable {
     this.trash = new FakeScratchTrash(this.directory.path);
     this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
     this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);
+    this.unusedFiles = new UnusedFilesService(this.context, this.trash, this.checkpoints, Number.POSITIVE_INFINITY, this.log);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
-      new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules);
+      new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules, this.unusedFiles);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,

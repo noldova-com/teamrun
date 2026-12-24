@@ -331,6 +331,19 @@ describe("SubAgentsViewComponent", () => {
     expect(element().querySelectorAll(".sub-agents-group")).toHaveLength(0);
   });
 
+  it("says that some messages can't be read instead of that the chat has no sub-agents", async () => {
+    replies = [];
+    await create();
+    context.answer(MethodName.MessageSubAgentsPage, () => new ReplyPage([], false, false, false, true).toJson());
+
+    store.conversationOutOfView(SampleData.conversation.id);
+    await store.conversationInView(SampleData.conversation.id);
+
+    await Wait.until(() => expect(texts(".sub-agents-unreadable")).toEqual(["TeamRun can't read some messages of this chat."]));
+    expect(texts(".sub-agents-empty")).toEqual([]);
+    expect(element().querySelector(".sub-agents-failure")).toBeNull();
+  });
+
   it("says no chat is open, rather than speaking of a chat, once the last chat in view closes", async () => {
     replies = [replies[1] as Message];
     await create();

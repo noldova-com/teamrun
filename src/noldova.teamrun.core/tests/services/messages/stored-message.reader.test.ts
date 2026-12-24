@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { basename } from "node:path";
+
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -58,7 +60,7 @@ export class StoredMessageReaderTests {
     Assert.areEqual(`0:plan|1:Explore|2:${unread}|3:${unread}|4:The first needle`, read?.details.map(t => `${t.sequence}:${t.text}`).join("|"));
     Assert.areEqual(DetailKind.Note, read?.details[2]?.kind);
     Assert.areEqual("false,false,true,true,false", read?.details.map(t => t.isUnreadable).join());
-    Assert.areEqual(0, folders.folders.length);
+    Assert.areEqual("work", folders.folders.map(t => basename(t)).join());
     Assert.areEqual(MessageStatus.Interrupted, ended?.status);
     Assert.areEqual(JSON.stringify(read?.details[2]?.toJson()), JSON.stringify(ended?.details[2]?.toJson()));
     Assert.isTrue(JSON.stringify(ended?.details[2]?.payload).includes("Unknown"));

@@ -6,7 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class KeptReplies {
-  public constructor(public readonly ids: ReadonlySet<string>, public readonly isReaderAtEnd: boolean) {
-  }
+:host {
+  display: block;
+}
+
+.nol-teamrun-unused {
+  margin-top: var(--nol-space-6);
+}
+
+.nol-teamrun-scratch-chat-place {
+  overflow-wrap: anywhere;
 }

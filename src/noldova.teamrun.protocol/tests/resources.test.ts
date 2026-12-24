@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources } from "@noldova/teamrun.protocol";
+import { ContentClip, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ResourcesTests {
@@ -22,6 +22,12 @@ export class ResourcesTests {
 
     Assert.isTrue(texts.includes(Resources.panelChatMismatch));
     Assert.areEqual("", texts.filter(t => /conversation/i.test(t)).join(" | "));
+  }
+
+  @TestMethod
+  public namesTheTrashAsTheSystemDoes(): void {
+    Assert.areEqual("Recycle Bin,Recycle Bin,Trash,Trash,Trash,Trash",
+      ["win32", "Win32", "darwin", "MacIntel", "linux", "Linux x86_64"].map(t => Resources.trashNameOf(t)).join());
   }
 
   @TestMethod
@@ -56,6 +62,7 @@ export class ResourcesTests {
     Assert.isTrue(Resources.versionSuffixPattern.test("/lab/v1"));
     Assert.areEqual("choosesServerPath", Resources.choosesServerPathField);
     Assert.areEqual("reportsLimits", Resources.reportsLimitsField);
+    Assert.areEqual("offersUsageResets", Resources.offersUsageResetsField);
     Assert.areEqual("carriesSessions", Resources.carriesSessionsField);
     Assert.areEqual("sessionsChecked", Resources.sessionsCheckedField);
     Assert.areEqual("usageHandOffs", Resources.usageHandOffsField);
@@ -116,12 +123,12 @@ export class ResourcesTests {
   }
 
   @TestMethod
-  public formatsContentPathPartsTheWayThePatternReadsThem(): void {
+  public formatsContentPathPartsTheWayAClipReadsThem(): void {
     const path = `${Resources.contentPathRoot}${Resources.formatContentPathKey("payload")}${Resources.formatContentPathIndex(3)}`;
 
     Assert.areEqual("$.\"payload\"[3]", path);
-    Assert.isTrue(Resources.contentPathPattern.test(path));
-    Assert.isFalse(Resources.contentPathPattern.test("$.payload[3]"));
+    Assert.isTrue(ContentClip.isPath(path));
+    Assert.isFalse(ContentClip.isPath("$.payload[3]"));
   }
 
   @TestMethod

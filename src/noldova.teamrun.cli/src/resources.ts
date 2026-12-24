@@ -11,7 +11,8 @@ import {
   type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
   type ChatRewindResult, type ChatSearchHit, type ChatStoppedReply, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender,
   type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
-  ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage
+  ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage,
+  type UsageResets
 } from "@noldova/teamrun.protocol";
 
 import { NamedSetting } from "./models/named-setting.js";
@@ -161,6 +162,7 @@ export class Resources {
   public static readonly contextWindowField: string = "contextWindowTokens";
   public static readonly planWindowsField: string = "planWindows";
   public static readonly planStopsField: string = "planStops";
+  public static readonly usageResetsField: string = "usageResets";
   public static readonly poolField: string = "pool";
   public static readonly resetsAtField: string = "resetsAt";
   public static readonly unknownReset: string = "no reset time reported";
@@ -567,6 +569,11 @@ export class Resources {
       return t.windows.map(u => [pool, u.name, Object.isNull(u.usedPercent) ? undefined : `${u.usedPercent}% used`]);
     });
     return `${Resources.detailIndent}plan: ${described.map(t => t.filter(u => !Object.isUndefined(u)).join(" ")).join(Resources.listSeparator)}`;
+  }
+
+  public static formatUsageResets(resets: UsageResets): string {
+    const known = resets.known.map(t => Object.isNull(t.expiresAt) ? t.kind : `${t.kind}, ends ${t.expiresAt}`);
+    return `${Resources.detailIndent}free resets: ${resets.available}${known.length === 0 ? "" : ` (${known.join("; ")})`}`;
   }
 
   public static planStopsOf(plans: readonly PlanUsage[]): readonly JsonObject[] {

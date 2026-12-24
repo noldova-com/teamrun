@@ -64,6 +64,7 @@ Each provider's row shows:
 - a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
 - the account and the plan, such as Max or Pro, where the tool reports them;
 - up to two meters of the plan's usage, such as "58% left", amber from 75% used and red from 90%;
+- the free resets a Codex account has and when to use them by, such as "1 free reset, use it by Dec 25" (see [Using a free reset](#using-a-free-reset));
 - **Same sign-in as** another provider, when two are signed in to one account.
 
 A **Not installed** provider offers **Install** beside its menu, the same install as Add provider's, with its progress on the kind's heading.
@@ -72,6 +73,32 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 **Check every provider again** checks them all, and the heading says when they were last checked.
 
 ![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
+
+### Using a free reset
+
+Sometimes Codex gives you a free reset.
+TeamRun shows each reset with the name Codex gives it, or as "Full reset" when Codex gives none.
+TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check every provider again**.
+
+![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
+
+Press **Use it** next to the reset.
+TeamRun asks first, because you can't undo it.
+The question says which reset it is, when it ends and what Codex says it gives back.
+If none of your limits is used up, it also tells you how much you still have.
+
+![The row asking whether to use the free reset now, with Cancel and Use it](/screenshots/providers-full-reset-asked.png)
+
+With several free resets, press their text to see each one, and press **Use it** next to the one you want.
+If they're all of the same kind, you can also press **Use it** without opening the list; TeamRun then uses the one that ends first.
+
+![A Codex row with two free resets, each with its own Use it button](/screenshots/providers-two-resets.png)
+
+If the reset didn't work, try again.
+You won't lose a second reset.
+Point at the message to see what Codex said.
+
+Teammates can see your free resets, but only you can use one.
 
 ### The row's menu
 
@@ -205,6 +232,20 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   On Linux and macOS, with Claude Code 2.1.300 or later, TeamRun hands the key to each Claude Code it starts once, as it starts, so a command or hook Claude Code runs later can't read it.
   On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
   Where a note, a log line or an error would show the key, TeamRun shows `[secret]` in its place.
+- **While it retries:** the reply's line reads **Retrying (2 of 10)…** and why, such as `HTTP 429: rate limit`.
+  The first number is this retry, and the second is the most retries Claude Code makes.
+  The line goes back to **Working for** when a retry works.
+  When a retry fails too, the next one shows, such as **Retrying (3 of 10)…**.
+  When Anthropic refuses the provider's API key, the reply stops at once.
+  It says `Anthropic refused the API key`, the key's name, and `Check the key in Settings, API keys.`
+  The key's value stays hidden.
+  When Anthropic refuses the sign-in, a first retry can still show that line.
+  From the next retry, or as soon as Claude Code's own message says the sign-in failed, the reply stops with `Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.`
+- **Your own environment variables:** a chat keeps variables you set for Claude Code, such as `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_SUBAGENT_EFFORT`.
+  Keys, tokens and certificates stay out, and so does a variable that would send the chat to a service TeamRun doesn't use, or past the chat's permission mode.
+  `CLAUDE_CODE_EFFORT_LEVEL` stays out too, so it can't override the teammate's effort.
+  `CLAUDE_CONFIG_DIR` names the usual Claude Code folder, for the provider that uses it.
+  A provider in a folder of its own ignores it.
 - **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.

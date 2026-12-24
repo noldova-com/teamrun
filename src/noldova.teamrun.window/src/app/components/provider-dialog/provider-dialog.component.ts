@@ -167,6 +167,7 @@ export class ProviderDialogComponent {
     return Object.isUndefined(kind) || !Object.isNull(this.provider()) ? null : new ProviderWizardRow(kind, store.tools().get(kind.id) ?? null,
       store.installations().get(kind.id) ?? null, store.providers().filter(t => t.kind === kind.id), [], store.toolInstalls().has(kind.id));
   });
+  protected readonly dismissLabel: Signal<string> = computed(() => this.install()?.isInstalling === true ? Resources.closeLabel : Resources.cancelLabel);
   protected readonly kindRefusal: Signal<string | null> = computed(() => [...this.takenKinds().values()].join(" ") || null);
   protected readonly canSave: Signal<boolean> = computed(() => !this.saving() && this.typeKind().length > 0 && !String.isNullOrWhitespace(this.label())
     && !this.addressRefused()

@@ -71,8 +71,9 @@ export class ReplyHistoryHost {
       await Promise.resolve();
   }
 
-  public page(hasEarlier: boolean = false): JsonValue {
-    return new ReplyPage(this.replies.map(t => ReplySummary.fromMessage(t)).toSorted((a, b) => b.preview.sequence - a.preview.sequence), hasEarlier, false).toJson();
+  public page(hasEarlier: boolean = false, hasUnreadable: boolean = false): JsonValue {
+    return new ReplyPage(this.replies.map(t => ReplySummary.fromMessage(t)).toSorted((a, b) => b.preview.sequence - a.preview.sequence), hasEarlier, false, false,
+      hasUnreadable).toJson();
   }
 
   public async waitAsync(milliseconds: number): Promise<void> {
