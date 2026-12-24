@@ -3782,12 +3782,11 @@ export class Resources {
   }
 
   public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
-    const checkpoints = Resources.formatUnusedCheckpoints(folder);
-    return `${checkpoints.charAt(0).toUpperCase()}${checkpoints.slice(1)}, ${size}, are deleted for good. Your own files don't change.`;
+    return `This deletes ${size} of checkpoints${Object.isNull(folder) ? String.empty : ` of ${folder}`} for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.`;
   }
 
   public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
-    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. Restoring files in this project stopped partway, and TeamRun still needs them to finish.`;
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It still needs them to finish putting files back.`;
   }
 
   public static formatUnusedCheckpointsKept(folder: string | null): string {

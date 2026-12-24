@@ -146,7 +146,7 @@ describe("UnusedFilesComponent", () => {
     await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
 
     expect(question.title).toBe("Delete these checkpoints?");
-    expect(question.text).toContain("The checkpoints of shop, 300 MB, are deleted for good. Your own files don't change.");
+    expect(question.text).toContain("This deletes 300 MB of checkpoints of shop for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
     expect(question.confirmLabel).toBe("Delete");
     expect(question.isOpenedOnCancel).toBe(true);
     expect(asked).toBe(0);
@@ -172,7 +172,7 @@ describe("UnusedFilesComponent", () => {
     };
 
     chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
-    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. Restoring files in this project stopped partway, and TeamRun still needs them to finish.", 2);
+    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. It still needs them to finish putting files back.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
     await deleteAsync(1, "TeamRun didn't delete these checkpoints. A project or a chat may use them now.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
