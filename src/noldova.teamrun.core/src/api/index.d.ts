@@ -2467,7 +2467,8 @@ export interface IMessagesService {
   listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
-   * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
+   * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction. When a part of the database is
+   * damaged, a page read without the caller's transaction leaves out what it can't read and says so with `hasUnreadable`.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
    * @param transaction The transaction to read in, or none for its own.
@@ -5748,6 +5749,10 @@ export declare class Resources {
   public static readonly selectPlanReplies: string;
   /** Finds a later reply of the same teammate in the chat with a plan of its own, which replaces an unfinished plan. */
   public static readonly selectLaterPlanReply: string;
+  /** Lists the sequences of a chat's later messages with a plan, oldest first. */
+  public static readonly selectLaterPlanPlaces: string;
+  /** Finds a reply with an unfinished plan that the message at a later sequence replaces. */
+  public static readonly selectPlanReplacedAt: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** The node type colors migration's fixed id: `20261212220000_NodeTypeColors`. */
@@ -9139,6 +9144,18 @@ export declare class Resources {
    * @returns SQL accepting conversation id, exclusive before and after sequences, and limit as parameters.
    */
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string;
+  /**
+   * Formats the Plan panel's query without the check whether a later plan replaced an unfinished one.
+   * @param ascending Whether to list the oldest first.
+   * @returns SQL accepting conversation id, exclusive before and after sequences, and limit as parameters.
+   */
+  public static formatPlanReplyQuery(ascending: boolean): string;
+  /**
+   * Formats the SQL that lists the sequences of a chat's messages between two of them.
+   * @param ascending Whether to list the oldest first.
+   * @returns SQL accepting conversation id and exclusive before and after sequences as parameters.
+   */
+  public static formatReplyPlacesQuery(ascending: boolean): string;
 
   /**
    * A statement that moves the value at JSON path `from` to `to` in `column` of `table`, in the rows that have it and match every filter column's value.
@@ -14531,7 +14548,8 @@ export declare class MessagesService implements IMessagesService {
   public listRepliesEndedAfterAsync(chatId: string, teammateId: string | null, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
-   * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
+   * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction. When a part of the database is
+   * damaged, a page read without the caller's transaction leaves out what it can't read and says so with `hasUnreadable`.
    * @param params Conversation, optional exclusive cursor, and page limit.
    * @param panel The panel whose replies to select.
    * @param transaction The transaction to read in, or none for its own.

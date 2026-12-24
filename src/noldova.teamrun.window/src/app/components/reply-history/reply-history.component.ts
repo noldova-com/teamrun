@@ -71,7 +71,7 @@ export class ReplyHistoryComponent {
   protected readonly selectedId: WritableSignal<string | null> = signal(null);
   protected readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
   protected readonly isEmpty: Signal<boolean> = computed(() =>
-    (this.history.source()?.length() ?? 0) === 0 && !this.history.loading() && Object.isNull(this.history.error()));
+    (this.history.source()?.length() ?? 0) === 0 && !this.history.loading() && !this.history.hasUnreadable() && Object.isNull(this.history.error()));
 
   public constructor() {
     inject(DestroyRef).onDestroy(() => {

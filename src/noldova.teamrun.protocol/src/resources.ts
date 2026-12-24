@@ -616,6 +616,7 @@ export class Resources {
   public static readonly urgentDeliveryField: string = "urgentDelivery";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
   public static readonly ranCommandsField: string = "ranCommands";
+  public static readonly hasUnreadableField: string = "hasUnreadable";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
   public static readonly maximumSubAgentWaitSeconds: number = 50;

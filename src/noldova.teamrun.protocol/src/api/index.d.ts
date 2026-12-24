@@ -3125,6 +3125,10 @@ export declare class Resources {
    */
   public static readonly ranCommandsField: string;
   /**
+   * The hasUnreadableField protocol value.
+   */
+  public static readonly hasUnreadableField: string;
+  /**
    * The countField protocol value.
    */
   public static readonly countField: string;
@@ -15172,13 +15176,19 @@ export declare class ReplyPage {
    */
   public readonly ranCommands: boolean;
   /**
+   * Whether the damaged database kept a message in the part of the chat this page covers from being read, so a reply may be missing; false when
+   * the value lacks it.
+   */
+  public readonly hasUnreadable: boolean;
+  /**
    * Creates a page.
    * @param replies Summaries in descending sequence order, copied on construction.
    * @param hasEarlier Whether older matching replies exist.
    * @param hasLater Whether newer matching replies exist.
    * @param ranCommands Whether any reply of the chat ran a command.
+   * @param hasUnreadable Whether a message couldn't be read, so a reply may be missing.
    */
-  public constructor(replies: readonly ReplySummary[], hasEarlier: boolean, hasLater: boolean, ranCommands?: boolean);
+  public constructor(replies: readonly ReplySummary[], hasEarlier: boolean, hasLater: boolean, ranCommands?: boolean, hasUnreadable?: boolean);
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.

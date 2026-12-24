@@ -311,6 +311,7 @@ export class Resources {
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
   public static readonly planRepliesIndexMigrationId: string = "20261211150000_PlanRepliesIndex";
+  public static readonly selectLaterPlanPlaces: string = "SELECT sequence FROM messageFacts WHERE chatId = ? AND sequence > ? AND hasPlan = 1 ORDER BY sequence";
   public static readonly createPlanRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
@@ -2382,12 +2383,12 @@ export class Resources {
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = `(${Resources.formatHasPlan("m")}`
-    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
-      `json_extract(${Resources.formatStoredJson("m")}, '$.teammateId')`, `json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId')`)}))`
-    + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
+  private static readonly keptPlanPredicate: string =
+    "NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
-    + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
+    + "AND json_type(d.value, '$.parentSequence') IS NULL))";
+  private static readonly planReplyPredicate: string =
+    `(${Resources.formatHasPlan("m")} AND NOT (${Resources.formatReplacedPlan(String.empty)}) AND ${Resources.keptPlanPredicate})`;
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
   private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
@@ -2406,6 +2407,8 @@ export class Resources {
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
+  public static readonly selectPlanReplacedAt: string =
+    `SELECT sequence FROM messages m WHERE m.chatId = ? AND m.sequence = ? AND ${Resources.formatReplacedPlan("AND k.sequence = ? ")}`;
   public static readonly selectPlanReplies: string = "SELECT m.id, m.json AS json FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId "
     + `WHERE f.chatId = ? AND f.hasPlan = 1 AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY f.sequence";
@@ -4382,11 +4385,23 @@ export class Resources {
       + "WHERE total = size OR total <= ?)";
   }
 
+  public static formatReplyPlacesQuery(ascending: boolean): string {
+    return `SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? AND sequence > ? ORDER BY sequence ${ascending ? "ASC" : "DESC"}`;
+  }
+
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
+    return Resources.formatReplyQuery(panel, ascending, Resources.replyPredicates[panel]);
+  }
+
+  public static formatPlanReplyQuery(ascending: boolean): string {
+    return Resources.formatReplyQuery(ReplyPanel.Plan, ascending, `(${Resources.formatHasPlan("m")} AND ${Resources.keptPlanPredicate})`);
+  }
+
+  private static formatReplyQuery(panel: ReplyPanel, ascending: boolean, predicate: string): string {
     return `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", `(SELECT json_group_array(json(d.stored)) FROM ${Resources.formatStoredSteps("m")} d `
       + `WHERE json_extract(d.value, '$.kind') IS NOT '${DetailKind.Text}')`)} AS json FROM ${Resources.formatReplySource(panel)} `
       + `AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
-      + Resources.replyPredicates[panel]
+      + predicate
       + ` ORDER BY ${Resources.replyFacts.has(panel) ? "place" : "sequence"} ${ascending ? "ASC" : "DESC"} LIMIT ?`;
   }
 
@@ -4691,8 +4706,13 @@ export class Resources {
       + `${text} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), 0) = 0 END)`;
   }
 
-  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
-    return `SELECT 1 FROM messageFacts k CROSS JOIN messages n ON n.id = k.messageId WHERE k.chatId = ${chatId} AND k.sequence > ${sequence} AND k.hasPlan = 1 `
+  private static formatReplacedPlan(place: string): string {
+    return `${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
+      `json_extract(${Resources.formatStoredJson("m")}, '$.teammateId')`, `json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId')`, place)})`;
+  }
+
+  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string, place: string = String.empty): string {
+    return `SELECT 1 FROM messageFacts k CROSS JOIN messages n ON n.id = k.messageId WHERE k.chatId = ${chatId} AND k.sequence > ${sequence} ${place}AND k.hasPlan = 1 `
       + `AND json_extract(${Resources.formatStoredJson("n")}, '$.author') = '${MessageAuthor.Provider}' `
       + `AND json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS ${teammateId} `
       + `AND (json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS NOT NULL OR json_extract(${Resources.formatStoredJson("n")}, '$.provenance.providerId') IS ${providerId}) `

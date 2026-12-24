@@ -32,6 +32,8 @@ import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { MessageRow } from "../../models/message-row.js";
 import { MovedMessages } from "../../models/moved-messages.js";
+import { ReplyPageRead } from "../../models/reply-page-read.js";
+import { ReplyRows } from "../../models/reply-rows.js";
 import { WaitingPlace } from "../../models/waiting-place.js";
 import { WrittenFolders } from "../../models/written-folders.js";
 import { Resources } from "../../resources.js";
@@ -271,25 +273,43 @@ export class MessagesService implements IMessagesService {
 
   public async replyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
     if (Object.isUndefined(transaction))
-      return this.table.readInTransactionAsync(t => this.replyPageAsync(params, panel, t));
+      return DatabaseDamage.recoverAsync(() => this.table.readInTransactionAsync(t => this.readReplyPageAsync(params, panel, t)),
+        () => this.readReplyPageAsync(params, panel));
+    return this.readReplyPageAsync(params, panel, transaction);
+  }
+
+  private async readReplyPageAsync(params: MessagePageParams, panel: ReplyPanel, transaction?: SqlTransaction): Promise<ReplyPage> {
     const ascending = !Object.isNull(params.afterSequence);
-    const records = await this.table.queryAsync(new MessageQuery(Resources.formatReplyPageQuery(panel, ascending),
-      [params.chatId, params.beforeSequence ?? Resources.maximumReplySequence, params.afterSequence ?? -1, params.limit + 1],
-      MessageReach.ofChat(params.chatId)), transaction);
-    const more = records.length > params.limit;
-    const replies = this.table.reader.readAll(records.slice(0, params.limit)).map(t => ReplySummary.fromMessage(t));
+    const rowsAsync = (before: number, after: number, limit: number): Promise<ReplyRows> =>
+      this.replyRowsAsync(new ReplyPageRead(params.chatId, panel, before, after, limit, ascending), transaction);
+    const rows = await rowsAsync(params.beforeSequence ?? Resources.maximumReplySequence, params.afterSequence ?? -1, params.limit + 1);
+    const more = rows.records.length > params.limit;
+    const replies = this.table.reader.readAll(rows.records.slice(0, params.limit)).map(t => ReplySummary.fromMessage(t));
     if (ascending)
       replies.reverse();
     const newest = replies[0]?.preview.sequence;
     const oldest = replies.at(-1)?.preview.sequence;
-    const ranCommands = panel === ReplyPanel.Changes
-      && (await this.table.queryAsync(new MessageQuery(Resources.selectCommandReply, [params.chatId], MessageReach.none), transaction)).length > 0;
+    const commands = panel === ReplyPanel.Changes ? await this.commandRowsAsync(params.chatId, transaction) : new ReplyRows([], false);
+    const ranCommands = commands.records.length > 0;
+    const hasUnreadable = rows.hasUnreadable || commands.hasUnreadable;
     if (Object.isUndefined(newest) || Object.isUndefined(oldest))
-      return new ReplyPage([], false, false, ranCommands);
-    const existsAsync = async (before: number, after: number): Promise<boolean> => (await this.table.queryAsync(new MessageQuery(Resources.formatReplyPageQuery(panel, ascending),
-      [params.chatId, before, after, 1], MessageReach.ofChat(params.chatId)), transaction)).length > 0;
+      return new ReplyPage([], false, false, ranCommands, hasUnreadable);
+    const existsAsync = async (before: number, after: number): Promise<boolean> => (await rowsAsync(before, after, 1)).records.length > 0;
     return new ReplyPage(replies, ascending ? await existsAsync(oldest, -1) : more,
-      ascending ? more : await existsAsync(Resources.maximumReplySequence, newest), ranCommands);
+      ascending ? more : await existsAsync(Resources.maximumReplySequence, newest), ranCommands, hasUnreadable);
+  }
+
+  private async replyRowsAsync(read: ReplyPageRead, transaction?: SqlTransaction): Promise<ReplyRows> {
+    return Object.isUndefined(transaction) ? this.pages.readRepliesAsync(read) : new ReplyRows(await this.table.queryAsync(read.query, transaction), false);
+  }
+
+  private async commandRowsAsync(chatId: string, transaction?: SqlTransaction): Promise<ReplyRows> {
+    const readAsync = async (): Promise<ReplyRows> =>
+      new ReplyRows(await this.table.queryAsync(new MessageQuery(Resources.selectCommandReply, [chatId], MessageReach.none), transaction), false);
+    return Object.isUndefined(transaction) ? DatabaseDamage.recoverAsync(readAsync, error => {
+      this.table.reader.noteUnreadable(chatId, error);
+      return Promise.resolve(new ReplyRows([], true));
+    }) : readAsync();
   }
 
   public async findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null> {
