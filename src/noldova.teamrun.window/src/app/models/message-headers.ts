@@ -104,7 +104,7 @@ export class MessageHeaders {
       case MessageAuthor.User:
         return Object.isNull(message.sender) ? Resources.personAuthorId : message.sender.teammateId ?? MessageHeaders.shownNameOf(message.sender);
       case MessageAuthor.Provider:
-        return message.teammateId ?? this.formatter.authorLabel(message, this.store.kinds(), this.store.providers());
+        return this.formatter.replyAuthorId(message, this.store.kinds(), this.store.providers());
       default:
         return Resources.moduleId;
     }

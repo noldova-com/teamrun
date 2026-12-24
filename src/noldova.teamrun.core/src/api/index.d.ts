@@ -244,14 +244,14 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 /**
- * What came of bringing one of a message's stored values back.
+ * What came of bringing back one of a message's stored values or steps.
  */
 export declare enum ValueReturn {
-  /** The database holds the value already, or the message no longer uses it. */
+  /** The database holds the value already or can read the step, or the message no longer has it. */
   Whole = "Whole",
-  /** The value was missing and is written. */
+  /** The value was missing, or the step couldn't be read, and it is written. */
   Back = "Back",
-  /** The value is missing, and there is nothing to write. */
+  /** The value is missing or the step can't be read, and there is nothing to write. */
   Lost = "Lost"
 }
 
@@ -5291,6 +5291,8 @@ export declare class Resources {
   public static readonly isOpenReply: string;
   /** The statuses of a reply still under way, whose stored values stay in its message until it settles. */
   public static readonly openMessageStatuses: readonly MessageStatus[];
+  /** The statuses of a message that has ended, so its steps don't change any more. */
+  public static readonly endedMessageStatuses: readonly MessageStatus[];
   /** Whether an approval is an approved question whose answer hasn't reached its provider. */
   public static readonly isUnsentAnswer: string;
   /**
@@ -5463,6 +5465,19 @@ export declare class Resources {
   public static readonly selectOneMessageJson: string;
   /** Reads the steps of an open reply, by its message's id: `json`. */
   public static readonly selectStepJson: string;
+  /** Reads one step of an open reply, by its message's id and the step's place: `json`. */
+  public static readonly selectOneStepJson: string;
+  /** Writes a message's JSON and nothing else of its row, by its id. */
+  public static readonly repairMessage: string;
+  /** The field of a listed step that holds its place among its message's steps. */
+  public static readonly stepField: string;
+  /** The fields that tell whether two steps are the same one. */
+  public static readonly stepIdentityFields: readonly string[];
+  /**
+   * Makes the JSON of a message with one step and nothing else.
+   * @param json The step's JSON.
+   */
+  public static formatOnlyStep(json: string): string;
   /** Finds the row that holds the value of a hash: `id`. */
   public static readonly selectStoredContentId: string;
   /** Lists the tables a database has: `name`. */
@@ -5613,6 +5628,8 @@ export declare class Resources {
   public static readonly waitingMessageNotSent: string;
   /** Says, in the log, that a saved message or approval couldn't be read whole. */
   public static formatStoredMessageUnreadable(id: string, reason: string): string;
+  /** Says, in the log, how many of a saved message's steps couldn't be read whole. */
+  public static formatUnreadableSteps(id: string, count: number, all: number): string;
   /**
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
@@ -5847,6 +5864,14 @@ export declare class Resources {
    * Saves a message's row of `messageFacts`, taking `MessageFacts.values`, and leaves a row that already says the same alone.
    */
   public static readonly saveMessageFacts: string;
+  /** The id of {@link WrittenFoldersMigration}. */
+  public static readonly writtenFoldersMigrationId: string;
+  /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
+  public static readonly addWrittenFolders: string;
+  /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
+  public static readonly writtenFoldersColumn: string;
+  /** Saves the folders of one message by its id, or null, which has them worked out again. */
+  public static readonly saveWrittenFolders: string;
   /** Removes a message's text from `messageText`, by the message's id. */
   public static readonly removeMessageText: string;
   /** Removes a message's text from `messageText`, by the message's id, unless it is the given text. */
@@ -5907,7 +5932,7 @@ export declare class Resources {
    */
   public static readonly firstSearchStepRows: number;
   /**
-   * Number of replies in the first step of a read of a chat's written folders, and the most a later step reads as the steps adapt to their time.
+   * Number of replies in the first step that saves the folders of a chat's older replies, and the most a later step reads as the steps adapt to their time.
    */
   public static readonly firstWrittenStepReplies: number;
   public static readonly maximumWrittenStepReplies: number;
@@ -6998,17 +7023,17 @@ export declare class Resources {
    */
   public static readonly selectTeammateDocumentReplies: string;
   /**
-   * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
-   * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
-   * a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages come
-   * after, and the most messages to read.
+   * A chat's messages whose JSON names a changed file and whose folders `messageFacts` doesn't hold yet, by id, in sequence order: it walks the
+   * chat's sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can
+   * name a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages
+   * come after, and the most messages to read.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
-   * One message of a chat, by its id, with its chat and working folder, and as JSON only the `details` that can name a file; its parameters
-   * are the chat's id and the message's id. A message of another chat gives no row.
+   * The saved folders of a chat's messages that may have changed a file, with the chat and its working folder, in sequence order, reading no
+   * message. Its parameters are the chat's id and the id of the one message to read, or null for all of them. A message of another chat gives no row.
    */
-  public static readonly selectChatWrittenReply: string;
+  public static readonly selectWrittenFolders: string;
   /**
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
@@ -9381,6 +9406,13 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+  /**
+   * Says how the repair of steps that couldn't be read went, without any content.
+   * @param backCount How many steps it brought back.
+   * @param lost The ids of the messages of those that didn't come back, by their kind.
+   * @returns The line.
+   */
+  public static formatDamagedSteps(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
 
   /**
    * Names the kind of a stored value, without its content.
@@ -11696,7 +11728,7 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
-/** Where missing stored values are read from, such as an older backup. */
+/** Where missing stored values and steps that can't be read are taken from, such as an older backup. */
 export interface IStoredContentSource {
   /**
    * Reads a value.
@@ -11706,6 +11738,16 @@ export interface IStoredContentSource {
    * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
    */
   read(messageId: string, hash: string): PreparedContent | null;
+
+  /**
+   * Reads a step.
+   * @param messageId The id of its message.
+   * @param place Its place among the message's steps, from 0.
+   * @returns The step as JSON with its stored values put back, or `null` when the source doesn't hold it, can't read all of it, or holds the message
+   * from before it ended, when the step may have been half written.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a step that can't be read.
+   */
+  readStep(messageId: string, place: number): JsonValue | null;
 }
 
 /**
@@ -11731,6 +11773,16 @@ export declare class BackupContents implements IStoredContentSource {
 
   /** @inheritdoc */
   public read(messageId: string, hash: string): PreparedContent | null;
+
+  /** @inheritdoc */
+  public readStep(messageId: string, place: number): JsonValue | null;
+
+  /**
+   * Reads whether the backup's row of a message has the same JSON, byte for byte.
+   * @param messageId The message's id.
+   * @param json The JSON to compare with.
+   */
+  public hasSameMessage(messageId: string, json: string): boolean;
 }
 
 /** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
@@ -11743,7 +11795,7 @@ export declare class StoppedBackupStore {
   public saveAsync(stoppedSince: string): Promise<void>;
 }
 
-/** Lists the stored values a newer backup lacks and an older one holds. */
+/** Lists the stored values a newer backup lacks and the steps it can't read, when an older one holds them. */
 export declare class MissingValues {
   /**
    * The program that writes what `read` gives, one line for each value: `node -e` runs it with the newer backup's path in `process.argv[1]` and
@@ -11756,13 +11808,15 @@ export declare class MissingValues {
    * @param newer The newer backup's path.
    * @param older The older backup's path, which may have the schema from before a migration.
    * @returns For each value a message of the newer backup uses and lacks and the older one holds, an object as JSON with
-   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind.
+   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind; for each step it can't read and the older one can, one with
+   * `Resources.messageIdColumn`, the step's place in `Resources.stepField` and its kind.
    */
   public static read(newer: string, older: string): Generator<string>;
 }
 
 /**
- * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ * Brings back the stored values that messages use and `messageContents` no longer holds, and the steps that can't be read, neither of which SQLite's
+ * own check finds.
  */
 export declare class MissingValuesRepair {
   /**
@@ -11773,14 +11827,58 @@ export declare class MissingValuesRepair {
   public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
 
   /**
-   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
-   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * Writes the missing values and the steps back, each in a transaction of its own that decides whether the message still uses the value and still
+   * lacks it, or still can't read the step, so a crash leaves each whole or missing, one written meanwhile stays and a deleted message stays deleted.
    * @param missing What `MissingValues.script` wrote.
    * @param source Where to read the values.
    * @param signal Stops before the next value.
-   * @returns A promise of how many values came back, which resolves when it is done or stopped.
+   * @returns A promise of how many values and steps came back, which resolves when it is done or stopped.
    */
   public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number>;
+}
+
+/** Counts what came of a repair, without any content. */
+export declare class RepairTally {
+  /** How many came back. */
+  public get backCount(): number;
+  /** The ids of the messages of those that didn't, by their kind. */
+  public get lost(): ReadonlyMap<string, readonly string[]>;
+  /** Whether nothing came back and nothing was lost. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Adds one.
+   * @param result What came of it; `Whole` counts nothing.
+   * @param name What tells it from others; one that is lost counts once however often it is added.
+   * @param kind Its kind.
+   * @param messageId The id of its message.
+   */
+  public add(result: ValueReturn, name: string, kind: string, messageId: string): void;
+}
+
+/** Tells the steps of a stored message that can't be read, and finds the same step in an older backup. */
+export declare class DamagedSteps {
+  /**
+   * Reads whether a step can't be read, whether or not its stored values are there.
+   * @param step The step's stored JSON value.
+   */
+  public static isDamaged(step: JsonValue): boolean;
+
+  /**
+   * Puts a step's stored values back.
+   * @param step The step's stored JSON value.
+   * @param data The bytes of the values as hexadecimal digits, by hash.
+   * @returns The step, or `null` when it can't be read or lacks a value.
+   */
+  public static wholeOf(step: JsonValue, data: ReadonlyMap<string, string>): JsonValue | null;
+
+  /**
+   * Reads whether two steps at the same place of the same message are the same step: of `Resources.stepIdentityFields`, at most one differs, since
+   * damage changes one place.
+   * @param damaged The step that can't be read.
+   * @param whole The step from the older backup.
+   */
+  public static isSame(damaged: JsonValue, whole: JsonValue): boolean;
 }
 
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
@@ -11895,6 +11993,29 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the steps in a message's JSON as they are stored; JSON that can't be read has none. */
+  public static stepsOf(json: string): readonly JsonValue[];
+
+  /** Reads whether a stored step has its long values stored apart. */
+  public static isShortened(step: JsonValue): boolean;
+
+  /** Reads whether a shortened step still is what its own hash says. */
+  public static isAsStored(step: JsonValue): boolean;
+
+  /** Lists the hashes of the stored values a stored step names. */
+  public static contentsOf(step: JsonValue): ReadonlySet<string>;
+
+  /**
+   * Puts a stored step's values back.
+   * @param step The step's stored JSON value.
+   * @param data The bytes of the values as hexadecimal digits, by hash.
+   * @returns The step, or one of its `unreadableFormsOf` when it can't be put together.
+   */
+  public static wholeStepOf(step: JsonValue, data: ReadonlyMap<string, string>): JsonValue;
+
+  /** Reads a field of a JSON value; a value that isn't an object has none. */
+  public static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined;
 
   /** Lists the hashes of the stored values a message's JSON names, each once. */
   public static hashesOf(json: string): readonly string[];
@@ -13230,7 +13351,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param missing What `MissingValues.script` wrote.
    * @param source Where to read the values.
    * @param signal Stops before the next value.
-   * @returns A promise of how many values came back, which resolves when it is done or stopped.
+   * @returns A promise of how many values and steps came back, which resolves when it is done or stopped.
    */
   public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number>;
 
@@ -13506,9 +13627,10 @@ export declare class DriveTargets {
    * @param executeAsync Runs a program and gives what it printed; `DriveTargets.runAsync` by default.
    * @param systemRoot Windows' own folder; `DriveTargets.systemRootOf` this process's environment by default.
    * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
+   * @param stopped Ends every question as soon as it aborts, with the program that asks, and starts none after that; by default nothing does.
    */
   public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
-    limit?: number);
+    limit?: number, stopped?: AbortSignal | null);
 
   /**
    * Runs a program without a shell.
@@ -13599,25 +13721,35 @@ export declare class DriveList {
 
 /**
  * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
- * nothing.
+ * nothing. It asks Windows only between `start` and `stop`, which the runtime part calls, so that no program it asks with outlives the part.
  */
 export declare class KnownDrives {
   /**
-   * The drives the whole runtime uses.
+   * The drives the whole runtime uses, started and stopped by the runtime part.
    */
   public static readonly shared: KnownDrives;
 
   /**
    * Initializes the drives, none of them known but Windows' own.
-   * @param listAsync Lists the drives; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
+   * @param listAsync Lists the drives until its signal aborts; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
    * @param platform The platform, as `process.platform` names it, which it is by default.
    * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
    * @param now Gives the time in milliseconds; a clock that never goes back by default.
-   * @param isLocalAsync Tells whether a drive the list lacks is one of this computer, or `null` without an answer;
+   * @param isLocalAsync Tells, until its signal aborts, whether a drive the list lacks is one of this computer, or `null` without an answer;
    * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
    */
-  public constructor(listAsync?: () => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
-    isLocalAsync?: (letter: string) => Promise<boolean | null>);
+  public constructor(listAsync?: (stopped: AbortSignal) => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
+    isLocalAsync?: (letter: string, stopped: AbortSignal) => Promise<boolean | null>);
+
+  /**
+   * Lets it ask Windows from now on. It asks nothing yet, and does nothing when it's started already or off Windows.
+   */
+  public start(): void;
+
+  /**
+   * Ends the questions that run, with the programs that ask them, and forgets the drives. It asks nothing until it's started again.
+   */
+  public stop(): void;
 
   /**
    * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
@@ -13635,8 +13767,8 @@ export declare class KnownDrives {
   public learnAsync(letter: string): Promise<void>;
 
   /**
-   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails
-   * leaves no drive known.
+   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds, or it isn't
+   * started. A read that fails leaves no drive known.
    * @returns A promise that settles once the running read ends, at once when none runs; it never fails.
    */
   public refreshAsync(): Promise<void>;
@@ -14517,9 +14649,9 @@ export declare class MessagesService implements IMessagesService {
    * @param isShown Whether the window shows the chat, so its read goes ahead of the waiting ones; `false` by default.
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
-   * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
-   * work gets as much time after each step as it took. Such reads run one after another in the order they were asked for, a shown
-   * chat's first. With a reply, it is one query by its id, at once.
+   * @remarks It reads the folders each reply was saved with, and no message. Replies saved by a version that didn't keep them get theirs first, once:
+   * a few at a time, from the steps that can name a file, and other work gets as much time after each step as it took. Such chats
+   * take turns, a step each, a shown chat all of its steps first, so a large chat holds up no other, and a chat whose folders are all saved waits for none.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
@@ -20252,6 +20384,32 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the column `writtenFolders` to `messageFacts`, reading no message: a chat's older replies get their folders when they are first asked for. */
+export declare class WrittenFoldersMigration extends SqlMigration {
+  /** Uses the fixed written folders migration id. */
+  public constructor();
+
+  /** Adds the column. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The folders of the files that steps changed, each once, in the order a file was last changed in it. */
+export declare class WrittenFolders {
+  /** Every folder, in order. */
+  public get all(): readonly string[];
+  /**
+   * The folders of the files the steps changed, as the JSON of a `ChatWrittenFolders`, each as the step names it: a relative one stays relative,
+   * since the chat's working folder can change. The chat's scratch folder is left out.
+   */
+  public static formatOf(details: readonly MessageDetail[]): string;
+  /**
+   * Adds a reply's folders after those of the replies before it.
+   * @param json What `formatOf` gave, or null for a reply whose folders aren't known, which adds none.
+   * @param base The chat's working folder, which a relative folder is resolved against.
+   */
+  public addStored(json: string | null, base: string): void;
+}
+
 /** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
 export declare class KeptRepliesMigration extends SqlMigration {
   /** Uses the fixed kept replies migration id. */
@@ -20317,6 +20475,8 @@ export declare class MessageFacts {
   public readonly hasSubAgent: number;
   public readonly hasRunningSubAgent: number;
   public readonly hasWrites: number;
+  /** The folders its steps wrote in, as `WrittenFolders.formatOf` gives them; null when no step names a file, or when a step couldn't be read. */
+  public readonly writtenFolders: string | null;
   public readonly isOpen: boolean;
   public readonly text: string | null;
   public constructor(message: Message);
@@ -20612,13 +20772,23 @@ export declare class MessageTable {
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /**
-   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed. Unless the value is lost, the
+   * folders the message wrote in count as not known, since they were worked out without its step, and the next one who asks works them out again.
    * @param messageId The message's id.
    * @param hash The value's hash.
    * @param content What to store, or `null` when there is nothing.
    * @returns A promise of what came of it; `Whole` when the message is gone.
    */
   public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
+  /**
+   * Writes a step that can't be read as an older backup has it, in a transaction of its own, and adds the message's `Update` to the change feed. A
+   * step that can be read is never written.
+   * @param messageId The message's id.
+   * @param place The step's place among the message's steps, from 0.
+   * @param whole The step with its stored values put back, or `null` when there is none.
+   * @returns A promise of what came of it; `Whole` when the message or the step is gone or the step can be read.
+   */
+  public bringStepBackAsync(messageId: string, place: number, whole: JsonValue | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */

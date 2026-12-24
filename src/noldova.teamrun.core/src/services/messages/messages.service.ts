@@ -23,6 +23,7 @@ import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ClearedPlan } from "../../models/cleared-plan.js";
 import { FoldedReply } from "../../models/folded-reply.js";
+import { FolderStep } from "../../models/folder-step.js";
 import { HeldContent } from "../../models/held-content.js";
 import { CutEntry } from "../../models/cut-entry.js";
 import { HeldCut } from "../../models/held-cut.js";
@@ -32,6 +33,7 @@ import { MessageReach } from "../../models/message-reach.js";
 import { MessageRow } from "../../models/message-row.js";
 import { MovedMessages } from "../../models/moved-messages.js";
 import { WaitingPlace } from "../../models/waiting-place.js";
+import { WrittenFolders } from "../../models/written-folders.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
@@ -381,45 +383,48 @@ export class MessagesService implements IMessagesService {
   }
 
   public async listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown: boolean = false): Promise<ChatWrittenFolders> {
-    const folders = new Set<string>();
-    if (Object.isNull(messageId))
-      await this.folderReads.runAsync(() => this.addChatFoldersAsync(chatId, folders), isShown);
-    else {
-      const query = new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
-      this.addWrittenFolders(await this.table.queryAsync(query), folders);
+    let records = await this.selectFoldersAsync(chatId, messageId);
+    if (records.some(t => Object.isNull(t.readNullableString(Resources.writtenFoldersColumn)))) {
+      await this.saveChatFoldersAsync(chatId, isShown);
+      records = await this.selectFoldersAsync(chatId, messageId);
     }
-    return new ChatWrittenFolders([...folders]);
-  }
-
-  private async addChatFoldersAsync(chatId: string, folders: Set<string>): Promise<void> {
-    let after = -1;
-    let replies = Resources.firstWrittenStepReplies;
-    for (;;) {
-      let started = 0;
-      const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId));
-      const records = await this.table.readInTransactionAsync(t => {
-        started = performance.now();
-        return this.table.queryAsync(query, t);
-      });
-      this.addWrittenFolders(records, folders);
-      const elapsed = performance.now() - started;
-      await this.pace.shareAsync(elapsed);
-      const last = records.at(-1);
-      if (Object.isUndefined(last) || records.length < replies)
-        return;
-      after = last.readInteger(Resources.sequenceColumn);
-      replies = StepPace.next(replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, elapsed);
-    }
-  }
-
-  private addWrittenFolders(records: readonly DataRecord[], folders: Set<string>): void {
+    const written = new WrittenFolders();
     for (const record of records)
-      for (const detail of this.table.reader.readDetails(record))
-        for (const file of MessagesService.fileChanges.pathsIn([detail])) {
-          const folder = path.dirname(path.resolve(this.folderOf(record), file));
-          folders.delete(folder);
-          folders.add(folder);
-        }
+      written.addStored(record.readNullableString(Resources.writtenFoldersColumn), this.folderOf(record));
+    return new ChatWrittenFolders(written.all);
+  }
+
+  private selectFoldersAsync(chatId: string, messageId: string | null): Promise<readonly DataRecord[]> {
+    return this.table.queryAsync(new MessageQuery(Resources.selectWrittenFolders, [chatId, messageId], MessageReach.none));
+  }
+
+  private async saveChatFoldersAsync(chatId: string, isShown: boolean): Promise<void> {
+    let step: FolderStep | null = new FolderStep(-1, Resources.firstWrittenStepReplies);
+    while (!Object.isNull(step)) {
+      const next: FolderStep = step;
+      step = await this.folderReads.runAsync(() => this.saveFolderStepAsync(chatId, next), isShown);
+    }
+  }
+
+  private async saveFolderStepAsync(chatId: string, step: FolderStep): Promise<FolderStep | null> {
+    let started = 0;
+    const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, step.after, step.replies], MessageReach.ofChat(chatId));
+    const records = await this.table.readInTransactionAsync(async t => {
+      started = performance.now();
+      return this.saveFoldersAsync(await this.table.queryAsync(query, t), t);
+    });
+    const elapsed = performance.now() - started;
+    await this.pace.shareAsync(elapsed);
+    const last = records.at(-1);
+    return Object.isUndefined(last) || records.length < step.replies ? null : new FolderStep(last.readInteger(Resources.sequenceColumn),
+      StepPace.next(step.replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, elapsed));
+  }
+
+  private async saveFoldersAsync(records: readonly DataRecord[], transaction: SqlTransaction): Promise<readonly DataRecord[]> {
+    for (const record of records)
+      await transaction.executeAsync(new SqlQuery(Resources.saveWrittenFolders,
+        [WrittenFolders.formatOf(this.table.reader.readDetails(record)), record.readString(Resources.idColumn)]));
+    return records;
   }
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {

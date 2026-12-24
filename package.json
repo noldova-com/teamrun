@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun",
-  "version": "0.0.37",
+  "version": "0.0.38",
   "teamrun": {
     "protocolVersion": "0.2"
   },
@@ -74,7 +74,7 @@
     "@noldova/computer-use.runtime": "0.0.8",
     "@noldova/context.testing": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@openai/codex": "0.179.0",
+    "@openai/codex": "0.180.0",
     "@types/node": "26.6.12",
     "typescript": "6.0.3"
   },

@@ -1036,6 +1036,7 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly stretchLength: number = 25;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";

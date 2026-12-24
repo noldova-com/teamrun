@@ -792,6 +792,7 @@ export class Resources {
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
   public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  public static readonly endedMessageStatuses: readonly MessageStatus[] = Object.values(MessageStatus).filter(t => !Resources.openMessageStatuses.includes(t));
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
@@ -987,6 +988,11 @@ export class Resources {
   public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
   public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
+  public static readonly selectOneStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ? AND position = ?";
+  public static readonly repairMessage: string = "UPDATE messages SET json = ? WHERE id = ?";
+  public static readonly stepField: string = "step";
+  public static readonly stepIdentityFields: readonly string[] =
+    [ProtocolResources.sequenceField, ProtocolResources.kindField, ProtocolResources.createdAtField];
   public static readonly selectStoredContentId: string = "SELECT id FROM messageContents WHERE hash = ?";
   public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
   public static readonly messageContentsTable: string = "messageContents";
@@ -1629,9 +1635,14 @@ export class Resources {
   public static readonly messageFactsMigrationId: string = "20261221210000_MessageFacts";
   public static readonly messageFactsTable: string = "messageFacts";
   public static readonly saveMessageFacts: string =
-    `INSERT INTO messageFacts (${Resources.formatFactColumns()}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (messageId) DO UPDATE `
-    + `SET (${Resources.formatAnswerColumns(String.empty)}) = (${Resources.formatAnswerColumns("excluded.")})`
-    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}) IS NOT (${Resources.formatAnswerColumns("excluded.")})`;
+    `INSERT INTO messageFacts (${Resources.formatFactColumns()}, writtenFolders) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `
+    + "ON CONFLICT (messageId) DO UPDATE "
+    + `SET (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) = (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`
+    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) IS NOT (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`;
+  public static readonly writtenFoldersMigrationId: string = "20261224040000_WrittenFolders";
+  public static readonly addWrittenFolders: string = "ALTER TABLE messageFacts ADD COLUMN writtenFolders TEXT";
+  public static readonly writtenFoldersColumn: string = "writtenFolders";
+  public static readonly saveWrittenFolders: string = "UPDATE messageFacts SET writtenFolders = ? WHERE messageId = ?";
   public static readonly removeMessageText: string = "DELETE FROM messageText WHERE rowid = (SELECT m.rowid FROM messages m WHERE m.id = ?)";
   public static readonly removeChangedMessageText: string = `${Resources.removeMessageText} AND text IS NOT ?`;
   public static readonly addMissingMessageText: string = "INSERT INTO messageText (rowid, text) SELECT m.rowid, ? FROM messages m "
@@ -2340,6 +2351,10 @@ export class Resources {
   public static readonly resumedWithoutSession: string = "A turn that resumed a native session names that session.";
   public static readonly contextWindowUnavailable: string = "This model doesn't take a chosen context window.";
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
+  public static readonly selectWrittenFolders: string =
+    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
   private static foldTable: ReadonlyMap<string, string> | null = null;
   private static readonly endingSpacePattern: RegExp = /\s+/gu;
   private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
@@ -2375,7 +2390,7 @@ export class Resources {
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
-  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json("
+  private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
     + "iif(json_type(d.value, '$.payload.changes') = 'array' OR "
     + `${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
     + "json_object('sequence', json_extract(d.value, '$.sequence'), 'kind', json_extract(d.value, '$.kind'), 'text', '', "
@@ -2383,15 +2398,11 @@ export class Resources {
     + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
     + "'notebook_path', json_extract(d.value, '$.payload.input.notebook_path'))))))) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
-    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json, `
-    + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
+    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json `
     + "FROM ";
-  private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
   public static readonly selectChatWrittenReplies: string =
-    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId ${Resources.writingFolder}`
-    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 ORDER BY f.sequence LIMIT ?";
-  public static readonly selectChatWrittenReply: string = `${Resources.writingDetails}messages m ${Resources.writingFolder}`
-    + "WHERE m.chatId = ? AND m.id = ?";
+    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
+    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 AND f.writtenFolders IS NULL ORDER BY f.sequence LIMIT ?";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
@@ -2895,10 +2906,26 @@ export class Resources {
     return `${kind} damaged in the older backup`;
   }
 
+  public static formatOnlyStep(json: string): string {
+    return `{"${ProtocolResources.detailsField}":[${json}]}`;
+  }
+
+  public static formatUnreadableSteps(id: string, count: number, all: number): string {
+    return `${count} of the ${all} steps of the saved message ${id} couldn't be read whole.`;
+  }
+
+  public static formatDamagedSteps(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("steps that couldn't be read", backCount, lost);
+  }
+
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("saved values missing", backCount, lost);
+  }
+
+  private static formatRepair(what: string, backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
     const lostCount = [...lost.values()].reduce((sum, t) => sum + t.length, 0);
     const kinds = [...lost].map(([kind, messageIds]) => ` ${kind}: ${messageIds.length}, first in message ${String(messageIds[0])}.`).join(String.empty);
-    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
+    return `The daily backup found ${backCount + lostCount} ${what}: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
   }
 
   public static formatMessageNotShortened(reason: string): string {

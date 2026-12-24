@@ -51,6 +51,32 @@ export class StoredValues {
       ? [Resources.unreadableField, Resources.missingField].map(t => StoredValues.kept(detail, t)) : [detail];
   }
 
+  public static stepsOf(json: string): readonly JsonValue[] {
+    return StoredValues.detailsOf(StoredValues.valueOf(json));
+  }
+
+  public static isShortened(step: JsonValue): boolean {
+    return Resources.storedFields.some(t => !Object.isUndefined(StoredValues.fieldOf(step, t)));
+  }
+
+  public static isAsStored(step: JsonValue): boolean {
+    return StoredValues.fieldOf(step, Resources.storedHashField) === StoredValues.hashOf(step);
+  }
+
+  public static contentsOf(step: JsonValue): ReadonlySet<string> {
+    const hashes = new Set<string>();
+    StoredValues.collectHashes([step], hashes);
+    return hashes;
+  }
+
+  public static wholeStepOf(step: JsonValue, data: ReadonlyMap<string, string>): JsonValue {
+    return StoredValues.expandedDetail(step, StoredValues.unpacked(data));
+  }
+
+  public static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined {
+    return StoredValues.objectOf(value)[name];
+  }
+
   public static hashesOf(json: string): readonly string[] {
     return [...StoredValues.kindsOf(json).keys()];
   }
@@ -171,9 +197,7 @@ export class StoredValues {
   }
 
   public static async expandDetailAsync(detail: JsonValue, transaction: SqlTransaction): Promise<JsonValue> {
-    const hashes = new Set<string>();
-    StoredValues.collectHashes([detail], hashes);
-    return StoredValues.expandedDetail(detail, await StoredValues.readAsync([...hashes], transaction));
+    return StoredValues.expandedDetail(detail, await StoredValues.readAsync([...StoredValues.contentsOf(detail)], transaction));
   }
 
   private static async readAsync(hashes: readonly string[], source: SqlConnection | SqlTransaction,
@@ -234,7 +258,7 @@ export class StoredValues {
       expanded = Array.isArray(path) && !Object.isUndefined(value)
         ? StoredValues.replaced(expanded, path, 0, value) : undefined;
     }
-    if (StoredValues.fieldOf(detail, Resources.storedHashField) !== StoredValues.hashOf(detail))
+    if (!StoredValues.isAsStored(detail))
       return StoredValues.kept(detail, Resources.unreadableField);
     return Object.isUndefined(expanded) ? StoredValues.kept(detail, Resources.missingField) : expanded;
   }
@@ -409,14 +433,6 @@ export class StoredValues {
       for (const content of StoredValues.listOf(stored).map(t => StoredValues.fieldOf(t, Resources.contentField)))
         if (Object.isString(content))
           hashes.add(content);
-  }
-
-  private static isShortened(detail: JsonValue): boolean {
-    return Resources.storedFields.some(t => !Object.isUndefined(StoredValues.fieldOf(detail, t)));
-  }
-
-  private static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined {
-    return StoredValues.objectOf(value)[name];
   }
 
   private static objectOf(value: JsonValue | undefined): JsonObject {
