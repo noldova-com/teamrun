@@ -68,6 +68,8 @@ export class MentionResolver {
   }
 
   private static findIn(text: string, available: readonly TeammateMention[], skipsQuotes: boolean): readonly MentionSpan[] {
+    if (!text.includes(Resources.mentionMarker))
+      return [];
     const ids = new Map(available.map(t => [t.teammateId, t]));
     const names = new Map(available.map(t => [TeammateName.key(t.name), t]));
     const firstWords = MentionResolver.firstWordsOf(available);

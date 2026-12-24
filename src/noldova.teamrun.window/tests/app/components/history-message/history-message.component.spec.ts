@@ -4575,6 +4575,23 @@ describe("HistoryMessageComponent", () => {
     expect(messageView().references()).toBe(source);
   });
 
+  it("keeps the names its text marks and its runs while the reply is written, so the blocks already drawn aren't checked again, and takes a name once the text gives it", async () => {
+    new TeammateFixture(context);
+    await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
+    const written = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, text)]);
+    render(written("I hand this to @Bob"));
+    const read = (): readonly unknown[] => [messageView().mentions(), messageView().shellRunStates(), messageView().shellRunOutputs()];
+    const first = read();
+
+    await show(written("I hand this to @Bob and wait."));
+    const next = read();
+    await show(written("I hand this to @Bob and wait. @Alice"));
+
+    expect(messageView().mentions().map(t => t.name).sort()).toEqual(["Alice", "Bob"]);
+    expect(next.map((t, i) => t === first[i])).toEqual([true, true, true]);
+    expect(first[0]).toEqual([expect.objectContaining({ name: "Bob" })]);
+  });
+
   it("takes a new source of its text's links when the chat moves to another project or its folders change, and keeps that one for the next words", async () => {
     const moved = SampleData.conversation.withProjectId("p2", SampleData.timestamp);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
