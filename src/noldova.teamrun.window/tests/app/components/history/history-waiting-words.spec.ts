@@ -159,7 +159,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
   it.each([
     new WaitingShapesCase("Mira", false, ["From Mira · waiting · text", "From Mira · waiting · text…", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
     new WaitingShapesCase("Mira", true, ["From Mira · waiting · Urgent · text", "From Mira · waiting · Urgent · text…", "From Mira · waiting · Urgent",
-      "Mira · waiting · Urgent", "Mira… · waiting · Urgent", "Mira · waiting"]),
+      "Mira · waiting · Urgent", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
     new WaitingShapesCase("Alexandria Montgomery-Featherstone", false, ["From Alexandria Montgomery-Featherstone · waiting · text…",
       "From Alexandria Montgomery-Featherstone · waiting", "Alexandria Montgomery-Featherstone · waiting", "Alexandria Montgomery-Featherstone… · waiting"])
   ])("leaves out the text first, then From, and cuts the name $name last, never the word, as the chat gets narrower, urgent: $isUrgent", async ({ name, isUrgent, shapes }) => {
@@ -175,7 +175,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
       const text = Required.of(Required.of(feed.all(".work-waits")[0]).closest<HTMLElement>(".work-text"));
       const around = text.getBoundingClientRect();
       const shown = [".work-from-word", ".work-name", ".work-waits", ".work-urgent", ".work-rest"].flatMap(t => [...text.querySelectorAll<HTMLElement>(t)])
-        .filter(t => t.getBoundingClientRect().top < around.bottom - 1);
+        .filter(t => t.checkVisibility() && t.getBoundingClientRect().top < around.bottom - 1);
       const words = shown.map(t => `${t.matches(".work-rest") ? " · text" : t.textContent}${t.scrollWidth > t.clientWidth ? "…" : String.empty}`).join(String.empty);
       seen.add(words);
       const isWhole = words.startsWith("From") && words.endsWith("text");

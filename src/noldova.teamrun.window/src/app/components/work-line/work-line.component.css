@@ -392,6 +392,10 @@
   :host(.has-work.opened) .work-row {
     scroll-margin-block-start: calc(var(--nol-pointer-target) + (var(--nol-line-label) + var(--nol-space-2)) * 2 + var(--nol-space-2));
   }
+
+  .work-urgent {
+    display: none;
+  }
 }
 
 .work-entries {
@@ -554,17 +558,12 @@
 
 .work-named {
   display: flex;
-  flex-wrap: wrap;
-  align-content: start;
-  height: var(--nol-line-label);
   min-width: 0;
   max-width: 100%;
 }
 
 .work-name {
-  flex: 1 1 3ch;
   min-width: 0;
-  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
 }
