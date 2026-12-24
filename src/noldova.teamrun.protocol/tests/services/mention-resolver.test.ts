@@ -40,9 +40,11 @@ export class MentionResolverTests {
     const cases = [
       ...["> @Alice", ">@Alice", "   > ask @Alice", "> > @Alice", "> [@Alice](mention:a)", "> one\n> @Alice\n>\n> @Bob", "> one\r\n> @Alice\r\n",
         "> ```\n> @Alice\n> ```", "Hi\n> @Alice", "Is ` right?\n> Use the ` key, @Alice said", "Is `` right?\nReally?\n> Use the `` key, @Alice said",
+        "Is ``` right?\n> Use the ``` key, @Alice said", "~~~\n> Use the ~~~ key, @Alice said\n> and @Bob",
         "`@Bob\n@Bob` said", "```\n> code\n@Bob\n```"].map(t => new QuotedNameCase(t, String.empty)),
       ...["> @Alice\n\n@Bob look", "> @Alice\n@Bob", "@Bob\n> @Alice", "> a lone ` here\n@Bob", "> ```\n> code\n@Bob", "so 2 > 1, @Bob", "\\> @Bob",
-        "Is ` right?\n> Use the ` key, @Alice said\n\n@Bob look", "Is ` right?\n> @Alice said so\n\n@Bob look"].map(t => new QuotedNameCase(t, "b"))
+        "Is ` right?\n> Use the ` key, @Alice said\n\n@Bob look", "Is ``` right?\n> Use the ``` key, @Alice said\n\n@Bob look",
+        "Is ` right?\n> @Alice said so\n\n@Bob look"].map(t => new QuotedNameCase(t, "b"))
     ];
     for (const { text, teammateIds } of cases) {
       Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);

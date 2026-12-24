@@ -112,7 +112,12 @@ export class MentionResolver {
           end++;
         if (character === Resources.mentionBacktick || end - index >= Resources.mentionFenceLength) {
           const code = MentionResolver.afterCode(text, index, end);
-          index = skipsQuotedLines && end - index < Resources.mentionFenceLength ? MentionResolver.beforeQuotedLine(text, end, code, quotedLine) : code;
+          if (!skipsQuotedLines)
+            index = code;
+          else if (end - index < Resources.mentionFenceLength)
+            index = MentionResolver.beforeQuotedLine(text, end, code, quotedLine);
+          else
+            index = MentionResolver.afterQuotedLine(text, code);
           continue;
         }
       }
@@ -217,5 +222,12 @@ export class MentionResolver {
         return line;
     }
     return end;
+  }
+
+  private static afterQuotedLine(text: string, position: number): number {
+    if (!MentionResolver.isQuoted(text, position))
+      return position;
+    const lineEnd = text.indexOf(Resources.lineSeparator, position);
+    return lineEnd < 0 ? text.length : lineEnd;
   }
 }
