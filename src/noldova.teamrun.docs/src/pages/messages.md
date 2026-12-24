@@ -131,6 +131,9 @@ The teammate handed to answers in the same chat.
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
 If you stop a reply that was about to hand off, it hands off to no one and says so, such as "Stopped before handing off to Bob."
+When the teammate can't answer because its provider is turned off, signed out or deleted, the reply says so, such as "Bob didn't start: its provider is turned off."
+TeamRun tells the teammate that handed the work over the same, once, in a new turn, so it can go on without that answer or ask someone else.
+The chat shows that as a line, such as "Alice got no answer from Bob".
 
 ### Messages to other chats
 

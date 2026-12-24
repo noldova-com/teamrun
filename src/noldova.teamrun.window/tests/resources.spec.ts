@@ -278,9 +278,10 @@ describe("Resources", () => {
 
   it("says in words whom a teammate's message didn't reach, and counts such messages", () => {
     expect([Resources.formatTaskWakeLabel("unreached", "Alice and Carol", null, "Bob"), Resources.formatTaskWakeLabel("unreached", null, null),
-      Resources.formatTaskWakeLabel("unreached", "Alice", "notStarted", "Bob")])
+      Resources.formatTaskWakeLabel("unreached", "Alice", "notStarted", "Bob"), Resources.formatTaskWakeLabel("unreached", "Carol", "unanswered", "Bob"),
+      Resources.formatTaskWakeLabel("unreached", "Carol", "unanswered")])
       .toEqual(["Told Bob that its message didn't reach Alice and Carol", "Told a teammate that its message didn't reach its teammate",
-        "A message from Bob didn't reach Alice"]);
+        "A message from Bob didn't reach Alice", "Bob got no answer from Carol", "A teammate got no answer from Carol"]);
     expect([1, 2].map(t => Resources.formatWorkTeamRunNotes(t))).toEqual(["1 note from TeamRun", "2 notes from TeamRun"]);
     expect(Resources.formatTasksWakeLabel(3, 0, 0, 1, 1)).toBe("1 task finished · 1 reminder · 1 note from TeamRun");
   });

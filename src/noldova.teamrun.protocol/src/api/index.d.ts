@@ -2569,6 +2569,10 @@ export declare class Resources {
    */
   public static readonly wakeNotStartedEnd: string;
   /**
+   * The `ending` in `wakeTask` of an `unreached` wake that names a teammate that work was handed to and that didn't start: `unanswered`.
+   */
+  public static readonly wakeUnansweredEnd: string;
+  /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
   public static readonly wakeLostOpening: string;
@@ -8682,6 +8686,8 @@ export declare enum InstructionKey {
   WakeSubAgentLost = "WakeSubAgentLost",
   /** The notice that a reply's line for a teammate that wrote from another chat reached no one. */
   WakeUnreached = "WakeUnreached",
+  /** The notice that a teammate a reply handed work to didn't start, and why. */
+  WakeUnstarted = "WakeUnstarted",
   /** The session's own summary at the start of a handover. */
   HandoverSummary = "HandoverSummary",
   /** The line on the messages a handover leaves out. */

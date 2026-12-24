@@ -3425,6 +3425,8 @@ export class Resources {
     if (kind === ProtocolResources.wakeUnreachedTask) {
       const writer = teammateName ?? "a teammate";
       const missed = name ?? "its teammate";
+      if (ending === ProtocolResources.wakeUnansweredEnd)
+        return `${teammateName ?? "A teammate"} got no answer from ${missed}`;
       return Object.isNull(ending) ? `Told ${writer} that its message didn't reach ${missed}` : `A message from ${writer} didn't reach ${missed}`;
     }
     if (kind === ProtocolResources.wakeReminderTask)

@@ -171,6 +171,14 @@ describe("WorkLines", () => {
       .toEqual([[WorkEntryKind.Notice, "A message from Bob didn't reach Alice", "", null]]);
   });
 
+  it("says who got no answer from a teammate that didn't start, also when no turn could start", () => {
+    const unanswered = { wakeTask: { kind: ProtocolResources.wakeUnreachedTask, name: "Bob", ending: ProtocolResources.wakeUnansweredEnd, text: null, teammateName: "Alice" } };
+    const told = HistorySamples.sentWake("m0", 0, "Told.", { ...unanswered, [ProtocolResources.wakeReplyField]: "r1" }, []);
+    const untold = HistorySamples.sentWake("m0", 0, "Told.", unanswered, []);
+
+    expect([told, untold].map(t => rowsOf([t]).work.runOf(t)?.entries.map(u => u.lead))).toEqual([["Alice got no answer from Bob"], ["Alice got no answer from Bob"]]);
+  });
+
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {
     const wake = HistorySamples.chatWake("m0", 0, null);
     const reply = answer([SampleData.detail(0, DetailKind.Text, "Both know.")]);

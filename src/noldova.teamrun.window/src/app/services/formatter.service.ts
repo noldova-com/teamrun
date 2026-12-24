@@ -264,7 +264,8 @@ export class FormatterService {
   private static wakeTaskOf(task: JsonObject, isUnstarted: boolean = false): WakeTask | null {
     const kind = task[ProtocolResources.kindField];
     const name = task[ProtocolResources.nameField];
-    const ending = isUnstarted && kind === ProtocolResources.wakeUnreachedTask ? ProtocolResources.wakeNotStartedEnd : task[ProtocolResources.endingField];
+    const ended = task[ProtocolResources.endingField];
+    const ending = isUnstarted && kind === ProtocolResources.wakeUnreachedTask && !Object.isString(ended) ? ProtocolResources.wakeNotStartedEnd : ended;
     const text = task[ProtocolResources.textField];
     const teammateName = task[ProtocolResources.teammateNameField];
     return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null,
