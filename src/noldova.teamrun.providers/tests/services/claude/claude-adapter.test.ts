@@ -7449,7 +7449,8 @@ export class ClaudeAdapterTests {
       first = await turnAsync(1, "the first turn", new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
         false, null, [definition]), listener);
       command.release();
-      reply = await steps.endAsync("the wake", programs[0]!.resultAsync(woken, "Claude Code did not wake.", () => factory.aborts.at(0)?.aborted === true));
+      reply = await steps.endAsync("the wake", programs.at(0)?.resultAsync(woken, "Claude Code did not wake.", () => factory.aborts.at(0)?.aborted === true)
+        ?? Promise.reject(new Error("Claude Code never started")));
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
         await steps.endAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")));
