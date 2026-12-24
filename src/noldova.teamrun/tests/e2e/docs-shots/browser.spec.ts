@@ -99,17 +99,22 @@ class Trails {
     const field = page.locator(`${LinkedSite.FIELD}:visible`);
     await expect(field).toHaveValue("", { timeout: 30_000 });
     await field.click();
-    await field.pressSequentially(`${new URL(Trails.ORIGIN).host}/${name}`);
+    await field.pressSequentially(`${Trails.ORIGIN}/${name}`);
     await field.press("Enter");
     await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(field).toHaveValue(`${Trails.ORIGIN}/${name}`, { timeout: 30_000 });
   }
 
-  public static async pressAsync(page: Page, link: number): Promise<void> {
+  public static async pressAsync(app: TeamRunApp, page: Page, link: number): Promise<void> {
+    const at = { x: Trails.EDGE + Trails.LINK / 2, y: Trails.EDGE + (link + 0.5) * Trails.LINK };
+    await expect.poll(() => app.electronApp.evaluate(({ webContents }, { shown, point }) =>
+      webContents.getAllWebContents().find(t => t.getURL() === shown)?.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => "
+        + `resolve(document.visibilityState === "visible" && document.elementFromPoint(${point.x}, ${point.y})?.tagName === "A"))))`),
+    { shown: `${Trails.ORIGIN}/maps`, point: at }), { message: `the page's link ${link + 1} can take a click`, ...TeamRunApp.pollOf(30_000) }).toBe(true);
     const view = await page.locator(".nol-browser-page-view:visible").boundingBox();
     if (Object.isNull(view))
       throw new Error("The page's view isn't shown.");
-    await page.mouse.click(view.x + Trails.EDGE + Trails.LINK / 2, view.y + Trails.EDGE + (link + 0.5) * Trails.LINK);
+    await page.mouse.click(view.x + at.x, view.y + at.y);
   }
 
   private static send(response: ServerResponse, length: number, sent: number): void {
@@ -255,9 +260,9 @@ test("the browser page's shots of the person's own tab: the list under the addre
     await expect(allow).toBeVisible({ timeout: 30_000 });
     await downloads.getByRole("button", { name: "Close downloads", exact: true }).click();
     await expect(downloads).toHaveCount(0);
-    await Trails.pressAsync(page, 0);
+    await Trails.pressAsync(app, page, 0);
     await expect.poll(() => existsSync(path.join(folder, Trails.MAP)), { message: "the map is downloaded", timeout: 30_000 }).toBe(true);
-    await Trails.pressAsync(page, 1);
+    await Trails.pressAsync(app, page, 1);
     await page.getByRole("button", { name: "Downloads", exact: true }).click();
     await expect(allow).toBeVisible();
     await expect(downloads.getByRole("button", { name: `Open: ${Trails.MAP}`, exact: true })).toBeVisible();

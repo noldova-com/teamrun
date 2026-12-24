@@ -34,7 +34,10 @@ export class DocsWindow {
     if (Object.isNull(DocsShot.folder))
       return;
     const widthAsync = async (): Promise<number> => (await target.boundingBox())?.width ?? 0;
-    const missing = DocsWindow.TEXT_COLUMN - await widthAsync();
+    const box = await target.boundingBox();
+    if (Object.isNull(box))
+      throw new Error("The shot's element isn't shown.");
+    const missing = DocsWindow.TEXT_COLUMN - box.width;
     await app.electronApp.evaluate(({ BrowserWindow }, added) => {
       for (const shown of BrowserWindow.getAllWindows()) {
         const [width = 0, height = 0] = shown.getContentSize();
