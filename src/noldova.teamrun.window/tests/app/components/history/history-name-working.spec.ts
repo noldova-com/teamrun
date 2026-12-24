@@ -122,6 +122,14 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
       expect(await namesAsync([endAsync])).toEqual(["Working for 1m 30s", "Working for 2m 30s", "Worked for 2s"].map(t => `${t}${woken}`));
     });
 
+  it("says how long a reply worked while what its command left runs, and once that ends", async () => {
+    tasks = [new BackgroundTask("b1", "c1", "m1", "codex", "npm start &", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(1), null, "", null, false, null, null, true)];
+    feed.put(1, "m0", at(LineSteps.ran, 1), MessageStatus.Completed, 1);
+
+    expect(await namesAsync([endCommandAsync])).toEqual(["Worked for 1s", "Worked for 1s", "Worked for 1s"]);
+    expect(feed.all(".nol-teamrun-running-tasks")).toHaveLength(0);
+  });
+
   it("gives a reply with only text a name row that says it works while its background command runs, and none once the command ends", async () => {
     tasks = [command("m1")];
     feed.put(1, "m0", at([SampleData.detail(0, DetailKind.Text, "The tests run.")], 1), MessageStatus.Completed, 1);

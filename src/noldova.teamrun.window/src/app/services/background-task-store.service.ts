@@ -128,8 +128,12 @@ export class BackgroundTaskStoreService {
     return this.tasksOf(conversationId).filter(t => Object.isNull(t.subAgentId));
   }
 
+  public replyTasksOf(conversationId: string): readonly BackgroundTask[] {
+    return this.commandsOf(conversationId).filter(t => !t.isLeft);
+  }
+
   public runningOf(conversationId: string): readonly BackgroundTask[] {
-    return this.commandsOf(conversationId).filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    return this.replyTasksOf(conversationId).filter(t => t.isRunning).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   }
 
   public finishedOf(conversationId: string): readonly BackgroundTask[] {
@@ -141,13 +145,13 @@ export class BackgroundTaskStoreService {
   }
 
   public runningCountOf(conversationId: string, messageId: string): number {
-    return this.commandsOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
+    return this.replyTasksOf(conversationId).filter(t => t.messageId === messageId && t.isRunning).length;
   }
 
   public askFor(conversationId: string, messageIds: readonly string[], includes: (task: BackgroundTask) => boolean = () => true): void {
     const matches = (task: BackgroundTask): boolean => messageIds.includes(task.messageId) && includes(task);
     const running = this.runningOf(conversationId).filter(matches);
-    const shown = running.length > 0 || !ChatDetails.showFinishedTasks() ? running : this.finishedOf(conversationId).filter(matches).slice(-1);
+    const shown = running.length > 0 || !ChatDetails.showFinishedTasks() ? running : this.finishedOf(conversationId).filter(t => !t.isLeft && matches(t)).slice(-1);
     const newest = shown.at(-1);
     this.askedSignal.set(Object.isUndefined(newest) ? null : new AskedTasks(conversationId, shown.map(t => t.id), newest.id));
   }
