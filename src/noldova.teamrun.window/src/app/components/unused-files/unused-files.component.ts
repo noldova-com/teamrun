@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ElementRef, Injector, type OutputEmitterRef, type Signal, type WritableSignal, afterNextRender, computed,
+import { type AfterRenderRef, Component, DestroyRef, ElementRef, Injector, type OutputEmitterRef, type Signal, type WritableSignal, afterNextRender, computed,
   inject, output, signal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -52,6 +52,7 @@ export class UnusedFilesComponent {
   private readonly leaving: AbortController = new AbortController();
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private following: AfterRenderRef | null = null;
   private reads: number = 0;
 
   protected readonly rows: Signal<readonly UnusedFilesRow[]> = computed(() => [
@@ -153,11 +154,13 @@ export class UnusedFilesComponent {
     const at = this.rowButtons().findIndex(t => t === this.host.ownerDocument.activeElement);
     const focused = this.rowButtons()[at];
     this.checkpoints.set(checkpoints);
-    if (!Object.isUndefined(focused))
-      afterNextRender(() => {
-        if (!focused.isConnected)
-          this.focusRow(at);
-      }, { injector: this.injector });
+    if (Object.isUndefined(focused))
+      return;
+    this.following?.destroy();
+    this.following = afterNextRender(() => {
+      if (!focused.isConnected)
+        this.focusRow(at);
+    }, { injector: this.injector });
   }
 
   private focusRow(at: number): void {
