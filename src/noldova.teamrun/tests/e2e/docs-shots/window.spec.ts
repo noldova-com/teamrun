@@ -24,7 +24,7 @@ class Window {
 test("the window, MCP servers, outside sessions and ACP agents pages' shots: the whole window, a shared server, outside sessions on and the ACP agents dialog",
   async ({ app }) => {
     const scene = new DocsScene();
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     await expect(ChatDocks.dockOf(page, "Bottom")).toHaveClass(/\bnol-dock-collapsed\b/u, { timeout: 60_000 });
     await DocsStatusBar.wholeAsync(page);
     await DocsShot.takeAsync(page, "window-tour");

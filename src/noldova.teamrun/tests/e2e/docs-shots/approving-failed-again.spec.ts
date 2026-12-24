@@ -20,7 +20,7 @@ class ApprovingFailedAgain {
 }
 
 test("the approving page's failed-again shot: a reply that failed again in its session, with Start a new session", async ({ app }) => {
-  const page = await app.startAsync({}, [], DocsScene.SCALE_SWITCHES);
+  const page = await app.startAsync({}, [], DocsScene.SHOT_SWITCHES);
   const providers = page.locator("nol-teamrun-providers-view");
   await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
 

@@ -42,7 +42,7 @@ test("the window page's shot of three chats' tabs, one working, one waiting and 
   async ({ app }) => {
     const scene = new DocsScene().tools(Tabs.ASKED, [new DocsTool("teamrun_flag_for_person", { line: "Which version should the notes name?" })], "The notes are drafted.");
     const variables = scene.variablesIn(app.work);
-    const page = await app.openChatAsync(variables, [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(variables, [], DocsScene.SHOT_SWITCHES);
     await ChatDocks.collapseDockAsync(page, "Right");
     const folder = path.join(app.work, "trail-notes");
     mkdirSync(folder, { recursive: true });
@@ -71,7 +71,7 @@ test("the window page's shot of three chats' tabs, one working, one waiting and 
     await expect(noted).toHaveAttribute("aria-label", Tabs.NOTE);
 
     await ChatDocks.quitAsync(app, [], true);
-    const restarted = Tabs.of(await app.startAsync(variables, [], DocsScene.SCALE_SWITCHES), Tabs.NOTED);
+    const restarted = Tabs.of(await app.startAsync(variables, [], DocsScene.SHOT_SWITCHES), Tabs.NOTED);
     await expect(restarted).toHaveAttribute("aria-label", Tabs.NOTE, { timeout: 60_000 });
     await expect(restarted).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
     expect(app.unexpectedFailures).toEqual([]);

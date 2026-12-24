@@ -41,7 +41,7 @@ test("the getting started and providers pages' shots: a provider found before it
     const scene = new DocsScene().reply(GettingStarted.QUESTION, GettingStarted.ANSWER, GettingStarted.STEPS)
       .command(GettingStarted.TESTS, "npm test", "Two tests fail.");
     const page = await HeldAnswer.duringAsync(async search => {
-      const page = await app.startAsync({ ...scene.variablesIn(app.work), [CodexDouble.STATUS_HOLD_VARIABLE]: search.address }, [], DocsScene.SCALE_SWITCHES);
+      const page = await app.startAsync({ ...scene.variablesIn(app.work), [CodexDouble.STATUS_HOLD_VARIABLE]: search.address }, [], DocsScene.SHOT_SWITCHES);
       const providers = page.locator("nol-teamrun-providers-view");
       await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
       await expect(providers.getByRole("button", { name: /^Add (?![Pp]rovider$)/ })).toBeVisible({ timeout: 60_000 });
