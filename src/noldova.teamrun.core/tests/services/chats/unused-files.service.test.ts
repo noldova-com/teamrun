@@ -315,7 +315,7 @@ export class UnusedFilesServiceTests {
   public async keepsTheCheckpointsOfADetachedFolderWhileAReplyCanGoBackToThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    await host.messages.insertAsync(new Message("m1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("m1", chat.id, 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
     const folder = WorkFolder.attached(join(host.directory.path, "detached")).id;
     host.checkpoints.stored.push(new FolderUsage(folder, null, 60), new FolderUsage(UnusedFilesServiceTests.GONE_FOLDER_ID, null, 70));
     const listAsync = async (): Promise<string> => (await host.unusedFiles.listCheckpointsAsync()).map(t => t.id).join();
