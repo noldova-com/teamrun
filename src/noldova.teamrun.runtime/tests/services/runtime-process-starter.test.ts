@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SecretInput, UpdatePreparingException } from "@noldova/desktop.runtime";
+import { type LeftProgram, LeftProgramEnd, SecretInput, UpdatePreparingException } from "@noldova/desktop.runtime";
 import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings, Resources as ProvidersResources }
   from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
@@ -71,6 +71,32 @@ export class RuntimeProcessStarterTests {
     Assert.areEqual("{\"KEPT\":\"1\"}", JSON.stringify(context.requests[0]?.environment));
     Assert.areEqual(false, context.requests[0]?.isVerbatim);
     Assert.isNull(context.requests[0]?.secretInput);
+  }
+
+  @TestMethod
+  @TestData(LeftProgramEnd.Ended, true)
+  @TestData(LeftProgramEnd.Lost, false)
+  public async tellsWhatDesktopCoreSaysAProgramLeftAndHowThatEnded(end: LeftProgramEnd, isGone: boolean): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    const output = new PassThrough();
+    const program: LeftProgram = { ended: Promise.resolve(end), stopAsync: () => Promise.resolve([7]) };
+    context.startProcess = () => Promise.resolve(new FakeOwnedProcess(42, "tool", output, program));
+    const child = new RuntimeProcessStarter(context, "/work", "linux").start(new ProcessCommand("tool", []), {}, null);
+    await once(child, "spawn");
+    const closed = once(child, "close");
+    await child.stopAsync();
+    await closed;
+
+    const left = await child.left;
+    Assert.isNotNull(left);
+    const late = Promise.withResolvers<string>();
+    left.onOutput(late.resolve);
+    output.write("late");
+
+    Assert.areEqual("late", await late.promise);
+    Assert.areEqual(isGone, await left.ended);
+    Assert.areEqual("7", (await left.stopAsync()).join());
   }
 
   @TestMethod

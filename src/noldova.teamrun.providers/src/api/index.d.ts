@@ -34,6 +34,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  LeftWork,
   McpEndpoint,
   MovableCommand,
   PlanReading,
@@ -14999,6 +15000,18 @@ export declare class StartedProcess extends EventEmitter {
   public get hasExited(): boolean;
 
   /**
+   * Resolves, never rejects, once the program has ended or couldn't start, with what it left running, or `null` when it left nothing or its
+   * starter can't tell.
+   */
+  public get left(): Promise<LeftWork | null>;
+
+  /**
+   * Passes on what programs that still hold the output write after `close`; first the latest of what came before this call.
+   * @param read Receives each text.
+   */
+  public onLateOutput(read: (text: string) => void): void;
+
+  /**
    * Connects the started program, emitting `spawn`; a stop asked for before it started happens now. It is {@link StartedProcess.listen}
    * and then {@link StartedProcess.attachInput}, for a starter that has nothing to do between them.
    * @param processId The program's process id.
@@ -15044,8 +15057,9 @@ export declare class StartedProcess extends EventEmitter {
    * program has ended too, and once each output that was being read when the program ended has been read to its end.
    * @param code The exit code, or `null` when a signal ended it or it never started.
    * @param signal The signal that ended it, or `null`.
+   * @param left Resolves with what the program left running; `null` by default.
    */
-  public end(code: number | null, signal: NodeJS.Signals | null): void;
+  public end(code: number | null, signal: NodeJS.Signals | null, left?: Promise<LeftWork | null>): void;
 
   /**
    * Stops the program without waiting; the starter decides how it ends, whatever the signal.

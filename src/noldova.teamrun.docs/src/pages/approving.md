@@ -300,6 +300,23 @@ A task you stopped yourself shows no such reason.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 
+### Programs a command leaves running
+
+A command can end and leave a program running, such as `npm run dev &`.
+That program then shows in a row of its own under **Running**, with the command's name and the time since the command started, and its output goes on there.
+The row holds nothing up: the reply ends and doesn't count the program among its running tasks, the teammate isn't woken when the program ends, and you can go on writing.
+Choose **Stop** to end everything the command left.
+When something of it still runs after that, the row stays and names the processes that do.
+When TeamRun can no longer follow the program, the row ends and says that something may still run.
+The program ends when you stop it, delete its chat or quit TeamRun.
+A program that still writes to its command's output also ends when the teammate's session does; a browser or an editor the teammate opened for you stays open.
+A command that failed leaves nothing: TeamRun ends what it started.
+
+![The Background tasks panel: under Running the server that npm run dev left, with its output and Stop, and under Finished the command itself, with a green check](/screenshots/approving-left-program.png)
+
+This covers the commands TeamRun runs itself: those of Local models, those an ACP agent asks TeamRun to run, and those a teammate starts with TeamRun's own tool.
+Claude Code and Codex run their commands themselves and don't tell TeamRun what one leaves.
+
 ### Move a command to the background
 
 On Claude Code, Codex, Grok and Local models, a command that holds up a reply shows **Move to background** at the end of its step's line while it runs and can be moved.

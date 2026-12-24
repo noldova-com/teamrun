@@ -19,6 +19,7 @@ import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixt
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
+import { LeavingProcessStarter } from "../../fixtures/leaving-process-starter.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TestProgram } from "../../fixtures/test-program.fixture.js";
@@ -203,7 +204,8 @@ export class GeneralAcpAdapterTests {
   @TestMethod
   public async endsACommandWithItsFirstProcessAndTheForkedChildThatHoldsItsOutputWithTheChat(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createRealTreeAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path));
+    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path),
+      new LeavingProcessStarter(host.starter, host.realTree()), host.timings, null, host.timer, host.elapsedIdleTimer, host.realTree());
     const listener = GeneralAcpAdapterTests.running();
 
     try {
@@ -215,7 +217,7 @@ export class GeneralAcpAdapterTests {
       await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
       await adapter.shutdown();
       await host.programs.untilAsync(() => !TestProgram.runs(childId), "The forked child still ran after the chat's end.");
-      Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.length, listener.taskEnds[0]?.status]));
+      Assert.areEqual(JSON.stringify([[false, true], BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.map(t => t.isLeft), listener.taskEnds[0]?.status]));
     }
     finally {
       await adapter.shutdown();
@@ -227,8 +229,8 @@ export class GeneralAcpAdapterTests {
   @TestData("terminal-wait")
   public async keepsWhatAnEndedCommandLeftThroughALaterTurnOfTheSessionAndEndsItWithTheSession(later: string): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path), host.starter,
-      host.timings, null, host.timer, host.idleTimer, host.realTree());
+    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, host.environment, host.directory.path),
+      new LeavingProcessStarter(host.starter, host.realTree()), host.timings, null, host.timer, host.idleTimer, host.realTree());
     const listener = GeneralAcpAdapterTests.running();
 
     try {

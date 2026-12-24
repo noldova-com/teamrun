@@ -118,6 +118,20 @@ describe("HistoryComponent with the time a line's work covers", () => {
     expect(time()).toBe("· 12:20 PM");
   });
 
+  it.each([[BackgroundTaskStatus.Running, null], [BackgroundTaskStatus.Ended, 37]])(
+    "ends when the reply ended while what its command left is %s", async (status, end) => {
+      const { id, chatId, messageId, kind, startedAt, endedAt } = task(status, 21, end);
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([
+        new BackgroundTask(id, chatId, messageId, kind, "npm start &", status, null, startedAt, endedAt, "", null, false, null, null, true)]));
+      feed.put(1, "m0", [...OrderedSteps.ran(0, "Build the site", 20), OrderedSteps.said(2, ".", 20)], MessageStatus.Completed, 20);
+      setClock(58);
+      await feed.openAsync();
+      await Wait.until(() => expect(BackgroundTaskStoreService.of(feed.context).tasksOf("c1")).toHaveLength(1));
+      await feed.view.settleAsync();
+
+      expect(time()).toBe("· 12:20 PM");
+    });
+
   it("keeps the messages' own range in a line whose replies ran nothing, with no clock", async () => {
     feed.put(1, "m0", [OrderedSteps.said(0, ".", 20)], MessageStatus.Completed, 20, "Lead", 43).from("Alice", "Thanks.", 25);
     setClock(58);

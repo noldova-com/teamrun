@@ -1513,7 +1513,6 @@ export class Resources {
     [ApprovalKind.Question]: "Answer a question",
     [ApprovalKind.Permission]: null
   };
-  public static readonly answerLineCodeKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange];
   public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
   public static readonly answerLineWordsSuffix: string = "-words";
   public static readonly answerLineCardSuffix: string = "-card";

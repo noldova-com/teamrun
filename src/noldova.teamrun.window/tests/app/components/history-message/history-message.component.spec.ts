@@ -7052,6 +7052,21 @@ describe("HistoryMessageComponent", () => {
         }
       });
 
+    it.each([[false, ["Time worked", "Time in background"]], [true, ["Time worked"]]])(
+      "tells in its stats how long its background command went on after it, and nothing of what a command left: %s", async (isLeft, told) => {
+        const started = Date.parse(SampleData.timestamp);
+        const command = new BackgroundTask("t1", "c1", "m2", "codex", "npm start &", BackgroundTaskStatus.Ended, null, SampleData.timestamp,
+          new Date(started + 600_000).toISOString(), "", null, false, null, null, isLeft);
+        context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([command]));
+        const store = BackgroundTaskStoreService.of(context);
+        store.watch("c1");
+        await Wait.until(() => expect(store.tasksOf("c1")).toHaveLength(1));
+        render(measured(MessageStatus.Completed, everyFigure));
+        await fixture.whenStable();
+
+        expect(statRows(await openStats()).map(t => t.label).filter(t => t.startsWith("Time"))).toEqual(told);
+      });
+
     it("puts Copy and the stats button on its name row one space-1 after its time, centred on it, above the answer, and opens the panel under the button, across it, inside the window", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
       element().style.marginTop = "6rem";
