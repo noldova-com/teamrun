@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type CommandTargets, CommandWrites, Resources, type ReplyEvidence } from "@noldova/teamrun.core";
+import { type CommandTargets, CommandWrites, Resources, type ReplyEvidence, ToolPaths } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 import { WriteFolders } from "../../fixtures/write-folders.fixture.js";
@@ -65,7 +65,8 @@ export class CommandWritesTests {
 
     const targets = CommandWrites.targetsOf(step, root, "win32");
     Assert.areEqual("|/tmp|\\|/tmp/x", CommandWritesTests.render(targets));
-    Assert.isTrue(targets.unnamedIn.every(t => CommandWrites.isOutside(CommandWrites.folderKey(root), CommandWrites.folderKey(t))));
+    const paths = new ToolPaths([root]);
+    Assert.isTrue(targets.unnamedIn.every(t => CommandWrites.isOutside(CommandWrites.folderKey(root, paths), CommandWrites.folderKey(t, paths))));
     Assert.areEqual(`${resolve(root, "/tmp/a.txt")}|${resolve(root, "/tmp/x")}`,
       CommandWritesTests.render(CommandWrites.targetsOf({ writes: ["/tmp/a.txt"], unnamedWrites: ["/tmp/x"] }, root, "linux")));
   }

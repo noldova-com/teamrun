@@ -25,7 +25,6 @@ import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-serve
 
 @TestClass
 export class LocalCommandsTests {
-  private static readonly PATIENCE: number = 30_000;
   private static readonly LIMIT: number = 120_000;
   private static readonly STOP_LIMIT: number = 5000;
 
@@ -121,7 +120,7 @@ export class LocalCommandsTests {
     await chat.runAsync([], { mode: "allow-all" });
     await chat.listener.taskStarts[1]?.stop();
     await chat.listener.taskStarts[1]?.stop();
-    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The commands didn't end.");
 
     Assert.isTrue(chat.toldAt(2).endsWith("[stopped]"), chat.toldAt(2));
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
@@ -134,7 +133,7 @@ export class LocalCommandsTests {
       { command: "wait say; echo begun; wait go" }), { text: "Moved." });
 
     const running = chat.runAsync([], { mode: "allow-all" });
-    await Wait.until(() => chat.listener.movables.length === 1, "The command didn't start.", LocalCommandsTests.PATIENCE);
+    await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
     const output = chat.starter.processes[0]?.stdout;
     const written = Object.isUndefined(output) ? Promise.resolve([]) : once(output, "data");
     chat.starter.signal("say");
@@ -179,7 +178,7 @@ export class LocalCommandsTests {
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
     Assert.isTrue(chat.toldAt(2).startsWith("[TeamRun]"), chat.toldAt(2));
@@ -227,11 +226,11 @@ export class LocalCommandsTests {
     held.resolve();
     const first = await running;
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.droppedTasks.length === 1, "The refused reply's end wasn't kept.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.droppedTasks.length === 1, "The refused reply's end wasn't kept.");
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     const told = chat.toldAt(3);
     chat.starter.signal("later");
-    await Wait.until(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.");
 
     Assert.areEqual(stopped ? TurnOutcome.Interrupted : TurnOutcome.Completed, first.outcome);
     Assert.areEqual(JSON.stringify([stopped, false]), JSON.stringify(chat.listener.wakes.map(t => t.followsStop)));
@@ -251,7 +250,7 @@ export class LocalCommandsTests {
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     const again = { mode: "allow-all", resume: first.nativeSessionId };
     const failed = woken ? await LocalCommandsTests.followAsync(wake) : await chat.runAsync([], again);
     await chat.runAsync([], again);
@@ -269,9 +268,9 @@ export class LocalCommandsTests {
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     chat.starter.signal("later");
-    await Wait.until(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 2, "No reply was asked for the second command.");
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
     Assert.areEqual(JSON.stringify(chat.listener.taskStarts.map(t => t.taskId)), JSON.stringify(chat.listener.wakes.map(t => t.taskId)));
@@ -287,7 +286,7 @@ export class LocalCommandsTests {
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
     await LocalCommandsTests.endedAsync(chat);
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     const listener = new RecordingTurnListener();
     const woken = await taken.follow(listener, new AbortController().signal);
@@ -308,7 +307,7 @@ export class LocalCommandsTests {
 
     await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The commands didn't end.");
     const asked = chat.server.bodies.length;
     held.resolve(wake);
     const woken = await LocalCommandsTests.followAsync(wake);
@@ -332,9 +331,9 @@ export class LocalCommandsTests {
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.taskEnds.length === 2, "The commands didn't end.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The commands didn't end.");
     held.resolve(stopped ? wake : null);
-    await Wait.until(() => chat.listener.droppedTasks.length > 0, "No end was let go.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.droppedTasks.length > 0, "No end was let go.");
     const dropped = [...chat.listener.droppedTasks];
     await chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
 
@@ -352,16 +351,16 @@ export class LocalCommandsTests {
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     const held = Promise.withResolvers<void>();
     chat.listener.heldDetail = held.promise;
     chat.listener.heldDetailText = "Looking.";
     const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     await chat.listener.textAsync("Looking.");
     chat.starter.signal("later");
-    await Wait.until(() => chat.listener.taskEnds.length === 2, "The second command didn't end.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 2, "The second command didn't end.");
     asked.resolve(null);
-    await Wait.until(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.droppedTasks.length > 0, "The first end wasn't let go.");
     held.resolve();
     await running;
 
@@ -377,7 +376,7 @@ export class LocalCommandsTests {
 
     const first = await chat.runAsync([], { mode: "allow-all" });
     chat.starter.signal("go");
-    await Wait.until(() => chat.listener.wakes.length === 1, "No reply was asked for.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.wakes.length === 1, "No reply was asked for.");
     const running = chat.runAsync([], { mode: "allow-all", resume: first.nativeSessionId });
     await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
     const taken = chat.listener.droppedTasks.length;
@@ -403,7 +402,7 @@ export class LocalCommandsTests {
     };
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    await Wait.until(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.");
     const again = { mode: "allow-all", resume: first.nativeSessionId };
     const failed = await chat.runAsync([], again);
     chat.starter.signal("go");
@@ -429,7 +428,7 @@ export class LocalCommandsTests {
     };
 
     const first = await chat.runAsync([], { mode: "allow-all" });
-    await Wait.until(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskOutputs.some(t => t.text.includes("begun")), "The command wrote nothing.");
     const again = { mode: "allow-all", resume: first.nativeSessionId };
     const failed = await chat.runAsync([], again);
     chat.starter.signal("go");
@@ -456,7 +455,7 @@ export class LocalCommandsTests {
     await chat.adapter.closeSessions([String(result.nativeSessionId)]);
 
     Assert.isTrue(ran);
-    await Wait.until(() => !StdioMcpServer.isRunning(started), "What the command started still runs.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => !StdioMcpServer.isRunning(started), "What the command started still runs.");
     await LocalCommandsTests.endedAsync(chat);
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
   }
@@ -472,7 +471,7 @@ export class LocalCommandsTests {
       const result = await chat.runAsync([], { mode: "allow-all" });
       const begun = chat.timer.begun;
       const closing = chat.adapter.closeSessions([String(result.nativeSessionId)]);
-      await Wait.until(() => chat.timer.begun > begun, "The stop waited for nothing.", LocalCommandsTests.PATIENCE);
+      await Wait.reachAsync(() => chat.timer.begun > begun, "The stop waited for nothing.");
       Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([LocalCommandsTests.STOP_LIMIT - 1, LocalCommandsTests.STOP_LIMIT].map(t => chat.timer.pendingWithin(t))));
       chat.timer.advance(LocalCommandsTests.STOP_LIMIT);
       await closing;
@@ -686,7 +685,7 @@ export class LocalCommandsTests {
     const stop = new AbortController();
 
     const running = chat.runAsync([], { mode: "allow-all", signal: stop.signal });
-    await Wait.until(() => chat.listener.movables.length === 1, "The second command didn't start.", LocalCommandsTests.PATIENCE);
+    await Wait.untilOrSettled(() => chat.listener.movables.length === 1, running);
     stop.abort();
     const result = await running;
 
@@ -706,7 +705,7 @@ export class LocalCommandsTests {
 
     Assert.areEqual("[exit code 3]", chat.toldAt(2));
     Assert.areEqual("There's no background command 7 in this chat.", chat.toldAt(3));
-    await Wait.until(() => chat.listener.taskEnds.length === 1, "The command's end wasn't reported.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => chat.listener.taskEnds.length === 1, "The command's end wasn't reported.");
     Assert.areEqual(JSON.stringify([[BackgroundTaskStatus.Failed, 3]]), JSON.stringify(chat.listener.taskEnds.map(t => [t.status, t.exitCode])));
   }
 
@@ -776,7 +775,7 @@ export class LocalCommandsTests {
     await chat.adapter.closeSessions([String(result.nativeSessionId)]);
 
     Assert.isTrue(ran);
-    await Wait.until(() => !StdioMcpServer.isRunning(left), "What the command left still runs.", LocalCommandsTests.PATIENCE);
+    await Wait.reachAsync(() => !StdioMcpServer.isRunning(left), "What the command left still runs.");
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Completed]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
   }
 
@@ -789,7 +788,7 @@ export class LocalCommandsTests {
 
     await chat.runAsync([], { mode: "allow-all" });
     const shell = chat.starter.processes[0];
-    await Wait.until(() => !Object.isUndefined(shell?.pid), "The shell didn't start.", LocalCommandsTests.PATIENCE);
+    await chat.starter.untilAsync(0, () => !Object.isUndefined(shell?.pid), "The shell didn't start.");
     const started = Date.now();
     await Wait.until(() => Date.now() > started, "The clock stood still.");
     const ending = exited ? shell?.stopAsync() : null;
@@ -922,7 +921,7 @@ export class LocalCommandsTests {
 
   private static async childAsync(chat: SharedChat): Promise<number> {
     const file = chat.directory.resolve("child");
-    await Wait.until(() => existsSync(file) && Number(readFileSync(file, "utf8")) > 0, "The command started nothing.", LocalCommandsTests.PATIENCE);
+    await chat.starter.untilAsync(0, () => existsSync(file) && Number(readFileSync(file, "utf8")) > 0, "The command started nothing.");
     return Number(readFileSync(file, "utf8"));
   }
 
@@ -931,7 +930,7 @@ export class LocalCommandsTests {
   }
 
   private static endedAsync(chat: SharedChat): Promise<void> {
-    return Wait.until(() => chat.listener.taskEnds.length > 0, "The command didn't end.", LocalCommandsTests.PATIENCE);
+    return Wait.reachAsync(() => chat.listener.taskEnds.length > 0, "The command didn't end.");
   }
 
   private static followAsync(wake: WakeTurn): Promise<TurnResult> {

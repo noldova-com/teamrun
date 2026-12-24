@@ -35,7 +35,7 @@ describe("ProjectsLayout", () => {
 
     expect(read.toJson()).toEqual(layout.toJson());
     expect(layout.toJson())
-      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1", "c2"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3", "c1"] }, collapsedGroups: [] });
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1", "c2"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3", "c1"] }, collapsedGroups: [], organizationOrder: {} });
   });
 
   it("reads anything but an object as an empty layout, and skips fields of the wrong shape", () => {
@@ -56,9 +56,9 @@ describe("ProjectsLayout", () => {
     const both = { ...earlier, pinnedChats: ["c3"], chatOrder: { p1: ["c4"] } };
 
     expect(ProjectsLayout.fromJson(earlier).toJson())
-      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2", "c1"] }, collapsedGroups: [] });
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2", "c1"] }, collapsedGroups: [], organizationOrder: {} });
     expect(ProjectsLayout.fromJson(both).toJson())
-      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c3"], projectOrder: [], chatOrder: { p1: ["c4"] }, collapsedGroups: [] });
+      .toEqual({ collapsedProjects: ["p1"], pinnedChats: ["c3"], projectOrder: [], chatOrder: { p1: ["c4"] }, collapsedGroups: [], organizationOrder: {} });
   });
 
   it("pins a conversation at the end and unpins it, leaving the other fields", () => {
@@ -91,6 +91,17 @@ describe("ProjectsLayout", () => {
     expect(layout.conversationOrderOf("p2")).toEqual([]);
     expect(layout.collapsedProjects).toEqual(["p1"]);
     expect(layout.pinnedConversations).toEqual(["c1"]);
+  });
+
+  it("orders an organization's rows by their list, keeping it through JSON and through the other changes, each id once", () => {
+    const layout = new ProjectsLayout(["p1"], ["c1"], ["p2"], new Map([["p1", ["c1"]]]), [ProjectsGroup.Chats]).orderOrganizationRows("design", ["bo", "ada", "bo"]);
+
+    const changed = layout.withGroupCollapsed(ProjectsGroup.Pinned, true).toggleProject("p2").orderOrganizationRows("ops", ["cy"]);
+    const read = ProjectsLayout.fromJson(JSON.parse(JSON.stringify(changed.toJson())));
+
+    expect([read.organizationOrderOf("design"), read.organizationOrderOf("ops"), read.organizationOrderOf("other")]).toEqual([["bo", "ada"], ["cy"], []]);
+    expect([layout.collapsedProjects, layout.pinnedConversations, layout.projectOrder, layout.conversationOrderOf("p1"), layout.collapsedGroups])
+      .toEqual([["p1"], ["c1"], ["p2"], ["c1"], [ProjectsGroup.Chats]]);
   });
 
   it("collapses a project and opens it again, leaving the other fields", () => {

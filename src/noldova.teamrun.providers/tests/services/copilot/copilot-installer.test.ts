@@ -504,13 +504,14 @@ export class CopilotInstallerTests {
       const unpacking = new AbortController();
       const checking = new AbortController();
       const started = directory.resolve("tar-started");
+      let isInstalling = true;
       const sleepingTar = new LocatedExecutable(process.execPath, ExecutableSource.Path,
         ["-e", `require("node:fs").writeFileSync(${JSON.stringify(started)}, "");${CopilotInstallerTests.SLEEP}`, "--"]);
       const cases = [
         new InstallCancelCase("before", early, CopilotInstallerTests.installer(server.url("/c"), directory.resolve("before"), "win32"), () => undefined),
         new InstallCancelCase("during the download", during, CopilotInstallerTests.installer(server.url("/c"), directory.resolve("during"), "win32"), () => during.abort()),
         new InstallCancelCase("while unpacking", unpacking, CopilotInstallerTests.installer(server.url("/c"), directory.resolve("unpacking"), "win32", sleepingTar), () => {
-          void Wait.until(() => existsSync(started), "The installer did not start.").then(() => unpacking.abort());
+          void Wait.reachAsync(() => existsSync(started) || !isInstalling, "The installer did not start tar.").then(() => unpacking.abort());
         }),
         new InstallCancelCase("while checking", checking, CopilotInstallerTests.installer(server.url("/c"), directory.resolve("checking"), "win32", undefined, undefined, path => {
           checking.abort();
@@ -519,7 +520,9 @@ export class CopilotInstallerTests {
       ];
 
       for (const { step, controller, installer, progress } of cases) {
-        Assert.areEqual(Resources.formatInstallCancelled("GitHub Copilot"), (await Assert.throwsAsync(() => installer.install(progress, controller.signal), InstallCancelledException)).message, step);
+        isInstalling = true;
+        const cancelled = await Assert.throwsAsync(() => installer.install(progress, controller.signal), InstallCancelledException).finally(() => { isInstalling = false; });
+        Assert.areEqual(Resources.formatInstallCancelled("GitHub Copilot"), cancelled.message, step);
         Assert.isFalse(installer.isInstalled, step);
       }
       const switching = new AbortController();

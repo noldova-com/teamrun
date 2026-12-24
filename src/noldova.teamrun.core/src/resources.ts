@@ -1096,6 +1096,8 @@ export class Resources {
   public static readonly maximumAttachmentLinks: number = 40;
   public static readonly attachmentPathSeparatorsPattern: RegExp = /[/\\]/u;
   public static readonly linkedNetworkPathPattern: RegExp = /^[/\\]{2}/u;
+  public static readonly localDevicePathPattern: RegExp = /^\\\\[?.]\\(?:[a-z]:|Volume\{[^\\]*\})(?:\\|$)/iu;
+  public static readonly deviceSharePrefixPattern: RegExp = /^\\\\[?.]\\UNC\\/iu;
   public static readonly linkedControlCharacterPattern: RegExp = /[\u0000-\u001f\u007f]/u;
   public static readonly maximumLinkedFolderPaths: number = 40;
   public static readonly maximumLinkedFolderChecks: number = 2;
