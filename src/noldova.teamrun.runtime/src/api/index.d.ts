@@ -15,7 +15,9 @@ import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
+  IDailyBackupRepair,
   IMethodHandler,
+  IModuleDailyBackup,
   IModuleDatabase,
   IModuleLog,
   IModuleSecrets,
@@ -51,6 +53,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ChatEngine,
+  DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
@@ -98,7 +101,8 @@ import type {
   ToolCallRecord,
   IPushRemotes,
   OwedRemovalStore,
-  PushRemote
+  PushRemote,
+  StoppedBackupStore
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
@@ -1691,6 +1695,18 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of daily backups that stopped, without the module's id: `backupsStopped`. */
+  public static readonly backupsStoppedNotice: string;
+  /** The title of that notice. */
+  public static readonly backupsStoppedTitle: string;
+  /** The window's command that asks to delete the kept backups, without the module's id. */
+  public static readonly letBackupsGoCommand: string;
+  /** The notice's action for it. */
+  public static readonly letBackupsGoAction: string;
+  /** The window's command that shows a kept backup in its folder, without the module's id. */
+  public static readonly showKeptBackupCommand: string;
+  /** The notice's action for it. */
+  public static readonly showKeptBackupAction: string;
   /** The notice kind of saves that wait for the disk, without the module's id: `diskWaiting`. */
   public static readonly diskWaitNotice: string;
   /** The title of the notice that saves wait for the disk. */
@@ -3756,6 +3772,84 @@ export declare class TitleModelSetting {
 }
 
 /**
+ * Answers `DailyBackupRead` with how the daily backup of TeamRun's database stands.
+ */
+export declare class DailyBackupMethod implements IMethodHandler {
+  /**
+   * Initializes the method.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   */
+  public constructor(backup: IModuleDailyBackup);
+
+  /**
+   * Reads the status.
+   * @returns A `DailyBackup`'s JSON.
+   * @throws Whatever the read throws.
+   */
+  public handleAsync(): Promise<JsonValue>;
+}
+
+/**
+ * Answers `DailyBackupLetGo` with whether every kept backup it was asked to delete is gone.
+ */
+export declare class DailyBackupLetGoMethod implements IMethodHandler {
+  /** @param backup The daily backup Noldova Desktop makes of the module's database. */
+  public constructor(backup: IModuleDailyBackup);
+  /** @inheritdoc */
+  public handleAsync(request: RequestContext): Promise<JsonValue>;
+}
+
+/**
+ * Posts one `teamrun.backupsStopped` notice when the kept backups leave no place for a new one, and dismisses it once new ones are made again. What
+ * it told of is kept in the database, so the notice doesn't come back each day or with each start.
+ */
+export declare class StoppedBackupNotice implements Disposable {
+  /**
+   * Initializes the notice and follows the daily backup.
+   * @param context Posts the notice and logs one that couldn't be posted.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   * @param store Where what it told of is kept.
+   * @param times Writes the time in the person's format.
+   */
+  public constructor(context: INotificationContext, backup: IModuleDailyBackup, store: StoppedBackupStore, times: WrittenTimes);
+
+  /**
+   * Reads how the daily backup stands and posts or dismisses the notice, one read after the other.
+   * @returns A promise that resolves when it is done; a failure is logged.
+   */
+  public refreshAsync(): Promise<void>;
+
+  /** Stops following the daily backup. */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
+ */
+export declare class DailyBackupRepair implements IDailyBackupRepair {
+  /** `MissingValues.script`. */
+  public readonly script: string;
+  /** @param database TeamRun's running database. */
+  public constructor(database: DatabaseContext);
+  /** @inheritdoc */
+  public repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
+}
+
+/**
+ * Follows `teamrun.dailyBackup`, whether Noldova Desktop makes a daily backup of TeamRun's database.
+ */
+export declare class DailyBackupSetting {
+  /**
+   * Turns the daily backup on or off as the setting says, now and at each change, and publishes `DailyBackupChanged` after each try.
+   * @param settings The module's settings.
+   * @param backup The daily backup of the module's database.
+   * @param events Where to publish.
+   * @returns Stops the publishing.
+   */
+  public static follow(settings: IModuleSettings, backup: IModuleDailyBackup, events: IEventSink): () => void;
+}
+
+/**
  * Reads `teamrun.idleCompaction`, whether a provider may compact an idle chat's live session before its prompt cache expires.
  */
 export declare class IdleCompactionSetting {
@@ -4498,6 +4592,12 @@ export declare class WrittenTimes {
    * day than the detail; a detail without times keeps its words.
    */
   public textOf(detail: MessageDetail): string;
+  /**
+   * Writes a time with its date.
+   * @param at The time, as an ISO 8601 time.
+   * @returns It in `desktop.dateTimeFormat`.
+   */
+  public dateTimeOf(at: string): string;
 }
 
 /**
@@ -4705,6 +4805,11 @@ export declare class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[];
 
   /**
+   * Always true: the part settles a restored database before anything of it can start.
+   */
+  public readonly settlesRestore: boolean;
+
+  /**
    * Initializes the part; it only sets fields.
    * @param registries Builds the providers; by default from this process's environment and programs.
    * @param productVersion The app's version; by default the runtime's build's.
@@ -4726,7 +4831,8 @@ export declare class RuntimePart implements IRuntimePart {
 
   /**
    * Composes the chat engine over the module's database, with the hand-off limit `HopLimitSetting` reads at each hand-off,
-   * finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
+   * settles what waited when the database came back from a backup, so that nothing of it starts by itself, turns the daily backup on or
+   * off through `DailyBackupSetting`, finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
    * Noldova Desktop's tool registry, each running its command-line command in this process. Each teammate's turn opens its own agent
    * session of the registry, which every provider reaches through TeamRun's MCP endpoint.
    * `teamrun.approvalDecide` answers only the app's main process, through `MainProcessMethod`, and so do

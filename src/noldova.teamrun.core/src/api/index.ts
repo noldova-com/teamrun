@@ -7,6 +7,7 @@
  */
 
 export { ChangeEntity } from "../enums/change-entity.js";
+export { ValueReturn } from "../enums/value-return.js";
 export { DenyingTurn } from "../enums/denying-turn.js";
 export { ModeGatePath } from "../enums/mode-gate-path.js";
 export { TurnOutcome } from "../enums/turn-outcome.js";
@@ -44,6 +45,7 @@ export type { IEventSink } from "../interfaces/i-event-sink.js";
 export type { IOpenedFile } from "../interfaces/i-opened-file.js";
 export type { ICheckpointsService } from "../interfaces/i-checkpoints.service.js";
 export type { ILog } from "../interfaces/i-log.js";
+export type { IStoredContentSource } from "../interfaces/i-stored-content-source.js";
 export type { IMessagesService } from "../interfaces/i-messages.service.js";
 export type { IGitHubAccountAnswers } from "../interfaces/i-github-account-answers.js";
 export type { IPermissionAsker } from "../interfaces/i-permission-asker.js";
@@ -341,6 +343,10 @@ export { SessionTokens } from "../services/engine/session-tokens.js";
 export { StoppedCommands } from "../services/engine/stopped-commands.js";
 export { EventHub } from "../services/events/event-hub.js";
 export { MessagesService } from "../services/messages/messages.service.js";
+export { StoppedBackupStore } from "../services/stopped-backup-store.js";
+export { BackupContents } from "../services/messages/backup-contents.js";
+export { MissingValues } from "../services/messages/missing-values.js";
+export { MissingValuesRepair } from "../services/messages/missing-values-repair.js";
 export { MessageTable } from "../services/messages/message-table.js";
 export { StoredMessageReader } from "../services/messages/stored-message.reader.js";
 export { MessageShortening } from "../services/messages/message-shortening.js";
@@ -351,7 +357,10 @@ export { WorkerMessagePreparer } from "../services/messages/worker-message-prepa
 export { MigrationCatalog } from "../services/migrations/migration-catalog.js";
 export { ProgramOutput } from "../services/programs/program-output.js";
 export { DriveTargets } from "../services/projects/drive-targets.js";
+export { KnownDrives } from "../services/projects/known-drives.js";
 export { ShareWalk } from "../services/projects/share-walk.js";
+export { DriveList } from "../models/drive-list.js";
+export { KnownDrive } from "../models/known-drive.js";
 export { ReachedFolder } from "../models/reached-folder.js";
 export { FolderProbe } from "../services/projects/folder-probe.js";
 export { FileWithin } from "../services/projects/file-within.js";

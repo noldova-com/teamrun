@@ -101,6 +101,7 @@ import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
+import { KnownDrives } from "../projects/known-drives.js";
 import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IPreparedUpdates } from "../../interfaces/i-prepared-updates.js";
@@ -1346,6 +1347,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private startWrites(): CommandWrites | null {
+    void KnownDrives.shared.refreshAsync();
     this.turnStarted = Date.now();
     return Object.isNull(this.folder) ? null : new CommandWrites(this.folder.path, this.turnStarted, process.platform, this.extraFolders);
   }

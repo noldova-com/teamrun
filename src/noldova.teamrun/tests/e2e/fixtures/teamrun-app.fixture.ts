@@ -53,6 +53,7 @@ export class TeamRunApp {
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
   private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
+  private static readonly SETTINGS_PAGE_TRY: number = 5_000;
   private static readonly LAST_TEXT_SETTING: string = "teamrun.showLastTextOnly";
   private static readonly LAST_TEXT_SWITCH: RegExp = /^Shows one answer under each name/u;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -269,13 +270,17 @@ export class TeamRunApp {
     const settings = page.locator("nol-settings");
     const select = settings.locator(".nol-settings-page-select").getByRole("button");
     const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
-    await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(TeamRunApp.SETTINGS_PAGE_TIMEOUT)).toBe(true);
-    if (await select.isVisible()) {
-      await select.click();
-      await page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES }).getByRole("option", { name: title, exact: true }).click();
-    } else
-      await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
-    await expect(item).toHaveAttribute("aria-selected", "true");
+    const list = page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES });
+    await expect(async () => {
+      if (await item.isVisible())
+        await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      else {
+        if (!await list.isVisible())
+          await select.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+        await list.getByRole("option", { name: title, exact: true }).click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      }
+      await expect(item).toHaveAttribute("aria-selected", "true", { timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+    }).toPass({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
   }
 
   public static async showEveryTextAsync(page: Page): Promise<void> {
@@ -681,8 +686,8 @@ export class TeamRunApp {
     this.isRecordingPageViews = true;
   }
 
-  public run(args: readonly string[]): string {
-    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT);
+  public run(args: readonly string[], environment: NodeJS.ProcessEnv = process.env): string {
+    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT, environment);
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -808,8 +813,8 @@ export class TeamRunApp {
     }
   }
 
-  private runFor(args: readonly string[], limit: number): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, limit);
+  private runFor(args: readonly string[], limit: number, environment: NodeJS.ProcessEnv = process.env): string {
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment(environment) }, limit);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
   }
 
@@ -953,8 +958,8 @@ export class TeamRunApp {
     this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
-  private static cliEnvironment(): NodeJS.ProcessEnv {
-    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+  private static cliEnvironment(environment: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+    return { ...environment, ELECTRON_RUN_AS_NODE: "1" };
   }
 
   private static async endRefusedNavigationAsync(application: ElectronApplication, address: string): Promise<void> {

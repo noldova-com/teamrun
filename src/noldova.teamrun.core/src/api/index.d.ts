@@ -9,6 +9,7 @@
 import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
@@ -241,6 +242,18 @@ import type {
   OrganizationUpdateParams,
   WrittenTime
 } from "@noldova/teamrun.protocol";
+
+/**
+ * What came of bringing one of a message's stored values back.
+ */
+export declare enum ValueReturn {
+  /** The database holds the value already, or the message no longer uses it. */
+  Whole = "Whole",
+  /** The value was missing and is written. */
+  Back = "Back",
+  /** The value is missing, and there is nothing to write. */
+  Lost = "Lost"
+}
 
 /**
  * The kinds of record TeamRun writes to the change feed, as the feed's entity names.
@@ -4683,6 +4696,8 @@ export declare class Resources {
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
   public static readonly firstLaunchPreference: string;
+  /** The preference with when the daily backups stopped, as the person was last told of it. */
+  public static readonly stoppedBackupPreference: string;
   /**
    * The name of the preference that maps each teammate's id to its outside chat's id.
    */
@@ -5440,6 +5455,18 @@ export declare class Resources {
   public static readonly contentsField: string;
   /** Says that a worker thread ended before it answered. */
   public static readonly workerEndedUnanswered: string;
+  /** Lists every message as it is stored: `id`, `json`. */
+  public static readonly selectMessageJson: string;
+  /** Reads a message as it is stored, by its id: `json`. */
+  public static readonly selectOneMessageJson: string;
+  /** Reads the steps of an open reply, by its message's id: `json`. */
+  public static readonly selectStepJson: string;
+  /** Finds the row that holds the value of a hash: `id`. */
+  public static readonly selectStoredContentId: string;
+  /** Lists the tables a database has: `name`. */
+  public static readonly selectTableNames: string;
+  /** The table of the stored values. */
+  public static readonly messageContentsTable: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -7429,6 +7456,8 @@ export declare class Resources {
    * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
    */
   public static readonly scratchFollowedPreference: string;
+  public static readonly scratchRestoredPreference: string;
+  public static readonly scratchRestoredField: string;
   /**
    * Name of that preference's field, in milliseconds since 1970: `followedAt`.
    */
@@ -8113,6 +8142,11 @@ export declare class Resources {
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
   /** The message that shows a reminder whose turn didn't start, with the reason. */
+  public static formatRestored(restoredFrom: Date): string;
+  public static formatReplyRestored(restoredFrom: Date): string;
+  public static formatWaitingMessageRestored(restoredFrom: Date): string;
+  public static formatWakeRestored(restoredFrom: Date): string;
+  public static formatBackupTime(at: Date): string;
   public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string;
   /** Says, in the log, that a session wasn't opened for its reminder. */
   public static formatReminderSessionNotOpened(chatId: string, reason: string): string;
@@ -9332,6 +9366,34 @@ export declare class Resources {
    */
   public static formatMessagesNotShortened(reason: string): string;
 
+  /**
+   * Makes the program that lists the stored values a newer backup lacks and an older one holds.
+   * @param module The address of the module with `MissingValues`.
+   * @returns The program, for `node -e`.
+   */
+  public static formatMissingValuesScript(module: string): string;
+  /**
+   * Says how a repair from an older backup went, without any content.
+   * @param backCount How many values it brought back.
+   * @param lost The ids of the messages of those still missing, by their kind.
+   * @returns The line.
+   */
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+
+  /**
+   * Names the kind of a stored value, without its content.
+   * @param kind The kind of its step.
+   * @param field The step's field that holds it.
+   * @returns The name.
+   */
+  public static formatStoredValueKind(kind: string, field: string): string;
+
+  /**
+   * Says of a kind of stored value that the older backup holds it damaged.
+   * @param kind The name of the kind.
+   * @returns The words.
+   */
+  public static formatLostValueKind(kind: string): string;
   /**
    * Composes the log line for one message whose short form couldn't be made.
    * @param reason What went wrong.
@@ -11632,6 +11694,93 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
+/** Where missing stored values are read from, such as an older backup. */
+export interface IStoredContentSource {
+  /**
+   * Reads a value.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   * @returns What to store, or `null` when the source doesn't hold the value or holds it damaged.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
+   */
+  read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/**
+ * Reads stored values from a backup of TeamRun's database, which may be from before a migration: a backup without `messageContents`, or one made
+ * before a message was stored compactly, holds the value whole in the message or in a step of an open reply.
+ */
+export declare class BackupContents implements IStoredContentSource {
+  /** @param database The backup, opened only to read. */
+  public constructor(database: DatabaseSync);
+
+  /**
+   * Reads whether `messageContents` has a row for a value.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public hasStored(hash: string): boolean;
+
+  /**
+   * Reads whether the backup holds a value, in `messageContents` or whole in the message. A row counts even when its bytes are damaged.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public holds(messageId: string, hash: string): boolean;
+
+  /** @inheritdoc */
+  public read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
+export declare class StoppedBackupStore {
+  /** @param context The database, whose preferences hold it. */
+  public constructor(context: DatabaseContext);
+  /** Reads the time as it was saved, or `null` when none was. */
+  public readAsync(): Promise<string | null>;
+  /** @param stoppedSince The time the person was told of. */
+  public saveAsync(stoppedSince: string): Promise<void>;
+}
+
+/** Lists the stored values a newer backup lacks and an older one holds. */
+export declare class MissingValues {
+  /**
+   * The program that writes what `read` gives, one line for each value: `node -e` runs it with the newer backup's path in `process.argv[1]` and
+   * the older one's in `process.argv[2]`.
+   */
+  public static get script(): string;
+
+  /**
+   * Compares two backups, which it opens only to read.
+   * @param newer The newer backup's path.
+   * @param older The older backup's path, which may have the schema from before a migration.
+   * @returns For each value a message of the newer backup uses and lacks and the older one holds, an object as JSON with
+   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind.
+   */
+  public static read(newer: string, older: string): Generator<string>;
+}
+
+/**
+ * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ */
+export declare class MissingValuesRepair {
+  /**
+   * @param table The messages table.
+   * @param pace Rests after each value, so a running reply's saves don't wait.
+   * @param log Where the counts go, without any content.
+   */
+  public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
+
+  /**
+   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
+   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+}
+
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
@@ -11744,6 +11893,45 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the hashes of the stored values a message's JSON names, each once. */
+  public static hashesOf(json: string): readonly string[];
+
+  /** Gives the kind of each stored value a message's JSON names, its step's kind and the step's field, by the value's hash. */
+  public static kindsOf(json: string): ReadonlyMap<string, string>;
+
+  /**
+   * Reads whether stored bytes are the value of a hash.
+   * @param hash The SHA-256 of the value's text.
+   * @param packed The bytes as hexadecimal digits.
+   * @returns What to store, or `null` when the bytes don't unpack to the text of the hash.
+   */
+  public static restored(hash: string, packed: string): PreparedContent | null;
+
+  /**
+   * Finds every text and list in JSON, however deep, so that a value kept whole is found by the hash it is stored under.
+   * @param jsons The JSON of messages or steps; JSON that can't be read gives nothing.
+   * @returns The texts and lists by the SHA-256 of their JSON.
+   */
+  public static wholeIn(jsons: readonly string[]): ReadonlyMap<string, JsonValue>;
+
+  /**
+   * Prepares a whole value to be stored.
+   * @param value The value.
+   * @returns What to store.
+   */
+  public static packedOf(value: JsonValue): PreparedContent;
+
+  /**
+   * Writes a value a message uses and the database lacks, and has the message use the values its JSON names and no other.
+   * @param messageId The message's id.
+   * @param json The message's JSON, read in the same transaction.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @param transaction The transaction to write in.
+   * @returns A promise of what came of it. A value the database holds is never written again.
+   */
+  public static bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null, transaction: SqlTransaction): Promise<ValueReturn>;
 
   /**
    * Stops a message from using any stored value but those its JSON names.
@@ -13018,6 +13206,15 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public reclaimOwedSpace(): void;
 
   /**
+   * Runs `MissingValuesRepair.runAsync` on this database.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+
+  /**
    * Waits for the reclaim that runs, and the one requested after it, to end.
    * @returns A promise that resolves once no reclaim runs; it never rejects.
    */
@@ -13318,6 +13515,111 @@ export declare class DriveTargets {
    * it can't print.
    */
   public findAsync(letter: string): Promise<string | null>;
+
+  /**
+   * Asks for all drives at once: the local ones, the mapped ones and those a `subst` command made, within the one limit. It never fails.
+   * @returns The drives, those Windows named without a target TeamRun can use, and whether all three questions were answered.
+   */
+  public listAsync(): Promise<DriveList>;
+
+  /**
+   * Asks for a drive's type, as `Win32_LogicalDisk` gives it, for a drive that the list of `listAsync` lacks.
+   * @param letter The drive's letter.
+   * @returns `false` for a network drive, `true` for any other type, such as a local or removable disk, or `null` when Windows knows no such drive
+   * or no type for it.
+   * @throws Error When Windows can't be asked or doesn't answer within the limit, which ends the program that asks.
+   */
+  public isLocalAsync(letter: string): Promise<boolean | null>;
+}
+
+/**
+ * A drive TeamRun knows about.
+ */
+export declare class KnownDrive {
+  /**
+   * The network share or the folder the drive stands for, or `null` for a drive of this computer.
+   */
+  public readonly target: string | null;
+  /**
+   * @param target The share or folder, or `null`.
+   */
+  public constructor(target: string | null);
+}
+
+/**
+ * What Windows told about this computer's drives.
+ */
+export declare class DriveList {
+  /**
+   * The drives by letter, in upper case.
+   */
+  public readonly drives: ReadonlyMap<string, KnownDrive>;
+  /**
+   * The letters of the mapped and `subst` drives whose target Windows didn't tell or can't print.
+   */
+  public readonly unclear: ReadonlySet<string>;
+  /**
+   * Whether Windows answered for the local, the mapped and the `subst` drives.
+   */
+  public readonly isWhole: boolean;
+  /**
+   * @param drives The drives by letter; none by default.
+   * @param unclear The letters without a usable target; none by default.
+   * @param isWhole Whether Windows answered every question; false by default.
+   */
+  public constructor(drives?: ReadonlyMap<string, KnownDrive>, unclear?: ReadonlySet<string>, isWhole?: boolean);
+
+  /**
+   * Tells whether Windows answered every question and named the drive in none of its answers.
+   * @param letter The drive's letter, in upper case.
+   * @returns Whether it did.
+   */
+  public lacks(letter: string): boolean;
+}
+
+/**
+ * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
+ * nothing.
+ */
+export declare class KnownDrives {
+  /**
+   * The drives the whole runtime uses.
+   */
+  public static readonly shared: KnownDrives;
+
+  /**
+   * Initializes the drives, none of them known but Windows' own.
+   * @param listAsync Lists the drives; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
+   * @param now Gives the time in milliseconds; a clock that never goes back by default.
+   * @param isLocalAsync Tells whether a drive the list lacks is one of this computer, or `null` without an answer;
+   * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
+   */
+  public constructor(listAsync?: () => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
+    isLocalAsync?: (letter: string) => Promise<boolean | null>);
+
+  /**
+   * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
+   * @param letter The drive's letter, in upper case.
+   * @returns The drive, or `null` for one that isn't known and for a network drive the list lacks.
+   */
+  public find(letter: string): KnownDrive | null;
+
+  /**
+   * Reads the drives again as `refreshAsync` does, and asks for the type of a drive the list lacks, such as a cloud drive. It asks until Windows
+   * answers, at most once in `Resources.driveListAge` milliseconds, and keeps the answer while the list lacks the drive.
+   * @param letter The drive's letter, in upper case.
+   * @returns A promise that settles once the drive is read; it never fails.
+   */
+  public learnAsync(letter: string): Promise<void>;
+
+  /**
+   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails
+   * leaves no drive known.
+   * @returns A promise that settles once the running read ends, at once when none runs; it never fails.
+   */
+  public refreshAsync(): Promise<void>;
 }
 
 /**
@@ -16249,8 +16551,8 @@ export declare class CommandWrites {
 
 /**
  * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as one of the
- * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be
- * looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link, a mapped drive or a `subst`
+ * drive, and one on a drive that isn't known, unless one of the folders is on that drive. Elsewhere every path may be looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
  */
 export declare class ToolPaths {
   /**
@@ -16264,15 +16566,17 @@ export declare class ToolPaths {
    * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
    * @param realPathOf Resolves a folder's links and mapped drive, called at most once for each, and only for a path whose share none of the
    * folders names; `realpathSync.native` by default.
+   * @param driveOf Gives a drive by its letter, or null for one that isn't known; `KnownDrives.shared` by default.
    */
-  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string,
+    driveOf?: (letter: string) => KnownDrive | null);
 
   /**
-   * Follows a path's links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each target as
-   * text, without case, before anything looks at it.
+   * Follows a path's drive and links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each
+   * target as text, without case, before anything looks at it.
    * @param path The absolute path.
-   * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
-   * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
+   * @returns The path to look at, with its drive and links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, its
+   * drive isn't known, it has more than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
 
@@ -16290,6 +16594,13 @@ export declare class ToolPaths {
    * @returns The folder.
    */
   public startOf(path: string): string;
+
+  /**
+   * Gives the letter of a path's drive when none of the folders is on that drive.
+   * @param path The absolute path, on Windows.
+   * @returns The letter in upper case, or null for a drive one of the folders is on and for a path without a drive.
+   */
+  public otherDriveOf(path: string): string | null;
 }
 
 /**
@@ -17557,6 +17868,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
+
+  /**
+   * Settles a database that was restored from a backup, so that nothing which waited when the backup was made starts by itself. In one
+   * transaction, it marks open replies as interrupted and cancels their pending approvals, keeps every waiting message and every answer
+   * that wasn't handed over as a message that wasn't sent, shows each wake and each reminder whose time has passed as not started, and
+   * moves repeating reminders to their next time. Later reminders stay. It publishes the changes after the commit.
+   * Call before `reconcileAsync`.
+   * @param restoredFrom When the backup was made; the texts name it.
+   * @param endAsync Runs last in the same transaction, such as to remove the mark "restored". When it rejects, nothing is changed.
+   */
+  public settleRestoredAsync(restoredFrom: Date, endAsync: (transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Marks every reply left pending, running, or awaiting an approval by an earlier runtime as interrupted, with a note,
@@ -20265,6 +20587,14 @@ export declare class MessageTable {
    * one's `Update` to the change feed. The caller gives each sequence to one message only.
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
+  /**
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * @param messageId The message's id.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @returns A promise of what came of it; `Whole` when the message is gone.
+   */
+  public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -20838,6 +21168,8 @@ export declare class ScratchRulesService implements IScratchRulesService {
   public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
   public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Notes that the database was restored now: a chat's uses since the backup are missing, so it counts as unused only from now on. */
+  public noteRestoredAsync(transaction: SqlTransaction): Promise<void>;
   /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
   public followAsync(signal: AbortSignal): Promise<void>;
 }

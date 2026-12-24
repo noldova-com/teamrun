@@ -1614,7 +1614,16 @@ export declare enum MethodName {
    * Reads what the reply of a running turn runs with, as the names a person sees. Parameters: `RunningSettingsParams`. Result: `RunningSettings`.
    * Fails with `Unauthorized` for a token of no running turn.
    */
-  RunningSettingsRead = "RunningSettingsRead"
+  RunningSettingsRead = "RunningSettingsRead",
+  /**
+   * Reads how the daily backup of TeamRun's database stands. Parameters: none. Result: `DailyBackup`.
+   */
+  DailyBackupRead = "DailyBackupRead",
+  /**
+   * Deletes older backups that are kept, once the person was asked and agreed. Parameters: `DailyBackupLetGoParams`. Result: a boolean, whether all
+   * of them are gone. Only the window may ask.
+   */
+  DailyBackupLetGo = "DailyBackupLetGo"
 }
 
 /**
@@ -1830,7 +1839,9 @@ export declare enum EventName {
    * A send that `MessageSending` announced ended without a message: it was refused, cancelled or failed.
    * Payload: `MessageSendAbandonedPayload`.
    */
-  MessageSendAbandoned = "MessageSendAbandoned"
+  MessageSendAbandoned = "MessageSendAbandoned",
+  /** A try to make the daily backup ended, so `DailyBackupRead` can answer something else. Payload: none. */
+  DailyBackupChanged = "DailyBackupChanged"
 }
 
 /**
@@ -3151,6 +3162,8 @@ export declare class Resources {
    * Name of the field that carries a message's `WireMessageKind`, a provider kind's id, or another kind: `kind`.
    */
   public static readonly kindField: string;
+  /** The wire field with when the daily backups stopped. */
+  public static readonly stoppedSinceField: string;
   /**
    * Name of the field that correlates requests and responses: `id`.
    */
@@ -15953,6 +15966,72 @@ export declare class AttachmentShare {
    * Encodes the share.
    * @returns The grant wire field, and the width's and the height's when there are some.
    */
+  public toJson(): JsonObject;
+}
+
+/** An older backup that is kept because the database lacks something it has, or because it couldn't be compared. */
+export declare class KeptBackup {
+  /** What `DailyBackupLetGo` takes for it, or `null` when it couldn't be read or compared and so can't be let go. */
+  public readonly id: string | null;
+  /** When the backup was made, as an ISO 8601 time. */
+  public readonly madeAt: string;
+  /** Its size in bytes. */
+  public readonly size: number;
+  /** Its absolute path. */
+  public readonly file: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id is given but blank, or the time or the file is blank.
+   * @throws ArgumentOutOfRangeException when the size is negative.
+   */
+  public constructor(id: string | null, madeAt: string, size: number, file: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): KeptBackup;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** The older backups the person let go. */
+export declare class DailyBackupLetGoParams {
+  /** The `KeptBackup.id` of each backup the question named. */
+  public readonly backupIds: readonly string[];
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when an id is blank.
+   */
+  public constructor(backupIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): DailyBackupLetGoParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How the daily backup of TeamRun's database stands.
+ */
+export declare class DailyBackup {
+  /** The newest daily backup that passed its check, or `null` when there is none. */
+  public readonly file: string | null;
+  /** When that backup was made, as an ISO 8601 time, or `null` when there is none. */
+  public readonly madeAt: string | null;
+  /** That backup's size in bytes, or `null` when there is none. */
+  public readonly size: number | null;
+  /** Why the last try since the app started made no backup, or why older ones are kept, in words for the person, or `null`. */
+  public readonly problem: string | null;
+  /** The older backups that are kept because the database lacks something they have, or because they couldn't be compared, the oldest first. */
+  public readonly kept: readonly KeptBackup[];
+  /** When the last backup was made, as an ISO 8601 time, while the kept ones leave no place for a newer one, or `null`. */
+  public readonly stoppedSince: string | null;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the file, a time or the problem is given but blank.
+   * @throws ArgumentOutOfRangeException when the size is negative.
+   */
+  public constructor(file: string | null, madeAt: string | null, size: number | null, problem: string | null, kept?: readonly KeptBackup[],
+    stoppedSince?: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): DailyBackup;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
