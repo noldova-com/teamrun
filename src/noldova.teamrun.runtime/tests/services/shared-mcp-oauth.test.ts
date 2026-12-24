@@ -15,6 +15,7 @@ import type { SharedMcpAccess } from "@noldova/teamrun.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, SharedMcpOauth } from "@noldova/teamrun.runtime";
 
+import { ClosedPort } from "../fixtures/closed-port.fixture.js";
 import { OauthTestServer } from "../fixtures/oauth-test-server.fixture.js";
 
 @TestClass
@@ -50,11 +51,13 @@ export class SharedMcpOauthTests {
   public async signsInByDiscoveryFromTheServers401AndKeepsTheClientAndTokensOnlyInTheSecretStore(): Promise<void> {
     await using server = await OauthTestServer.startAsync();
     const [secrets, saved] = SharedMcpOauthTests.secrets();
-    const oauth = new SharedMcpOauth(secrets, SharedMcpOauthTests.log, SharedMcpOauthTests.never, () => SharedMcpOauthTests.start);
+    const listeners: Server[] = [];
+    const oauth = SharedMcpOauthTests.withListeners(secrets, listeners);
     const finished = Promise.withResolvers<SharedMcpAccess>();
 
     const started = new URL(await oauth.startAsync(server.url, SharedMcpOauthTests.reference, t => finished.resolve(t)) ?? String.empty);
     const redirect = started.searchParams.get("redirect_uri") ?? String.empty;
+    const wasListening = listeners.map(t => t.listening);
     const browser = await server.signInInTheBrowserAsync(started.toString());
     const access = await finished.promise;
     const read = await oauth.accessAsync(server.url, SharedMcpOauthTests.reference);
@@ -71,7 +74,7 @@ export class SharedMcpOauthTests {
     Assert.isTrue(server.requests.includes("POST /register"));
     const kept = saved.get(SharedMcpOauthTests.reference) ?? String.empty;
     Assert.isTrue(kept.includes("refresh-1") && kept.includes("client-1") && kept.includes(redirect), kept);
-    await Assert.throwsAsync(() => fetch(redirect), Error);
+    Assert.areEqual("true|false", [wasListening, listeners.map(t => t.listening)].join("|"));
   }
 
   @TestMethod
@@ -147,9 +150,7 @@ export class SharedMcpOauthTests {
 
     server.revoked.add("access-1");
     const renewed = await oauth.accessAsync(server.url, SharedMcpOauthTests.reference);
-    const url = server.url;
-    await server[Symbol.asyncDispose]();
-    const unreachable = await oauth.accessAsync(url, SharedMcpOauthTests.reference);
+    const unreachable = await oauth.accessAsync(`${ClosedPort.address}/mcp`, SharedMcpOauthTests.reference);
 
     Assert.areEqual(JSON.stringify(["access-2", null]), JSON.stringify([renewed.token, renewed.needsSignIn]));
     Assert.areEqual(1, server.grants.filter(t => t === "refresh_token").length);
@@ -328,17 +329,19 @@ export class SharedMcpOauthTests {
   public async endsAnEarlierSignInOfTheSameServerWithoutAnAnswerWhenALaterOneStarts(): Promise<void> {
     await using server = await OauthTestServer.startAsync();
     const [secrets] = SharedMcpOauthTests.secrets();
-    const oauth = new SharedMcpOauth(secrets, SharedMcpOauthTests.log, SharedMcpOauthTests.never, () => SharedMcpOauthTests.start);
+    const listeners: Server[] = [];
+    const oauth = SharedMcpOauthTests.withListeners(secrets, listeners);
     const ends: string[] = [];
     const finished = Promise.withResolvers<SharedMcpAccess>();
 
     const earlier = await oauth.startAsync(server.url, SharedMcpOauthTests.reference, t => ends.push(`earlier ${t.token}`));
     const later = await oauth.startAsync(server.url, SharedMcpOauthTests.reference, t => finished.resolve(t));
-    const callback = await server.callbackOfAsync(earlier);
-    await Assert.throwsAsync(() => fetch(callback), Error);
+    const listening = listeners.map(t => t.listening).join();
+    await server.callbackOfAsync(earlier);
     await server.signInInTheBrowserAsync(later);
     const access = await finished.promise;
 
+    Assert.areEqual("false,true", listening);
     Assert.areEqual("access-1", access.token);
     Assert.areEqual(0, ends.length);
   }
@@ -469,12 +472,9 @@ export class SharedMcpOauthTests {
     await using server = await OauthTestServer.startAsync();
     const [secrets] = SharedMcpOauthTests.secrets();
     const oauth = new SharedMcpOauth(secrets, SharedMcpOauthTests.log, SharedMcpOauthTests.never, () => SharedMcpOauthTests.start);
-    const closed = await OauthTestServer.startAsync();
-    const unreachable = closed.url;
-    await closed[Symbol.asyncDispose]();
     server.refusesRegistration = true;
 
-    await Assert.throwsAsync(() => oauth.startAsync(unreachable, SharedMcpOauthTests.reference, () => undefined), Error);
+    await Assert.throwsAsync(() => oauth.startAsync(`${ClosedPort.address}/mcp`, SharedMcpOauthTests.reference, () => undefined), Error);
     const refused = await Assert.throwsAsync(() => oauth.startAsync(server.url, SharedMcpOauthTests.reference, () => undefined), Error);
 
     Assert.isTrue(refused.message.includes("Registration is closed."), refused.message);
@@ -485,6 +485,14 @@ export class SharedMcpOauthTests {
     const finished = Promise.withResolvers<SharedMcpAccess>();
     await server.signInInTheBrowserAsync(await oauth.startAsync(server.url, SharedMcpOauthTests.reference, t => finished.resolve(t)));
     return finished.promise;
+  }
+
+  private static withListeners(secrets: IModuleSecrets, listeners: Server[]): SharedMcpOauth {
+    return new SharedMcpOauth(secrets, SharedMcpOauthTests.log, SharedMcpOauthTests.never, () => SharedMcpOauthTests.start, undefined, () => {
+      const listener = createServer();
+      listeners.push(listener);
+      return listener;
+    });
   }
 
   private static statusLineAsync(address: URL, target: string): Promise<string> {

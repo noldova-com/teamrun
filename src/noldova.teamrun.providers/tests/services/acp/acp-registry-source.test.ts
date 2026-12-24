@@ -12,6 +12,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AcpRegistryException, AcpRegistrySource, Resources } from "@noldova/teamrun.providers";
 
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -170,9 +171,8 @@ export class AcpRegistrySourceTests {
 
   @TestMethod
   public failsAsUnreachableWhenTheRegistryCantBeReached(): Promise<void> {
-    return AcpRegistrySourceTests.withServer(async (server, directory) => {
-      const url = server.url("/registry.json");
-      await server[Symbol.asyncDispose]();
+    return AcpRegistrySourceTests.withServer(async (_server, directory) => {
+      const url = `${ClosedPort.address}/registry.json`;
 
       const error = await Assert.throwsAsync(() => new AcpRegistrySource(url, directory.resolve("registry.json"), HOUR, 5_000).readAsync(), AcpRegistryException);
 
