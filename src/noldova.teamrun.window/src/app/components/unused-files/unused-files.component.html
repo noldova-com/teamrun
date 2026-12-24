@@ -12,11 +12,6 @@ LICENSE file in the root directory of this source tree.
     <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" (click)="retry()">{{ resources.retryLabel }}</button>
   </div>
 }
-@if (notice(); as message) {
-  <div class="nol-teamrun-error nol-teamrun-unused-notice" role="alert">
-    <span class="nol-teamrun-error-text">{{ message }}</span>
-  </div>
-}
 @if (rows().length > 0) {
   <section class="nol-settings-group nol-teamrun-unused" [attr.aria-label]="resources.unusedFilesTitle">
     <h2 class="nol-settings-group-title">{{ resources.unusedFilesTitle }}</h2>
@@ -63,4 +58,9 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   </section>
+}
+@if (notice(); as message) {
+  <div class="nol-teamrun-error nol-teamrun-unused-notice" role="alert">
+    <span class="nol-teamrun-error-text">{{ message }}</span>
+  </div>
 }

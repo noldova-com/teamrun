@@ -160,29 +160,26 @@ describe("UnusedFilesComponent", () => {
       chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300), new UnusedCheckpoints("p2", null, 200)];
     });
     await Wait.until(() => expect(rows().length).toBe(2));
-    const deleteAsync = async (index: number): Promise<string | undefined> => {
+    const deleteAsync = async (index: number, notice: string | undefined, count: number): Promise<void> => {
       deleteButton(index).click();
       await ConfirmDialogPart.openedAsync();
       await ConfirmDialogPart.answerAsync(true);
-      await Wait.until(() => expect([...element().querySelectorAll<HTMLButtonElement>("button")].some(t => t.disabled)).toBe(false));
-      return read(".nol-teamrun-unused-notice");
+      await Wait.until(() => {
+        expect(read(".nol-teamrun-unused-notice")).toBe(notice);
+        expect(rows().length).toBe(count);
+        expect([...element().querySelectorAll<HTMLButtonElement>("button")].some(t => t.disabled)).toBe(false);
+      });
     };
 
     chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
-    const heldUp = await deleteAsync(0);
+    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. Restoring files in this project stopped partway, and TeamRun still needs them to finish.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
-    const kept = await deleteAsync(1);
-    const during = rows().length;
+    await deleteAsync(1, "TeamRun didn't delete the checkpoints of an unknown folder, because a project or a chat may use them now.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
-    const deleted = await deleteAsync(1);
+    await deleteAsync(1, undefined, 1);
     context.refuse(MethodName.UnusedCheckpointsDelete, ErrorCode.Unavailable, "The disk didn't answer.");
-    const failed = await deleteAsync(0);
+    await deleteAsync(0, "The disk didn't answer.", 1);
 
-    expect(heldUp).toBe("TeamRun didn't delete the checkpoints of shop. Restoring files in this project stopped partway, and TeamRun still needs them to finish.");
-    expect(kept).toBe("TeamRun didn't delete the checkpoints of an unknown folder, because a project or a chat may use them now.");
-    expect(during).toBe(2);
-    expect(deleted).toBeUndefined();
-    expect(failed).toBe("The disk didn't answer.");
     expect(rows()).toEqual(["Checkpoints | /work/shop | 300 B | "]);
   });
 
