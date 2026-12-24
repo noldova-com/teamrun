@@ -23,6 +23,8 @@ export class OpeningStart {
   private static readonly VIEWPORT: string = "nol-teamrun-history .nol-virtual-list-viewport:visible";
   private static readonly OTHER_TITLE: string = "40 messages";
   private static readonly CLICK: string = "click";
+  private static readonly KEY_DOWN: string = "keydown";
+  private static readonly FIRST_KEY: string = "Home";
   private static readonly AFTER_START: number = 1000;
   private static readonly SETTLE: number = 1500;
   private static readonly SHORT_SETTLE: number = 300;
@@ -31,8 +33,6 @@ export class OpeningStart {
   private static readonly END_STEPS: number = 40;
   private static readonly END_PAUSE: number = 50;
   private static readonly TAB_LIMIT: number = 12;
-  private static readonly DRAG_INSET: number = 4;
-  private static readonly DRAG_OUT: number = 40;
 
   private readonly app: ProfiledApp;
   private readonly chat: OpeningChat;
@@ -66,20 +66,10 @@ export class OpeningStart {
   }
 
   private async jumpAsync(): Promise<number | null> {
-    const viewport = this.viewport;
-    const box = await viewport.boundingBox();
-    if (Object.isNull(box))
-      throw new ProfileException("No visible history viewport.");
-    const width = await viewport.evaluate((t: HTMLElement) => t.clientWidth);
-    const x = box.x + (width + box.width) / 2;
-    const mouse = this.app.page.mouse;
-    await mouse.move(x, box.y + box.height - OpeningStart.DRAG_INSET);
-    await mouse.down();
-    await this.watchAsync({ mark: this.chat.first, event: null, limit: OpeningStart.JUMP_LIMIT });
-    await mouse.move(x, box.y - OpeningStart.DRAG_OUT);
-    const time = await this.readAsync();
-    await mouse.up();
-    return time;
+    await this.viewport.focus();
+    await this.watchAsync({ mark: this.chat.first, event: OpeningStart.KEY_DOWN, limit: OpeningStart.JUMP_LIMIT });
+    await this.app.page.keyboard.press(OpeningStart.FIRST_KEY);
+    return this.readAsync();
   }
 
   private async scrollToEndAsync(): Promise<void> {
@@ -119,8 +109,7 @@ export class OpeningStart {
             .some(t => t.textContent.includes(mark));
         });
       const watchAsync = async (): Promise<number | null> => {
-        const from = event === null ? performance.now()
-          : await new Promise<number>(resolve => document.addEventListener(event, t => resolve(t.timeStamp), { capture: true, once: true }));
+        const from = await new Promise<number>(resolve => document.addEventListener(event, t => resolve(t.timeStamp), { capture: true, once: true }));
         for (let now = from; now - from < limit;) {
           now = await paint();
           if (isShown())

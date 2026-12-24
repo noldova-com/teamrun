@@ -14,6 +14,6 @@ declare global {
 
 export interface IOpeningWatch {
   readonly mark: string;
-  readonly event: string | null;
+  readonly event: string;
   readonly limit: number;
 }
