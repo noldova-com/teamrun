@@ -415,8 +415,8 @@ class CanvasFrames {
   }
 
   public static async chooseAsync(page: Page, item: string): Promise<void> {
-    await page.locator("nol-teamrun-canvas-document button[data-action=\"zoom\"]").click();
-    await page.locator("button[nol-menu-item]", { hasText: item }).click();
+    await page.locator("nol-teamrun-canvas-document button[data-action=\"zoom\"]").press("Enter");
+    await page.locator("button[nol-menu-item]", { hasText: item }).press("Enter");
   }
 
   public static async placeOfAsync(app: TeamRunApp, index: number): Promise<StagePlace | null> {

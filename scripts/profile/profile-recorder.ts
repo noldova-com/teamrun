@@ -69,7 +69,7 @@ export class ProfileRecorder {
       window.__perf = { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: false, start: 0 };
       new PerformanceObserver(list => {
         for (const entry of list.getEntries().filter(t => t instanceof PerformanceLongAnimationFrameTiming))
-          window.__perf.loaf.push({ duration: entry.duration, blocking: entry.blockingDuration,
+          window.__perf.loaf.push({ duration: entry.duration, startTime: entry.startTime, blocking: entry.blockingDuration,
             scripts: entry.scripts.map(t => ({ invoker: t.invoker, fn: t.sourceFunctionName, url: t.sourceURL, pos: t.sourceCharPosition, duration: t.duration })) });
       }).observe({ type: "long-animation-frame", buffered: false });
       new PerformanceObserver(list => {
@@ -100,15 +100,16 @@ export class ProfileRecorder {
   }
 
   public async recordAsync(name: string, work: () => Promise<void>): Promise<boolean> {
-    await this.frame.evaluate(() => {
-      const perf = window.__perf;
-      Object.assign(perf, { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: true, start: performance.now() });
-    });
     if (this.trace)
       await this.cdp.send("Tracing.start",
         { transferMode: "ReturnAsStream", traceConfig: { includedCategories: [...ProfileRecorder.TRACE_CATEGORIES] } });
     else
       await this.cdp.send("Profiler.start");
+    await this.frame.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => {
+      const perf = window.__perf;
+      Object.assign(perf, { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: true, start: performance.now() });
+      resolve();
+    })));
     const started = Date.now();
     try {
       await work();
@@ -120,18 +121,19 @@ export class ProfileRecorder {
       return false;
     }
     const elapsed = Date.now() - started;
+    const perf = await this.stopSamplingAsync();
     const profiled = this.trace ? null : (await this.cdp.send("Profiler.stop")).profile;
     const traced = this.trace ? await this.endTraceAsync() : null;
-    const perf = await this.stopSamplingAsync();
-    const loafTotal = perf.loaf.reduce((sum, t) => sum + t.duration, 0);
-    const blocking = perf.loaf.reduce((sum, t) => sum + t.blocking, 0);
+    const loaf = EventWindow.startedSince(perf.loaf, perf.start);
+    const loafTotal = loaf.reduce((sum, t) => sum + t.duration, 0);
+    const blocking = loaf.reduce((sum, t) => sum + t.blocking, 0);
     const events = EventWindow.startedSince(perf.events, perf.start);
     this.report(`${name}: ${elapsed} ms; keys ${FrameStatistics.format(perf.keys)}; clicks ${FrameStatistics.format(perf.clicks)}; `
       + `frames ${FrameStatistics.format(perf.frames)}; `
       + `events>=16 ${events.length} (${FrameStatistics.format(events.map(t => t.duration))}); `
-      + `loaf ${perf.loaf.length} total=${loafTotal.toFixed(0)} blocking=${blocking.toFixed(0)}`);
+      + `loaf ${loaf.length} total=${loafTotal.toFixed(0)} blocking=${blocking.toFixed(0)}`);
     const scripts = new Map<string, number>();
-    for (const frame of perf.loaf)
+    for (const frame of loaf)
       for (const script of frame.scripts) {
         const key = `${script.invoker} | ${script.fn} | ${String(script.url).split("/").pop()}:${script.pos}`;
         scripts.set(key, (scripts.get(key) ?? 0) + script.duration);
