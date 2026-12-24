@@ -14,6 +14,7 @@ LICENSE file in the root directory of this source tree.
 }
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
   [class.holds-name-work]="hasNameWork()" [class.holds-copy]="drawsFooter() && copyable()" [class.holds-stats]="drawsFooter() && holdsStats()" [class.is-urgent]="isUrgent()"
+  [class.shows-live-step]="showsLiveStep()" [class.opens-live-step]="showsLiveStep() && isLiveStepOpen()" [class.holds-live-line]="holdsLiveLine()" [class.ends-in-closed-call]="endsInClosedCall()"
   [fromEnd]="beginsAtEnd()" [nolVirtualRowEnd]="rowEnd()"
   [timeFormat]="clockTime" [timeTooltipSide]="timeTooltipSide()" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
   [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
@@ -242,7 +243,7 @@ LICENSE file in the root directory of this source tree.
           </button>
         }
         @if (isRunOpen(segment.key)) {
-          <nol-teamrun-activity-block [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
+          <nol-teamrun-activity-block #runSteps [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"

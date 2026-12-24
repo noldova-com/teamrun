@@ -27,6 +27,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -329,6 +330,16 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !Object.isUndefined(sequence) && controls.liveStep() === sequence && controls.expansion.activity().has(sequence);
   });
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveOpens() && this.isLiveStepChosen());
+  private readonly hasLiveSlot: Signal<boolean> = computed(() => this.areSlotsShown()
+    && this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.liveStepSlot));
+  protected readonly showsLiveStep: Signal<boolean> = computed(() => this.hasLiveSlot() && this.hasStepLine());
+  protected readonly holdsLiveLine: Signal<boolean> = computed(() => this.hasLiveSlot() && !this.hasStepLine());
+  private readonly runSteps: Signal<readonly ActivityBlockComponent[]> = viewChildren<ActivityBlockComponent>("runSteps");
+  protected readonly endsInClosedCall: Signal<boolean> = computed(() => {
+    const last = this.blocks().at(-1);
+    return this.activitySegments().slice(-1).some(t => last instanceof MessageSlot && last.id === this.runSlotOf(t.key) && this.isRunOpen(t.key))
+      && this.runSteps().at(-1)?.endsInClosedCall() === true;
+  });
   private readonly liveCardId: Signal<string> = computed(() => this.liveCardMessage().id);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
     this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
