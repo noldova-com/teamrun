@@ -244,6 +244,7 @@ The page counts one folder at a time, and shows a total under the table.
 Under the chats, the page lists what is in TeamRun's folder but belongs to no chat: message files, work folders, scratch folders, pages and checkpoints.
 They may be all that is left of a chat, for example after TeamRun's database was replaced, so look before you move them.
 **Show contents…** opens them, where you can move them to the system's trash; TeamRun asks first, and says how many files go and how much room they take.
+Checkpoints show only their size and the folder they were made of, and can't be moved from here.
 TeamRun never removes them by itself, and the cleanup rules never touch them.
 Files written since TeamRun started aren't listed until its next start.
 When nothing is left over, this part of the page isn't there.

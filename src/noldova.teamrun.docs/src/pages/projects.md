@@ -74,7 +74,7 @@ The folder button at the end of the chat's members row says how much its scratch
 ![The folder menu of a chat: its project's folder, its scratch folder with 22.3 GB in 7 items, and Add a folder…](/screenshots/projects-scratch-menu.png)
 
 Choose **Scratch folder** there, or **Show contents…** at its end, to list what is in it, biggest first; **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
-Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…** (**Recycle Bin** on Windows); TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
 A link moves alone, and what it points to stays where it is.
 
 ![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
@@ -83,6 +83,7 @@ While a reply, a helper or a background task may still use the folder, nothing c
 The sizes keep counting while teammates work, and a folder TeamRun can't count shows "Unknown".
 The chat and its messages stay, but a picture a reply shows from a moved file no longer appears.
 To see the scratch folders of all chats, open [Settings › Scratch folders](settings.md#scratch-folders).
+That page also lists [files without a chat](settings.md#files-without-a-chat).
 
 ## Extra folders
 
