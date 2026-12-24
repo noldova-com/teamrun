@@ -87,15 +87,13 @@ export class MissingValuesRepairTests {
     const insert = "INSERT INTO messageContents (hash, length, data) VALUES (?, -1, unhex(?))";
     using trap = new StatementTrap(host.context.database.connection);
 
-    await host.context.bringBackValuesAsync(missing, {
-      read: (_, t) => {
-        const data = kept.get(t) ?? "";
-        const database = new DatabaseSync(MissingValuesRepairTests.fileOf(host));
-        database.prepare(insert).run(t, data);
-        database.close();
-        return StoredValues.restored(t, data);
-      }
-    }, MissingValuesRepairTests.signal);
+    await host.context.bringBackValuesAsync(missing, new FakeContentSource(t => {
+      const data = kept.get(t) ?? "";
+      const database = new DatabaseSync(MissingValuesRepairTests.fileOf(host));
+      database.prepare(insert).run(t, data);
+      database.close();
+      return StoredValues.restored(t, data);
+    }), MissingValuesRepairTests.signal);
 
     Assert.areEqual(0, trap.count(Resources.insertMessageContent));
     Assert.areEqual("[-1,-1]", JSON.stringify(await MissingValuesRepairTests.readLengthsAsync(host)));

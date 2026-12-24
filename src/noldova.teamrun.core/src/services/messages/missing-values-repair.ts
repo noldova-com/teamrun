@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
-import { ValueReturn } from "../../enums/value-return.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IStoredContentSource } from "../../interfaces/i-stored-content-source.js";
+import { RepairTally } from "../../models/repair-tally.js";
 import { Resources } from "../../resources.js";
 import type { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
@@ -30,31 +30,39 @@ export class MissingValuesRepair {
   }
 
   public async runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void> {
-    const seen = new Set<string>();
-    const lost = new Map<string, string[]>();
-    let backCount = 0;
+    const values = new RepairTally();
+    const steps = new RepairTally();
     try {
-      for (const value of missing.split(Resources.lineSeparator).filter(t => t.length > 0).map(t => JsonReader.parse(t))) {
+      for (const line of missing.split(Resources.lineSeparator).filter(t => t.length > 0).map(t => JsonReader.parse(t))) {
         if (signal.aborted)
           return;
-        const messageId = value.readString(Resources.messageIdColumn);
-        const hash = value.readString(Resources.hashColumn);
-        const content = await DatabaseDamage.recoverAsync(async () => source.read(messageId, hash), async () => null);
-        const started = performance.now();
-        const result = await this.table.bringBackAsync(messageId, hash, content);
-        if (result === ValueReturn.Back)
-          backCount++;
-        if (result === ValueReturn.Lost && !seen.has(hash)) {
-          const kind = Resources.formatLostValueKind(value.readString(ProtocolResources.kindField));
-          lost.set(kind, [...lost.get(kind) ?? [], messageId]);
-          seen.add(hash);
-        }
+        const messageId = line.readString(Resources.messageIdColumn);
+        const kind = line.readString(ProtocolResources.kindField);
+        const isStep = line.hasField(Resources.stepField);
+        const started = isStep ? await this.bringStepBackAsync(messageId, line.readInteger(Resources.stepField), kind, source, steps)
+          : await this.bringValueBackAsync(messageId, line.readString(Resources.hashColumn), kind, source, values);
         await this.pace.restAsync(performance.now() - started, signal);
       }
     }
     finally {
-      if (backCount + seen.size > 0)
-        this.log?.write(Resources.formatMissingValues(backCount, lost));
+      if (!values.isEmpty)
+        this.log?.write(Resources.formatMissingValues(values.backCount, values.lost));
+      if (!steps.isEmpty)
+        this.log?.write(Resources.formatDamagedSteps(steps.backCount, steps.lost));
     }
+  }
+
+  private async bringValueBackAsync(messageId: string, hash: string, kind: string, source: IStoredContentSource, tally: RepairTally): Promise<number> {
+    const content = await DatabaseDamage.recoverAsync(async () => source.read(messageId, hash), async () => null);
+    const started = performance.now();
+    tally.add(await this.table.bringBackAsync(messageId, hash, content), hash, kind, messageId);
+    return started;
+  }
+
+  private async bringStepBackAsync(messageId: string, place: number, kind: string, source: IStoredContentSource, tally: RepairTally): Promise<number> {
+    const step = await DatabaseDamage.recoverAsync(async () => source.readStep(messageId, place), async () => null);
+    const started = performance.now();
+    tally.add(await this.table.bringStepBackAsync(messageId, place, step), JSON.stringify([messageId, place]), kind, messageId);
+    return started;
   }
 }

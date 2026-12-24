@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import type { JsonValue } from "@noldova/context.json";
 import { type Message, type PictureSize, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
@@ -26,6 +27,7 @@ import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
+import { DamagedSteps } from "./damaged-steps.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
@@ -171,6 +173,29 @@ export class MessageTable {
       if (result === ValueReturn.Back)
         await this.recordAsync(messageId, ChangeOperation.Update, t);
       return result;
+    });
+  }
+
+  public bringStepBackAsync(messageId: string, place: number, whole: JsonValue | null): Promise<ValueReturn> {
+    return this.runInTransactionAsync(async t => {
+      await this.joinAsync(MessageReach.ofMessage(messageId), t);
+      const query = new SqlQuery(Resources.selectMessageById, [messageId]);
+      const [record] = await t.queryAsync(query);
+      const json = record?.readString(Resources.jsonColumn) ?? String.empty;
+      const steps = StoredValues.stepsOf(json);
+      const step = steps[place];
+      if (Object.isUndefined(step) || !DamagedSteps.isDamaged(step))
+        return ValueReturn.Whole;
+      if (Object.isNull(whole) || !DamagedSteps.isSame(step, whole))
+        return ValueReturn.Lost;
+      const repaired = JSON.stringify({ ...StoredValues.messageOf(json), [ProtocolResources.detailsField]: steps.with(place, whole) });
+      this.saved.delete(messageId);
+      await t.executeAsync(new SqlQuery(Resources.repairMessage, [repaired, messageId]));
+      await StoredValues.keepOnlyAsync(messageId, repaired, t);
+      for (const message of this.reader.readAll(await this.stored.expandAsync(await t.queryAsync(query), t)))
+        await this.saveFactsAsync(message, t);
+      await this.recordAsync(messageId, ChangeOperation.Update, t);
+      return ValueReturn.Back;
     });
   }
 

@@ -244,14 +244,14 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 /**
- * What came of bringing one of a message's stored values back.
+ * What came of bringing back one of a message's stored values or steps.
  */
 export declare enum ValueReturn {
-  /** The database holds the value already, or the message no longer uses it. */
+  /** The database holds the value already or can read the step, or the message no longer has it. */
   Whole = "Whole",
-  /** The value was missing and is written. */
+  /** The value was missing, or the step couldn't be read, and it is written. */
   Back = "Back",
-  /** The value is missing, and there is nothing to write. */
+  /** The value is missing or the step can't be read, and there is nothing to write. */
   Lost = "Lost"
 }
 
@@ -5461,6 +5461,19 @@ export declare class Resources {
   public static readonly selectOneMessageJson: string;
   /** Reads the steps of an open reply, by its message's id: `json`. */
   public static readonly selectStepJson: string;
+  /** Reads one step of an open reply, by its message's id and the step's place: `json`. */
+  public static readonly selectOneStepJson: string;
+  /** Writes a message's JSON and nothing else of its row, by its id. */
+  public static readonly repairMessage: string;
+  /** The field of a listed step that holds its place among its message's steps. */
+  public static readonly stepField: string;
+  /** The fields that tell whether two steps are the same one. */
+  public static readonly stepIdentityFields: readonly string[];
+  /**
+   * Makes the JSON of a message with one step and nothing else.
+   * @param json The step's JSON.
+   */
+  public static formatOnlyStep(json: string): string;
   /** Finds the row that holds the value of a hash: `id`. */
   public static readonly selectStoredContentId: string;
   /** Lists the tables a database has: `name`. */
@@ -5611,6 +5624,8 @@ export declare class Resources {
   public static readonly waitingMessageNotSent: string;
   /** Says, in the log, that a saved message or approval couldn't be read whole. */
   public static formatStoredMessageUnreadable(id: string, reason: string): string;
+  /** Says, in the log, how many of a saved message's steps couldn't be read whole. */
+  public static formatUnreadableSteps(id: string, count: number, all: number): string;
   /**
    * The refusal of an edit, a removal or a send now of a message a reply answered for, while that answer can't be stored.
    */
@@ -9379,6 +9394,13 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+  /**
+   * Says how the repair of steps that couldn't be read went, without any content.
+   * @param backCount How many steps it brought back.
+   * @param lost The ids of the messages of those that didn't come back, by their kind.
+   * @returns The line.
+   */
+  public static formatDamagedSteps(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
 
   /**
    * Names the kind of a stored value, without its content.
@@ -11694,7 +11716,7 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
-/** Where missing stored values are read from, such as an older backup. */
+/** Where missing stored values and steps that can't be read are taken from, such as an older backup. */
 export interface IStoredContentSource {
   /**
    * Reads a value.
@@ -11704,6 +11726,15 @@ export interface IStoredContentSource {
    * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
    */
   read(messageId: string, hash: string): PreparedContent | null;
+
+  /**
+   * Reads a step.
+   * @param messageId The id of its message.
+   * @param place Its place among the message's steps, from 0.
+   * @returns The step as JSON with its stored values put back, or `null` when the source doesn't hold it or can't read all of it.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a step that can't be read.
+   */
+  readStep(messageId: string, place: number): JsonValue | null;
 }
 
 /**
@@ -11729,6 +11760,16 @@ export declare class BackupContents implements IStoredContentSource {
 
   /** @inheritdoc */
   public read(messageId: string, hash: string): PreparedContent | null;
+
+  /** @inheritdoc */
+  public readStep(messageId: string, place: number): JsonValue | null;
+
+  /**
+   * Reads whether the backup's row of a message has the same JSON, byte for byte.
+   * @param messageId The message's id.
+   * @param json The JSON to compare with.
+   */
+  public hasSameMessage(messageId: string, json: string): boolean;
 }
 
 /** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
@@ -11741,7 +11782,7 @@ export declare class StoppedBackupStore {
   public saveAsync(stoppedSince: string): Promise<void>;
 }
 
-/** Lists the stored values a newer backup lacks and an older one holds. */
+/** Lists the stored values a newer backup lacks and the steps it can't read, when an older one holds them. */
 export declare class MissingValues {
   /**
    * The program that writes what `read` gives, one line for each value: `node -e` runs it with the newer backup's path in `process.argv[1]` and
@@ -11754,13 +11795,15 @@ export declare class MissingValues {
    * @param newer The newer backup's path.
    * @param older The older backup's path, which may have the schema from before a migration.
    * @returns For each value a message of the newer backup uses and lacks and the older one holds, an object as JSON with
-   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind.
+   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind; for each step it can't read and the older one can, one with
+   * `Resources.messageIdColumn`, the step's place in `Resources.stepField` and its kind.
    */
   public static read(newer: string, older: string): Generator<string>;
 }
 
 /**
- * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ * Brings back the stored values that messages use and `messageContents` no longer holds, and the steps that can't be read, neither of which SQLite's
+ * own check finds.
  */
 export declare class MissingValuesRepair {
   /**
@@ -11771,14 +11814,58 @@ export declare class MissingValuesRepair {
   public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
 
   /**
-   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
-   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * Writes the missing values and the steps back, each in a transaction of its own that decides whether the message still uses the value and still
+   * lacks it, or still can't read the step, so a crash leaves each whole or missing, one written meanwhile stays and a deleted message stays deleted.
    * @param missing What `MissingValues.script` wrote.
    * @param source Where to read the values.
    * @param signal Stops before the next value.
    * @returns A promise that resolves when it is done or stopped.
    */
   public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+}
+
+/** Counts what came of a repair, without any content. */
+export declare class RepairTally {
+  /** How many came back. */
+  public get backCount(): number;
+  /** The ids of the messages of those that didn't, by their kind. */
+  public get lost(): ReadonlyMap<string, readonly string[]>;
+  /** Whether nothing came back and nothing was lost. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Adds one.
+   * @param result What came of it; `Whole` counts nothing.
+   * @param name What tells it from others; one that is lost counts once however often it is added.
+   * @param kind Its kind.
+   * @param messageId The id of its message.
+   */
+  public add(result: ValueReturn, name: string, kind: string, messageId: string): void;
+}
+
+/** Tells the steps of a stored message that can't be read, and finds the same step in an older backup. */
+export declare class DamagedSteps {
+  /**
+   * Reads whether a step can't be read, whether or not its stored values are there.
+   * @param step The step's stored JSON value.
+   */
+  public static isDamaged(step: JsonValue): boolean;
+
+  /**
+   * Puts a step's stored values back.
+   * @param step The step's stored JSON value.
+   * @param data The bytes of the values as hexadecimal digits, by hash.
+   * @returns The step, or `null` when it can't be read or lacks a value.
+   */
+  public static wholeOf(step: JsonValue, data: ReadonlyMap<string, string>): JsonValue | null;
+
+  /**
+   * Reads whether two steps at the same place of the same message are the same step: of `Resources.stepIdentityFields`, at most one differs, since
+   * damage changes one place.
+   * @param damaged The step that can't be read.
+   * @param whole The step from the older backup.
+   */
+  public static isSame(damaged: JsonValue, whole: JsonValue): boolean;
 }
 
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
@@ -11893,6 +11980,29 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the steps in a message's JSON as they are stored; JSON that can't be read has none. */
+  public static stepsOf(json: string): readonly JsonValue[];
+
+  /** Reads whether a stored step has its long values stored apart. */
+  public static isShortened(step: JsonValue): boolean;
+
+  /** Reads whether a shortened step still is what its own hash says. */
+  public static isAsStored(step: JsonValue): boolean;
+
+  /** Lists the hashes of the stored values a stored step names. */
+  public static contentsOf(step: JsonValue): ReadonlySet<string>;
+
+  /**
+   * Puts a stored step's values back.
+   * @param step The step's stored JSON value.
+   * @param data The bytes of the values as hexadecimal digits, by hash.
+   * @returns The step, or one of its `unreadableFormsOf` when it can't be put together.
+   */
+  public static wholeStepOf(step: JsonValue, data: ReadonlyMap<string, string>): JsonValue;
+
+  /** Reads a field of a JSON value; a value that isn't an object has none. */
+  public static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined;
 
   /** Lists the hashes of the stored values a message's JSON names, each once. */
   public static hashesOf(json: string): readonly string[];
@@ -20595,6 +20705,15 @@ export declare class MessageTable {
    * @returns A promise of what came of it; `Whole` when the message is gone.
    */
   public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
+  /**
+   * Writes a step that can't be read as an older backup has it, in a transaction of its own, and adds the message's `Update` to the change feed. A
+   * step that can be read is never written.
+   * @param messageId The message's id.
+   * @param place The step's place among the message's steps, from 0.
+   * @param whole The step with its stored values put back, or `null` when there is none.
+   * @returns A promise of what came of it; `Whole` when the message or the step is gone or the step can be read.
+   */
+  public bringStepBackAsync(messageId: string, place: number, whole: JsonValue | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
