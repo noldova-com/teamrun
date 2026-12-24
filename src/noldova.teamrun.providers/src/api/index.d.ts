@@ -4283,6 +4283,8 @@ export declare class Resources {
   public static readonly macPlatform: string;
   public static readonly acceptEncodingHeader: string;
   public static readonly identityEncoding: string;
+  /** The codes `fetch`'s failure has as its cause when the other side closed or reset the connection. */
+  public static readonly droppedConnectionCodes: readonly string[];
   public static readonly executableMode: number;
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
@@ -19476,6 +19478,22 @@ export declare class UpdateHints {
    * A tool's hint: `own` while the kind's program is TeamRun's own copy, its installation naming no `foundPath`, else `found` for the program's path.
    */
   public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
+}
+
+/**
+ * Asks a release server with `fetch`, which keeps a connection for later requests: a server can close a kept one just as the next request goes out.
+ */
+export declare class ReleaseRequest {
+  /**
+   * Sends a GET request as `fetch` does, and once more when the other side closed or reset the connection before it answered, which HTTP allows for a GET
+   * (RFC 9110, 9.2.2).
+   * Any other failure, a second closed connection and an aborted signal fail at once, and an answer whose body breaks off isn't asked for again.
+   * @param url The address to ask.
+   * @param init The request's settings as `fetch` takes them, without a method or a body.
+   * @returns The server's answer.
+   * @throws What `fetch` throws.
+   */
+  public static send(url: string, init: RequestInit): Promise<Response>;
 }
 
 export declare class ReleaseDownload {
