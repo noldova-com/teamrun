@@ -70,7 +70,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     if (this.owned.has(key))
       return null;
     const task = new BackgroundTask(Guid.createVersion7().toString(), chatId, messageId, kind, start.command, BackgroundTaskStatus.Running,
-      null, this.now(), null, String.empty, start.subAgentId, false, start.description);
+      null, start.leftSince ?? this.now(), null, String.empty, start.subAgentId, false, start.description, null, start.isLeft);
     this.owned.set(key, task.id);
     this.stops.set(task.id, start.stop);
     if (!Object.isNull(teammateId))

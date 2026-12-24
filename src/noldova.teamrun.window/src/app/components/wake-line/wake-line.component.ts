@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind,
-    ToolCallStatus, ToolCallViews
+    ToolCallStatus, ToolCallViews, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -41,7 +41,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
+  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
@@ -103,8 +103,16 @@ export class WakeLineComponent {
       return this.received().count === 1 ? Resources.wakeLostText : Resources.formatWakeLostReplies(this.received().count);
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
   });
+  private readonly senderName: Signal<string | null> = computed(() => {
+    const { end, replies } = this.received();
+    if (replies.length > 0)
+      return [...new Set(replies.map(t => t.name))].join(Resources.wakeNamesSeparator);
+    return Object.isNull(end) ? this.message().sender?.name ?? Resources.wakeTeammateName : null;
+  });
+  private readonly saysFrom: Signal<boolean> = computed(() => this.alone() && !Object.isNull(this.senderName()));
+  protected readonly goneChatLabel: Signal<string> = computed(() => this.saysFrom() ? Resources.sentChatGone : Resources.senderChatGone);
   protected readonly label: Signal<string> = computed(() => {
-    const { chatId, chats, end } = this.received();
+    const { chatId, chats } = this.received();
     const rows = this.taskRows();
     const [first] = rows;
     if (!Object.isUndefined(first))
@@ -114,10 +122,10 @@ export class WakeLineComponent {
       return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
       return Resources.wakeOldTaskLabel;
-    const names = [...new Set(this.received().replies.map(t => t.name))];
-    if (names.length > 0)
-      return names.join(Resources.wakeNamesSeparator);
-    return Object.isNull(end) ? this.message().sender?.name ?? Resources.wakeTeammateName : Resources.wakeNoReplyName;
+    const name = this.senderName();
+    if (Object.isNull(name))
+      return Resources.wakeNoReplyName;
+    return this.alone() ? Resources.formatReplyFrom(name) : name;
   });
   protected readonly isFromChat: Signal<boolean> = computed(() => !Object.isNull(this.received().chatId) && Object.isNull(this.received().task));
   protected readonly toggleLabel: Signal<string | null> = computed(() => {
@@ -141,6 +149,8 @@ export class WakeLineComponent {
     const { chats, replies, tasks } = this.received();
     return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || tasks.length > 1 || tasks.some(t => !String.isNullOrWhitespace(t.text));
   });
+  protected readonly time: Signal<string> = computed(() => this.times.time(this.message().createdAt));
+  protected readonly fullTime: Signal<string> = computed(() => this.times.dateTime(this.message().createdAt));
   protected readonly notes: Signal<readonly string[]> = computed(() => {
     const message = this.message();
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
@@ -170,8 +180,9 @@ export class WakeLineComponent {
   }
 
   protected chatLabelOf(chat: Chat): string {
-    const ids = this.store.teammates().filter(t => t.name === this.label()).map(t => t.id);
-    return OrganizationPlace.labelOf(chat, ids, this.organizations.organizations(), t => Resources.formatSenderChat(t));
+    const ids = this.store.teammates().filter(t => t.name === this.senderName()).map(t => t.id);
+    return OrganizationPlace.labelOf(chat, ids, this.organizations.organizations(),
+      t => this.saysFrom() ? Resources.formatSentChat(t) : Resources.formatSenderChat(t));
   }
 
   protected chatOf(chatId: string): Chat | null {

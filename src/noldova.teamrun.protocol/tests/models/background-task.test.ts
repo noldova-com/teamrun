@@ -17,7 +17,7 @@ export class BackgroundTaskTests {
   private static readonly running: object = {
     id: "task-1", chatId: "conv-1", messageId: "msg-1", kind: "codex", command: "npm run dev", status: "Running", exitCode: null,
     startedAt: "2026-10-21T10:00:00.000Z", endedAt: null, output: "ready\n", subAgentId: null, commandCut: false,
-    description: null, endReason: null
+    description: null, endReason: null, left: false
   };
 
   @TestMethod
@@ -62,6 +62,18 @@ export class BackgroundTaskTests {
     Assert.isNull(BackgroundTask.fromJson({ ...ended.toJson(), endReason: "  " }).endReason);
     Assert.isNull(BackgroundTask.fromJson(JSON.parse(JSON.stringify({ ...ended.toJson(), endReason: undefined }))).endReason);
     Assert.throws(() => BackgroundTask.fromJson({ ...ended.toJson(), endReason: 7 }), JsonException);
+  }
+
+  @TestMethod
+  public keepsThatACommandLeftItThroughJsonAndEveryCopyAndReadsAMissingMarkAsNone(): void {
+    const task = BackgroundTask.fromJson({ ...BackgroundTaskTests.running, command: `${"a".repeat(Resources.maximumListedCommand)}b`, left: true });
+
+    const copies = [task, BackgroundTask.fromJson(task.toJson()), task.withOutput("x"), task.withoutOutput(), task.withCommandCut(),
+      task.withEnd(BackgroundTaskStatus.Ended, null, "2026-10-21T10:01:00.000Z")];
+
+    Assert.isTrue(copies.every(t => t.isLeft));
+    Assert.isFalse(BackgroundTask.fromJson(JSON.parse(JSON.stringify({ ...BackgroundTaskTests.running, left: undefined }))).isLeft);
+    Assert.throws(() => BackgroundTask.fromJson({ ...BackgroundTaskTests.running, left: "yes" }), JsonException);
   }
 
   @TestMethod

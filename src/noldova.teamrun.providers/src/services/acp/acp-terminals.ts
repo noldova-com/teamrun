@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { isAbsolute } from "node:path";
 import { JsonException, type JsonReader, type JsonValue } from "@noldova/context.json";
-import { type ITimer, type ITurnListener, TaskEnd, TaskStart, ToolPaths } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnListener, LeftTask, type LeftWork, TaskEnd, TaskStart, ToolPaths } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { AcpRequestException } from "../../exceptions/acp-request.exception.js";
@@ -20,7 +20,6 @@ import type { IAcpTerminalExit } from "../../interfaces/i-acp-terminal-exit.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { AcpTerminalLaunch } from "../../models/acp-terminal-launch.js";
-import { LeftProcess } from "../../models/left-process.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
 import { TailOutput } from "../../models/tail-output.js";
@@ -41,7 +40,7 @@ export class AcpTerminals {
   private readonly tree: IProcessTree;
   private readonly platform: string;
   private readonly terminals: Map<string, IAcpTerminal> = new Map();
-  private left: readonly LeftProcess[] = [];
+  private left: readonly Promise<LeftWork | null>[] = [];
   private sessionId: string | null = null;
   private settle: (() => void) | null = null;
   private fail: ((error: unknown) => void) | null = null;
@@ -187,10 +186,11 @@ export class AcpTerminals {
     started.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
       const exit = { exitCode: Object.isNull(terminal.startedBy) ? null : code, signal };
       terminal.exit = exit;
-      if (started.isOutputHeld && !Object.isUndefined(started.pid) && !Object.isNull(started.endedAt))
-        this.left = [...this.left, new LeftProcess(started.pid, launched, started.endedAt)];
+      if (started.isOutputHeld)
+        this.left = [...this.left, started.left];
       exited.resolve(exit);
       this.ended(terminalId, terminal, exit.exitCode);
+      void LeftTask.followAsync(this.listener, terminalId, terminal.command, launched, started.left).catch(() => undefined);
     });
     return { [Resources.acpTerminalIdField]: terminalId };
   }
@@ -232,7 +232,7 @@ export class AcpTerminals {
   private async endLeft(): Promise<void> {
     const left = this.left;
     this.left = [];
-    await Promise.all(left.map(t => this.tree.endLeftovers(t.processId, t.launched, t.exited).catch(() => undefined)));
+    await Promise.all(left.map(async t => (await t)?.stopAsync().catch(() => undefined)));
   }
 
   private async kill(terminal: IAcpTerminal): Promise<void> {

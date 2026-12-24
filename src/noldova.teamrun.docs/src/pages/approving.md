@@ -21,7 +21,7 @@ It follows the teammate's name and the reply's time, with **Stop** at its end wh
 - **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, if the provider reports it;
 - **Waiting**, in place of the time, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
-- **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
+- **Worked for** *2m 10s* once it's done, also while a background task it started still runs, or **Did not start** for one that ended before it began, such as one stopped while it waited.
   A reply that ran no steps has no **Worked for**; its stats still show its time.
 
 After that comes a status such as **Interrupted**.
@@ -268,7 +268,7 @@ A reply's header counts its tasks still running, such as `2 tasks running`, and 
 TeamRun's own sub-agents still running after the reply count there too.
 The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.
 
-![A question, then a finished reply with only text whose name row says Working for and 1 task running at its end](/screenshots/approving-task-running.png)
+![A question, then a finished reply with only text whose name row says 1 task running at its end](/screenshots/approving-task-running.png)
 
 Choose the count to go to that work: the tasks part opens **Background tasks**, also when the panel is closed, and the agents part opens **Sub-agents**.
 Background tasks scrolls to the reply's newest running task and marks all of the reply's running tasks for a moment.
@@ -299,6 +299,23 @@ Signing the provider out ends the background tasks of its idle chats too, and th
 A task you stopped yourself shows no such reason.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
+
+### Programs a command leaves running
+
+A command can end and leave a program running, such as `npm run dev &`.
+That program then shows in a row of its own under **Running**, with the command's name and the time since the command started, and its output goes on there.
+The row holds nothing up: the reply ends and doesn't count the program among its running tasks, the teammate isn't woken when the program ends, and you can go on writing.
+Choose **Stop** to end everything the command left.
+When something of it still runs after that, the row stays and names the processes that do.
+When TeamRun can no longer follow the program, the row ends and says that something may still run.
+The program ends when you stop it, delete its chat or quit TeamRun.
+A program that still writes to its command's output also ends when the teammate's session does; a browser or an editor the teammate opened for you stays open.
+A command that failed leaves nothing: TeamRun ends what it started.
+
+![The Background tasks panel: under Running the server that npm run dev left, with its output and Stop, and under Finished the command itself, with a green check](/screenshots/approving-left-program.png)
+
+This covers the commands TeamRun runs itself: those of Local models, those an ACP agent asks TeamRun to run, and those a teammate starts with TeamRun's own tool.
+Claude Code and Codex run their commands themselves and don't tell TeamRun what one leaves.
 
 ### Move a command to the background
 

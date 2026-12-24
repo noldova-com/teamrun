@@ -7,8 +7,10 @@
  */
 
 import type { CommandExit } from "../models/command-exit.js";
+import type { LeftWork } from "../models/left-work.js";
 
 export interface IRunningCommand {
   readonly exited: Promise<CommandExit>;
+  readonly left: Promise<LeftWork | null>;
   stopAsync(): Promise<void>;
 }

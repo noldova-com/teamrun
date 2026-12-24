@@ -1217,6 +1217,8 @@ export class Resources {
   public static readonly statusParameterName: string = "status";
   public static readonly taskEndRunning: string = "A task's end names how it ended, not Running.";
   public static readonly taskKeySeparator: string = "\n";
+  public static readonly leftTaskSuffix: string = ":left";
+  public static readonly leftWorkLost: string = "TeamRun can no longer follow what this command left running, so something of it may still run.";
   public static readonly backgroundTaskOutputInterval: number = 100;
   public static readonly backgroundTaskStopWait: number = 10000;
   public static readonly panelAnswerWait: number = 5000;
@@ -2736,6 +2738,11 @@ export class Resources {
 
   public static formatBackgroundTaskStopFailed(reason: string): string {
     return `The task could not be stopped: ${reason}`;
+  }
+
+  public static formatLeftWorkRunning(processIds: readonly number[]): string {
+    return processIds.length === 1 ? `a program the command left still runs (process ${processIds.join()}).`
+      : `${String(processIds.length)} programs the command left still run (processes ${processIds.join(", ")}).`;
   }
 
   public static formatCommandMoveFailed(reason: string): string {

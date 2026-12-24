@@ -840,6 +840,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/organization-view/organization-view.component.spec.ts` | 98-208 ms in 3 runs on Linux x64 beside the other slow files; 92 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests wait, with `Wait.until`, for the message flow drawn on the Tree, which they check. It keeps motion: under reduced motion the flow overlay draws nothing, on purpose, so its flow tests would have nothing to check. |
 | `src/noldova.teamrun.window/tests/app/components/outside-connection-view/outside-connection-view.component.spec.ts` | 86-167 ms in 3 runs on Linux x64 beside the other slow files; 66 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests click through the browser's real pointer. |
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-light-rows.spec.ts` | 183-316 ms in 10 runs of the file alone on Linux x64 | Awaiting the maintainer's acceptance. Most of its tests open a whole chat and compare every light row with its full row, in place, look, words and roles. |
 
 These Window tests take over 1 second:
 
@@ -852,6 +853,8 @@ These Window tests take over 1 second:
 | `history-message.component.spec.ts`: "reveals a working reply's text at the streaming pace in the kit's bursts…", both cases | 1.3 s and 2.3 s | It reveals the text at the streaming pace, in the kit's bursts at least 48 ms apart, with batches six frames apart. |
 | `conversation.component.spec.ts`: "loads the code languages replies use most once the window is idle…" | 1.1 s | It waits for the idle preload to compile the preloaded languages. |
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
+| `history-light-rows.spec.ts`: "are drawn by a fast scroll and give way to full rows…" | 1.2 s, the median of 10 runs | It opens 240 messages and scrolls fast through them, then gives the light rows 24 frames to become full. |
+| `history-light-rows.spec.ts`: "keep the keyboard focus in the row it is in or goes to…" | 1.2 s, the median of 10 runs | It scrolls through 240 messages the same way, with the focus in a row, and gives the light rows 24 frames to become full. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |

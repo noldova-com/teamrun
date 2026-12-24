@@ -62,6 +62,18 @@ describe("BackgroundTaskStoreService", () => {
       .toEqual([1, ["t2", "t1"], "t3", null, 1, 2, []]);
   });
 
+  it("lists what a command left running among the chat's commands only, never as its reply's work", async () => {
+    const left = (id: string, status: BackgroundTaskStatus): BackgroundTask => new BackgroundTask(id, "c1", "r1", "codex", "npm start &", status, null, at,
+      status === BackgroundTaskStatus.Running ? null : at, "", null, false, null, null, true);
+    context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([done, left("t5", BackgroundTaskStatus.Running), left("t6", BackgroundTaskStatus.Ended)]));
+    tasks.watch("c1");
+    await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
+    tasks.askFor("c1", ["r1"]);
+
+    expect([tasks.commandsOf("c1").map(t => t.id), tasks.replyTasksOf("c1").map(t => t.id), tasks.runningOf("c1"), tasks.runningCountOf("c1", "r1"),
+      tasks.asked()?.taskIds]).toEqual([["t1", "t5", "t6"], ["t1"], [], 0, ["t1"]]);
+  });
+
   it("adds the next page after the last task without repeating one, and asks for no page past the last", async () => {
     tasks.watch("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));

@@ -155,7 +155,7 @@ export class WorkLines {
     equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
   });
 
-  public readonly live: LiveReplies;
+  private readonly live: LiveReplies;
   public readonly shape: Signal<string> = computed(() =>
     [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
 
@@ -269,20 +269,16 @@ export class WorkLines {
       open.update(t => new Set([...[...t].filter(u => !ids.includes(u)), ...isOpen ? [] : ids]));
   }
 
-  public workedIn(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): number | null {
-    return this.isBusy(run, workers, joinedStart) ? null : this.workedOf([...run.messages, ...workers]);
+  public workedIn(run: WorkRun, workers: readonly Message[]): number | null {
+    return this.isBusy(run, workers) ? null : this.workedOf([...run.messages, ...workers]);
   }
 
-  public isBusy(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): boolean {
-    return this.isLive(run, workers, joinedStart) || this.answersIn(run, workers).some(t => this.formatter.isActive(t));
+  public isBusy(run: WorkRun, workers: readonly Message[]): boolean {
+    return this.answersIn(run, workers).some(t => this.formatter.isActive(t));
   }
 
-  public isLive(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): boolean {
-    return this.live.workingIn(this.answersIn(run, workers), joinedStart).length > 0;
-  }
-
-  public startedIn(run: WorkRun, workers: readonly Message[], joinedStart?: ReplySection): number | null {
-    return this.live.startedIn(this.answersIn(run, workers), null, joinedStart);
+  public startedIn(run: WorkRun, workers: readonly Message[]): number | null {
+    return this.formatter.startedIn(this.answersIn(run, workers));
   }
 
   public endedIn(run: WorkRun, workers: readonly Message[]): readonly string[] {

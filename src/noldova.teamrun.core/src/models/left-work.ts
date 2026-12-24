@@ -6,22 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Approval } from "@noldova/teamrun.protocol";
-
-import type { SettledRestore } from "./settled-restore.js";
-import type { StoppedReply } from "./stopped-reply.js";
-import type { StoppedSubAgents } from "./stopped-sub-agents.js";
-
 export class LeftWork {
-  public readonly ended: readonly StoppedReply[];
-  public readonly stopped: readonly StoppedSubAgents[];
-  public readonly cancelled: readonly Approval[];
-  public readonly settled: SettledRestore;
+  public readonly ended: Promise<boolean>;
+  private readonly stop: () => Promise<readonly number[]>;
+  private readonly listen: (write: (text: string) => void) => void;
 
-  public constructor(ended: readonly StoppedReply[], stopped: readonly StoppedSubAgents[], cancelled: readonly Approval[], settled: SettledRestore) {
+  public constructor(ended: Promise<boolean>, stop: () => Promise<readonly number[]>, listen: (write: (text: string) => void) => void) {
     this.ended = ended;
-    this.stopped = stopped;
-    this.cancelled = cancelled;
-    this.settled = settled;
+    this.stop = stop;
+    this.listen = listen;
+  }
+
+  public stopAsync(): Promise<readonly number[]> {
+    return this.stop();
+  }
+
+  public onOutput(write: (text: string) => void): void {
+    this.listen(write);
   }
 }

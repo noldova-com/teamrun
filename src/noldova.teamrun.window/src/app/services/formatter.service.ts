@@ -829,6 +829,11 @@ export class FormatterService {
       ?? this.newestActiveIn(members);
   }
 
+  public startedIn(members: readonly Message[]): number | null {
+    return members.some(t => this.isActive(t) && !this.isWaitingForTurn(t))
+      ? Math.min(...members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)])) : null;
+  }
+
   public askingIn(members: readonly Message[]): Message | null {
     return members.findLast(t => t.status === MessageStatus.AwaitingApproval) ?? null;
   }
@@ -845,9 +850,9 @@ export class FormatterService {
     if ([message, ...followers].every(t => Object.isNull(t.startedAt)))
       return Resources.didNotStartLabel;
     const members = [message, ...followers];
-    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
-    const duration = Resources.formatDuration(Object.isNull(live) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
-      : Math.max(0, now - Math.min(...starts)));
+    const started = this.startedIn(members);
+    const duration = Resources.formatDuration(Object.isNull(started) ? members.reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0)
+      : Math.max(0, now - started));
     if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)

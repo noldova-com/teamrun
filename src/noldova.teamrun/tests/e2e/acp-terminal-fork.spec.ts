@@ -22,8 +22,8 @@ const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 
 const hasEnded = (started: StartedProcess | null | undefined): boolean => Object.isNullOrUndefined(started) || !TeamRunApp.isAlive(started);
 
-test("a command of an added ACP agent, run once from its card, is finished once its first process exited, and the child it left"
-  + " holding its output runs on until TeamRun quits", async ({ app }, testInfo) => {
+for (const ending of ["TeamRun quits", "its own row is stopped"]) test("a command of an added ACP agent, run once from its card, is finished once its first process"
+  + ` exited, and the child it left holding its output runs on in a row of its own until ${ending}`, async ({ app }, testInfo) => {
   test.skip(process.platform !== "linux", "Linux, where the fixture reads processes from /proc and the leftovers are found by the command's process group");
   const pids = path.join(app.work, "fork.pid");
   const page = await app.startAsync();
@@ -81,9 +81,16 @@ test("a command of an added ACP agent, run once from its card, is finished once 
   await expect.poll(() => hasEnded(root), TeamRunApp.pollOf(30_000)).toBe(true);
   await finished.getByRole("button", { name: "Finished 1", exact: true }).click({ timeout: 30_000 });
   await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(1);
-  await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(0);
-  await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(0);
+  await expect(running.locator("[data-nol-teamrun-task]")).toHaveCount(1, { timeout: 30_000 });
+  await expect(tasks.locator(".nol-tool-call-cancel")).toHaveCount(1);
   expect(hasEnded(child), "the forked child runs on after its command is finished").toBe(false);
+
+  if (ending !== "TeamRun quits") {
+    await running.locator(".nol-tool-call-cancel").click();
+    await expect.poll(() => hasEnded(child), TeamRunApp.pollOf(30_000)).toBe(true);
+    await expect(running).toHaveCount(0);
+    await expect(finished.locator("[data-nol-teamrun-task]")).toHaveCount(2);
+  }
 
   expect(app.quit()).toContain("\"outcome\":\"Quit\"");
   expect(await app.waitForExitAsync()).toBe(0);

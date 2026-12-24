@@ -144,7 +144,7 @@ export class ReplyTools {
   private backgroundWorkOf(messages: readonly Message[]): string | null {
     const spans: TimeSpan[] = [];
     for (const message of messages) {
-      const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+      const tasks = this.tasks.replyTasksOf(message.chatId).filter(t => t.messageId === message.id);
       const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
       if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
         return null;

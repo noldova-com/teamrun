@@ -130,11 +130,12 @@ export class WorkLineComponent {
     return Object.isNull(groups) || Object.isNull(line) ? null : groups.partUnder(line);
   }, { equal: (a, b) => a === b || !Object.isNull(a) && !Object.isNull(b) && a.equals(b) });
   private readonly workers: Signal<readonly Message[]> = computed(() => this.part()?.workers ?? []);
-  private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers(), this.part()?.joinedStart));
-  protected readonly isBusy: Signal<boolean> = computed(() => this.lines().isBusy(this.run(), this.workers(), this.part()?.joinedStart));
+  private readonly workedFor: Signal<number | null> = computed(() => this.lines().workedIn(this.run(), this.workers()));
+  protected readonly isBusy: Signal<boolean> = computed(() => this.lines().isBusy(this.run(), this.workers()));
   private readonly now: WritableSignal<number> = signal(this.clock.now());
+  private readonly started: Signal<number | null> = computed(() => this.lines().startedIn(this.run(), this.workers()));
   private readonly workingFor: Signal<number | null> = computed(() => {
-    const started = this.lines().startedIn(this.run(), this.workers(), this.part()?.joinedStart);
+    const started = this.started();
     return Object.isNull(started) ? null : Math.max(0, this.now() - started);
   });
   protected readonly saysWorking: Signal<boolean> = computed(() => this.headerGroups()?.isUnderReply(this.run()) === true && this.showsWork()
@@ -215,22 +216,15 @@ export class WorkLineComponent {
   protected readonly joint: Signal<string> = computed(() =>
     !this.isNamed() && this.run().received > 0 && this.told().length > 0 ? Resources.workSeparator : String.empty);
   protected readonly work: Signal<string> = computed(() => this.told().slice(this.joint().length));
-  private readonly isWorking: Signal<boolean> = computed(() => this.lines().isLive(this.run(), this.workers(), this.part()?.joinedStart));
   private readonly minute: Signal<number> = computed(() => Math.floor(this.now() / Resources.minuteMilliseconds) * Resources.minuteMilliseconds);
-  private readonly ended: Signal<readonly string[]> = computed(() => {
-    const run = this.run();
-    const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
-    const start = this.part()?.joinedStart;
-    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => ids.has(t.messageId) && start?.includesTask(t) !== false)
-      .map(t => t.endedAt).filter(t => !Object.isNull(t));
-    return [...this.lines().endedIn(run, this.workers()), ...tasks];
-  });
+  private readonly ended: Signal<readonly string[]> = computed(() => this.lines().endedIn(this.run(), this.workers()));
   protected readonly time: Signal<string> = computed(() => {
     const entries = this.run().entries.filter(t => t.kind !== WorkEntryKind.Empty);
+    const start = entries.reduce(earliest => earliest).time;
     const reply = this.part()?.last.createdAt;
-    const said = [entries.reduce((_, entry) => entry).time, ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
-    const end = Math.max(...said, ...this.isWorking() ? [this.minute()] : this.ended().map(t => Date.parse(t)));
-    return Resources.formatGroupedTimes(this.times.timeRange(entries.reduce(earliest => earliest).time, end));
+    const said = [start, ...entries.filter(t => !t.isRunningTask).map(t => t.time), ...Object.isUndefined(reply) ? [] : [reply]].map(t => Date.parse(t));
+    const end = Math.max(...said, ...Object.isNull(this.started()) ? this.ended().map(t => Date.parse(t)) : [this.minute()]);
+    return Resources.formatGroupedTimes(this.times.timeRange(start, end));
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
@@ -513,6 +507,10 @@ export class WorkLineComponent {
 
   protected timeOf(entry: WorkEntry): string {
     return this.times.time(entry.time);
+  }
+
+  protected saysTime(entry: WorkEntry): boolean {
+    return this.waits(entry) || !Object.isNull(this.queuedOf(entry)) || Resources.formatGroupedTimes(this.timeOf(entry)) !== this.time();
   }
 
   protected fullTimeOf(entry: WorkEntry): string {

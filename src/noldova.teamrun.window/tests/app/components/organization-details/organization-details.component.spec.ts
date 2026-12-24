@@ -391,10 +391,11 @@ describe("OrganizationDetailsComponent", () => {
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(view).fontSize), AppearanceFixture.measureLook("text-small"));
       AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
       expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(firstValue).overflowWrap]).toEqual(["nowrap", "anywhere"]);
+      expect([getComputedStyle(lasted).fontFamily, getComputedStyle(lasted).fontVariantNumeric]).toEqual([getComputedStyle(text).fontFamily, "tabular-nums"]);
     });
 
     it("keeps a running reply's word whole beside a long time, moving the time to its own line under the word, and breaks a word longer than the line at its edge", async () => {
-      const word = "Electroencephalographically";
+      const word = "Hippopotomonstrosesquippedaliophobia";
       await create(context => context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
         ? [new Chat("c1", SampleData.project.id, word, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
       context
