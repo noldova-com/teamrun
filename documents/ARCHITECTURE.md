@@ -2428,7 +2428,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The person can also steer a message from another chat whose reply waits for its turn (`MessageSteer`), and `UrgentSends` hands it over as it does an urgent one.
   The message's text detail says so (`steered`) until the reply has it, so that its row says it's on its way and a restart goes on with it (`UrgentSends.resume`); a reply that refuses it takes the mark off again, and it waits in its place.
   Steered and urgent messages of one teammate go in by their place in the chat, after every waiting message of the person's.
-  A hand-off joins no waiting message that is on its way into a reply but gets a reply of its own, so neither of them is lost.
+  A hand-off joins no waiting message that is on its way into a reply, until the reply has it and that is saved, but gets a reply of its own, so neither of them is lost.
   A waiting message that can't go in, such as an urgent one to several teammates, takes the hand-off as before (`UrgentSends.isOnItsWay`).
   Steer and a hand-off each claim the waiting message before they save (`UrgentSends`' `marking`, `ReplyWork.expectHandOff`) and give the claim back when the save fails, so whichever comes second while the other still saves sees it: the hand-off gets its own reply, or Steer is refused.
   The engine refuses one that names several teammates, that is urgent, that a hand-off joined before, whose sender may do less than the running reply, or whose teammate has no running reply that takes messages.

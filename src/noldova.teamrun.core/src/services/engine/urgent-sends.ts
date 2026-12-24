@@ -109,7 +109,7 @@ export class UrgentSends {
   }
 
   public isOnItsWay(item: ReplyWork): boolean {
-    return this.marking.has(item) || this.waiting.includes(item);
+    return this.marking.has(item) || this.waiting.includes(item) || this.handing.has(item);
   }
 
   public steerableIn(chatId: string): readonly string[] {

@@ -15,6 +15,7 @@ import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
+import { HandOffGap } from "../../fixtures/hand-off-gap.fixture.js";
 import { SteeredChat } from "../../fixtures/steered-chat.fixture.js";
 
 @TestClass
@@ -144,6 +145,45 @@ export class SteeredHandOffsTests {
     Assert.isTrue(gap.isHeld);
     Assert.areEqual(2, waiting);
     Assert.areEqual("s", steers.join());
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("please check it.") === true, host.adapter.requests.at(-1)?.prompt);
+  }
+
+  @TestMethod
+  public async givesAHandOffItsOwnReplyBetweenTheProvidersAnswerAndTheSaveOfASteeredMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredChat.createAsync(host);
+    const answer = Promise.withResolvers<boolean>();
+    const steers: string[] = [];
+    host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
+    const releaseBob = chat.hold("b");
+    await chat.startOutsiderAsync();
+    const reply = await SteeredChat.startAskingAsync(host, chat);
+    const listener = host.adapter.lastListener;
+    listener?.onSteerable?.(null, SteerHold.Question);
+    await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
+    await chat.startedAsync("b");
+    await chat.sendFromOtherAsync("s");
+    await SteeredChat.steerAsync(host, chat, "s");
+    listener?.onSteerable?.(async t => {
+      steers.push(t.text.slice(-1));
+      ChangeSignal.notify();
+      return await answer.promise;
+    });
+    await host.until("the steer", () => steers.length > 0);
+    using gap = new HandOffGap(host.context.database.connection, host.messages, () => {
+      answer.resolve(true);
+      ChangeSignal.notify();
+    });
+    releaseBob();
+    await host.until("Bob's hand-off", () => gap.isHeld);
+    await host.until("the end of Bob's reply", async () => (await chat.replyToAsync("b")).mentions.length > 0);
+    const replies = (await chat.messagesAsync()).filter(t => t.teammateId === chat.ada.id).length;
+    await SteeredChat.allowAsync(host, reply);
+
+    Assert.areEqual(3, replies);
+    await chat.endsAsync(3);
+    Assert.areEqual("s", steers.join());
+    Assert.areEqual(Resources.urgentReadNote, (await chat.replyToAsync("s")).details.at(-1)?.text);
     Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("please check it.") === true, host.adapter.requests.at(-1)?.prompt);
   }
 
