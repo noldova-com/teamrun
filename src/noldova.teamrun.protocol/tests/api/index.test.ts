@@ -152,6 +152,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.LimitPool);
     Assert.isDefined(api.PlanUsage);
     Assert.isDefined(api.PlanUsageParams);
+    Assert.isDefined(api.UsageReset);
+    Assert.isDefined(api.UsageResetAnswer);
+    Assert.isDefined(api.UsageResetParams);
+    Assert.isDefined(api.UsageResets);
     Assert.isDefined(api.PlanWindow);
     Assert.isDefined(api.PlanWindowName);
     Assert.isDefined(api.PlanStepStatus);

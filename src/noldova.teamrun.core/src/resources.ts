@@ -4198,6 +4198,18 @@ export class Resources {
     return `TeamRun couldn't check that ${version} is still the newest version of ${name}, so it installed nothing.`;
   }
 
+  public static formatNoUsageResets(name: string): string {
+    return `${name} has no usage resets TeamRun can use.`;
+  }
+
+  public static formatLimitNotForgotten(label: string, reason: string): string {
+    return `${label}'s usage limit from before its reset is still kept: ${reason}`;
+  }
+
+  public static formatUsageResetUnanswered(name: string, reason: string): string {
+    return `${name} didn't confirm a usage reset: ${reason}`;
+  }
+
   public static formatProviderDisabled(label: string): string {
     return `The provider "${label}" is disabled. Enable it on the Providers page first.`;
   }

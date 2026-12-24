@@ -21,7 +21,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
-  ProviderSignInCommand } from "@noldova/teamrun.protocol";
+  ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
   ApiKeyCreateParams,
@@ -967,6 +967,16 @@ export interface IProviderAdapter {
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
 
   /**
+   * Uses one of the account's extra usage resets, which can't be taken back; absent for a provider that has none.
+   * @param provider The provider.
+   * @param resetId The provider's id of the reset, or `null` to let the provider choose.
+   * @param attemptKey Names the attempt: asking again with the same key never uses a second reset.
+   * @returns What the provider answered.
+   * @throws Error when the provider can't be asked, or its answer is lost or unknown, so the reset may have been used.
+   */
+  useUsageResetAsync?(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer>;
+
+  /**
    * Runs a one-shot question outside every chat, such as a chat's title or a handover summary, in a background session of its own and in the
    * provider's restricted mode where it has one; absent for a provider that can't.
    * @param request The isolated turn: no tools, no shared servers, nothing to resume.
@@ -1653,12 +1663,20 @@ export interface IPlanUsageService {
    * @param windows The windows the provider reported.
    * @param readAt When the read began, as ISO 8601.
    * @param plan The plan's code the read named, `null` when it named none, which clears the plan, or `undefined`, the default, for a read
-   * that doesn't read the plan, such as a reply's, which keeps the plan kept before it.
+   * that doesn't read the plan, such as a reply's, which keeps the plan and the resets kept before it.
+   * @param resets The extra usage resets the read named with the plan, or `null`, the default, when it named none, which clears them.
    * @returns The plan use kept, the first pool's when there are several: this one, the later read kept before it, or that read with this one's plan.
    * It is `usedUp` when one of its windows is used up and that window's reset is still to come, `usedUpUntil` the latest such reset, or
    * `null` when a used-up window names none; a newer report with usage left clears it.
    */
-  record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage;
+  record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, resets?: UsageResets | null): PlanUsage;
+
+  /**
+   * Forgets that a provider's account was at its limit, once an extra usage reset set the limit back, so continuity uses the account again.
+   * The limits of its pools stay.
+   * @param providerId The `Provider` id.
+   */
+  forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
    * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
@@ -3324,6 +3342,17 @@ export interface IProviderKindsService extends IKnownModels {
    * belongs to another kind.
    */
   readPlanUsageAsync(params: PlanUsageParams): Promise<PlanUsage | null>;
+
+  /**
+   * Uses one of a provider's extra usage resets, then reads its plan use again and publishes it, and forgets that the account was at its limit.
+   * A second call while one runs shares its answer. After a lost answer the next call repeats the same attempt, with the reset it named, so a second
+   * reset is never used.
+   * @param params The kind, the provider and the reset.
+   * @returns What the provider answered.
+   * @throws ServiceException named `ErrorCode.NotFound` when the kind or provider is unknown, `ErrorCode.InvalidParams` when the provider belongs to
+   * another kind or the kind has no resets, `ErrorCode.Unavailable` when the provider is disabled, and `ErrorCode.ProviderError` when no answer came.
+   */
+  useUsageResetAsync(params: UsageResetParams): Promise<UsageResetAnswer>;
 }
 
 /**
@@ -9673,6 +9702,21 @@ export declare class Resources {
   public static formatProviderDisabled(label: string): string;
 
   /**
+   * Composes the message refusing to use a reset of a provider that has none TeamRun can use.
+   * @param name The provider kind's name.
+   * @returns The text.
+   */
+  public static formatNoUsageResets(name: string): string;
+
+  /**
+   * Composes the log's line for a usage reset the provider refused or never answered.
+   * @param name The provider kind's name.
+   * @param reason What went wrong.
+   * @returns The line.
+   */
+  public static formatUsageResetUnanswered(name: string, reason: string): string;
+
+  /**
    * Composes the message refusing the person's send to a provider that is signed out, in the words the message box uses.
    */
   public static formatProviderNotSignedIn(kind: string): string;
@@ -10742,13 +10786,18 @@ export declare class PlanReading {
    * The plan's code as the provider names it, such as Copilot's `planTier`, or `null` when the read named none.
    */
   public readonly plan: string | null;
+  /**
+   * The extra usage resets the account can use, or `null` when the read named none.
+   */
+  public readonly resets: UsageResets | null;
 
   /**
    * Initializes the reading.
    * @param windows The windows, copied.
    * @param plan The plan's code, or `null`; defaults to `null`.
+   * @param resets The extra usage resets, or `null`; defaults to `null`.
    */
-  public constructor(windows: readonly PlanWindow[], plan?: string | null);
+  public constructor(windows: readonly PlanWindow[], plan?: string | null, resets?: UsageResets | null);
 }
 
 /**
@@ -15305,6 +15354,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @inheritdoc
    */
   public readPlanUsageAsync(params: PlanUsageParams): Promise<PlanUsage | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public useUsageResetAsync(params: UsageResetParams): Promise<UsageResetAnswer>;
 }
 
 /**
@@ -15794,7 +15848,13 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
-  public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null): PlanUsage;
+  public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
+    resets?: UsageResets | null): PlanUsage;
+
+  /**
+   * @inheritdoc
+   */
+  public forgetLimitAsync(providerId: string): Promise<void>;
 
   /**
    * @inheritdoc

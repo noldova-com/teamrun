@@ -16,13 +16,16 @@ import {
   ProviderIdentity,
   type ProviderKindInstallation,
   ProviderKindInstallState,
-  Resources as ProtocolResources
+  Resources as ProtocolResources,
+  type UsageResets
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ProviderFoundRow } from "../models/provider-found-row";
 import { ProviderGroup } from "../models/provider-group";
 import { ProviderRow } from "../models/provider-row";
+import { ResetChoice } from "../models/reset-choice";
+import { ResetOffer } from "../models/reset-offer";
 import type { ChatStoreService } from "./chat-store.service";
 import type { UsageFormatterService } from "./usage-formatter.service";
 
@@ -30,11 +33,14 @@ export class ProviderRows {
   private readonly store: ChatStoreService;
   private readonly usage: UsageFormatterService;
   private readonly platform: string;
+  private readonly now: () => number;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService, platform: string = navigator.platform) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, platform: string = navigator.platform,
+    now: () => number = () => Date.now()) {
     this.store = store;
     this.usage = usage;
     this.platform = platform;
+    this.now = now;
   }
 
   public groupOf(kind: string, providers: readonly Provider[]): ProviderGroup {
@@ -156,7 +162,27 @@ export class ProviderRows {
       : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
         this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
-      command, apiKey);
+      command, apiKey, provider.authStatus === AuthStatus.LoggedIn ? this.resetOf(provider, plans) : null);
+  }
+
+  private resetOf(provider: Provider, plans: readonly PlanUsage[]): ResetOffer | null {
+    const now = this.now();
+    for (const plan of plans) {
+      const resets = plan.resets?.leftAt(now) ?? null;
+      if (!Object.isNull(resets))
+        return this.offerOf(provider, plan, resets, now);
+    }
+    return null;
+  }
+
+  private offerOf(provider: Provider, plan: PlanUsage, resets: UsageResets, now: number): ResetOffer {
+    const text = this.usage.resetsLine(resets, now);
+    const known = resets.known.map(t => new ResetChoice(provider, t.id, this.usage.resetName(t, now), this.usage.resetQuestion(plan, t, now), t.description));
+    const next = known[0] ?? new ResetChoice(provider, null, text, this.usage.unnamedResetQuestion(plan, resets.available));
+    if (resets.available === 1 || known.length === 0)
+      return new ResetOffer(text, next);
+    const more = resets.available - known.length;
+    return new ResetOffer(text, resets.differ ? null : next, known, more === 0 ? null : Resources.formatMoreResets(more, this.kindNameOf(provider.kind)));
   }
 
   private usesKeyHelper(provider: Provider): boolean {

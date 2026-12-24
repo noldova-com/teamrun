@@ -30,7 +30,7 @@ describe("LightRowsService", () => {
     const view = TestBed.createComponent(MarkdownViewComponent);
     view.componentRef.setInput("text", look.text);
     view.autoDetectChanges();
-    await Wait.until(() => expect(TestBed.inject(MarkdownLightText).draw(look.text, look.options)).not.toBeNull(), MarkdownWait.coldImport);
+    await Wait.until(() => expect(TestBed.inject(MarkdownLightText).draw(Required.of(look.text), look.options)).not.toBeNull(), MarkdownWait.coldImport);
   });
 
   afterEach(() => row.remove());

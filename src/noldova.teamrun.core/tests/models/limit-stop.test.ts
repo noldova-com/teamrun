@@ -156,6 +156,22 @@ export class LimitStopTests {
   }
 
   @TestMethod
+  public async forgetsOneWholeAccountsLimitForSustainAndLeavesTheOthers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const limits = new AccountLimits(host.context);
+    const seenAt = new Date(0).toISOString();
+    await limits.recordAsync(new LimitedAccount("work"), seenAt, null);
+    await limits.recordAsync(new LimitedAccount("spare"), seenAt, null);
+    using service = new PlanUsageService({ publish: () => undefined }, new ManualTimer());
+    await service.restoreAsync(limits, []);
+
+    await service.forgetLimitAsync("work");
+
+    Assert.isFalse(await limits.isOutAsync(new LimitedAccount("work"), 0, null));
+    Assert.isTrue(await limits.isOutAsync(new LimitedAccount("spare"), 0, null));
+  }
+
+  @TestMethod
   public async keepsAStopInPlaceWhereItCannotBeWrittenAndOneOfTheDefaultSignInOnlyInMemory(): Promise<void> {
     const host = await CoreHost.createAsync();
     const limits = new AccountLimits(host.context);

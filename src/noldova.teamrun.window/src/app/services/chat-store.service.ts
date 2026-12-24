@@ -169,7 +169,9 @@ import {
   type WaitingNotice,
   ReplyRetryingPayload,
   WindowIdParams,
-  WrittenImageReadParams
+  WrittenImageReadParams,
+  UsageResetAnswer,
+  UsageResetParams
 } from "@noldova/teamrun.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
@@ -206,6 +208,7 @@ import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
+import { ResetNote } from "../models/reset-note";
 import { RewoundDraft } from "../models/rewound-draft";
 import { SessionResetNote } from "../models/session-reset-note";
 import { SourceChoices } from "../models/source-choices";
@@ -221,6 +224,7 @@ import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 
 export class ChatStoreService {
@@ -496,6 +500,7 @@ export class ChatStoreService {
   });
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
+  public readonly plans: PlanReads = new PlanReads((t, u) => this.readProviderPlan(t, u));
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
   public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
   public readonly retryingReplies: Signal<ReadonlyMap<string, ReplyRetryingPayload>> = this.retryingSignal.asReadonly();
@@ -1264,6 +1269,22 @@ export class ChatStoreService {
       this.planReads.delete(key);
       ChatStoreService.rethrowUnlessRead(error);
     }
+  }
+
+  private async readProviderPlan(provider: Provider, isAgain: boolean): Promise<void> {
+    if (isAgain)
+      this.planReads.delete(ChatStoreService.planReadKey(provider.kind, provider.id));
+    await this.readPlanUsage(provider.kind, provider.id);
+  }
+
+  public async useUsageReset(kind: string, providerId: string, resetId: string | null, now: () => number,
+    report: (note: ResetNote) => void): Promise<void> {
+    await this.attempt(async () => {
+      const answer = await this.request(MethodName.UsageResetUse, new UsageResetParams(kind, providerId, resetId).toJson());
+      const isLeft = this.planUsagesOf(kind, providerId).some(t => !Object.isNull(t.resets?.leftAt(now()) ?? null));
+      const said = answer === UsageResetAnswer.NoneLeft && isLeft ? Resources.resetGoneText : Resources.usageResetAnswers.get(String(answer));
+      report(Object.isUndefined(said) ? new ResetNote(Resources.resetFailedText, String(answer)) : new ResetNote(said));
+    }, t => report(new ResetNote(Resources.resetFailedText, t)));
   }
 
   public membersOf(conversationId: string | null): readonly ChatMember[] {

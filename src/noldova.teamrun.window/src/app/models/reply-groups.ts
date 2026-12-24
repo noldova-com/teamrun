@@ -54,13 +54,6 @@ export class ReplyGroups {
     return quiet;
   }
 
-  public headOf(message: Message): Message {
-    let head = message;
-    for (let row = this.shownBefore(message.sequence, null); this.continues(head) && !Object.isNull(row); row = this.shownBefore(row.sequence, null))
-      head = row;
-    return head;
-  }
-
   private isLinked(message: Message): boolean {
     return this.linked.of(message.sequence) === message.id;
   }

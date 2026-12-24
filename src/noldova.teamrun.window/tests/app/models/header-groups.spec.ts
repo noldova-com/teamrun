@@ -76,6 +76,21 @@ describe("HeaderGroups", () => {
     ChatStoreService.release(context);
   });
 
+  it("works out once for all replies under one name whether they're open", () => {
+    build([asked(0), reply(1), reply(2), reply(3)], 4);
+    const areOpen = (): readonly boolean[] => [1, 2, 3].map(t => folds.isOpen(Required.of(source.heldAt(t))));
+    const isFirstOpen = folds.isOpen(reply(1));
+    const ask = vi.spyOn(store, "steersOf");
+    const before = areOpen();
+    const asks = ask.mock.calls.length;
+    ask.mockRestore();
+    folds.setOpen(reply(2), true);
+
+    expect([isFirstOpen, ...before]).toEqual([false, false, false, false]);
+    expect(asks).toBe(0);
+    expect(areOpen()).toEqual([true, true, true]);
+  });
+
   it("keeps the parts of a stretch as they are while a page lands elsewhere, and works them out again once one of its messages changes", async () => {
     build([asked(0), reply(1), reply(2)], 100);
     const part = groups.partOf(reply(1));
