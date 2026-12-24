@@ -10,7 +10,7 @@ import { Component, computed, inject, input, type InputSignal, output, type Outp
 
 import type { Department } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, ColorChooserComponent, type ColorChooserInherited, DialogService, IconButtonComponent, SelectComponent, SelectOption,
-  TextFieldComponent } from "@noldova/ui.components.angular";
+  TextFieldComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { OrganizationEdits } from "../../models/organization-edits";
@@ -25,7 +25,7 @@ import { OrganizationTypeIconComponent } from "../organization-type-icon/organiz
 @Component({
   selector: "nol-teamrun-organization-unit-editor",
   imports: [ButtonComponent, ColorChooserComponent, IconButtonComponent, OrganizationTypeChoiceComponent, OrganizationTypeIconComponent, SelectComponent,
-    TextFieldComponent],
+    TextFieldComponent, TooltipDirective],
   providers: [ChatStoreService.provider, OrganizationStoreService.provider],
   host: { class: "nol-teamrun-organization-unit-editor" },
   templateUrl: "./organization-unit-editor.component.html",

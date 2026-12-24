@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { Approval, ApprovalKind, ApprovalRefusal, ApprovalStatus, MethodName, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
+import { AnsweredFontCase } from "../../../fixtures/answered-font-case.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -39,9 +40,9 @@ describe("HistoryComponent with an answered request", () => {
     });
 
   it.each([
-    ["a command in the code font", ApprovalKind.Command, "npm test", true],
-    ["a file change's path in the line's own font", ApprovalKind.FileChange, "src/notes/trail-form.ts", false]
-  ] as const)("shows %s", async (_, kind, words, isCode) => {
+    new AnsweredFontCase("a command in the code font", ApprovalKind.Command, "npm test", true),
+    new AnsweredFontCase("a file change's path in the line's own font", ApprovalKind.FileChange, "src/notes/trail-form.ts", false)
+  ])("shows $name", async ({ kind, words, isCode }) => {
     const answered = new Approval("q1", "r9", kind, "commandExecution", words, null, SampleData.approval.options, ApprovalStatus.Pending, null,
       SampleData.timestamp, null).withDecision("yes", SampleData.timestamp);
     feed = new OtherChatsFeed("42rem").own("Build it.", 0).noted("wentAhead", "Bob waits.", 0, { chatId: "c2", messageId: "r9", teammateName: "Bob" });

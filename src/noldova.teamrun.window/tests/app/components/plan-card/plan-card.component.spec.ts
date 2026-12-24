@@ -11,12 +11,14 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { PlanStep, PlanStepStatus, ReplyPlan } from "@noldova/teamrun.protocol";
-import { DefaultTheme, ShellRunState, ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, MessageAuthor, MessageAuthorKind, ShellRunState, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { onTestFinished } from "vitest";
 
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -122,5 +124,14 @@ describe("PlanCardComponent", () => {
 
     expect(runs().map(t => [t.getAttribute("aria-label"), t.getAttribute("aria-busy")])).toEqual([["Run bash command (running)", "true"],
       ["Run bash command again", null], ["Run bash command", null]]);
+  });
+
+  it("shows its cut title and its writer's cut name whole in a tooltip", () => {
+    const title = PartReads.one(block(), ".title");
+    const shown = [CutTooltip.of(title), title.textContent];
+    fixture.componentRef.setInput("author", new MessageAuthor("ada", "Ada", MessageAuthorKind.Agent));
+    fixture.detectChanges();
+
+    expect([shown[0] === shown[1], CutTooltip.of(PartReads.one(block(), ".byline .name"))]).toEqual([true, "Ada"]);
   });
 });

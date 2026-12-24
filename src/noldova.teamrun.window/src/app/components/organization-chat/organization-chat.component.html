@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   @if (teammateId() === null) {
     <span class="nol-teamrun-organization-chat-icon material-symbols-rounded" aria-hidden="true">{{ resources.organizationGroupIcon }}</span>
   }
-  <h3 class="nol-teamrun-organization-chat-title">{{ title() }}</h3>
+  <h3 class="nol-teamrun-organization-chat-title" [nolTooltip]="title()" [nolTooltipTruncated]="true">{{ title() }}</h3>
 </div>
 <ng-content select="[nolTeamrunOrganizationTo]" />
 @if (teammateId(); as teammate) {
@@ -26,8 +26,8 @@ LICENSE file in the root directory of this source tree.
   <ul class="nol-teamrun-organization-recipients" [attr.aria-label]="resources.organizationRecipientsLabel">
     @for (row of rows(); track row.teammateId) {
       <li>
-        <button type="button" class="nol-teamrun-organization-recipient" (click)="choose(row.teammateId)">
-          <span class="nol-teamrun-organization-recipient-name">{{ row.name }}</span>
+        <button type="button" class="nol-teamrun-organization-recipient" [nolTooltip]="row.name" [nolTooltipTruncated]="true" (click)="choose(row.teammateId)">
+          <span class="nol-teamrun-organization-recipient-name" data-truncates>{{ row.name }}</span>
           <span class="nol-teamrun-organization-recipient-status">{{ row.status }}</span>
         </button>
       </li>

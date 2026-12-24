@@ -24,6 +24,17 @@
   min-width: 0;
 }
 
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+}
+
+.avatar:has(+ .who > .place) {
+  min-height: calc(1lh + var(--nol-line-label));
+}
+
 .who {
   display: flex;
   flex: 1 1 auto;
@@ -33,9 +44,7 @@
 
 .name,
 .place {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .name {
