@@ -87,6 +87,43 @@ test("names no path when a crash file can't be read", () => {
   expect(CrashDump.describeAll(folder)).toEqual([expect.stringMatching(/^a crash file that couldn't be read: [A-Z]+$/u)]);
 });
 
+for (const { name, system, instruction, stackPointer } of [{ name: "x64", system: 9, instruction: 248, stackPointer: 152 },
+  { name: "ARM64", system: 12, instruction: 264, stackPointer: 256 }])
+  test(`reads a crashed thread's calls from its stack pointer on ${name}, not what earlier calls left below it`, () => {
+    const [directory, threads, modules, exception, machine, context, stack, title] = [32, 80, 132, 244, 412, 416, 700, 740];
+    const [base, memory] = [0x10000n, 0x500000n];
+    const dump = Buffer.alloc(780);
+    dump.write("MDMP", 0, "latin1");
+    dump.writeUInt32LE(4, 8);
+    dump.writeUInt32LE(directory, 12);
+    [[3, threads], [4, modules], [6, exception], [7, machine]].forEach(([type = 0, at = 0], index) => {
+      dump.writeUInt32LE(type, directory + index * 12);
+      dump.writeUInt32LE(at, directory + index * 12 + 8);
+    });
+    dump.writeUInt32LE(1, threads);
+    dump.writeUInt32LE(5, threads + 4);
+    dump.writeBigUInt64LE(memory, threads + 28);
+    dump.writeUInt32LE(32, threads + 36);
+    dump.writeUInt32LE(stack, threads + 40);
+    dump.writeUInt32LE(1, modules);
+    dump.writeBigUInt64LE(base, modules + 4);
+    dump.writeUInt32LE(0x1000, modules + 12);
+    dump.writeUInt32LE(title, modules + 24);
+    dump.writeUInt32LE(5, exception);
+    dump.writeUInt32LE(0xc0000005, exception + 8);
+    dump.writeUInt32LE(context, exception + 164);
+    dump.writeUInt16LE(system, machine);
+    dump.writeBigUInt64LE(base + 1n, context + instruction);
+    dump.writeBigUInt64LE(memory + 16n, context + stackPointer);
+    [2n, 3n, 4n, 5n].forEach((place, index) => dump.writeBigUInt64LE(base + place, stack + index * 8));
+    dump.writeUInt32LE(14, title);
+    dump.write("app.exe", title + 4, "utf16le");
+
+    const lines = new CrashDump(dump).describe().split("\n");
+
+    expect([lines[0], ...lines.slice(4)]).toEqual(["code 0xc0000005 at app.exe+0x1", "  app.exe+0x4", "  app.exe+0x5"]);
+  });
+
 test("lets go of an ended app's output, which a program it started still holds, once its last text is read", async () => {
   const script = `const { spawn } = require("node:child_process");
     const held = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { detached: true, stdio: ["ignore", "ignore", "inherit"] });

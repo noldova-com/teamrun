@@ -23,6 +23,8 @@ export class CrashDump {
   private static readonly X64: number = 9;
   private static readonly X64_INSTRUCTION: number = 248;
   private static readonly ARM64_INSTRUCTION: number = 264;
+  private static readonly X64_STACK: number = 152;
+  private static readonly ARM64_STACK: number = 256;
   private static readonly STREAM_SIZE: number = 12;
   private static readonly THREAD_SIZE: number = 48;
   private static readonly MODULE_SIZE: number = 108;
@@ -69,11 +71,14 @@ export class CrashDump {
     const address = this.bytes.readBigUInt64LE(at + 24);
     const count = Math.min(this.bytes.readUInt32LE(at + 32), CrashDump.MOST_PARAMETERS);
     const parameters = Array.from({ length: count }, (_, index) => `0x${this.bytes.readBigUInt64LE(at + 40 + index * CrashDump.POINTER_SIZE).toString(16)}`);
-    const instruction = this.readInstruction(this.bytes.readUInt32LE(at + 164));
+    const context = this.bytes.readUInt32LE(at + 164);
+    const isX64 = this.isX64();
+    const instruction = this.bytes.readBigUInt64LE(context + (isX64 ? CrashDump.X64_INSTRUCTION : CrashDump.ARM64_INSTRUCTION));
+    const stack = this.bytes.readBigUInt64LE(context + (isX64 ? CrashDump.X64_STACK : CrashDump.ARM64_STACK));
     const place = modules.find(t => t.contains(instruction))?.placeOf(instruction) ?? `0x${instruction.toString(16)}, in no module`;
     return [`code 0x${code.toString(16)} at ${place}`, `address: 0x${address.toString(16)}`, `parameters: ${parameters.join(", ") || "none"}`,
       "places in modules on the crashed thread's stack, newest first, which hold its calls and leftovers of earlier ones:",
-      ...this.readPlaces(thread, modules).map(t => `  ${t}`)].join("\n");
+      ...this.readPlaces(thread, stack, modules).map(t => `  ${t}`)].join("\n");
   }
 
   private findStream(type: number): number | null {
@@ -86,10 +91,9 @@ export class CrashDump {
     return null;
   }
 
-  private readInstruction(context: number): bigint {
+  private isX64(): boolean {
     const system = this.findStream(CrashDump.SYSTEM);
-    const isX64 = !Object.isNull(system) && this.bytes.readUInt16LE(system) === CrashDump.X64;
-    return this.bytes.readBigUInt64LE(context + (isX64 ? CrashDump.X64_INSTRUCTION : CrashDump.ARM64_INSTRUCTION));
+    return !Object.isNull(system) && this.bytes.readUInt16LE(system) === CrashDump.X64;
   }
 
   private readModules(): readonly CrashModule[] {
@@ -104,15 +108,18 @@ export class CrashDump {
     });
   }
 
-  private readPlaces(thread: number, modules: readonly CrashModule[]): readonly string[] {
+  private readPlaces(thread: number, stack: bigint, modules: readonly CrashModule[]): readonly string[] {
     const at = this.findStream(CrashDump.THREADS);
     if (Object.isNull(at))
       return [];
     const entry = Array.from({ length: this.bytes.readUInt32LE(at) }, (_, index) => at + 4 + index * CrashDump.THREAD_SIZE).find(t => this.bytes.readUInt32LE(t) === thread);
     if (Object.isUndefined(entry))
       return [];
-    const start = this.bytes.readUInt32LE(entry + 36);
-    const end = start + this.bytes.readUInt32LE(entry + 32);
+    const from = this.bytes.readBigUInt64LE(entry + 24);
+    const size = this.bytes.readUInt32LE(entry + 32);
+    const unused = stack >= from && stack < from + BigInt(size) ? Number(stack - from) : 0;
+    const start = this.bytes.readUInt32LE(entry + 36) + unused;
+    const end = start - unused + size;
     const places: string[] = [];
     for (let offset = start; offset + CrashDump.POINTER_SIZE <= end && places.length < CrashDump.MOST_PLACES; offset += CrashDump.POINTER_SIZE) {
       const value = this.bytes.readBigUInt64LE(offset);
