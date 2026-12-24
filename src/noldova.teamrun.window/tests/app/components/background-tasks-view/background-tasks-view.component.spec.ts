@@ -180,7 +180,7 @@ describe("BackgroundTasksViewComponent", () => {
     await openFinished();
     expect(titles(finished())).toEqual(["false", "make"]);
     expect([running(), finished()].map(t => t.getAttribute("aria-labelledby")).map(t => element().querySelector(`#${t}`)?.textContent?.replace(/\s+/g, "")))
-      .toEqual(["Running2", `Finished2${Resources.expandedIcon}`]);
+      .toEqual([`Running2${Resources.expandedIcon}`, `Finished2${Resources.expandedIcon}`]);
     expect(titles(element()).map(t => stateOf(t))).toEqual(["Running", "Running", `Failed, ${Resources.formatExitCode(1)}`, "Worked"]);
     expect(texts(".nol-tool-call-quiet-time")).toEqual(["1m 05s", "5.0s", "20s", "20s"]);
     expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label")))
