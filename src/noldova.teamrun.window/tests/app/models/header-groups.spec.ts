@@ -91,6 +91,18 @@ describe("HeaderGroups", () => {
     expect(areOpen()).toEqual([true, true, true]);
   });
 
+  it("opens and closes the name of a reply the chat doesn't hold on its own", () => {
+    build([asked(0), reply(1)], 2);
+    const unheld = reply(9);
+    const isOpen = (): readonly boolean[] => [unheld, reply(1)].map(t => folds.isOpen(t));
+    const before = isOpen();
+    folds.setOpen(unheld, true);
+    const opened = isOpen();
+    folds.setOpen(unheld, false);
+
+    expect([before, opened, isOpen()]).toEqual([[false, false], [true, false], [false, false]]);
+  });
+
   it("keeps the parts of a stretch as they are while a page lands elsewhere, and works them out again once one of its messages changes", async () => {
     build([asked(0), reply(1), reply(2)], 100);
     const part = groups.partOf(reply(1));

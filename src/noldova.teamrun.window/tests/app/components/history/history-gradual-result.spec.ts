@@ -193,6 +193,16 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     await openRunningAsync(above, steps);
     await pressAsync(".step-live-toggle");
   };
+  const openWholeAsync = async (): Promise<void> => {
+    const placeNow = (): number => feed.view.insideOf(feed.all(".step-live-toggle, .call-row").at(-1));
+    await pressAsync(".step-live-toggle");
+    const place = placeNow();
+    const places: number[] = [];
+    await framesAsync(isWhole, () => places.push(placeNow()));
+    await feed.view.settleAsync();
+
+    expect([...places, placeNow()].filter(t => !(Math.abs(t - place) < 1))).toEqual([]);
+  };
   const startNextAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
     await feed.putAsync(before * above, `m${before * above - 1}`, [...steps, next], MessageStatus.Running, 1);
     await framesAsync(isWhole);
@@ -223,17 +233,18 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
   });
 
   it.each([
-    new FoldedStepsCase("in a run opened before", [earlier], [".activity-toggle", ".step-live-toggle", ".activity-toggle"]),
-    new FoldedStepsCase("alone in its run after a step and a text", [earlier, SampleData.detail(1, DetailKind.Text, "Installed.")], [])
-  ])("keeps the pressed line in its place when the person opens the steps with the live one's result in view, $place", async ({ steps, openers }) => {
+    new FoldedStepsCase("in a run opened before", [earlier], true),
+    new FoldedStepsCase("alone in its run after a step and a text", [earlier, SampleData.detail(1, DetailKind.Text, "Installed.")], false)
+  ])("keeps the pressed line in its place when the person opens the steps with the live one's result in view, $place", async ({ steps, isOpenedBefore }) => {
     count = shortCount;
     feed.set(Resources.showLastTextOnlySetting, true);
     await openRunningAsync(1, [...steps, ...explored(steps.length)]);
-    for (const opener of openers)
-      await feed.clickAsync(opener);
-    await pressAsync(".step-live-toggle");
-    await framesAsync(isWhole);
-    await feed.view.settleAsync();
+    if (isOpenedBefore) {
+      await feed.clickAsync(".activity-toggle");
+      await openWholeAsync();
+      await feed.clickAsync(".activity-toggle");
+    }
+    await openWholeAsync();
     const toggle = (): HTMLElement => Required.of(feed.all(".activity-toggle").at(-1));
     scrollTo(viewport().scrollTop + feed.view.insideOf(toggle()) - 100);
     await feed.view.settleAsync();

@@ -5,7 +5,7 @@
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.22", "terminal": "0.0.29" },
-  "optionalDependencies": { "browser": "0.0.19", "computer-use": "0.0.8", "git": "0.0.66", "git-github": "0.0.66" },
+  "optionalDependencies": { "browser": "0.0.20", "computer-use": "0.0.8", "git": "0.0.67", "git-github": "0.0.67" },
   "noldovaDesktop": ">=0.0.76 <0.1.0",
   "contributes": {
     "methods": [

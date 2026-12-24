@@ -1889,6 +1889,28 @@ describe("HistoryMessageComponent", () => {
     }, { message: "whether the reply without steps is gone from memory", timeout: 5_000 }).toBe(true);
   });
 
+  it("lets go of a running reply in a row that showed its work line and no longer does, once the reply ended", async () => {
+    const step = detail(0, DetailKind.Command, "$ npm test\n12 of 12 passed", { command: "npm test", exitCode: 0, status: "completed" });
+    const showFirstAsync = async (): Promise<WeakRef<Message>> => {
+      const first = SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step]);
+      render(first);
+      fixture.componentRef.setInput("replyRow", 0);
+      await show(first);
+      expect(element().querySelectorAll(".activity-label, .activity-text").length).toBeGreaterThan(0);
+      fixture.componentRef.setInput("replyRow", null);
+      await show(first);
+      return new WeakRef(first);
+    };
+    const first = await showFirstAsync();
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step, detail(1, DetailKind.Text, "All tests pass.")]));
+
+    await expect.poll(async () => {
+      await cdp().send("HeapProfiler.collectGarbage");
+      return Object.isUndefined(first.deref());
+    }, { message: "whether the running reply is gone from memory", timeout: 5_000 }).toBe(true);
+  });
+
   it.each([
     { name: "keeps a cut open step's tooltip", kind: DetailKind.Command, tool: "Bash", text: "make",
       title: "Check the build and its dependencies ".repeat(30).trimEnd(), shown: true },
