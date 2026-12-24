@@ -18,26 +18,44 @@ import { DriveTargets } from "./drive-targets.js";
 export class KnownDrives {
   public static readonly shared: KnownDrives = new KnownDrives();
 
-  private readonly listAsync: () => Promise<DriveList>;
+  private readonly listAsync: (stopped: AbortSignal) => Promise<DriveList>;
   private readonly platform: string;
   private readonly systemRoot: string;
   private readonly now: () => number;
-  private readonly isLocalAsync: (letter: string) => Promise<boolean | null>;
+  private readonly isLocalAsync: (letter: string, stopped: AbortSignal) => Promise<boolean | null>;
   private readonly unlisted: Map<string, boolean> = new Map();
   private readonly askedAt: Map<string, number> = new Map();
   private list: DriveList = new DriveList();
   private reading: Promise<void> | null = null;
+  private asking: AbortController | null = null;
   private readAt: number = Number.NEGATIVE_INFINITY;
 
-  public constructor(listAsync: () => Promise<DriveList> = () => new DriveTargets(undefined, undefined, Resources.driveListLimit).listAsync(),
+  public constructor(listAsync: (stopped: AbortSignal) => Promise<DriveList> =
+    t => new DriveTargets(undefined, undefined, Resources.driveListLimit, t).listAsync(),
     platform: string = process.platform, systemRoot: string = DriveTargets.systemRootOf(process.env),
     now: () => number = () => performance.now(),
-    isLocalAsync: (letter: string) => Promise<boolean | null> = t => new DriveTargets(undefined, undefined, Resources.driveKindLimit).isLocalAsync(t)) {
+    isLocalAsync: (letter: string, stopped: AbortSignal) => Promise<boolean | null> =
+      (letter, stopped) => new DriveTargets(undefined, undefined, Resources.driveKindLimit, stopped).isLocalAsync(letter)) {
     this.listAsync = listAsync;
     this.platform = platform;
     this.systemRoot = systemRoot;
     this.now = now;
     this.isLocalAsync = isLocalAsync;
+  }
+
+  public start(): void {
+    if (this.platform === Resources.windowsPlatform)
+      this.asking ??= new AbortController();
+  }
+
+  public stop(): void {
+    this.asking?.abort();
+    this.asking = null;
+    this.reading = null;
+    this.readAt = Number.NEGATIVE_INFINITY;
+    this.list = new DriveList();
+    this.unlisted.clear();
+    this.askedAt.clear();
   }
 
   public find(letter: string): KnownDrive | null {
@@ -51,34 +69,34 @@ export class KnownDrives {
     if (!Object.isNull(this.reading))
       return this.reading;
     const now = this.now();
-    if (this.platform !== Resources.windowsPlatform || now - this.readAt < Resources.driveListAge)
+    if (Object.isNull(this.asking) || now - this.readAt < Resources.driveListAge)
       return Promise.resolve();
     this.readAt = now;
-    this.reading = this.readAsync().finally(() => {
-      this.reading = null;
-    });
+    this.reading = this.readAsync(this.asking.signal);
     return this.reading;
   }
 
   public async learnAsync(letter: string): Promise<void> {
+    const stopped = this.asking?.signal;
     await this.refreshAsync();
-    if (this.platform !== Resources.windowsPlatform || !this.list.lacks(letter) || this.unlisted.has(letter)
+    if (Object.isUndefined(stopped) || stopped.aborted || !this.list.lacks(letter) || this.unlisted.has(letter)
       || this.now() - (this.askedAt.get(letter) ?? Number.NEGATIVE_INFINITY) < Resources.driveListAge)
       return;
     this.askedAt.set(letter, Number.POSITIVE_INFINITY);
-    const isLocal = await this.isLocalAsync(letter).catch(() => null);
+    const isLocal = await this.isLocalAsync(letter, stopped).catch(() => null);
+    if (stopped.aborted)
+      return;
     if (!Object.isNull(isLocal) && this.list.lacks(letter))
       this.unlisted.set(letter, isLocal);
     this.askedAt.set(letter, this.now());
   }
 
-  private async readAsync(): Promise<void> {
-    try {
-      this.list = await this.listAsync();
-    }
-    catch {
-      this.list = new DriveList();
-    }
+  private async readAsync(stopped: AbortSignal): Promise<void> {
+    const list = await this.listAsync(stopped).catch(() => new DriveList());
+    if (stopped.aborted)
+      return;
+    this.list = list;
+    this.reading = null;
     for (const letter of [...this.unlisted.keys()].filter(t => !this.list.lacks(t)))
       this.unlisted.delete(letter);
   }

@@ -5931,6 +5931,13 @@ export declare class Resources {
   public static readonly readOnlyPolicy: string;
   public static readonly workspaceWritePolicy: string;
   public static readonly approvalPolicyField: string;
+  /** Where Codex's app-server takes who answers a thread's approval requests, on a thread's start, resume and fork and on a turn's start. */
+  public static readonly approvalsReviewerField: string;
+  /**
+   * The reviewer that leaves Codex's approval requests to the person: `user`. TeamRun names it with every approval policy, since Codex 0.180.0 and later
+   * let a reviewer of their own answer in the workspace-write sandbox when none is named.
+   */
+  public static readonly personReviewer: string;
   public static readonly sandboxPolicyField: string;
   /** The id of Codex's Read Only preset: the read-only sandbox, asking on request. */
   public static readonly codexReadOnlyMode: string;
