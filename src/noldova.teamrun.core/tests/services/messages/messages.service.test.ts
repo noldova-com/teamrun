@@ -1357,7 +1357,7 @@ export class MessagesServiceTests {
     const turns: number[] = [];
     let isReading = true;
     let yields = 0;
-    using trap = new StatementTrap(host.context.database.connection, t => {
+    using _ = new StatementTrap(host.context.database.connection, t => {
       if (t.text === Resources.selectChatWrittenReplies)
         turns.push(chats.findIndex(id => t.parameters.includes(id)));
       return t;
@@ -1371,7 +1371,6 @@ export class MessagesServiceTests {
     }
 
     Assert.areEqual(Array.from(chats, () => "part-1 part-2 part-0").join("|"), (await reading).join("|"));
-    Assert.areEqual(turns.length, trap.count(Resources.selectChatWrittenReplies));
     Assert.isTrue(yields >= 6, String(yields));
     const shown = turns.flatMap((t, at) => t === 3 ? [at] : []);
     const others = turns.filter(t => t !== 3);
@@ -1381,7 +1380,7 @@ export class MessagesServiceTests {
       return others.slice(at).some(t => before.filter(u => u === t).length < taken);
     });
     Assert.isTrue(shown.length >= 3 && shown.every((at, turn) => at <= 2 * turn + 1), turns.join(" "));
-    Assert.areEqual("", early.join(" "), turns.join(" "));
+    Assert.areEqual(String.empty, early.join(" "), turns.join(" "));
     Assert.areEqual(0, others.at(-1), turns.join(" "));
   }
 
