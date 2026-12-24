@@ -85,7 +85,7 @@ describe("ScratchDialogComponent", () => {
     await createAsync(() => {
       chat.items = [ScratchChat.link("a", "/home/ada/work/context/_build"), ScratchChat.link("b", "C:\\work\\old\\notes.txt", LinkTargetKind.File),
         ScratchChat.link("c", "/home/ada/old/notes.txt", LinkTargetKind.Gone), ScratchChat.link("d", "\\\\files\\team\\plans", LinkTargetKind.Unknown),
-        new ScratchItem("e", ScratchItemKind.Link, 12, "2026-02-12T10:05:00")];
+        new ScratchItem("e", ScratchItemKind.Link, 12, "2026-02-12T10:05:00"), ScratchChat.link("f", "/srv/site")];
     });
     await ScratchDialogPart.countedAsync();
     const shortcuts = [...ScratchDialogPart.element().querySelectorAll(".nol-teamrun-scratch-shortcut")];
@@ -97,9 +97,10 @@ describe("ScratchDialogComponent", () => {
       "Shortcut to …/context/_build. Moving it leaves that folder alone.",
       "Shortcut to …\\old\\notes.txt. Moving it leaves that file alone.",
       "Shortcut to …/old/notes.txt, which isn't there any more.",
-      "Shortcut to …\\team\\plans. Moving it leaves that place alone."
+      "Shortcut to …\\team\\plans. Moving it leaves that place alone.",
+      "Shortcut to /srv/site. Moving it leaves that folder alone."
     ]);
-    expect(ScratchDialogPart.rows().map(t => t.split(" | ")[1])).toEqual(Array.from({ length: 5 }, () => "Shortcut"));
+    expect(ScratchDialogPart.rows().map(t => t.split(" | ")[1])).toEqual(Array.from({ length: 6 }, () => "Shortcut"));
   });
 
   it("shows a shortcut to a folder with a folder's icon, and any other with a file's", async () => {
