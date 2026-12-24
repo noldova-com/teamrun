@@ -1,6 +1,7 @@
 // @ts-nocheck
 import type {} from "@vitest/browser-playwright";
 import { cdp } from "vitest/browser";
+import { HistoryView } from "./history-view.fixture";
 
 export class ZzProbe {
   static names = ["LayoutCount", "RecalcStyleCount", "LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration", "Nodes"];
@@ -14,6 +15,7 @@ export class ZzProbe {
     probe.label = label;
     probe.lines = [];
     probe.last = await ZzProbe.metrics();
+    probe.frames = [HistoryView.frames, HistoryView.frameTime, HistoryView.stableTime];
     probe.at = performance.now();
     return probe;
   }
@@ -21,7 +23,8 @@ export class ZzProbe {
     const spent = performance.now() - this.at;
     const now = await ZzProbe.metrics();
     const d = n => now.get(n) - this.last.get(n);
-    this.lines.push(`${name}=${spent.toFixed(0)}ms(layout ${d("LayoutCount")}x${(d("LayoutDuration") * 1000).toFixed(0)}ms style ${d("RecalcStyleCount")}x${(d("RecalcStyleDuration") * 1000).toFixed(0)}ms script ${(d("ScriptDuration") * 1000).toFixed(0)}ms nodes ${now.get("Nodes")})`);
+    this.lines.push(`${name}=${spent.toFixed(0)}ms(layout ${d("LayoutCount")}x${(d("LayoutDuration") * 1000).toFixed(0)}ms style ${d("RecalcStyleCount")}x${(d("RecalcStyleDuration") * 1000).toFixed(0)}ms script ${(d("ScriptDuration") * 1000).toFixed(0)}ms nodes ${now.get("Nodes")}) {frames ${HistoryView.frames - this.frames[0]}x${(HistoryView.frameTime - this.frames[1]).toFixed(0)}ms stable ${(HistoryView.stableTime - this.frames[2]).toFixed(0)}ms}`);
+    this.frames = [HistoryView.frames, HistoryView.frameTime, HistoryView.stableTime];
     this.last = now;
     this.at = performance.now();
   }

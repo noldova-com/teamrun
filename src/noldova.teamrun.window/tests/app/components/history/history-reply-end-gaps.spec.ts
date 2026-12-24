@@ -244,6 +244,35 @@ describe("HistoryComponent's gap after a reply's end", () => {
       probe.end();
     });
 
+  for (const round of [1, 2, 3])
+    for (const [variant, change] of [
+      ["as-is", () => undefined],
+      ["away", (t: HTMLElement) => Object.assign(t.style, { position: "fixed", left: "-5000px", top: "0" })],
+      ["short", (t: HTMLElement) => Object.assign(t.style, { height: "6000px" })],
+      ["bare", () => undefined]] as const)
+      it(`variant ${variant} ${round}`, async () => {
+        console.info(`PROBE cores ${navigator.hardwareConcurrency} dpr ${devicePixelRatio} view ${innerWidth}x${innerHeight} screen ${screen.width}x${screen.height}`);
+        const probe = await ZzProbe.start(`variant-${variant}`);
+        chat("900px", 13, true);
+        change(feed.view.element());
+        const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
+        for (const end of variant === "bare" ? [text] : [text, ...cards, ...others]) {
+          const id = add(end, ends.size + 2);
+          ends.set(id, end);
+          feed.steer("Thanks.", ends.size + 1, id);
+        }
+        await probe.phase("build");
+        await feed.own("Go.", 40).openAsync();
+        await probe.phase("open");
+        if (variant !== "short") {
+          await readyAsync(new Map(ends).set(plain, text));
+          await probe.phase("ready");
+          expectEven(ends, gapAfter(plain, text));
+          await probe.phase("measure");
+        }
+        probe.end();
+      });
+
   for (const end of [text, ...cards])
     it.each(GapCase.sizes)(`keeps the line's place after ${end.name} as its running reply finishes, at $width and $size px`, async ({ width, size }) => {
       chat(width, size, false);

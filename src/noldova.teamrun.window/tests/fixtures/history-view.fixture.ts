@@ -36,11 +36,18 @@ export class HistoryView {
     this.heldStore = store;
   }
 
+  public static frames: number = 0;
+  public static frameTime: number = 0;
+  public static stableTime: number = 0;
+
   public static renderedFrameAsync(): Promise<void> {
+    const at = performance.now();
     return new Promise<void>(resolve => requestAnimationFrame(() => {
       const channel = new MessageChannel();
       channel.port1.onmessage = () => {
         channel.port1.close();
+        HistoryView.frames++;
+        HistoryView.frameTime += performance.now() - at;
         resolve();
       };
       channel.port2.postMessage(null);
@@ -185,7 +192,9 @@ export class HistoryView {
   }
 
   public async settleAsync(): Promise<void> {
+    const at = performance.now();
     await this.host().whenStable();
+    HistoryView.stableTime += performance.now() - at;
     let last = this.shape();
     for (let pass = 0; pass < 10; pass++) {
       await HistoryView.renderedFrameAsync();
