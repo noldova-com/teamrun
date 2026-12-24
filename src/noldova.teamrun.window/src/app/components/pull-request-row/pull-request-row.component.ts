@@ -12,19 +12,20 @@ import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ty
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { GitHubLooks } from "@noldova/git.github.window";
-import { CheckState, ReferenceState } from "@noldova/git.hosting.protocol";
+import { CheckState, type HostChanges, ReferenceState } from "@noldova/git.hosting.protocol";
 import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { ChatPullRequest } from "../../models/chat-pull-request";
 import type { PullRequestIconGroup } from "../../models/pull-request-icon-group";
 import { PullRequestLooks } from "../../services/pull-request-looks";
+import { LineTotalsComponent } from "../line-totals/line-totals.component";
 
 @Component({
   selector: "nol-teamrun-pull-request-row",
   templateUrl: "./pull-request-row.component.html",
   styleUrl: "./pull-request-row.component.css",
-  imports: [TooltipDirective]
+  imports: [LineTotalsComponent, TooltipDirective]
 })
 export class PullRequestRowComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -43,10 +44,9 @@ export class PullRequestRowComponent {
     const item = this.item();
     return item.item.state === ReferenceState.Draft ? Resources.teammateDraftPullRequest : item.reviewLabel;
   });
-  protected readonly lines: Signal<string | null> = computed(() => {
+  protected readonly lines: Signal<HostChanges | null> = computed(() => {
     const changes = this.item().item.changes;
-    return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null
-      : Resources.formatLineTotals(changes.additions, changes.deletions);
+    return !this.hasLines() || Object.isNull(changes) || !changes.isCounted || changes.additions + changes.deletions === 0 ? null : changes;
   });
 
   public constructor() {

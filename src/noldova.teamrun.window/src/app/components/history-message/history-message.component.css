@@ -1189,12 +1189,12 @@ span.sender-place {
   white-space: normal;
 }
 
-:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within > .nol-message-gutter > .nol-message-time {
+:host(.nol-teamrun-column:not(.yields-time)) ::ng-deep nol-message.nol-message-continuation:focus-within:not(:has(.nol-message:focus-within)) > .nol-message-gutter > .nol-message-time {
   opacity: 1;
 }
 
 @media (hover: hover) {
-  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:hover:not(.nol-virtual-list-scrolling *) > .nol-message-gutter > .nol-message-time {
+  :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation:hover:not(.nol-virtual-list-scrolling *, :has(.nol-message:hover)) > .nol-message-gutter > .nol-message-time {
     opacity: 1;
   }
 }

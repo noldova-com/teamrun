@@ -184,6 +184,32 @@ describe("HistoryComponent with a later reply's time", () => {
     expect([...seen, shown()]).toEqual([[focused], [pointed], [focused], [], [focused]]);
   });
 
+  it("shows while the pointer or the focus is on the reply itself, and not while it's on the person's message inside it", async () => {
+    feed = new OtherChatsFeed("1200px").set(Resources.showLastTextOnlySetting, false).own("Check the links.", 1).reply("They are right.", 1)
+      .replyWith([OrderedSteps.said(0, "See [the page](https://example.com/a).", 3)], 3).steer("Skip the large ones.", 4, "m2");
+    await feed.openAsync();
+    await Wait.until(() => expect(rowOf("m2").querySelectorAll("a, .steered-message .nol-markdown-paragraph")).toHaveLength(2), MarkdownWait.coldImport);
+    await rest();
+    const own = PartReads.one(rowOf("m2"), "a");
+    const inside = PartReads.one(rowOf("m2"), ".steered-message");
+    const time = timeOf("m2").textContent.trim();
+    const pointed: (readonly string[])[] = [];
+    for (const part of [own, PartReads.one(inside, ".nol-markdown-paragraph"), own]) {
+      await userEvent.hover(part);
+      await feed.view.settleAsync();
+      pointed.push(shown());
+    }
+    await rest();
+    const focused = [own, PartReads.one(inside, ".nol-message-footer button"), own].map(t => {
+      t.focus();
+      return [document.activeElement === t, shown()];
+    });
+
+    expect(inside.contains(own)).toBe(false);
+    expect(pointed).toEqual([[time], [], [time]]);
+    expect(focused).toEqual([[true, [time]], [true, []], [true, [time]]]);
+  });
+
   it("stays away while the chat scrolls under a still pointer, and shows on focus even then", async () => {
     feed = new OtherChatsFeed()
       .set(Resources.showLastTextOnlySetting, false)
