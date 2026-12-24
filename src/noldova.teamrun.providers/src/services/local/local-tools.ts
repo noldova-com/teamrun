@@ -10,6 +10,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
+import { ToolPaths } from "@noldova/teamrun.core";
 import { ApprovalKind } from "@noldova/teamrun.protocol";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
@@ -81,11 +82,11 @@ export class LocalTools {
     return name === LocalTools.runCommand || name === LocalTools.readCommand || name === LocalTools.stopCommand;
   }
 
-  public static run(name: string, input: JsonReader, folder: string): LocalToolResult {
+  public static run(name: string, input: JsonReader, folder: string, extraFolders: readonly string[]): LocalToolResult {
     try {
       switch (name) {
         case LocalTools.listFiles:
-          return LocalTools.list(LocalTools.pathOf(input, folder));
+          return LocalTools.list(LocalTools.pathOf(input, folder), [folder, ...extraFolders]);
         case LocalTools.readFile:
           return LocalTools.read(input, LocalTools.pathOf(input, folder));
         case LocalTools.writeFile:
@@ -99,9 +100,13 @@ export class LocalTools {
     }
   }
 
-  private static list(path: string): LocalToolResult {
+  private static list(path: string, folders: readonly string[]): LocalToolResult {
     const names = readdirSync(path);
-    const shown = names.slice(0, LocalTools.listLimit).map(t => statSync(join(path, t)).isDirectory() ? `${t}/` : t);
+    const paths = new ToolPaths([path, ...folders]);
+    const shown = names.slice(0, LocalTools.listLimit).map(t => {
+      const reached = paths.reach(join(path, t));
+      return !Object.isNull(reached) && statSync(reached).isDirectory() ? `${t}/` : t;
+    });
     const more = names.length > shown.length ? [LocalResources.formatMoreEntries(names.length - shown.length)] : [];
     return LocalToolResult.ok([...shown, ...more].join("\n"));
   }
@@ -156,7 +161,10 @@ export class LocalTools {
   }
 
   private static isInside(folder: string, path: string): boolean {
-    return LocalTools.contains(folder, path) && (!existsSync(path) || LocalTools.contains(realpathSync(folder), realpathSync(path)));
+    if (!LocalTools.contains(folder, path))
+      return false;
+    const reached = new ToolPaths([folder]).reach(path);
+    return !Object.isNull(reached) && (!existsSync(reached) || LocalTools.contains(realpathSync(folder), realpathSync(reached)));
   }
 
   private static contains(folder: string, path: string): boolean {

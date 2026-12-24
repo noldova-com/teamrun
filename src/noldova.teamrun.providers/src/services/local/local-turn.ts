@@ -438,7 +438,7 @@ export class LocalTurn {
     const allowed = this.tools.some(t => t.name === call.name);
     if (own && allowed)
       return LocalTools.runsCommands(call.name) ? await this.commands.callAsync(call.name, JsonReader.fromValue(input), call.id, this.signal)
-        : LocalTools.run(call.name, JsonReader.fromValue(input), this.request.workingDirectory);
+        : LocalTools.run(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.request.extraDirectories);
     if (!Object.isUndefined(shared) && allowed)
       return await this.answeredAsync(shared.callAsync(input, this.signal), shared.saved);
     if (Object.isNull(this.host) || !allowed)
