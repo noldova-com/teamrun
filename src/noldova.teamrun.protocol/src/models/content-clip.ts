@@ -14,15 +14,19 @@ import { Resources } from "../resources.js";
 import { ContentPathReader } from "../services/content-path.reader.js";
 
 export class ContentClip {
+  private readonly keys: readonly (string | number)[];
+
   public readonly path: string;
   public readonly length: number;
 
   public constructor(path: string, length: number) {
-    if (!ContentClip.isPath(path))
+    const keys = ContentPathReader.read(path);
+    if (Object.isNull(keys))
       throw new ArgumentException(Resources.invalidContentPath, Resources.pathField);
     if (!Number.isInteger(length) || length < 0)
       throw new ArgumentOutOfRangeException(Resources.lengthField, length);
 
+    this.keys = keys;
     this.path = path;
     this.length = length;
   }
@@ -44,7 +48,7 @@ export class ContentClip {
   }
 
   public segments(): readonly (string | number)[] {
-    return ContentPathReader.read(this.path)!;
+    return this.keys;
   }
 
   public valueIn(item: JsonValue): JsonValue | undefined {
