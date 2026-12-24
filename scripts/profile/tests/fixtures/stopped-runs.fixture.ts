@@ -21,6 +21,7 @@ import { ProfileException } from "../../profile.exception.ts";
 
 export class StoppedRuns {
   private static readonly RUN: string = fileURLToPath(new URL("opening-run.ts", import.meta.url));
+  private static readonly LONG_OPTION: string = `--before=${"x".repeat(300)}`;
   private static readonly WAITS: string = "process.stdout.write('ready'); process.stdin.resume();";
 
   public readonly root: string = realpathSync.native(mkdtempSync(path.join(tmpdir(), "stopped-runs-")));
@@ -54,7 +55,7 @@ export class StoppedRuns {
   }
 
   public async openWithAsync(folder: string): Promise<ChildProcess> {
-    const child = this.spawn(["-e", StoppedRuns.WAITS, "--", `--data-dir=${path.join(folder, "released")}`]);
+    const child = this.spawn(["-e", StoppedRuns.WAITS, "--", StoppedRuns.LONG_OPTION, `--data-dir=${path.join(folder, "released")}`]);
     await StoppedRuns.readAsync(child);
     return child;
   }

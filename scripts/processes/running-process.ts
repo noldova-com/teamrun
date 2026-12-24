@@ -24,7 +24,7 @@ export class RunningProcess {
   public static readAll(): readonly RunningProcess[] {
     const listed = process.platform === RunningProcess.WINDOWS_PLATFORM
       ? execFileSync("powershell", ["-NoProfile", "-Command", RunningProcess.WINDOWS_QUERY], { encoding: "utf8", maxBuffer: RunningProcess.OUTPUT_LIMIT })
-      : execFileSync("ps", ["-eo", "pid=,args="], { encoding: "utf8", maxBuffer: RunningProcess.OUTPUT_LIMIT });
+      : execFileSync("ps", ["-ww", "-eo", "pid=,args="], { encoding: "utf8", maxBuffer: RunningProcess.OUTPUT_LIMIT });
     return listed.split(/\r?\n/).map(t => t.trim()).map(t => new RunningProcess(Number.parseInt(t, 10), t));
   }
 }
