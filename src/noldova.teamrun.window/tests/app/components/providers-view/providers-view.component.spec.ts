@@ -1768,7 +1768,7 @@ describe("ProvidersViewComponent", () => {
       await useIt();
       await Wait.until(() => expect(texts(".nol-teamrun-use-reset")).toEqual(["Use it"]));
       expect(texts(".nol-teamrun-reset-note")).toEqual(["The reset didn't work. Try again. You won't lose a second reset."]);
-      const note = page.getByRole("list", { name: "Codex" }).getByText("The reset didn't work.");
+      const note = page.getByRole("list").getByText("The reset didn't work. Try again. You won't lose a second reset.");
       await userEvent.hover(note);
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).toContain("Codex said: Try again later."));
       await userEvent.unhover(note);
