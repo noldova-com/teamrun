@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import { type Message, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
+import { type Message, type MessageSender, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -42,11 +42,11 @@ export class UnreachedLines {
     return UnreachedLines.noticesOf(asked).map(t => t[Resources.unreachedIdsField]).filter(t => Array.isArray(t)).flat().filter(t => Object.isString(t));
   }
 
-  public async tellAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], unstarted: readonly UnstartedTeammate[],
-    transaction: SqlTransaction): Promise<void> {
+  public async tellAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], senders: readonly MessageSender[],
+    unstarted: readonly UnstartedTeammate[], transaction: SqlTransaction): Promise<void> {
     if (UnreachedLines.noticesOf(item.trigger).length > 0)
       return;
-    const unreached = await this.unreachedOfAsync(item, reply, addressed, transaction);
+    const unreached = await this.unreachedOfAsync(item, reply, addressed, senders, transaction);
     if (unreached.length === 0 && unstarted.length === 0)
       return;
     const names = Resources.formatNames([...unreached, ...unstarted].map(t => t.name));
@@ -69,11 +69,12 @@ export class UnreachedLines {
       .filter(t => t[ProtocolResources.kindField] === ProtocolResources.wakeUnreachedTask);
   }
 
-  private async unreachedOfAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], transaction: SqlTransaction): Promise<readonly UnreachedTeammate[]> {
+  private async unreachedOfAsync(item: ReplyWork, reply: Message, addressed: readonly TeammateMention[], senders: readonly MessageSender[],
+    transaction: SqlTransaction): Promise<readonly UnreachedTeammate[]> {
     const chatIds = new Map<string, string>();
-    for (const { sender } of [item.trigger, ...item.takenIn])
-      if (!Object.isNull(sender) && !Object.isNull(sender.teammateId) && sender.chatId !== reply.chatId)
-        chatIds.set(sender.teammateId, sender.chatId);
+    for (const { teammateId, chatId } of senders)
+      if (!Object.isNull(teammateId) && chatId !== reply.chatId)
+        chatIds.set(teammateId, chatId);
     const lines = addressed.filter(t => t.teammateId !== reply.teammateId && !item.sentTo.has(t.teammateId))
       .flatMap(t => {
         const chatId = chatIds.get(t.teammateId);

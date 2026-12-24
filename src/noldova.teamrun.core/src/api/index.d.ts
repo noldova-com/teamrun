@@ -2886,6 +2886,14 @@ export interface IBackgroundTasksService {
   clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
+   * Finds the replies that started some of a conversation's tasks, for a turn that their ends start.
+   * @param chatId The conversation.
+   * @param taskIds The provider's ids of the tasks.
+   * @returns The ids of those replies, each once; none for a task that isn't known since TeamRun started, or that was cleared.
+   */
+  ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
+
+  /**
    * Forgets every task of deleted conversations, leaving them to their providers.
    * @param chatIds The deleted conversations.
    */
@@ -14988,6 +14996,11 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
    * @inheritdoc
    */
   public clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
+
+  /**
+   * @inheritdoc
+   */
+  public ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
 
   /**
    * @inheritdoc

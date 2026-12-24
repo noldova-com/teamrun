@@ -19,6 +19,7 @@ import { UnstartedTeammate } from "../../models/unstarted-teammate.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { EngineServices } from "./engine-services.js";
+import { ReplySenders } from "./reply-senders.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
 import { UnreachedLines } from "./unreached-lines.js";
@@ -32,6 +33,7 @@ export class TeammateHandOffs {
   private readonly state: TurnState;
   private readonly teammateReplies: TeammateReplies;
   private readonly unreachedLines: UnreachedLines;
+  private readonly senders: ReplySenders;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
 
@@ -45,6 +47,7 @@ export class TeammateHandOffs {
     this.state = state;
     this.teammateReplies = teammateReplies;
     this.unreachedLines = unreachedLines;
+    this.senders = new ReplySenders(services.messages);
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
   }
@@ -91,13 +94,13 @@ export class TeammateHandOffs {
     if (mentions.length === 0)
       return null;
     const addressed = MentionResolver.resolveAddressed(text, available);
+    const senders = await this.senders.findAsync(item, finished, addressed, transaction);
     if (Object.isNull(finished.teammateId)) {
       if (!halted)
-        await this.unreachedLines.tellAsync(item, finished, addressed, [], transaction);
+        await this.unreachedLines.tellAsync(item, finished, addressed, senders, [], transaction);
       return null;
     }
-    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo,
-      ...UnreachedLines.toldOf(item.trigger)]);
+    const skipped = new Set([finished.teammateId, ...senders.map(t => t.teammateId), ...item.sentTo, ...UnreachedLines.toldOf(item.trigger)]);
     const others = addressed.filter(t => !skipped.has(t.teammateId))
       .flatMap(t => teammates.filter(u => u.id === t.teammateId));
     const limit = this.readHopLimit();
@@ -140,7 +143,7 @@ export class TeammateHandOffs {
     for (const next of pending)
       await this.messages.insertAsync(next.message, transaction);
     if (!halted)
-      await this.unreachedLines.tellAsync(item, told, addressed, unstarted, transaction);
+      await this.unreachedLines.tellAsync(item, told, addressed, senders, unstarted, transaction);
     return new HandOffResult(told, pending, waiting, joined);
   }
 }
