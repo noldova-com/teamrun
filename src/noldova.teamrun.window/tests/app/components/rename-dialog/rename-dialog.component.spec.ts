@@ -120,10 +120,10 @@ describe("RenameDialogComponent", () => {
     expect(answers).toEqual(["First"]);
   });
 
-  it("answers nothing from Close and from Escape", () => {
+  it("answers nothing from Cancel and from Escape", () => {
     const close = element().querySelector<HTMLButtonElement>(".nol-teamrun-cancel");
 
-    expect(close?.textContent?.trim()).toBe(Resources.closeLabel);
+    expect(close?.textContent?.trim()).toBe("Cancel");
     close?.click();
     element().querySelector("nol-dialog")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
