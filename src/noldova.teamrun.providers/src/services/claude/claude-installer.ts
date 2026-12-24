@@ -163,7 +163,7 @@ export class ClaudeInstaller implements IProviderKindInstallation {
 
   private read(url: string, signal: AbortSignal): Promise<string> {
     return ReleaseDownload.reachable(Resources.claudeDisplayName, signal, async () => {
-      const response = await fetch(url, { signal });
+      const response = await ReleaseDownload.request(url, { signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.claudeDisplayName, response.status));
       return response.text();

@@ -116,7 +116,7 @@ export class CodexAppServerDownload {
 
   private async readPackage(version: string, target: string, signal: AbortSignal): Promise<ReleaseFile> {
     const text = await ReleaseDownload.reachable(Resources.codexAppServerDisplayName, signal, async () => {
-      const response = await fetch(`${this.releaseAddress}${Resources.codexTagPrefix}${version}`, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseDownload.request(`${this.releaseAddress}${Resources.codexTagPrefix}${version}`, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatCodexAppServerReleaseFailed(version, response.status));
       return response.text();

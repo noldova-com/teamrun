@@ -278,7 +278,7 @@ export class CodexInstaller implements IProviderKindInstallation {
 
   private read(url: string, signal: AbortSignal): Promise<string> {
     return ReleaseDownload.reachable(Resources.codexDisplayName, signal, async () => {
-      const response = await fetch(url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseDownload.request(url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.codexDisplayName, response.status));
       return response.text();

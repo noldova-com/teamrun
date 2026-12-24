@@ -13,6 +13,7 @@ import { ReleaseSourceException } from "../../exceptions/release-source.exceptio
 import { AntigravityRelease } from "../../models/antigravity-release.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { ReleaseDownload } from "../installs/release-download.js";
 
 export class AntigravityReleaseChannel {
   private readonly address: string;
@@ -43,7 +44,7 @@ export class AntigravityReleaseChannel {
   public async readAsync(): Promise<AntigravityRelease> {
     let response: Response;
     try {
-      response = await fetch(this.address, { signal: AbortSignal.timeout(this.timeout) });
+      response = await ReleaseDownload.request(this.address, { signal: AbortSignal.timeout(this.timeout) });
     }
     catch (error) {
       throw new ReleaseSourceException(Resources.formatAntigravityFeedFailed(FailureDescriber.describe(error)), error);

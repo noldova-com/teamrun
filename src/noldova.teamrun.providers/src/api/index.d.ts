@@ -4283,6 +4283,8 @@ export declare class Resources {
   public static readonly macPlatform: string;
   public static readonly acceptEncodingHeader: string;
   public static readonly identityEncoding: string;
+  public static readonly connectionHeader: string;
+  public static readonly connectionClose: string;
   public static readonly executableMode: number;
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
@@ -19497,6 +19499,15 @@ export declare class ReleaseDownload {
    */
   public static save(file: ReleaseFile, path: string, name: string, progress: (received: number, total: number) => void, signal: AbortSignal,
     limit?: number, redirect?: NonNullable<RequestInit["redirect"]>): Promise<void>;
+
+  /**
+   * Asks a release server with `fetch` over a connection of its own, which closes with the answer.
+   * A connection kept from an earlier request can be closed by the server just as the next request goes out, which would fail that request.
+   * @param url The address to ask.
+   * @param init The request's settings as `fetch` takes them; its `connection` header is always `close`.
+   * @returns The server's answer.
+   */
+  public static request(url: string, init: RequestInit): Promise<Response>;
 
   /**
    * Runs a request to a tool's releases, and turns a network failure, such as a host that can't be reached or a connection that drops, into one reason.

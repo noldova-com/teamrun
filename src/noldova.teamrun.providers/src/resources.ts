@@ -950,6 +950,8 @@ export class Resources {
   public static readonly macPlatform: string = "darwin";
   public static readonly acceptEncodingHeader: string = "accept-encoding";
   public static readonly identityEncoding: string = "identity";
+  public static readonly connectionHeader: string = "connection";
+  public static readonly connectionClose: string = "close";
   public static readonly executableMode: number = 0o755;
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;

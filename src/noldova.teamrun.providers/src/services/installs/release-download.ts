@@ -24,7 +24,7 @@ export class ReleaseDownload {
     limit: number = Resources.releaseDownloadLimit, redirect: NonNullable<RequestInit["redirect"]> = Resources.releaseDownloadRedirect): Promise<void> {
     const output = (await open(path, "wx")).createWriteStream();
     try {
-      const response = await ReleaseDownload.reachable(name, signal, () => fetch(file.url, { headers: { [Resources.acceptEncodingHeader]: Resources.identityEncoding }, redirect, signal }));
+      const response = await ReleaseDownload.reachable(name, signal, () => ReleaseDownload.request(file.url, { headers: { [Resources.acceptEncodingHeader]: Resources.identityEncoding }, redirect, signal }));
       if (!response.ok || Object.isNull(response.body))
         throw new ReleaseSourceException(Resources.formatDownloadFailed(name, response.status));
       const expected = Object.isNull(file.sha512) ? file.sha256 : file.sha512;
@@ -62,6 +62,12 @@ export class ReleaseDownload {
       }
       throw error;
     }
+  }
+
+  public static request(url: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    headers.set(Resources.connectionHeader, Resources.connectionClose);
+    return fetch(url, { ...init, headers });
   }
 
   public static async reachable<T>(name: string, signal: AbortSignal, request: () => Promise<T>): Promise<T> {

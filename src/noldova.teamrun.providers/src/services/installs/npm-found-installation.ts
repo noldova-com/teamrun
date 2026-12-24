@@ -149,7 +149,7 @@ export class NpmFoundInstallation implements IProviderKindInstallation {
   }
 
   private async readAsync(address: string, type: string, signal: AbortSignal): Promise<string> {
-    const response = await fetch(address, { headers: { [Resources.acceptHeader]: type }, signal });
+    const response = await ReleaseDownload.request(address, { headers: { [Resources.acceptHeader]: type }, signal });
     if (!response.ok)
       throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(this.displayName, response.status));
     return await response.text();

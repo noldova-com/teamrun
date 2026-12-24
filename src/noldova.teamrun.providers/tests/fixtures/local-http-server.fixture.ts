@@ -8,17 +8,24 @@
 
 import "@noldova/context.core";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 export class LocalHttpServer implements AsyncDisposable {
   private readonly server: Server;
   private readonly answers: Map<string, { readonly status: number; readonly body: Buffer; readonly sized: boolean; readonly cut: boolean; readonly location?: string; readonly closed?: () => void; readonly type?: string }> =
     new Map();
 
+  private readonly answered: Set<Socket> = new Set();
+
   public readonly requests: string[] = [];
 
-  private constructor() {
+  private constructor(keepsConnections: boolean) {
     this.server = createServer((request, response) => {
+      if (!keepsConnections && this.answered.has(request.socket)) {
+        request.socket.destroy();
+        return;
+      }
+      this.answered.add(request.socket);
       const path = request.url ?? "/";
       this.requests.push(`${path} ${request.headers["accept-encoding"] ?? ""}`);
       const answer = this.answers.get(path);
@@ -47,8 +54,8 @@ export class LocalHttpServer implements AsyncDisposable {
     });
   }
 
-  public static async start(): Promise<LocalHttpServer> {
-    const host = new LocalHttpServer();
+  public static async start(keepsConnections: boolean = false): Promise<LocalHttpServer> {
+    const host = new LocalHttpServer(keepsConnections);
     await new Promise<void>(resolve => host.server.listen(0, "localhost", resolve));
     return host;
   }

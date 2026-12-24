@@ -210,7 +210,7 @@ export class CopilotInstaller implements IProviderKindInstallation {
 
   private async readRelease(target: string, signal: AbortSignal): Promise<ToolRelease> {
     const text = await ReleaseDownload.reachable(Resources.copilotDisplayName, signal, async () => {
-      const response = await fetch(this.channel, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseDownload.request(this.channel, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.copilotDisplayName, response.status));
       return response.text();

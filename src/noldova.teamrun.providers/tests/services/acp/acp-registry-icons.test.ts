@@ -81,7 +81,7 @@ export class AcpRegistryIconsTests {
 
   private static async withServer(test: (server: LocalHttpServer, directory: TemporaryDirectory) => Promise<void>): Promise<void> {
     using directory = new TemporaryDirectory();
-    await using server = await LocalHttpServer.start();
+    await using server = await LocalHttpServer.start(true);
     await test(server, directory);
   }
 }
