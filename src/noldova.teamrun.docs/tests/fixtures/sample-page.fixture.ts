@@ -11,6 +11,7 @@ import type { Route } from "@angular/router";
 import { DocsPageComponent } from "../../src/app/components/docs-page/docs-page.component";
 import { DocsGroup } from "../../src/app/enums/docs-group";
 import { DocsPage } from "../../src/app/models/docs-page";
+import { Resources } from "../../src/resources";
 import { SamplePageSection } from "./sample-page-section";
 
 export class SamplePageFixture {
@@ -28,6 +29,11 @@ export class SamplePageFixture {
     .join("\n\n");
   public static readonly PAGE: DocsPage = new DocsPage(SamplePageFixture.TITLE, SamplePageFixture.PATH, DocsGroup.Start, SamplePageFixture.PATH, SamplePageFixture.TEXT);
   public static readonly ROUTE: Route = { path: SamplePageFixture.PATH, component: DocsPageComponent, title: SamplePageFixture.TITLE, data: { page: SamplePageFixture.PAGE } };
+
+  public static readonly SECTION_LINK: string = "the first chat";
+  public static readonly LINKED_PAGE: DocsPage = new DocsPage(SamplePageFixture.TITLE, SamplePageFixture.PATH, DocsGroup.Start, SamplePageFixture.PATH,
+    `See [${SamplePageFixture.SECTION_LINK}](${Resources.siteLink}${SamplePageFixture.PATH}#your-first-chat).\n\n${SamplePageFixture.TEXT}`);
+  public static readonly LINKED_ROUTE: Route = { ...SamplePageFixture.ROUTE, data: { page: SamplePageFixture.LINKED_PAGE } };
 
   public static titles(): readonly string[] {
     return SamplePageFixture.SECTIONS.map(t => t.title);

@@ -560,8 +560,8 @@ describe("HistoryComponent", () => {
     it("places an urgent teammate message after the last detail without starting another part", async () => {
       arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 38));
       await steering.openAsync();
-      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
-      expect(SteeredMessage.isAbove(steering.partOf("Second part."), steering.steered())).toBe(true);
+      await Wait.until(() => expect(steering.urgentRow()).not.toBeNull());
+      expect(SteeredMessage.isAbove(steering.partOf("Second part."), steering.urgentRow())).toBe(true);
       expect(steering.replyHost()?.querySelector(".earlier-section")).toBeNull();
     });
 
@@ -732,7 +732,7 @@ describe("HistoryComponent", () => {
         .toEqual(["1 task running", "2 tasks running"]);
     });
 
-    it.each([5, 20])("limits the work line above a steer to tasks started there, with a task at %s seconds", async seconds => {
+    it.each([5, 20])("keeps the time worked and the range of the work line above a steer while a task runs and after it, with a task at %s seconds", async seconds => {
       context.changeSetting(Resources.showLastTextOnlySetting, false);
       const steer = joinedWake(false);
       arrived[0] = WakeChat.sent("s0", 0, "Check the build.", 0, WakeChat.fromChat("c2", "alice", "Alice"));
@@ -745,20 +745,17 @@ describe("HistoryComponent", () => {
       const line = (): Element => Required.of(feed.element().querySelector("nol-teamrun-work-line"));
       const time = (): string => Required.of(line().querySelector(".work-time")?.textContent);
       const label = (): string => Required.of(line().querySelector(".sent-toggle")?.textContent);
-      const initial = time();
+      const initial = [label(), time()];
       expect(label()).toMatch(/worked for/i);
       const task = new BackgroundTask("b1", "c3", "s1", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, "");
       context.emit(EventName.BackgroundTaskUpdated, task.toJson());
       await Wait.until(() => expect(BackgroundTaskStoreService.of(context).runningOf("c3")).toHaveLength(1));
       await feed.settleAsync();
-      const above = seconds < 12;
-      expect(label()).toMatch(above ? /working for/i : /worked for/i);
-      expect(time() === initial).toBe(!above);
+      expect([label(), time()]).toEqual(initial);
       context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(130)).toJson());
       await Wait.until(() => expect(BackgroundTaskStoreService.of(context).finishedOf("c3")).toHaveLength(1));
       await feed.settleAsync();
-      expect(label()).toMatch(/worked for/i);
-      expect(time() === initial).toBe(!above);
+      expect([label(), time()]).toEqual(initial);
     });
 
     it("opens only the running tasks counted by each joined chip", async () => {
@@ -946,7 +943,8 @@ describe("HistoryComponent", () => {
       await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
       await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeNull());
       checkAgent();
-      expect(host.querySelector(":scope > nol-message .name-text")?.textContent).toContain("Working for");
+      expect([host.querySelector(":scope > nol-message .name-text"), earlier.querySelector(".name-text")?.textContent])
+        .toEqual([null, expect.stringContaining("Worked for")]);
       expect(command()).not.toBeNull();
       expect(earlier.textContent).not.toContain("Stopped");
       const cancel = vi.spyOn(feed.store(), "cancel").mockResolvedValue(true);
@@ -1095,25 +1093,17 @@ describe("HistoryComponent", () => {
       expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
     });
 
-    it("shows an urgent message from another chat where the reply read it, not where it was sent, with its sender and Urgent, and hides the reply that waited for it", async () => {
+    it("shows an urgent message from another chat where the reply read it, not where it was sent, as a line with its sender and Urgent, and hides the reply that waited for it", async () => {
       const late = new Message("s4", "c3", 4, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Thanks.", 50)], null, WakeChat.at(50), null,
         WakeChat.at(50));
       arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 12), SteeredMessage.readElsewhere(), late);
       await steering.openAsync();
 
-      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
-      expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()), SteeredMessage.isAbove(steering.steered(), steering.partOf("Second part."))])
-        .toEqual([true, true]);
-      expect(steering.replyHost()?.querySelectorAll(".nol-message-author:not(.steered-message *)")).toHaveLength(1);
-      expect([steering.part(".urgent-chip")?.textContent?.trim(), steering.steered()?.textContent?.includes("Bob")]).toEqual([Resources.urgentChip, true]);
-      const box = Required.of(steering.steered()?.querySelector<HTMLElement>(":scope > .nol-message-main"));
-      const colors = [box, Required.of(steering.partOf("Second part."))].map(t => getComputedStyle(t).backgroundColor);
-      expect(colors[0]).not.toBe(colors[1]);
-      const placeOf = (selector: string): DOMRect => Required.of(box.querySelector<HTMLElement>(selector)).getBoundingClientRect();
-      const [author, time, sender, chip, copy] = [".nol-message-author", ".nol-message-time", ".sender-place", ".urgent-chip", ".nol-message-copy"].map(placeOf);
-      expect(Math.abs((Required.of(sender).left - Required.of(time).right) - (Required.of(time).left - Required.of(author).right))).toBeLessThanOrEqual(4.5);
-      expect(Required.of(copy).left).toBeGreaterThanOrEqual(Required.of(chip).right);
-      expect(Math.abs((Required.of(copy).top + Required.of(copy).bottom) / 2 - (Required.of(chip).top + Required.of(chip).bottom) / 2)).toBeLessThanOrEqual(1);
+      await Wait.until(() => expect(steering.urgentRow()).not.toBeNull());
+      const row = steering.urgentRow();
+      expect([SteeredMessage.isAbove(steering.partOf("First part."), row), SteeredMessage.isAbove(row, steering.partOf("Second part."))]).toEqual([true, true]);
+      expect(steering.replyHost()?.querySelectorAll(".nol-message-author")).toHaveLength(1);
+      expect([row?.querySelector(".reply-urgent")?.textContent?.trim(), row?.textContent?.includes("Bob")]).toEqual([`${Resources.timeJoint}${Resources.urgentChip}`, true]);
       expect(feed.element().querySelector('nol-teamrun-history-message[data-message-id="s3"]')).toBeNull();
       expect(feed.element().textContent).not.toContain("The running reply read this message.");
 
@@ -3362,7 +3352,7 @@ describe("HistoryComponent", () => {
       expect([opened(), flashing()]).toEqual([["true"], [false, false, false]]);
     });
 
-    it("opens a wake's line to one entry per reply, each 24 px tall and a space-1 below the one before", async () => {
+    it("opens a wake's line to one entry per reply, each a row high and a row's gap below the one before", async () => {
       const at = SampleData.timestamp;
       const messages = [
         new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
@@ -3383,9 +3373,9 @@ describe("HistoryComponent", () => {
       const entries = [...feed.element().querySelectorAll("nol-teamrun-work-line .work-entry")].map(t => t.getBoundingClientRect());
 
       for (const entry of entries)
-        AppearanceFixture.expectPixels(entry.height, 24);
+        AppearanceFixture.expectPixels(entry.height, AppearanceFixture.measureLook("row-height"));
       for (const [index, entry] of entries.slice(1).entries())
-        AppearanceFixture.expectPixels(entry.top - Required.of(entries[index]).bottom, AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(entry.top - Required.of(entries[index]).bottom, AppearanceFixture.measureLook("row-gap"));
     });
 
     it("sets a person's message a space-2 less a half space under a wake's line, and gives the line and every reply no gap of its own", async () => {

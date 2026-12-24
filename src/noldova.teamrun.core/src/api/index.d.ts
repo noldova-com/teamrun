@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
+import type { DatabaseSync } from "node:sqlite";
 import type { Readable } from "node:stream";
 
 import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptions } from "@noldova/context.data";
@@ -240,6 +242,18 @@ import type {
   OrganizationUpdateParams,
   WrittenTime
 } from "@noldova/teamrun.protocol";
+
+/**
+ * What came of bringing one of a message's stored values back.
+ */
+export declare enum ValueReturn {
+  /** The database holds the value already, or the message no longer uses it. */
+  Whole = "Whole",
+  /** The value was missing and is written. */
+  Back = "Back",
+  /** The value is missing, and there is nothing to write. */
+  Lost = "Lost"
+}
 
 /**
  * The kinds of record TeamRun writes to the change feed, as the feed's entity names.
@@ -1837,6 +1851,13 @@ export interface IProjectsService {
    * @returns Each attached folder once, with whether it is missing or unreachable.
    */
   listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+  /**
+   * Follows a path's links and drive on Windows, without a look at any network share the folders don't name, within the probe's deadline.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads, or `null` when it didn't answer in time.
+   */
+  followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
   /**
    * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
    * one, and publishes `AttachedFolderChanged` when it changes.
@@ -4053,6 +4074,13 @@ export declare class Resources {
   public static readonly saveProviderUpdate: string;
   /** The line for a failure while looking after the providers' updates. */
   public static formatProviderUpdateFailed(kind: string): string;
+
+  /**
+   * Formats the error for a drive whose target Windows couldn't print.
+   * @param letter The drive's letter.
+   * @returns The text.
+   */
+  public static formatDriveTargetUnreadable(letter: string): string;
   /** The note of a reply that waits for its provider's update. */
   public static formatWaitsForUpdate(name: string): string;
   /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
@@ -4697,6 +4725,8 @@ export declare class Resources {
    * The name of the first launch preference, which records when the first launch was finished or skipped.
    */
   public static readonly firstLaunchPreference: string;
+  /** The preference with when the daily backups stopped, as the person was last told of it. */
+  public static readonly stoppedBackupPreference: string;
   /**
    * The name of the preference that maps each teammate's id to its outside chat's id.
    */
@@ -5454,6 +5484,18 @@ export declare class Resources {
   public static readonly contentsField: string;
   /** Says that a worker thread ended before it answered. */
   public static readonly workerEndedUnanswered: string;
+  /** Lists every message as it is stored: `id`, `json`. */
+  public static readonly selectMessageJson: string;
+  /** Reads a message as it is stored, by its id: `json`. */
+  public static readonly selectOneMessageJson: string;
+  /** Reads the steps of an open reply, by its message's id: `json`. */
+  public static readonly selectStepJson: string;
+  /** Finds the row that holds the value of a hash: `id`. */
+  public static readonly selectStoredContentId: string;
+  /** Lists the tables a database has: `name`. */
+  public static readonly selectTableNames: string;
+  /** The table of the stored values. */
+  public static readonly messageContentsTable: string;
   /** Removes a message's uses of stored values. */
   public static readonly deleteMessageContentUses: string;
   /** Removes a message's uses of the stored values outside a JSON array of ids. */
@@ -6427,6 +6469,63 @@ export declare class Resources {
    */
   public static readonly maximumLinkHops: number;
   /**
+   * A drive's root on Windows, also as a device path, with its letter: `Z:\` or `\\?\Z:\`.
+   */
+  public static readonly driveRootPattern: RegExp;
+  /**
+   * A line `subst` prints for a drive that stands for a folder, with the drive's letter and the folder.
+   */
+  public static readonly substitutedDrivePattern: RegExp;
+  /**
+   * What `subst` prints instead of the two backslashes of a network path.
+   */
+  public static readonly substitutedSharePrefixPattern: RegExp;
+  /**
+   * The start of a network path: two backslashes.
+   */
+  public static readonly sharePrefix: string;
+  /**
+   * The share `net use` names for a mapped drive, whatever language Windows speaks.
+   */
+  public static readonly mappedDrivePattern: RegExp;
+  /**
+   * A character Windows printed for one its code page lacks, so the path isn't the real one.
+   */
+  public static readonly unprintedPathPattern: RegExp;
+  /**
+   * The environment variable with Windows' own folder.
+   */
+  public static readonly systemRootVariable: string;
+  /**
+   * Windows' own folder when the variable isn't set.
+   */
+  public static readonly windowsSystemRoot: string;
+  /**
+   * The folder of Windows' own programs, inside `windowsSystemRoot`.
+   */
+  public static readonly windowsSystemFolderName: string;
+  /**
+   * Windows' program that lists the drives that stand for a folder.
+   */
+  public static readonly substitutedDrivesFileName: string;
+  /**
+   * Windows' program that names a mapped drive's share.
+   */
+  public static readonly mappedDrivesFileName: string;
+  /**
+   * The argument of `mappedDrivesFileName` before a drive.
+   */
+  public static readonly mappedDriveArgument: string;
+  /**
+   * How long Windows may take to say where a drive leads, in milliseconds: 1000, less than the folder check's limit, so a drive that
+   * can't be told in time gets its card.
+   */
+  public static readonly driveQuestionLimit: number;
+  /**
+   * The exit code of `net use` for a drive that leads to no share: 2.
+   */
+  public static readonly driveNotMappedExitCode: number;
+  /**
    * Lines at the start of a linked file that its card shows: 6.
    */
   public static readonly maximumLinkedFileLines: number;
@@ -6632,11 +6731,28 @@ export declare class Resources {
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
   /**
-   * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
+   * The time one step of a reclaim may hold the runtime's thread, as `StepSize` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times as long as the commit a reclaim's step may take where that is longer than `reclaimStepMilliseconds`, as on a disk whose
+   * commit is slow.
+   */
+  public static readonly reclaimStepGrowth: number;
+  /**
+   * The longest a reclaim's step aims to hold the runtime's thread, in milliseconds, since a person feels a longer one. Where the commit alone takes
+   * nearly that long or longer, the step's own work may add `reclaimStepMilliseconds` to it, which hardly lengthens the step.
+   */
+  public static readonly reclaimStepLimit: number;
+  /** What an earlier step still counts for `StepSize` with each step after it. */
+  public static readonly reclaimStepMemory: number;
+  /**
+   * How far apart the sizes of the remembered steps must be to tell the commit's time from the work's: their variance over the square of their
+   * mean.
+   */
+  public static readonly reclaimStepSpread: number;
   /**
    * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
@@ -7369,6 +7485,8 @@ export declare class Resources {
    * The preference that keeps when the rules were last followed by themselves: `scratchRulesFollowed`.
    */
   public static readonly scratchFollowedPreference: string;
+  public static readonly scratchRestoredPreference: string;
+  public static readonly scratchRestoredField: string;
   /**
    * Name of that preference's field, in milliseconds since 1970: `followedAt`.
    */
@@ -8053,6 +8171,11 @@ export declare class Resources {
   /** The message that starts the turn of a reminder that came due while its session was closed. */
   public static formatReminderWake(dueAt: number, prompt: string, now: Date): string;
   /** The message that shows a reminder whose turn didn't start, with the reason. */
+  public static formatRestored(restoredFrom: Date): string;
+  public static formatReplyRestored(restoredFrom: Date): string;
+  public static formatWaitingMessageRestored(restoredFrom: Date): string;
+  public static formatWakeRestored(restoredFrom: Date): string;
+  public static formatBackupTime(at: Date): string;
   public static formatReminderShown(dueAt: number, prompt: string, reason: string, now: Date): string;
   /** Says, in the log, that a session wasn't opened for its reminder. */
   public static formatReminderSessionNotOpened(chatId: string, reason: string): string;
@@ -9272,6 +9395,34 @@ export declare class Resources {
    */
   public static formatMessagesNotShortened(reason: string): string;
 
+  /**
+   * Makes the program that lists the stored values a newer backup lacks and an older one holds.
+   * @param module The address of the module with `MissingValues`.
+   * @returns The program, for `node -e`.
+   */
+  public static formatMissingValuesScript(module: string): string;
+  /**
+   * Says how a repair from an older backup went, without any content.
+   * @param backCount How many values it brought back.
+   * @param lost The ids of the messages of those still missing, by their kind.
+   * @returns The line.
+   */
+  public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string;
+
+  /**
+   * Names the kind of a stored value, without its content.
+   * @param kind The kind of its step.
+   * @param field The step's field that holds it.
+   * @returns The name.
+   */
+  public static formatStoredValueKind(kind: string, field: string): string;
+
+  /**
+   * Says of a kind of stored value that the older backup holds it damaged.
+   * @param kind The name of the kind.
+   * @returns The words.
+   */
+  public static formatLostValueKind(kind: string): string;
   /**
    * Composes the log line for one message whose short form couldn't be made.
    * @param reason What went wrong.
@@ -11592,6 +11743,93 @@ export interface IMessagePreparer {
   prepareAsync(json: string, signal: AbortSignal): Promise<PreparedMessage>;
 }
 
+/** Where missing stored values are read from, such as an older backup. */
+export interface IStoredContentSource {
+  /**
+   * Reads a value.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   * @returns What to store, or `null` when the source doesn't hold the value or holds it damaged.
+   * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a damaged value.
+   */
+  read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/**
+ * Reads stored values from a backup of TeamRun's database, which may be from before a migration: a backup without `messageContents`, or one made
+ * before a message was stored compactly, holds the value whole in the message or in a step of an open reply.
+ */
+export declare class BackupContents implements IStoredContentSource {
+  /** @param database The backup, opened only to read. */
+  public constructor(database: DatabaseSync);
+
+  /**
+   * Reads whether `messageContents` has a row for a value.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public hasStored(hash: string): boolean;
+
+  /**
+   * Reads whether the backup holds a value, in `messageContents` or whole in the message. A row counts even when its bytes are damaged.
+   * @param messageId The id of the message that uses it.
+   * @param hash The SHA-256 of the value's text.
+   */
+  public holds(messageId: string, hash: string): boolean;
+
+  /** @inheritdoc */
+  public read(messageId: string, hash: string): PreparedContent | null;
+}
+
+/** Keeps when the daily backups stopped, as the person was last told of it, so that they are told once. */
+export declare class StoppedBackupStore {
+  /** @param context The database, whose preferences hold it. */
+  public constructor(context: DatabaseContext);
+  /** Reads the time as it was saved, or `null` when none was. */
+  public readAsync(): Promise<string | null>;
+  /** @param stoppedSince The time the person was told of. */
+  public saveAsync(stoppedSince: string): Promise<void>;
+}
+
+/** Lists the stored values a newer backup lacks and an older one holds. */
+export declare class MissingValues {
+  /**
+   * The program that writes what `read` gives, one line for each value: `node -e` runs it with the newer backup's path in `process.argv[1]` and
+   * the older one's in `process.argv[2]`.
+   */
+  public static get script(): string;
+
+  /**
+   * Compares two backups, which it opens only to read.
+   * @param newer The newer backup's path.
+   * @param older The older backup's path, which may have the schema from before a migration.
+   * @returns For each value a message of the newer backup uses and lacks and the older one holds, an object as JSON with
+   * `Resources.messageIdColumn`, `Resources.hashColumn` and the value's kind.
+   */
+  public static read(newer: string, older: string): Generator<string>;
+}
+
+/**
+ * Brings back the stored values that messages use and `messageContents` no longer holds, which SQLite's own check doesn't find.
+ */
+export declare class MissingValuesRepair {
+  /**
+   * @param table The messages table.
+   * @param pace Rests after each value, so a running reply's saves don't wait.
+   * @param log Where the counts go, without any content.
+   */
+  public constructor(table: MessageTable, pace: StepPace, log: ILog | null);
+
+  /**
+   * Writes the missing values back, each in a transaction of its own that decides whether the message still uses the value and still lacks it, so
+   * a crash leaves each value whole or missing, a value written meanwhile stays and a deleted message stays deleted.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public runAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
+}
+
 /** Prepares each message on a worker thread of its own, which ends with its answer; a stop ends it without waiting for it. */
 export declare class WorkerMessagePreparer implements IMessagePreparer {
   /**
@@ -11704,6 +11942,45 @@ export declare class StoredValues {
    * @returns The step in `Resources.unreadableField` and in `Resources.missingField`, or only the step itself when it isn't shortened.
    */
   public static unreadableFormsOf(detail: JsonValue): readonly JsonValue[];
+
+  /** Lists the hashes of the stored values a message's JSON names, each once. */
+  public static hashesOf(json: string): readonly string[];
+
+  /** Gives the kind of each stored value a message's JSON names, its step's kind and the step's field, by the value's hash. */
+  public static kindsOf(json: string): ReadonlyMap<string, string>;
+
+  /**
+   * Reads whether stored bytes are the value of a hash.
+   * @param hash The SHA-256 of the value's text.
+   * @param packed The bytes as hexadecimal digits.
+   * @returns What to store, or `null` when the bytes don't unpack to the text of the hash.
+   */
+  public static restored(hash: string, packed: string): PreparedContent | null;
+
+  /**
+   * Finds every text and list in JSON, however deep, so that a value kept whole is found by the hash it is stored under.
+   * @param jsons The JSON of messages or steps; JSON that can't be read gives nothing.
+   * @returns The texts and lists by the SHA-256 of their JSON.
+   */
+  public static wholeIn(jsons: readonly string[]): ReadonlyMap<string, JsonValue>;
+
+  /**
+   * Prepares a whole value to be stored.
+   * @param value The value.
+   * @returns What to store.
+   */
+  public static packedOf(value: JsonValue): PreparedContent;
+
+  /**
+   * Writes a value a message uses and the database lacks, and has the message use the values its JSON names and no other.
+   * @param messageId The message's id.
+   * @param json The message's JSON, read in the same transaction.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @param transaction The transaction to write in.
+   * @returns A promise of what came of it. A value the database holds is never written again.
+   */
+  public static bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null, transaction: SqlTransaction): Promise<ValueReturn>;
 
   /**
    * Stops a message from using any stored value but those its JSON names.
@@ -11847,8 +12124,15 @@ export declare class UnflushedTransaction {
 export declare class StepPace {
   /**
    * @param timer Waits out the rests; Node's own timers by default.
+   * @param clock Times the steps; Node's own `performance` by default.
    */
-  public constructor(timer?: ITimer);
+  public constructor(timer?: ITimer, clock?: IClock);
+
+  /**
+   * Tells the time a step is measured with.
+   * @returns The clock's milliseconds.
+   */
+  public now(): number;
 
   /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
@@ -11890,6 +12174,31 @@ export declare class StepPace {
    * @returns A promise that resolves once that time is over.
    */
   public shareAsync(milliseconds: number): Promise<void>;
+}
+
+/**
+ * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`. On a disk whose commit is slow, a
+ * smaller step ends no sooner, so there it may take `Resources.reclaimStepGrowth` times as long as the commit, up to `Resources.reclaimStepLimit`,
+ * or `Resources.reclaimStepMilliseconds` longer than a commit that alone takes about that limit. Where the work itself is slow, the steps stay
+ * small.
+ */
+export declare class StepSize {
+  /**
+   * @param smallest The first step's size, and the least a step may be.
+   * @param largest The most a step may be.
+   */
+  public constructor(smallest: number, largest: number);
+
+  /** The next step's size. */
+  public get value(): number;
+
+  /**
+   * Sizes the next step, at most twice the last one, by the line through the last steps' sizes and times, on which a later step counts more: where it
+   * starts is the commit's time, and how it rises is the time of each unit of work. While the sizes are too close to each other for that, a
+   * larger one is tried, or half the size when a large step took longer than `Resources.reclaimStepLimit`.
+   * @param milliseconds How long the step of the current size took.
+   */
+  public update(milliseconds: number): void;
 }
 
 /**
@@ -12853,12 +13162,13 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
+   * @param clock Times a reclaim's steps; Node's own `performance` by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues, clock?: IClock): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -12943,6 +13253,15 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * so an owed reclaim doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
+
+  /**
+   * Runs `MissingValuesRepair.runAsync` on this database.
+   * @param missing What `MissingValues.script` wrote.
+   * @param source Where to read the values.
+   * @param signal Stops before the next value.
+   * @returns A promise that resolves when it is done or stopped.
+   */
+  public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<void>;
 
   /**
    * Waits for the reclaim that runs, and the one requested after it, to end.
@@ -13081,7 +13400,7 @@ export declare class ChatScratchFolders {
  */
 export declare class FolderProbe {
   /**
-   * Initializes the probe.
+   * Initializes the probe. `walk` follows a path's links and drive on Windows; one that reads the disk by default.
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
@@ -13090,7 +13409,16 @@ export declare class FolderProbe {
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
     readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
-    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>);
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk);
+
+  /**
+   * Follows a path's links and drive on Windows with `ShareWalk`, for no longer than the timings' deadline. While a walk of the same path and
+   * folders is past its deadline unanswered, another waits on that one and starts none.
+   * @param path The absolute path.
+   * @param folders The folders the path may lie in or share a network share with.
+   * @returns Where the path leads, or `null` once the deadline passes.
+   */
+  public followAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
 
   /**
    * Checks a path.
@@ -13176,6 +13504,201 @@ export declare class ReadProgress {
    * @throws Error what the step throws, as it is and uncounted.
    */
   public afterAsync<T>(step: Promise<T>): Promise<T>;
+}
+
+/**
+ * Where a path on Windows leads.
+ */
+export declare class ReachedFolder {
+  /**
+   * The path with its links and drives followed, up to the first one that leads to another network share.
+   */
+  public readonly path: string;
+  /**
+   * Whether the path stays on this computer or on a share the chat's folders name, so TeamRun may look at it.
+   */
+  public readonly isNear: boolean;
+  /**
+   * Initializes the answer.
+   * @param path The path.
+   * @param isNear Whether TeamRun may look at it.
+   */
+  public constructor(path: string, isNear: boolean);
+}
+
+/**
+ * Asks Windows where a drive leads. Windows answers from its own tables, also for a drive whose server is gone, so nothing looks at the drive.
+ */
+export declare class DriveTargets {
+  /**
+   * Initializes the reader.
+   * @param executeAsync Runs a program and gives what it printed; `DriveTargets.runAsync` by default.
+   * @param systemRoot Windows' own folder; `DriveTargets.systemRootOf` this process's environment by default.
+   * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
+   */
+  public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
+    limit?: number);
+
+  /**
+   * Runs a program without a shell.
+   * @param file The program.
+   * @param args Its arguments.
+   * @param options The options, whose signal ends the program.
+   * @returns What it printed.
+   * @throws Error When it can't start, fails or is ended.
+   */
+  public static runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string>;
+
+  /**
+   * Gives Windows' own folder.
+   * @param environment The environment variables.
+   * @returns The folder `%SystemRoot%` names, or `C:\Windows` without that variable.
+   */
+  public static systemRootOf(environment: NodeJS.ProcessEnv): string;
+
+  /**
+   * Asks for one drive.
+   * @param letter The drive's letter.
+   * @returns The network share of a mapped drive, the folder a `subst` drive stands for, or `null` for any other drive.
+   * @throws Error When Windows can't be asked, doesn't answer within the limit, which ends the program that asks, or gives the target with characters
+   * it can't print.
+   */
+  public findAsync(letter: string): Promise<string | null>;
+
+  /**
+   * Asks for all drives at once: the local ones, the mapped ones and those a `subst` command made, within the one limit. It never fails.
+   * @returns The drives, those Windows named without a target TeamRun can use, and whether all three questions were answered.
+   */
+  public listAsync(): Promise<DriveList>;
+
+  /**
+   * Asks for a drive's type, as `Win32_LogicalDisk` gives it, for a drive that the list of `listAsync` lacks.
+   * @param letter The drive's letter.
+   * @returns `false` for a network drive, `true` for any other type, such as a local or removable disk, or `null` when Windows knows no such drive
+   * or no type for it.
+   * @throws Error When Windows can't be asked or doesn't answer within the limit, which ends the program that asks.
+   */
+  public isLocalAsync(letter: string): Promise<boolean | null>;
+}
+
+/**
+ * A drive TeamRun knows about.
+ */
+export declare class KnownDrive {
+  /**
+   * The network share or the folder the drive stands for, or `null` for a drive of this computer.
+   */
+  public readonly target: string | null;
+  /**
+   * @param target The share or folder, or `null`.
+   */
+  public constructor(target: string | null);
+}
+
+/**
+ * What Windows told about this computer's drives.
+ */
+export declare class DriveList {
+  /**
+   * The drives by letter, in upper case.
+   */
+  public readonly drives: ReadonlyMap<string, KnownDrive>;
+  /**
+   * The letters of the mapped and `subst` drives whose target Windows didn't tell or can't print.
+   */
+  public readonly unclear: ReadonlySet<string>;
+  /**
+   * Whether Windows answered for the local, the mapped and the `subst` drives.
+   */
+  public readonly isWhole: boolean;
+  /**
+   * @param drives The drives by letter; none by default.
+   * @param unclear The letters without a usable target; none by default.
+   * @param isWhole Whether Windows answered every question; false by default.
+   */
+  public constructor(drives?: ReadonlyMap<string, KnownDrive>, unclear?: ReadonlySet<string>, isWhole?: boolean);
+
+  /**
+   * Tells whether Windows answered every question and named the drive in none of its answers.
+   * @param letter The drive's letter, in upper case.
+   * @returns Whether it did.
+   */
+  public lacks(letter: string): boolean;
+}
+
+/**
+ * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
+ * nothing.
+ */
+export declare class KnownDrives {
+  /**
+   * The drives the whole runtime uses.
+   */
+  public static readonly shared: KnownDrives;
+
+  /**
+   * Initializes the drives, none of them known but Windows' own.
+   * @param listAsync Lists the drives; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
+   * @param now Gives the time in milliseconds; a clock that never goes back by default.
+   * @param isLocalAsync Tells whether a drive the list lacks is one of this computer, or `null` without an answer;
+   * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
+   */
+  public constructor(listAsync?: () => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
+    isLocalAsync?: (letter: string) => Promise<boolean | null>);
+
+  /**
+   * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
+   * @param letter The drive's letter, in upper case.
+   * @returns The drive, or `null` for one that isn't known and for a network drive the list lacks.
+   */
+  public find(letter: string): KnownDrive | null;
+
+  /**
+   * Reads the drives again as `refreshAsync` does, and asks for the type of a drive the list lacks, such as a cloud drive. It asks until Windows
+   * answers, at most once in `Resources.driveListAge` milliseconds, and keeps the answer while the list lacks the drive.
+   * @param letter The drive's letter, in upper case.
+   * @returns A promise that settles once the drive is read; it never fails.
+   */
+  public learnAsync(letter: string): Promise<void>;
+
+  /**
+   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails
+   * leaves no drive known.
+   * @returns A promise that settles once the running read ends, at once when none runs; it never fails.
+   */
+  public refreshAsync(): Promise<void>;
+}
+
+/**
+ * Follows a path on Windows link by link and drive by drive, and stops before anything looks at a network share that isn't one of the chat's.
+ */
+export declare class ShareWalk {
+  /**
+   * Initializes the walk.
+   * @param linkOfAsync Reads a link's target without following it, or `null` for anything but a link; from the disk by default.
+   * @param driveTargetOfAsync Gives the folder or share a drive stands for, or `null` for any other drive; `DriveTargets` by default.
+   */
+  public constructor(linkOfAsync?: (path: string) => Promise<string | null>, driveTargetOfAsync?: (letter: string) => Promise<string | null>);
+
+  /**
+   * Reads a link's target from the disk, without following it.
+   * @param path The path.
+   * @returns The target as the link names it, or `null` for anything but a link, also a path that doesn't exist.
+   * @throws Error When the path can't be read.
+   */
+  public static readLinkAsync(path: string): Promise<string | null>;
+
+  /**
+   * Follows a path from the folder that holds it, which is trusted with the folders above it, or else from its drive. A drive one of the folders
+   * is on is trusted too.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads. A link or drive that can't be read, and a path with more than `Resources.maximumLinkHops` of them, isn't near;
+   * a path with a null character is, since no look at it leaves this computer.
+   */
+  public followAsync(path: string, folders: readonly string[]): Promise<ReachedFolder>;
 }
 
 /**
@@ -13424,6 +13947,14 @@ export declare class ProjectsService implements IProjectsService {
    * @returns Each attached folder once, with whether it is missing or unreachable.
    */
   public listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+
+  /**
+   * Follows a path's links and drive on Windows, without a look at any network share the folders don't name, within the probe's deadline.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads, or `null` when it didn't answer in time.
+   */
+  public followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
 
   /**
    * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
@@ -16080,8 +16611,8 @@ export declare class CommandWrites {
 
 /**
  * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as one of the
- * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be
- * looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link, a mapped drive or a `subst`
+ * drive, and one on a drive that isn't known, unless one of the folders is on that drive. Elsewhere every path may be looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
  */
 export declare class ToolPaths {
   /**
@@ -16095,17 +16626,41 @@ export declare class ToolPaths {
    * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
    * @param realPathOf Resolves a folder's links and mapped drive, called at most once for each, and only for a path whose share none of the
    * folders names; `realpathSync.native` by default.
+   * @param driveOf Gives a drive by its letter, or null for one that isn't known; `KnownDrives.shared` by default.
    */
-  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string,
+    driveOf?: (letter: string) => KnownDrive | null);
 
   /**
-   * Follows a path's links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each target as
-   * text, without case, before anything looks at it.
+   * Follows a path's drive and links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each
+   * target as text, without case, before anything looks at it.
    * @param path The absolute path.
-   * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
-   * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
+   * @returns The path to look at, with its drive and links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, its
+   * drive isn't known, it has more than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
+
+  /**
+   * Tells whether a path is on this computer or on the network share one of the folders names, by their text alone; nothing looks at the path or
+   * at the folders. A mapped drive counts as on this computer, so a path on the share it leads to isn't near a folder on it.
+   * @param path The absolute path.
+   * @returns Whether it is; always true elsewhere than on Windows.
+   */
+  public isNear(path: string): boolean;
+
+  /**
+   * Gives the folder a path's links are read from: the first of the folders that holds it, or else the root of its drive or share.
+   * @param path The absolute path, on Windows.
+   * @returns The folder.
+   */
+  public startOf(path: string): string;
+
+  /**
+   * Gives the letter of a path's drive when none of the folders is on that drive.
+   * @param path The absolute path, on Windows.
+   * @returns The letter in upper case, or null for a drive one of the folders is on and for a path without a drive.
+   */
+  public otherDriveOf(path: string): string | null;
 }
 
 /**
@@ -17218,7 +17773,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * `IChatEngine` over the record, the registry, and the event sink: one open reply per
  * conversation, the provider's session resumed for the same kind and provider, and every change
  * of a reply persisted and published as it happens.
- * A teammate's completed reply that mentions other teammates, outside code and quotation marks, hands
+ * A teammate's completed reply that mentions other teammates, outside code, quotation marks and quoted lines, hands
  * the work to them: the reply keeps its resolved mentions, and each other teammate it names joins the conversation and replies after
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
@@ -17373,6 +17928,17 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
+
+  /**
+   * Settles a database that was restored from a backup, so that nothing which waited when the backup was made starts by itself. In one
+   * transaction, it marks open replies as interrupted and cancels their pending approvals, keeps every waiting message and every answer
+   * that wasn't handed over as a message that wasn't sent, shows each wake and each reminder whose time has passed as not started, and
+   * moves repeating reminders to their next time. Later reminders stay. It publishes the changes after the commit.
+   * Call before `reconcileAsync`.
+   * @param restoredFrom When the backup was made; the texts name it.
+   * @param endAsync Runs last in the same transaction, such as to remove the mark "restored". When it rejects, nothing is changed.
+   */
+  public settleRestoredAsync(restoredFrom: Date, endAsync: (transaction: SqlTransaction) => Promise<void>): Promise<void>;
 
   /**
    * Marks every reply left pending, running, or awaiting an approval by an earlier runtime as interrupted, with a note,
@@ -19193,6 +19759,17 @@ export declare class ComputerUseGrantTimings {
 }
 
 /**
+ * Tells the time that work is measured with, as Node's own `performance` does, so that a test can say how long it took.
+ */
+export interface IClock {
+  /**
+   * Tells the time.
+   * @returns The milliseconds since any fixed start.
+   */
+  now(): number;
+}
+
+/**
  * Tells the time and waits a given time, so that a test can drive the clock and the waits of the code that takes it.
  */
 export interface ITimer {
@@ -20070,6 +20647,14 @@ export declare class MessageTable {
    * one's `Update` to the change feed. The caller gives each sequence to one message only.
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
+  /**
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * @param messageId The message's id.
+   * @param hash The value's hash.
+   * @param content What to store, or `null` when there is nothing.
+   * @returns A promise of what came of it; `Whole` when the message is gone.
+   */
+  public bringBackAsync(messageId: string, hash: string, content: PreparedContent | null): Promise<ValueReturn>;
   /** Deletes a chat's messages and their rows of `openReplySteps`. */
   public deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
   /** Deletes a chat's messages from a sequence on and their rows of `openReplySteps`. */
@@ -20643,6 +21228,8 @@ export declare class ScratchRulesService implements IScratchRulesService {
   public saveAsync(rules: ScratchRules): Promise<ScratchRules>;
   public planAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public runAsync(params: ScratchRulesRunParams): Promise<ScratchRulesResult>;
+  /** Notes that the database was restored now: a chat's uses since the backup are missing, so it counts as unused only from now on. */
+  public noteRestoredAsync(transaction: SqlTransaction): Promise<void>;
   /** Follows the rules once a day while they are automatic, until the signal aborts. Never rejects. */
   public followAsync(signal: AbortSignal): Promise<void>;
 }

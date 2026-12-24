@@ -148,6 +148,8 @@ export class MethodNameTests {
     Assert.areEqual("ReadingPositionSave", MethodName.ReadingPositionSave);
     Assert.areEqual("RunOutputList", MethodName.RunOutputList);
     Assert.areEqual("RunOutputSave", MethodName.RunOutputSave);
+    Assert.areEqual("DailyBackupRead", MethodName.DailyBackupRead);
+    Assert.areEqual("DailyBackupLetGo", MethodName.DailyBackupLetGo);
     Assert.areEqual("DataFolderRead", MethodName.DataFolderRead);
     Assert.areEqual("FirstLaunchRead", MethodName.FirstLaunchRead);
     Assert.areEqual("FirstLaunchFinish", MethodName.FirstLaunchFinish);

@@ -35,7 +35,7 @@ export class DocsLinksDirective {
   private open(link: LinkOpenEvent): void {
     const page = this.pageOf(link.url);
     if (!Object.isNull(page) && link.gesture === LinkGesture.Plain) {
-      void this.router.navigateByUrl(page).then(isDone => {
+      void this.router.navigateByUrl(page, { onSameUrlNavigation: "reload" }).then(isDone => {
         if (isDone && !page.includes("#"))
           this.window?.scrollTo(0, 0);
       });

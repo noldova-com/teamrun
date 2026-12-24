@@ -57,11 +57,19 @@ nol-virtual-list:has(nol-teamrun-work-line.ends-in-waiting.last-row:last-child) 
   margin-top: var(--nol-space-4);
 }
 
-nol-teamrun-reply-line:not(.nol-teamrun-reply-line-open) + nol-teamrun-reply-line {
-  padding-block-start: var(--nol-space-1);
+:is(nol-teamrun-reply-line, nol-teamrun-wake-line).after-line {
+  padding-block-start: var(--nol-row-gap);
 }
 
-nol-teamrun-reply-line.after-folded {
+:is(nol-teamrun-reply-line, nol-teamrun-wake-line).after-work {
+  padding-block-start: max(0px, var(--nol-row-gap) + (var(--nol-row-height) - 1cap) / 2 - var(--nol-space-2));
+}
+
+nol-teamrun-work-line.after-line {
+  --nol-teamrun-work-pin: max(var(--nol-space-1), var(--nol-row-gap) + (var(--nol-row-height) - var(--nol-line-label)) / 2);
+}
+
+:is(nol-teamrun-reply-line, nol-teamrun-wake-line).after-folded {
   padding-block-start: calc(var(--nol-space-1) + var(--nol-message-sender-gap));
 }
 

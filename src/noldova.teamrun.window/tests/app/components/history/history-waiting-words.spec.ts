@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page } from "vitest/browser";
 
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -17,6 +18,7 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WaitingPlace } from "../../../fixtures/waiting-place.fixture";
+import { WaitingShapesCase } from "../../../fixtures/waiting-shapes-case.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
 
@@ -47,8 +49,8 @@ describe("HistoryComponent with the words of messages that wait for their turn",
 
   afterEach(() => feed.release());
 
-  const waits = (name: string, text: string = `${name} asks.`): void => {
-    feed.from(name, text, 3).put(next + 1, `m${String(next)}`, [], MessageStatus.Pending, 3);
+  const waits = (name: string, text: string = `${name} asks.`, isUrgent: boolean = false): void => {
+    (isUrgent ? feed.urgent(name, text, 3, null) : feed.from(name, text, 3)).put(next + 1, `m${String(next)}`, [], MessageStatus.Pending, 3);
     next += 2;
   };
   const startAt = (place: string): WaitingPlace => {
@@ -155,12 +157,14 @@ describe("HistoryComponent with the words of messages that wait for their turn",
   });
 
   it.each([
-    { name: "Mira", shapes: ["From Mira · waiting · text", "From Mira · waiting · text…", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"] },
-    { name: "Alexandria Montgomery-Featherstone", shapes: ["From Alexandria Montgomery-Featherstone · waiting · text…", "From Alexandria Montgomery-Featherstone · waiting",
-      "Alexandria Montgomery-Featherstone · waiting", "Alexandria Montgomery-Featherstone… · waiting"] }
-  ])("leaves out the message's text first, then From, and cuts the name $name last, never the word, as the chat gets narrower", async ({ name, shapes }) => {
+    new WaitingShapesCase("Mira", false, ["From Mira · waiting · text", "From Mira · waiting · text…", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
+    new WaitingShapesCase("Mira", true, ["From Mira · waiting · Urgent · text", "From Mira · waiting · Urgent · text…", "From Mira · waiting · Urgent",
+      "Mira · waiting · Urgent", "From Mira · waiting", "Mira · waiting", "Mira… · waiting"]),
+    new WaitingShapesCase("Alexandria Montgomery-Featherstone", false, ["From Alexandria Montgomery-Featherstone · waiting · text…",
+      "From Alexandria Montgomery-Featherstone · waiting", "Alexandria Montgomery-Featherstone · waiting", "Alexandria Montgomery-Featherstone… · waiting"])
+  ])("leaves out the text first, then From, and cuts the name $name last, never the word, as the chat gets narrower, urgent: $isUrgent", async ({ name, isUrgent, shapes }) => {
     startAt("a line");
-    waits(name, name === "Mira" ? "The patch for item 2 is ready, and its tests pass on every system." : long);
+    waits(name, name === "Mira" ? "The patch for item 2 is ready, and its tests pass on every system." : long, isUrgent);
     await feed.openAsync();
     await feed.clickAsync(".work-open");
     const seen = new Set<string>();
@@ -170,8 +174,8 @@ describe("HistoryComponent with the words of messages that wait for their turn",
       await feed.view.settleAsync();
       const text = Required.of(Required.of(feed.all(".work-waits")[0]).closest<HTMLElement>(".work-text"));
       const around = text.getBoundingClientRect();
-      const shown = [".work-from-word", ".work-name", ".work-waits", ".work-rest"].map(t => Required.of(text.querySelector<HTMLElement>(t)))
-        .filter(t => t.getBoundingClientRect().top < around.bottom - 1);
+      const shown = [".work-from-word", ".work-name", ".work-waits", ".work-urgent", ".work-rest"].flatMap(t => [...text.querySelectorAll<HTMLElement>(t)])
+        .filter(t => t.checkVisibility() && t.getBoundingClientRect().top < around.bottom - 1);
       const words = shown.map(t => `${t.matches(".work-rest") ? " · text" : t.textContent}${t.scrollWidth > t.clientWidth ? "…" : String.empty}`).join(String.empty);
       seen.add(words);
       const isWhole = words.startsWith("From") && words.endsWith("text");
@@ -221,7 +225,7 @@ describe("HistoryComponent with the words of messages that wait for their turn",
     expect([remove.getAttribute("aria-label"), remove.getAttribute("aria-description")]).toEqual([Resources.removeFromQueueLabel, "From Carol, 12:03 PM"]);
   });
 
-  it("takes the word off a row once the message's turn comes, and moves nothing to another line", async () => {
+  it("takes the word off a row once the message's turn comes, and moves it only by the smaller gap of rows that wait no more", async () => {
     startAt("a line");
     waits("Carol");
     await feed.openAsync();
@@ -231,10 +235,12 @@ describe("HistoryComponent with the words of messages that wait for their turn",
       const { top, height } = row.getBoundingClientRect();
       return [top, height, Required.of(row.querySelector(".work-text")).getBoundingClientRect().left];
     };
-    const before = read();
+    const [top, ...place] = read();
     await feed.putAsync(next - 1, `m${String(next - 2)}`, [], MessageStatus.Running, 3);
+    const [moved, ...after] = read();
 
-    expect([feed.all(".work-waits").length, read()]).toEqual([0, before]);
+    expect([feed.all(".work-waits").length, after]).toEqual([0, place]);
+    AppearanceFixture.expectPixels(Number(top) - Number(moved), AppearanceFixture.measureLook("space-1") - AppearanceFixture.measureLook("row-gap"));
     expect(feed.shownTexts(".work-text")).toContain("From Carol · Carol asks.");
   });
 

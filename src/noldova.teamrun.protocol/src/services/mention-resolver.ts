@@ -43,10 +43,16 @@ export class MentionResolver {
     return MentionResolver.findIn(text, available, false);
   }
 
+  public static isQuoted(text: string, position: number): boolean {
+    const quotedLine = new RegExp(Resources.mentionQuotedLinePattern.source, Resources.mentionQuotedLinePattern.flags);
+    quotedLine.lastIndex = text.slice(0, position).lastIndexOf(Resources.lineSeparator) + 1;
+    return quotedLine.test(text);
+  }
+
   public static rewrite(text: string, nameOf: (token: MentionToken) => string): string {
     let result = String.empty;
     let last = 0;
-    for (const token of MentionResolver.scan(text, () => null, false).filter(t => t instanceof MentionToken)) {
+    for (const token of MentionResolver.scan(text, () => null, false, false).filter(t => t instanceof MentionToken)) {
       result += `${text.slice(last, token.start)}${Resources.mentionMarker}${nameOf(token)}`;
       last = token.end;
     }
@@ -69,7 +75,7 @@ export class MentionResolver {
     const nextWord = new RegExp(Resources.mentionNextWordPattern.source, Resources.mentionNextWordPattern.flags);
     const result: MentionSpan[] = [];
     const hits = MentionResolver.scan(text, (start, match) =>
-      MentionResolver.findLongest(text, start, match, names, mostWords, nextWord) ?? MentionResolver.findFirstWord(start, match, firstWords), skipsQuotes);
+      MentionResolver.findLongest(text, start, match, names, mostWords, nextWord) ?? MentionResolver.findFirstWord(start, match, firstWords), skipsQuotes, true);
     for (const hit of hits) {
       if (hit instanceof MentionSpan) {
         result.push(hit);
@@ -83,10 +89,18 @@ export class MentionResolver {
   }
 
   private static scan(text: string, matchName: (start: number, match: RegExpExecArray) => MentionSpan | null,
-    skipsQuotes: boolean): readonly (MentionSpan | MentionToken)[] {
+    skipsQuotes: boolean, skipsQuotedLines: boolean): readonly (MentionSpan | MentionToken)[] {
     const result: (MentionSpan | MentionToken)[] = [];
+    const quotedLine = new RegExp(Resources.mentionQuotedLinePattern.source, Resources.mentionQuotedLinePattern.flags);
     const candidate = new RegExp(Resources.mentionCandidatePattern.source, Resources.mentionCandidatePattern.flags);
     for (let index = 0; index < text.length;) {
+      if (skipsQuotedLines && (index === 0 || text[index - 1] === Resources.lineSeparator)) {
+        quotedLine.lastIndex = index;
+        if (quotedLine.test(text)) {
+          index = quotedLine.lastIndex;
+          continue;
+        }
+      }
       const character = text[index];
       if (character === Resources.mentionEscape) {
         index += 2;
@@ -97,7 +111,13 @@ export class MentionResolver {
         while (text[end] === character)
           end++;
         if (character === Resources.mentionBacktick || end - index >= Resources.mentionFenceLength) {
-          index = MentionResolver.afterCode(text, index, end);
+          const code = MentionResolver.afterCode(text, index, end);
+          if (!skipsQuotedLines)
+            index = code;
+          else if (end - index < Resources.mentionFenceLength)
+            index = MentionResolver.beforeQuotedLine(text, end, code, quotedLine);
+          else
+            index = MentionResolver.afterQuotedLine(text, code);
           continue;
         }
       }
@@ -193,5 +213,21 @@ export class MentionResolver {
       next = text.indexOf(delimiter, close);
     }
     return text.length;
+  }
+
+  private static beforeQuotedLine(text: string, start: number, end: number, quotedLine: RegExp): number {
+    for (let line = text.indexOf(Resources.lineSeparator, start) + 1; line > 0 && line < end; line = text.indexOf(Resources.lineSeparator, line) + 1) {
+      quotedLine.lastIndex = line;
+      if (quotedLine.test(text))
+        return line;
+    }
+    return end;
+  }
+
+  private static afterQuotedLine(text: string, position: number): number {
+    if (!MentionResolver.isQuoted(text, position))
+      return position;
+    const lineEnd = text.indexOf(Resources.lineSeparator, position);
+    return lineEnd < 0 ? text.length : lineEnd;
   }
 }

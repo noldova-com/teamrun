@@ -79,7 +79,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     frame.style.width = "640px";
     frame.style.height = "460px";
     frame.style.padding = "8px";
-    frame.style.zoom = "1.5";
+    frame.style.zoom = "2";
     frame.append(element());
     document.body.append(frame);
     fixture.autoDetectChanges();
@@ -103,7 +103,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     await Wait.until(() => expect(document.querySelectorAll(".card .title")).toHaveLength(4));
     const card = Required.of(document.querySelector<HTMLElement>(".card"));
     card.style.transformOrigin = "top left";
-    card.style.transform = "scale(1.5)";
+    card.style.transform = "scale(2)";
     await DocsShot.takeAsync("git-teammate-pull-requests", frame);
     expect(card.isConnected).toBe(true);
   });

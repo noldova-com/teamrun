@@ -13,7 +13,7 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   ViewContribution, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolder, GitFolderProvidedException } from "@noldova/git.window";
 import {
-  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, EventName, MessageDelivery, MessageStatus, MethodName, Organization,
+  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, EventName, MessageDelivery, MessageStatus, MethodName,
   OrganizationLayoutSaveParams
 } from "@noldova/teamrun.protocol";
 import { OwnersProvidedException, TerminalOwners, TerminalStartFolder } from "@noldova/terminal.window";
@@ -56,6 +56,7 @@ import { ChatPages } from "../../src/app/services/pages/chat-pages";
 import { ChatPagesResources } from "../../src/app/services/pages/chat-pages-resources";
 import { PageDocuments } from "../../src/app/services/pages/page-documents";
 import { TitleModelOptions } from "../../src/app/services/title-model-options";
+import { FolderShowLabel } from "../../src/app/models/folder-show-label";
 import { OrganizationLayout } from "../../src/app/models/organization-layout";
 import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import { OrganizationLayoutState } from "../../src/app/services/organization-layout-state";
@@ -65,7 +66,6 @@ import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../src/app/services/usage-formatter.service";
 import { TeamRunWindowPart } from "../../src/app/teamrun-window-part";
 import { Resources } from "../../src/resources";
-import { DeferredResponse } from "../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { RecordingWindowPartContext } from "../fixtures/recording-window-part-context.fixture";
 import { RootPaint } from "../fixtures/root-paint.fixture";
@@ -147,22 +147,18 @@ describe("TeamRun's window part", () => {
   });
 
   it("registers the commands that Settings' buttons and the View menu run, each opening its document as one tab in the middle, and the same tab again while it's open", async () => {
-    const organizationOf = (id: string, name: string, order: number): Organization =>
-      new Organization(id, name, null, order, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []);
-    const context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => [organizationOf("labs", "Labs", 1).toJson(), organizationOf("team", "Team", 0).toJson()]);
+    const context = new FakeWindowPartContext();
     await createPart().activateAsync(context);
-    const shows = context.commands.slice(0, 6);
+    const shows = context.commands.slice(0, 5);
 
     expect(shows.map(t => [t.name, t.title, t.icon, t.defaultKey])).toEqual([
-      ["teamrun.showOrganization", "Show organization", "lan", null],
       ["teamrun.showTeammates", "Manage teammates", "group", null],
       ["teamrun.showProviders", "Manage providers", "key", null],
       ["teamrun.showMcpServers", "Manage MCP servers", "hub", null],
       ["teamrun.showComputerUseGrants", "Manage computer use", "desktop_windows", null],
       ["teamrun.showOutsideSessions", "Connect outside agents", "hub", null]
     ]);
-    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null]);
-    await shows[1]?.runAsync(null);
+    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null]);
     await shows[0]?.runAsync(null);
     expect(context.openedDocuments).toEqual([
       { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
@@ -170,9 +166,7 @@ describe("TeamRun's window part", () => {
       { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: undefined },
       { name: "teamrun.computerUseGrants", instance: "computerUseGrants", title: "Computer use", options: undefined },
       { name: "teamrun.outsideConnection", instance: "outsideConnection", title: "Outside sessions", options: undefined },
-      { name: "teamrun.organization", instance: "team", title: "Team", options: undefined },
-      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
-      { name: "teamrun.organization", instance: "team", title: "Team", options: undefined }
+      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined }
     ]);
     expect([context.dialogs, context.keptDocuments]).toEqual([[], []]);
   });
@@ -192,14 +186,6 @@ describe("TeamRun's window part", () => {
       [Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.firstTeammateStepTitle],
       [Resources.providersDocumentName, Resources.providersDocumentInstance, Resources.providersTitle]
     ]);
-  });
-
-  it("opens My organization's tab from Show organization when the list can't be read, so its view says why and offers Retry", async () => {
-    const context = new FakeWindowPartContext().fail(MethodName.OrganizationList, "The runtime is gone.");
-    await createPart().activateAsync(context);
-
-    expect([await context.commands.find(t => t.name === "teamrun.showOrganization")?.runAsync(null), context.openedDocuments])
-      .toEqual([null, [{ name: "teamrun.organization", instance: "my-organization", title: "Organization", options: undefined }]]);
   });
 
   it("hides and shows the chat of the organization in view from the palette, offering only the command that changes it, and neither with no organization in view", async () => {
@@ -234,46 +220,6 @@ describe("TeamRun's window part", () => {
         [false, false, false, false]]);
   });
 
-  it("leaves Show organization unavailable and opens nothing while there is no organization, and makes it available once one is created", async () => {
-    const context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => []);
-    await createPart().activateAsync(context);
-    const show = context.commands.find(t => t.name === "teamrun.showOrganization");
-    await OrganizationCatalog.of(context).reload();
-
-    const none = [show?.isEnabled(null), await show?.runAsync(null), [...context.openedDocuments]];
-    context
-      .emit(EventName.OrganizationChanged, new Organization("team", "Team", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
-
-    expect([none, show?.isEnabled(null)]).toEqual([[false, null, []], true]);
-  });
-
-  it("keeps Show organization available while the first listing hasn't answered, and leaves it unavailable once the listing answers none", async () => {
-    const held = new DeferredResponse();
-    const context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => held.promise);
-    await createPart().activateAsync(context);
-    const show = context.commands.find(t => t.name === "teamrun.showOrganization");
-
-    const waiting = show?.isEnabled(null);
-    held.resolve([]);
-    await OrganizationCatalog.of(context).firstAsync();
-
-    expect([waiting, show?.isEnabled(null)]).toEqual([true, false]);
-  });
-
-  it("opens the organization the newest listing names when a resync reloads the list while Show organization waits for it", async () => {
-    const first = new DeferredResponse();
-    const answers = [first.promise, Promise.resolve([new Organization("team", "Team", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson()])];
-    const context = new FakeWindowPartContext().answer(MethodName.OrganizationList, () => answers.shift() ?? Promise.resolve([]));
-    await createPart().activateAsync(context);
-
-    const running = context.commands.find(t => t.name === "teamrun.showOrganization")?.runAsync(null);
-    context.emit(EventName.StateResyncRequested, null);
-    first.resolve([new Organization("labs", "Labs", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson()]);
-    await running;
-
-    expect(context.openedDocuments).toEqual([{ name: "teamrun.organization", instance: "team", title: "Team", options: undefined }]);
-  });
-
   it("leaves Organization, Teammates, Providers, MCP servers, Computer use and Outside sessions out of the docks a layout reset fills, and out of a saved layout's views, declaring them as documents only", async () => {
     const context = new RecordingWindowPartContext();
     await createPart().activateAsync(context);
@@ -290,7 +236,7 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
 
     expect(context.commands.map(t => t.name)).toEqual(declaration.contributes.commands);
-    expect(context.commands.slice(6).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
+    expect(context.commands.slice(5).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
       ["teamrun.showOrganizationChat", "Show organization chat", "forum", undefined],
       ["teamrun.hideOrganizationChat", "Hide organization chat", "forum", undefined],
       ["teamrun.newConversation", "New chat", "edit_square", "Mod+N"],
@@ -298,6 +244,11 @@ describe("TeamRun's window part", () => {
       ["teamrun.openBrowser", "Open browser", "language", undefined],
       ["teamrun.searchConversations", "Search chats", "search", undefined],
       ["teamrun.focusComposer", "Go to the message box", "edit_note", "Mod+L"],
+      ["teamrun.quote", "Quote", "format_quote", undefined],
+      ["teamrun.quoteInNewChat", "Quote in a new chat", "add_comment", undefined],
+      ["teamrun.searchSelection", "Search the web", "search", undefined],
+      ["teamrun.openSelectedFile", "Open", "description", undefined],
+      ["teamrun.showSelectedFile", FolderShowLabel.of(navigator.platform), "folder_open", undefined],
       ["teamrun.openChatPage", "Open the chat's Browser page", "language", undefined],
       ["teamrun.stopReply", "Stop the running reply", "stop", "Mod+Period"],
       ["teamrun.previousConversation", "Previous recent chat", "arrow_upward", "Alt+ArrowUp"],
@@ -306,6 +257,9 @@ describe("TeamRun's window part", () => {
       ["teamrun.moveRowDown", "Move row down", "arrow_downward", "Mod+Shift+ArrowDown"],
       ["teamrun.chooseDefaultTeammate", "Choose default teammate", "group", undefined],
       ["teamrun.showDataFolder", "Show data folder", "folder_open", undefined],
+      ["teamrun.showBackupsFolder", "Show backups folder", "folder_open", undefined],
+      ["teamrun.letBackupsGo", "Let kept backups go", "delete", undefined],
+      ["teamrun.showKeptBackup", "Show kept backup", "folder_open", undefined],
       ["teamrun.openDocumentation", "TeamRun documentation", "open_in_new", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
@@ -313,7 +267,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(15, 19), ...context.commands.slice(26)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(19, 23), ...context.commands.slice(33)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
@@ -517,6 +471,19 @@ describe("TeamRun's window part", () => {
       "Where TeamRun keeps its database. The command-line client uses the same folder.",
       { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "TeamRun", "Data"]);
     expect(context.commands.map(t => t.name)).toContain("teamrun.showDataFolder");
+  });
+
+  it("declares the daily backup, on until the person turns it off, and the Backups folder row after the Data folder", async () => {
+    const context = new RecordingWindowPartContext();
+    await createPart().activateAsync(context);
+    const rows = settings.settings.filter(t => t.group === "Data");
+
+    expect(rows.map(t => [t.title, t.type, t.default, t.locality])).toEqual([
+      ["Data folder", { kind: "Action", command: "teamrun.showDataFolder", label: "Show in folder" }, null, "Shared"],
+      ["Daily backup", { kind: "Boolean" }, true, "Shared"],
+      ["Backups folder", { kind: "Action", command: "teamrun.showBackupsFolder", label: "Show in folder" }, null, "Shared"]
+    ]);
+    expect(context.commands.map(t => t.name)).toContain("teamrun.showBackupsFolder");
   });
 
   it("declares the Default teammate row on the TeamRun page, a button that runs a command TeamRun registers", async () => {
@@ -750,14 +717,14 @@ describe("TeamRun's window part", () => {
     await part.activateAsync(context);
 
     await expect(part.reconnectAsync()).resolves.toBe(true);
-    await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.ChatList, MethodName.TeammateList]
-      .map(t => context.count(t))).toEqual([2, 2, 2, 2]));
+    await Wait.until(() => expect([MethodName.MessageListOpen, MethodName.PersonFlagList, MethodName.ChatList, MethodName.TeammateList, MethodName.DailyBackupRead]
+      .map(t => context.count(t))).toEqual([2, 2, 2, 2, 2]));
     const reports = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.WindowFocused)).map(t => t.parameters);
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([12, 0]);
+      .toEqual([14, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -775,7 +742,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect([MethodName.WindowFocused, MethodName.ChatList, MethodName.TeammateList].map(t => context.count(t))).toEqual([1, 1, 1]);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([6, 0]);
+      .toEqual([7, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

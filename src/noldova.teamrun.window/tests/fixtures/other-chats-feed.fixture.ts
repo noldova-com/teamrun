@@ -87,6 +87,11 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
   }
 
+  public urgent(name: string, text: string, minute: number, into: string | null): this {
+    const payload = Object.isNull(into) ? { urgent: true } : { urgent: true, steeredInto: into };
+    return this.fromWith(name, [new MessageDetail(0, DetailKind.Text, text, payload, OtherChatsFeed.at(minute))], minute);
+  }
+
   public count(): number {
     return this.messages.length;
   }
@@ -472,7 +477,7 @@ export class OtherChatsFeed {
         return [];
       if (t.matches(".work-time") && box.top >= Required.of(t.closest(".work-words")).getBoundingClientRect().bottom - 0.5)
         return [];
-      const names = [...line.querySelectorAll(".fold-text, .sender-label > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
+      const names = [...line.querySelectorAll(".fold-text, .reply-line > .sent-chevron, :scope > .sent-toggle, .work-names, .work-said")]
         .flatMap(u => [...u.getClientRects()]);
       const isCovered = names.some(u => u.right > box.left + 0.5 && u.left < box.right - 0.5 && u.bottom > box.top + 0.5 && u.top < box.bottom - 0.5);
       const isCut = box.width === 0 || t.scrollWidth > t.clientWidth || box.right > Math.min(edge, line.getBoundingClientRect().right) + 0.5;
@@ -537,7 +542,7 @@ export class OtherChatsFeed {
   public lines(): string[] {
     return this.all("nol-teamrun-work-line .work-open, nol-teamrun-work-line .work-entry").map(t => t.matches(".work-open")
       ? `${t.querySelector(".sent-toggle")?.textContent?.trim()} ${t.querySelector(".work-time")?.textContent?.trim()}`
-      : [t.querySelector(".work-stamp")?.textContent?.trim(), t.querySelector(".work-text")?.textContent?.trim()].join(" | "));
+      : [t.querySelector(".work-stamp")?.textContent?.trim() ?? "no time", t.querySelector(".work-text")?.textContent?.trim()].join(" | "));
   }
 
   public all(selector: string): HTMLElement[] {

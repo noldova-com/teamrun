@@ -23,7 +23,7 @@ class Messages {
   public static readonly WAITING: readonly string[] = ["Then add an elevation field the same way.", "Keep the README's feature list in step."];
 }
 
-test("the home, messages and permissions pages' shots: two answers, an @mention, the Permissions menu and two waiting messages", async ({ app }) => {
+test("the home, messages and permissions pages' shots: two answers, an @mention, a quoted answer, the Permissions menu and two waiting messages", async ({ app }) => {
   const scene = new DocsScene().reply(Messages.BUILD, Messages.BUILT).reply(Messages.REVIEW, Messages.REVIEWED)
     .command(Messages.TESTS, "npm test", "The tests pass.");
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
@@ -38,10 +38,26 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
   await DocsShot.takeAsync(page, "home-window");
 
+  const answered = team.panel.getByText(Messages.REVIEWED, { exact: true });
+  await answered.selectText();
+  await expect(page.getByRole("button", { name: "Quote", exact: true })).toBeVisible();
+  await DocsShot.takeAsync(page, "messages-quote", team.panel);
+  const quoteRow = page.getByRole("menuitem", { name: "Quote in a new chat", exact: true });
+  await DocsShot.takeAsync(page, "messages-quote-menu", team.panel, async () => {
+    await page.keyboard.press("Escape");
+    await expect(quoteRow).toHaveCount(0);
+    await answered.click({ button: "right" });
+    await expect(quoteRow).toBeVisible();
+  });
+  await page.keyboard.press("Escape");
+  await expect(quoteRow).toHaveCount(0);
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+
   const composer = team.panel.getByRole("combobox", { name: "Message", exact: true });
   await composer.pressSequentially("@");
   const mentions = page.getByRole("listbox", { name: "Teammates" });
   await expect(mentions.getByRole("option", { name: new RegExp(DocsTeam.TESTER, "u") })).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(0, 0);
   await DocsShot.takeAsync(page, "messages-composer", team.panel);
   await page.keyboard.press("Escape");
   await composer.fill("");
@@ -68,7 +84,7 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
   await expect(answer).toBeInViewport({ ratio: 1 });
-  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, answer);
+  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, waiting);
   await page.keyboard.press("Escape");
   for (const line of Messages.WAITING) {
     await waiting.getByRole("button", { name: `More actions for "${line}"`, exact: true }).click();

@@ -67,6 +67,7 @@ import {
   ChatFindResult,
   MessageSearchResult,
   CommandMoveParams,
+  DailyBackup,
   DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -701,6 +702,10 @@ export class ChatStoreService {
 
   public async readDataFolder(): Promise<DataFolder> {
     return DataFolder.fromJson(await this.request(MethodName.DataFolderRead, null));
+  }
+
+  public async readDailyBackup(): Promise<DailyBackup> {
+    return DailyBackup.fromJson(await this.request(MethodName.DailyBackupRead, null));
   }
 
   public learnDataFolder(): Promise<void> {
@@ -2515,6 +2520,12 @@ export class ChatStoreService {
     await this.attempt(async () => {
       await this.context.runCommandAsync(Resources.browserOpenPageCommand, {});
     }, report);
+  }
+
+  public async searchWeb(text: string): Promise<void> {
+    await this.attempt(async () => {
+      await this.context.runCommandAsync(Resources.browserSearchCommand, { [Resources.selectionTextArgument]: text });
+    }, this.actionFailed(ChatAction.OpenBrowser, Resources.browserSearchCommand));
   }
 
   public async openSettings(page: string): Promise<void> {

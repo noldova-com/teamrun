@@ -341,9 +341,30 @@ export class RuntimePartTests {
 
     Assert.areEqual(0, started);
     Assert.isTrue(listed.includes(ReportingAdapter.task) && listed.includes(ReportingAdapter.answer), listed);
+    Assert.areEqual(1, context.dailyBackup.callsOf("repairWith").length);
     Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
     Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
     Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);
+  }
+
+  @TestMethod
+  public async letsOnlyTheWindowDeleteKeptBackups(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    context.dailyBackup.answer("letGoAsync", () => Promise.resolve(true));
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.callAsync(context, "teamrun.dailyBackupLetGo", { backupIds: ["a"] }), MethodFailureException);
+    const before = context.dailyBackup.callsOf("letGoAsync").length;
+    const answer = await RuntimePartTests.callAsync(context, "teamrun.dailyBackupLetGo", { backupIds: ["a"] }, ShellClients.mainProcess);
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refused.failure.code);
+    Assert.areEqual("0,1", [before, context.dailyBackup.callsOf("letGoAsync").length].join());
+    Assert.areEqual(true, answer);
   }
 
   @TestMethod
@@ -382,6 +403,44 @@ export class RuntimePartTests {
     Assert.areEqual("false null null", `${outside.enabled} ${outside.token} ${outside.failure}`);
     Assert.areEqual(context.saved.get("teamrun.outsideToken"), reset.token);
     Assert.isTrue(/^[A-Za-z0-9_-]{43}$/.test(String(reset.token)));
+  }
+
+  @TestMethod
+  public async settlesARestoredDatabaseOnceBeforeAnythingOfItStarts(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await part.activateAsync(before);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    await part.deactivateAsync();
+    const send = new MessageSendParams(chat.id, "Waits", new RequestedSettings("stub", null, null), "provider-gone", [], []);
+    database.run("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES ('w1', ?, ?, 't')", chat.id,
+      JSON.stringify({ id: "w1", chatId: chat.id, delivery: MessageDelivery.Queue, message: send.toJson(), createdAt: "t" }));
+    const backup = new Date("2026-12-21T09:30:00Z");
+    const failures: (string | null)[] = [];
+    const statements: string[] = [];
+
+    for (const restoredFrom of [backup, null]) {
+      database.restoredFrom = restoredFrom;
+      database.statements.length = 0;
+      const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+      await part.activateAsync(after);
+      const listed = await RuntimePartTests.callAsync(after, "teamrun.waitingMessageList", { chatId: chat.id });
+      failures.push(...WaitingMessagesPayload.fromJson(listed).messages.map(t => t.failure));
+      statements.push(...database.statements.filter(t => t === "settled" || t === "COMMIT").slice(0, 2));
+      if (!Object.isNull(restoredFrom))
+        Assert.areEqual(Resources.beginStatement, database.statements.slice(0, database.statements.indexOf("settled"))
+          .findLast(t => [Resources.beginStatement, "COMMIT", "ROLLBACK"].includes(t)));
+      await part.deactivateAsync();
+    }
+
+    Assert.isTrue(part.settlesRestore);
+    Assert.areEqual(1, statements.filter(t => t === "settled").length);
+    const told = Resources.formatWaitingMessageRestored(backup);
+    Assert.areEqual(JSON.stringify([told, told]), JSON.stringify(failures));
   }
 
   @TestMethod

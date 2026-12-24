@@ -98,7 +98,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
     const failed = [shownText(".work-body .clipped-note").replace(Resources.retryLabel, String.empty).trim(), shownText(".work-message").includes("Paragraph 39")];
     const [note, message] = [".work-body .clipped-note .nol-teamrun-note-line-text", ".work-message"].map(t => getComputedStyle(Required.of(feed.all(t)[0])));
-    const looks = [note?.fontSize === message?.fontSize, note?.color === getComputedStyle(Required.of(feed.all(".work-stamp")[0])).color];
+    const looks = [note?.fontSize === message?.fontSize, note?.color === getComputedStyle(Required.of(feed.all(".work-row")[0])).color];
     await feed.clickAsync(".work-body .clipped-retry");
     await Wait.until(() => expect(shownText(".work-message")).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
 

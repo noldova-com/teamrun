@@ -139,6 +139,7 @@ import { PermissionsCase } from "../../../fixtures/permissions-case.fixture";
 import { Pixel } from "../../../fixtures/pixel.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanModeCase } from "../../../fixtures/plan-mode-case.fixture";
+import { QuoteWayCase } from "../../../fixtures/quote-way-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { ResizeStep } from "../../../fixtures/resize-step.fixture";
@@ -2305,7 +2306,7 @@ describe("ComposerComponent", () => {
       expect([sent()[1]?.text, sent()[1]?.mentionedTeammateIds]).toEqual([`> ${branch.line}\n\n@Alice\n\n@Bob can read it.`, ["alice", "bob"]]);
     });
 
-    it("puts the name before a quote whose lone backtick would hide it, so the answer still goes to the teammate who raised the flag", async () => {
+    it("puts the name under a quote with a lone backtick, which hides nothing outside its line, so the answer still goes to the teammate who raised the flag", async () => {
       SampleFlags.listIn(context, SampleFlags.of("f8", "Use `npm test?"));
       await prepare();
       await render();
@@ -2315,7 +2316,7 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering()).toEqual(["f8"]));
-      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["@Alice\n\n> Use `npm test?\n\nYes.", ["alice"]]);
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Use `npm test?\n\n@Alice\n\nYes.", ["alice"]]);
     });
 
     it("puts a second quote under the first when the draft holds only the quotes Answer put there", async () => {
@@ -2758,7 +2759,6 @@ describe("ComposerComponent", () => {
 
       it.each([
         new SuggestedAnswerReachCase("the answer names another teammate", "Which tests?", "@Bob knows them.", "", "> Which tests?\n\n@Alice\n\n@Bob knows them."),
-        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes."),
         new SuggestedAnswerReachCase("the draft names another teammate", "Release today?", "Yes.", "@Bob, look.",
           "@Bob, look.\n\n> Release today?\n\n@Alice\n\nYes.")
       ])("names the teammate who raised the flag also when they answer the chat, where $kind", async ({ line: asked, answer, draft, text }) => {
@@ -2778,7 +2778,8 @@ describe("ComposerComponent", () => {
       it.each([
         new SuggestedAnswerReachCase("the draft ends in a code block that isn't finished", "Release today?", "Yes.", "```\nnpm test",
           "@Alice\n\n> Release today?\n\nYes.\n\n```\nnpm test"),
-        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "@Alice\n\n> Use `npm test?\n\nYes.")
+        new SuggestedAnswerReachCase("the line has a lone backtick", "Use `npm test?", "Yes.", "", "> Use `npm test?\n\n@Alice\n\nYes."),
+        new SuggestedAnswerReachCase("the line names another teammate", "Should @Bob read it?", "Yes.", "", "> Should @Bob read it?\n\n@Alice\n\nYes.")
       ])("still goes to the teammate who raised the flag when the default teammate answers the chat and $kind", async ({ line: asked, answer, draft, text }) => {
         SampleFlags.emitIn(context, "c1", SampleFlags.suggesting("f8", asked, answer));
         await fixture.whenStable();
@@ -3538,6 +3539,102 @@ describe("ComposerComponent", () => {
     expect(drawnWidth()).toBeLessThan(0.5);
     expect(Math.abs(box().getBoundingClientRect().height - empty)).toBeLessThan(0.5);
     expect([box().placeholder, box().matches(":placeholder-shown")]).toEqual([Resources.composerPlaceholder, true]);
+  });
+
+  describe("quoting selected text", () => {
+    const quoteIn = async (markdown: string, conversationId: string = "c1"): Promise<void> => {
+      CommandTargetsService.of(context).quote(conversationId, markdown);
+      await fixture.whenStable();
+    };
+
+    it("puts the quote at the caret on a line of its own, the caret under it, and one Undo takes it out", async () => {
+      await prepare();
+      await render();
+      await ready();
+      await type("Before after");
+      box().setSelectionRange(7, 7);
+
+      await quoteIn("One.\n\nTwo.");
+      const quoted = [box().value, box().selectionStart, box().selectionEnd, document.activeElement === box(), sent().length];
+      document.execCommand("undo");
+      await fixture.whenStable();
+
+      const head = "Before \n> One.\n> \n> Two.\n\n";
+      expect(quoted).toEqual([`${head}after`, head.length, head.length, true, 0]);
+      expect(box().value).toBe("Before after");
+    });
+
+    it("keeps an earlier quote when a second one comes, and the text typed under them", async () => {
+      await prepare();
+      await render();
+      await ready();
+
+      await quoteIn("One.");
+      await quoteIn("Two.");
+      document.execCommand("insertText", false, "Both.");
+      await fixture.whenStable();
+
+      expect(box().value).toBe("> One.\n\n> Two.\n\nBoth.");
+    });
+
+    it.each([
+      new QuoteWayCase("Quote put in", async () => quoteIn("Ask @Alice first.")),
+      new QuoteWayCase("the person typed", async () => type("> Ask @Alice first.\n\n"))
+    ])("marks and starts no one for a teammate named in a quote $way, and marks one named under it", async ({ quoteAsync }) => {
+      new TeammateFixture(context);
+      await prepare();
+      await render();
+      await ready();
+      const marks = (): (string | null)[] => [...root().querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.replaceAll("\u200b", "").trim() ?? null);
+
+      await quoteAsync();
+      box().focus();
+      document.execCommand("insertText", false, "@Ali");
+      await Wait.until(() => expect(names()).toContain("Alice"));
+      await key("Enter");
+      const under = marks();
+      await type("> Ask @Alice first.\n\nAgreed.");
+      expect([under, marks()]).toEqual([["@Alice"], []]);
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> Ask @Alice first.\n\nAgreed.", []]);
+    });
+
+    it("shows a teammate picked from the list in a quoted line as plain text and doesn't start them", async () => {
+      new TeammateFixture(context);
+      await prepare();
+      await render();
+      await ready();
+
+      await type("> @Ali");
+      await Wait.until(() => expect(names()).toContain("Alice"));
+      await key("Enter");
+      const picked = [box().value.trimEnd(), root().querySelectorAll(".nol-mention-chip").length];
+      await type(`${box().value.trimEnd()}\n\nAgreed.`);
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(picked).toEqual(["> @Alice", 0]);
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds]).toEqual(["> @Alice\n\nAgreed.", []]);
+    });
+
+    it("takes a quote while the chat's unsent message is still read, and keeps both", async () => {
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "Typed before.");
+      const read = stored.holdRead();
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+
+      CommandTargetsService.of(context).quote("c1", "One.");
+      const early = box().value.trim();
+      read.resolve(null);
+      await fixture.whenStable();
+
+      expect([early, box().value.trimEnd()]).toEqual(["> One.", "Typed before.\n\n> One."]);
+    });
   });
 
   describe("with Send held back", () => {

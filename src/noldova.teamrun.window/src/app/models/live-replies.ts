@@ -21,10 +21,4 @@ export class LiveReplies {
       .filter(t => joinedStart?.includesTask(t) !== false).map(t => t.messageId));
     return replies.filter(t => !this.formatter.isWaitingForTurn(t) && (this.formatter.canStop(t) || running.has(t.id)));
   }
-
-  public startedIn(replies: readonly Message[], source: Message | null = null, joinedStart?: ReplySection): number | null {
-    const starts = replies.map(t => t.startedAt).filter(t => !Object.isNull(t));
-    const whole = Object.isNull(source) ? replies : replies.map(t => t.id === source.id ? source : t);
-    return starts.length === 0 || this.workingIn(whole, joinedStart).length === 0 ? null : Math.min(...starts.map(t => Date.parse(t)));
-  }
 }

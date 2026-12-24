@@ -70,6 +70,17 @@ describe("TimeFormatService", () => {
         ["13:05", "22 Oct"]]);
   });
 
+  it("writes a date in the date-and-time format's order without its time", () => {
+    const times = TestBed.inject(TimeFormatService);
+    TimeFormatService.register(context);
+    const dates = ["MMM d, yyyy, h:mm a", "d MMM yyyy, HH:mm", "yyyy-MM-dd HH:mm:ss"].map(t => {
+      context.changeSetting("desktop.dateTimeFormat", t);
+      return times.date(at);
+    });
+
+    expect(dates).toEqual(["Oct 22, 2026", "22 Oct 2026", "2026-10-22"]);
+  });
+
   it("writes a reminder's due time alone on the day its message was sent and with its date on another, and leaves other names as they are", () => {
     const times = TestBed.inject(TimeFormatService);
     const due = new Date(at).toISOString();

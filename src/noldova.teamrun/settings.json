@@ -417,6 +417,28 @@
       "scopes": [],
       "page": "TeamRun",
       "group": "Data"
+    },
+    {
+      "name": "teamrun.dailyBackup",
+      "title": "Daily backup",
+      "description": "Once a day, TeamRun copies its database, checks the copy and keeps the newest one that passed.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Data"
+    },
+    {
+      "name": "teamrun.backupsFolder",
+      "title": "Backups folder",
+      "description": "Where TeamRun keeps its database's backups.",
+      "type": { "kind": "Action", "command": "teamrun.showBackupsFolder", "label": "Show in folder" },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Data"
     }
   ],
   "pages": [

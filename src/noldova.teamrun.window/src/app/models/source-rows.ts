@@ -19,7 +19,6 @@ import { NoteRows } from "./note-rows";
 import { ReplyReasons } from "./reply-reasons";
 import { SourceArrangement } from "./source-arrangement";
 import { SourceChoices } from "./source-choices";
-import { SourceLabel } from "./source-label";
 import type { SourceLabels } from "./source-labels";
 import { SourceMember } from "./source-member";
 import { SourceRow } from "./source-row";
@@ -54,16 +53,6 @@ export class SourceRows {
     return new SourceArrangement(rows);
   });
   public readonly shape: Signal<string> = computed(() => `${this.arrangement().shape}${Resources.lineSeparator}${this.work.shape()}`);
-  public readonly sourceLabels: Signal<readonly SourceLabel[]> = computed(() => {
-    const labels = new Map<string, SourceLabel>();
-    for (const { received } of this.arrangement().members)
-      for (const { name } of received.replies) {
-        const key = [received.chatId, name].join(Resources.lineSeparator);
-        if (!labels.has(key))
-          labels.set(key, new SourceLabel(Resources.formatReplyFrom(name), this.labels.chatLabelOf(name, received.chatId)));
-      }
-    return [...labels.values()].filter((t, index, all) => all.findIndex(u => u.equals(t)) === index);
-  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => b[index]?.equals(t) === true) });
 
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, public readonly labels: SourceLabels, private readonly isTurnHidden: (message: Message) => boolean,

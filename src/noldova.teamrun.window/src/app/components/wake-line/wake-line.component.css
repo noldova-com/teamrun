@@ -14,6 +14,44 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
+:host(.nol-teamrun-wake-line-alone) > .wake-line {
+  flex-wrap: nowrap;
+  min-height: var(--nol-row-height);
+}
+
+:host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-chat, .wake-chat-gone) {
+  flex: 1 1 3ch;
+  min-width: 3ch;
+  max-width: max-content;
+}
+
+@container (width < 18em) {
+  :host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-chat, .wake-chat-gone) {
+    display: none;
+  }
+}
+
+:host(.nol-teamrun-wake-line-alone) > .wake-line > .wake-label {
+  display: block;
+}
+
+:host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-label, .wake-chat-gone),
+:host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-toggle, .wake-chat) > .fold-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wake-when {
+  flex: none;
+  white-space: pre;
+}
+
+.wake-time {
+  font-variant-numeric: tabular-nums;
+}
+
 .wake-line {
   display: flex;
   flex-wrap: wrap;
@@ -90,12 +128,16 @@
   margin-block-start: calc(var(--nol-space-2) - var(--nol-space-1));
 }
 
+.wake-task + .wake-task {
+  margin-block-start: calc(var(--nol-row-gap) - var(--nol-space-1));
+}
+
 .wake-task-row {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   max-width: 100%;
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-row-height);
   margin: 0;
   padding: 0;
   border: 0;
@@ -162,13 +204,16 @@ button.wake-task-row:hover {
   white-space: normal;
 }
 
+:host(.nol-teamrun-wake-line-alone) > :is(.wake-line, .wake-note) + .wake-note {
+  margin-block-start: var(--nol-row-gap);
+}
+
 .wake-note {
   margin: 0;
-  padding-inline-start: var(--nol-space-3);
-  border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-border);
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
+  padding-block: max(0px, (var(--nol-row-height) - var(--nol-line-label)) / 2);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
   overflow-wrap: anywhere;
   user-select: text;
 }

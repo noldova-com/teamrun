@@ -44,6 +44,16 @@ export class WrittenTimesTests {
       Assert.areEqual("A resets at 6:05 PM, B on Nov 14 at 09:00.", new WrittenTimes(new ChangingSettings(value)).textOf(detail));
   }
 
+  @TestMethod
+  public writesATimeWithItsDateInThePersonsFormat(): void {
+    const settings = new DeclaredSettings();
+    const at = new Date(2026, 11, 20, 17, 20).toISOString();
+    const usual = new WrittenTimes(settings).dateTimeOf(at);
+    settings.write("desktop.dateTimeFormat", "yyyy-MM-dd HH:mm");
+
+    Assert.areEqual("Dec 20, 2026, 5:20 PM|2026-12-20 17:20", [usual, new WrittenTimes(settings).dateTimeOf(at)].join("|"));
+  }
+
   private static detail(times: JsonValue): MessageDetail {
     return new MessageDetail(1, DetailKind.Error, WrittenTimesTests.text, { times }, new Date(2026, 10, 12, 8, 0).toISOString());
   }

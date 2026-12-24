@@ -81,6 +81,7 @@ import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -273,6 +274,17 @@ describe("ProjectsViewComponent", () => {
     const release = await holdDragAsync(handle, target, share);
     await release();
   };
+  const scrolledPast = (view: HTMLElement, top: number): Promise<void> =>
+    new Promise<void>(resolve => {
+      const check = (): void => {
+        if (view.scrollTop <= top)
+          return;
+        view.removeEventListener("scroll", check);
+        resolve();
+      };
+      view.addEventListener("scroll", check);
+      check();
+    });
   const dropFinished = (): Promise<void> => Wait.until(() => expect(document.querySelector(".cdk-drag-preview")).toBeNull());
   const dragItemOf = (row: HTMLElement): HTMLElement => {
     const item = row.closest<HTMLElement>(".nol-teamrun-drag-item");
@@ -2474,6 +2486,12 @@ describe("ProjectsViewComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
+    it("shows a unit's cut name whole in a tooltip", async () => {
+      await createOrganization();
+
+      expect(CutTooltip.of(organizationRow("Marketing"))).toBe("Marketing");
+    });
+
     it("centres a teammate's status dot in the twistie's column and starts its name where a department's name starts", async () => {
       await createOrganization();
       const centre = (target: Element): number => (box(target).left + box(target).right) / 2;
@@ -3271,7 +3289,8 @@ describe("ProjectsViewComponent", () => {
       await settle();
 
       const release = await holdDragAsync(organizationRow(organization.name), view, 0.98);
-      await Wait.until(() => expect(view.scrollTop).toBeGreaterThan(40));
+      await scrolledPast(view, 40);
+      expect(view.scrollTop).toBeGreaterThan(40);
       await release();
       await dropFinished();
     });

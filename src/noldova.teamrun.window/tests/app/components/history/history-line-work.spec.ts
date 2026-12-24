@@ -37,6 +37,17 @@ describe("HistoryComponent with the work of replies to other chats on their line
   const stop = ".work-stop";
   const at = (details: readonly MessageDetail[], minute: number): readonly MessageDetail[] => LineSteps.timed(details, minute);
   const group = "2 messages from Bob, Alice · worked for 1s · 12:01–12:02 PM";
+  const unmoved = ["line 0 px", "last row 0 px", "answer 0 px", "composer 0 px", "composer's end 0 px"];
+  const tenLines = ["1 message from Bob · 1 sent · worked for 1s · 12:10 PM",
+    "2 messages from Bob, Carol · 2 sent · worked for 2s · 12:10–12:11 PM",
+    "3 messages from Bob, Carol · 3 sent · worked for 3s · 12:10–12:12 PM",
+    "4 messages from Bob, Carol · 4 sent · worked for 4s · 12:10–12:13 PM",
+    "5 messages from Bob, Carol · 5 sent · worked for 5s · 12:10–12:14 PM",
+    "6 messages from Bob, Carol · 6 sent · worked for 6s · 12:10–12:15 PM",
+    "7 messages from Bob, Carol · 7 sent · worked for 7s · 12:10–12:16 PM",
+    "8 messages from Bob, Carol · 8 sent · worked for 8s · 12:10–12:17 PM",
+    "9 messages from Bob, Carol · 9 sent · worked for 9s · 12:10–12:18 PM",
+    "10 messages from Bob, Carol · 10 sent · worked for 10s · 12:10–12:19 PM"];
   let feed: OtherChatsFeed;
   const outline = (): string[] => {
     const messages = feed.outline();
@@ -55,27 +66,35 @@ describe("HistoryComponent with the work of replies to other chats on their line
     return width;
   };
 
+  const arrives = (index: number): OtherChatsFeed => feed.from(index % 2 === 0 ? "Bob" : "Carol", `Message ${index}.`, 10 + index);
+  const startLongChat = (): void => {
+    for (let minute = 0; minute < 6; minute++)
+      feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
+  };
+  const watchedParts = (): WatchedPart[] => [new WatchedPart("line", () => feed.all(".sent-line").at(-1)),
+    new WatchedPart("last row", () => feed.all(".nol-virtual-list-rows")[0], true),
+    new WatchedPart("answer", () => feed.all("[data-message-id=m11] .nol-markdown-view")[0]),
+    new WatchedPart("composer", () => feed.all("nol-teamrun-composer")[0]),
+    new WatchedPart("composer's end", () => feed.all("nol-teamrun-composer")[0], true)];
+
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).set(Resources.emptyRepliesSetting, ["ok"]);
   });
 
   afterEach(() => feed.release());
 
-  it("never moves the chat while ten messages arrive and their replies think, run a command and send a message", async () => {
-    for (let minute = 0; minute < 6; minute++)
-      feed.own("Go.", minute).reply("A long answer. ".repeat(60), minute);
-    feed.from("Bob", "Message 0.", 10);
+  it.each([1, 3, 5, 7, 9])("never moves the chat while message %i of ten and the next arrive and their replies think, run a command and send a message", async first => {
+    startLongChat();
+    for (let index = 0; index < first - 1; index++)
+      arrives(index).put(13 + 2 * index, `m${12 + 2 * index}`, at(LineSteps.all, 10 + index), MessageStatus.Completed, 10 + index);
+    arrives(first - 1);
     await feed.openWithComposerAsync();
     await feed.scrollToEndAsync();
-    const parts = [new WatchedPart("line", () => feed.all(".sent-line").at(-1)), new WatchedPart("last row", () => feed.all(".nol-virtual-list-rows")[0], true),
-      new WatchedPart("answer", () => feed.all("[data-message-id=m11] .nol-markdown-view")[0]),
-      new WatchedPart("composer", () => feed.all("nol-teamrun-composer")[0]),
-      new WatchedPart("composer's end", () => feed.all("nol-teamrun-composer")[0], true)];
     const shown: string[] = [];
-    const shifts = await PartShifts.inWindowAsync(parts, async () => {
-      for (let index = 0; index < 10; index++) {
-        if (index > 0) {
-          feed.from(index % 2 === 0 ? "Bob" : "Carol", `Message ${index}.`, 10 + index);
+    const shifts = await PartShifts.inWindowAsync(watchedParts(), async () => {
+      for (const index of [first - 1, first]) {
+        if (index === first) {
+          arrives(index);
           await feed.receiveAsync();
         }
         await LineSteps.playAsync(feed, 13 + 2 * index, 10 + index);
@@ -83,9 +102,29 @@ describe("HistoryComponent with the work of replies to other chats on their line
       }
     });
 
-    expect(shifts).toEqual(["line 0 px", "last row 0 px", "answer 0 px", "composer 0 px", "composer's end 0 px"]);
-    expect([shown[0], shown[1], shown[9]]).toEqual(["1 message from Bob · 1 sent · worked for 1s · 12:10 PM",
-      "2 messages from Bob, Carol · 2 sent · worked for 2s · 12:10–12:11 PM", "10 messages from Bob, Carol · 10 sent · worked for 10s · 12:10–12:19 PM"]);
+    expect(shifts).toEqual(unmoved);
+    expect(shown).toEqual(tenLines.slice(first - 1, first + 1));
+  });
+
+  it("never moves the chat while ten messages arrive in it one after another and each gets its finished reply", async () => {
+    startLongChat();
+    arrives(0);
+    await feed.openWithComposerAsync();
+    await feed.scrollToEndAsync();
+    const shown: string[] = [];
+    const shifts = await PartShifts.inWindowAsync(watchedParts(), async () => {
+      for (let index = 0; index < 10; index++) {
+        if (index > 0) {
+          arrives(index);
+          await feed.receiveAsync();
+        }
+        await feed.putAsync(13 + 2 * index, `m${12 + 2 * index}`, at(LineSteps.all, 10 + index), MessageStatus.Completed, 10 + index);
+        shown.push(Required.of(outline().at(-1)));
+      }
+    });
+
+    expect(shifts).toEqual(unmoved);
+    expect(shown).toEqual(tenLines);
   });
 
   it("says what the newest reply does on the line, and what still runs after it", async () => {

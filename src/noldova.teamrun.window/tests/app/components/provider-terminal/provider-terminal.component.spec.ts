@@ -9,6 +9,7 @@
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
+import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { ProviderTerminalPart } from "../../../fixtures/provider-terminal-part.fixture";
 import { RefusedSessionTerminals } from "../../../fixtures/refused-session-terminals.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -89,5 +90,11 @@ describe("ProviderTerminalComponent", () => {
 
     expect([refused, part.terminals.opens.map(t => t.sessionId), part.terminals.focused]).toEqual([true, ["session-2"], ["session-2"]]);
     AppearanceFixture.expectPixels(part.box(".nol-teamrun-terminal-screen").height, 10 * rem);
+  });
+
+  it("shows its cut heading whole in a tooltip", async () => {
+    part = await ProviderTerminalPart.createAsync();
+
+    expect(CutTooltip.of(part.one(".nol-teamrun-terminal-title"))).toBe(Resources.formatTerminalHeading("Desk"));
   });
 });

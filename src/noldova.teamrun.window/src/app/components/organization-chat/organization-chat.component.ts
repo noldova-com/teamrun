@@ -11,6 +11,7 @@ import { Component, computed, createEnvironmentInjector, DestroyRef, effect, Env
   type Type, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import { type AttachmentInput, MessageAuthor, MessageDelivery, MessageStatus, OrganizationTarget, OrganizationTargetKind, type WaitingMessage } from "@noldova/teamrun.protocol";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
@@ -25,7 +26,7 @@ import { HistoryComponent } from "../history/history.component";
 
 @Component({
   selector: "nol-teamrun-organization-chat",
-  imports: [ComposerComponent, NgComponentOutlet],
+  imports: [ComposerComponent, NgComponentOutlet, TooltipDirective],
   providers: [OrganizationStoreService.provider],
   templateUrl: "./organization-chat.component.html",
   styleUrl: "./organization-chat.component.css"

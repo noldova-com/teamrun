@@ -8,14 +8,19 @@ LICENSE file in the root directory of this source tree.
 
 <p class="wake-line" [class.wake-line-sender]="isFromChat()" [id]="labelId()">
   @if (expandable()) {
-    <button type="button" class="wake-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" [attr.aria-label]="toggleLabel()" (click)="toggle()"><span class="fold-text">{{ label() }}</span></button>
+    <button type="button" class="wake-toggle" data-nol-resizes-row [attr.aria-expanded]="isOpen()" [attr.aria-label]="toggleLabel()" (click)="toggle()"
+      [nolTooltip]="label()" [nolTooltipTruncated]="true"><span class="fold-text" data-truncates>{{ label() }}</span></button>
   } @else {
-    <span class="wake-label">{{ label() }}</span>
+    <span class="wake-label" [nolTooltip]="label()" [nolTooltipTruncated]="true">{{ label() }}</span>
   }
   @if (chat(); as shown) {
-    <button type="button" class="wake-chat" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)"><span class="fold-text">{{ chatLabelOf(shown) }}</span></button>
+    <button type="button" class="wake-chat" (click)="open(shown)" (nolTeamrunKeepsTab)="keep(shown)"
+      [nolTooltip]="chatLabelOf(shown)" [nolTooltipTruncated]="true"><span class="fold-text" data-truncates>{{ chatLabelOf(shown) }}</span></button>
   } @else if (received().chatId !== null) {
-    <span class="wake-chat-gone">{{ resources.senderChatGone }}</span>
+    <span class="wake-chat-gone" [nolTooltip]="goneChatLabel()" [nolTooltipTruncated]="true">{{ goneChatLabel() }}</span>
+  }
+  @if (alone()) {
+    <span class="wake-when">{{ resources.timeJoint }}<time class="wake-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time></span>
   }
   @if (expandable()) {
     <button type="button" class="wake-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
@@ -72,8 +77,8 @@ LICENSE file in the root directory of this source tree.
     @for (reply of received().replies; track $index) {
       <p class="wake-reply-heading">{{ headingOf(reply) }}</p>
       @if (reply.body; as text) {
-        <nol-markdown-view class="wake-reply-text wake-reply-markdown sent-markdown" [text]="linked(text)" [mentions]="mentions()"
-          [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+        <nol-markdown-view class="wake-reply-text wake-reply-markdown sent-markdown" [attr.data-nol-teamrun-source-chat]="replyChatId()"
+          [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
           [references]="replyReferences()" (linkOpen)="openReplyLink($event)" (linkMenu)="replyMenu.open($event)" (fileActivate)="openReplyFile($event)" />
       }
     }

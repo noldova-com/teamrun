@@ -83,7 +83,7 @@ describe("HistoryComponent with the running tasks of a line", () => {
     describe.each(besideChip)("and %s", extra => {
       it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "40rem", "32rem", "30rem", "26rem", "18rem"]
         .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
-        "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
+        "keeps the chip whole at the row's end, after Stop, with every button and the check of an ended line in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
           await openAsync(label, status, width, extra);
           if (isOpen)
             await feed.clickAsync(".work-open");
@@ -91,13 +91,14 @@ describe("HistoryComponent with the running tasks of a line", () => {
           const shown = Required.of(feed.all(chip)[0]);
           const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
             .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
-          const buttons = [...partsOf(extra, isOpen), `${chip} button`].map(t => feed.all(t));
+          const isChecked = status === MessageStatus.Completed && extra === "nothing more";
+          const buttons = [...isChecked ? [".empty-reply"] : [], ...partsOf(extra, isOpen), `${chip} button`].map(t => feed.all(t));
           const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
           AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
           expect(feed.all(".work-waiting")).toHaveLength(extra === "a waiting message" && !isOpen ? 1 : 0);
           expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
-          expect(feed.all(checks)).toEqual([]);
+          expect(feed.all(".empty-reply")).toHaveLength(isChecked ? 1 : 0);
           expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
           expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
           expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);

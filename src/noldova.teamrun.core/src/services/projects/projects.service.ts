@@ -27,6 +27,7 @@ import { Guid } from "../../models/guid.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import type { PictureRead } from "../../models/picture-read.js";
+import type { ReachedFolder } from "../../models/reached-folder.js";
 import type { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -80,6 +81,10 @@ export class ProjectsService implements IProjectsService {
     await this.folders.withinListWaitAsync(Promise.all(folders.map(t => this.checkAttachedFolderAsync(t))));
 
     return folders.map(t => new AttachedFolderState(t, this.missingAttachedFolders.has(t)));
+  }
+
+  public followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null> {
+    return this.folders.followAsync(path, folders);
   }
 
   public async checkAttachedFolderAsync(path: string): Promise<FolderState> {
