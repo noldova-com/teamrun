@@ -172,6 +172,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
@@ -2985,6 +2986,39 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe("The backup isn't there any more."));
       await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".reply-restore-problem")));
       expect([element().querySelector(".restore-backup"), run.mock.calls]).toEqual([null, []]);
+    });
+
+    it("asks again when the runtime restarted, so neither a button nor a word about a lost backup stays from the run before", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+
+      EngineResync.request(context);
+
+      await Wait.until(() => expect(element().querySelector(".restore-backup")).toBeNull());
+      expect(element().querySelector(".reply-restore-problem")).toBeNull();
+    });
+
+    it("offers the backup again once a later run finds it, and drops an earlier run's late answer", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+      await click(element().querySelector(".restore-backup"));
+      await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe("The backup isn't there any more."));
+      const late = new DeferredResponse();
+      context.answer(MethodName.RestorableBackupRead, () => late.promise);
+      context.emit(EventName.StateResyncRequested, null);
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+
+      context.emit(EventName.StateResyncRequested, null);
+      await shownAsync();
+      late.resolve(null);
+      await late.promise;
+      await fixture.whenStable();
+
+      expect([element().querySelector(".reply-restore-problem"), textOf(".restore-backup")]).toEqual([null, "Restore the backup"]);
     });
 
     it("rings that line only after a press by keyboard, in the kit's focus colour, and leaves the red to the error above it", async () => {

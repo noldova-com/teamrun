@@ -104,6 +104,7 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ConversationActions } from "../../services/conversation-actions";
+import { EngineResync } from "../../services/engine-resync";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { LightRowsService } from "../../services/light-rows.service";
@@ -181,6 +182,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected readonly restoreProblem: WritableSignal<string | null> = signal(null);
   protected readonly isRestoreByKey: WritableSignal<boolean> = signal(false);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private backupSearches: number = 0;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
   private focusingApprovalId: string | null = null;
@@ -567,9 +569,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       this.stepFrame.update(t => t + 1);
     });
     effect(() => this.letGoOfEarlierReplies());
-    effect(() => {
-      if (this.isDamaged())
-        void this.backup.existsAsync().catch(() => false).then(t => this.hasBackup.set(t));
+    effect(onCleanup => {
+      if (!this.isDamaged())
+        return;
+      onCleanup(EngineResync.on(this.context, () => void this.findBackupAsync()));
+      void this.findBackupAsync();
     });
     effect(() => {
       this.hasStepLine();
@@ -922,6 +926,16 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private movesCommandsOf(message: Message): boolean {
     const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
     return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
+  }
+
+  private async findBackupAsync(): Promise<void> {
+    const search = ++this.backupSearches;
+    const isFound = await this.backup.existsAsync().catch(() => false);
+    if (search !== this.backupSearches)
+      return;
+    this.hasBackup.set(isFound);
+    if (isFound)
+      this.restoreProblem.set(null);
   }
 
   private async showInFolderAsync(path: string, name: string = ReplyLinksService.nameOf(path), isAttachment: boolean = false): Promise<void> {
