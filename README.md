@@ -231,12 +231,12 @@ Cursor can't fork, compact its context, report plan usage, show sub-agents or us
 TeamRun runs fx as the person installed it, with fx's own install command, as `fx acp`, and installs nothing for it. fx shows the same way on every platform; its releases have no Windows build yet, so on Windows it stays not found until the person has one.
 TeamRun finds fx on the `PATH`, in the folder `FX_INSTALL_DIR` names, or in `~/.local/bin`, and doesn't install it.
 fx in TeamRun uses the person's own fx: its sign-in, settings, saved sessions and MCP servers, which fx keeps in `.fx` in the home folder.
-fx 0.0.16 has no setting or variable that moves them, so TeamRun makes no profile for fx, and the provider's folder is that `.fx`.
+TeamRun makes no profile for fx and passes it no `FX_HOME`, so the provider's folder is that `.fx`.
 TeamRun takes one fx provider per computer, on every platform, and refuses a second with that reason.
 It doesn't point `HOME` elsewhere for fx, since every command fx runs, such as git, gh, ssh and npm, would then lose the person's setup.
 fx signs in in a terminal: the provider's Sign in runs `fx login`, which signs in the person's own fx.
 Signed out, fx refuses to start a session, and TeamRun shows the provider signed out and asks for its Sign in.
-fx reads the MCP servers in the person's `~/.fx/mcp.json`, and a project's `.mcp.json` once the person approves it with `fx mcp approve`.
+In a TeamRun chat fx loads the MCP servers in the person's `~/.fx/mcp.json` while the provider's switch for its own servers is on, and a project's `.mcp.json` whenever the person approved it with `fx mcp approve`.
 fx offers Auto, its default, which checks each action with an automatic safety review instead of asking, Ask, which asks before each change, and Full access, which runs every action without asking.
 The models are those of the provider the person's fx uses, such as Vercel AI Gateway; TeamRun leaves fx's provider choice as the person's fx has it.
 An API key is off: TeamRun leaves `AI_GATEWAY_API_KEY`, `VERCEL_` and `FX_` variables out of fx's processes, and never reads, stores or passes an fx credential.
@@ -246,7 +246,7 @@ fx can't fork, report plan usage, show sub-agents or stop a background task in T
 
 ### Muse Code
 
-TeamRun runs the person's own Muse Code as `muse acp`, setting `MUSE_EXPERIMENTAL_ACP=on` for its own runs only, since Muse Code's ACP server is experimental and stays closed without it.
+TeamRun runs the person's own Muse Code as `muse acp`, setting `MUSE_EXPERIMENTAL_ACP=on` for its own runs only, since the ACP server of older Muse Code versions stays closed without it; Muse Code 1.5.5 opens it either way.
 TeamRun doesn't install Muse Code itself: Add provider shows Muse Code's own install command, and Add, in the Providers tab's add panel, or Install, in the provider's dialog, runs it in a terminal, as for OpenCode, Pi and fx; that run hasn't been checked with Muse Code's installer yet.
 On macOS and Linux TeamRun runs Muse Code's launcher, `muse`, on the PATH or in `~/.local/bin`, since the launcher updates Muse Code and removes the binary it replaced.
 On Windows, which can't start `muse.cmd` without a shell, TeamRun runs the binary that `.muse-version` names in `MUSE_INSTALL_DIR`, beside `muse.cmd` on the PATH or in `%LOCALAPPDATA%\Programs\muse`, reading `.muse-version` again at each start, and otherwise `muse.exe` on the PATH.
