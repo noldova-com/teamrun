@@ -32,7 +32,7 @@ export class TeammatesServiceTests {
           marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
         return t;
       });
-      const created = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider));
+      const created = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
       await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { name: "Grace" }, provider.id));
     }
 
