@@ -39,6 +39,7 @@ import { ConfirmRequest } from "../../models/confirm-request";
 import { KeepShortcut } from "../../models/keep-shortcut";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
+import { SecondClick } from "../../models/second-click";
 import { TreeFocus } from "../../models/tree-focus";
 import { BrowserAvailability } from "../../services/browser-availability";
 import { ChatPlacement } from "../../services/chat-placement";
@@ -148,6 +149,11 @@ export class ProjectsViewComponent {
       void this.store.selectConversation(conversation.id);
   }
 
+  protected click(conversation: Chat): void {
+    SecondClick.watch(document, () => this.keepOpen(conversation));
+    this.open(conversation);
+  }
+
   protected chatsUnderDepartment(organizationId: string, departmentId: string): readonly Chat[] {
     return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.department(departmentId))) ?? [];
   }
@@ -166,6 +172,11 @@ export class ProjectsViewComponent {
 
   protected openTeammate(organizationId: string, teammate: Teammate): Promise<void> {
     return this.withOrganizationChat(organizationId, teammate, t => this.open(t));
+  }
+
+  protected clickTeammate(organizationId: string, teammate: Teammate): Promise<void> {
+    SecondClick.watch(document, () => void this.keepTeammate(organizationId, teammate));
+    return this.openTeammate(organizationId, teammate);
   }
 
   protected keepTeammate(organizationId: string, teammate: Teammate): Promise<void> {
@@ -223,8 +234,18 @@ export class ProjectsViewComponent {
     return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofTeammate(teammateId), preview);
   }
 
+  protected clickFlagOf(teammateId: string): Promise<void> {
+    SecondClick.watch(document, () => void this.showFlagOf(teammateId, false));
+    return this.showFlagOf(teammateId);
+  }
+
   protected showFlagIn(chatId: string, preview: boolean = true): Promise<void> {
     return ConversationActions.showNewestFlagAsync(this.context, this.store, this.flags.ofChat(chatId), preview);
+  }
+
+  protected clickFlagIn(chatId: string): Promise<void> {
+    SecondClick.watch(document, () => void this.showFlagIn(chatId, false));
+    return this.showFlagIn(chatId);
   }
 
   protected isChatMarked(organizationId: string, teammate: Teammate): boolean {

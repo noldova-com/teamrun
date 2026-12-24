@@ -9,9 +9,10 @@
 import { userEvent } from "vitest/browser";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { SlowDoubleClick } from "./slow-double-click.fixture";
 
 export class ChatNameWalk {
-  public static readonly previews: readonly boolean[] = [true, true, false, false, false];
+  public static readonly previews: readonly boolean[] = [true, true, false, false, false, true, false];
 
   private readonly context: FakeWindowPartContext;
 
@@ -26,6 +27,7 @@ export class ChatNameWalk {
     name.focus();
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await SlowDoubleClick.onAsync(name, () => name.remove());
     const opened = this.context.openedDocuments.slice(before);
     return [opened.map(t => t.options?.preview), [...new Set(opened.map(t => t.instance))]];
   }
