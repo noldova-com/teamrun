@@ -59,4 +59,8 @@ describe("HistoryComponent left open while messages keep coming", () => {
 
     expect([held()[0], lineOf()]).toEqual([0, whole]);
   });
+
+  it("fails on purpose so the probe's log is kept", () => {
+    expect("kept").toBe("the log");
+  });
 });
