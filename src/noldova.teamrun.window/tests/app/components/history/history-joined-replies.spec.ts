@@ -750,15 +750,13 @@ describe("HistoryComponent with replies joined under one header", () => {
     const steered = rowOf("m2");
     const copies = feed.all(".nol-message-copy");
     const kindOf = (copy: HTMLElement): string => steered.contains(copy) ? "steered" : rowOf("m4").contains(copy) ? "sent" : "replies";
-    const seen: (readonly string[])[] = [];
-    for (const id of ["m4", "m3", "m2", "m3"]) {
-      await userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
-      await feed.view.settleAsync();
-      seen.push(copies.filter(t => t.isConnected && StepsPointer.isSeen(t)).map(kindOf));
-    }
+    const seen = (): readonly string[] => copies.filter(t => t.isConnected && StepsPointer.isSeen(t)).map(kindOf);
 
     expect(rowOf("m1").contains(steered)).toBe(true);
-    expect(seen).toEqual([["sent"], ["replies"], ["steered"], ["replies"]]);
+    for (const [id, kind] of [["m4", "sent"], ["m3", "replies"], ["m2", "steered"], ["m3", "replies"]] as const) {
+      await userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
+      await Wait.until(() => expect(seen()).toEqual([kind]));
+    }
   });
 
   it("shows no Copy or Show stats and moves no text above while a joined reply is written, with Stop on the group's name row, and puts the one set back there once it ends", async () => {
