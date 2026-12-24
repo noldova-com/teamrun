@@ -10,6 +10,8 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
   ChatPlaceParams,
+  ChatRemindersPayload,
+  ReminderCancelParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
   ChatMember,
@@ -91,6 +93,8 @@ export interface IChatEngine {
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
+  listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
+  cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
   sendWaitingNowAsync(params: WaitingMessageIdParams, fromOutside?: boolean): Promise<WaitingMessage>;

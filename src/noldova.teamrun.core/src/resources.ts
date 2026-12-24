@@ -1378,7 +1378,8 @@ export class Resources {
   public static readonly sessionRemindersMigrationId: string = "20261222210000_SessionReminders";
   public static readonly sessionRemindersTable: string = "sessionReminders";
   public static readonly insertSessionReminder: string = "INSERT INTO sessionReminders (id, chatId, teammateId, json, updatedAt) VALUES (?, ?, ?, ?, ?)";
-  public static readonly updateSessionReminder: string = "UPDATE sessionReminders SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateSessionReminder: string = "UPDATE sessionReminders SET json = CASE WHEN json_extract(json, '$.cancelled') = 1 "
+    + "THEN json_set(?, '$.cancelled', json('true')) ELSE ? END, updatedAt = ? WHERE id = ?";
   public static readonly selectSessionReminders: string = "SELECT id, json FROM sessionReminders ORDER BY id";
   public static readonly selectChatReminders: string = "SELECT id, json FROM sessionReminders WHERE chatId = ? AND teammateId IS ? ORDER BY id";
   public static readonly deleteSessionReminder: string = "DELETE FROM sessionReminders WHERE id = ?";
@@ -1396,6 +1397,8 @@ export class Resources {
   public static readonly lifetimeField: string = "lifetime";
   public static readonly missedField: string = "missed";
   public static readonly heldField: string = "held";
+  public static readonly cancelledField: string = "cancelled";
+  public static readonly reminderCutLength: number = 900;
   public static readonly reminderCheckInterval: number = 30_000;
   public static readonly reminderLead: number = 180_000;
   public static readonly reminderEarliness: number = 120_000;

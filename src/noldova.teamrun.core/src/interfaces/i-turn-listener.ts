@@ -41,6 +41,7 @@ export interface ITurnListener {
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
   onRemindersAsync?(report: ReminderReport): Promise<void>;
+  refusesReminderAsync?(prompt: string): Promise<boolean>;
   onWakeOwed?(taskId: string | null): void;
   onWakeDropped?(taskId: string | null): void;
   onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;

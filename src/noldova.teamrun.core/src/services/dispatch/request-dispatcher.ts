@@ -84,6 +84,7 @@ import {
   ChatCancelParams,
   ChatIdParams,
   ChatListParams,
+  ReminderCancelParams,
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
@@ -794,6 +795,10 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
         return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(BackgroundTaskClearParams.fromJson(payload))).toJson();
+      case MethodName.ReminderList:
+        return (await this.engine.listRemindersAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ReminderCancel:
+        return (await this.engine.cancelReminderAsync(ReminderCancelParams.fromJson(payload))).toJson();
       case MethodName.PlanClearFinished: {
         const chatId = ChatIdParams.fromJson(payload).chatId;
         const chat = await this.chats.findAsync(chatId);

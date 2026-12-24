@@ -86,6 +86,9 @@ import type {
   ChatResponderParams,
   ChatRewindParams,
   ChatRewindResult,
+  ChatReminder,
+  ChatRemindersPayload,
+  ReminderCancelParams,
   ChatRewindScope,
   ChatStoppedReply,
   ChatSearchParams,
@@ -1532,6 +1535,13 @@ export interface ITurnListener {
    * @param report The session's waiting reminders.
    */
   onRemindersAsync?(report: ReminderReport): Promise<void>;
+
+  /**
+   * Asks, before a reminder that a provider's session keeps starts its turn, whether the person cancelled it.
+   * @param prompt The text the provider is about to start a turn with.
+   * @returns Whether the turn must not start; `false` for a text that isn't a cancelled reminder's.
+   */
+  refusesReminderAsync?(prompt: string): Promise<boolean>;
 
   /**
    * Reports that the provider will start a turn on its own in this session once it reads a background sub-agent's or task's end, so a sender
@@ -3590,6 +3600,19 @@ export interface IChatEngine {
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
 
   /**
+   * Lists the reminders that wait in a chat, without those the person cancelled.
+   * @param params The chat.
+   */
+  listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Cancels a waiting reminder for the person, so that it never starts a reply.
+   * @param params The chat and the reminder.
+   * @returns The reminders that still wait in the chat.
+   */
+  cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+
+  /**
    * Replaces a waiting message's send, keeping its place and clearing its failure, publishes `WaitingMessagesChanged`, and sends the
    * chat's waiting messages when it has no running reply.
    * @param params The waiting message and its new send.
@@ -5594,6 +5617,8 @@ export declare class Resources {
   public static readonly lifetimeField: string;
   public static readonly missedField: string;
   public static readonly heldField: string;
+  public static readonly cancelledField: string;
+  public static readonly reminderCutLength: number;
   public static readonly reminderCheckInterval: number;
   public static readonly reminderLead: number;
   public static readonly reminderEarliness: number;
@@ -12636,6 +12661,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
   /** @inheritdoc */
+  public refusesReminderAsync(prompt: string): Promise<boolean>;
+  /** @inheritdoc */
   public onWakeOwed(taskId: string | null): void;
   /** @inheritdoc */
   public onWakeDropped(taskId: string | null): void;
@@ -16870,9 +16897,10 @@ export declare class SessionReminder {
    * @param reminder The reminder.
    * @param isMissed Whether its turn was turned down when the provider started it, so TeamRun handles it.
    * @param isHeld Whether the person stopped the teammate's reply, and the teammate hasn't run since.
+   * @param isCancelled Whether the person cancelled it while its session keeps it; `false` by default.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
-    hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean);
+    hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean, isCancelled?: boolean);
 
   /** Reads a stored reminder. */
   public static fromJson(value: unknown): SessionReminder;
@@ -16891,6 +16919,7 @@ export declare class SessionReminder {
   public readonly reminder: TurnReminder;
   public readonly isMissed: boolean;
   public readonly isHeld: boolean;
+  public readonly isCancelled: boolean;
 
   public get dueAt(): number;
 
@@ -16934,6 +16963,18 @@ export declare class SessionReminder {
   /** The reminder once the person stopped the teammate's reply. */
   public held(): SessionReminder;
 
+  /** The reminder once the person cancelled it: it stays stored, so that its session's turn is refused, until the session no longer lists it. */
+  public cancelled(): SessionReminder;
+
+  /**
+   * Tells whether a turn's text is this reminder's; of a long one only the start may be known.
+   * @param prompt The text a provider is about to start a turn with.
+   */
+  public asks(prompt: string): boolean;
+
+  /** The reminder as the window lists it. */
+  public toChatReminder(): ChatReminder;
+
   /** A repeating reminder at its first time after both `now` and its own due time, or `null` when there is none or its lifetime is over by then. */
   public nextRun(now: number): SessionReminder | null;
 
@@ -16950,10 +16991,36 @@ export declare class SessionReminders {
    * @param messages The messages, whose dividers tell whether a session was reset.
    * @param log Where a reminder that can't be read is noted once.
    * @param changed Called after reminders were reported.
+   * @param events Where `RemindersChanged` is published, or `null`, the default, for nowhere.
    */
-  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void);
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, events?: IEventSink | null);
 
+  /** Lists all stored reminders, also those the person cancelled. */
   public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
+
+  /** Lists the stored reminders the person didn't cancel. */
+  public waitingAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
+
+  /** Lists a chat's waiting reminders for the window, the one that is due first on top. */
+  public readAsync(chatId: string): Promise<ChatRemindersPayload>;
+
+  /** Publishes a chat's waiting reminders and returns them. */
+  public tellAsync(chatId: string): Promise<ChatRemindersPayload>;
+
+  /**
+   * Cancels a reminder for the person: one that waits in a session is kept, as cancelled, so that its turn is refused there, and one whose turn
+   * was turned down is removed. One that is gone already changes nothing.
+   */
+  public cancelAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+
+  /**
+   * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with the same text, the one that is
+   * due first decides. A repeating one moves to its next run, where it's refused again.
+   */
+  public refusesAsync(source: Message, prompt: string, now: number): Promise<boolean>;
+
+  /** Tells whether a reminder is still stored and not cancelled. */
+  public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
@@ -17195,7 +17262,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     ceiling?: ModeCeiling,
     releaseSession?: ((reply: Message, provenance: Provenance, session: string) => Promise<void>) | null,
     pool?: string | null,
-    keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null);
+    keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null,
+    refuseReminder?: ((source: Message, prompt: string) => Promise<boolean>) | null);
 
   /**
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
@@ -17631,6 +17699,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /** @inheritdoc */
   public onRemindersAsync(report: ReminderReport): Promise<void>;
+  /** @inheritdoc */
+  public refusesReminderAsync(prompt: string): Promise<boolean>;
 
   /**
    * Ends the run without a change to its message, for a run that only stands in for a finished reply.
@@ -18063,6 +18133,10 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
+  /** @inheritdoc */
+  public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
+  /** @inheritdoc */
+  public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
 
   /**
    * @inheritdoc
