@@ -272,6 +272,23 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     expect(Math.abs(feed.view.insideOf(row()) - place)).toBeLessThan(1);
   });
 
+  it("keeps the text being read above an opened live step of the same reply in its place when the next step starts", async () => {
+    count = shortCount;
+    const steps = [SampleData.detail(0, DetailKind.Text, Array.from({ length: 60 }, (_, index) => `Plan ${index} for the parser.`).join("\n\n")), ...explored(1)];
+    await openLiveAsync(1, steps);
+    await framesAsync(isWhole);
+    const read = (): HTMLElement => Required.of(feed.all("p").find(t => t.textContent === "Plan 10 for the parser."));
+    scrollTo(viewport().scrollTop + feed.view.insideOf(read()) - 100);
+    await feed.view.settleAsync();
+    const place = feed.view.insideOf(read());
+    const opened = Required.of(blocks()[0]);
+    const below = feed.view.insideOf(opened) - viewport().clientHeight;
+    await startNextAsync(1, steps);
+
+    expect([Math.round(place), below > 0, opened.isConnected]).toEqual([100, true, false]);
+    expect(Math.abs(feed.view.insideOf(read()) - place)).toBeLessThan(1);
+  });
+
   it("starts with the first piece of a result opened from a line of work", async () => {
     feed.own("Go.", 0).reply("Asking Bob.", 1).from("Bob", "It's checked.", 2).put(3, "m2", explored(), MessageStatus.Running, 3);
     await feed.openAsync();
