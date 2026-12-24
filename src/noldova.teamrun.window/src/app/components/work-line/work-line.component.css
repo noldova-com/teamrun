@@ -554,17 +554,23 @@
 
 .work-named {
   display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  height: var(--nol-line-label);
   min-width: 0;
   max-width: 100%;
 }
 
 .work-name {
+  flex: 1 1 3ch;
   min-width: 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.work-waits {
+.work-waits,
+.work-urgent {
   flex: none;
 }
 
