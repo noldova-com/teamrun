@@ -1249,6 +1249,23 @@ export declare enum MethodName {
    */
   ScratchRulesRun = "ScratchRulesRun",
   /**
+   * Reads the files of one kind in TeamRun's data folder that belong to no chat, each item counted. It counts only when asked, stops when the
+   * caller does, and leaves out what it can't tell: an item written since TeamRun started, one TeamRun already removes by itself, a folder a
+   * chat or a project works in, and all sent files while a message's attachments can't be read. Parameters: `UnusedFilesParams`. Result: `UnusedFiles`.
+   */
+  UnusedFilesRead = "UnusedFilesRead",
+  /**
+   * Moves items that belong to no chat to the system's trash, one at a time, each checked again right before it moves. An item that a chat uses by
+   * then, or that is gone, is left out of the result. Only the app's window may ask. Parameters: `UnusedFilesCleanParams`.
+   * Result: `ChatScratchCleanResult`. Fails with `Unavailable` where the app has no trash.
+   */
+  UnusedFilesClean = "UnusedFilesClean",
+  /**
+   * Lists the checkpoints that belong to no project, chat or folder TeamRun knows, the largest first. Parameters: none.
+   * Result: an array of `UnusedCheckpoints`.
+   */
+  UnusedCheckpointsList = "UnusedCheckpointsList",
+  /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
@@ -2938,6 +2955,11 @@ export declare class Resources {
    * @param isSameDay Whether it is on the day the text was written.
    */
   public static formatWrittenTime(time: string, isSameDay: boolean): string;
+  /**
+   * The name the system gives its trash.
+   * @param platform The system, as Node.js's `process.platform` or the browser's `navigator.platform` names it.
+   */
+  public static trashNameOf(platform: string): string;
   /** What stands where a value nests deeper than the levels kept. */
   public static formatNestedTooDeep(levels: number): string;
   /**
@@ -12074,6 +12096,240 @@ export declare class ScratchItem {
 
   /**
    * Renders the item as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where in TeamRun's data folder files that belong to no chat are.
+ */
+export declare enum UnusedFilesKind {
+  /**
+   * Files sent with messages, and those of drafts and waiting messages.
+   */
+  Attachments = "Attachments",
+  /**
+   * The folders chats without a project work in.
+   */
+  ChatFolders = "ChatFolders",
+  /**
+   * Scratch folders.
+   */
+  Scratch = "Scratch",
+  /**
+   * Pages teammates showed.
+   */
+  Pages = "Pages"
+}
+
+/**
+ * Parameters of `UnusedFilesRead`.
+ */
+export declare class UnusedFilesParams {
+  /**
+   * Where in TeamRun's data folder the files are.
+   */
+  public readonly kind: UnusedFilesKind;
+
+  /**
+   * Initializes the parameters.
+   * @param kind Where in TeamRun's data folder the files are.
+   */
+  public constructor(kind: UnusedFilesKind);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `kind`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedFilesParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `UnusedFilesClean`.
+ */
+export declare class UnusedFilesCleanParams {
+  /**
+   * Where in TeamRun's data folder the files are.
+   */
+  public readonly kind: UnusedFilesKind;
+  /**
+   * The names of the items to move, as `UnusedFilesRead` gave them.
+   */
+  public readonly names: readonly string[];
+
+  /**
+   * Initializes the parameters.
+   * @param kind Where in TeamRun's data folder the files are.
+   * @param names The names of the items to move, as `UnusedFilesRead` gave them.
+   * @throws ArgumentException when a name is empty.
+   */
+  public constructor(kind: UnusedFilesKind, names: readonly string[]);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `kind`, `names`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedFilesCleanParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A file or folder in TeamRun's data folder that belongs to no chat.
+ */
+export declare class UnusedItem {
+  /**
+   * The item's name in its kind's folder, with `/` between a folder and what is in it.
+   */
+  public readonly name: string;
+  /**
+   * What the item is.
+   */
+  public readonly kind: ScratchItemKind;
+  /**
+   * The item's size in bytes, with everything in it.
+   */
+  public readonly size: number;
+  /**
+   * How many files the item holds, 1 for a file.
+   */
+  public readonly files: number;
+  /**
+   * When a file of the item last changed, in ISO 8601.
+   */
+  public readonly changedAt: string;
+
+  /**
+   * Initializes the item.
+   * @param name The item's name in its kind's folder, with `/` between a folder and what is in it.
+   * @param kind What the item is.
+   * @param size The item's size in bytes, with everything in it.
+   * @param files How many files the item holds, 1 for a file.
+   * @param changedAt When a file of the item last changed, in ISO 8601.
+   * @throws ArgumentException when the name is empty or the time is blank.
+   */
+  public constructor(name: string, kind: ScratchItemKind, size: number, files: number, changedAt: string);
+
+  /**
+   * Reads the item from untrusted JSON.
+   * @param value The untrusted value, expected to carry `name`, `kind`, `size`, `files`, `changedAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The item.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedItem;
+
+  /**
+   * Reads the item from a JSON reader.
+   * @param reader The reader, at the item's object.
+   * @returns The item.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): UnusedItem;
+
+  /**
+   * Renders the item as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `UnusedFilesRead`: the files of one kind that belong to no chat.
+ */
+export declare class UnusedFiles {
+  /**
+   * Where in TeamRun's data folder the files are.
+   */
+  public readonly kind: UnusedFilesKind;
+  /**
+   * The path of the kind's folder.
+   */
+  public readonly path: string;
+  /**
+   * The items; none when every file belongs to a chat.
+   */
+  public readonly items: readonly UnusedItem[];
+
+  /**
+   * Initializes the files.
+   * @param kind Where in TeamRun's data folder the files are.
+   * @param path The path of the kind's folder.
+   * @param items The items; none when every file belongs to a chat.
+   * @throws ArgumentException when the path is blank.
+   */
+  public constructor(kind: UnusedFilesKind, path: string, items: readonly UnusedItem[]);
+
+  /**
+   * Reads the files from untrusted JSON.
+   * @param value The untrusted value, expected to carry `kind`, `path`, `items`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The files.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedFiles;
+
+  /**
+   * Renders the files as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Checkpoints that belong to no project, chat or folder TeamRun knows.
+ */
+export declare class UnusedCheckpoints {
+  /**
+   * What the checkpoints are kept under.
+   */
+  public readonly id: string;
+  /**
+   * The folder's path when its last checkpoint was made, or `null` when it isn't known.
+   */
+  public readonly path: string | null;
+  /**
+   * The space they take, in bytes.
+   */
+  public readonly size: number;
+
+  /**
+   * Initializes the checkpoints.
+   * @param id What the checkpoints are kept under.
+   * @param path The folder's path when its last checkpoint was made, or `null` when it isn't known.
+   * @param size The space they take, in bytes.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string, path: string | null, size: number);
+
+  /**
+   * Reads the checkpoints from untrusted JSON.
+   * @param value The untrusted value, expected to carry `id`, `path`, `size`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The checkpoints.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedCheckpoints;
+
+  /**
+   * Renders the checkpoints as JSON.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

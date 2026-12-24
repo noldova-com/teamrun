@@ -13,7 +13,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
   MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -1646,9 +1646,11 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly windowsPlatformPrefix: string = "Win";
+  public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
   public static readonly scratchFoldersExplanation: string = "Each chat has a folder where its teammates keep the files they make for themselves. "
-    + "Cleaning one moves its files to the Trash; the chat stays.";
+    + `Cleaning one moves its files to the ${Resources.trashName}; the chat stays.`;
   public static readonly scratchFoldersEmpty: string = "No chat's scratch folder holds anything.";
   public static readonly scratchChatColumn: string = "Chat";
   public static readonly scratchSizeColumn: string = "Size";
@@ -1673,12 +1675,24 @@ export class Resources {
   public static readonly scratchUnknownSize: string = "Unknown";
   public static readonly scratchLinkLabel: string = "Link";
   public static readonly scratchLinkNote: string = "Only the link moves, not its target";
-  public static readonly scratchItemRefused: string = "The Trash didn't take it.";
+  public static readonly scratchItemRefused: string = `The ${Resources.trashName} didn't take it.`;
   public static readonly scratchDefaultTeammate: string = "The default teammate";
-  public static readonly scratchMoveAllLabel: string = "Move all to Trash…";
-  public static readonly scratchMoveAllTitle: string = "Move everything to the Trash?";
-  public static readonly scratchMoveConfirmLabel: string = "Move to Trash";
+  public static readonly scratchMoveAllLabel: string = `Move all to ${Resources.trashName}…`;
+  public static readonly scratchMoveAllTitle: string = `Move everything to the ${Resources.trashName}?`;
+  public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
   public static readonly scratchNamedLimit: number = 3;
+  public static readonly unusedFilesTitle: string = "Files without a chat";
+  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you move them. "
+    + "TeamRun never removes them by itself.";
+  public static readonly unusedFilesColumn: string = "Files";
+  public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
+    [UnusedFilesKind.Attachments]: "Message files",
+    [UnusedFilesKind.ChatFolders]: "Work folders",
+    [UnusedFilesKind.Scratch]: "Scratch folders",
+    [UnusedFilesKind.Pages]: "Pages"
+  };
+  public static readonly unusedCheckpointsLabel: string = "Checkpoints";
+  public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -1945,7 +1959,6 @@ export class Resources {
   public static readonly shellRunNewTerminal: string = "Run in a new terminal";
   public static readonly inlineTerminalComposerKeyCode: string = "Backquote";
   public static readonly keyDownEvent: "keydown" = "keydown";
-  public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly claudeKind: string = "claude";
   public static readonly windowsProviderShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt];
   public static readonly macPlatformPrefix: string = "Mac";
@@ -3751,6 +3764,26 @@ export class Resources {
     return `${name}, saved as ${path}`;
   }
 
+  public static formatUnusedFiles(count: number): string {
+    return count === 1 ? "1 file" : `${count} files`;
+  }
+
+  public static formatUnusedTotal(files: number, size: string, checkpoints: number): string {
+    const inFiles = `${size} in ${Resources.formatUnusedFiles(files)}`;
+    const inCheckpoints = `${Resources.formatFileSize(checkpoints)} in checkpoints`;
+    return checkpoints === 0 ? inFiles : files === 0 ? inCheckpoints : `${inFiles}, ${inCheckpoints}`;
+  }
+
+  public static formatUnusedMoveTitle(files: number): string {
+    return `Move ${Resources.formatUnusedFiles(files)} to the ${Resources.trashName}?`;
+  }
+
+  public static formatUnusedMoveText(files: number, size: string): string {
+    const isOne = files === 1;
+    return `${Resources.formatUnusedFiles(files)}, ${size}, ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "It" : "They"} may be all that is left of a chat.`;
+  }
+
   public static formatScratchItems(count: number): string {
     return count === 1 ? "1 item" : `${count} items`;
   }
@@ -3786,29 +3819,29 @@ export class Resources {
   }
 
   public static formatScratchMove(count: number): string {
-    return count === 0 ? "Move to Trash…" : `Move ${Resources.formatScratchItems(count)} to Trash…`;
+    return count === 0 ? `Move to ${Resources.trashName}…` : `Move ${Resources.formatScratchItems(count)} to ${Resources.trashName}…`;
   }
 
   public static formatScratchMoveTitle(count: number): string {
-    return `Move ${Resources.formatScratchItems(count)} to the Trash?`;
+    return `Move ${Resources.formatScratchItems(count)} to the ${Resources.trashName}?`;
   }
 
   public static formatScratchMoveText(names: readonly string[], size: string | null): string {
     const what = names.length > Resources.scratchNamedLimit ? Resources.formatScratchItems(names.length) : new Intl.ListFormat("en-US").format(names);
     const isOne = names.length === 1;
-    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put ${isOne ? "it" : "them"} back. `
-      + `${isOne ? "Its" : "Their"} space comes free once you empty the Trash.`;
+    return `${what}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put ${isOne ? "it" : "them"} back. `
+      + `${isOne ? "Its" : "Their"} space comes free once you empty the ${Resources.trashName}.`;
   }
 
   public static formatScratchMoveAllText(count: number, size: string | null): string {
     const isOne = count === 1;
-    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the Trash, where you can put `
-      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the Trash. `
+    return `${isOne ? "The only item" : `All ${count} items`}${Object.isNull(size) ? "" : `, ${size},`} ${isOne ? "goes" : "go"} to the ${Resources.trashName}, where you can put `
+      + `${isOne ? "it" : "them"} back. ${isOne ? "Its" : "Their"} space comes free once you empty the ${Resources.trashName}. `
       + "The chat and its messages stay, but pictures its replies show from this folder no longer appear.";
   }
 
   public static formatScratchRefused(refused: number, count: number): string {
-    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the Trash and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
+    return `${refused} of ${Resources.formatScratchItems(count)} couldn't be moved to the ${Resources.trashName} and ${refused === 1 ? "is" : "are"} still here. Nothing was deleted.`;
   }
 
   public static formatScratchChats(count: number): string {
@@ -3816,7 +3849,7 @@ export class Resources {
   }
 
   public static formatScratchPlan(count: number, size: string): string {
-    return `These rules would move ${size} from ${Resources.formatScratchChats(count)} to the Trash. A chat whose reply is running is never cleaned.`;
+    return `These rules would move ${size} from ${Resources.formatScratchChats(count)} to the ${Resources.trashName}. A chat whose reply is running is never cleaned.`;
   }
 
   public static formatScratchPlanTitle(count: number): string {
@@ -3824,20 +3857,20 @@ export class Resources {
   }
 
   public static formatScratchPlanQuestion(count: number, size: string): string {
-    return `Everything in the scratch ${count === 1 ? "folder" : "folders"} of ${Resources.formatScratchChats(count)}, ${size}, goes to the Trash, where you can put it back. `
-      + "Its space comes free once you empty the Trash. The chats and their messages stay, but pictures their replies show from there no longer appear.";
+    return `Everything in the scratch ${count === 1 ? "folder" : "folders"} of ${Resources.formatScratchChats(count)}, ${size}, goes to the ${Resources.trashName}, where you can put it back. `
+      + `Its space comes free once you empty the ${Resources.trashName}. The chats and their messages stay, but pictures their replies show from there no longer appear.`;
   }
 
   public static formatScratchPlanDone(count: number, size: string): string {
-    return `Moved ${size} from ${Resources.formatScratchChats(count)} to the Trash.`;
+    return `Moved ${size} from ${Resources.formatScratchChats(count)} to the ${Resources.trashName}.`;
   }
 
   public static formatScratchPlanKept(cleaned: number, count: number): string {
-    return `Cleaned ${cleaned} of ${Resources.formatScratchChats(count)}. The rest were in use, or the Trash didn't take their files. Nothing was deleted.`;
+    return `Cleaned ${cleaned} of ${Resources.formatScratchChats(count)}. The rest were in use, or the ${Resources.trashName} didn't take their files. Nothing was deleted.`;
   }
 
   public static formatScratchMoved(count: number): string {
-    return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+    return `Moved ${Resources.formatScratchItems(count)} to the ${Resources.trashName}.`;
   }
 
   public static formatDailyBackup(time: string, size: string): string {

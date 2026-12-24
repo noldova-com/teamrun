@@ -95,6 +95,8 @@ import {
   ChatSearchParams,
   ScratchRules,
   ScratchRulesRunParams,
+  UnusedFilesCleanParams,
+  UnusedFilesParams,
   DataFolder,
   DraftDiscardParams,
   DraftReadParams,
@@ -171,6 +173,7 @@ import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
 import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
 import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.service.js";
+import type { IUnusedFilesService } from "../../interfaces/i-unused-files.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -225,6 +228,7 @@ export class RequestDispatcher {
   private readonly branchPushes: IBranchPushesService | null;
   private readonly scratch: IChatScratchService | null;
   private readonly scratchRules: IScratchRulesService | null;
+  private readonly unusedFiles: IUnusedFilesService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -252,7 +256,8 @@ export class RequestDispatcher {
     personFlags: IPersonFlagsService | null = null,
     branchPushes: IBranchPushesService | null = null,
     scratch: IChatScratchService | null = null,
-    scratchRules: IScratchRulesService | null = null) {
+    scratchRules: IScratchRulesService | null = null,
+    unusedFiles: IUnusedFilesService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -260,6 +265,7 @@ export class RequestDispatcher {
     this.branchPushes = branchPushes;
     this.scratch = scratch;
     this.scratchRules = scratchRules;
+    this.unusedFiles = unusedFiles;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -679,6 +685,12 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.scratchRules, method).planAsync(signal)).map(t => t.toJson());
       case MethodName.ScratchRulesRun:
         return (await RequestDispatcher.require(this.scratchRules, method).runAsync(ScratchRulesRunParams.fromJson(payload))).toJson();
+      case MethodName.UnusedFilesRead:
+        return (await RequestDispatcher.require(this.unusedFiles, method).readAsync(UnusedFilesParams.fromJson(payload), signal)).toJson();
+      case MethodName.UnusedFilesClean:
+        return (await RequestDispatcher.require(this.unusedFiles, method).cleanAsync(UnusedFilesCleanParams.fromJson(payload))).toJson();
+      case MethodName.UnusedCheckpointsList:
+        return (await RequestDispatcher.require(this.unusedFiles, method).listCheckpointsAsync(signal)).map(t => t.toJson());
       case MethodName.ChatSearch:
         return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:

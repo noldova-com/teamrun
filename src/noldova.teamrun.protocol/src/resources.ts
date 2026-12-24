@@ -1082,6 +1082,10 @@ export class Resources {
   public static readonly ownServersSwitchAction: string = "switch on its own MCP servers here";
   public static readonly severalAccountsAction: string = "take more than one provider here";
 
+  public static trashNameOf(platform: string): string {
+    return platform.toLowerCase().startsWith("win") ? "Recycle Bin" : "Trash";
+  }
+
   public static formatWrittenTime(time: string, isSameDay: boolean): string {
     return `${isSameDay ? "at" : "on"} ${time}`;
   }

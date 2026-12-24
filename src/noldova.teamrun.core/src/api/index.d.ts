@@ -17,7 +17,8 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
+  StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
   ProviderSignInCommand } from "@noldova/teamrun.protocol";
@@ -52,6 +53,11 @@ import type {
   ScratchRules,
   ScratchRulesResult,
   ScratchRulesRunParams,
+  UnusedCheckpoints,
+  UnusedFiles,
+  UnusedFilesCleanParams,
+  UnusedFilesKind,
+  UnusedFilesParams,
   BackgroundTask,
   BackgroundTaskClearParams,
   BackgroundTaskIdParams,
@@ -5232,6 +5238,7 @@ export declare class Resources {
   public static readonly outsideDataFolder: string;
   /** Reads the path of every message's attachments, leaving out a message or an entry it can't read. */
   public static readonly selectAttachmentPaths: string;
+  public static readonly selectUnreadableAttachments: string;
   /** Reads the paths the drafts of chats name, with each one's chat: the chats' ids as a JSON array. */
   public static readonly selectDraftPaths: string;
   /** Reads the paths the waiting messages of chats name, with each one's chat and id: the chats' ids as a JSON array. */
@@ -6462,6 +6469,10 @@ export declare class Resources {
    */
   public static readonly maximumLinkedFolderChecks: number;
   /**
+   * Used folders `RealPlaces` leaves unanswered at once: 2. While that many haven't answered, it reads where no other path leads.
+   */
+  public static readonly maximumUnansweredPlaces: number;
+  /**
    * Bytes at the start of a linked file that its card's read takes: 4096.
    */
   public static readonly maximumLinkedFileBytes: number;
@@ -7468,6 +7479,12 @@ export declare class Resources {
    * How many items of a scratch folder are read at a time: 256.
    */
   public static readonly scratchReadsAtOnce: number;
+  public static readonly pagesDirectoryName: string;
+  public static readonly unusedFilesFolders: Readonly<Record<UnusedFilesKind, string>>;
+  public static readonly selectChatIds: string;
+  public static readonly selectProjectIds: string;
+  public static readonly selectUnreadableFolders: string;
+  public static readonly selectUsedFolders: string;
   /**
    * How long a scratch folder's counted size answers the next request for it, in milliseconds: 60,000.
    */
@@ -10064,6 +10081,7 @@ export declare class Resources {
    * @param reason The failure's name.
    * @returns The line.
    */
+  public static formatUnusedItemNotMoved(folder: string, reason: string): string;
   public static formatScratchItemNotMoved(chatId: string, reason: string): string;
 
   /**
@@ -18485,6 +18503,7 @@ export declare class RequestDispatcher {
    * @param branchPushes The pushed branches; without them `PushedRepositoryList` and `PullRequestsMatch` are unknown.
    * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
    * @param scratchRules The cleanup rules for those folders; without them the `ScratchRules` methods are unknown.
+   * @param unusedFiles The files that belong to no chat; without them the `Unused` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -18512,7 +18531,8 @@ export declare class RequestDispatcher {
     personFlags?: IPersonFlagsService | null,
     branchPushes?: IBranchPushesService | null,
     scratch?: IChatScratchService | null,
-    scratchRules?: IScratchRulesService | null);
+    scratchRules?: IScratchRulesService | null,
+    unusedFiles?: IUnusedFilesService | null);
 
   /**
    * Answers one request; never throws.
@@ -21405,6 +21425,71 @@ export declare class ScratchActivity {
   public releaseWaiting(): void;
 }
 
+/** What a file or a folder holds. */
+export declare class CountedFiles {
+  /** The bytes of its files. */
+  public readonly size: number;
+  /** How many files it holds, links among them; 1 for a file. */
+  public readonly files: number;
+  /** When a file of it last changed, in milliseconds since the Unix epoch; 0 without files. */
+  public readonly changedAt: number;
+  /** When anything in it was last written, moved there or renamed, in milliseconds since the Unix epoch. */
+  public readonly touchedAt: number;
+  /** Whether everything in it was counted; not when something can't be read or lies on another disk. */
+  public readonly isWhole: boolean;
+  public constructor(size: number, files: number, changedAt: number, touchedAt: number, isWhole: boolean);
+}
+
+/** The space checkpoints take, as the checkpoints module's service tells it. */
+export interface ICheckpointStorage {
+  /** Lists every folder that has checkpoints, the largest first. */
+  storageAsync(signal?: AbortSignal): Promise<StorageList>;
+}
+
+/** The files in TeamRun's data folder that belong to no chat, for the person. */
+export interface IUnusedFilesService {
+  /** Reads and counts the items of one kind; what can't be told to belong to no chat is left out. */
+  readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
+  /** Moves the named items to the trash, each only while it still belongs to no chat. */
+  cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
+  /** Lists the checkpoints that belong to no project, chat or folder TeamRun knows, the largest first. */
+  listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+}
+
+/**
+ * Reads where paths really lead, one path at a time, each within `Resources.folderCheckDeadline`. A path that doesn't answer in time, such as one
+ * on a disconnected drive, counts as it is written and isn't read again until that read ends; the others are read as before, until
+ * `Resources.maximumUnansweredPlaces` reads are held, which leaves the next ones unread.
+ */
+export declare class RealPlaces {
+  /**
+   * @param followAsync Follows a path's links; the system's own unless another is given.
+   * @param timer The timer the deadline runs on, Node's own unless another is given.
+   */
+  public constructor(followAsync?: (path: string) => Promise<string>, timer?: ITimer);
+  /**
+   * Reads where a path really leads. Gives the path as it is written when it can't be read or doesn't answer in time, and `null` when it wasn't
+   * read, because too many others don't answer.
+   */
+  public readAsync(path: string): Promise<string | null>;
+}
+
+/** Answers from the data folder and the database at each call, and keeps nothing. */
+export declare class UnusedFilesService implements IUnusedFilesService {
+  /**
+   * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
+   * @param checkpoints The checkpoints' storage; without it none are listed.
+   * @param startedAt When TeamRun started, in milliseconds since the Unix epoch: what was written since then is left out.
+   * @param log Where an item the trash failed on is noted, without its name.
+   * @param places Reads where the used folders really are, again before each item of a move.
+   */
+  public constructor(context: DatabaseContext, trash: IScratchTrash | null, checkpoints: ICheckpointStorage | null, startedAt: number, log?: ILog | null,
+    places?: RealPlaces);
+  public readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
+  public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
+  public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+}
+
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
 export declare class ScratchMeter {
   /** Creates a meter that waits by a timer, Node's own unless another is given. */
@@ -21414,12 +21499,14 @@ export declare class ScratchMeter {
    * A count whose disk answers nothing for 30 seconds fails with `Unavailable`, and the next one starts.
    */
   public measureAsync(path: string, signal?: AbortSignal): Promise<number>;
+  /** Counts as `measureAsync` does, and also the files and when they changed. */
+  public countFilesAsync(path: string, signal?: AbortSignal): Promise<CountedFiles>;
   /** Reads what is at a path, a link itself, or `null` when it can't be read. */
   public static statAsync(path: string): Promise<Stats | null>;
   /** Whether a folder can be read and holds something. */
   public static holdsAsync(folder: string): Promise<boolean>;
-  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then. */
-  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void>;
+  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then, and gives `false`. */
+  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<boolean>;
 }
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
