@@ -26,6 +26,7 @@ import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexA
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ChosenAppServerProgram } from "../../fixtures/chosen-app-server-program.fixture.js";
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { CodexModelListRecording } from "../../fixtures/codex-model-list.recording.js";
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { CountingMcpServer } from "../../fixtures/counting-mcp-server.fixture.js";
@@ -6673,12 +6674,9 @@ export class CodexAdapterTests {
   public async listsTheContextItsModelServerRunsKeepsAChosenModelAndSaysWhenTheServerIsDownAsync(): Promise<void> {
     await using host = new CodexTestHost();
     await using server = await LocalChatServer.start();
-    const gone = await LocalChatServer.start();
-    const address = gone.address;
-    await gone[Symbol.asyncDispose]();
     const adapter = host.createAdapter();
     const provider = host.createProvider().withServerAddress(server.address);
-    const down = host.createProvider("acc-2", "other").withServerAddress(address);
+    const down = host.createProvider("acc-2", "other").withServerAddress(ClosedPort.address);
     const defaulted = new RecordingTurnListener();
     const chosen = new RecordingTurnListener();
     const sized = new RecordingTurnListener();
@@ -6893,10 +6891,7 @@ export class CodexAdapterTests {
   @TestMethod
   public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
     await using host = new CodexTestHost();
-    const gone = await LocalChatServer.start();
-    const address = gone.address;
-    await gone[Symbol.asyncDispose]();
-    const provider = host.createProvider().withServerAddress(address);
+    const provider = host.createProvider().withServerAddress(ClosedPort.address);
     const missing = host.createAdapter(host.environment, null);
     const adapter = host.createAdapter();
     const rename = new TurnRequest(provider, host.directory.path, "/rename Parser fixes", new RequestedSettings("codex", null, null), "missing", [], null,

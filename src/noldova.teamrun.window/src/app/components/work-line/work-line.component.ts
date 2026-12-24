@@ -239,7 +239,7 @@ export class WorkLineComponent {
   protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
   protected readonly needsWorkRow: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
     || this.showsWork() && (this.isNamed() || !Object.isNull(this.statsLabel())));
-  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
+  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages(), this.part()?.joinedStart) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));

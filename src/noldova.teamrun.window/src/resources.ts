@@ -63,6 +63,7 @@ export class Resources {
   public static readonly nameActiveRowClass: string = "name-active";
   public static readonly waitsForTurnRowClass: string = "waits-for-turn";
   public static readonly foldsLineRowClass: string = "folds-line";
+  public static readonly yieldsButtonsRowClass: string = "yields-buttons";
   public static readonly yieldsTimeRowClass: string = "yields-time";
   public static readonly lastRowRowClass: string = "last-row";
   public static readonly afterLineRowClass: string = "after-line";
@@ -88,7 +89,8 @@ export class Resources {
   public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
   public static readonly lightWorkedSelector: string = ".name-fit";
   public static readonly lightMinimumSelector: string = ".name-minimum > span";
-  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby"];
+  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby", "data-nol-fills-above"];
+  public static readonly lightLeftClass: string = "nol-markdown-gradual";
   public static readonly dateTimeAttribute: string = "datetime";
   public static readonly labelAttribute: string = "aria-label";
   public static readonly workedAttribute: string = "data-worked";
@@ -404,6 +406,8 @@ export class Resources {
   public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly otherRowId: string = "other-row";
+  public static readonly focusVisibleSelector: string = ":focus-visible";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
   public static readonly statsButtonSelector: string = ".stats-button";
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];

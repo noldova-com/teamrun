@@ -19,6 +19,7 @@ import {
   Injector,
   input,
   type InputSignal,
+  linkedSignal,
   type OnInit,
   output,
   type OutputEmitterRef,
@@ -204,10 +205,15 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   public readonly ownerRows: InputSignal<SourceRows | null> = input<SourceRows | null>(null);
   public readonly replyRow: InputSignal<number | null> = input<number | null>(null);
   public readonly isReaderAtEnd: InputSignal<boolean> = input<boolean>(true);
+  public readonly opensAtEnd: InputSignal<boolean> = input<boolean>(false);
   public readonly flashReady: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = MessageRowRules.linkSchemes;
+  protected readonly beginsAtEnd: Signal<boolean> = linkedSignal<boolean, boolean>({
+    source: () => this.opensAtEnd(),
+    computation: (opensAtEnd, previous) => opensAtEnd || (previous?.value ?? false)
+  });
   protected readonly rowClassNames: Signal<string> = computed(() => this.rowClasses().join(Resources.classSeparator));
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly compact: ButtonSize = ButtonSize.Compact;

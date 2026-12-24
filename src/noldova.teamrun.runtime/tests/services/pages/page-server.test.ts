@@ -155,11 +155,14 @@ export class PageServerTests {
     using harness = new PagesHarness();
     harness.file("a.html", "<p>a</p>");
     const id = await harness.showAsync();
+    const server = createServer();
+    const first = new Pages(harness.connection, harness.data, harness.host, harness, server);
     const serving = new PagesServing();
-    await harness.pages.serveAsync(serving, new ManualTimer());
+    await first.serveAsync(serving, new ManualTimer());
     const before = (await PageServerTests.openAsync(serving, id, null)).address;
-    await harness.pages.closeAsync();
-    const closed = await Assert.throwsAsync(() => PagesServing.getAsync(before), Error);
+    const wasListening = server.listening;
+    await first.closeAsync();
+    const isListening = server.listening;
 
     const pages = harness.restart(harness.database);
     const again = new PagesServing();
@@ -167,7 +170,7 @@ export class PageServerTests {
     try {
       const after = (await PageServerTests.openAsync(again, id, null)).address;
 
-      Assert.isTrue(closed.message.length > 0);
+      Assert.areEqual("true,false", [wasListening, isListening].join());
       Assert.areNotEqual(new URL(before).searchParams.get("k"), new URL(after).searchParams.get("k"));
       Assert.areEqual(200, (await PagesServing.getAsync(after)).status);
     }
