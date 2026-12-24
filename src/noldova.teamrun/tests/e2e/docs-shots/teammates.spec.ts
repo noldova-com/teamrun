@@ -17,7 +17,7 @@ import { test } from "../fixtures/teamrun-app.fixture.ts";
 
 test("the teammates page's shots: the Teammates tab, Edit teammate for Reviewer, its Model list, a custom context window, a chat's own mode and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
-  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
   const members = team.panel.getByRole("group", { name: "Chat members", exact: true });
   await expect(members.getByRole("button", { name: DocsTeam.REVIEWER, exact: true })).toBeVisible({ timeout: 60_000 });

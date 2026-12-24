@@ -37,7 +37,7 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
   async ({ app }) => {
     const scene = new DocsScene().reply(ChatFlow.BUILD, ChatFlow.BUILT, ChatFlow.STEPS).reply(ChatFlow.REVIEW, ChatFlow.REVIEWED)
       .command(ChatFlow.TESTS, "npm test", "Two tests fail.");
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     const team = await DocsTeam.seedAsync(app, page, scene);
     scene.variablesIn(app.work);
 

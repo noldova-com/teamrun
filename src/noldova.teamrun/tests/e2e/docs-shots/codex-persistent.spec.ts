@@ -27,7 +27,7 @@ class CodexPersistent {
 
 test("the providers page's Codex shots: the Persistent effort's note in the Model and effort menu, and a reply's wait line", async ({ app }) => {
   const scene = new DocsScene().reply(CodexPersistent.ASK, CodexPersistent.DONE, CodexPersistent.ITEMS);
-  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
   scene.variablesIn(app.work);
 

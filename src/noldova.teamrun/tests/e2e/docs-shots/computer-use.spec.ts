@@ -50,7 +50,7 @@ test("the computer use page's shots: a teammate's card asking to control TextEdi
     test.skip(process.platform !== "darwin", "The computer use shots are taken on macOS");
     const request = new DocsTool("computer_request_apps", { apps: ComputerUse.APPS, reason: ComputerUse.REASON });
     const scene = new DocsScene().tools(ComputerUse.ASK, [request], ComputerUse.DONE);
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     const team = await DocsTeam.seedAsync(app, page, scene);
     await ComputerUse.turnOnAsync(page);
     await DocsTeam.openAsync(page, DocsTeam.CHAT);

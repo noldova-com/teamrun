@@ -18,7 +18,7 @@ import { test } from "../fixtures/teamrun-app.fixture.ts";
 test("the organization pages' shots: the tree, the Explorer, the canvas controls, Cards show, a card's details, a team message, one teammate and editing",
   async ({ app }) => {
     const scene = new DocsScene();
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     await DocsTeam.seedAsync(app, page, scene);
 
     const explorer = page.getByRole("tree", { name: "Organizations", exact: true });
