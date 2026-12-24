@@ -27,12 +27,16 @@ export class OpeningTimes {
     return Math.max(...this.times);
   }
 
+  public get isReached(): boolean {
+    return Number.isFinite(this.median);
+  }
+
   public isClearlySlowerThan(earlier: OpeningTimes): boolean {
     return this.median - earlier.median >= OpeningTimes.SLOWER_MILLISECONDS && this.median >= earlier.median * OpeningTimes.SLOWER_SHARE;
   }
 
   public toString(): string {
-    return this.median === Number.POSITIVE_INFINITY ? OpeningTimes.MISSED : `${OpeningTimes.format(this.median)} (${OpeningTimes.format(this.slowest)})`;
+    return !this.isReached ? OpeningTimes.MISSED : `${OpeningTimes.format(this.median)} (${OpeningTimes.format(this.slowest)})`;
   }
 
   private static format(milliseconds: number): string {

@@ -45,6 +45,8 @@ export class OpeningStart {
   public async measureAsync(): Promise<ReadonlyMap<string, number | null>> {
     const times = new Map<string, number | null>();
     await delay(OpeningStart.AFTER_START);
+    if (await this.tabs.count() > 0)
+      throw new ProfileException("A chat is still open from an earlier start, so its next opening wouldn't be the first.");
     times.set(OpeningTable.FIRST, await this.openAsync());
     await delay(OpeningStart.SETTLE);
     times.set(OpeningTable.JUMP, await this.jumpAsync());
@@ -55,6 +57,11 @@ export class OpeningStart {
     await delay(OpeningStart.SETTLE);
     await this.closeTabsAsync();
     return times;
+  }
+
+  public async closeLeftTabsAsync(): Promise<void> {
+    await delay(OpeningStart.AFTER_START);
+    await this.closeTabsAsync();
   }
 
   private async openAsync(): Promise<number | null> {
@@ -80,7 +87,7 @@ export class OpeningStart {
   }
 
   private async closeTabsAsync(): Promise<void> {
-    const tabs = this.app.frame.locator(OpeningStart.TABS);
+    const tabs = this.tabs;
     for (let index = 0; index < OpeningStart.TAB_LIMIT && await tabs.count() > 0; index++) {
       await tabs.first().click({ button: "middle" });
       await delay(OpeningStart.SHORT_SETTLE);
@@ -127,6 +134,10 @@ export class OpeningStart {
 
   private titleOf(title: string): Locator {
     return this.app.frame.locator(OpeningStart.TITLES).filter({ hasText: new RegExp(`^\\s*${title}\\s*$`, "u") }).first();
+  }
+
+  private get tabs(): Locator {
+    return this.app.frame.locator(OpeningStart.TABS);
   }
 
   private get viewport(): Locator {

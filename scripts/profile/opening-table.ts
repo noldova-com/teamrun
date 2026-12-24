@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { OpeningChat } from "./opening-chat.ts";
 import { OpeningTimes } from "./opening-times.ts";
+import { ProfileException } from "./profile.exception.ts";
 
 export class OpeningTable {
   public static readonly FIRST: string = "first opening";
@@ -32,8 +35,29 @@ export class OpeningTable {
     this.timesOf(isReleased, chat, action).add(milliseconds);
   }
 
-  public get slower(): readonly string[] {
-    return OpeningChat.ALL.flatMap(chat => OpeningTable.ACTIONS.filter(t => this.isSlower(chat, t)).map(t => `${chat.pairs * 2} messages, ${t}`));
+  public get isHoldingRelease(): boolean {
+    return this.unmeasured.length > 0 || this.slower.length > 0;
+  }
+
+  public get verdict(): string {
+    const lines = [
+      ...OpeningTable.sentence("Not measured, since neither version showed the newest message, so it holds the release", this.unmeasured),
+      ...OpeningTable.sentence("Clearly slower, so it holds the release", this.slower),
+      ...OpeningTable.sentence("Not compared, since neither version reached the first message in time", this.uncompared)
+    ];
+    return (this.isHoldingRelease ? lines : ["Nothing that was compared is clearly slower.", ...lines]).join("\n");
+  }
+
+  private get slower(): readonly string[] {
+    return this.namesOf(OpeningTable.ACTIONS, (chat, t) => this.isSlower(chat, t));
+  }
+
+  private get unmeasured(): readonly string[] {
+    return this.namesOf([OpeningTable.FIRST, OpeningTable.AGAIN], (chat, t) => this.isReachedByNeither(chat, t));
+  }
+
+  private get uncompared(): readonly string[] {
+    return this.namesOf([OpeningTable.JUMP], (chat, t) => this.isReachedByNeither(chat, t));
   }
 
   public toString(): string {
@@ -43,12 +67,27 @@ export class OpeningTable {
     return [`| Chat | Median (slowest) of | ${this.released} | this version | |`, "| --- | --- | --- | --- | --- |", ...rows].join("\n");
   }
 
+  private namesOf(actions: readonly string[], matches: (chat: OpeningChat, action: string) => boolean): readonly string[] {
+    return OpeningChat.ALL.flatMap(chat => actions.filter(t => matches(chat, t)).map(t => `${chat.pairs * 2} messages, ${t}`));
+  }
+
+  private isReachedByNeither(chat: OpeningChat, action: string): boolean {
+    return !this.timesOf(true, chat, action).isReached && !this.timesOf(false, chat, action).isReached;
+  }
+
   private isSlower(chat: OpeningChat, action: string): boolean {
     return this.timesOf(false, chat, action).isClearlySlowerThan(this.timesOf(true, chat, action));
   }
 
   private timesOf(isReleased: boolean, chat: OpeningChat, action: string): OpeningTimes {
-    return this.times.get(OpeningTable.keyOf(isReleased, chat, action))!;
+    const times = this.times.get(OpeningTable.keyOf(isReleased, chat, action));
+    if (Object.isUndefined(times))
+      throw new ProfileException(`The table has no row for "${action}".`);
+    return times;
+  }
+
+  private static sentence(start: string, names: readonly string[]): readonly string[] {
+    return names.length === 0 ? [] : [`${start}: ${names.join("; ")}.`];
   }
 
   private static keyOf(isReleased: boolean, chat: OpeningChat, action: string): string {

@@ -72,9 +72,8 @@ export class OpeningComparison {
       await folders.removeAsync(work);
     }
     await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n`);
-    const verdict = table.slower.length === 0 ? "Nothing is clearly slower." : `Clearly slower, so it holds the release: ${table.slower.join("; ")}.`;
-    this.output.write(`\n${table}\n\n${verdict}\n`);
-    return table.slower.length === 0 ? 0 : 1;
+    this.output.write(`\n${table}\n\n${table.verdict}\n`);
+    return table.isHoldingRelease ? 1 : 0;
   }
 
   private async measureTwiceAtMostAsync(version: OpeningVersion, chat: OpeningChat, start: number, table: OpeningTable): Promise<void> {
@@ -83,7 +82,18 @@ export class OpeningComparison {
     }
     catch (error) {
       this.log(`start ${start} failed, so it runs once more: ${String(error)}`);
+      await this.closeTabsAsync(version, chat);
       await this.measureAsync(version, chat, start, table);
+    }
+  }
+
+  private async closeTabsAsync(version: OpeningVersion, chat: OpeningChat): Promise<void> {
+    const app = await version.startAsync();
+    try {
+      await new OpeningStart(app, chat).closeLeftTabsAsync();
+    }
+    finally {
+      await app.stopAsync();
     }
   }
 
