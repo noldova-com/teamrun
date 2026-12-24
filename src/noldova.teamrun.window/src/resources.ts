@@ -75,6 +75,7 @@ export class Resources {
   public static readonly nameTextSelector: string = ".name-text";
   public static readonly lightTimeSelector: string = ".nol-message-time";
   public static readonly lightStatsSelector: string = ".stats-button:not(.nol-icon-button)";
+  public static readonly lightStatsMeasuredSelector: string = "[style*='--nol-teamrun-stats-width:']";
   public static readonly lightLabelSelector: string = ".nol-message-label";
   public static readonly lightCopySelector: string = ".nol-message-copy";
   public static readonly lightTextSelector: string = ".nol-markdown-blocks";

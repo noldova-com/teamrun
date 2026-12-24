@@ -64,16 +64,16 @@ describe("LightRowsService", () => {
     const first = rows.draw(Required.of(looks.at(0)), "label-2", []);
     leave.forEach(t => t());
     await HistoryView.renderedFrameAsync();
-    rows.offer(row.model(true, Required.of(looks.at(-1))));
+    const leaveLast = rows.offer(row.model(true, Required.of(looks.at(-1))));
 
     expect(first).not.toBeNull();
     expect(rows.draw(Required.of(looks.at(-1)), "label-2", [])).not.toBeNull();
     expect(looks.flatMap((t, i) => Object.isNull(rows.draw(t, "label-2", [])) ? [i] : [])).toEqual([1]);
-    expect(rows["shells"].size).toBe(Resources.lightCopyLimit);
 
+    leaveLast();
     TestBed.resetTestingModule();
 
-    expect(rows["shells"].size).toBe(0);
+    expect(rows.draw(Required.of(looks.at(-1)), "label-2", [])).toBeNull();
   });
 
   it("keeps its copies while only the chat's height changes, and drops them with its width", async () => {
@@ -116,10 +116,12 @@ describe("LightRowsService", () => {
 
         TestBed.resetTestingModule();
         await HistoryView.renderedFrameAsync();
-        rows.offer(row.model(true));
+        const model = row.model(true);
+        const look = vi.spyOn(model, "look");
+        rows.offer(model);
         chat.dispatchEvent(new Event(type));
 
-        expect(rows["shells"].size).toBe(0);
+        expect(look).not.toHaveBeenCalled();
       }
       finally {
         chat.remove();

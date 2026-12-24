@@ -775,6 +775,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `LightRowsService` copies a full row the chat already shows and that has the same shape, `LightRowLook.shape`, and changes its texts, time and classes; the message's text comes from the kit's `MarkdownLightText`.
   When a person turns the wheel, presses or uses a key in the chat, and while light rows are drawn, it looks through the full rows on the page, at most once a frame, and copies each shape it has no copy of.
   A full row counts as soon as it is rendered, since a fast drag can take it off the page before the next frame.
+  One that shows its tokens in words waits until their width is set, since its header seems to have more room before.
   So the rows in view as a scroll starts are copied before they leave, a later row can be drawn light when no full one is on the page any more, and opening a chat copies nothing.
   It drops all copies when the chat's width, theme or text size changes and when the chat closes.
   It keeps at most 64 copies, `lightCopyLimit`, and drops the one drawn from longest ago first.
