@@ -93,6 +93,7 @@ import type {
   ITurnToolSession,
   ITurnToolSessions,
   IWindowsService,
+  KnownDrives,
   ProviderKindRegistry,
   RememberedAppGrant,
   RequestDispatcher,
@@ -4982,9 +4983,11 @@ export declare class RuntimePart implements IRuntimePart {
    * When it can't listen, the part writes a line to its log and goes on without it, and every teammate's turn fails,
    * saying so.
    * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
+   * @param drives Knows where Windows' drives lead; `KnownDrives.shared` by default. The part starts it as it activates and stops it as it
+   * deactivates.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer, drives?: KnownDrives);
 
   /**
    * Returns the command or method handler registered under the name.

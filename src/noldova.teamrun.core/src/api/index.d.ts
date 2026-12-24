@@ -13506,9 +13506,10 @@ export declare class DriveTargets {
    * @param executeAsync Runs a program and gives what it printed; `DriveTargets.runAsync` by default.
    * @param systemRoot Windows' own folder; `DriveTargets.systemRootOf` this process's environment by default.
    * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
+   * @param stopped Ends every question as soon as it aborts, with the program that asks, and starts none after that; by default nothing does.
    */
   public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
-    limit?: number);
+    limit?: number, stopped?: AbortSignal | null);
 
   /**
    * Runs a program without a shell.
@@ -13599,25 +13600,35 @@ export declare class DriveList {
 
 /**
  * Where this computer's drives lead, read ahead, so code that can't wait can tell before it looks at a path. On Windows only; elsewhere it reads
- * nothing.
+ * nothing. It asks Windows only between `start` and `stop`, which the runtime part calls, so that no program it asks with outlives the part.
  */
 export declare class KnownDrives {
   /**
-   * The drives the whole runtime uses.
+   * The drives the whole runtime uses, started and stopped by the runtime part.
    */
   public static readonly shared: KnownDrives;
 
   /**
    * Initializes the drives, none of them known but Windows' own.
-   * @param listAsync Lists the drives; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
+   * @param listAsync Lists the drives until its signal aborts; `DriveTargets.listAsync` within `Resources.driveListLimit` by default.
    * @param platform The platform, as `process.platform` names it, which it is by default.
    * @param systemRoot Windows' own folder, whose drive is always one of this computer; `DriveTargets.systemRootOf` this process's environment by default.
    * @param now Gives the time in milliseconds; a clock that never goes back by default.
-   * @param isLocalAsync Tells whether a drive the list lacks is one of this computer, or `null` without an answer;
+   * @param isLocalAsync Tells, until its signal aborts, whether a drive the list lacks is one of this computer, or `null` without an answer;
    * `DriveTargets.isLocalAsync` within `Resources.driveKindLimit` by default.
    */
-  public constructor(listAsync?: () => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
-    isLocalAsync?: (letter: string) => Promise<boolean | null>);
+  public constructor(listAsync?: (stopped: AbortSignal) => Promise<DriveList>, platform?: string, systemRoot?: string, now?: () => number,
+    isLocalAsync?: (letter: string, stopped: AbortSignal) => Promise<boolean | null>);
+
+  /**
+   * Lets it ask Windows from now on. It asks nothing yet, and does nothing when it's started already or off Windows.
+   */
+  public start(): void;
+
+  /**
+   * Ends the questions that run, with the programs that ask them, and forgets the drives. It asks nothing until it's started again.
+   */
+  public stop(): void;
 
   /**
    * Gives a drive as last read, without waiting, and starts to learn it as `learnAsync` does.
@@ -13635,8 +13646,8 @@ export declare class KnownDrives {
   public learnAsync(letter: string): Promise<void>;
 
   /**
-   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds. A read that fails
-   * leaves no drive known.
+   * Starts to read the drives again, unless a read is running or started within the last `Resources.driveListAge` milliseconds, or it isn't
+   * started. A read that fails leaves no drive known.
    * @returns A promise that settles once the running read ends, at once when none runs; it never fails.
    */
   public refreshAsync(): Promise<void>;

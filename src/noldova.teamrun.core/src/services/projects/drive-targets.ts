@@ -20,12 +20,15 @@ export class DriveTargets {
   private readonly executeAsync: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>;
   private readonly systemFolder: string;
   private readonly limit: number;
+  private readonly stopped: AbortSignal | null;
 
   public constructor(executeAsync: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string> = DriveTargets.runAsync,
-    systemRoot: string = DriveTargets.systemRootOf(process.env), limit: number = Resources.driveQuestionLimit) {
+    systemRoot: string = DriveTargets.systemRootOf(process.env), limit: number = Resources.driveQuestionLimit,
+    stopped: AbortSignal | null = null) {
     this.executeAsync = executeAsync;
     this.systemFolder = win32.join(systemRoot, Resources.windowsSystemFolderName);
     this.limit = limit;
+    this.stopped = stopped;
   }
 
   public static async runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string> {
@@ -37,7 +40,7 @@ export class DriveTargets {
   }
 
   public async findAsync(letter: string): Promise<string | null> {
-    const ending = AbortSignal.timeout(this.limit);
+    const ending = this.endingOf();
     const target = (await this.findSubstitutedAsync(ending)).get(letter) ?? await this.findMappedAsync(letter, ending);
     if (!Object.isNull(target) && Resources.unprintedPathPattern.test(target))
       throw new Error(Resources.formatDriveTargetUnreadable(letter));
@@ -45,7 +48,7 @@ export class DriveTargets {
   }
 
   public async listAsync(): Promise<DriveList> {
-    const ending = AbortSignal.timeout(this.limit);
+    const ending = this.endingOf();
     const [local, mapped, substituted] = await Promise.all([
       this.findLettersAsync(Resources.volumesFileName, [], Resources.volumeDrivePattern, ending).catch(() => null),
       this.findAllMappedAsync(ending).catch(() => null),
@@ -66,10 +69,15 @@ export class DriveTargets {
 
   public async isLocalAsync(letter: string): Promise<boolean | null> {
     const kind = (await this.askAsync(Resources.driveKindFileName, [...Resources.driveKindArguments, Resources.formatDriveKindQuestion(letter)],
-      AbortSignal.timeout(this.limit))).trim();
+      this.endingOf())).trim();
     if (kind === Resources.networkDriveKind)
       return false;
     return Resources.localDriveKindPattern.test(kind) ? true : null;
+  }
+
+  private endingOf(): AbortSignal {
+    const limit = AbortSignal.timeout(this.limit);
+    return Object.isNull(this.stopped) ? limit : AbortSignal.any([limit, this.stopped]);
   }
 
   private async findSubstitutedAsync(ending: AbortSignal): Promise<ReadonlyMap<string, string>> {
@@ -99,7 +107,8 @@ export class DriveTargets {
     }
   }
 
-  private askAsync(file: string, args: readonly string[], signal: AbortSignal): Promise<string> {
+  private async askAsync(file: string, args: readonly string[], signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted();
     return this.executeAsync(win32.join(this.systemFolder, file), args, { cwd: this.systemFolder, encoding: Resources.utf8Encoding, signal, windowsHide: true });
   }
 }
