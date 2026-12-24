@@ -379,6 +379,8 @@ export class ChatStoreService {
   private selectionGeneration: number = 0;
   private openTicket: number = 0;
   private shownOpenTicket: number = 0;
+  private messageOpenTicket: number = 0;
+  private messageOpenConversationId: string | null = null;
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
   private selectedWindow: ConversationWindow | null = null;
@@ -1032,9 +1034,29 @@ export class ChatStoreService {
   }
 
   public async showMessage(hit: ChatSearchHit, text: string | null = null): Promise<void> {
-    await this.selectConversation(hit.chatId);
-    if (!Object.isNull(hit.messageId) && !Object.isNull(hit.sequence) && hit.chatId === this.selectedConversationId() && this.isHistoryLoaded(hit.chatId))
+    if (Object.isNull(hit.messageId) || Object.isNull(hit.sequence)) {
+      await this.selectConversation(hit.chatId);
+      return;
+    }
+    await this.selectForMessage(hit.chatId);
+    if (hit.chatId === this.selectedConversationId() && this.isHistoryLoaded(hit.chatId))
       this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
+  }
+
+  public async selectForMessage(conversationId: string): Promise<void> {
+    const ticket = ++this.messageOpenTicket;
+    this.messageOpenConversationId = conversationId;
+    try {
+      await this.selectConversation(conversationId);
+    }
+    finally {
+      if (ticket === this.messageOpenTicket)
+        this.messageOpenConversationId = null;
+    }
+  }
+
+  public opensAtMessage(conversationId: string): boolean {
+    return this.messageOpenConversationId === conversationId || this.focus()?.conversationId === conversationId;
   }
 
   public rememberPosition(conversationId: string, position: ReadingPosition | null): void {

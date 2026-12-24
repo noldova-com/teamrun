@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatSearchHit, DetailKind, MessageStatus, MethodName, PersonFlag, WaitingMessagesPayload } from "@noldova/teamrun.protocol";
 
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
-import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { ConversationActions } from "../../../../src/app/services/conversation-actions";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OpeningFrames } from "../../../fixtures/opening-frames.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -41,26 +42,52 @@ describe("HistoryComponent with a very long last reply", () => {
       expect(Required.of(frames[0]).paragraphs).toBeLessThan(count);
       expect(Math.max(...frames.map(t => t.end)) - Math.min(...frames.map(t => t.end))).toBeLessThan(1);
       expect(Math.abs(feed.view.fromEnd())).toBeLessThan(1);
+      expect(reply.beginsAtEnd()).toBe(true);
     }
   });
 
-  for (const [kind, prepare] of Object.entries({
-    "at the place the person left": (): void => feed.view.store().rememberPosition("c1", new ReadingPosition("m1", 1, 3_000)),
-    "at the reply a search found": (): void => feed.view.store().focusMessage(new MessageFocus("c1", "m1", 1))
-  })) {
-    it(`draws the reply whole at once when the chat opens ${kind}`, async () => {
-      feed.reply(long, 0);
-      prepare();
-      const reply = new OpeningFrames(feed.view, "m1");
+  it("draws the reply whole at once when the chat opens at the place the person left", async () => {
+    feed.reply(long, 0);
+    feed.view.store().rememberPosition("c1", new ReadingPosition("m1", 1, 3_000));
+    const reply = new OpeningFrames(feed.view, "m1");
 
-      const frames = await reply.recordAsync(async () => {
-        await feed.openAsync();
-        await wholeAsync(reply);
-      });
-
-      expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+    const frames = await reply.recordAsync(async () => {
+      await feed.openAsync();
+      await wholeAsync(reply);
     });
-  }
+
+    expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+  });
+
+  for (const [kind, showAsync] of Object.entries({
+    "a search found": (): Promise<void> => ConversationActions.show(feed.context, feed.view.store(),
+      new ChatSearchHit("c1", "p1", "Chat", "m1", "Paragraph 0.", SampleData.timestamp, 1), "Paragraph 0."),
+    "a flag names": (): Promise<void> => ConversationActions.showFlagAsync(feed.context, feed.view.store(),
+      new PersonFlag("f1", "c1", null, "m1", 1, "Which trip?", SampleData.timestamp))
+  }))
+    for (const isDrawnFirst of [true, false]) {
+      it(`draws the reply ${kind} whole at once, never to begin at its end, when it is known ${isDrawnFirst ? "after" : "before"} the chat's rows are drawn`, async () => {
+        const waiting = new DeferredResponse();
+        const answer = (): void => waiting.resolve(new WaitingMessagesPayload("c1", []).toJson());
+        feed.reply(long, 0);
+        feed.context.answer(MethodName.WaitingMessageList, () => waiting.promise);
+        await feed.view.store().initialize();
+        const reply = new OpeningFrames(feed.view, "m1");
+        if (!isDrawnFirst)
+          answer();
+
+        const frames = await reply.recordAsync(async () => {
+          const shown = showAsync();
+          const opened = feed.openAsync();
+          await wholeAsync(reply);
+          answer();
+          await Promise.all([shown, opened]);
+        });
+
+        expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
+        expect(reply.beginsAtEnd()).toBe(false);
+      });
+    }
 
   it("draws a long reply above the last one whole at once", async () => {
     feed.reply(long, 0).own("Thanks.", 1).reply("You're welcome.", 1);

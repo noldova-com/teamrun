@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { By } from "@angular/platform-browser";
+
+import { HistoryMessageComponent } from "../../src/app/components/history-message/history-message.component";
 import { HistoryView } from "./history-view.fixture";
 import { OpeningFrame } from "./opening-frame.fixture";
 
@@ -29,6 +32,11 @@ export class OpeningFrames {
     }
     await opened;
     return frames;
+  }
+
+  public beginsAtEnd(): boolean {
+    return this.view.fixture().debugElement.queryAll(By.directive(HistoryMessageComponent))
+      .map(t => t.injector.get(HistoryMessageComponent)).some(t => t.message().id === this.messageId && t["beginsAtEnd"]());
   }
 
   public frame(): readonly OpeningFrame[] {

@@ -94,6 +94,7 @@ export class HistoryComponent implements IRowReveal {
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
   private readonly isOpening: WritableSignal<boolean> = signal(false);
+  private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly isReaderAtEnd: WritableSignal<boolean> = signal(true);
@@ -116,8 +117,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly rows: WritableSignal<SourceRows | null> = signal(null);
   protected readonly lastRowId: Signal<string | undefined> = computed(() =>
     this.rows()?.lastShownWhere(t => this.groupActivity.isBlank(t) || this.isFoldedAway(t)));
-  protected readonly opensAtEnd: Signal<boolean> = computed(() => this.isOpening() && this.isReaderAtEnd()
-    && this.store.focus()?.conversationId !== this.chatId());
+  protected readonly opensAtEnd: Signal<boolean> = computed(() => this.isOpening() && this.isReaderAtEnd() && !this.opensAtMessage());
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
   protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
@@ -499,6 +499,7 @@ export class HistoryComponent implements IRowReveal {
 
   private start(source: ConversationHistorySource): void {
     this.isOpening.set(true);
+    this.opensAtMessage.set(this.store.opensAtMessage(this.chatId()));
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
       new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
