@@ -8,11 +8,12 @@
 
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { AttachmentContent, ContentClip, ContentRange, DetailKind, FileChangeSummary, type Message, MessageContentReadParams, MessageDetail, MessageStatus, MethodName,
   PlanStep, PlanStepStatus, ReplyPlan, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { Announcer, ThemeMode, ToolCallStatus } from "@noldova/ui.components.angular";
-import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
+import { MarkdownViewComponent, provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -690,6 +691,27 @@ describe("ActivityBlockComponent", () => {
     const element = PartReads.elementOf(render(new ReplyExpansion(), denied).nativeElement);
 
     expect(new CallRows(element).endings()).toEqual(["Denied", "Failed"]);
+  });
+
+  it("gives a text between the steps the same runs with each new version of the message, so its blocks aren't checked again", () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const text = new ActivityEntry(new MessageDetail(5, DetailKind.Text, "I look at the parser first.", null, SampleData.timestamp), null);
+    const block = render(new ReplyExpansion());
+    const show = (version: Message): void => {
+      block.componentRef.setInput("message", version);
+      block.componentRef.setInput("entries", [text, ...TestBed.inject(FormatterService).activity(version)]);
+      block.detectChanges();
+    };
+    const read = (): readonly unknown[] => {
+      const view: unknown = block.debugElement.query(By.css(".step-text")).componentInstance;
+      return view instanceof MarkdownViewComponent ? [view.shellRunOutputs(), view.shellRunStates()] : [];
+    };
+    show(message);
+    const first = read();
+    show(steps);
+
+    expect(first).toEqual([new Set(), new Map()]);
+    expect(read().map((t, i) => t === first[i])).toEqual([true, true]);
   });
 
   it("shows a long sub-agent result whole, as a reply's text, with no scrolling and no Show more", async () => {

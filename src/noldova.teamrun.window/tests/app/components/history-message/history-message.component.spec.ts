@@ -154,6 +154,7 @@ import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeCase } from "../../../fixtures/wake-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
+import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
 import { HistoryMessageComponent } from "../../../../src/app/components/history-message/history-message.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -1356,6 +1357,20 @@ describe("HistoryMessageComponent", () => {
       finally {
         await EmulatedMediaFixture.resetAsync();
       }
+    });
+
+    it("gives the open live step the same runs with each new version of the message", async () => {
+      render(running(ls));
+      await click(one(".step-live-toggle"));
+      const read = (): readonly unknown[] => {
+        const block: unknown = fixture.debugElement.query(By.css(".live-step-card")).componentInstance;
+        return block instanceof ActivityBlockComponent ? [block.runBlocks(), block.runStates()] : [];
+      };
+      const first = read();
+      await show(running(ls));
+
+      expect(first).toEqual([new Map(), new Map()]);
+      expect(read().map((t, i) => t === first[i])).toEqual([true, true]);
     });
 
     it("offers no list while its only step runs, stands the line for the run once a second step joins it, opens the run's list from the line, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
