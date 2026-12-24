@@ -28,6 +28,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeContentSource } from "../../fixtures/fake-content-source.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
+import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
 @TestClass
@@ -196,6 +197,34 @@ export class MissingValuesRepairTests {
   }
 
   @TestMethod
+  public async findsTheFoldersOfEveryReplyAgainOnceTheValueTheyShareIsBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const payload = { changes: [{ path: "api/a.ts", kind: "update", diff: MissingValuesRepairTests.SHARED }] };
+    for (const sequence of [1, 2])
+      await host.messages.insertAsync(MissingValuesRepairTests.replyOf(chat.id, sequence, "wrote", payload, DetailKind.FileChange));
+    await host.context.messageShortening.whenEndedAsync();
+    const whole = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const kept = await MissingValuesRepairTests.readContentsAsync(host);
+    await MissingValuesRepairTests.keepAsync(host);
+    await MissingValuesRepairTests.runAsync(host, MissingValuesRepairTests.loseAll);
+    await StoredFacts.forgetFoldersAsync(host.context.database.connection);
+    const without = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
+    const missing = MissingValuesRepairTests.findMissing(host);
+
+    await host.context.bringBackValuesAsync(missing, new FakeContentSource(), MissingValuesRepairTests.signal);
+    const lost = await StoredFacts.readFoldersAsync(host.context.database.connection);
+    await host.context.bringBackValuesAsync(missing, MissingValuesRepairTests.sourceOf(kept), MissingValuesRepairTests.signal);
+    const found = (await Promise.all(["reply-1", "reply-2"].map(t => host.messages.listWrittenFoldersAsync(chat.id, t)))).map(t => t.folders.join());
+
+    Assert.areEqual(join(project.rootPath, "api"), whole.join());
+    Assert.areEqual("", without.join());
+    Assert.areEqual("reply-1 []|reply-2 []", lost.replaceAll("\n", "|"));
+    Assert.areEqual([1, 2].map(() => join(project.rootPath, "api")).join(), found.join());
+  }
+
+  @TestMethod
   public async writesNoValueForAMessageThatNoLongerUsesIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [reply] = await MissingValuesRepairTests.addAsync(host, 1);
@@ -284,9 +313,9 @@ export class MissingValuesRepairTests {
     return StoredValues.restored(hash, state === "other" ? kept.get(other ?? "") ?? "" : state);
   }
 
-  private static replyOf(chatId: string, sequence: number, text: string, payload: JsonValue): Message {
+  private static replyOf(chatId: string, sequence: number, text: string, payload: JsonValue, kind: DetailKind = DetailKind.Command): Message {
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Command, text, payload, "t")],
+      [new MessageDetail(0, kind, text, payload, "t")],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t");
   }
 

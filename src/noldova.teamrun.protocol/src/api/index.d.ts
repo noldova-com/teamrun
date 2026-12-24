@@ -1263,7 +1263,7 @@ export declare enum MethodName {
   /**
    * Lists the folders of the files a chat's replies changed, each once, in the order the replies changed them, with a relative
    * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. With a `messageId`, lists only
-   * that reply's folders. Whole chats are read one after another, one the window shows (`isShown`) ahead of the others. Parameters:
+   * that reply's folders. Chats whose folders aren't known yet take turns, one the window shows (`isShown`) ahead of the others. Parameters:
    * `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a reply that isn't the chat's, lists none.
    */
   ChatWrittenFolders = "ChatWrittenFolders",

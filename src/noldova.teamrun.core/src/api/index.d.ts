@@ -5847,6 +5847,14 @@ export declare class Resources {
    * Saves a message's row of `messageFacts`, taking `MessageFacts.values`, and leaves a row that already says the same alone.
    */
   public static readonly saveMessageFacts: string;
+  /** The id of {@link WrittenFoldersMigration}. */
+  public static readonly writtenFoldersMigrationId: string;
+  /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
+  public static readonly addWrittenFolders: string;
+  /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
+  public static readonly writtenFoldersColumn: string;
+  /** Saves the folders of one message by its id, or null, which has them worked out again. */
+  public static readonly saveWrittenFolders: string;
   /** Removes a message's text from `messageText`, by the message's id. */
   public static readonly removeMessageText: string;
   /** Removes a message's text from `messageText`, by the message's id, unless it is the given text. */
@@ -5907,7 +5915,7 @@ export declare class Resources {
    */
   public static readonly firstSearchStepRows: number;
   /**
-   * Number of replies in the first step of a read of a chat's written folders, and the most a later step reads as the steps adapt to their time.
+   * Number of replies in the first step that saves the folders of a chat's older replies, and the most a later step reads as the steps adapt to their time.
    */
   public static readonly firstWrittenStepReplies: number;
   public static readonly maximumWrittenStepReplies: number;
@@ -6998,17 +7006,17 @@ export declare class Resources {
    */
   public static readonly selectTeammateDocumentReplies: string;
   /**
-   * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
-   * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
-   * a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages come
-   * after, and the most messages to read.
+   * A chat's messages whose JSON names a changed file and whose folders `messageFacts` doesn't hold yet, by id, in sequence order: it walks the
+   * chat's sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can
+   * name a file, its file changes and the tool calls with a file or notebook path. Its parameters are the chat's id, the sequence the messages
+   * come after, and the most messages to read.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
-   * One message of a chat, by its id, with its chat and working folder, and as JSON only the `details` that can name a file; its parameters
-   * are the chat's id and the message's id. A message of another chat gives no row.
+   * The saved folders of a chat's messages that may have changed a file, with the chat and its working folder, in sequence order, reading no
+   * message. Its parameters are the chat's id and the id of the one message to read, or null for all of them. A message of another chat gives no row.
    */
-  public static readonly selectChatWrittenReply: string;
+  public static readonly selectWrittenFolders: string;
   /**
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
@@ -14528,9 +14536,9 @@ export declare class MessagesService implements IMessagesService {
    * @param isShown Whether the window shows the chat, so its read goes ahead of the waiting ones; `false` by default.
    * @returns Each folder once, absolute, in the order the replies changed a file in it; a relative path is resolved against the chat's working folder,
    * and a moved file counts in both folders. None for an unknown chat, or a reply that isn't the chat's.
-   * @remarks A whole chat is read a few replies at a time through the messages' chat index, only the replies whose text names a changed file, and other
-   * work gets as much time after each step as it took. Such reads run one after another in the order they were asked for, a shown
-   * chat's first. With a reply, it is one query by its id, at once.
+   * @remarks It reads the folders each reply was saved with, and no message. Replies saved by a version that didn't keep them get theirs first, once:
+   * a few at a time, from the steps that can name a file, and other work gets as much time after each step as it took. Such chats
+   * take turns, a step each, a shown chat all of its steps first, so a large chat holds up no other, and a chat whose folders are all saved waits for none.
    */
   public listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
 
@@ -20263,6 +20271,32 @@ export declare class LimitPoolsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the column `writtenFolders` to `messageFacts`, reading no message: a chat's older replies get their folders when they are first asked for. */
+export declare class WrittenFoldersMigration extends SqlMigration {
+  /** Uses the fixed written folders migration id. */
+  public constructor();
+
+  /** Adds the column. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The folders of the files that steps changed, each once, in the order a file was last changed in it. */
+export declare class WrittenFolders {
+  /** Every folder, in order. */
+  public get all(): readonly string[];
+  /**
+   * The folders of the files the steps changed, as the JSON of a `ChatWrittenFolders`, each as the step names it: a relative one stays relative,
+   * since the chat's working folder can change. The chat's scratch folder is left out.
+   */
+  public static formatOf(details: readonly MessageDetail[]): string;
+  /**
+   * Adds a reply's folders after those of the replies before it.
+   * @param json What `formatOf` gave, or null for a reply whose folders aren't known, which adds none.
+   * @param base The chat's working folder, which a relative folder is resolved against.
+   */
+  public addStored(json: string | null, base: string): void;
+}
+
 /** Adds the `keptReplies` table, empty: one row for each reply that waits for an update, which the next start answers. */
 export declare class KeptRepliesMigration extends SqlMigration {
   /** Uses the fixed kept replies migration id. */
@@ -20328,6 +20362,8 @@ export declare class MessageFacts {
   public readonly hasSubAgent: number;
   public readonly hasRunningSubAgent: number;
   public readonly hasWrites: number;
+  /** The folders its steps wrote in, as `WrittenFolders.formatOf` gives them; null when no step names a file, or when a step couldn't be read. */
+  public readonly writtenFolders: string | null;
   public readonly isOpen: boolean;
   public readonly text: string | null;
   public constructor(message: Message);
@@ -20623,7 +20659,8 @@ export declare class MessageTable {
    */
   public moveAsync(chatId: string, moves: readonly MessageMove[], transaction: SqlTransaction): Promise<void>;
   /**
-   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed.
+   * Brings a missing stored value back in a transaction of its own and adds the message's `Update` to the change feed. Unless the value is lost, the
+   * folders the message wrote in count as not known, since they were worked out without its step, and the next one who asks works them out again.
    * @param messageId The message's id.
    * @param hash The value's hash.
    * @param content What to store, or `null` when there is nothing.
