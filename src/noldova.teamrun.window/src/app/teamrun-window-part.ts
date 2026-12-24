@@ -27,7 +27,6 @@ import { ViewPlace } from "./models/view-place";
 import { WorkDotDocument } from "./models/work-dot-document";
 import { AbilitySettingsRows } from "./services/ability-settings-rows";
 import { BackgroundTaskStoreService } from "./services/background-task-store.service";
-import { OrganizationCatalog } from "./services/organization-catalog";
 import { OrganizationFlowService } from "./services/organization-flow.service";
 import { OrganizationLayoutState } from "./services/organization-layout-state";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
@@ -110,18 +109,6 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/activity-view/activity-view.component").then(t => t.ActivityViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.changesViewName, Resources.changesTitle, Resources.changesViewIcon, DockSide.Bottom, true,
       () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, new ViewPlace(0, 20)));
-    context.registerCommand(new CommandContribution(Resources.showOrganizationCommand, Resources.showOrganizationTitle, Resources.organizationViewIcon, null, async () => {
-      const catalog = OrganizationCatalog.of(context);
-      const organization = await catalog.firstAsync();
-      if (!Object.isNull(organization))
-        context.openDocument(Resources.organizationDocumentName, organization.id, organization.name);
-      else if (!Object.isNull(catalog.loadError()))
-        context.openDocument(Resources.organizationDocumentName, Resources.organizationDocumentInstance, Resources.organizationTitle);
-      return null;
-    }, () => {
-      const catalog = OrganizationCatalog.of(context);
-      return !catalog.listed() || catalog.organizations().length > 0 || !Object.isNull(catalog.loadError());
-    }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, Resources.teammatesViewIcon,
       Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle));
     context.registerCommand(new CommandContribution(Resources.showProvidersCommand, Resources.showProvidersTitle, Resources.providersViewIcon, null, () => {
