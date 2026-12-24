@@ -47,6 +47,7 @@ describe("the providers page's full reset docs shots", () => {
     fixture = TestBed.createComponent(ProvidersViewComponent);
     element().style.width = "640px";
     element().style.zoom = "2";
+    element().style.backgroundColor = "var(--nol-panel)";
     fixture.autoDetectChanges();
   });
 
