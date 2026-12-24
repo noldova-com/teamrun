@@ -853,6 +853,7 @@ These Window tests take over 1 second:
 | `history-light-rows.spec.ts`: "keep the keyboard focus in the row it is in or goes to…" | 1.2 s, the median of 10 runs | It scrolls through 240 messages the same way, with the focus in a row, and gives the light rows 24 frames to become full. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
+| `history-waiting-words.spec.ts`: "leaves out the text first, then From…", three cases, and "keeps the time worked whole on an open line…", both cases | 2.7 s to 2.9 s | Each draws the chat at over 160 widths, 4 px apart, and measures the row at every one. |
 | `history-ended-rows.spec.ts`: "shows a cut name or department in full in a tooltip…" | 1.0 s | It hovers eleven cut names, departments and labels with the real pointer and waits for each tooltip. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
