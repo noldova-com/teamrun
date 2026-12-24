@@ -118,7 +118,8 @@ A name in the middle of a sentence only mentions that teammate: it starts no one
 A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
-Click **›** or press Enter on it to open a list with a row for each message and its time, such as **From Bob** and the reply's first words, and again to fold it.
+Click **›** or press Enter on it to open a list with a row for each message, such as **From Bob** and the reply's first words, and again to fold it.
+A row says its own time only when it differs from the line's.
 A short reply shows whole in its row; choose a longer one's **›** to read all of it, and again to fold it.
 A reply that failed or was stopped says so in its row, with the reason, such as **Bob · Failed: Out of disk**, also when the reply wrote nothing.
 Several replies that one stop ended share one row, such as **Bob · 3 replies stopped by you**, or the name of the teammate that stopped them.

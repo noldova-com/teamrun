@@ -24,7 +24,7 @@ LICENSE file in the root directory of this source tree.
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isRowHidden" [nolVirtualRowLight]="lightRowOf" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (rows.workLineOf(item); as run) {
         <nol-teamrun-work-line [run]="run" [headerGroups]="headerGroups()" [lines]="rows.work" [rows]="rows" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"
-          [class.ends-in-waiting]="rows.work.isWaitingShown(run)"
+          [class.ends-in-waiting]="rows.work.isWaitingShown(run)" [class.after-line]="previousEnd === resources.lineRowEnd"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (usageHandOffOf(item); as note) {
         <nol-teamrun-usage-hand-off-line class="note-row" [class.after-work]="isAfterWork(item, rows)" [note]="note" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
@@ -43,13 +43,15 @@ LICENSE file in the root directory of this source tree.
           [class.last-row]="item.id === lastRowId()" />
       } @else if (wakeOf(item); as received) {
         <nol-teamrun-wake-line [message]="item" [received]="received" [alone]="true" [labelId]="labelId" [nolVirtualRowEnd]="resources.lineRowEnd"
+          [class.after-folded]="previousEnd === resources.foldedRowEnd" [class.after-line]="previousEnd === resources.lineRowEnd" [class.after-work]="isAfterWork(item, rows)"
           [class.last-row]="item.id === lastRowId()" />
       } @else if (chatReplyOf(item); as received) {
         @let flashed = flashedRepliesOf(item, received);
         @for (reply of received.replies; track $index) {
           <nol-teamrun-reply-line [message]="item" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows"
             [labelId]="$first ? labelId : null" [nolVirtualRowEnd]="resources.lineRowEnd"
-            [class.after-folded]="$first && previousEnd === resources.foldedRowEnd" [class.last-row]="item.id === lastRowId()"
+            [class.after-folded]="$first && previousEnd === resources.foldedRowEnd" [class.after-line]="!$first || previousEnd === resources.lineRowEnd" [class.after-work]="$first && isAfterWork(item, rows)"
+            [class.last-row]="item.id === lastRowId()"
             [flashStart]="flashed.includes($index) ? flashStart() : null" [awaitsFlash]="$index === flashed[0] && flashStart() === null"
             (flashReady)="startFlash()" />
         }

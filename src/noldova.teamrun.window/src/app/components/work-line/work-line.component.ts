@@ -515,6 +515,10 @@ export class WorkLineComponent {
     return this.times.time(entry.time);
   }
 
+  protected saysTime(entry: WorkEntry): boolean {
+    return this.waits(entry) || !Object.isNull(this.queuedOf(entry)) || Resources.formatGroupedTimes(this.timeOf(entry)) !== this.time();
+  }
+
   protected fullTimeOf(entry: WorkEntry): string {
     return this.times.dateTime(entry.time);
   }

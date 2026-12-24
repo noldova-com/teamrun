@@ -338,9 +338,6 @@ export class Resources {
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
   public static readonly emptyReplyGlyph: IconName = "check";
-  public static readonly digitPattern: RegExp = /\d/gu;
-  public static readonly widestDigit: string = "0";
-  public static readonly longestTimes: readonly string[] = ["2026-12-30T10:58:00", "2026-12-30T22:58:00"];
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
@@ -1187,6 +1184,7 @@ export class Resources {
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
   public static readonly wakeCommandLostText: string = "TeamRun restarted before it ended, so it was stopped.";
   public static readonly workSeparator: string = " · ";
+  public static readonly timeJoint: string = "· ";
   public static readonly workStopped: string = "Stopped";
   public static readonly workFailed: string = "Failed";
   public static readonly workDidNotComeBack: string = "Didn't come back";
@@ -3431,7 +3429,7 @@ export class Resources {
   }
 
   public static formatGroupedTimes(times: string): string {
-    return `· ${times}`;
+    return `${Resources.timeJoint}${times}`;
   }
 
   public static formatEmptyReply(name: string, time: string, duration: string): string {
