@@ -21,7 +21,7 @@ import {
   ConfigurationTableComponent,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
-  ConfigurationTableRowActionsDirective,
+  ConfigurationTableRowActionsComponent,
   ConfigurationTableShareDirective,
   DialogService,
   IconButtonComponent,
@@ -46,7 +46,7 @@ import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.comp
 @Component({
   selector: "nol-teamrun-teammates-view",
   imports: [AvatarComponent, ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective,
-    ConfigurationTableFillDirective, ConfigurationTableRowActionsDirective, ConfigurationTableShareDirective, IconButtonComponent, TooltipDirective],
+    ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent, ConfigurationTableShareDirective, IconButtonComponent, TooltipDirective],
   providers: [ChatStoreService.provider, ComposerDefaultService.provider],
   templateUrl: "./teammates-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css"]

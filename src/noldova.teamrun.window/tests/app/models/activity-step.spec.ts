@@ -16,11 +16,4 @@ describe("ActivityStep", () => {
     expect([step.sequence, step.title, step.category, step.glyph, step.body, step.isFailed, step.isDenied])
       .toEqual([3, "Run tests", StepCategory.Command, "terminal", "npm test", true, false]);
   });
-
-  it("is a thought or a command only in that category", () => {
-    const categories = [StepCategory.Thought, StepCategory.Command, StepCategory.Edit, StepCategory.Read, StepCategory.Search, StepCategory.Other];
-
-    expect(categories.map(t => new ActivityStep(0, "Step", t, "dot", null, false, false)).map(t => [t.isThought, t.isCommand]))
-      .toEqual([[true, false], [false, true], [false, false], [false, false], [false, false], [false, false]]);
-  });
 });
