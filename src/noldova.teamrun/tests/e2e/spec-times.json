@@ -20,6 +20,7 @@
   "composer.spec.ts": { "darwin": 31, "linux": 20, "win32": 45 },
   "computer-use.spec.ts": { "darwin": 20, "linux": 13, "win32": 28 },
   "daily-backup.spec.ts": { "darwin": 18, "linux": 12, "win32": 66 },
+  "damaged-database-restore.spec.ts": { "darwin": 24, "linux": 39, "win32": 72 },
   "default-layout.spec.ts": { "darwin": 40, "linux": 21, "win32": 34 },
   "docs-shot-pointer.spec.ts": { "darwin": 14, "linux": 8, "win32": 12 },
   "docs-shots/approving-acp.spec.ts": { "darwin": 14, "linux": 7, "win32": 16 },
