@@ -323,6 +323,18 @@ export class GrokAdapterTests {
   }
 
   @TestMethod
+  public async logsTheErrorWhenTheImageGrokBuildsImageToolNamedCannotBeRead(): Promise<void> {
+    await using host = new GrokTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, undefined, undefined, log);
+
+    const result = await adapter.runTurn(host.request("missing image"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("An image a provider saved couldn't be read: Error ENOENT", log.lines.join("|"));
+  }
+
+  @TestMethod
   public async reportsAFailedGrokBuildImageToolAsAFailedGeneratedImageWithGroksReason(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();

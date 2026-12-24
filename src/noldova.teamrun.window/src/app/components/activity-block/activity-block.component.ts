@@ -61,6 +61,8 @@ export class ActivityBlockComponent implements OnInit {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly announcer: Announcer = inject(Announcer);
+  private readonly noRuns: ReadonlySet<number> = new Set();
+  private readonly noRunStates: ReadonlyMap<number, ShellRunState> = new Map();
   private endedCalls: ReadonlyMap<string, boolean> = new Map();
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly reveals: Map<number, TextReveal> = new Map();
@@ -386,11 +388,11 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected runOutputsOf(key: string): ReadonlySet<number> {
-    return this.runBlocks().get(this.siteOf(key)) ?? new Set();
+    return this.runBlocks().get(this.siteOf(key)) ?? this.noRuns;
   }
 
   protected runStatesOf(key: string): ReadonlyMap<number, ShellRunState> {
-    return this.runStates().get(this.siteOf(key)) ?? new Map();
+    return this.runStates().get(this.siteOf(key)) ?? this.noRunStates;
   }
 
   private revealSized(step: Element): void {

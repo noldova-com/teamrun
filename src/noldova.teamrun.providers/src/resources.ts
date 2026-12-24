@@ -950,6 +950,7 @@ export class Resources {
   public static readonly macPlatform: string = "darwin";
   public static readonly acceptEncodingHeader: string = "accept-encoding";
   public static readonly identityEncoding: string = "identity";
+  public static readonly droppedConnectionCodes: readonly string[] = ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"];
   public static readonly executableMode: number = 0o755;
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
@@ -1772,7 +1773,7 @@ export class Resources {
   public static readonly imageDataField: string = "imageData";
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly maximumImageDataLength: number = 12_000_000;
-  public static readonly base64Pattern: RegExp = /^[A-Za-z0-9+/]+=*$/;
+  public static readonly notBase64Pattern: RegExp = /[^A-Za-z0-9+/=]|=[^=]/;
   public static readonly imageSignatures: Readonly<Record<string, string>> = {
     iVBORw0KGgo: "image/png", "/9j/": "image/jpeg", R0lGOD: "image/gif", UklGR: "image/webp"
   };
@@ -3809,6 +3810,10 @@ export class Resources {
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string {
     return `Ended processes ${processIds.join(", ")}, which Codex's thread/backgroundTerminals/clean on the sub-agent threads ${threadIds} left running outside `
       + "its app-server.";
+  }
+
+  public static formatSavedImageNotRead(failureKind: string): string {
+    return `An image a provider saved couldn't be read: ${failureKind}`;
   }
 
   public static formatSessionNotCarried(kind: string, sessionId: string, error: string): string {

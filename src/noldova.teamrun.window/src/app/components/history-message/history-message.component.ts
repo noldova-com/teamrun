@@ -313,10 +313,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !Object.isUndefined(sequence) && controls.liveStep() === sequence && controls.expansion.activity().has(sequence);
   });
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveOpens() && this.isLiveStepChosen());
+  private readonly liveCardId: Signal<string> = computed(() => this.liveCardMessage().id);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
-    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
-    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
     const running = this.liveCardMessage();

@@ -39,6 +39,7 @@ import { PreInstallImportCheck } from "./checks/pre-install-import-check.ts";
 import { ReadingChecks } from "./checks/reading-checks.ts";
 import { ReadingFilterCheck } from "./checks/reading-filter-check.ts";
 import { ScriptTestCheck } from "./checks/script-test-check.ts";
+import { SlowTests } from "./checks/slow-tests.ts";
 import { TypeCheck } from "./checks/type-check.ts";
 import { TypeOnlyPackageCheck } from "./checks/type-only-package-check.ts";
 import { UpdateDataCheck } from "./checks/update-data-check.ts";
@@ -51,6 +52,7 @@ import { TestOptions } from "./test-options.ts";
 import { TestOptionsException } from "./test-options.exception.ts";
 import { NpmCommand } from "./toolchain/npm-command.ts";
 import { RunnerTotals } from "./totals/runner-totals.ts";
+import { SummaryCell } from "./totals/summary-cell.ts";
 
 export class Test {
   private static readonly USAGE: string = "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
@@ -230,7 +232,7 @@ export class Test {
   }
 
   private static formatSummaryFilter(filter: string): string {
-    return `<code>${filter.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;")}</code>`;
+    return `<code>${SummaryCell.escape(filter)}</code>`;
   }
 
   private static countByRunner(tests: readonly FlakyTest[]): ReadonlyMap<string, number> {
@@ -242,7 +244,7 @@ export class Test {
 
   private createAngularChecks(flaky: FlakyRecord | null, options: TestOptions): readonly ICheck[] {
     const project = new AngularProject(this.root, this.runner);
-    const check = new AngularTestCheck(project, flaky, options.angularPart, options.mergedParts);
+    const check = new AngularTestCheck(project, new SlowTests(this.environment), flaky, options.angularPart, options.mergedParts);
     const part = options.angularPart;
     if (!Object.isNull(options.mergedParts) || (!Object.isNull(part) && !part.isFirst))
       return [check];
@@ -274,7 +276,7 @@ export class Test {
     return [
       new ReadingChecks(await this.createReadingChecksAsync(new RepositoryFiles(this.root, new Git(this.root, this.runner)))),
       new PackageTestCheck(this.root, new PackageBuild(this.root, this.runner, this.environment), this.runner, this.environment, flaky, options),
-      new AngularTestCheck(new AngularProject(this.root, this.runner), flaky)
+      new AngularTestCheck(new AngularProject(this.root, this.runner), new SlowTests(this.environment), flaky)
     ];
   }
 
