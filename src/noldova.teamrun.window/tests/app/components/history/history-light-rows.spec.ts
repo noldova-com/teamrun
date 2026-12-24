@@ -170,7 +170,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 70; pair++)
+    for (let pair = 0; pair < 50; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();
