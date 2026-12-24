@@ -147,6 +147,30 @@ export class LinkTargetsTests {
     Assert.areEqual(`${root}:Unknown`, await LinkTargetsTests.findAsync(away, folder, "link"));
   }
 
+  @TestMethod
+  public async followsEveryLinkOfAPathItselfWhereTheSystemListsItsMounts(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const folder = LinkTargetsTests.folderIn(directory);
+    const root = dirname(folder);
+    const share = join(root, "share");
+    mkdirSync(join(share, "plans"), { recursive: true });
+    mkdirSync(join(root, "site", "pages"), { recursive: true });
+    symlinkSync(join(root, "site"), join(root, "near"), "junction");
+    symlinkSync(share, join(root, "far"), "junction");
+    symlinkSync(join(root, "near", "pages"), join(folder, "pages"), "junction");
+    symlinkSync(join(root, "far", "plans"), join(folder, "plans"), "junction");
+    symlinkSync(join(root, "near", "old"), join(folder, "gone"), "junction");
+    symlinkSync(join(folder, "second"), join(folder, "first"), "junction");
+    symlinkSync(join(folder, "first"), join(folder, "second"), "junction");
+    const mounts = [root, share].map(t => `//ada@files/team on ${t} (smbfs, nodev)\n`).join(String.empty);
+    const links = new LinkTargets("darwin", new NetworkMounts("darwin", () => Promise.resolve(mounts)));
+
+    Assert.areEqual(`${join(root, "near", "pages")}:Folder`, await LinkTargetsTests.findAsync(links, folder, "pages"));
+    Assert.areEqual(`${join(root, "far", "plans")}:Unknown`, await LinkTargetsTests.findAsync(links, folder, "plans"));
+    Assert.areEqual(`${join(root, "near", "old")}:Gone`, await LinkTargetsTests.findAsync(links, folder, "gone"));
+    Assert.areEqual(`${join(folder, "second")}:Unknown`, await LinkTargetsTests.findAsync(links, folder, "first"));
+  }
+
   private static folderIn(directory: TemporaryDataDirectory): string {
     const folder = join(realpathSync.native(directory.path), "scratch");
     mkdirSync(folder);
