@@ -2345,6 +2345,10 @@ export class Resources {
   public static readonly resumedWithoutSession: string = "A turn that resumed a native session names that session.";
   public static readonly contextWindowUnavailable: string = "This model doesn't take a chosen context window.";
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
+  public static readonly selectWrittenFolders: string =
+    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
   private static foldTable: ReadonlyMap<string, string> | null = null;
   private static readonly endingSpacePattern: RegExp = /\s+/gu;
   private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
@@ -2378,11 +2382,6 @@ export class Resources {
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
-
-  public static readonly selectWrittenFolders: string =
-    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
-    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
   private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
