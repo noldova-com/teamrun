@@ -830,8 +830,8 @@ export class FormatterService {
   }
 
   public startedIn(members: readonly Message[]): number | null {
-    const starts = members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)]);
-    return starts.length === 0 || !members.some(t => this.isActive(t) && !this.isWaitingForTurn(t)) ? null : Math.min(...starts);
+    return members.some(t => this.isActive(t) && !this.isWaitingForTurn(t))
+      ? Math.min(...members.flatMap(t => Object.isNull(t.startedAt) ? [] : [Date.parse(t.startedAt)])) : null;
   }
 
   public askingIn(members: readonly Message[]): Message | null {

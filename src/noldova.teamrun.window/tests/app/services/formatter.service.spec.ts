@@ -1379,9 +1379,9 @@ describe("FormatterService", () => {
       [MessageStatus.Completed, MessageStatus.Failed].includes(status) ? at(60) : null);
     const ended = [started(MessageStatus.Completed, 5), started(MessageStatus.Failed, 20)];
 
-    expect([MessageStatus.Running, MessageStatus.AwaitingApproval].map(t => formatter().startedIn([...ended, started(t, 30)])))
+    expect([MessageStatus.Running, MessageStatus.AwaitingApproval].map(t => formatter().startedIn([...ended, started(t, 30), started(MessageStatus.Pending, null)])))
       .toEqual([start + 5_000, start + 5_000]);
-    expect([ended, [...ended, started(MessageStatus.Pending, null)], [started(MessageStatus.Running, null)], []].map(t => formatter().startedIn(t)))
+    expect([ended, [...ended, started(MessageStatus.Pending, null)], [started(MessageStatus.Pending, null)], []].map(t => formatter().startedIn(t)))
       .toEqual([null, null, null, null]);
   });
 
