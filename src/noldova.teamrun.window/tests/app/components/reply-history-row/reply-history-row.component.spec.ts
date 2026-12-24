@@ -277,18 +277,19 @@ describe("ReplyHistoryRowComponent", () => {
     expect(new CallRows(element()).endings()).toEqual(["", ""]);
   });
 
-  it("names a chat in a sub-agent's result by its title, as the reply does", async () => {
+  it("names a chat in a sub-agent's result by its title, as the reply does, and leaves the id of one it doesn't know", async () => {
     const id = "01a25bc9-0996-7788-bb07-1be963583aa3";
+    const unknown = "01a25bc9-0996-7788-bb07-1be963583aa4";
     const reply = SampleData.withStatus(running(0), MessageStatus.Completed, [
       new MessageDetail(0, DetailKind.SubAgent, "Read the page", new SubAgent("ta", null, "Read the page", null, SubAgentStatus.Completed, false).toJson(), SampleData.timestamp),
-      new MessageDetail(1, DetailKind.Note, `Asked from chat ${id}.`, { toolUseId: "ta" }, SampleData.timestamp)]);
+      new MessageDetail(1, DetailKind.Note, `Asked from chat ${id}, not ${unknown}.`, { toolUseId: "ta" }, SampleData.timestamp)]);
     vi.spyOn(store, "conversation").mockImplementation(t => t === id ? new Chat(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp) : null);
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.call-row");
 
-    await Wait.until(() => expect(element().querySelector(".sub-agent-output p")?.textContent.trim()).toBe("Asked from chat Release plan."), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelector(".sub-agent-output p")?.textContent.trim()).toBe(`Asked from chat Release plan, not ${unknown}.`), MarkdownWait.coldImport);
   });
 
   it("reads no more details once the only step opened turns out to have nothing to open", async () => {

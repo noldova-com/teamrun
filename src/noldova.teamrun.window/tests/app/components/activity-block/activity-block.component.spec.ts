@@ -866,6 +866,29 @@ describe("ActivityBlockComponent", () => {
       expect([[...expansion.activity()], rows.opened()]).toEqual([[2], ["false", "true"]]);
     });
 
+    it("offers a thought with nothing to open again where its row cuts it, though a chat it names has become known since", async () => {
+      const id = "01a25bc9-0996-7788-bb07-1be963583aa3";
+      const naming = SampleData.withStatus(failing, MessageStatus.Completed, [...failing.details.slice(0, 2),
+        new MessageDetail(2, DetailKind.Reasoning, `Asking chat ${id}.`, null, SampleData.timestamp)]);
+      const fixture = renderHistory(new ReplyExpansion(), naming, () => Promise.resolve(true));
+      const element = fixture.nativeElement as HTMLElement;
+      const rows = new CallRows(element);
+      element.style.width = "60rem";
+      await click(fixture, rows.toggle(1));
+      fixture.componentRef.setInput("partial", false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput("chatTitleOf", (chatId: string) => chatId === id ? "Release plan" : null);
+      fixture.componentRef.setInput("partial", true);
+      await fixture.whenStable();
+      expect(rows.opened()).toEqual(["false", null]);
+
+      element.style.width = "6rem";
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(rows.opened()).toEqual(["false", "false"]);
+      });
+    });
+
     it("keeps an opened thought while the view is hidden, and closes it once the view shows that its row says it whole", async () => {
       const expansion = new ReplyExpansion();
       const fixture = renderHistory(expansion, failing, () => Promise.resolve(true));
