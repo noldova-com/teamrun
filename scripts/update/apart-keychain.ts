@@ -16,6 +16,7 @@ export class ApartKeychain {
   private static readonly COMMAND: string = "security";
   private static readonly PASSWORD: string = "made-up";
   private static readonly ENTRY: string = "TeamRun Safe Storage";
+  private static readonly TRIED: string = "TeamRun update check";
   private static readonly TIMEOUT: number = 30_000;
 
   private readonly runner: ProcessRunner;
@@ -45,11 +46,13 @@ export class ApartKeychain {
       ["set-keychain-settings", file],
       ["list-keychains", "-d", "user", "-s", file],
       ["default-keychain", "-d", "user", "-s", file],
-      ["unlock-keychain", "-p", ApartKeychain.PASSWORD, file]
+      ["add-generic-password", "-s", ApartKeychain.TRIED, "-a", ApartKeychain.TRIED, "-w", ApartKeychain.PASSWORD, file]
     ])
       await ApartKeychain.requireAsync(runner, args, home, moved);
     if (!(await ApartKeychain.requireAsync(runner, ["default-keychain"], home, moved)).includes(file))
       throw new UpdateCheckException("The app wouldn't use the check's own Keychain, so nothing was started.");
+    if (!(await ApartKeychain.requireAsync(runner, ["find-generic-password", "-s", ApartKeychain.TRIED, "-w", file], home, moved)).includes(ApartKeychain.PASSWORD))
+      throw new UpdateCheckException("The check's own Keychain doesn't give back what was saved in it, so nothing was started.");
     await keychain.requireOwnUntouchedAsync();
     return keychain;
   }
