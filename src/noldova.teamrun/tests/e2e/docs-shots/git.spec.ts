@@ -26,11 +26,14 @@ class Git {
   public static readonly COMMIT: string = "https://github.com/octocat/hello-world/commit/4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b";
   public static readonly CHECK: string = "Did the checks pass on the greeting fix?";
   public static readonly CHECKED: string = `Yes: [the CI run](${Git.RUN}) passed on [the fix's commit](${Git.COMMIT}).`;
+  public static readonly BRANCH: string = "https://github.com/octocat/hello-world/tree/fix-greeting";
+  public static readonly WHERE: string = "Where is the greeting fix?";
+  public static readonly THERE: string = `It's on [its own branch](${Git.BRANCH}), ready to merge.`;
 }
 
-test("the git page's shots: a reply's pull request chip, then a run's and a commit's chips, each with its card open", async ({ app }) => {
+test("the git page's shots: a reply's pull request chip, then a run's, a commit's and a branch's chips, each with its card open", async ({ app }) => {
   const log = path.join(app.work, "github.log");
-  const scene = new DocsScene().reply(Git.ASK, `I opened [the greeting fix](${Git.PULL}) for review.`).reply(Git.CHECK, Git.CHECKED);
+  const scene = new DocsScene().reply(Git.ASK, `I opened [the greeting fix](${Git.PULL}) for review.`).reply(Git.CHECK, Git.CHECKED).reply(Git.WHERE, Git.THERE);
   const variables = { ...scene.variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
   const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SCALE_SWITCHES);
   await app.electronApp.evaluate(({ shell }) => {
@@ -81,5 +84,18 @@ test("the git page's shots: a reply's pull request chip, then a run's and a comm
     await expect(card.locator(".nol-link-reference-card-title")).toHaveText("Fix the greeting", { timeout: 10_000 });
   };
   await DocsShot.takeAsync(page, "git-commit-card", null, showCommitAsync);
+
+  await page.mouse.move(0, 0);
+  await app.sendAsync(Git.WHERE);
+  const branch = page.locator("nol-teamrun-history-message").filter({ hasText: "ready to merge" }).last().locator(`a.nol-link-reference-chip[href='${Git.BRANCH}']`);
+  await expect(branch).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, { timeout: 60_000 });
+  const showBranchAsync = async (): Promise<void> => {
+    await page.mouse.move(0, 0);
+    await branch.hover();
+    await expect(card).toContainText("fix-greeting", { timeout: 10_000 });
+    await expect(card).toContainText("Fix the greeting");
+  };
+  await DocsShot.takeAsync(page, "git-branch-card", null, showBranchAsync);
   expect(app.unexpectedFailures).toEqual([]);
 });

@@ -96,7 +96,8 @@ When a list or the scriptlets can't be downloaded, TeamRun tries again within an
 These requests don't name the pages you open: TeamRun checks each page's requests against the lists on your computer.
 With **Block ads and trackers** off, TeamRun downloads them only when you choose **Update now** on Settings' **Filter lists** page.
 
-While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
+While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues, pull requests, branches, Actions runs and commits a chat links to, the pull request of a chat folder's branch, and the open pull requests of the GitHub repositories your teammates pushed to, to show them.
+When you come back to the window, it reads the linked issues, pull requests and unfinished runs in view again, each at most once a minute.
 For the open pull requests it shows, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
 
 ## Addresses TeamRun connects to when you ask
