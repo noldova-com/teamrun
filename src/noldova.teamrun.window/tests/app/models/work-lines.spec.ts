@@ -155,6 +155,14 @@ describe("WorkLines", () => {
     expect(work.runOf(wake)?.entries[0]?.lead).toBe("Reminder for 13:03 · Not started: its provider is turned off");
   });
 
+  it("lists a message that reached no one as a line with both names and nothing to open", () => {
+    const wake = HistorySamples.sentWake("m0", 0, "Told.", { wakeTask: { kind: ProtocolResources.wakeUnreachedTask, name: "Alice", ending: null, text: null,
+      teammateName: "Bob" } }, []);
+
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
+      .toEqual([[WorkEntryKind.Notice, "Told Bob that its message didn't reach Alice", "", null]]);
+  });
+
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {
     const wake = HistorySamples.chatWake("m0", 0, null);
     const reply = answer([SampleData.detail(0, DetailKind.Text, "Both know.")]);

@@ -745,7 +745,7 @@ export class UrgentSendsTests {
   }
 
   @TestMethod
-  public async handsNothingBackToTheTeammateWhoseUrgentMessageTheReplyAnswers(): Promise<void> {
+  public async handsNothingBackToTheTeammateWhoseUrgentMessageTheReplyAnswersAndTellsTheOneThatWroteTheLine(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     host.adapter.turnTexts = [["Working"], ["@Bob understood"]];
@@ -761,7 +761,9 @@ export class UrgentSendsTests {
     await host.until("the reply's end", async () => (await chat.replyToAsync("a")).status === MessageStatus.Completed);
     releaseBob();
 
-    Assert.areEqual("s,a", await chat.endsAsync(2));
-    Assert.areEqual(4, (await chat.messagesAsync()).length);
+    Assert.areEqual("s,a,wake", await chat.endsAsync(3));
+    const messages = await chat.messagesAsync();
+    Assert.areEqual(6, messages.length);
+    Assert.areEqual(JSON.stringify([chat.ada.id, Resources.unreachedNote]), JSON.stringify([messages.at(-1)?.teammateId, messages.at(-1)?.details[0]?.text]));
   }
 }

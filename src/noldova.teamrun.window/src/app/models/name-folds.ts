@@ -171,12 +171,13 @@ export class NameFolds {
     const tasks = messages.flatMap(t => FormatterService.wakeReceivedOf(t)?.tasks ?? [this.formatter.endedTaskOf(t)].filter(task => !Object.isNull(task)));
     const agents = tasks.filter(t => t.kind === ProtocolResources.wakeSubAgentTask).length;
     const reminders = tasks.filter(t => t.kind === ProtocolResources.wakeReminderTask).length;
+    const unreached = tasks.filter(t => t.kind === ProtocolResources.wakeUnreachedTask).length;
     const failed = tasks.filter(t => t.hasFailed).length;
     const ended = tasks.length;
     const steered = members.flatMap(t => ReplySection.receivedIn(t, this.rows.reasons.steersOf(t))).flatMap(t => this.rows.work.receivedEntriesOf(t));
     const received = [...lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From), ...steered].sort((a, b) => a.message.sequence - b.message.sequence);
     const names = [...new Set(received.flatMap(t => t.names))];
-    const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders);
+    const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders, unreached);
     const told = [finished, RequestEntry.tallyOf(lines.flatMap(t => t.requests))].filter(t => t.length > 0);
     const work = told.length === 0 ? [] : [told.join(Resources.workSeparator)];
     if (received.length === 0)

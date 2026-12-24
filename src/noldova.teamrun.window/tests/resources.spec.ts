@@ -276,6 +276,13 @@ describe("Resources", () => {
     expect([1, 2].map(t => Resources.formatWorkReminders(t))).toEqual(["1 reminder", "2 reminders"]);
   });
 
+  it("says in words whom a teammate's message didn't reach, and counts such messages", () => {
+    expect([Resources.formatTaskWakeLabel("unreached", "Alice and Carol", null, "Bob"), Resources.formatTaskWakeLabel("unreached", null, null)])
+      .toEqual(["Told Bob that its message didn't reach Alice and Carol", "Told a teammate that its message didn't reach its teammate"]);
+    expect([1, 2].map(t => Resources.formatWorkUndelivered(t))).toEqual(["1 undelivered message", "2 undelivered messages"]);
+    expect(Resources.formatTasksWakeLabel(3, 0, 0, 1, 1)).toBe("1 task finished · 1 reminder · 1 undelivered message");
+  });
+
   it("names a sub-agent's or command's wake by its kind and name, says how it ended only if it didn't succeed, and names one with no name by its chat", () => {
     expect([0, 2].map(t => Resources.formatTasksWakeLabel(3, t))).toEqual(["3 tasks finished", "3 tasks finished · 2 failed"]);
     expect(["subAgent", "command"].map(t => Resources.formatTaskWakeLabel(t, "Search", "ended as completed")))

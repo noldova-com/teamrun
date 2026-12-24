@@ -266,7 +266,9 @@ export class FormatterService {
     const name = task[ProtocolResources.nameField];
     const ending = task[ProtocolResources.endingField];
     const text = task[ProtocolResources.textField];
-    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null) : null;
+    const teammateName = task[ProtocolResources.teammateNameField];
+    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null,
+      Object.isString(teammateName) ? teammateName : null) : null;
   }
 
   public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {

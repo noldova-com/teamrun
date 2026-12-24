@@ -61,10 +61,11 @@ describe("WaitingMessagesComponent", () => {
 
     await list.noticeAsync("c1", new WaitingNotice("n1", WaitingNoticeKind.Command, "Run the tests"), new WaitingNotice("n2", WaitingNoticeKind.Command, null),
       new WaitingNotice("n3", WaitingNoticeKind.SubAgent, "Explore"), new WaitingNotice("n4", WaitingNoticeKind.Chat, "Docs"),
-      new WaitingNotice("n5", WaitingNoticeKind.Chat, null));
+      new WaitingNotice("n5", WaitingNoticeKind.Chat, null), new WaitingNotice("n6", WaitingNoticeKind.Unreached, "Alice"),
+      new WaitingNotice("n7", WaitingNoticeKind.Unreached, null));
     expect(list.notices).toEqual(["Background task \"Run the tests\" ended · Waits for Resume", "Background task ended · Waits for Resume",
       "Sub-agent \"Explore\" ended · Waits for Resume", "The work in \"Docs\" ended · Waits for Resume",
-      "The work in another chat ended · Waits for Resume"]);
+      "The work in another chat ended · Waits for Resume", "A message didn't reach Alice · Waits for Resume", "A message reached no one · Waits for Resume"]);
     expect(list.root.querySelector(".nol-teamrun-waiting-notices")?.getAttribute("aria-label")).toBe(Resources.waitingNoticesLabel);
     expect(list.section).toBeNull();
 

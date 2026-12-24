@@ -9,7 +9,8 @@
 import { Resources } from "../../resources";
 
 export class WakeTask {
-  public constructor(public readonly kind: string, public readonly name: string | null, public readonly ending: string | null, public readonly text: string | null) {
+  public constructor(public readonly kind: string, public readonly name: string | null, public readonly ending: string | null, public readonly text: string | null,
+    public readonly teammateName: string | null = null) {
   }
 
   public get hasFailed(): boolean {

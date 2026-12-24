@@ -23,6 +23,7 @@ import { CommandLauncher } from "./models/command-launcher.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
+import type { UnreachedTeammate } from "./models/unreached-teammate.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -1422,6 +1423,8 @@ export class Resources {
   public static readonly reminderRunGrace: number = 2_100_000;
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
+  public static readonly unreachedIdsField: string = "unreachedIds";
+  public static readonly unreachedNote: string = "Told that a line in its reply reached no one.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
@@ -4121,6 +4124,18 @@ export class Resources {
     return `The turn was stopped: ${reason}`;
   }
 
+  public static formatNames(names: readonly string[]): string {
+    return names.length < 2 ? names.join(Resources.listSeparator) : `${names.slice(0, -1).join(Resources.listSeparator)} and ${names.slice(-1).join(Resources.listSeparator)}`;
+  }
+
+  public static formatUnreachedWake(unreached: readonly UnreachedTeammate[]): string {
+    const chats = unreached.map(t => `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator);
+    return [`Your last reply had a line for ${Resources.formatNames(unreached.map(t => t.name))}, and it reached no one: a line that starts with \`@<name>\` `
+        + "works only inside this chat, never for a teammate that wrote to you from another one.",
+      "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
+        + `${chats}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`].join(Resources.transcriptSeparator);
+  }
+
   public static formatHandOffStopped(names: readonly string[]): string {
     return `Stopped before handing off to ${names.join(", ")}.`;
   }
@@ -4786,7 +4801,8 @@ export class Resources {
           + `${Resources.formatVariableToken(Resources.foldersVariable)}.`;
       case InstructionKey.HandOff:
         return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
-          + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.";
+          + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one. "
+          + "A teammate that wrote to you from another chat gets no such line: answer it with a message to its chat.";
       case InstructionKey.ReadTools:
         return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with whether a reply is running and the provider, model, effort and mode "
           + "each of its teammates uses there, which can differ from the teammate's own, "
