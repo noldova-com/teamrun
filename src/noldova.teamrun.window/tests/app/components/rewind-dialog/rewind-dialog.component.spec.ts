@@ -138,10 +138,9 @@ describe("RewindDialogComponent", () => {
     await DialogDescriptionFixture.closeAsync(reference);
   });
 
-  it.each([
-    { keepsSession: true, next: "The next reply still knows what was said before." },
-    { keepsSession: false, next: "The next reply starts fresh and is told what was said before; in a long chat, only the latest part." }
-  ])("says what the next reply knows when it keeps the session is $keepsSession", async ({ keepsSession, next }) => {
+  it.each([true, false])("says what the next reply knows when it keeps the session is %s", async keepsSession => {
+    const next = keepsSession ? "The next reply still knows what was said before."
+      : "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
     await create(scoped(new ChatRewindScope(null, 2, null, keepsSession)));
 
     expect(text()).toBe(`This removes this message and everything after it, including 2 replies. ${next}`);
@@ -178,13 +177,10 @@ describe("RewindDialogComponent", () => {
     expect([early, progress(), clock.remaining, clock.running, announce.mock.calls]).toEqual([null, null, [], 0, []]);
   });
 
-  it.each([
-    { restores: true, words: "Restoring files…" },
-    { restores: false, words: "Rewinding…" }
-  ])("says $words after half a second, adds the seconds after three, and tells a screen reader once", async ({ restores, words }) => {
+  it.each(["Restoring files…", "Rewinding…"])("says %s after half a second, adds the seconds after three, and tells a screen reader once", async words => {
     const answer = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatRewind, () => answer.promise));
-    if (!restores)
+    if (words === "Rewinding…")
       box().click();
     await submit();
     const lines: (string | null)[] = [];
