@@ -454,8 +454,13 @@ export class WorkLineComponent {
     return entry.names.some(t => entry.lead === Resources.formatReplyFrom(t)) ? Resources.formatReplyFrom(String.empty) : String.empty;
   }
 
+  protected stateOf(entry: WorkEntry): string {
+    const isUrgent = entry.kind === WorkEntryKind.From && FormatterService.isUrgent(entry.message);
+    return `${this.waits(entry) ? Resources.workWaits : String.empty}${isUrgent ? `${Resources.workSeparator}${Resources.urgentChip}` : String.empty}`;
+  }
+
   protected wordsOf(entry: WorkEntry): string {
-    return [`${entry.lead}${Resources.workWaits}`, entry.rest].filter(t => t.length > 0).join(Resources.workSeparator);
+    return [`${entry.lead}${this.stateOf(entry)}`, entry.rest].filter(t => t.length > 0).join(Resources.workSeparator);
   }
 
   protected describe(queued: WaitingEntry): string {
@@ -497,10 +502,6 @@ export class WorkLineComponent {
 
   protected isCommand(entry: WorkEntry): boolean {
     return entry.kind === WorkEntryKind.Command;
-  }
-
-  protected isUrgent(entry: WorkEntry): boolean {
-    return entry.kind === WorkEntryKind.From && FormatterService.isUrgent(entry.message);
   }
 
   protected isNotice(entry: WorkEntry): boolean {

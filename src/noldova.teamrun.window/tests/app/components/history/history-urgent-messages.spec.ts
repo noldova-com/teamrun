@@ -12,6 +12,7 @@ import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SearchHitCase } from "../../../fixtures/search-hit-case.fixture";
 import { SteeredMessage } from "../../../fixtures/steered-message.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -130,7 +131,7 @@ describe("HistoryComponent with a teammate's urgent messages in a reply", () => 
     expect(shown()).toContain("Keep it short.");
   });
 
-  it.each([{ index: 2, phrase: words }, { index: 4, phrase: "Start it again." }])("opens the part and the line a search result at $index lands on", async ({ index, phrase }) => {
+  it.each([new SearchHitCase(2, words), new SearchHitCase(4, "Start it again.")])("opens the part and the line a search result at $index lands on", async ({ index, phrase }) => {
     feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0).put(1, "m0", texts, MessageStatus.Completed, 1, "Lead", 8)
       .urgent("Bob", words, 2, "m1").steer("Keep it short.", 4, "m1").urgent("Ada", "Start it again.", 6, "m1");
     await openAsync();

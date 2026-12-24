@@ -2038,7 +2038,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With every step folded, the group's last row carries the line in its footer, as a status line with no toggle, and each reply's runs of steps fold in their own places.
   With Show only a reply's last text on, all that stands under one name is one answer, also across the lines of work between its replies: `HeaderGroups` then keeps one `ReplyPart` for the whole name, which holds those lines too (`ReplyPart.lines`, found by `NameLines`).
   `NameFolds` says what of it shows while the name is closed: every ended reply with a text that isn't listed as empty, or the last ended reply when none has one, a reply that works, the reply to the person's own message, and one that needs the person or shows something (`ReplyReasons.needsPerson`, the rule that also gives a reply in a line rows of its own).
-  It hides every other row of the name, its lines included, unless one works or waits, and counts what the lines and wakes hold for the name row (`NameFolds.countsOf`).
+  It hides every other row of the name, its lines included, unless one works or waits, and counts what the lines and wakes hold, and the urgent messages from other chats that its replies read, for the name row (`NameFolds.countsOf`).
   Tasks that TeamRun and the provider report share one count, such as "2 tasks finished", with separate counts for sub-agents, reminders and failures.
   While the reader is scrolled up, a reply that showed stays, so nothing they read folds away.
   The name's open state is in the chat's `SourceChoices.names`, by the ids of the replies it has, so it holds when another reply joins.
@@ -2082,7 +2082,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   In a narrow joined line the token count shortens before the status.
   A clipped status shows its full text on hover.
   A message the person steers into a reply ends one part and starts another at the time it went in (`ReplySection`).
-  An urgent message from another teammate stays inside its part.
+  An urgent message from another chat starts no part: it's a line inside the part that read it, at the place where the reply read it, drawn by `ReplyLineComponent` as the other messages from other chats are.
+  With Show only a reply's last text on, that line is behind the part's arrow, and the name row counts the message in the part that read it (`ReplySection.receivedIn`).
+  A search result in an urgent message opens that part (`NameFolds.openSteer`) and the message's line.
   Each part has its own time, steps and Copy.
   The first part keeps the reply's id for its arrow, and each later part uses the id of the message above it (`NameFolds`).
   Later replies join the last part.
