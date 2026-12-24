@@ -419,6 +419,7 @@ A whole window, or a page or dialog of the app that is wider than that, keeps it
 The two `DocsShot` fixtures, the window's and the app's, widen what they frame to that before the picture, so a spec sets no width for it.
 A menu, a small dialog, tabs and the like keep a size of their own: `src/noldova.teamrun.docs/src/own-size-shots.json` names each with its reason, and the Docs shots check fails for a narrower picture without one.
 A picture of chat rows or of a panel ends as far under the last thing it shows as it starts above the first, so it has no empty strip.
+No text touches a picture's edge: the fixtures give a frame without a border of its own the space a chat's row has around it, and a picture of a chat stands on the chat's own background.
 `npm run docs:shots:compare` then lists the pictures that differ from the ones in the last commit and puts old and new side by side in `_build/docs-shots/index.html`, which is looked at before the pull request merges.
 Given a folder with another run's pictures, `npm run docs:shots:compare -- <folder>` compares with those instead: two runs on the same commit show the same in every picture, so one that visibly differs is a fault in its spec, which is fixed there.
 At most, some pixels where a rounded corner ends differ by a shade nobody sees, since the browser doesn't always smooth them the same.

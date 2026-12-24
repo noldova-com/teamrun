@@ -42,6 +42,7 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await composer.pressSequentially("@");
   const mentions = page.getByRole("listbox", { name: "Teammates" });
   await expect(mentions.getByRole("option", { name: new RegExp(DocsTeam.TESTER, "u") })).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(0, 0);
   await DocsShot.takeAsync(page, "messages-composer", team.panel);
   await page.keyboard.press("Escape");
   await composer.fill("");
@@ -68,7 +69,7 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await waiting.getByRole("button", { name: first, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Send now" })).toBeVisible();
   await expect(answer).toBeInViewport({ ratio: 1 });
-  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, answer);
+  await DocsShot.takeFromAsync(page, "messages-waiting", team.panel, waiting);
   await page.keyboard.press("Escape");
   for (const line of Messages.WAITING) {
     await waiting.getByRole("button", { name: `More actions for "${line}"`, exact: true }).click();

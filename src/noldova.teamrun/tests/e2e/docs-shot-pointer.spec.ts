@@ -92,6 +92,7 @@ test("a docs shot of a whole element fails only in a look that cuts it off, and 
   const page = await app.openChatAsync();
   const row = page.locator("nol-window-row").first();
   await expect(row).toBeVisible({ timeout: 60_000 });
+  await page.emulateMedia({ colorScheme: null });
   const outcomes: string[] = [];
   const before = await afterShotAsync(page);
   const after: (readonly [string | null, boolean])[] = [];
@@ -101,14 +102,14 @@ test("a docs shot of a whole element fails only in a look that cuts it off, and 
       sheet.replaceSync(`@media ${media} { nol-window-row { transform: translateY(-12px); } }`);
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     }, cut);
-    outcomes.push(await DocsShot.takeAroundAsync(page, "whole-check", row, true).then(() => "taken", (error: unknown) => String(error)));
+    outcomes.push(await DocsShot.takeAroundAsync(page, "messages-flags-dots", row, true).then(() => "taken", (error: unknown) => String(error)));
     after.push(await afterShotAsync(page));
     await page.evaluate(() => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1);
     });
   }
 
-  expect(outcomes).toEqual([expect.stringContaining("whole-check shown whole in light"), expect.stringContaining("whole-check shown whole in dark"), "taken"]);
+  expect(outcomes).toEqual([expect.stringContaining("messages-flags-dots shown whole in light"), expect.stringContaining("messages-flags-dots shown whole in dark"), "taken"]);
   expect(before[0]).toBe(AFTER_SHOT);
   expect(after, "a time written after each shot, and whether the window is dark").toEqual([before, before, before]);
   expect(app.unexpectedFailures).toEqual([]);

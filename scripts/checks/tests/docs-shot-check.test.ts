@@ -23,12 +23,19 @@ class DocsShotRepository {
   public static readonly TAKEN: string = "await DocsShot.takeAsync(page, \"git-chip\");\n";
   public static readonly FULL: string = `${"-".repeat(16)}\0\0\x06\0`;
   public static readonly NARROW: string = `${"-".repeat(16)}\0\0\x03\0`;
+  public static readonly UNREASONED: string = `${DocsShotCheck.OWN_SIZES}: names "git-chip" without a reason.`;
   public static readonly repositories: CheckRepository[] = [];
 
   public static async runAsync(sources: Readonly<Record<string, string>>): Promise<CheckRun> {
     const repository = await CheckRepository.createAsync({ [DocsShotCheck.OWN_SIZES]: "{}", ...sources });
     DocsShotRepository.repositories.push(repository);
     return await repository.runAsync(new DocsShotCheck(repository.root, repository.files));
+  }
+
+  public static async runNarrowAsync(reason: string): Promise<CheckRun> {
+    return await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED, [DocsShotRepository.SPEC]: DocsShotRepository.TAKEN,
+      [DocsShotRepository.LIGHT]: DocsShotRepository.NARROW, [DocsShotRepository.DARK]: DocsShotRepository.NARROW,
+      [DocsShotCheck.OWN_SIZES]: `{ "git-chip": ${reason} }` });
   }
 }
 
@@ -182,13 +189,17 @@ describe("DocsShotCheck", () => {
     assert.equal(passed, false);
   });
 
-  for (const [kind, reason] of [["an empty", "\" \""], ["a missing", "null"]])
-    it(`fails ${kind} reason for a narrower screenshot`, async () => {
-      const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
-        [DocsShotRepository.SPEC]: DocsShotRepository.TAKEN, [DocsShotRepository.LIGHT]: DocsShotRepository.NARROW, [DocsShotRepository.DARK]: DocsShotRepository.NARROW,
-        [DocsShotCheck.OWN_SIZES]: `{ "git-chip": ${reason} }` });
+  it("fails an empty reason for a narrower screenshot", async () => {
+    const { passed, lines } = await DocsShotRepository.runNarrowAsync("\" \"");
 
-      assert.deepEqual(lines, [`${DocsShotCheck.OWN_SIZES}: names "git-chip" without a reason.`, "Checked 1 docs shots against 1 screenshots the docs pages show."]);
-      assert.equal(passed, false);
-    });
+    assert.deepEqual(lines, [DocsShotRepository.UNREASONED, "Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, false);
+  });
+
+  it("fails a missing reason for a narrower screenshot", async () => {
+    const { passed, lines } = await DocsShotRepository.runNarrowAsync("null");
+
+    assert.deepEqual(lines, [DocsShotRepository.UNREASONED, "Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, false);
+  });
 });

@@ -34,6 +34,10 @@ export class DocsShot {
   private static readonly ROWS: string = ".nol-virtual-list-row, .nol-virtual-list-rows";
   private static readonly PICTURES: string = "img, svg, canvas, input, textarea";
   private static readonly LEAST_SPACE: number = 16;
+  private static readonly CHAT: string = "nol-teamrun-history, nol-teamrun-history-message";
+  private static readonly SIDES: readonly string[] = ["left", "top", "right", "bottom"];
+  private static readonly SPACE: number = 12;
+  private static readonly LEAST_TEXT_SPACE: number = 6;
   private static readonly JUMP_SHOWN: string = ".nol-virtual-list-jump-shown";
 
   public static showColumn(): void {
@@ -77,8 +81,16 @@ export class DocsShot {
         await page.viewport(innerWidth * DocsShot.SCALE, innerHeight * DocsShot.SCALE);
       }
       expect(element.currentCSSZoom, `${name}'s scale, at which the docs show it`).toBe(DocsShot.SCALE);
-      if (!Object.hasOwn(ownSizeShots, name))
+      if (!Object.isNull(element.closest(DocsShot.CHAT) ?? element.querySelector(DocsShot.CHAT)))
+        frame.style.backgroundColor = "var(--nol-panel)";
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      const isFullWidth = !Object.hasOwn(ownSizeShots, name);
+      if (isFullWidth)
         await DocsShot.widenAsync(name, element, frame);
+      DocsShot.giveSpace(element);
+      if (isFullWidth)
+        await DocsShot.widenAsync(name, element, frame);
+      expect(DocsShot.touches(element), `${name}'s text within ${DocsShot.LEAST_TEXT_SPACE} px of its edges`).toBe(false);
       const bottom = Math.ceil(element.getBoundingClientRect().bottom);
       if (bottom > window.innerHeight)
         await page.viewport(window.innerWidth, bottom);
@@ -88,11 +100,15 @@ export class DocsShot {
         await checkAsync();
         const rows = element.matches(DocsShot.ROWS) ? DocsShot.frameRows(element) : null;
         const framed = rows ?? element;
-        const shot = Object.isNull(folder)
-          ? await page.screenshot({ element: framed, save: false })
-          : await page.screenshot({ element: framed, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });
-        rows?.remove();
-        expect(shot.length, `${name} in ${look.mode}`).toBeGreaterThan(0);
+        try {
+          const shot = Object.isNull(folder)
+            ? await page.screenshot({ element: framed, save: false })
+            : await page.screenshot({ element: framed, path: `${folder}/${name}${look.suffix}${DocsShot.EXTENSION}` });
+          expect(shot.length, `${name} in ${look.mode}`).toBeGreaterThan(0);
+        }
+        finally {
+          rows?.remove();
+        }
       }
     }
     finally {
@@ -105,13 +121,53 @@ export class DocsShot {
   private static async widenAsync(name: string, element: HTMLElement, frame: HTMLElement): Promise<void> {
     if (window.innerWidth < DocsShot.WINDOW_WIDTH)
       await page.viewport(DocsShot.WINDOW_WIDTH, window.innerHeight);
-    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     await expect.poll(() => {
       const { width } = element.getBoundingClientRect();
       if (Math.round(width) !== DocsShot.FULL_WIDTH)
         frame.style.width = `${Number.parseFloat(getComputedStyle(frame).width) + (DocsShot.FULL_WIDTH - width) / frame.currentCSSZoom}px`;
       return Math.round(width);
     }, { message: `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json` }).toBe(DocsShot.FULL_WIDTH);
+  }
+
+  private static giveSpace(element: HTMLElement): void {
+    for (let given = 0; given < DocsShot.SIDES.length && DocsShot.touches(element); given++) {
+      const style = getComputedStyle(element);
+      const paddings = DocsShot.SIDES.map(t => Number.parseFloat(style.getPropertyValue(`padding-${t}`)));
+      const drawn = [...element.querySelectorAll<HTMLElement>("*")].filter(t => DocsShot.isDrawn(t)).map(t => t.getBoundingClientRect());
+      DocsShot.spacesOf(element, [...DocsShot.textsOf(element), ...drawn]).forEach((space, index) => {
+        if (space < DocsShot.LEAST_TEXT_SPACE)
+          element.style.setProperty(`padding-${DocsShot.SIDES[index] ?? String.empty}`, `${(paddings[index] ?? 0) + DocsShot.SPACE - space}px`);
+      });
+    }
+  }
+
+  private static touches(element: HTMLElement): boolean {
+    return DocsShot.spacesOf(element, DocsShot.textsOf(element)).some(t => t < DocsShot.LEAST_TEXT_SPACE);
+  }
+
+  private static textsOf(element: HTMLElement): readonly DOMRect[] {
+    return [...element.querySelectorAll("*"), element].filter(t => DocsShot.isShown(t)).flatMap(t => [...t.childNodes])
+      .filter(t => t.nodeType === Node.TEXT_NODE && !String.isNullOrWhitespace(t.textContent)).flatMap(t => {
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        return [...range.getClientRects()];
+      });
+  }
+
+  private static spacesOf(element: HTMLElement, rects: readonly DOMRect[]): readonly number[] {
+    const style = getComputedStyle(element);
+    if (element.matches(DocsShot.ROWS) || DocsShot.SIDES.some(t => style.getPropertyValue(`border-${t}-width`) !== "0px"))
+      return [];
+    const box = element.getBoundingClientRect();
+    const inside = rects.filter(t => t.width > 0 && t.left > box.left - 1 && t.right < box.right + 1 && t.top > box.top - 1 && t.bottom < box.bottom + 1
+      && (t.width < box.width - 1 || t.height < box.height - 1));
+    return inside.length === 0 ? [] : [Math.min(...inside.map(t => t.left)) - box.left, Math.min(...inside.map(t => t.top)) - box.top,
+      box.right - Math.max(...inside.map(t => t.right)), box.bottom - Math.max(...inside.map(t => t.bottom))].map(t => t / element.currentCSSZoom);
+  }
+
+  private static isShown(element: Element): boolean {
+    const { width, height } = element.getBoundingClientRect();
+    return Math.min(width, height) > element.currentCSSZoom && element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   }
 
   private static frameRows(rows: HTMLElement): HTMLElement {
@@ -128,9 +184,8 @@ export class DocsShot {
   }
 
   private static isDrawn(element: HTMLElement): boolean {
-    const { width, height } = element.getBoundingClientRect();
     const { backgroundColor, borderBottomWidth } = getComputedStyle(element);
-    return width > 1 && height > 1 && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    return DocsShot.isShown(element)
       && (element.matches(DocsShot.PICTURES) || backgroundColor !== "rgba(0, 0, 0, 0)" || borderBottomWidth !== "0px"
         || [...element.childNodes].some(t => t.nodeType === Node.TEXT_NODE && !String.isNullOrWhitespace(t.textContent)));
   }

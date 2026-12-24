@@ -25,10 +25,12 @@ export class DocsShot {
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
   private static readonly FULL_WIDTH: number = 736;
   private static readonly LEAST_SPACE: number = 8;
-  private static readonly WIDENINGS: number = 5;
   private static readonly ABOVE: number = 12;
   private static readonly MARGIN: number = 16;
   private static readonly AROUND: number = 4;
+  private static readonly SIDES: readonly string[] = ["left", "top", "right", "bottom"];
+  private static readonly SPACE: number = 12;
+  private static readonly LEAST_TEXT_SPACE: number = 6;
 
   public static get folder(): string | null {
     const folder = process.env[DocsShot.FOLDER_VARIABLE];
@@ -41,20 +43,33 @@ export class DocsShot {
 
   public static async takeAsync(page: Page, name: string, target: Locator | null = null,
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
-    await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
-      ? page.screenshot({ animations: "disabled", caret: "hide" })
-      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }),
-    Object.isNull(target) ? null : () => DocsShot.insideAsync(target));
+    if (Object.isNull(target)) {
+      await DocsShot.shootAsync(page, name, showAsync, async () => page.screenshot({ animations: "disabled", caret: "hide" }));
+      return;
+    }
+    const style = await target.getAttribute("style");
+    try {
+      await DocsShot.shootAsync(page, name, showAsync, async () => {
+        await DocsShot.giveSpaceAsync(target);
+        const clip = await DocsShot.insideAsync(target);
+        if (!Object.isNull(DocsShot.folder))
+          expect((await DocsShot.spacesAsync(target)).filter(t => t < DocsShot.LEAST_TEXT_SPACE),
+            `${name}'s space between its text and its edges`).toEqual([]);
+        return page.screenshot({ animations: "disabled", caret: "hide", clip });
+      }, () => DocsShot.insideAsync(target));
+    }
+    finally {
+      await target.evaluate((t, before) => before === null ? t.removeAttribute("style") : t.setAttribute("style", before), style);
+    }
   }
 
   public static async takeAroundAsync(page: Page, name: string, target: Locator, isWhole: boolean = !Object.isNull(DocsShot.folder)): Promise<void> {
     await DocsShot.shootAsync(page, name, null, async look => {
-      const { x, y, width, height } = await DocsShot.insideAsync(target);
+      const clip = await DocsShot.aroundAsync(target);
       if (isWhole)
         await expect(target, `${name} shown whole in ${look}`).toBeInViewport({ ratio: 1 });
-      return page.screenshot({ animations: "disabled", caret: "hide",
-        clip: { x: x - DocsShot.MARGIN, y: y - DocsShot.MARGIN, width: width + 2 * DocsShot.MARGIN, height: height + 2 * DocsShot.MARGIN } });
-    });
+      return page.screenshot({ animations: "disabled", caret: "hide", clip });
+    }, () => DocsShot.aroundAsync(target));
   }
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
@@ -69,7 +84,7 @@ export class DocsShot {
 
   public static async takeSpanAsync(page: Page, name: string, first: Locator, last: Locator): Promise<void> {
     await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }));
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.spanAsync(first, last) }), () => DocsShot.spanAsync(first, last));
   }
 
   public static async takeDownToAsync(app: TeamRunApp, name: string, target: Locator, last: Locator): Promise<void> {
@@ -81,7 +96,51 @@ export class DocsShot {
         image: shot.toString("base64"),
         frame: { x: Math.round(x * scale), y: Math.round(y * scale), width: Math.round(width * scale), height: Math.round(height * scale) }
       }), "base64");
-    });
+    }, () => DocsShot.downToAsync(target, last));
+  }
+
+  private static async giveSpaceAsync(target: Locator): Promise<void> {
+    for (let given = 0; given < DocsShot.SIDES.length && (await DocsShot.spacesAsync(target)).some(t => t < DocsShot.LEAST_TEXT_SPACE); given++) {
+      const missing = (await DocsShot.spacesAsync(target, true)).map(t => t < DocsShot.LEAST_TEXT_SPACE ? DocsShot.SPACE - t : 0);
+      for (const [index, side] of DocsShot.SIDES.entries())
+        await target.evaluate((t, { name, space }) => {
+          if (space > 0 && t instanceof HTMLElement)
+            t.style.setProperty(name, `${Number.parseFloat(getComputedStyle(t).getPropertyValue(name)) + space}px`);
+        }, { name: `padding-${side}`, space: missing[index] ?? 0 });
+    }
+  }
+
+  private static async spacesAsync(target: Locator, isAllDrawn: boolean = false): Promise<readonly number[]> {
+    return target.evaluate((t, isAll) => {
+      const isBordered = (u: Element): boolean => {
+        const { borderLeftWidth, borderTopWidth, borderRightWidth, borderBottomWidth } = getComputedStyle(u);
+        return [borderLeftWidth, borderTopWidth, borderRightWidth, borderBottomWidth].some(width => width !== "0px");
+      };
+      if (isBordered(t))
+        return [];
+      const box = t.getBoundingClientRect();
+      const shown = [...t.querySelectorAll("*"), t].filter(u => {
+        const { width, height } = u.getBoundingClientRect();
+        return width > 1 && height > 1 && u.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      });
+      const texts = shown.flatMap(u => [...u.childNodes]).filter(u => u.nodeType === Node.TEXT_NODE && (u.textContent ?? "").trim().length > 0).flatMap(u => {
+        const range = document.createRange();
+        range.selectNodeContents(u);
+        return [...range.getClientRects()];
+      });
+      const drawn = shown.filter(u => isAll && (u.matches("img, svg, canvas, input, textarea") || isBordered(u)
+        || getComputedStyle(u).backgroundColor !== "rgba(0, 0, 0, 0)"));
+      const inside = [...texts, ...drawn.map(u => u.getBoundingClientRect())]
+        .filter(u => u.width > 0 && u.left > box.left - 1 && u.right < box.right + 1 && u.top > box.top - 1 && u.bottom < box.bottom + 1
+          && (u.width < box.width - 1 || u.height < box.height - 1));
+      return inside.length === 0 ? [] : [Math.min(...inside.map(u => u.left)) - box.left, Math.min(...inside.map(u => u.top)) - box.top,
+        box.right - Math.max(...inside.map(u => u.right)), box.bottom - Math.max(...inside.map(u => u.bottom))];
+    }, isAllDrawn);
+  }
+
+  private static async aroundAsync(target: Locator): Promise<IDocsFrame> {
+    const { x, y, width, height } = await DocsShot.insideAsync(target);
+    return { x: x - DocsShot.MARGIN, y: y - DocsShot.MARGIN, width: width + 2 * DocsShot.MARGIN, height: height + 2 * DocsShot.MARGIN };
   }
 
   private static async insideAsync(target: Locator): Promise<IDocsFrame> {
@@ -156,21 +215,16 @@ export class DocsShot {
   }
 
   private static async widenAsync(page: Page, session: CDPSession, name: string, frameAsync: () => Promise<IDocsFrame>): Promise<void> {
-    const reason = `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json`;
-    let framed = (await frameAsync()).width;
-    if (framed > DocsShot.FULL_WIDTH)
+    if ((await frameAsync()).width > DocsShot.FULL_WIDTH)
       return;
-    for (let widening = 0; widening < DocsShot.WIDENINGS && Math.abs(DocsShot.FULL_WIDTH - framed) >= 1; widening++) {
-      const before = framed;
-      const { width, height, scale } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scale: devicePixelRatio }));
-      const wanted = Math.ceil(width + DocsShot.FULL_WIDTH - before);
-      await session.send("Emulation.setDeviceMetricsOverride", { width: wanted, height, deviceScaleFactor: scale, mobile: false });
-      await expect.poll(async () => {
-        framed = (await frameAsync()).width;
-        return framed;
-      }, { message: reason }).not.toBe(before);
-    }
-    expect(Math.abs((await frameAsync()).width - DocsShot.FULL_WIDTH), reason).toBeLessThan(1);
+    await expect.poll(async () => {
+      const missing = DocsShot.FULL_WIDTH - (await frameAsync()).width;
+      if (Math.abs(missing) >= 1) {
+        const { width, height, scale } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scale: devicePixelRatio }));
+        await session.send("Emulation.setDeviceMetricsOverride", { width: Math.ceil(width + missing), height, deviceScaleFactor: scale, mobile: false });
+      }
+      return Math.abs(missing);
+    }, { message: `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json` }).toBeLessThan(1);
   }
 
   private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null,
