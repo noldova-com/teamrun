@@ -15,6 +15,11 @@ describe("HistoryComponent restyling the rows it draws", () => {
 
   beforeAll(() => RestyledElements.prepareAsync());
 
+  afterAll(() => {
+    if (!RestyledElements.isPrepared)
+      console.error(`Preparing to count the restyled elements: ${RestyledElements.progress}.`);
+  });
+
   beforeEach(({ onTestFailed }) => {
     onTestFailed(() => console.error(`Counting the restyled elements: ${RestyledElements.progress}.`));
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);

@@ -14,6 +14,8 @@ import "@noldova/context.core";
 import { Required } from "./required.fixture";
 
 export class RestyledElements {
+  public static isPrepared: boolean = false;
+
   private static readonly categories: string = "devtools.timeline,blink.user_timing";
   private static readonly pass: string = "UpdateLayoutTree";
   private static readonly readSize: number = 16_777_216;
@@ -28,6 +30,7 @@ export class RestyledElements {
   public static async prepareAsync(): Promise<void> {
     await RestyledElements.startAsync();
     await RestyledElements.endAsync();
+    RestyledElements.isPrepared = true;
   }
 
   public static async countAsync(runAsync: () => Promise<unknown>): Promise<number> {
