@@ -25,10 +25,10 @@ export abstract class SteppedWork {
   public async runAsync(signal: AbortSignal): Promise<boolean> {
     const bytes = new StepSize(Resources.firstIndexStepBytes, Resources.indexStepBytes);
     while (!signal.aborted) {
-      const started = performance.now();
+      const started = this.pace.now();
       if (!await this.takeStepAsync(bytes.value))
         return true;
-      const elapsed = performance.now() - started;
+      const elapsed = this.pace.now() - started;
       bytes.update(elapsed);
       await this.pace.restAsync(elapsed, signal);
     }

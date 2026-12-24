@@ -24,6 +24,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { LegacyDatabaseContext } from "../fixtures/legacy-database-context.fixture.js";
 import { RecordedRests } from "../fixtures/recorded-rests.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
+import { SlowCommitClock } from "../fixtures/slow-commit-clock.fixture.js";
 import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
 import { TestDatabase } from "../fixtures/test-database.fixture.js";
@@ -34,7 +35,6 @@ export class DatabaseContextTests {
   private static readonly EARLIER: string = "2026-11-01T00:00:00.000Z";
   private static readonly KEPT: string = "{\"kept\":true}";
   private static readonly SYNCHRONOUS_FULL: number = 2;
-  private static readonly SLOW_COMMIT: number = 1_000;
   private static readonly VACUUM_STEP: string = "PRAGMA incremental_vacuum(";
   private static readonly SELECT_LIVE_BYTES: string =
     "SELECT (page_count - freelist_count) * page_size AS count FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
@@ -285,28 +285,21 @@ export class DatabaseContextTests {
   @TestMethod
   public async aReclaimsStepsGrowOnADiskWhoseCommitAloneTakesLongerThanAStepShould(): Promise<void> {
     using directory = new TemporaryDataDirectory();
-    await using context = await TestDatabase.openFlushedAsync(directory.path, null, new RecordedRests());
+    const clock = new SlowCommitClock();
+    await using context = await TestDatabase.openFlushedAsync(directory.path, null, new RecordedRests(), clock);
     const connection = context.database.connection;
     await DatabaseContextTests.keepPagesAsync(connection, Resources.vacuumStepPages * 2);
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages);
     const smallest = Math.ceil(await DatabaseContextTests.countFreeAsync(connection) / Resources.firstVacuumStepPages);
     await DatabaseContextTests.oweBothAsync(context);
-    const now = performance.now.bind(performance);
-    let commits = 0;
-    const clock = mock.method(performance, "now", () => now() + commits);
     using steps = new StatementTrap(connection, t => {
       if (t.text.startsWith(DatabaseContextTests.VACUUM_STEP))
-        commits += DatabaseContextTests.SLOW_COMMIT;
+        clock.commit();
       return t;
     });
 
-    try {
-      context.reclaimSpace();
-      await context.whenReclaimedAsync();
-    }
-    finally {
-      clock.mock.restore();
-    }
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
     const vacuums = steps.statements.filter(t => t.startsWith(DatabaseContextTests.VACUUM_STEP));
 
     Assert.isTrue(vacuums.length > 1 && vacuums.length < smallest / 2, `${vacuums.length} steps, ${smallest} of the smallest`);

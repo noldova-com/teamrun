@@ -6609,10 +6609,17 @@ export declare class Resources {
    */
   public static readonly reclaimStepMilliseconds: number;
   /**
-   * How many times as long as its smallest step a reclaim's step may take where that one alone takes longer than half of
-   * `reclaimStepMilliseconds`, as on a disk whose commit is slow.
+   * How many times as long as the commit a reclaim's step may take where that is longer than `reclaimStepMilliseconds`, as on a disk whose
+   * commit is slow.
    */
   public static readonly reclaimStepGrowth: number;
+  /** The longest a reclaim's step ever aims to hold the runtime's thread, in milliseconds, since a person feels a longer one. */
+  public static readonly reclaimStepLimit: number;
+  /**
+   * How many times in a row `StepSize` keeps the smallest size before it tries a larger one again, since the disk may have been slow for just one
+   * step when it last did.
+   */
+  public static readonly reclaimSmallestSteps: number;
   /**
    * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
@@ -11803,8 +11810,15 @@ export declare class UnflushedTransaction {
 export declare class StepPace {
   /**
    * @param timer Waits out the rests; Node's own timers by default.
+   * @param clock Times the steps; Node's own `performance` by default.
    */
-  public constructor(timer?: ITimer);
+  public constructor(timer?: ITimer, clock?: IClock);
+
+  /**
+   * Tells the time a step is measured with.
+   * @returns The clock's milliseconds.
+   */
+  public now(): number;
 
   /**
    * Sizes the next step to hold the thread for about `Resources.reclaimStepMilliseconds`, by how long the last one took.
@@ -11851,8 +11865,9 @@ export declare class StepPace {
 
 /**
  * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`, or for up to
- * `Resources.reclaimStepGrowth` times what the smallest step takes when that is longer: on a disk whose commit alone takes longer, a smaller
- * step ends no sooner, so the steps grow until their own work costs as much as the commit.
+ * `Resources.reclaimStepGrowth` times what the commit takes when that is longer, never more than `Resources.reclaimStepLimit`: on a disk whose commit
+ * is slow, a smaller step ends no sooner, so the steps grow. Where the work itself is slow, or the commit alone takes longer than the limit, the
+ * steps stay small.
  */
 export declare class StepSize {
   /**
@@ -11865,8 +11880,9 @@ export declare class StepSize {
   public get value(): number;
 
   /**
-   * Sizes the next step by the last one's time. What the smallest step takes is measured again each time one runs, as once a disk got slower
-   * and the steps shrank to it, and a larger step that took less counts in its place.
+   * Sizes the next step by the last one's time. The last step of another size tells how much of that time is the commit's: what is left once
+   * each unit's share, the difference of the two times over the difference of the two sizes, is taken off. Without such a step, as at the start
+   * and once it kept the smallest size `Resources.reclaimSmallestSteps` times in a row, the whole time counts as the commit's, so a larger step is tried.
    * @param milliseconds How long the step of the current size took.
    */
   public update(milliseconds: number): void;
@@ -12833,12 +12849,13 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * @param log Where a reclaim that fails is logged; none by default.
    * @param timer Waits out a reclaim's rests; Node's own timers by default.
    * @param stored Keeps the long values of settled messages apart; values of 2 KB and longer by default.
+   * @param clock Times a reclaim's steps; Node's own `performance` by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, timer?: ITimer, stored?: StoredValues, clock?: IClock): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -19159,6 +19176,17 @@ export declare class ComputerUseGrantTimings {
    * @returns The timings.
    */
   public static createDefault(): ComputerUseGrantTimings;
+}
+
+/**
+ * Tells the time that work is measured with, as Node's own `performance` does, so that a test can say how long it took.
+ */
+export interface IClock {
+  /**
+   * Tells the time.
+   * @returns The milliseconds since any fixed start.
+   */
+  now(): number;
 }
 
 /**

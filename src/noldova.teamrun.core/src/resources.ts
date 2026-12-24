@@ -1748,6 +1748,8 @@ export class Resources {
   public static readonly beginStatement: string = "BEGIN IMMEDIATE";
   public static readonly reclaimStepMilliseconds: number = 10;
   public static readonly reclaimStepGrowth: number = 2;
+  public static readonly reclaimStepLimit: number = 60;
+  public static readonly reclaimSmallestSteps: number = 8;
   public static readonly reclaimRestFactor: number = 4;
   public static readonly reclaimRestLimit: number = 30_000;
   public static readonly sharedPauseLimit: number = 250;

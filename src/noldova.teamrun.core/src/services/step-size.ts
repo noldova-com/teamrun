@@ -13,7 +13,9 @@ export class StepSize {
   private readonly smallest: number;
   private readonly largest: number;
   private size: number;
-  private least: number = 0;
+  private otherSize: number = 0;
+  private otherTime: number = 0;
+  private smallestSteps: number = 0;
 
   public constructor(smallest: number, largest: number) {
     this.smallest = smallest;
@@ -26,8 +28,26 @@ export class StepSize {
   }
 
   public update(milliseconds: number): void {
-    this.least = this.size === this.smallest ? milliseconds : Math.min(this.least, milliseconds);
-    this.size = StepPace.next(this.size, this.smallest, this.largest, milliseconds,
-      Math.max(Resources.reclaimStepMilliseconds, this.least * Resources.reclaimStepGrowth));
+    const aim = Math.max(Resources.reclaimStepMilliseconds,
+      Math.min(Resources.reclaimStepLimit, this.commitTimeOf(milliseconds) * Resources.reclaimStepGrowth));
+    const next = StepPace.next(this.size, this.smallest, this.largest, milliseconds, aim);
+    if (next !== this.size)
+      this.compareWith(this.size, milliseconds);
+    else if (next === this.smallest && ++this.smallestSteps === Resources.reclaimSmallestSteps)
+      this.compareWith(0, 0);
+    this.size = next;
+  }
+
+  private commitTimeOf(milliseconds: number): number {
+    if (this.otherSize === 0)
+      return milliseconds;
+    const unitTime = Math.max(0, (milliseconds - this.otherTime) / (this.size - this.otherSize));
+    return Math.max(0, milliseconds - unitTime * this.size);
+  }
+
+  private compareWith(size: number, milliseconds: number): void {
+    this.otherSize = size;
+    this.otherTime = milliseconds;
+    this.smallestSteps = 0;
   }
 }
