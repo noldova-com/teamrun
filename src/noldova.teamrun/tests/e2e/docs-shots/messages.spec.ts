@@ -42,10 +42,13 @@ test("the home, messages and permissions pages' shots: two answers, an @mention,
   await answered.selectText();
   await expect(page.getByRole("button", { name: "Quote", exact: true })).toBeVisible();
   await DocsShot.takeAsync(page, "messages-quote", team.panel);
-  await answered.click({ button: "right" });
   const quoteRow = page.getByRole("menuitem", { name: "Quote in a new chat", exact: true });
-  await expect(quoteRow).toBeVisible();
-  await DocsShot.takeAsync(page, "messages-quote-menu", team.panel);
+  await DocsShot.takeAsync(page, "messages-quote-menu", team.panel, async () => {
+    await page.keyboard.press("Escape");
+    await expect(quoteRow).toHaveCount(0);
+    await answered.click({ button: "right" });
+    await expect(quoteRow).toBeVisible();
+  });
   await page.keyboard.press("Escape");
   await expect(quoteRow).toHaveCount(0);
   await page.evaluate(() => getSelection()?.removeAllRanges());
