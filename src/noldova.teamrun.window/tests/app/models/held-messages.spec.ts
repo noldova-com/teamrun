@@ -30,6 +30,14 @@ describe("HeldMessages", () => {
     expect(held.all).toBe(held.all);
   });
 
+  it("lists a message that comes to an empty place after the list was read", () => {
+    const held = new HeldMessages();
+    held.hold(message("b", 1));
+    expect(held.all.map(t => t.id)).toEqual(["b"]);
+    held.hold(message("a", 0));
+    expect(held.all.map(t => t.id)).toEqual(["a", "b"]);
+  });
+
   it("gives a message's newer copy in its place, and forgets the message another one took the place of", () => {
     const held = new HeldMessages();
     [message("a", 0), message("b", 1)].forEach(t => held.hold(t));

@@ -35,6 +35,7 @@ export class HeldMessages {
     this.drop(message.sequence);
     this.bySequence.set(message.sequence, message);
     this.byId.set(message.id, message);
+    this.sorted = null;
   }
 
   public drop(sequence: number): void {
