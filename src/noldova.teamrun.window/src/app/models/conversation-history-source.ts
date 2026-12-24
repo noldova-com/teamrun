@@ -15,10 +15,11 @@ import { VirtualListSource } from "@noldova/ui.components.angular";
 import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
 import { EarlierPageRead } from "./earlier-page-read";
+import { HeldMessages } from "./held-messages";
 import { HistoryView } from "./history-view";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
-  private readonly rows: Map<number, Message> = new Map();
+  private readonly rows: HeldMessages = new HeldMessages();
   private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
   private readonly kept: (messages: readonly Message[]) => void;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
@@ -44,18 +45,15 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public get held(): readonly Message[] {
-    return [...this.rows.values()].toSorted((a, b) => a.sequence - b.sequence);
+    return this.rows.all;
   }
 
   public find(messageId: string): Message | null {
-    for (const message of this.rows.values())
-      if (message.id === messageId)
-        return message;
-    return null;
+    return this.rows.find(messageId);
   }
 
   public heldAt(sequence: number): Message | null {
-    return this.rows.get(sequence) ?? null;
+    return this.rows.at(sequence);
   }
 
   public keepAround(drawn: () => readonly number[], hasSelection: () => boolean = () => false): () => void {
@@ -90,9 +88,10 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public override knownAt(index: number): Message | undefined {
-    const held = this.rows.get(index);
-    if (!Object.isUndefined(held))
-      this.reach(index - index % Resources.messagePageSize);
+    const held = this.rows.at(index);
+    if (Object.isNull(held))
+      return undefined;
+    this.reach(index - index % Resources.messagePageSize);
     return held;
   }
 
@@ -148,8 +147,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   public upsert(changed: Message): void {
     const count = this.length();
     const message = changed.withSequence(this.find(changed.id)?.sequence ?? changed.sequence);
-    const isNew = !this.rows.has(message.sequence);
-    this.rows.set(message.sequence, message);
+    const isNew = Object.isNull(this.rows.at(message.sequence));
+    this.rows.hold(message);
     this.revisionSignal.update(t => t + 1);
     if (message.sequence >= count)
       this.reportInserted(count, message.sequence - count + 1);
@@ -160,11 +159,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public swap(messages: readonly Message[]): void {
-    const held = messages.filter(t => this.rows.get(t.sequence)?.id === t.id);
+    const held = messages.filter(t => this.rows.at(t.sequence)?.id === t.id);
     if (held.length === 0)
       return;
     for (const message of held)
-      this.rows.set(message.sequence, message);
+      this.rows.hold(message);
     this.revisionSignal.update(t => t + 1);
     for (const message of held)
       this.reportSwapped(message.sequence, message);
@@ -176,7 +175,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const added = start + messages.length - count;
     const isShift = added > 0 && messages.slice(added).every((t, index) => (this.heldAt(start + index)?.id ?? t.id) === t.id);
     for (const message of messages)
-      this.rows.set(message.sequence, message);
+      this.rows.hold(message);
     this.revisionSignal.update(t => t + 1);
     if (added > 0)
       this.reportInserted(isShift ? start : count, added);
@@ -203,10 +202,10 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     if (sequence >= count)
       return [];
     const removed: string[] = [];
-    for (const [held, message] of [...this.rows])
-      if (held >= sequence) {
+    for (const message of this.rows.all)
+      if (message.sequence >= sequence) {
         removed.push(message.id);
-        this.rows.delete(held);
+        this.rows.drop(message.sequence);
       }
     this.revisionSignal.update(t => t + 1);
     this.reportRemoved(sequence, count - sequence);
@@ -215,7 +214,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   private hold(page: MessagePage): void {
     for (const message of page.messages)
-      this.rows.set(message.sequence, message);
+      this.rows.hold(message);
   }
 
   private firstMissing(start: number, before: number): number {
@@ -228,8 +227,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private slice(start: number, end: number): readonly Message[] | null {
     const messages: Message[] = [];
     for (let sequence = start; sequence < end; sequence++) {
-      const message = this.rows.get(sequence);
-      if (Object.isUndefined(message))
+      const message = this.rows.at(sequence);
+      if (Object.isNull(message))
         return null;
       messages.push(message);
     }
@@ -283,11 +282,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       throw new HistoryReadException(start, end);
     const heldBefore = this.rows.size;
     const read = messages.map(t => {
-      const held = this.rows.get(t.sequence);
-      if (!Object.isUndefined(held))
+      const held = this.rows.at(t.sequence);
+      if (!Object.isNull(held))
         return held;
       if (t.sequence < this.length())
-        this.rows.set(t.sequence, t);
+        this.rows.hold(t);
       return t;
     });
     if (this.rows.size > heldBefore)
@@ -300,12 +299,12 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return;
     const newest = this.length() - Resources.messagePageSize;
     const drawn = this.drawnRows();
-    for (const sequence of [...this.rows.keys()])
+    for (const { sequence } of this.rows.all)
       if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows
         && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows))
-        this.rows.delete(sequence);
+        this.rows.drop(sequence);
   }
 
   private static distance(sequence: number, start: number, end: number): number {

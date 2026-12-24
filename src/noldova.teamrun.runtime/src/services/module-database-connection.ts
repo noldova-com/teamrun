@@ -78,6 +78,8 @@ export class ModuleDatabaseConnection extends SqlConnection {
     const saved = this.saves?.savedAsync();
     if (!UnflushedTransaction.isMarked(transaction))
       this.flushes.set(transaction, saved);
+    else if (UnflushedTransaction.isFollowed(transaction))
+      this.log.followAsync(this.log.statement, t => this.settleAsync(t, saved)).catch(() => undefined);
   }
 
   private askAsync<T>(save: LoggedSave, ask: () => Promise<T>): Promise<T> {

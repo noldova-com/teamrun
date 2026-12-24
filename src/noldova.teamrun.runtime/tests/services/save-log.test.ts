@@ -98,8 +98,10 @@ export class SaveLogTests {
 
     saves.enter(SaveStep.Write);
     saves.noteStatement("COMMIT");
+    const idle = saves.statement;
     const failure = await Assert.throwsAsync(() => saves.followAsync(null, () => Promise.reject(new Error("Refused."))), Error);
 
+    Assert.isNull(idle);
     Assert.areEqual("Refused.", failure.message);
   }
 

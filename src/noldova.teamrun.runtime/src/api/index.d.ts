@@ -4300,6 +4300,11 @@ export declare class LoggedSave {
   public get longestMilliseconds(): number;
 
   /**
+   * The statement that names it, or null before it ran one.
+   */
+  public get statement(): string | null;
+
+  /**
    * The verb and the table of its last change, such as `UPDATE messages`, or of its last read while it has changed nothing; never a value.
    */
   public get name(): string;
@@ -4344,6 +4349,11 @@ export declare class SaveLog {
    * @param clock Times the saves and their steps.
    */
   public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock);
+
+  /**
+   * The statement that names the work that has the database, or null while none has it or it ran none yet.
+   */
+  public get statement(): string | null;
 
   /**
    * Follows a save until it has ended.
@@ -4392,8 +4402,8 @@ export declare class SaveLog {
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  * Once the database saves in the background, a disk that stalls doesn't hold the runtime. A statement or a transaction that changed something
  * settles only once the change is on the disk, outside the connection's turn, so other work goes on meanwhile; only an `UnflushedTransaction`
- * doesn't wait. A flush that fails is asked for once more, in a turn of its own, since the database then flushes all it owes. When that fails too, the
- * promise is rejected although the change is in the database.
+ * doesn't wait, and the flush of one run by `runFollowedAsync` is followed in the background. A flush that fails is asked for once more, in a turn
+ * of its own, since the database then flushes all it owes. When that fails too, the promise is rejected although the change is in the database.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**

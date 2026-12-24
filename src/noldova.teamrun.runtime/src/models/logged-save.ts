@@ -16,7 +16,7 @@ export class LoggedSave {
   private stepBegun: number;
   private longestValue: SaveStep = SaveStep.Turn;
   private longestTime: number = 0;
-  private statement: string | null;
+  private statementValue: string | null;
   private hasChanged: boolean = false;
 
   public readonly begun: number;
@@ -24,7 +24,7 @@ export class LoggedSave {
   public constructor(now: number, statement: string | null = null) {
     this.begun = now;
     this.stepBegun = now;
-    this.statement = statement;
+    this.statementValue = statement;
   }
 
   public get step(): SaveStep {
@@ -39,9 +39,13 @@ export class LoggedSave {
     return this.longestTime;
   }
 
+  public get statement(): string | null {
+    return this.statementValue;
+  }
+
   public get name(): string {
-    return Object.isNull(this.statement) ? Resources.unnamedSave
-      : this.statement.replace(Resources.statementNamePattern, Resources.statementNameReplacement).trim();
+    return Object.isNull(this.statementValue) ? Resources.unnamedSave
+      : this.statementValue.replace(Resources.statementNamePattern, Resources.statementNameReplacement).trim();
   }
 
   public enter(step: SaveStep, now: number): void {
@@ -58,7 +62,7 @@ export class LoggedSave {
     const isChange = Resources.changePattern.test(statement);
     if (!isChange && (this.hasChanged || Resources.transactionPattern.test(statement)))
       return;
-    this.statement = statement;
+    this.statementValue = statement;
     this.hasChanged = isChange;
   }
 

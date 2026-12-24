@@ -29,6 +29,10 @@ export class SaveLog {
     this.clock = clock;
   }
 
+  public get statement(): string | null {
+    return this.holder?.statement ?? null;
+  }
+
   public async followAsync<T>(statement: string | null, work: (save: LoggedSave) => Promise<T>): Promise<T> {
     const save = new LoggedSave(this.clock.now(), statement);
     const ended = new AbortController();
