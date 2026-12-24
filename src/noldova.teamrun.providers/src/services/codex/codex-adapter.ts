@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 
 import "@noldova/context.core";
+import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import {
   Resources as CoreResources,
@@ -58,7 +59,8 @@ import { RoleApplication,
   Resources as ProtocolResources,
   type MessageAttachment,
   SenderEnvironment,
-  type SharedMcpServerDefinition
+  type SharedMcpServerDefinition,
+  UsageResetAnswer
 } from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
@@ -240,7 +242,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true, [ApiKeyVendor.OpenAI], true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, [ApiKeyVendor.OpenAI], true, [], true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);
@@ -836,15 +838,29 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(provider) && (!Object.isNull(provider.serverAddress) || !Object.isNull(provider.apiKeyId)))
       return null;
     try {
-      const windows = await this.useClient(provider, async client => {
-        const answer = await client.request(Resources.rateLimitsReadMethod, null, this.timings.requestTimeout);
-        return this.rateLimitsOf(client).merge(JsonReader.fromValue(answer, Resources.resultPath).toJson()[Resources.rateLimitsField]);
+      return await this.useClient(provider, async client => {
+        const answer = JsonReader.fromValue(await client.request(Resources.rateLimitsReadMethod, null, this.timings.requestTimeout), Resources.resultPath).toJson();
+        const windows = this.rateLimitsOf(client).read(answer[Resources.rateLimitsField]);
+        return Object.isNull(windows) ? null : new PlanReading(windows, null, CodexRateLimits.resetsOf(answer[Resources.resetCreditsField]));
       });
-      return Object.isNull(windows) ? null : new PlanReading(windows);
     }
     catch {
       return null;
     }
+  }
+
+  public async useUsageResetAsync(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer> {
+    if (!Object.isNull(provider.serverAddress) || !Object.isNull(provider.apiKeyId))
+      return UsageResetAnswer.NoneLeft;
+    return this.useClient(provider, async client => {
+      const params = { [Resources.idempotencyKeyField]: attemptKey, ...Object.isNull(resetId) ? {} : { [Resources.creditIdField]: resetId } };
+      const outcome = JsonReader.fromValue(await CodexAdapter.consumeAsync(client, params, this.timings.requestTimeout), Resources.resultPath)
+        .readString(Resources.outcomeField);
+      const known = Resources.codexResetAnswers.get(outcome);
+      if (Object.isUndefined(known))
+        throw new ArgumentOutOfRangeException(Resources.formatUnknownResetOutcome(outcome), Resources.outcomeField);
+      return known;
+    });
   }
 
   public sharedServerUnavailable(server: SharedMcpServerDefinition): SharedMcpRefusal | null {
@@ -2252,6 +2268,15 @@ export class CodexAdapter implements IProviderAdapter {
       if (error instanceof AppServerException)
         return false;
       throw error;
+    }
+  }
+
+  private static async consumeAsync(client: AppServerClient, params: JsonObject, timeout: number): Promise<unknown> {
+    try {
+      return await client.request(Resources.resetCreditConsumeMethod, params, timeout);
+    }
+    catch (error) {
+      throw error instanceof AppServerException ? new ProviderRefusedException(Resources.formatCodexSaid(error.error.message), error) : error;
     }
   }
 

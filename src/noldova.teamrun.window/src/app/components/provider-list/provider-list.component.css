@@ -116,6 +116,15 @@
   min-width: 0;
 }
 
+.nol-teamrun-asked > .nol-teamrun-name-cell {
+  grid-column: main-start / limits-end;
+}
+
+.nol-teamrun-asked > .nol-teamrun-plan-cell,
+.nol-teamrun-asked > .nol-teamrun-limits-cell {
+  display: none;
+}
+
 .nol-teamrun-name-cell > .nol-teamrun-status-dot {
   flex-shrink: 0;
   margin-block-start: calc((1lh - 0.5rem) / 2);
@@ -141,11 +150,78 @@
   gap: 0;
 }
 
-.nol-teamrun-question {
+.nol-teamrun-resets-text {
+  min-width: 0;
+  color: var(--nol-text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-resets-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-row-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nol-teamrun-resets-toggle:hover .nol-teamrun-resets-text {
+  color: var(--nol-text);
+}
+
+.nol-teamrun-resets-toggle:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+}
+
+.nol-teamrun-resets-chevron {
+  flex: none;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-icon);
+  line-height: 1;
+}
+
+.nol-teamrun-reset-choices {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
+  gap: var(--nol-row-gap) var(--nol-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nol-teamrun-reset-choice {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-content: center;
+  align-items: baseline;
+  min-height: var(--nol-row-height);
+}
+
+.nol-teamrun-more-resets > .nol-teamrun-resets-text {
+  grid-column: 1 / -1;
+}
+
+.nol-teamrun-question,
+.nol-teamrun-reset-note {
   display: block;
   color: var(--nol-text-muted);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.nol-teamrun-reset-note {
+  grid-column: main-start / limits-end;
+  padding-inline-start: calc(0.5rem + var(--nol-space-2));
 }
 
 .nol-teamrun-item-name {
@@ -316,8 +392,14 @@ nol-chip.nol-teamrun-same-account {
     grid-column: text-start;
   }
 
-  .nol-teamrun-many-limits .nol-teamrun-item-line {
+  .nol-teamrun-many-limits .nol-teamrun-item-line,
+  .nol-teamrun-many-limits .nol-teamrun-reset-choices {
     grid-column: text;
+  }
+
+  .nol-teamrun-many-limits > .nol-teamrun-reset-note {
+    grid-column: text;
+    padding-inline-start: 0;
   }
 
   .nol-teamrun-many-limits > .nol-teamrun-plan-cell {

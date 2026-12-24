@@ -20,7 +20,7 @@ import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnLis
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
-  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
+  PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -2440,6 +2440,9 @@ export class RequestDispatcherTests {
     const listed = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.PlanUsageList, null)).map(t => PlanUsage.fromJson(t.toJson()));
     host.adapter.readPlanUsage = () => Promise.resolve(null);
     const none = await RequestDispatcherTests.succeed(host, MethodName.PlanUsageRead, params);
+    const provider = await host.createProviderAsync();
+    host.adapter.useUsageResetAsync = () => Promise.resolve(UsageResetAnswer.Used);
+    const used = await RequestDispatcherTests.succeed(host, MethodName.UsageResetUse, new UsageResetParams("fake", provider.id, null).toJson());
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.PlanUsageList, null));
@@ -2448,6 +2451,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([read.toJson()]), JSON.stringify(listed.map(t => t.toJson())));
     Assert.areEqual(PlanWindowName.Weekly, read.windows[0]?.name);
     Assert.isNull(none);
+    Assert.areEqual(UsageResetAnswer.Used, used);
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
   }
 

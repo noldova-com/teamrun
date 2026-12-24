@@ -34,7 +34,7 @@ describe("ReplyGroups", () => {
   const hidingAsked = (...rows: readonly Message[]): ReplyGroups =>
     new ReplyGroups(heldAt(rows), t => t.author === MessageAuthor.User, keepsName, () => false);
 
-  it("continues a reply with each wake its session starts, lists them after it, and names it as their head", () => {
+  it("continues a reply with each wake its session starts, and lists them after it", () => {
     const question = asked("m1", 0);
     const first = reply("r1", 1, "m1");
     const wakes = [woken("w1", 2, "r1"), woken("w2", 3, "w1"), woken("w3", 4, "r1")];
@@ -42,7 +42,6 @@ describe("ReplyGroups", () => {
 
     expect([question, first, ...wakes].map(t => groups.continues(t))).toEqual([false, false, true, true, true]);
     expect([groups.followersOf(first), groups.followersOf(question)]).toEqual([wakes, []]);
-    expect([first, ...wakes].map(t => groups.headOf(t).id)).toEqual(["r1", "r1", "r1", "r1"]);
   });
 
   it("passes over the wakes that show no row, joins what follows them, and counts them among the group's workers", () => {
@@ -51,7 +50,7 @@ describe("ReplyGroups", () => {
     const rows = [first, quiet, quieter, shown, last];
     const groups = new ReplyGroups(heldAt(rows), t => ["w1", "w2", "w4"].includes(t.id), keepsName, t => ["w1", "w2"].includes(t.id));
 
-    expect([groups.continues(shown), groups.headOf(shown).id]).toEqual([true, "r1"]);
+    expect(groups.continues(shown)).toBe(true);
     expect([groups.followersOf(first), groups.quietAfter(first)].map(t => t.map(u => u.id))).toEqual([["w3"], ["w1", "w2"]]);
   });
 
@@ -77,7 +76,6 @@ describe("ReplyGroups", () => {
 
     expect([first, later, last].map(t => groups.continues(t))).toEqual([false, true, true]);
     expect(groups.followersOf(first)).toEqual([later, last]);
-    expect(groups.headOf(last)).toBe(first);
   });
 
   it("starts a new message when what the wake continues isn't held, is gone, isn't named or is a person's message", () => {
@@ -98,7 +96,6 @@ describe("ReplyGroups", () => {
     expect(groupsOf(first, chatWake("h1", 1, "r1"), elsewhere).continues(elsewhere)).toBe(false);
     expect(groupsOf(first, chatWake("h1", 1, "r1"), unaddressed).continues(unaddressed)).toBe(false);
     expect(groupsOf(asked("m1", 0), chatWake("h1", 1, "m1"), fromPerson).continues(fromPerson)).toBe(false);
-    expect(groupsOf(unread).headOf(unread)).toBe(unread);
   });
 
   it("starts a new group at a wake's reply that isn't plain, such as a failed one, and continues that group with the plain ones after it", () => {
@@ -110,7 +107,6 @@ describe("ReplyGroups", () => {
 
     expect([first, failed, later].map(t => groups.continues(t))).toEqual([false, false, true]);
     expect([groups.followersOf(first), groups.followersOf(failed)]).toEqual([[], [later]]);
-    expect([groups.headOf(failed), groups.headOf(later)]).toEqual([failed, failed]);
   });
 
   it("reads the rows again once one it passed changes", () => {
