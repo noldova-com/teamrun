@@ -124,7 +124,8 @@ describe("HistoryComponent saying on a message what stands in it", () => {
   it("looks through a message with :has() only from a place its marks name, so a step added to a long reply styles nothing above it", async () => {
     await feed.own("Go.", 0).reply("Done.", 1).openAsync();
     const guard = new RegExp(["nol-markdown-pictured", "nol-message-part-pictured-end", "nol-message-holder", "nol-message-footer", ":not\\(\\[data-nol-part\\]\\)", "data-nol-ends=\"(?:line|text)\"",
-      "reply-image", "reply-error", "nol-markdown-image", "nol-message-part-line"].join("|"), "u");
+      "reply-image", "reply-error", "nol-markdown-image", "nol-message-part-line",
+      "\\.nol-message\\S*:focus-within:not\\(\\.nol-message-actions-shown\\)"].join("|"), "u");
     const selectorsOf = (rules: CSSRuleList): string[] => [...rules].flatMap(t => t instanceof CSSStyleRule ? [t.selectorText] : t instanceof CSSGroupingRule ? selectorsOf(t.cssRules) : []);
     const askersOf = (selector: string): string[] => [...selector.matchAll(/:has\(/gu)].map(({ index }) => {
       let depth = 0;
