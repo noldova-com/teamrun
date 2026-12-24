@@ -56,6 +56,8 @@
 }
 
 .nol-teamrun-waiting-notices {
+  display: grid;
+  gap: var(--nol-row-gap);
   box-sizing: border-box;
   max-width: var(--nol-teamrun-column-width);
   max-height: 20vh;
@@ -63,6 +65,12 @@
   padding: 0;
   overflow: hidden auto;
   list-style: none;
+}
+
+.nol-teamrun-waiting-notice {
+  box-sizing: border-box;
+  min-height: var(--nol-row-height);
+  padding-block: max(0px, calc((var(--nol-row-height) - 1lh) / 2));
 }
 
 .nol-teamrun-waiting-list {

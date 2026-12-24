@@ -233,6 +233,30 @@ describe("DocsShot", () => {
       expect(framed.style.padding).toBe("8px");
     });
 
+    it("gives a chat's rows that space too, above the first row and under the last one it draws, and leaves the rows between them as they are", async () => {
+      const rows = ["Reads the file.", "Runs the tests.", "Is done.", "Waits outside."].map(t => {
+        const row = document.createElement("div");
+        row.className = "nol-virtual-list-row";
+        row.textContent = t;
+        const slot = document.createElement("div");
+        slot.className = "nol-virtual-list-slot";
+        slot.style.paddingInline = "20px";
+        slot.append(row);
+        return row;
+      });
+      rows[3]?.parentElement?.classList.add("nol-virtual-list-slot-outside");
+      framed.className = "nol-virtual-list-rows";
+      framed.style.height = "auto";
+      framed.append(...rows.map(t => t.parentElement ?? t));
+      rows[3]?.parentElement?.style.setProperty("display", "none");
+
+      await DocsShot.takeAsync("wide-view", framed);
+
+      const paddings = rows.map(t => [t.style.paddingTop, t.style.paddingBottom].map(u => Math.abs(Number.parseFloat(u) - 12) <= 2));
+      expect(paddings).toEqual([[true, false], [false, false], [false, true], [false, false]]);
+      expect(framed.style.padding).toBe("");
+    });
+
     it("gives a field under such text the same space at the other edges, so it doesn't touch them either", async () => {
       const text = document.createElement("p");
       text.textContent = "Permission mode";
@@ -263,7 +287,7 @@ describe("DocsShot", () => {
       expect(words.map(t => right - t.getBoundingClientRect().right >= 24)).toEqual([true, true, true]);
     });
 
-    it("draws a chat on the chat's own background, so a row that keeps its place has the same one as what is around it", async () => {
+    it("draws a chat, also one that shows only a work line, on the chat's own background, so a row that keeps its place has the same one as what is around it", async () => {
       const row = document.createElement("div");
       row.className = "nol-virtual-list-row";
       const history = document.createElement("nol-teamrun-history");
@@ -275,8 +299,11 @@ describe("DocsShot", () => {
       view.style.backgroundColor = "";
       history.remove();
       await DocsShot.takeAsync("wide-view", framed);
+      const alone = view.style.backgroundColor;
+      framed.append(document.createElement("nol-teamrun-work-line"));
+      await DocsShot.takeAsync("wide-view", framed);
 
-      expect([around, view.style.backgroundColor]).toEqual(["var(--nol-panel)", ""]);
+      expect([around, alone, view.style.backgroundColor]).toEqual(["var(--nol-panel)", "", "var(--nol-panel)"]);
     });
 
     it("draws what has no scale of its own at the double scale the docs show it at, and takes that scale off again", async () => {
