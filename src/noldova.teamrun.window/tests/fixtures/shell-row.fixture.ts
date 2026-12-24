@@ -33,6 +33,10 @@ export class ShellRow {
       + `<time class="nol-message-time">9:30</time></div>`;
   }
 
+  public static copy(label: string): string {
+    return `<button type="button" class="nol-message-copy" aria-label="${label}"></button>`;
+  }
+
   public static files(title: string): string {
     return `<nol-teamrun-edited-files><span class="title">${title}</span></nol-teamrun-edited-files>`;
   }

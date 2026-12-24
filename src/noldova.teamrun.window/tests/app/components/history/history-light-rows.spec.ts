@@ -16,10 +16,11 @@ import { LightRowCheck } from "../../../fixtures/light-row-check.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's light rows", () => {
+  afterEach(() => vi.useRealTimers());
+
   for (const width of ["900px", "420px"])
     for (const isLastTextOnly of [true, false])
       it(`look as the full rows do in a chat ${width} wide with ${isLastTextOnly ? "the last text only" : "every text"}`, async () => {
@@ -46,13 +47,14 @@ describe("HistoryComponent's light rows", () => {
     it(`look as the full rows do for code, links, mentions, lists and long texts in ${mode} mode, and a reply with a formula stays full`, async () => {
       const texts = ["```ts\nconst a = 1;\nconst b = `x`;\n```\n\nAnd after it.", "See [the page](https://example.com/a) and https://example.com/b, please.",
         "@Lead please look at `src/a.ts:12` and at #12.", "1. One\n2. Two\n   - Inner\n   - Other\n\n---\n\n### Small\n\nEnd with ~~old~~ and *new*.",
-        "- [x] Done\n- [ ] Not yet", "Line one\nline two  \nline three", "The sum is $a^2 + b^2$ here.", "A word ".repeat(120).trim()];
+        "- [x] Done\n- [ ] Not yet", "Line one\nline two  \nline three", "The sum is $a^2 + b^2$ here.", "A word ".repeat(120).trim(),
+        `\`\`\`ts\n${"const a = 1;\n".repeat(60)}\`\`\``, `\`\`\`ts\nconst wide = "${"wide ".repeat(60)}";\n\`\`\``];
       const feed = new OtherChatsFeed("700px");
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       feed.own("First.", 0).reply("First answer.", 0);
       texts.forEach((t, i) => feed.own(t, 2 * i + 1).reply(t, 2 * i + 2));
       feed.own("Last.", 40).reply("Last answer.", 40);
-      feed.view.element().style.height = "12000px";
+      feed.view.element().style.height = "16000px";
       await feed.openAsync();
       await feed.view.settleAsync();
       const check = new LightRowCheck(feed);
@@ -81,8 +83,8 @@ describe("HistoryComponent's light rows", () => {
     expect(rows).toEqual(check.slots().map((t, i) => `${t.getAttribute("data-nol-row")} ${[7, 9].includes(i) ? "full" : "light"}`));
   });
 
-  for (const [isShown, shown] of [[true, "in words"], [false, "as an icon"]] as const)
-    it(`look as the full rows do for replies with their tokens ${shown}, and messages from another chat or a program are none`, async () => {
+  for (const isShown of [true, false])
+    it(`look as the full rows do for replies with their tokens ${isShown ? "in words" : "as an icon"}, and messages from another chat or a program are none`, async () => {
       const feed = new OtherChatsFeed("700px").set(Resources.showTokenCountsSetting, isShown)
         .own("First.", 0).reply("First answer.", 1).measured(1_200, 90).own("Second.", 2).reply("Good.", 3).measured(1_204_000, 21_300)
         .own("Third.", 4).reply("Thanks.", 5).measured(84_000, 700).fromProgram("Nightly", "The build passed.", 6).reply("Fine.", 7).measured(900, 10)
@@ -125,12 +127,12 @@ describe("HistoryComponent's light rows", () => {
     await feed.view.settleAsync();
     const scroll = new FastScroll(Required.of(feed.view.viewport()));
 
-    await scroll.flickAsync(12, -30);
+    await scroll.flickAsync(12, -480);
     const light = scroll.rows();
-    await feed.view.settleAsync();
-    await Wait.until(() => expect(scroll.replaced(light)).toBeGreaterThan(5));
+    await scroll.restAsync();
     await feed.view.settleAsync();
 
+    expect(scroll.replaced(light)).toBeGreaterThan(5);
     expect(scroll.moved(light)).toEqual([]);
     expect(scroll.missing()).toBe(0);
   });
@@ -147,7 +149,7 @@ describe("HistoryComponent's light rows", () => {
     const held = Required.of(viewport.querySelector<HTMLElement>("[data-nol-row] [role=article]"));
     held.focus();
 
-    await scroll.flickAsync(12, -30);
+    await scroll.flickAsync(12, -480);
     const afterFlick = document.activeElement;
     const view = viewport.getBoundingClientRect();
     const slot = Required.of([...viewport.querySelectorAll("[data-nol-row]")].find(t => t.getBoundingClientRect().top >= view.top));
@@ -155,10 +157,11 @@ describe("HistoryComponent's light rows", () => {
     const light = new DrawnRow(slot).element;
     row.focus();
     const atOnce = document.activeElement;
-    await Wait.until(() => expect(new DrawnRow(slot).element).not.toBe(light));
+    await scroll.restAsync();
     await feed.view.settleAsync();
 
     expect(afterFlick).toBe(held);
+    expect(new DrawnRow(slot).element).not.toBe(light);
     expect([atOnce, document.activeElement]).toEqual([row, row]);
     expect([row.isConnected, row.getAttribute("role"), new DrawnRow(slot).element?.isConnected]).toEqual([true, "article", true]);
   });

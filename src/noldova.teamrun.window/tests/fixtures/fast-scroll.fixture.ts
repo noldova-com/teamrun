@@ -10,22 +10,30 @@ import { DrawnRow } from "./drawn-row.fixture";
 import { HistoryView } from "./history-view.fixture";
 
 export class FastScroll {
+  private static readonly FRAME: number = 16;
+  private static readonly REST_FRAMES: number = 60;
   private readonly viewport: HTMLElement;
 
   public constructor(viewport: HTMLElement) {
     this.viewport = viewport;
   }
 
-  public async flickAsync(steps: number, pixelsPerMillisecond: number): Promise<void> {
-    let last = performance.now();
+  public async flickAsync(steps: number, distance: number): Promise<void> {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
     for (let step = 0; step < steps; step++) {
-      await HistoryView.renderedFrameAsync();
-      const now = performance.now();
+      vi.advanceTimersByTime(FastScroll.FRAME);
       this.viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-      this.viewport.scrollTop += pixelsPerMillisecond * (now - last);
-      last = now;
+      this.viewport.scrollTop += distance;
+      await HistoryView.renderedFrameAsync();
     }
-    await HistoryView.renderedFrameAsync();
+  }
+
+  public async restAsync(): Promise<void> {
+    for (let frame = 0; frame < FastScroll.REST_FRAMES; frame++) {
+      vi.advanceTimersByTime(FastScroll.FRAME);
+      await HistoryView.renderedFrameAsync();
+    }
+    vi.useRealTimers();
   }
 
   public rows(): ReadonlyMap<string, DrawnRow> {

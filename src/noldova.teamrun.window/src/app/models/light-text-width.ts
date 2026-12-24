@@ -8,8 +8,10 @@
 
 import "@noldova/context.core";
 
+import { Resources } from "../../resources";
+
 export class LightTextWidth {
-  private readonly pen: CanvasRenderingContext2D | null = document.createElement("canvas").getContext("2d");
+  private readonly pen: CanvasRenderingContext2D | null = document.createElement(Resources.canvasTag).getContext(Resources.canvasContext);
   private readonly font: string;
   private readonly spacing: string;
 

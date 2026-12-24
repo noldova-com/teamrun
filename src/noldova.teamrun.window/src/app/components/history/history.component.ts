@@ -331,7 +331,7 @@ export class HistoryComponent implements IRowReveal {
     const place = { environmentInjector: this.environment, elementInjector: this.injector };
     const chat = createComponent(HistoryWarmUpComponent, place);
     const card = createComponent(EditedFilesComponent, place);
-    card.setInput("edits", []);
+    card.setInput(Resources.editsInput, []);
     const samples = [chat, card];
     for (const sample of samples)
       sample.changeDetectorRef.detectChanges();

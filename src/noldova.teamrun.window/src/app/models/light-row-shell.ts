@@ -40,6 +40,9 @@ export class LightRowShell {
     }
     if ((full.querySelector(Resources.lightFilesTitleSelector)?.textContent ?? null) !== (look.files?.title ?? null))
       return null;
+    const copy = full.querySelector(Resources.lightCopySelector);
+    if (!Object.isNull(copy) && copy.getAttribute(Resources.labelAttribute) !== Resources.copyMessageLabel)
+      return null;
     const label = full.querySelector(Resources.lightLabelSelector);
     const header = full.querySelector(Resources.rowStartRowSelector);
     const room = Object.isNull(header) ? Number.POSITIVE_INFINITY : LightRowShell.roomIn(header);

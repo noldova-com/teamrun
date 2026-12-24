@@ -76,6 +76,7 @@ export class Resources {
   public static readonly lightTimeSelector: string = ".nol-message-time";
   public static readonly lightStatsSelector: string = ".stats-button:not(.nol-icon-button)";
   public static readonly lightLabelSelector: string = ".nol-message-label";
+  public static readonly lightCopySelector: string = ".nol-message-copy";
   public static readonly lightTextSelector: string = ".nol-markdown-blocks";
   public static readonly lightFilesTitleSelector: string = "nol-teamrun-edited-files .title";
   public static readonly lightFilesAddedSelector: string = "nol-teamrun-edited-files .totals .added";
@@ -90,6 +91,7 @@ export class Resources {
   public static readonly wordsAttribute: string = "data-words";
   public static readonly lightRoomMargin: number = 1;
   public static readonly lightCodeHeight: number = 32;
+  public static readonly editsInput: string = "edits";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
@@ -469,6 +471,7 @@ export class Resources {
   public static readonly unansweredImageLifetime: number = 60 * 1000;
   public static readonly imageByteLimit: number = 48 * 1024 * 1024;
   public static readonly clipboardImageMediaType: string = "image/png";
+  public static readonly canvasTag: "canvas" = "canvas";
   public static readonly canvasContext: "2d" = "2d";
   public static readonly fallbackImageWidth: number = 300;
   public static readonly fallbackImageHeight: number = 150;

@@ -19,6 +19,7 @@ export class LightRowsService {
   private readonly injector: EnvironmentInjector = createEnvironmentInjector([MarkdownLightText], inject(EnvironmentInjector));
   private readonly models: Set<ILightRowModel> = new Set();
   private readonly shells: Map<string, LightRowShell> = new Map();
+  private readonly missing: Set<string> = new Set();
   private readonly looks: MutationObserver = new MutationObserver(() => this.shells.clear());
   private readonly sizes: ResizeObserver = new ResizeObserver(() => this.shells.clear());
 
@@ -52,6 +53,8 @@ export class LightRowsService {
     const known = this.shells.get(look.shape);
     if (known?.isFor(look) === true)
       return known;
+    if (this.missing.has(look.shape))
+      return null;
     for (const model of this.models) {
       const shown = model.isLaidOut ? model.look() : null;
       const shell = shown?.shape === look.shape && shown.hasAuthorOf(look) ? LightRowShell.of(model.element, shown) : null;
@@ -60,6 +63,9 @@ export class LightRowsService {
       this.shells.set(look.shape, shell);
       return shell;
     }
+    if (this.missing.size === 0)
+      requestAnimationFrame(() => this.missing.clear());
+    this.missing.add(look.shape);
     return null;
   }
 }

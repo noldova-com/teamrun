@@ -36,6 +36,8 @@ describe("LightRowShell", () => {
     "has a files card the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.files("Edited a file")}`,
     "has no label": `${ShellRow.header()}${ShellRow.text}`,
     "has another moment in its label": `${ShellRow.header()}<span class="nol-message-label">Lead, Sunday 9:30</span>${ShellRow.text}`,
+    "says its text is copied": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.copy("Copied")}`,
+    "still copies its text": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.copy("Copying message…")}`,
     "has no text": `${ShellRow.header()}${ShellRow.label}`,
     "has a header on two lines": `${ShellRow.header(ShellRow.name, "display: grid")}${ShellRow.label}${ShellRow.text}`
   }))
