@@ -1132,18 +1132,18 @@ describe("ActivityBlockComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("puts the steps' rows the kit's row gap apart, and gives the gap over a step that opens to a row, so no click there is lost", () => {
+    it("puts the steps' rows a space-1 apart, and gives the gap over a step that opens to a row, so no click there is lost", () => {
       const rows = [...(render(new ReplyExpansion(), steps).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li > .call-row")];
       const opening = rows.slice(1).filter(t => t.matches("button"));
 
       for (const [index, row] of rows.slice(1).entries())
-        RowSize.expectGap(rows[index]!, row);
+        RowSize.expectGap(rows[index]!, row, "space-1");
       expect(opening.length).toBeGreaterThan(0);
       for (const row of opening)
         RowSize.expectGapAnswers(rows[rows.indexOf(row) - 1]!, row);
     });
 
-    it("gives the gap between two of a sub-agent's own steps to a row, so no click there is lost", async () => {
+    it("puts a sub-agent's own steps a space-1 apart, and gives the gap between two to a row, so no click there is lost", async () => {
       const own = [1, 2, 3].map(t => new MessageDetail(t, DetailKind.Command, "$ make\nbuilt", { command: "make", status: "completed", exitCode: 0, title: "make" }, SampleData.timestamp, 0));
       const fixture = render(new ReplyExpansion(), SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         new MessageDetail(0, DetailKind.SubAgent, "Explore the parser",
@@ -1154,7 +1154,7 @@ describe("ActivityBlockComponent", () => {
       const toggles = [...element.querySelectorAll(".nol-tool-call-children button.nol-tool-call-toggle")];
 
       for (const [index, toggle] of toggles.slice(1).entries()) {
-        RowSize.expectGap(toggles[index]!, toggle);
+        RowSize.expectGap(toggles[index]!, toggle, "space-1");
         RowSize.expectGapAnswers(toggles[index]!, toggle);
       }
     });
