@@ -16,7 +16,7 @@ export class FileDamage {
     new FileDamage("a file cut to 60%", t => FileDamage.cut(t)),
     new FileDamage("a damaged page of messages", t => FileDamage.fillPages(t, ["messages"]))
   ];
-  public static readonly REPLIES: FileDamage = new FileDamage("damaged pages that only a reply reads", t => FileDamage.fillPages(t, ["personFlags", "sqlite_autoindex_personFlags_1"]));
+  public static readonly REPLIES: FileDamage = new FileDamage("damaged pages of the flags for the person", t => FileDamage.fillPages(t, ["personFlags", "sqlite_autoindex_personFlags_1"]));
   public readonly title: string;
   private readonly work: (file: string) => void;
 
