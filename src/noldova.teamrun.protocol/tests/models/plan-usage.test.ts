@@ -26,7 +26,8 @@ export class PlanUsageTests {
     plan: "pro",
     usedUp: true,
     usedUpUntil: "2026-10-22T05:00:00.000Z",
-    pool: null
+    pool: null,
+    resets: null
   };
 
   @TestMethod

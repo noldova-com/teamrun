@@ -92,6 +92,10 @@
   min-width: 0;
 }
 
+.nol-teamrun-use-reset {
+  flex: none;
+}
+
 .nol-teamrun-add-row {
   display: flex;
 }

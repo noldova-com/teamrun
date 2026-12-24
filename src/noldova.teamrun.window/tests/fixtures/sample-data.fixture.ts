@@ -73,8 +73,10 @@ import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 export class SampleData {
   public static readonly timestamp: string = "2026-09-10T08:00:00.000Z";
   public static readonly touchedAt: string = "2026-09-20T08:00:00.000Z";
-  public static readonly codex: ProviderKind = new ProviderKind("codex", "Codex", true, false, null,
-    new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex")).withNamesChats(true);
+  public static readonly codex: ProviderKind = ProviderKind.fromJson({
+    ...new ProviderKind("codex", "Codex", true, false, null, new ProviderProfile("CODEX_HOME", null, "D:\\profiles\\codex")).withNamesChats(true).toJson(),
+    offersUsageResets: true
+  });
   public static readonly claude: ProviderKind = new ProviderKind("claude", "Claude Code", true);
   public static readonly provider: Provider =
     new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);

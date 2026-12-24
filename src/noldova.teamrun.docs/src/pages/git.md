@@ -127,6 +127,8 @@ The same chip appears in a message from another chat, a sub-agent's result or a 
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.
 A message that is only a link to an issue or a pull request shows that card under it, once TeamRun has read the item.
 A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip too: a run's card shows its workflow, conclusion, duration, branch and commit, and a commit's its message, author and lines changed.
+A link to a branch shows as a chip as well: its card shows the branch's latest commit and its newest open pull request in the same repository.
+When you come back to the window, the chips in view that can still change are read again, each at most once a minute.
 
 - `owner/repository#123` counts too.
 - A bare `#123` counts as an item of the chat's own repository, when the folder's Git remote is on `github.com`.

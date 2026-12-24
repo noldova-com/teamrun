@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 import { PlanWindow } from "./plan-window.js";
+import { UsageResets } from "./usage-resets.js";
 
 export class PlanUsage {
   public readonly kind: string;
@@ -22,9 +23,10 @@ export class PlanUsage {
   public readonly usedUp: boolean;
   public readonly usedUpUntil: string | null;
   public readonly pool: string | null;
+  public readonly resets: UsageResets | null;
 
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan: string | null = null, usedUp: boolean = false,
-    usedUpUntil: string | null = null, pool: string | null = windows[0]?.pool ?? null) {
+    usedUpUntil: string | null = null, pool: string | null = windows[0]?.pool ?? null, resets: UsageResets | null = null) {
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
     if (!Object.isNull(providerId))
       ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
@@ -51,6 +53,7 @@ export class PlanUsage {
     this.usedUp = usedUp;
     this.usedUpUntil = usedUpUntil;
     this.pool = pool;
+    this.resets = resets;
   }
 
   public static fromJson(value: unknown, path?: string): PlanUsage {
@@ -60,7 +63,9 @@ export class PlanUsage {
       reader.hasField(Resources.planField) ? reader.readNullableString(Resources.planField) : null,
       reader.hasField(Resources.usedUpField) && reader.readBoolean(Resources.usedUpField),
       reader.hasField(Resources.usedUpUntilField) ? reader.readNullableString(Resources.usedUpUntilField) : null,
-      reader.hasField(Resources.poolField) ? reader.readNullableString(Resources.poolField) : undefined);
+      reader.hasField(Resources.poolField) ? reader.readNullableString(Resources.poolField) : undefined,
+      !reader.hasField(Resources.resetsField) || Object.isNull(reader.readValue(Resources.resetsField)) ? null
+        : UsageResets.fromJson(reader.readValue(Resources.resetsField), Resources.resetsField));
   }
 
   public toJson(): JsonObject {
@@ -72,7 +77,8 @@ export class PlanUsage {
       [Resources.planField]: this.plan,
       [Resources.usedUpField]: this.usedUp,
       [Resources.usedUpUntilField]: this.usedUpUntil,
-      [Resources.poolField]: this.pool
+      [Resources.poolField]: this.pool,
+      [Resources.resetsField]: this.resets?.toJson() ?? null
     };
   }
 }

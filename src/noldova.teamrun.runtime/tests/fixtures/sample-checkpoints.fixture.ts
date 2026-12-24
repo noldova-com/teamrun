@@ -28,6 +28,10 @@ export class SampleCheckpoints extends CheckpointsService {
     throw new Error("An update sample does not use deleteFolderAsync.");
   }
 
+  public deleteStorageAsync(): Promise<never> {
+    throw new Error("An update sample does not use deleteStorageAsync.");
+  }
+
   public listAsync(): Promise<never> {
     throw new Error("An update sample does not use listAsync.");
   }

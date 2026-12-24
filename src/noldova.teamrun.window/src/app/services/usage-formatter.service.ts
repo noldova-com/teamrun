@@ -10,9 +10,10 @@ import { Injectable, inject } from "@angular/core";
 
 import "@noldova/context.core";
 import { StatusBarItemState } from "@noldova/desktop.window";
-import { type ContextUsage, type Message, type PlanUsage, type PlanWindow, PlanWindowName, type Provenance, ReplyUsage } from "@noldova/teamrun.protocol";
+import { type ContextUsage, type Message, type PlanUsage, type PlanWindow, PlanWindowName, type Provenance, ReplyUsage, type UsageReset, type UsageResets } from "@noldova/teamrun.protocol";
 
 import { UsageLevel } from "../enums/usage-level";
+import { LimitLeft } from "../models/limit-left";
 import { ReplyStatRow } from "../models/reply-stat-row";
 import { ReplyStats } from "../models/reply-stats";
 import { Resources } from "../../resources";
@@ -88,6 +89,37 @@ export class UsageFormatterService {
     if (usage.windows.length === 0)
       return [Resources.noUsageReportedLabel];
     return UsageFormatterService.ordered(usage).map(t => this.lineOf(t));
+  }
+
+  public resetsLine(resets: UsageResets, now: number): string {
+    const next = resets.next;
+    const expires = Object.isNull(next) || Object.isNull(next.expiresAt) ? null : this.expiryOf(next.expiry, now);
+    return Resources.formatUsageResets(resets.available, expires, resets.available === 1 ? next?.title ?? null : null);
+  }
+
+  public resetName(reset: UsageReset, now: number): string {
+    return Resources.formatResetName(reset.kind, Object.isNull(reset.expiresAt) ? null : this.expiryOf(reset.expiry, now));
+  }
+
+  public resetQuestion(usage: PlanUsage, reset: UsageReset, now: number): string {
+    return Resources.formatNamedResetQuestion(this.resetName(reset, now), reset.description, this.leftBeforeReset(usage));
+  }
+
+  public unnamedResetQuestion(usage: PlanUsage, available: number): string {
+    return Resources.formatResetQuestion(available, this.leftBeforeReset(usage));
+  }
+
+  private leftBeforeReset(usage: PlanUsage): string | null {
+    const counted = UsageFormatterService.ordered(usage).flatMap(t => {
+      const percent = this.meterOf(t).percent;
+      return Object.isNull(percent) ? [] : [new LimitLeft(t.name, percent)];
+    });
+    if (usage.usedUp || counted.length === 0 || counted.some(t => t.percent === 0))
+      return null;
+    const periods = counted.filter(t => Resources.planPeriods.has(t.name));
+    return (periods.length === 0 ? counted.slice(0, 1) : periods)
+      .map(t => Resources.formatLeftOf(t.percent, Resources.planPeriods.get(t.name) ?? Resources.formatLimitName(Resources.planWindowLabels[t.name])))
+      .join(Resources.andSeparator);
   }
 
   public limitsOf(usage: PlanUsage, pool: string | null = null): readonly UsageMeter[] {
@@ -216,6 +248,13 @@ export class UsageFormatterService {
     if (today)
       return this.times.time(at);
     return at - now < Resources.dayMilliseconds ? this.times.shortDateTime(at) : this.times.shortDate(at);
+  }
+
+  private expiryOf(at: number, now: number): string {
+    if (at - now >= Resources.dayMilliseconds)
+      return this.times.shortDate(at);
+    const time = this.times.time(at);
+    return new Date(at).toDateString() === new Date(now).toDateString() ? Resources.formatTimeToday(time) : Resources.formatTimeTomorrow(time);
   }
 
   private usedUpResetOf(at: number): string {

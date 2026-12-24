@@ -18,7 +18,7 @@ import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTim
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
   ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
-  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport, UsageResetAnswer } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   type IProcessStarter, ProviderAbilityTable, ProviderRefusedException, ProviderTimings, Resources, SharedMcpLaunch, SignInException, SignOutException }
   from "@noldova/teamrun.providers";
@@ -2231,6 +2231,7 @@ export class CodexAdapterTests {
     Assert.isNull(adapter.descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.codexOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("the apps on your Codex account", adapter.descriptor.ownMcpServersShortNote);
+    Assert.isTrue(adapter.descriptor.offersUsageResets);
     Assert.areEqual("true:true:true", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked].join(":"));
     Assert.areEqual(AuthStatus.LoggedIn, signedIn.authStatus);
     Assert.areEqual("dev@example.com", signedIn.identity?.email);
@@ -6200,6 +6201,84 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async readsTheResetsAndUsesOneAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const resets = JSON.stringify({ availableCount: 1, credits: [{ id: "r1", resetType: "full", status: "available", expiresAt: 1_792_656_000 }] });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESETS: resets });
+    const provider = host.createProvider();
+    try {
+      const before = await adapter.readPlanUsage(provider);
+      const answer = await adapter.useUsageResetAsync(provider, "r1", "key-1");
+      const after = await adapter.readPlanUsage(provider);
+
+      Assert.areEqual("1 r1 2026-10-22T08:00:00.000Z", `${before?.resets?.available} ${before?.resets?.known.map(t => `${t.id} ${t.expiresAt}`).join(",")}`);
+      Assert.areEqual("FiveHour 100,Weekly 60", (before?.windows ?? []).map(t => `${t.name} ${t.usedPercent}`).join(","));
+      Assert.areEqual(UsageResetAnswer.Used, answer);
+      Assert.isNull(after?.resets);
+      Assert.areEqual("Weekly 0", (after?.windows ?? []).map(t => `${t.name} ${t.usedPercent}`).join(","));
+      Assert.areEqual(["{\"idempotencyKey\":\"key-1\",\"creditId\":\"r1\"}"].join("|"), CodexAdapterTests.resetAsks(provider));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async namesEachAnswerToAResetAndRefusesOneItDoesntKnowAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider();
+    const reached: string[] = [];
+    for (const outcome of ["nothingToReset", "noCredit", "alreadyRedeemed", "postponed"]) {
+      const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_OUTCOME: outcome });
+      try {
+        reached.push(await adapter.useUsageResetAsync(provider, null, outcome).catch((error: unknown) => String(error).includes("postponed") ? "unknown" : String(error)));
+      }
+      finally { await adapter.shutdown(); }
+    }
+
+    Assert.areEqual([UsageResetAnswer.NothingToReset, UsageResetAnswer.NoneLeft, UsageResetAnswer.AlreadyUsed, "unknown"].join("|"), reached.join("|"));
+    Assert.isTrue(CodexAdapterTests.resetAsks(provider).startsWith("{\"idempotencyKey\":\"nothingToReset\"}|"));
+  }
+
+  @TestMethod
+  public async saysInCodexsOwnWordsWhyItRefusesAResetAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_REFUSAL: "Try again later." });
+    try {
+      const refused = await Assert.throwsAsync(() => adapter.useUsageResetAsync(host.createProvider(), "r1", "key-1"), ProviderRefusedException);
+
+      Assert.areEqual("Codex said: Try again later.", refused.message);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async usesOneResetWhenTheSameAttemptIsAskedAgainAfterALostAnswerAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESET_LOSE_ANSWER: "1" });
+    const provider = host.createProvider();
+    try {
+      await Assert.throwsAsync(() => adapter.useUsageResetAsync(provider, "r1", "key-1"), Error);
+      const again = await adapter.useUsageResetAsync(provider, "r1", "key-1");
+      const other = await adapter.useUsageResetAsync(provider, "r1", "key-2");
+
+      Assert.areEqual(UsageResetAnswer.Used, again);
+      Assert.areEqual(UsageResetAnswer.NoneLeft, other);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async asksCodexForNoResetWithAnApiKeyOrAServerAddressAsync(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      Assert.areEqual(UsageResetAnswer.NoneLeft, await adapter.useUsageResetAsync(keyed, "r1", "key-1"));
+      Assert.areEqual("", CodexAdapterTests.resetAsks(keyed));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsASlashWordItDoesntKnowAsAPrompt(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -6540,6 +6619,11 @@ export class CodexAdapterTests {
 
   private static teamRunServerOf(echoed: string): JsonReader {
     return JsonReader.parse(echoed).readObject("thread").readObject("config").readObject("mcp_servers").readObject("teamrun");
+  }
+
+  private static resetAsks(provider: Provider): string {
+    const path = join(provider.profileDir, "reset-asks");
+    return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n").join("|") : "";
   }
 
   private static keyedAdapter(host: CodexTestHost, keys: IProviderApiKeys, environment: NodeJS.ProcessEnv, starter: IProcessStarter,

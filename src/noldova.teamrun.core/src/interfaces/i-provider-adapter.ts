@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ForkedSession, InstructionKey, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModelList, ProviderSignInCommand, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
+import type { ForkedSession, InstructionKey, OwnMcpServer, Provider, ProviderKind, ProviderMode, ProviderModelList, ProviderSignInCommand, SharedMcpServerDefinition, UsageResetAnswer } from "@noldova/teamrun.protocol";
 
 import type { SessionCarry } from "../enums/session-carry.js";
 import type { ForkRequest } from "../models/fork-request.js";
@@ -47,6 +47,7 @@ export interface IProviderAdapter {
   listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
   runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
+  useUsageResetAsync?(provider: Provider, resetId: string | null, attemptKey: string): Promise<UsageResetAnswer>;
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
   plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   sharedServerUnavailable?(server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null): SharedMcpRefusal | null;

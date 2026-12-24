@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
-import { EventName, PlanUsage, PlanWindow, PlanWindowName } from "@noldova/teamrun.protocol";
+import { EventName, PlanUsage, PlanWindow, PlanWindowName, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -180,6 +180,24 @@ export class PlanUsageServiceTests {
 
     Assert.areEqual("pro,null", [kept.plan, String(cleared.plan)].join());
     Assert.areEqual(3, host.listener.count(EventName.PlanUsageUpdated));
+  }
+
+  @TestMethod
+  public async keepsTheResetsAPlanReadNamedThroughAReplysReportAndDropsThemWhenAPlanReadNamesNone(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const resets = new UsageResets(1, [new UsageReset("r1", null)]);
+
+    const read = host.planUsage.record("codex", "acc-1", [new PlanWindow(PlanWindowName.FiveHour, 100, PlanUsageServiceTests.at(1))], "2026-11-02T10:00:00.000Z", null, resets);
+    const replied = host.planUsage.record("codex", "acc-1", [new PlanWindow(PlanWindowName.FiveHour, 100, PlanUsageServiceTests.at(1))], "2026-11-02T10:00:01.000Z");
+    host.timer.advance(PlanUsageServiceTests.hour);
+    await PlanUsageServiceTests.settled();
+    const released = host.planUsage.list();
+    const dropped = host.planUsage.record("codex", "acc-1", [], "2026-11-02T11:00:01.000Z", null, null);
+    await host.planUsage.forgetLimitAsync("acc-1");
+
+    Assert.areEqual("1,1,1", [read, replied, ...released].map(t => t.resets?.available).join(","));
+    Assert.areEqual("true,false", [replied, ...released].map(t => t.usedUp).join(","));
+    Assert.isNull(dropped.resets);
   }
 
   @TestMethod

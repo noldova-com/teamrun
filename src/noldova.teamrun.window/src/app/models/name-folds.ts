@@ -28,6 +28,12 @@ import type { WorkRun } from "./work-run";
 export class NameFolds {
   private readonly keptOf: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
     new Set(this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))), new WeakMap());
+  private readonly keysIn: KeyedSignals<ReplyPart, readonly string[]> = new KeyedSignals((part: ReplyPart): readonly string[] =>
+    part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id), new WeakMap());
+  private readonly openIn: KeyedSignals<ReplyPart, boolean> = new KeyedSignals((part: ReplyPart): boolean => {
+    const names = this.choices.names();
+    return this.keysIn.of(part).some(t => names.has(t));
+  }, new WeakMap());
   private readonly shownAway: Signal<Set<string> | null> = computed(() => this.isReaderAtEnd() ? null : new Set<string>());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
@@ -35,8 +41,7 @@ export class NameFolds {
   }
 
   public isOpen(message: Message): boolean {
-    const names = this.choices.names();
-    return this.keysOf(message).some(t => names.has(t));
+    return this.openIn.of(this.groups.partOf(message));
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -48,7 +53,7 @@ export class NameFolds {
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    this.chooseSections(this.keysOf(message), isOpen);
+    this.chooseSections(this.keysIn.of(this.groups.partOf(message)), isOpen);
   }
 
   public isSectionOpen(key: string): boolean {
@@ -131,11 +136,6 @@ export class NameFolds {
     const reply = this.rows.source.rowOf(id);
     const stretch = Object.isNull(reply) ? null : this.rows.source.stretchAt(reply.sequence);
     return !Object.isNull(stretch) && this.keptOf.of(stretch).has(id);
-  }
-
-  private keysOf(message: Message): readonly string[] {
-    const part = this.groups.partOf(message);
-    return part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id);
   }
 
   private keyOf(message: Message): string {
