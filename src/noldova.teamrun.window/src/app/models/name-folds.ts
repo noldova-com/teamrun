@@ -28,12 +28,17 @@ import type { WorkRun } from "./work-run";
 export class NameFolds {
   private readonly keptOf: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
     new Set(this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))), new WeakMap());
-  private readonly keysIn: KeyedSignals<ReplyPart, readonly string[]> = new KeyedSignals((part: ReplyPart): readonly string[] =>
-    part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id), new WeakMap());
-  private readonly openIn: KeyedSignals<ReplyPart, boolean> = new KeyedSignals((part: ReplyPart): boolean => {
+  private readonly keysFrom: KeyedSignals<string, readonly string[]> = new KeyedSignals((firstId: string): readonly string[] => {
+    const first = this.rows.source.rowOf(firstId);
+    if (Object.isNull(first))
+      return [firstId];
+    const part = this.groups.partOf(first);
+    return part.members.map(t => this.groups.partOf(t) === part ? this.keyOf(t) : t.id);
+  }, new Map());
+  private readonly openFrom: KeyedSignals<string, boolean> = new KeyedSignals((firstId: string): boolean => {
     const names = this.choices.names();
-    return this.keysIn.of(part).some(t => names.has(t));
-  }, new WeakMap());
+    return this.keysFrom.of(firstId).some(t => names.has(t));
+  }, new Map());
   private readonly shownAway: Signal<Set<string> | null> = computed(() => this.isReaderAtEnd() ? null : new Set<string>());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
@@ -41,7 +46,7 @@ export class NameFolds {
   }
 
   public isOpen(message: Message): boolean {
-    return this.openIn.of(this.groups.partOf(message));
+    return this.openFrom.of(this.groups.partOf(message).first.id);
   }
 
   public isRowOpen(reply: Message): boolean {
@@ -53,7 +58,7 @@ export class NameFolds {
   }
 
   public setOpen(message: Message, isOpen: boolean): void {
-    this.chooseSections(this.keysIn.of(this.groups.partOf(message)), isOpen);
+    this.chooseSections(this.keysFrom.of(this.groups.partOf(message).first.id), isOpen);
   }
 
   public isSectionOpen(key: string): boolean {
