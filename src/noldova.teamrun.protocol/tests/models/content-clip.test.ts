@@ -34,6 +34,14 @@ export class ContentClipTests {
   }
 
   @TestMethod
+  public refusesAPathThatStopsWithinAKeyOrAnIndexOrHoldsAnythingElse(): void {
+    const refused = ["", "$", "payload", "$payload", "$.payload", "$.\"a", "$.\"a\\", "$.\"a\\\"", "$[", "$[]", "$[1", "$[a]", "$[-1]", "$[1 ]", "$.\"a\"x", "$[1]x", " $[1]"];
+
+    Assert.areEqual("[]", JSON.stringify(refused.filter(t => ContentClip.isPath(t))));
+    Assert.isTrue(["$.\"\"", "$[0]", "$[1][2]", "$.\"a\\\"\"[10].\"]\""].every(t => ContentClip.isPath(t)));
+  }
+
+  @TestMethod
   public readsItsSegmentsBack(): void {
     const clip = new ContentClip("$.\"payload\".\"output\"[2].\"text\"", 300_000);
 

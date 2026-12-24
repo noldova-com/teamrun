@@ -86,6 +86,10 @@ It also answers a message that the [command line](command-line.md#send-a-message
   With no teammates yet, its **Manage teammates** takes you to where you make one.
 - **Take one out:** open its avatar's menu and choose **Remove from chat**.
   (Not while the chat is working.)
+- **Change its model for this chat:** open its avatar's menu, choose **Model and effort**, and pick the model, effort or speed it uses in this chat, from those its provider offers.
+  Its other chats keep what they use.
+  **Use Reviewer's own model and effort**, with the teammate's name, goes back to its own.
+  The chat's history says who changed what, and when.
 - **Start one afresh:** open its avatar's menu, or the default teammate's, and choose **Reset session**.
   The teammate starts a new session in the chat, without what it remembered of it.
   The chat's history marks the place with a line such as "Reviewer's context reset by you · 10:42".

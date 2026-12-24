@@ -123,13 +123,13 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(3));
     await ScratchDialogPart.countedAsync();
 
-    expect([summary, label]).toEqual(["2 of 5 items, 20.9 GB of 21.1 GB", "Move 2 items to Trash…"]);
-    expect(question.title).toBe("Move 2 items to the Trash?");
-    expect(question.text).toContain("map-builds and photos, 20.9 GB, go to the Trash, where you can put them back. Their space comes free once you empty the Trash.");
+    expect([summary, label]).toEqual(["2 of 5 items, 20.9 GB of 21.1 GB", `Move 2 items to ${Resources.trashName}…`]);
+    expect(question.title).toBe(`Move 2 items to the ${Resources.trashName}?`);
+    expect(question.text).toContain(`map-builds and photos, 20.9 GB, go to the ${Resources.trashName}, where you can put them back. Their space comes free once you empty the ${Resources.trashName}.`);
     expect(cleaned()).toEqual([["map-builds", "photos"]]);
-    expect(announce).toHaveBeenCalledWith("Moved 2 items to the Trash.", AnnouncementPoliteness.Polite);
+    expect(announce).toHaveBeenCalledWith(`Moved 2 items to the ${Resources.trashName}.`, AnnouncementPoliteness.Polite);
     expect(chat.counted).toEqual(["map-builds", "photos"]);
-    expect(ScratchDialogPart.read(".nol-teamrun-scratch-move")).toBe("Move to Trash…");
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-move")).toBe(`Move to ${Resources.trashName}…`);
   });
 
   it("moves nothing when the question is cancelled", async () => {
@@ -158,7 +158,7 @@ describe("ScratchDialogComponent", () => {
     await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-empty")).toBe(Resources.scratchEmpty));
 
-    expect([all, none]).toEqual(["Move 5 items to Trash…", "Move to Trash…"]);
+    expect([all, none]).toEqual([`Move 5 items to ${Resources.trashName}…`, `Move to ${Resources.trashName}…`]);
     expect(cleaned()).toEqual([["map-builds", "photos", "visitors.csv", "notes.md", "website"]]);
     await Wait.until(() => expect(ScratchDialogPart.button("scratch-move-all").disabled).toBe(true));
   });
@@ -174,7 +174,7 @@ describe("ScratchDialogComponent", () => {
     await ConfirmDialogPart.answerAsync(true);
     await Wait.until(() => expect(ScratchDialogPart.rows().length).toBe(4));
 
-    expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe("1 of 2 items couldn't be moved to the Trash and is still here. Nothing was deleted.");
+    expect(ScratchDialogPart.read(".nol-teamrun-scratch-error")).toBe(`1 of 2 items couldn't be moved to the ${Resources.trashName} and is still here. Nothing was deleted.`);
     expect(ScratchDialogPart.read(".nol-teamrun-scratch-refused")).toBe(Resources.scratchItemRefused);
     expect(ScratchDialogPart.box("map-builds").checked).toBe(true);
   });
@@ -342,7 +342,7 @@ describe("ScratchDialogComponent", () => {
     await Wait.until(() => expect(cleaned().length).toBe(1));
     close();
     moving.release();
-    await Wait.until(() => expect(announce).toHaveBeenCalledWith("Moved 5 items to the Trash.", AnnouncementPoliteness.Polite));
+    await Wait.until(() => expect(announce).toHaveBeenCalledWith(`Moved 5 items to the ${Resources.trashName}.`, AnnouncementPoliteness.Polite));
     const reads = context.count(MethodName.ChatScratchRead);
     ChatStoreService.release(context);
 

@@ -1749,6 +1749,7 @@ export declare class Resources {
   public static readonly rewindWork: string;
   public static readonly moveWork: string;
   public static readonly scratchCleanWork: string;
+  public static readonly unusedCleanWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -3828,7 +3829,7 @@ export declare class StoppedBackupNotice implements Disposable {
 }
 
 /**
- * Has Noldova Desktop compare each new daily backup with the older one, brings what TeamRun's database lost back from it, and has the
+ * Has Noldova Desktop compare each new daily backup with the older one, brings what TeamRun's database lost or can't read back from it, and has the
  * windows read their chat again when anything came back.
  */
 export declare class DailyBackupRepair implements IDailyBackupRepair {

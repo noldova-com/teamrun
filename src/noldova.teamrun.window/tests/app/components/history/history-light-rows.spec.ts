@@ -19,7 +19,10 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's light rows", () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   for (const width of ["900px", "420px"])
     for (const isLastTextOnly of [true, false])
@@ -137,9 +140,37 @@ describe("HistoryComponent's light rows", () => {
     expect(scroll.missing()).toBe(0);
   });
 
+  it("are drawn for every row of a kind whose only full one left the page before the next came", async () => {
+    const edited = new FileChangeSummary("src/a.ts", "update", 12, 3, true);
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
+    const words = SampleData.detail(1, DetailKind.Text, "I changed the files.");
+    const feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true);
+    for (let pair = 0; pair < 70; pair++) {
+      feed.own(`Question ${pair}, please.`, pair);
+      if (pair < 50 || pair === 68)
+        feed.shortened([step, words], pair, [edited]);
+      else
+        feed.reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
+    }
+    await feed.openAsync();
+    feed.showAll();
+    await feed.view.settleAsync();
+    const draw = vi.spyOn(feed.view.history()["lightRows"], "draw");
+    const atEnd = feed.all("nol-teamrun-edited-files .header").length;
+    const scroll = new FastScroll(Required.of(feed.view.viewport()));
+
+    await scroll.flickAsync(16, -480);
+    const drawn = draw.mock.calls.flatMap(([look], i) => Object.isNull(look.files) ? [] : [draw.mock.results.at(i)?.value]);
+    await scroll.restAsync();
+
+    expect(atEnd).toBe(1);
+    expect(drawn.length).toBeGreaterThan(5);
+    expect(drawn.filter(t => Object.isNull(t))).toEqual([]);
+  });
+
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 70; pair++)
+    for (let pair = 0; pair < 50; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();

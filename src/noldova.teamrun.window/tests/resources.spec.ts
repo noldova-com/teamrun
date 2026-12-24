@@ -422,14 +422,21 @@ describe("Resources", () => {
 
   it("asks about scratch files by name up to three of them, by count above, in the singular for one, and without a size it doesn't know", () => {
     expect([Resources.formatScratchMoveText(["a.txt"], "1 KB"), Resources.formatScratchMoveText(["a", "b", "c"], null),
-      Resources.formatScratchMoveText(["a", "b", "c", "d"], "2 KB")].map(t => t.split(" to the Trash")[0]))
+      Resources.formatScratchMoveText(["a", "b", "c", "d"], "2 KB")].map(t => t.split(` to the ${Resources.trashName}`)[0]))
       .toEqual(["a.txt, 1 KB, goes", "a, b, and c go", "4 items, 2 KB, go"]);
     expect(Resources.formatScratchMoveText(["a.txt"], null)).toContain("where you can put it back. Its space");
-    expect(Resources.formatScratchMoveAllText(1, "1 KB")).toContain("The only item, 1 KB, goes to the Trash, where you can put it back. Its space");
-    expect(Resources.formatScratchMoveAllText(7, "22.4 GB")).toBe("All 7 items, 22.4 GB, go to the Trash, where you can put them back. Their space comes free once "
-      + "you empty the Trash. The chat and its messages stay, but pictures its replies show from this folder no longer appear.");
+    expect(Resources.formatScratchMoveAllText(1, "1 KB")).toContain(`The only item, 1 KB, goes to the ${Resources.trashName}, where you can put it back. Its space`);
+    expect(Resources.formatScratchMoveAllText(7, "22.4 GB")).toBe(`All 7 items, 22.4 GB, go to the ${Resources.trashName}, where you can put them back. Their space comes free once `
+      + `you empty the ${Resources.trashName}. The chat and its messages stay, but pictures its replies show from this folder no longer appear.`);
     expect([Resources.formatScratchTotal("1 KB", 1), Resources.formatScratchSummary(1, "1 KB"), Resources.formatScratchRefused(2, 3)])
-      .toEqual(["1 KB in 1 chat", "1 item, 1 KB", "2 of 3 items couldn't be moved to the Trash and are still here. Nothing was deleted."]);
+      .toEqual(["1 KB in 1 chat", "1 item, 1 KB", `2 of 3 items couldn't be moved to the ${Resources.trashName} and are still here. Nothing was deleted.`]);
+  });
+
+  it("asks about files without a chat in the singular for one, and adds up only what there is", () => {
+    expect([Resources.formatUnusedMoveTitle(1), Resources.formatUnusedMoveText(1, "3 KB")]).toEqual([`Move 1 file to the ${Resources.trashName}?`,
+      `1 file, 3 KB, goes to the ${Resources.trashName}, where you can put it back. It may be all that is left of a chat.`]);
+    expect([Resources.formatUnusedTotal(48, "1.2 GB", 0), Resources.formatUnusedTotal(1, "1 KB", 2048), Resources.formatUnusedTotal(0, "0 B", 2048)])
+      .toEqual(["1.2 GB in 48 files", "1 KB in 1 file, 2 KB in checkpoints", "2 KB in checkpoints"]);
   });
 
   it("splits a file's name before its last dot into its stem and extension, and names it with its saved path in a tip", () => {

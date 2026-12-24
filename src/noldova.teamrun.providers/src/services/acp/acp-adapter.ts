@@ -1511,7 +1511,8 @@ export class AcpAdapter implements IProviderAdapter {
       await this.starter.readEnvironmentAsync(this.agent.baseEnvironment)) };
     if (AcpAdapter.offersSession(initialized, Resources.acpAdditionalDirectoriesField))
       params[Resources.acpAdditionalDirectoriesField] = [...request.extraDirectories];
-    const meta = { ...this.agent.sessionMeta(request.requested) ?? {}, ...this.agent.toolGate?.metaOf(initialized) ?? {} };
+    const usesOwnServers = request.provider?.ownMcpServers === true && !request.isolated;
+    const meta = { ...this.agent.sessionMeta(request.requested, usesOwnServers) ?? {}, ...this.agent.toolGate?.metaOf(initialized) ?? {} };
     if (Object.keys(meta).length > 0)
       params[Resources.acpMetaField] = meta;
     return params;

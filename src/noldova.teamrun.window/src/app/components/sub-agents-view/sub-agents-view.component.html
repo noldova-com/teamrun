@@ -48,6 +48,9 @@ LICENSE file in the root directory of this source tree.
   </li>
 </ng-template>
 
+@if (history.hasUnreadable()) {
+  <p class="sub-agents-unreadable" role="status">{{ resources.replyHistoryUnreadable }}</p>
+}
 @if (finished().length > 0) {
   <section class="sub-agents-group" [attr.aria-labelledby]="id + '-finished'">
     <span class="sub-agents-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-finished'">{{ resources.finishedTasksTitle }}</span>

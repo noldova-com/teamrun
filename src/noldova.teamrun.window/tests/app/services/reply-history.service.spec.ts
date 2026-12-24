@@ -99,6 +99,23 @@ describe("ReplyHistoryService", () => {
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(0);
   });
 
+  it("remembers that a page misses unreadable messages while its chat stays selected, and not for the next panel", async () => {
+    const pages = [host.page(true), host.page(true, true), host.page(false)];
+    host.context.answer(MethodName.MessageActivityPage, () => pages.shift() ?? host.page());
+    host.context.answer(MethodName.MessageChangesPage, () => new ReplyPage([], false, false).toJson());
+
+    history.select("c1", ReplyPanel.Activity);
+    await Wait.until(() => expect(history.source()).not.toBeNull());
+    const first = history.hasUnreadable();
+    await history.loadOlder();
+    const second = history.hasUnreadable();
+    await history.loadOlder();
+    const third = history.hasUnreadable();
+    history.select("c1", ReplyPanel.Changes);
+
+    expect([first, second, third, history.hasUnreadable()]).toEqual([false, true, true, false]);
+  });
+
   it("says why a page failed when the runtime rejects it with a plain text", async () => {
     host.context.answer(MethodName.MessageActivityPage, () => Promise.reject("The runtime stopped."));
 

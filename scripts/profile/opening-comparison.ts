@@ -13,8 +13,11 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
+import { RunningProcess } from "../processes/running-process.ts";
 import { TemporaryFolder } from "../processes/temporary-folder.ts";
 import { OpeningChat } from "./opening-chat.ts";
+import { OpeningFolder } from "./opening-folder.ts";
+import { OpeningLeftovers } from "./opening-leftovers.ts";
 import { OpeningOptions } from "./opening-options.ts";
 import { OpeningStart } from "./opening-start.ts";
 import { OpeningTable } from "./opening-table.ts";
@@ -26,7 +29,6 @@ export class OpeningComparison {
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly FOLDER: readonly string[] = ["_build", "opening"];
   private static readonly TABLE_FILE: string = "table.md";
-  private static readonly WORK_PREFIX: string = "teamrun-opening-";
 
   private readonly root: string;
   private readonly runner: ProcessRunner;
@@ -49,12 +51,13 @@ export class OpeningComparison {
     const released = await ReleasedVersion.readAsync(options.release);
     this.log(`comparing this checkout with TeamRun ${released.version}, built from ${released.commit}`);
     const folder = path.join(this.root, ...OpeningComparison.FOLDER);
-    const folders = new TemporaryFolder();
-    const work = await folders.createAsync(process.platform, OpeningComparison.WORK_PREFIX);
+    const temporary = TemporaryFolder.locateRoot(process.platform);
+    await new OpeningLeftovers(temporary, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
+    const work = await OpeningFolder.createAsync(temporary);
     const table = new OpeningTable(released.version);
     try {
-      const earlier = this.createVersion(true, path.join(folder, released.version), work);
-      const current = this.createVersion(false, this.root, work);
+      const earlier = this.createVersion(true, path.join(folder, released.version), work.path);
+      const current = this.createVersion(false, this.root, work.path);
       await earlier.fetchAsync(released);
       await earlier.buildAsync();
       await current.buildAsync();
@@ -69,7 +72,7 @@ export class OpeningComparison {
             await this.measureTwiceAtMostAsync(version, chat, start, table);
     }
     finally {
-      await folders.removeAsync(work);
+      await work.removeAsync();
     }
     await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n`);
     this.output.write(`\n${table}\n\n${table.verdict}\n`);

@@ -323,11 +323,12 @@ describe("RewindDialogComponent", () => {
     expect(closes).toBe(1);
   });
 
-  it("closes from Close or Escape, but not while it rewinds, with its controls held", async () => {
+  it("closes from Cancel or Escape, but not while it rewinds, with its controls held", async () => {
     const answer = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatRewind, () => answer.promise));
     const dialog = fixture.debugElement.query(By.css("nol-dialog"));
 
+    expect(field(".nol-teamrun-cancel").textContent?.trim()).toBe("Cancel");
     field<HTMLButtonElement>(".nol-teamrun-cancel").click();
     dialog.triggerEventHandler("dismissed");
 
