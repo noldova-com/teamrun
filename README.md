@@ -102,6 +102,23 @@ The profile scripts drive the app with Playwright, which only the Angular projec
 
 The harness runs on Windows only for now: on Linux the app doesn't stay up under it, since it crashes in Noldova Desktop's descriptor cleanup.
 
+### Opening times before a release
+
+`npm run profile:opening` shows whether a chat takes longer to open than in the last release:
+
+```bash
+npm run profile:opening
+```
+
+It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
+The last release's own packages then write three made-up chats, of 26,500 messages, of 2,700 with very long replies and of 50, among some 50 others, and this checkout's app opens a copy of that data.
+Each version tidies its data up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the scrollbar, and opens it again after another chat, the two versions in turns.
+It prints a table with each version's median and slowest time, from the click until the newest message, or the first one, is painted, and writes it to `_build/opening/table.md`.
+A median that is at least 0.1 seconds and a quarter longer than the last release's counts as clearly slower: the table marks it, and the command exits with 1.
+A message no start reaches counts only when the last release reached it.
+`--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
+Run it on a Mac with Apple silicon that does nothing else meanwhile.
+
 ## Providers
 
 Settings' page "What each provider can do" shows, for the provider the person picks, every ability TeamRun knows in groups: whether it works, and where from, or the reason it can't, isn't built yet or isn't checked yet; ARCHITECTURE.md's table shows the same answers for every provider at once.
@@ -391,6 +408,7 @@ Noldova builds, signs and publishes the official installers from this repository
 Anyone can build the app from the same source, as [Building from source](#building-from-source) and [Starting the app](#starting-the-app) say.
 `npm run build` builds the packages, `@noldova/teamrun` and the TeamRun packages it depends on, `@noldova/teamrun.runtime`, `.core`, `.protocol`, `.providers`, `.services`, `.window` and `.cli`, and writes one archive per package under `src/` to `_packages/`, each holding `LICENSE`, the package's `license`, the version and the commit as its `gitHead`; it compares each archive with the files its package's own `scripts/build.ts` copies in, failing on any difference, and `npm run install:app` installs the app from those archives.
 The version, which the root `version.json` holds, is set by a version pull request before the release: it runs `npm run set-version -- <version>` on `main`, and the release builds that pull request's merge commit, whose app manifest already names the version; the release sets no version itself and checks that the manifest's version is the one it releases.
+Before that pull request, `npm run profile:opening` compares how fast chats open with the last release, as [Opening times before a release](#opening-times-before-a-release) says, and a clear slowdown holds the release like a bug.
 The version pull request also retakes the docs screenshots, so the docs show the release's look: `npm run docs:shots` on a Linux test machine, as the end-to-end job runs `test:e2e`, under Xvfb and `dbus-run-session` with an unlocked keyring, since its specs open the app's window and keep secrets, but on a 2560×2000 screen, `xvfb-run -a -s "-screen 0 2560x2000x24"`, since a smaller one folds the docks the shots show and leaves no room for the taller window the Edit teammate shot needs, builds the packages, installs and builds the app, then runs the window's docs-shot specs and the app's, and writes every shot's light and dark files to `src/noldova.teamrun.docs/public/screenshots/`, and the pull request commits them.
 The two computer use shots, `computer-use-card` and `computer-use-page`, are the one exception: computer use runs on macOS only, so the Linux run skips them and the same command on a macOS test machine retakes them.
 `npm run docs:shots:compare` then lists the pictures that differ from the ones in the last commit and puts old and new side by side in `_build/docs-shots/index.html`, which is looked at before the pull request merges.

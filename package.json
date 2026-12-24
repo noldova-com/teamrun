@@ -34,6 +34,7 @@
     "package:smoke": "node scripts/app.ts package-smoke",
     "relock:app": "npm run install:root && npm run build && npm run lock:app",
     "profile": "node scripts/profile/profile.ts",
+    "profile:opening": "node scripts/profile/opening-comparison.ts",
     "profile:read": "node scripts/profile/profile-read.ts",
     "seed:large": "node scripts/app.ts seed-large",
     "seed:stress": "node scripts/app.ts seed-stress",
