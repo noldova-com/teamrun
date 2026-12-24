@@ -793,7 +793,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It keeps at most 64 copies, `lightCopyLimit`, and drops the one drawn from longest ago first.
   A light row has the full row's exact height, so nothing moves when it is replaced.
   Only the colors in a code block come with the full row.
-  A row it can't draw exactly stays full: a running, failed, urgent or waiting message, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
+  A stopped reply keeps its label, a failed one its error, and a reply without a text the line that says what it did last, so a light row says the same as the full one.
+  A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
   A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up and one hidden files card from its first light row on.
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.
   `DataFolderRead` answers the module's folder, `modules/teamrun` in the data directory, and its database there, `teamrun.sqlite`, as Noldova Desktop keeps them; the command-line client works through the same runtime, so it uses the same folder.

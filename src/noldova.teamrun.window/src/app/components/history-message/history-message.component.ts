@@ -109,7 +109,6 @@ import { FormatterService } from "../../services/formatter.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { PaintPacerService } from "../../services/paint-pacer.service";
-import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -160,7 +159,6 @@ import { MessageRowRules } from "./message-row-rules";
 })
 export class HistoryMessageComponent extends MessageRowRules implements ILightRowModel, OnInit {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
-  private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -862,10 +860,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
     void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
-  }
-
-  protected errorTextOf(detail: MessageDetail): string {
-    return this.times.writtenText(detail.text, detail.payload, detail.createdAt);
   }
 
   protected usedUpNote(segment: ReplySegment): string | null {

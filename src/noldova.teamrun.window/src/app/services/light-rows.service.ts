@@ -54,8 +54,8 @@ export class LightRowsService {
     if (Object.isNull(shell))
       return null;
     this.hold(look.shape, shell);
-    const text = this.injector.get(MarkdownLightText).draw(look.text, look.options);
-    return Object.isNull(text) ? null : shell.draw(look, text, labelId, placeClasses);
+    const text = Object.isNull(look.text) ? null : this.injector.get(MarkdownLightText).draw(look.text, look.options);
+    return Object.isNull(text) && !Object.isNull(look.text) ? null : shell.draw(look, text, labelId, placeClasses);
   }
 
   private takeWidth(entries: readonly ResizeObserverEntry[]): void {

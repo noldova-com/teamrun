@@ -36,6 +36,7 @@ describe("LightRowShell", () => {
     "shows another name": `${ShellRow.header("worked for 7s")}${ShellRow.label}${ShellRow.text}`,
     "has no name": `<time class="nol-message-time">9:30</time>${ShellRow.label}${ShellRow.text}`,
     "has a files card the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.files("Edited a file")}`,
+    "has an error the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}<p class="reply-error-text">It failed.</p>`,
     "has no label": `${ShellRow.header()}${ShellRow.text}`,
     "has another moment in its label": `${ShellRow.header()}<span class="nol-message-label">Lead, Sunday 9:30</span>${ShellRow.text}`,
     "says its text is copied": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.copy("Copied")}`,

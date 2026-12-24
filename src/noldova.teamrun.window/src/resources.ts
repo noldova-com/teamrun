@@ -82,6 +82,8 @@ export class Resources {
   public static readonly lightFilesTitleSelector: string = "nol-teamrun-edited-files .title";
   public static readonly lightFilesAddedSelector: string = "nol-teamrun-edited-files .totals .added";
   public static readonly lightFilesRemovedSelector: string = "nol-teamrun-edited-files .totals .removed";
+  public static readonly lightErrorSelector: string = ".reply-error-text";
+  public static readonly lightOutcomeSelector: string = ".nol-message-part-line > .activity-label";
   public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
   public static readonly lightWorkedSelector: string = ".name-fit";
   public static readonly lightMinimumSelector: string = ".name-minimum > span";
