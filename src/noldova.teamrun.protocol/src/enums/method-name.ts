@@ -163,6 +163,8 @@ export enum MethodName {
   BackgroundTaskRead = "BackgroundTaskRead",
   BackgroundTaskStop = "BackgroundTaskStop",
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
+  ReminderList = "ReminderList",
+  ReminderCancel = "ReminderCancel",
   PlanClearFinished = "PlanClearFinished",
   SubAgentStart = "SubAgentStart",
   SubAgentWait = "SubAgentWait",

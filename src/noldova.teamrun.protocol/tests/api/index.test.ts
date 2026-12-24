@@ -16,6 +16,9 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.ChatReminder);
+    Assert.isDefined(api.ChatRemindersPayload);
+    Assert.isDefined(api.ReminderCancelParams);
     Assert.isDefined(api.WrittenTime);
     Assert.isDefined(api.ShortDatePattern);
     Assert.isDefined(api.CommandMoveParams);

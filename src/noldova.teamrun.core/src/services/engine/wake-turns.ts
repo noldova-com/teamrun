@@ -257,6 +257,8 @@ export class WakeTurns {
       return null;
     }
     this.places.tell(placed.moved, [placed.message]);
+    if (!Object.isNull(reminder))
+      await this.reminders.tellAsync(source.chatId);
     const item = new ReplyWork(placed.message, provider, teammate?.role ?? null, source, step.hop, turn, null, null, step.turns);
     this.state.opening.add(item);
     const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {

@@ -100,7 +100,7 @@ export class ReminderClock {
   }
 
   private async checkAsync(): Promise<boolean> {
-    const reminders = await this.reminders.listAsync();
+    const reminders = await this.reminders.waitingAsync();
     for (const chatId of new Set(reminders.map(t => t.chatId)))
       try {
         if (await this.startOneAsync(chatId))
@@ -113,7 +113,7 @@ export class ReminderClock {
   }
 
   private async startOneAsync(chatId: string): Promise<boolean> {
-    for (const reminder of (await this.reminders.listAsync()).filter(t => t.chatId === chatId).toSorted((t, u) => t.dueAt - u.dueAt))
+    for (const reminder of (await this.reminders.waitingAsync()).filter(t => t.chatId === chatId).toSorted((t, u) => t.dueAt - u.dueAt))
       if (await this.checkOneAsync(reminder))
         return true;
     return false;
@@ -127,6 +127,7 @@ export class ReminderClock {
     const openedAt = this.openedAtOf(reminder);
     if (Object.isNull(source)) {
       await this.reminders.removeAsync(reminder.id);
+      await this.reminders.tellAsync(reminder.chatId);
       return false;
     }
     if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
@@ -152,10 +153,10 @@ export class ReminderClock {
       return false;
     if (Object.isNull(openedAt) && this.opened.get(reminder.id) === reminder.dueAt)
       this.noteUnopened(reminder, SessionOpening.Ended);
-    await this.deliverAsync(reminder, source.id, null, now);
+    const isDelivered = await this.deliverAsync(reminder, source.id, null, now);
     this.tried.delete(reminder.id);
     this.opened.delete(reminder.id);
-    return true;
+    return isDelivered;
   }
 
   private isBlocked(reminder: SessionReminder, now: number): boolean {
@@ -181,18 +182,25 @@ export class ReminderClock {
     return provider?.enabled === false;
   }
 
-  private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<void> {
+  private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<boolean> {
     const text = ReminderClock.textOf(reminder, refusal, now);
     const waiting = ReminderClock.wakeOf(reminder, sourceId, refusal, now);
     const ready = waiting.settled(ChatWakeState.Ready, text, reminder.hop, reminder.turns);
-    await this.services.context.database.connection.runInTransactionAsync(async transaction => {
+    const isWaiting = await this.services.context.database.connection.runInTransactionAsync(async transaction => {
+      if (!await this.reminders.isWaitingAsync(reminder, transaction))
+        return false;
       await this.reminders.moveOnAsync(reminder, now, transaction);
       await this.wakes.addAsync(waiting, transaction);
       if (Object.isNull(refusal))
         await this.wakes.updateAsync(ready, transaction);
+      return true;
     });
+    if (!isWaiting)
+      return false;
+    await this.reminders.tellAsync(reminder.chatId);
     await this.callbacks.settleSafelyAsync(reminder.chatId, () => Object.isNull(refusal) ? this.callbacks.sendWakesAsync(reminder.chatId)
       : this.own.showAsync(ready, text));
+    return true;
   }
 
   private static textOf(reminder: SessionReminder, refusal: string | null, now: number): string {

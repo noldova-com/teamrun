@@ -132,6 +132,8 @@ export class MethodNameTests {
     Assert.areEqual("ComputerUseGrantList", MethodName.ComputerUseGrantList);
     Assert.areEqual("ComputerUseGrantRevoke", MethodName.ComputerUseGrantRevoke);
     Assert.areEqual("WaitingMessageAdd", MethodName.WaitingMessageAdd);
+    Assert.areEqual("ReminderList", MethodName.ReminderList);
+    Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
     Assert.areEqual("WaitingMessageList", MethodName.WaitingMessageList);
     Assert.areEqual("WaitingMessageEdit", MethodName.WaitingMessageEdit);
     Assert.areEqual("WaitingMessageRemove", MethodName.WaitingMessageRemove);

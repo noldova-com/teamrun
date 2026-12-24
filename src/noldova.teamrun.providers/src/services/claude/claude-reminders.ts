@@ -23,6 +23,10 @@ export class ClaudeReminders {
     return this.known;
   }
 
+  public static promptsOf(asked: string): readonly string[] {
+    return Resources.claudeLoopTick.test(asked) ? [asked, ...Resources.claudeLoopMarks] : [asked];
+  }
+
   public noteVersion(version: string): void {
     this.lifetime = SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeLongRemindersVersion)) >= 0
       ? Resources.reminderLifetime : Resources.earlierReminderLifetime;

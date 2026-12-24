@@ -634,12 +634,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - It registers the Background tasks view, `teamrun.backgroundTasks`, first in the right dock's upper group.
   It registers with `ContentPadding.None`: the view scrolls itself over the whole pane, with the scrollbar along the pane's end edge from top to bottom, and carries the view padding inside it.
   The view lists the background tasks of the chat shown in the middle area, and says No chat open while no chat is shown there, even while one stays selected; the tasks are the commands a provider runs on in the background, in two groups: Running, first started first, which shows only while tasks run, then Finished, newest ended first, which starts folded, shows ten and has Show more at its end.
+  Between them, Reminders lists the chat's reminders that wait, the next one first, while there are any: `ReminderStoreService` reads them with `ReminderList` and follows `RemindersChanged`.
+  A row shows the start of the text, the teammate, or the provider for the chat's default, and the time, with its day when it isn't today; it opens to the whole text and how often it repeats, in words when its schedule is even.
+  Its Cancel sends `ReminderCancel` without a question.
+  The cross is off with `aria-disabled`, so it keeps the focus until its row goes, and then the focus goes to the next row.
+  The three groups share one heading, `TaskGroupHeaderComponent`, which folds its group and always shows its count.
+  `TaskGroupFoldsService` keeps which of Running and Reminders is folded, in the window's local storage, so it's the same in every chat and window and after a restart; Finished starts folded each time.
+  A folded group is one row of the list: the next group's heading stands as close below it as rows do, and farther only below an open group.
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
-  A task that ends by itself while the pointer is over the view stays at its place under Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
+  A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
+  The rows of an open Reminders keep their places in the same way: one that was cancelled or has started stays, its cross off, until the pointer leaves, so pressing a cross twice never cancels the next reminder.
   When a row that has the focus moves or goes, the focus follows the task under Finished, or goes to Finished while it's folded, and else to the next task or the empty message; from Finished, Delete or Show more it goes to Finished, or once that left too, to the first running task or the empty message.
-  Opened from a reply's header, it scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
+  Opened from a reply's header, it opens Running when that's folded, scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
   Finished counts every finished task of the chat, listed or not: the window lists the first page, and Show more shows ten more, asks for the next page of 100 first when fewer than ten listed ones wait, and takes the focus to the first task it adds, unless the person moved it meanwhile.
+  Show more is off with `aria-disabled` while a page loads, so it keeps the focus, also when the page fails.
   A finished task that has the focus or is open keeps its place in the list, with every one above it, as newer ones end.
   A command the list cut ends with an ellipsis, and its row reads the whole command with its output when it first shows open.
   A task that runs a sub-agent is left out there and from its reply's running-tasks count, as the Sub-agents view owns it.
@@ -2072,6 +2081,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Claude Code runs a due reminder only between turns and a repeating one up to 30 minutes late, so a report from after its time keeps that time until the run starts, for up to 35 minutes; after that the next time counts.
   A reminder goes with its chat, a session reset or its teammate leaving the chat.
   What a session from before the reset still reports or starts afterwards brings none back: TeamRun keeps no reminder of it, and a turn it starts itself counts as part of the old session, so none of its session is saved.
+- **A reminder the person cancelled never starts a reply.**
+  Claude Code has no way to remove a reminder from outside, so TeamRun keeps the cancelled one in `sessionReminders`, marked, and leaves it out of what the window shows and what `ReminderClock` starts or opens a session for.
+  Claude Code still fires it in an open session: the adapter's `UserPromptSubmit` hook then asks `refusesReminderAsync` with the prompt, and blocks it, so no request goes to the model, and `ClaudeChat` shows no reply for the empty turn that Claude Code sends.
+  For `/loop` without a text Claude Code keeps only a mark, such as `<<autonomous-loop>>`, and starts the turn with a long text it makes from it; `ClaudeReminders.promptsOf` knows that text by its heading and asks with every mark too.
+  A prompt that TeamRun sent itself always passes, so a person's message with the same words is answered.
+  When two reminders have the same words, the one due first decides; one whose time passed while the session was closed doesn't count, since the session never starts it.
+  The row goes once a report at a turn's end no longer names the reminder, whichever session reports it.
+  When the answer can't be read, the reminder runs, and the log says so.
 - **Stop and pause win over a reminder.**
   Stopping a teammate's reply holds its reminders until its next turn reports them again, and a provider that is off holds them while it is.
   A held one-time reminder shows in the chat at its time, with its time, its words and why it started no reply, and is then done; a held repeating one moves to its next run without a word.

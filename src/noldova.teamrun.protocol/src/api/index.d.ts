@@ -1419,6 +1419,16 @@ export declare enum MethodName {
    */
   BackgroundTaskClearFinished = "BackgroundTaskClearFinished",
   /**
+   * Lists the reminders that wait in a chat, the one that is due first on top, without those the person cancelled.
+   * Parameters: `ChatIdParams`. Result: `ChatRemindersPayload`.
+   */
+  ReminderList = "ReminderList",
+  /**
+   * Cancels a waiting reminder for the person, so that it never starts a reply; one that is gone already changes nothing.
+   * Publishes `RemindersChanged`. Parameters: `ReminderCancelParams`. Result: `ChatRemindersPayload`, with those that still wait.
+   */
+  ReminderCancel = "ReminderCancel",
+  /**
    * Hides a chat's finished plans from its Plan panel: every reply whose plan is approved or whose
    * reply has ended, keeping a plan still running or waiting for approval, and the replies themselves.
    * A hidden reply's plan shows again once the reply has a newer plan. Publishes `PlansCleared`.
@@ -1818,6 +1828,10 @@ export declare enum EventName {
    * A chat's finished background tasks were forgotten. Payload: `BackgroundTasksClearedPayload`.
    */
   BackgroundTasksCleared = "BackgroundTasksCleared",
+  /**
+   * A chat's waiting reminders may have changed. Payload: `ChatRemindersPayload`, with all that wait now.
+   */
+  RemindersChanged = "RemindersChanged",
   /**
    * A chat's finished plans were hidden from its Plan panel. Payload: `PlansClearedPayload`.
    */
@@ -5588,6 +5602,94 @@ export declare class BackgroundTaskClearParams {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `endedAt`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A reminder that a teammate, or a chat's default, set for itself and that still waits: its text starts a reply once it is due.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class ChatReminder {
+  /** TeamRun's id of it. */
+  public readonly id: string;
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** The `Teammate` id, or `null` for the chat's default. */
+  public readonly teammateId: string | null;
+  /** The provider kind that runs it. */
+  public readonly kind: string;
+  /** The whole text. */
+  public readonly text: string;
+  /** When it is due next, as an ISO time. */
+  public readonly dueAt: string;
+  /** Its five-field schedule, in the computer's own time, such as `0 9 * * *`. */
+  public readonly schedule: string;
+  /** Whether it stays after it was due. */
+  public readonly repeats: boolean;
+  /**
+   * Initializes the reminder.
+   * @param id TeamRun's id of it.
+   * @param chatId The `Chat` id.
+   * @param teammateId The `Teammate` id, or `null` for the chat's default.
+   * @param kind The provider kind that runs it.
+   * @param text The whole text.
+   * @param dueAt When it is due next, as an ISO time.
+   * @param schedule Its five-field schedule.
+   * @param repeats Whether it stays after it was due.
+   * @throws ArgumentException when a text other than `teammateId` is blank.
+   */
+  public constructor(id: string, chatId: string, teammateId: string | null, kind: string, text: string, dueAt: string, schedule: string,
+    repeats: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): ChatReminder;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `ReminderList` and `ReminderCancel` and the payload of `RemindersChanged`: the reminders that wait in a chat.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class ChatRemindersPayload {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** The waiting reminders, the one that is due first on top, possibly none. */
+  public readonly reminders: readonly ChatReminder[];
+  /**
+   * Initializes the payload.
+   * @param chatId The `Chat` id.
+   * @param reminders The waiting reminders.
+   * @throws ArgumentException when `chatId` is blank or a reminder is another chat's.
+   */
+  public constructor(chatId: string, reminders: readonly ChatReminder[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ChatRemindersPayload;
+  /** Returns the wire representation, with `chatId` and `reminders`. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ReminderCancel`: a chat and one of its waiting reminders.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class ReminderCancelParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** The `ChatReminder` id. */
+  public readonly reminderId: string;
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param reminderId The `ChatReminder` id.
+   * @throws ArgumentException when one of them is blank.
+   */
+  public constructor(chatId: string, reminderId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ReminderCancelParams;
+  /** Returns the wire representation, with `chatId` and `reminderId`. */
   public toJson(): JsonObject;
 }
 

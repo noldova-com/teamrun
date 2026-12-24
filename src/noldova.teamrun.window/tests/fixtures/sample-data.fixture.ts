@@ -22,6 +22,7 @@ import {
   AttachmentInput,
   AuthStatus,
   ChatIdParams,
+  ChatRemindersPayload,
   ChatResponderParams,
   ComposerDefaultSaveParams,
   Chat,
@@ -201,6 +202,7 @@ export class SampleData {
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.DefaultTeammateRead, () => null)
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
+      .answer(MethodName.ReminderList, t => new ChatRemindersPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatListMembers, () => [])
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
