@@ -4643,7 +4643,7 @@ describe("HistoryMessageComponent", () => {
       }
       return String.empty;
     };
-    const selectors = [...document.styleSheets].flatMap(t => selectorsOf(t.cssRules)).filter(t => t.includes(".nol-message-part")).flatMap(partsOf);
+    const selectors = [...document.styleSheets].flatMap(t => selectorsOf(t.cssRules)).filter(t => t.includes("nol-message")).flatMap(partsOf);
 
     expect(selectors.filter(t => afterHas(t) !== String.empty).length).toBeGreaterThan(0);
     expect(selectors.filter(t => /\.nol-markdown-(paragraph|heading|list|item|quote|plain|table)|\bt[dh]\b/.test(afterHas(t)))).toEqual([]);
