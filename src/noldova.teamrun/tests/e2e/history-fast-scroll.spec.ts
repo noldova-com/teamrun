@@ -201,14 +201,16 @@ for (const load of LOADS)
       const reached = new Set<number>();
       let row = seen.first;
       let aim = Number.NaN;
+      let moved = Number.NaN;
       while (fast.steps < mostSteps && seen.empty <= seam && !(view.scrollTop === 0 && row === 0)) {
         const from = await step(fastStep);
-        if (from - aim > fastStep / 2) {
+        if (from - aim > moved / 2) {
           fast.lost++;
           if (fast.lost <= namedLosses)
             fast.writes.push(...writes, `aimed at ${aim.toFixed(0)}, found at ${from.toFixed(0)}`);
         }
-        aim = Math.max(0, from - fastStep);
+        moved = Math.min(fastStep, from);
+        aim = from - moved;
         await painted();
         const { first } = look();
         fast.steps++;
