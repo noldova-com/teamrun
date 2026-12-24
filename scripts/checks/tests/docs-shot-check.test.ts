@@ -94,7 +94,7 @@ describe("DocsShotCheck", () => {
   it("passes a page's screenshot that a spec takes of an element down to a last one", async () => {
     const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
       [DocsShotRepository.SPEC]: "await DocsShot.takeDownToAsync(app, \"git-chip\", pane, list);\n",
-      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+      [DocsShotRepository.LIGHT]: DocsShotRepository.FULL, [DocsShotRepository.DARK]: DocsShotRepository.FULL });
 
     assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
     assert.equal(passed, true);
