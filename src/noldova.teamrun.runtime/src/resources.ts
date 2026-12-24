@@ -176,11 +176,6 @@ export class Resources {
   public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
   public static readonly diskWaitNoticeDelay: number = 5_000;
   public static readonly diskRetryPause: number = 1_000;
-  public static readonly slowSaveLimit: number = 1_000;
-  public static readonly writerPattern: RegExp = /(?:INSERT(?: OR \w+)? INTO|REPLACE INTO|UPDATE(?: OR \w+)?|DELETE FROM) \w+/u;
-  public static readonly reader: string = "a read";
-  public static readonly logRestartWaiter: string = "the log's new start";
-  public static readonly returnWaiter: string = "a stopped message's return";
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -1133,18 +1128,6 @@ export class Resources {
     return canLetGo
       ? `${count} older backups have saved data that is missing now, so they are kept. Let them go to get new backups again. The last backup is from ${time}.`
       : `${count} older backups couldn't be compared with the last one, so they are kept. The last backup is from ${time}.`;
-  }
-
-  public static formatSaveWaits(waiter: string, milliseconds: number): string {
-    return `database: ${waiter} has waited ${milliseconds} ms for the disk and still waits.`;
-  }
-
-  public static formatSaveWaited(waiter: string, milliseconds: number): string {
-    return `database: ${waiter} waited ${milliseconds} ms for the disk.`;
-  }
-
-  public static formatDatabaseHeld(writer: string, milliseconds: number): string {
-    return `database: ${writer} had the database for ${milliseconds} ms.`;
   }
 
   public static formatNoticeNotPosted(kind: string, failure: string): string {

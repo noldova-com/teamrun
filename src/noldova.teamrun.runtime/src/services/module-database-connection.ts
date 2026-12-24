@@ -13,7 +13,6 @@ import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { NodeTimer, UnflushedTransaction } from "@noldova/teamrun.core";
 
 import { PendingSave } from "../models/pending-save.js";
-import { StartedFlush } from "../models/started-flush.js";
 import { Resources } from "../resources.js";
 import { DiskWaits } from "./disk-waits.js";
 import { ModuleDatabaseSession } from "./module-database-session.js";
@@ -24,7 +23,7 @@ export class ModuleDatabaseConnection extends SqlConnection {
   private readonly saves: IBackgroundSaves | undefined;
   private readonly statements: ModuleDatabaseSession;
   private readonly waits: DiskWaits;
-  private readonly flushes: WeakMap<SqlTransaction, StartedFlush | undefined> = new WeakMap();
+  private readonly flushes: WeakMap<SqlTransaction, Promise<void> | undefined> = new WeakMap();
 
   public constructor(dataSource: DataSource, database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer())) {
     database.run(Resources.foreignKeysStatement);
@@ -50,50 +49,33 @@ export class ModuleDatabaseConnection extends SqlConnection {
   }
 
   public override async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
-    const save = await super.runInTransactionAsync(async t => new PendingSave(await this.holdAsync(() => action(t)), () => this.flushes.get(t)));
+    const save = await super.runInTransactionAsync(async t => new PendingSave(await action(t), () => this.flushes.get(t)));
     await this.settleAsync(save.findFlush());
     return save.result;
   }
 
   protected override async beginTransactionCoreAsync(): Promise<SqlTransaction> {
     await this.readyAsync();
-    this.statements.forgetWriter();
     await this.statements.executeAsync(new SqlQuery(this.sqliteDialect.formatBeginTransaction()));
     return new ModuleDatabaseTransaction(this.statements, t => this.startFlush(t));
   }
 
   private startFlush(transaction: SqlTransaction): void {
-    const flush = this.flush();
-    if (!UnflushedTransaction.isMarked(transaction))
-      this.flushes.set(transaction, flush);
-    else if (UnflushedTransaction.isFollowed(transaction))
-      this.settleAsync(flush).catch(() => undefined);
-  }
-
-  private flush(): StartedFlush | undefined {
     const saved = this.saves?.savedAsync();
-    return Object.isUndefined(saved) ? undefined : new StartedFlush(saved, this.statements.writer);
-  }
-
-  private async holdAsync<T>(work: () => Promise<T>): Promise<T> {
-    const started = this.waits.now();
-    try {
-      return await work();
-    }
-    finally {
-      this.waits.noteHold(this.statements.writer, started);
-    }
+    if (!UnflushedTransaction.isMarked(transaction))
+      this.flushes.set(transaction, saved);
+    else if (UnflushedTransaction.isFollowed(transaction))
+      this.settleAsync(saved).catch(() => undefined);
   }
 
   private async saveAsync(run: () => Promise<number>): Promise<number> {
     const save = await this.runExclusiveAsync(async () => {
       this.throwIfClosed();
       await this.readyAsync();
-      this.statements.forgetWriter();
       const before = this.statements.changeCount;
-      const answer = await this.holdAsync(run);
-      const flush = this.statements.changeCount === before ? undefined : this.flush();
-      return new PendingSave(answer, () => flush);
+      const answer = await run();
+      const saved = this.statements.changeCount === before ? undefined : this.saves?.savedAsync();
+      return new PendingSave(answer, () => saved);
     });
     await this.settleAsync(save.findFlush());
     return save.result;
@@ -101,12 +83,12 @@ export class ModuleDatabaseConnection extends SqlConnection {
 
   private async readyAsync(): Promise<void> {
     if (!Object.isUndefined(this.saves))
-      await this.waits.followAsync(this.saves.readyAsync(), Resources.logRestartWaiter);
+      await this.waits.followAsync(this.saves.readyAsync());
   }
 
-  private async settleAsync(flush: StartedFlush | undefined): Promise<void> {
-    if (!Object.isUndefined(flush))
-      await this.waits.followAsync(this.finishAsync(flush.saved), flush.writer);
+  private async settleAsync(saved: Promise<void> | undefined): Promise<void> {
+    if (!Object.isUndefined(saved))
+      await this.waits.followAsync(this.finishAsync(saved));
   }
 
   private async finishAsync(saved: Promise<void>): Promise<void> {

@@ -24,7 +24,6 @@ import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { PowerCutDatabase } from "../fixtures/power-cut-database.fixture.js";
-import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { SeededChat } from "../fixtures/seeded-chat.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -154,15 +153,12 @@ export class ModuleDatabaseConnectionTests {
   public async asksAgainForTheFailedFlushOfAFollowedTransactionThatSettledAlready(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const timer = new ManualTimer();
-    const log = new RecordingLog();
-    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, new DiskWaits(timer, null, log));
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, new DiskWaits(timer));
     await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
     const flush = Promise.withResolvers<void>();
     database.backgroundSaves.flush = flush.promise;
 
     await BoundedWait.endAsync(UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)"))));
-    timer.advance(Resources.slowSaveLimit);
-    await ModuleDatabaseConnectionTests.giveTurnsAsync();
     const before = database.backgroundSaves.flushes;
     database.backgroundSaves.flush = Promise.resolve();
     flush.reject(new Error("The disk is full."));
@@ -170,28 +166,7 @@ export class ModuleDatabaseConnectionTests {
 
     Assert.areEqual(1, before);
     Assert.areEqual(2, database.backgroundSaves.flushes);
-    Assert.areEqual("database: INSERT INTO notes has waited 1000 ms for the disk and still waits.|database: INSERT INTO notes waited 1000 ms for the disk.",
-      log.lines.join("|"));
     Assert.areEqual(0, timer.pending);
-  }
-
-  @TestMethod
-  public async tellsTheLogWhatHadTheDatabaseForOverASecond(): Promise<void> {
-    using database = new MemoryModuleDatabase();
-    const timer = new ManualTimer();
-    const log = new RecordingLog();
-    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, new DiskWaits(timer, null, log));
-    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
-    const holdAsync = (statement: string, milliseconds: number): Promise<void> => connection.runInTransactionAsync(async t => {
-      await t.executeAsync(new SqlQuery(statement));
-      timer.advance(milliseconds);
-    });
-
-    await holdAsync("INSERT INTO notes (id) VALUES (1)", Resources.slowSaveLimit);
-    await holdAsync("DELETE FROM notes WHERE id = 1", Resources.slowSaveLimit + 1);
-    await connection.runInTransactionAsync(async () => timer.advance(3_000));
-
-    Assert.areEqual("database: DELETE FROM notes had the database for 1001 ms.|database: a read had the database for 3000 ms.", log.lines.join("|"));
   }
 
   @TestMethod

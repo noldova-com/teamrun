@@ -11,7 +11,6 @@ import { SaveUnfinishedException } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DiskWaits, Resources } from "@noldova/teamrun.runtime";
 
-import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { RecordingDiskWaitNotice } from "../fixtures/recording-disk-wait-notice.fixture.js";
 
 @TestClass
@@ -98,8 +97,8 @@ export class DiskWaitsTests {
     const first = Promise.withResolvers<string>();
     const second = Promise.withResolvers<string>();
 
-    const short = await waits.followAsync(Promise.resolve("short"), "a save");
-    const following = [waits.followAsync(first.promise, "a save"), waits.followAsync(second.promise, "a save")];
+    const short = await waits.followAsync(Promise.resolve("short"));
+    const following = [waits.followAsync(first.promise), waits.followAsync(second.promise)];
     timer.advance(Resources.diskWaitNoticeDelay - 1);
     await DiskWaitsTests.turnAsync();
     const early = notice.calls.join();
@@ -124,7 +123,7 @@ export class DiskWaitsTests {
     const notice = new RecordingDiskWaitNotice();
     const waits = new DiskWaits(timer, notice);
     const [save, returned, alone] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const saving = waits.followAsync(save.promise, "a save");
+    const saving = waits.followAsync(save.promise);
     timer.advance(Resources.diskWaitNoticeDelay);
     await DiskWaitsTests.turnAsync();
 
@@ -155,35 +154,12 @@ export class DiskWaitsTests {
     const waits = new DiskWaits(timer);
     const work = Promise.withResolvers<string>();
 
-    const following = waits.followAsync(work.promise, "a save");
+    const following = waits.followAsync(work.promise);
     timer.advance(Resources.diskWaitNoticeDelay);
     await DiskWaitsTests.turnAsync();
     work.resolve("done");
 
     Assert.areEqual("done", await following);
-  }
-
-  @TestMethod
-  public async tellsTheLogWhatWaitedOverASecondForTheDiskWhileItWaitsAndOnceItEnds(): Promise<void> {
-    const timer = new ManualTimer();
-    const log = new RecordingLog();
-    const waits = new DiskWaits(timer, null, log);
-    const [short, long] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const following = [waits.followAsync(short.promise, "INSERT INTO chats"), waits.followAsync(long.promise, "INSERT INTO teammates")];
-
-    timer.advance(Resources.slowSaveLimit - 1);
-    short.resolve();
-    await following[0];
-    timer.advance(1);
-    await DiskWaitsTests.turnAsync();
-    const waiting = log.lines.join("|");
-    timer.advance(4_200);
-    long.resolve();
-    await following[1];
-
-    Assert.areEqual("database: INSERT INTO teammates has waited 1000 ms for the disk and still waits.", waiting);
-    Assert.areEqual(`${waiting}|database: INSERT INTO teammates waited 5200 ms for the disk.`, log.lines.join("|"));
-    Assert.areEqual(0, timer.pending);
   }
 
   private static turnAsync(): Promise<void> {

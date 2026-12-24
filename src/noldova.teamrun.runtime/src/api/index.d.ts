@@ -1719,16 +1719,6 @@ export declare class Resources {
   public static readonly diskWaitNoticeDelay: number;
   /** How long TeamRun waits before it asks the disk again after a failure, in milliseconds. */
   public static readonly diskRetryPause: number;
-  /** How long a save may wait for the disk, or a piece of work have the database, before the log says so, in milliseconds. */
-  public static readonly slowSaveLimit: number;
-  /** Finds what a statement writes to, such as `INSERT INTO chats`, without any value. */
-  public static readonly writerPattern: RegExp;
-  /** What the log calls work that changed nothing. */
-  public static readonly reader: string;
-  /** What the log calls the wait until the database's log starts anew. */
-  public static readonly logRestartWaiter: string;
-  /** What the log calls the wait until a queued message the person stopped is saved as stopped. */
-  public static readonly returnWaiter: string;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -1866,30 +1856,6 @@ export declare class Resources {
    * @returns The title, such as "Alice's reply failed".
    */
   public static formatReplyFailed(name: string | null): string;
-
-  /**
-   * The log line for a save that waits long for the disk, written while it still waits.
-   * @param waiter What waits, such as `INSERT INTO chats`.
-   * @param milliseconds How long it has waited.
-   * @returns The line.
-   */
-  public static formatSaveWaits(waiter: string, milliseconds: number): string;
-
-  /**
-   * The log line for a save that waited long for the disk, once it ended.
-   * @param waiter What waited.
-   * @param milliseconds How long it waited.
-   * @returns The line.
-   */
-  public static formatSaveWaited(waiter: string, milliseconds: number): string;
-
-  /**
-   * The log line for work that had the database long, so all other work waited.
-   * @param writer What it wrote first, or `Resources.reader`.
-   * @param milliseconds How long it had the database.
-   * @returns The line.
-   */
-  public static formatDatabaseHeld(writer: string, milliseconds: number): string;
 
   /**
    * The log line for a notice Noldova Desktop refused.
@@ -4243,29 +4209,15 @@ export declare class DiskWaits {
    * Initializes the waits.
    * @param timer Times the pauses.
    * @param notice Shown once a wait has lasted `Resources.diskWaitNoticeDelay`, and hidden once none is that late any more.
-   * @param log Told of each wait over `Resources.slowSaveLimit`, when it gets that long and once it ends, and of work that had the database longer.
    */
-  public constructor(timer: ITimer, notice?: IDiskWaitNotice | null, log?: ILog | null);
+  public constructor(timer: ITimer, notice?: IDiskWaitNotice | null);
 
   /**
-   * The timer's time, for `noteHold`.
-   */
-  public now(): number;
-
-  /**
-   * Tells the log when a piece of work had the database for longer than `Resources.slowSaveLimit`.
-   * @param writer What it wrote first, or `Resources.reader`.
-   * @param started When it got the database, by `now`.
-   */
-  public noteHold(writer: string, started: number): void;
-
-  /**
-   * Follows a wait for the disk, for the notice and the log.
+   * Follows a wait for the disk, for the notice.
    * @param work The wait.
-   * @param waiter What waits, for the log.
    * @returns The wait's own result.
    */
-  public followAsync<T>(work: Promise<T>, waiter: string): Promise<T>;
+  public followAsync<T>(work: Promise<T>): Promise<T>;
 
   /**
    * Follows the return of a queued message the person stopped; the notice says meanwhile that a restart may still send it.
@@ -4358,16 +4310,6 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * @param database The module's database.
    */
   public constructor(database: IModuleDatabase);
-
-  /**
-   * What the work since `forgetWriter` wrote to first, such as `INSERT INTO chats`, or `Resources.reader` when it only read.
-   */
-  public get writer(): string;
-
-  /**
-   * Starts to look for the next work's writer.
-   */
-  public forgetWriter(): void;
 
   /**
    * How many rows the database's connection has changed since it opened, to tell whether a piece of work changed any.
