@@ -140,6 +140,23 @@ describe("DocsOnThisPageComponent", () => {
     await DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
   });
 
+  it("scrolls to the section a link in the page's own text names, puts its anchor in the address, and does so again for the same link", async () => {
+    const host = DocsFixture.host(await renderAsync(SamplePageFixture.LINK, SamplePageFixture.LINKED_ROUTE));
+    await settledAsync(host);
+    const link = DocsFixture.byText(host, ".nol-docs-page-body a", SamplePageFixture.SECTION_LINK);
+    const target = DocsFixture.one(host, "#your-first-chat");
+    const reachedAsync = (): Promise<void> => DocsFixture.untilAsync(() => expect(Math.abs(target.getBoundingClientRect().top - bandBottom(host))).toBeLessThanOrEqual(1));
+
+    await userEvent.click(link);
+    await reachedAsync();
+    expect(TestBed.inject(Router).url).toBe(`${SamplePageFixture.LINK}#your-first-chat`);
+
+    window.scrollTo(0, 0);
+    await DocsFixture.untilAsync(() => expect(current(host)).toEqual([]));
+    await userEvent.click(link);
+    await reachedAsync();
+  });
+
   it("lands on the section an address's anchor names, just below the header's search band, and keeps it there as the page above it grows", async () => {
     const host = DocsFixture.host(await renderAsync(`${SamplePageFixture.LINK}#your-first-chat`));
     await settledAsync(host);

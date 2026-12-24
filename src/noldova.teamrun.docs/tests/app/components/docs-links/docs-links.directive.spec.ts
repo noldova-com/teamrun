@@ -20,6 +20,7 @@ import { routes } from "../../../../src/app/app.routes";
 import { DocsLinksDirective } from "../../../../src/app/components/docs-links/docs-links.directive";
 import { DocsCatalog } from "../../../../src/app/models/docs-catalog";
 import type { DocsPage } from "../../../../src/app/models/docs-page";
+import { DocsSearchIndex } from "../../../../src/app/models/docs-search-index";
 import { Resources } from "../../../../src/resources";
 import { DocsFixture } from "../../../fixtures/docs.fixture";
 
@@ -183,7 +184,15 @@ describe("DocsLinksDirective", () => {
     expect(notes.includes("](https://github.com/noldova-com/downloads/releases)")).toBe(true);
   });
 
-  it("leaves no page's link to another page as a relative Markdown file the site can't open", () => {
-    expect(DocsCatalog.pages.filter(t => /\]\([a-z0-9-]+\.md[#)]/u.test(t.text)).map(t => t.file)).toEqual([]);
+  it("leaves no page's link to another page, or to a section of its own, as a relative address the site can't open", () => {
+    expect(DocsCatalog.pages.filter(t => /\]\((?:[a-z0-9-]+\.md[#)]|#)/u.test(t.text)).map(t => t.file)).toEqual([]);
+  });
+
+  it("names a second- or third-level heading of its page in every link to a section, so the site can scroll to it", () => {
+    const sections = new Set(DocsSearchIndex.catalog.sections.filter(t => !Object.isNull(t.fragment)).map(t => `${t.page.link}#${t.fragment ?? String.empty}`));
+    const links = DocsCatalog.pages.flatMap(t => [...t.text.matchAll(siteLinks)].map(u => String(u[1]))).filter(t => t.includes("#"));
+
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.map(t => `/${t.slice(Resources.siteLink.length)}`).filter(t => !sections.has(t))).toEqual([]);
   });
 });

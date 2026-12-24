@@ -1879,8 +1879,6 @@ export class Resources {
   public static readonly changedDetailsLimit: number = 1_000;
   public static readonly showTeammatesCommand: string = "teamrun.showTeammates";
   public static readonly showTeammatesTitle: string = "Manage teammates";
-  public static readonly showOrganizationCommand: string = "teamrun.showOrganization";
-  public static readonly showOrganizationTitle: string = "Show organization";
   public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
   public static readonly showOrganizationChatTitle: string = "Show organization chat";
   public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
