@@ -40,6 +40,9 @@ export class LightRowShell {
     }
     if ((full.querySelector(Resources.lightFilesTitleSelector)?.textContent ?? null) !== (look.files?.title ?? null))
       return null;
+    const stats = full.querySelector(Resources.lightStatsSelector);
+    if (!Object.isNull(stats) && Object.isNull(stats.closest(Resources.lightStatsMeasuredSelector)))
+      return null;
     const copy = full.querySelector(Resources.lightCopySelector);
     if (!Object.isNull(copy) && copy.getAttribute(Resources.labelAttribute) !== Resources.copyMessageLabel)
       return null;
@@ -55,7 +58,7 @@ export class LightRowShell {
       Resources.lightLeftAttributes.forEach(t => part.removeAttribute(t));
       part.classList.remove(Resources.lightLeftClass);
     }
-    return new LightRowShell(element, look, room, full.querySelector(Resources.lightStatsSelector)?.getBoundingClientRect().width ?? 0, widths);
+    return new LightRowShell(element, look, room, stats?.getBoundingClientRect().width ?? 0, widths);
   }
 
   public isFor(look: LightRowLook): boolean {

@@ -23,13 +23,15 @@ import { ScratchFolders } from "../../services/scratch-folders";
 import { TimeFormatService } from "../../services/time-format.service";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
 import { ScratchRulesComponent } from "../scratch-rules/scratch-rules.component";
+import { UnusedFilesComponent } from "../unused-files/unused-files.component";
 
 @Component({
   selector: "nol-teamrun-scratch-folders-page",
-  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ScratchRulesComponent],
+  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ScratchRulesComponent,
+    UnusedFilesComponent],
   providers: [ChatStoreService.provider],
   templateUrl: "./scratch-folders-page.component.html",
-  styleUrls: ["../failure-row.css", "./scratch-folders-page.component.css"]
+  styleUrls: ["../failure-row.css", "../scratch-table.css", "./scratch-folders-page.component.css"]
 })
 export class ScratchFoldersPageComponent {
   protected readonly resources: typeof Resources = Resources;

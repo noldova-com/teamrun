@@ -297,10 +297,9 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected isBeforeBox(item: Message, rows: SourceRows): boolean {
-    rows.source.revision();
-    let next = rows.source.heldAt(item.sequence + 1);
+    let next = rows.source.rowAt(item.sequence + 1);
     while (!Object.isNull(next) && this.isRowHidden(next))
-      next = rows.source.heldAt(next.sequence + 1);
+      next = rows.source.rowAt(next.sequence + 1);
     return !Object.isNull(next) && MessageHeaders.isOwnWords(next);
   }
 
@@ -511,7 +510,7 @@ export class HistoryComponent implements IRowReveal {
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
-    const groups = new ReplyGroups(t => source.heldAt(t), rows.arrangement, t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
+    const groups = new ReplyGroups(t => source.rowAt(t), t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
       || !Object.isNull(this.replyBefore(t)),
       (before, t, beforeSteer) => rows.leavesLine(t) || headers.keepsName(before, t, beforeSteer), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);

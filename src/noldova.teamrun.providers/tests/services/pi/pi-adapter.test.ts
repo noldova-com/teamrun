@@ -26,7 +26,9 @@ import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
+import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
+import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
@@ -1060,6 +1062,23 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first, kept, plain].map(t => t.outcome)));
     Assert.areEqual(JSON.stringify([1, "http://127.0.0.1:4711/mcp", "session-1"]), JSON.stringify([launched.length, launched[0]?.["toolsUrl"], session]));
     Assert.areEqual(JSON.stringify([2, "", "", null]), JSON.stringify([launches.length, launches[1]?.["toolsUrl"], launches[1]?.["toolsToken"], tokens.find(token)]));
+  }
+
+  @TestMethod
+  public async letsEachFinishedReplyGoWhileItsPiIsKept(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const endpoint = new RecordingMcpEndpoint();
+    const replies = new FinishedReplies();
+    let sessionId: string | null = null;
+    for (let i = 0; i < 4; i++) {
+      const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
+      sessionId = (await replies.runAsync(adapter, new TurnRequest(null, host.directory.path, "Hi", new RequestedSettings("pi", null, null), sessionId,
+        [], null, null, {}, false, tools))).nativeSessionId;
+    }
+
+    Assert.areEqual(String.empty, await replies.reachableAsync(String.empty));
+    Assert.areEqual(1, host.records.filter(t => Array.isArray(t["argv"])).length);
   }
 
   @TestMethod

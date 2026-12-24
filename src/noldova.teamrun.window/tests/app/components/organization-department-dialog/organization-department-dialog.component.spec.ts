@@ -71,11 +71,13 @@ describe("OrganizationDepartmentDialogComponent", () => {
       SampleData.timestamp, [], [], []));
     await Wait.until(() => expect(PartReads.text(document, "nol-teamrun-organization-type-dialog .nol-dialog-title")).toBeTruthy());
     const typeTitle = PartReads.text(document, "nol-teamrun-organization-type-dialog .nol-dialog-title");
+    const leaving = ["type", "department"].map(t => PartReads.text(document, `nol-teamrun-organization-${t}-dialog .nol-teamrun-cancel`));
     PartReads.one(document, "nol-teamrun-organization-type-dialog .nol-teamrun-cancel").click();
     await Wait.until(() => expect(document.querySelector("nol-teamrun-organization-type-dialog")).toBeNull());
     await userEvent.type(part.nameField, "Ops");
     await Wait.until(() => expect(part.name).toBe("Ops"));
 
+    expect(leaving).toEqual(["Cancel", "Cancel"]);
     expect([typeTitle, part.text(".nol-teamrun-department-type .nol-select-value"), part.save.disabled]).toEqual(["New type", "Choose a type", true]);
     await part.cancelAsync();
   });

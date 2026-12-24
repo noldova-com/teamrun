@@ -14,7 +14,10 @@ import { Resources } from "../../resources";
 import { ChatDetails } from "../services/chat-details";
 import type { ChatStoreService } from "../services/chat-store.service";
 import { FormatterService } from "../services/formatter.service";
+import { ArrangedRows } from "./arranged-rows";
 import type { ConversationHistorySource } from "./conversation-history-source";
+import type { HeldStretch } from "./held-stretch";
+import { KeyedSignals } from "./keyed-signals";
 import { NoteRows } from "./note-rows";
 import { ReplyReasons } from "./reply-reasons";
 import { SourceArrangement } from "./source-arrangement";
@@ -33,25 +36,30 @@ export class SourceRows {
   public readonly work: WorkLines;
   private readonly reader: PlainReplyReader = new PlainReplyReader();
 
-  public readonly arrangement: Signal<SourceArrangement> = computed(() => {
-    this.source.revision();
-    const { held } = this.source;
+  private readonly arranged: KeyedSignals<HeldStretch, ArrangedRows> = new KeyedSignals((stretch: HeldStretch): ArrangedRows => {
     const sources = new Map<string, Message>();
     const rows: SourceRow[] = [];
+    const answered = new Map<string, Message>();
     let shown: Message | null = null;
-    for (const message of held) {
+    for (const message of stretch.messages()) {
       const member = this.memberOf(message);
       if (!Object.isNull(member))
         sources.set(message.id, message);
-      const answers = this.answeredBy(message, sources, shown);
+      const last = shown;
+      const answers = this.answeredBy(message, sources, () => last ?? this.shownAhead(stretch));
       const isQuiet = answers === message && Object.isNull(FormatterService.wakeReceivedOf(message));
       const row = new SourceRow(message, member, isQuiet || this.isTurnHidden(message), answers);
       rows.push(row);
+      if (!Object.isNull(answers))
+        answered.set(message.id, answers);
       if (!row.isPassed && (shown?.author !== MessageAuthor.Provider || !NoteRows.isLine(message)))
         shown = message;
     }
-    return new SourceArrangement(rows);
-  });
+    return new ArrangedRows(rows, shown, answered);
+  }, new WeakMap());
+
+  public readonly arrangement: Signal<SourceArrangement> = computed(() =>
+    new SourceArrangement(this.source.stretches().flatMap(t => this.arranged.of(t).rows)));
   public readonly shape: Signal<string> = computed(() => `${this.arrangement().shape}${Resources.lineSeparator}${this.work.shape()}`);
 
   public constructor(public readonly source: ConversationHistorySource, private readonly choices: SourceChoices, private readonly store: ChatStoreService,
@@ -64,16 +72,15 @@ export class SourceRows {
   }
 
   public leavesLine(message: Message): boolean {
-    const origin = FormatterService.wakeOriginOf(message, t => this.source.find(t));
-    const started = Object.isNull(origin) ? null : this.source.find(origin);
+    const origin = FormatterService.wakeOriginOf(message, t => this.source.rowOf(t));
+    const started = Object.isNull(origin) ? null : this.source.rowOf(origin);
     return !Object.isNull(started) && this.isWork(started);
   }
 
   public shownBefore(message: Message): Message | null {
-    this.source.revision();
-    let before = this.source.heldAt(message.sequence - 1);
+    let before = this.source.rowAt(message.sequence - 1);
     while (!Object.isNull(before) && (this.isTurnHidden(before) || this.isWork(before) || this.hides(before)))
-      before = this.source.heldAt(before.sequence - 1);
+      before = this.source.rowAt(before.sequence - 1);
     return before;
   }
 
@@ -92,7 +99,7 @@ export class SourceRows {
   }
 
   public emptyRepliesTo(message: Message): readonly Message[] {
-    return this.arrangement().emptyRepliesTo(message.id);
+    return [message, ...this.source.answersTo(message.id)].filter(t => this.answeredOf(t)?.id === message.id);
   }
 
   public emptyRepliesOn(messages: readonly Message[]): readonly Message[] {
@@ -111,11 +118,11 @@ export class SourceRows {
   }
 
   public isEmptyReply(message: Message): boolean {
-    return !Object.isNull(this.arrangement().answeredBy(message.id));
+    return !Object.isNull(this.answeredOf(message));
   }
 
   public leavesTextOut(message: Message): boolean {
-    const asked = Object.isNull(message.inReplyTo) ? null : this.source.find(message.inReplyTo);
+    const asked = Object.isNull(message.inReplyTo) ? null : this.source.rowOf(message.inReplyTo);
     return this.isSessionWake(message) || !Object.isNull(FormatterService.wakeReceivedOf(message))
       || !Object.isNull(asked) && !Object.isNull(this.memberOf(asked));
   }
@@ -125,11 +132,10 @@ export class SourceRows {
   }
 
   public lastShownWhere(isBlank: (id: string) => boolean): string | undefined {
-    this.source.revision();
     let sequence = this.source.length() - 1;
-    let message = this.source.heldAt(sequence);
+    let message = this.source.rowAt(sequence);
     while (!Object.isNull(message) && (this.isTurnHidden(message) || this.hides(message) || isBlank(message.id)))
-      message = this.source.heldAt(--sequence);
+      message = this.source.rowAt(--sequence);
     return message?.id;
   }
 
@@ -147,7 +153,7 @@ export class SourceRows {
   }
 
   public show(message: Message): void {
-    const source = this.arrangement().answeredBy(message.id);
+    const source = this.answeredOf(message);
     const run = Object.isNull(source) ? null : this.work.runOf(source);
     this.work.show(message);
     if (!Object.isNull(run))
@@ -161,7 +167,7 @@ export class SourceRows {
   }
 
   private isAnsweredOutside(reply: Message, messages: readonly Message[]): boolean {
-    const source = this.arrangement().answeredBy(reply.id);
+    const source = this.answeredOf(reply);
     return !Object.isNull(source) && !messages.includes(source);
   }
 
@@ -171,8 +177,25 @@ export class SourceRows {
   }
 
   private askedOutside(reply: Message): Message | null {
-    const source = this.arrangement().answeredBy(reply.id);
+    const source = this.answeredOf(reply);
     return Object.isNull(source) || source.id === reply.id || this.isWork(source) ? null : source;
+  }
+
+  private answeredOf(message: Message): Message | null {
+    const stretch = this.source.stretchOf(message);
+    return Object.isNull(stretch) ? null : this.arranged.of(stretch).answered.get(message.id) ?? null;
+  }
+
+  private shownAhead(stretch: HeldStretch): Message | null {
+    const before = this.source.stretches().findLast(t => t.start < stretch.start);
+    return Object.isUndefined(before) ? null : this.arranged.of(before).lastShown ?? this.shownAhead(before);
+  }
+
+  private sourceOf(reply: Message, sources: ReadonlyMap<string, Message>): Message | null {
+    if (Object.isNull(reply.inReplyTo))
+      return null;
+    const asked = sources.get(reply.inReplyTo) ?? this.source.rowOf(reply.inReplyTo);
+    return Object.isNull(asked) || asked.sequence >= reply.sequence || Object.isNull(this.memberOf(asked)) ? null : asked;
   }
 
   private isHiddenEmptyReply(message: Message): boolean {
@@ -187,21 +210,23 @@ export class SourceRows {
     return this.choices.replies().has(reply.id);
   }
 
-  private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: Message | null): Message | null {
+  private answeredBy(reply: Message, sources: ReadonlyMap<string, Message>, shown: () => Message | null): Message | null {
     const hasMore = this.store.hasAsked(reply) || this.store.steersOf(reply.id).length > 0;
     const isStarting = !hasMore && this.startsQuiet(reply, shown);
     if (!isStarting && !this.reader.saysNothing(reply, ChatDetails.emptyReplies(), hasMore))
       return null;
-    const source = Object.isNull(reply.inReplyTo) ? undefined : sources.get(reply.inReplyTo);
-    if (!Object.isUndefined(source))
+    const source = this.sourceOf(reply, sources);
+    if (!Object.isNull(source))
       return source;
     const isQuiet = isStarting || this.reader.isQuietWake(reply, ChatDetails.emptyReplies(), hasMore);
     return isQuiet || FormatterService.wakeReceivedOf(reply)?.isChatReply() === false ? reply : null;
   }
 
-  private startsQuiet(reply: Message, shown: Message | null): boolean {
-    return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && reply.attachments.length === 0 && this.formatter.isActive(reply) && this.isSessionWake(reply)
-      && this.isQuietSoFar(reply) && (shown.status === MessageStatus.Completed || this.formatter.isActive(shown))
+  private startsQuiet(reply: Message, shownBefore: () => Message | null): boolean {
+    if (reply.attachments.length > 0 || !this.formatter.isActive(reply) || !this.isSessionWake(reply) || !this.isQuietSoFar(reply))
+      return false;
+    const shown = shownBefore();
+    return !Object.isNull(shown) && shown.author === MessageAuthor.Provider && (shown.status === MessageStatus.Completed || this.formatter.isActive(shown))
       && this.sessionStartOf(reply) === this.sessionStartOf(shown);
   }
 
@@ -213,7 +238,7 @@ export class SourceRows {
   private sessionStartOf(reply: Message): string {
     let start = reply;
     while (this.isSessionWake(start) && !Object.isNull(start.inReplyTo)) {
-      const origin: Message | null = this.source.find(start.inReplyTo);
+      const origin: Message | null = this.source.rowOf(start.inReplyTo);
       if (Object.isNull(origin))
         return start.inReplyTo;
       start = origin;

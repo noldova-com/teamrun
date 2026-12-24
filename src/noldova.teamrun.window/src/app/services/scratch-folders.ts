@@ -9,7 +9,7 @@
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchRules, ScratchRulesResult,
-  ScratchRulesRunParams } from "@noldova/teamrun.protocol";
+  ScratchRulesRunParams, UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, type UnusedFilesKind, UnusedFilesParams } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ListNotArrayException } from "../exceptions/list-not-array.exception";
@@ -53,10 +53,26 @@ export class ScratchFolders {
     return ScratchRulesResult.fromJson(await this.request(MethodName.ScratchRulesRun, new ScratchRulesRunParams(chats).toJson()));
   }
 
+  public async readUnusedAsync(kind: UnusedFilesKind, signal: AbortSignal): Promise<UnusedFiles> {
+    return UnusedFiles.fromJson(await this.request(MethodName.UnusedFilesRead, new UnusedFilesParams(kind).toJson(), signal));
+  }
+
+  public async cleanUnusedAsync(kind: UnusedFilesKind, names: readonly string[]): Promise<ChatScratchCleanResult> {
+    return ChatScratchCleanResult.fromJson(await this.request(MethodName.UnusedFilesClean, new UnusedFilesCleanParams(kind, names).toJson()));
+  }
+
+  public async listUnusedCheckpointsAsync(signal: AbortSignal): Promise<readonly UnusedCheckpoints[]> {
+    return ScratchFolders.listOf(await this.request(MethodName.UnusedCheckpointsList, null, signal)).map(t => UnusedCheckpoints.fromJson(t));
+  }
+
   private static sizesOf(listed: JsonValue): readonly ChatScratchSize[] {
+    return ScratchFolders.listOf(listed).map(t => ChatScratchSize.fromJson(t));
+  }
+
+  private static listOf(listed: JsonValue): readonly JsonValue[] {
     if (!Array.isArray(listed))
       throw new ListNotArrayException(Resources.formatValueKind(listed));
-    return listed.map(t => ChatScratchSize.fromJson(t));
+    return listed;
   }
 
   private request(method: MethodName, parameters: JsonValue, signal?: AbortSignal): Promise<JsonValue> {

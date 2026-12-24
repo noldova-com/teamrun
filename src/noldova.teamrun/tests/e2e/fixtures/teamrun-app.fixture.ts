@@ -30,6 +30,7 @@ import { CodexShim } from "./codex-shim.ts";
 import { CrashDump } from "./crash-dump.ts";
 import type { HolderListing } from "./holder-listing.ts";
 import { LaunchedApps } from "./launched-apps.ts";
+import { MachineState } from "./machine-state.ts";
 import { PointerPlace } from "./pointer-place.ts";
 import { PollTiming } from "./poll-timing.ts";
 import { ProcessControl } from "./process-control.ts";
@@ -1090,6 +1091,8 @@ export const test = base.extend<ITeamRunFixtures>({
     finally {
       const failed = testInfo.status !== testInfo.expectedStatus;
       try {
+        if (failed)
+          await MachineState.attachAsync(testInfo);
         await app.keepTraceAsync(testInfo, failed);
         await app.attachAsync(testInfo, failed);
       }

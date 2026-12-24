@@ -21,6 +21,6 @@ LICENSE file in the root directory of this source tree.
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>
     }
   </form>
-  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" [disabled]="rewinding()" (click)="dismiss()">{{ resources.closeLabel }}</button>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" [disabled]="rewinding()" (click)="dismiss()">{{ resources.cancelLabel }}</button>
   <button type="submit" form="nol-teamrun-rewind-form" nol-button nolDialogAction class="nol-teamrun-confirm" [disabled]="rewinding()">{{ resources.rewindConfirmLabel }}</button>
 </nol-dialog>

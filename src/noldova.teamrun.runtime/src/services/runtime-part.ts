@@ -34,6 +34,7 @@ import {
   ChatEngine,
   ChatScratchService,
   ScratchRulesService,
+  UnusedFilesService,
   ChatsService,
   ApiKeyStore,
   ApiKeysService,
@@ -168,11 +169,13 @@ export class RuntimePart implements IRuntimePart {
     [MethodName.ChatMove, Resources.moveWork],
     [MethodName.ChatScratchClean, Resources.scratchCleanWork],
     [MethodName.ScratchRulesRun, Resources.scratchCleanWork],
+    [MethodName.UnusedFilesClean, Resources.unusedCleanWork],
     [MethodName.ProviderKindInstall, Resources.installWork],
     [MethodName.ProviderSignIn, Resources.signInWork],
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
-  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun]);
+  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun,
+    MethodName.UnusedFilesClean]);
   private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
@@ -181,7 +184,7 @@ export class RuntimePart implements IRuntimePart {
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
-    MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun]);
+    MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
   private readonly registries: IProviderKindRegistryFactory;
@@ -448,7 +451,8 @@ export class RuntimePart implements IRuntimePart {
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
-      scratch, scratchRules);
+      scratch, scratchRules, new UnusedFilesService(database, new RuntimeScratchTrash(context.trash),
+        context.getService(Resources.checkpointsServiceName, CheckpointsService), performance.timeOrigin, context.log));
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
     context.onClientClosed(t => clients.close(t));

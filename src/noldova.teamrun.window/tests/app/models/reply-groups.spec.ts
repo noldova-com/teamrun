@@ -30,9 +30,9 @@ describe("ReplyGroups", () => {
     rows.find(row => row.sequence === sequence) ?? null;
   const keepsName = (_: Message, message: Message): boolean => message.status === MessageStatus.Failed;
   const groupsOf = (...rows: readonly Message[]): ReplyGroups =>
-    new ReplyGroups(heldAt(rows), signal(0), t => FormatterService.startsTurn(t), keepsName, () => false);
+    new ReplyGroups(heldAt(rows), t => FormatterService.startsTurn(t), keepsName, () => false);
   const hidingAsked = (...rows: readonly Message[]): ReplyGroups =>
-    new ReplyGroups(heldAt(rows), signal(0), t => t.author === MessageAuthor.User, keepsName, () => false);
+    new ReplyGroups(heldAt(rows), t => t.author === MessageAuthor.User, keepsName, () => false);
 
   it("continues a reply with each wake its session starts, lists them after it, and names it as their head", () => {
     const question = asked("m1", 0);
@@ -49,7 +49,7 @@ describe("ReplyGroups", () => {
     const first = reply("r1", 0, null);
     const [quiet, quieter, shown, last] = [woken("w1", 1, "r1"), woken("w2", 2, "w1"), woken("w3", 3, "w2"), woken("w4", 4, "w3")];
     const rows = [first, quiet, quieter, shown, last];
-    const groups = new ReplyGroups(heldAt(rows), signal(0), t => ["w1", "w2", "w4"].includes(t.id), keepsName, t => ["w1", "w2"].includes(t.id));
+    const groups = new ReplyGroups(heldAt(rows), t => ["w1", "w2", "w4"].includes(t.id), keepsName, t => ["w1", "w2"].includes(t.id));
 
     expect([groups.continues(shown), groups.headOf(shown).id]).toEqual([true, "r1"]);
     expect([groups.followersOf(first), groups.quietAfter(first)].map(t => t.map(u => u.id))).toEqual([["w3"], ["w1", "w2"]]);
@@ -113,17 +113,14 @@ describe("ReplyGroups", () => {
     expect([groups.headOf(failed), groups.headOf(later)]).toEqual([failed, failed]);
   });
 
-  it("reads the rows again once the history changes", () => {
-    const rows: Message[] = [reply("r1", 0, null), woken("w1", 1, "r0")];
-    const revision = signal(0);
-    const groups = new ReplyGroups(heldAt(rows), revision, t => FormatterService.startsTurn(t), keepsName, () => false);
-    const before = groups.continues(woken("w1", 1, "r0"));
-    rows.unshift(reply("r0", 0, null));
-    rows.splice(1, 1);
-    const unchanged = groups.continues(woken("w1", 1, "r0"));
-    revision.set(1);
+  it("reads the rows again once one it passed changes", () => {
+    const wake = woken("w1", 1, "r0");
+    const rows = signal<readonly Message[]>([reply("r1", 0, null), wake]);
+    const groups = new ReplyGroups(t => heldAt(rows())(t), t => FormatterService.startsTurn(t), keepsName, () => false);
+    const before = groups.continues(wake);
+    rows.set([reply("r0", 0, null), wake]);
 
-    expect([before, unchanged, groups.continues(woken("w1", 1, "r0"))]).toEqual([false, false, true]);
+    expect([before, groups.continues(wake)]).toEqual([false, true]);
   });
 
   it("never continues a person's message or a reply no wake started", () => {

@@ -793,7 +793,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect(BackgroundTaskIdParams.fromJson(context.parametersOf(MethodName.BackgroundTaskRead)!).taskId).toBe("t7");
   });
 
-  it("asks before it deletes the chat's finished tasks, with the full count and Close first, and cancels by Close and Escape with the focus back on Delete", async () => {
+  it("asks before it deletes the chat's finished tasks, with the full count and Cancel first, and cancels by Cancel and Escape with the focus back on Delete", async () => {
     await create(undefined, () => SampleData.tasks(tasks, true, 15));
     await Wait.until(() => expect(texts(".tasks-count")).toEqual(["2", "15"]));
     expect(deletes().getAttribute("aria-label")).toBe(Resources.deleteFinishedTasksLabel);

@@ -138,11 +138,12 @@ export class FxAdapterTests {
     Assert.areEqual("fx:fx:true:true:false:false:true", [descriptor.id, descriptor.displayName, descriptor.supportsResume, descriptor.supportsSignInCheck,
       descriptor.supportsFork, descriptor.supportsSignIn, descriptor.supportsSignOut].join(":"));
     Assert.isTrue(descriptor.abilities === ProviderAbilityTable.fx);
-    Assert.areEqual([Resources.fxSeveralAccountsAbility, Resources.fxChooseContextAbility, Resources.fxAccountAbility].map(t => `${AbilityAnswer.Cannot} ${t}`).join("|"),
+    Assert.areEqual([`${AbilityAnswer.NotBuilt} ${Resources.fxSeveralAccountsAbility}`, `${AbilityAnswer.Cannot} ${Resources.fxChooseContextAbility}`,
+      `${AbilityAnswer.Cannot} ${Resources.fxAccountAbility}`].join("|"),
       [ProviderAbility.SeveralAccounts, ProviderAbility.ChooseContext, ProviderAbility.Account].map(t => ProviderAbilityTable.fx.cellOf(t))
         .map(t => `${t.answer} ${t.detail}`).join("|"));
     Assert.areEqual(Resources.fxOneAccountPerComputer, descriptor.singleAccount);
-    Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.fxOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
+    Assert.isNull(descriptor.ownMcpServersUnavailable);
     Assert.areEqual(JSON.stringify({ variable: "FX_HOME", signInCommand: "fx login", usualFolder: join(host.home, ".fx"), toolCommand: null,
       signInVariables: {}, signInValues: {}, personFolders: [join(host.home, ".fx")] }), JSON.stringify(descriptor.profile?.toJson()));
     const refused = await Assert.throwsAsync(() => host.createAdapter().signIn(host.provider, new AbortController().signal), SignInException);
@@ -370,6 +371,29 @@ export class FxAdapterTests {
       "gemini-x takes no effort, so not high.",
       "gemini-x has no speeds, so not fast."
     ].join("|"), [...refusals, ...plainRefusals].join("|"));
+  }
+
+  @TestMethod
+  public async loadsThePersonsOwnServersInEachChatSessionItOpensOnlyWithTheSwitchOnAndNeverInATitleSession(): Promise<void> {
+    await using host = new FxTestHost();
+    const adapter = host.createAdapter();
+    const run = async (ownMcpServers: boolean, resume: string | null): Promise<string | null> => {
+      const request = host.request("methods", "ask", resume, [], null, null, null, host.provider.withOwnMcpServers(ownMcpServers));
+      const turn = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+      return turn.nativeSessionId;
+    };
+
+    const session = await run(false, null);
+    await run(true, session);
+    await run(true, session);
+    await run(false, session);
+    await run(true, null);
+    await TitleAsks.answerAsync(adapter, TitleAsks.isolated(host.request("methods", null, null, [], null, null, null, host.provider.withOwnMcpServers(true))));
+
+    const on = JSON.stringify({ fx: { profileMcpServers: true } });
+    Assert.areEqual(["session/new null", `session/resume ${on}`, "session/resume null", `session/new ${on}`, "session/new null"].join("|"),
+      readFileSync(host.directory.resolve("chat/session-meta.txt"), "utf8").trim().split("\n").join("|"));
   }
 
   @TestMethod

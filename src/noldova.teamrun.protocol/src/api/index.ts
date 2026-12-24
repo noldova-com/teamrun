@@ -93,6 +93,12 @@ export { ScratchRulesRunParams } from "../models/methods/scratch-rules-run-param
 export { ScratchRules } from "../models/scratch-rules.js";
 export { ScratchItem } from "../models/scratch-item.js";
 export { ScratchItemKind } from "../enums/scratch-item-kind.js";
+export { UnusedCheckpoints } from "../models/methods/unused-checkpoints.js";
+export { UnusedFiles } from "../models/methods/unused-files.js";
+export { UnusedFilesCleanParams } from "../models/methods/unused-files-clean-params.js";
+export { UnusedFilesParams } from "../models/methods/unused-files-params.js";
+export { UnusedItem } from "../models/unused-item.js";
+export { UnusedFilesKind } from "../enums/unused-files-kind.js";
 export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatWrittenFoldersParams } from "../models/methods/chat-written-folders-params.js";
 export { CreatedPullRequestList } from "../models/methods/created-pull-request-list.js";
