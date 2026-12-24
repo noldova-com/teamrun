@@ -88,6 +88,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { HeadingIcon } from "../../../fixtures/heading-icon.fixture";
 import { HeadingRowText } from "../../../fixtures/heading-row-text.fixture";
 import { HeadingRow } from "../../../fixtures/heading-row.fixture";
+import { KeptRowCase } from "../../../fixtures/kept-row-case.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerPoint } from "../../../fixtures/pointer-point.fixture";
@@ -455,6 +456,14 @@ describe("ProjectsViewComponent", () => {
     expect(previews()).toEqual([["c3", true], ["c3", false]]);
   });
 
+  it("keeps a chat's tab a preview when a drag of its row follows the click at once", async () => {
+    await create();
+
+    await SlowDoubleClick.onAsync(part(conversationRow(SampleData.conversation.title), ".nol-teamrun-conversation-title"), () => undefined, 40);
+
+    expect(previews()).toEqual([["c1", true]]);
+  });
+
   it("keeps a flagged chat's tab on a double-click on its blue dot", async () => {
     await create();
     SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
@@ -465,8 +474,8 @@ describe("ProjectsViewComponent", () => {
     expect(previews()).toEqual([["c1", true], ["c1", false]]);
   });
 
-  it.each([["name", ".nol-teamrun-conversation-title"], ["blue dot", ".nol-teamrun-flag"]])(
-    "keeps a flagged chat's tab on a double-click on its %s also when that goes before the last release", async (_name, selector) => {
+  it.each([new KeptRowCase("name", ".nol-teamrun-conversation-title", "c1"), new KeptRowCase("blue dot", ".nol-teamrun-flag", "c1")])(
+    "keeps a flagged chat's tab on a double-click on its $part also when that goes before the last release", async ({ selector, chatId }) => {
       await create();
       SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
       await settle();
@@ -474,7 +483,7 @@ describe("ProjectsViewComponent", () => {
 
       await SlowDoubleClick.onAsync(pressed, () => pressed.remove());
 
-      expect(previews()).toEqual([["c1", true], ["c1", false]]);
+      expect(previews()).toEqual([[chatId, true], [chatId, false]]);
     });
 
   it("marks the chat whose tab is open, also while another document covers it, and none once its last tab closes", async () => {
@@ -3558,8 +3567,8 @@ describe("ProjectsViewComponent", () => {
       expect([clicked, doubled, previews().slice(3)]).toEqual([[["o1", true]], [["o1", true], ["o1", false]], [["o1", false]]]);
     });
 
-    it.each([["name", ".nol-teamrun-teammate-name", "o1"], ["blue dot", ".nol-teamrun-twistie", "c1"]])(
-      "keeps the tab of a double-click on a teammate's %s also when that goes before the last release", async (_name, selector, chatId) => {
+    it.each([new KeptRowCase("name", ".nol-teamrun-teammate-name", "o1"), new KeptRowCase("blue dot", ".nol-teamrun-twistie", "c1")])(
+      "keeps the tab of a double-click on a teammate's $part also when that goes before the last release", async ({ selector, chatId }) => {
         conversations = [SampleData.conversation, grokChat];
         await createOrganization();
         SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));

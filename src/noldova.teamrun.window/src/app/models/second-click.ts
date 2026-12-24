@@ -9,9 +9,11 @@
 export class SecondClick {
   private static readonly count: number = 2;
   private static readonly mainButton: number = 0;
+  private static readonly reach: number = 5;
 
   private readonly action: () => void;
   private readonly watching: AbortController = new AbortController();
+  private pressed: MouseEvent | null = null;
   private isTaken: boolean = false;
 
   private constructor(action: () => void) {
@@ -27,12 +29,17 @@ export class SecondClick {
   }
 
   private press(event: MouseEvent): void {
+    this.pressed = event;
     if (event.detail !== SecondClick.count)
       this.watching.abort();
   }
 
   private release(event: MouseEvent): void {
-    if (event.detail === SecondClick.count && event.button === SecondClick.mainButton)
+    if (Object.isNull(this.pressed) || event.detail !== SecondClick.count || event.button !== SecondClick.mainButton)
+      return;
+    if (Math.hypot(event.clientX - this.pressed.clientX, event.clientY - this.pressed.clientY) > SecondClick.reach)
+      this.watching.abort();
+    else
       this.take();
   }
 

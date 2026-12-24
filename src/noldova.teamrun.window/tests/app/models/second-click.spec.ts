@@ -7,6 +7,7 @@
  */
 
 import { SecondClick } from "../../../src/app/models/second-click";
+import { SlippedClickCase } from "../../fixtures/slipped-click-case.fixture";
 import { SlowDoubleClick } from "../../fixtures/slow-double-click.fixture";
 
 describe("SecondClick", () => {
@@ -62,15 +63,43 @@ describe("SecondClick", () => {
   });
 
   it.each([
-    ["a press that starts anew", "mousedown", 1, 0, 0],
-    ["another button's release", "mouseup", 2, 2, 1]
-  ])("takes no second click from %s", (_name, type, detail, other, after) => {
-    SecondClick.watch(document, () => seen++);
-    button.dispatchEvent(new MouseEvent(type, { bubbles: true, detail, button: other }));
-    const early = seen;
+    new SlippedClickCase("takes the second click of a hand that slips a little", 4, 1),
+    new SlippedClickCase("takes no second click from a drag", 40, 0)
+  ])("$shown, also when what was pressed goes before the release", async ({ slip, taken }) => {
+    button.addEventListener("click", () => SecondClick.watch(document, () => seen++), { once: true });
 
+    await SlowDoubleClick.onAsync(button, () => button.remove(), slip);
+
+    expect(seen).toBe(taken);
+  });
+
+  it("takes no second click from a drag that ends on what was pressed", async () => {
+    button.style.height = "100px";
+    button.addEventListener("click", () => SecondClick.watch(document, () => seen++), { once: true });
+
+    await SlowDoubleClick.onAsync(button, () => undefined, 40);
+
+    expect(seen).toBe(0);
+  });
+
+  it("stops watching with a press that starts anew", () => {
+    SecondClick.watch(document, () => seen++);
+
+    for (const detail of [1, 2])
+      for (const type of ["mousedown", "mouseup"])
+        button.dispatchEvent(new MouseEvent(type, { bubbles: true, detail }));
+
+    expect(seen).toBe(0);
+  });
+
+  it("takes no second click from another button's release", () => {
+    SecondClick.watch(document, () => seen++);
+    button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: 2 }));
+
+    button.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 2, button: 2 }));
+    const early = seen;
     button.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 2 }));
 
-    expect([early, seen]).toEqual([0, after]);
+    expect([early, seen]).toEqual([0, 1]);
   });
 });

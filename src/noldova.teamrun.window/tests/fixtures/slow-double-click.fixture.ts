@@ -18,7 +18,7 @@ export class SlowDoubleClick {
     this.y = y;
   }
 
-  public static async onAsync(element: Element, beforeLastRelease: () => void): Promise<void> {
+  public static async onAsync(element: Element, beforeLastRelease: () => void, slip: number = 0): Promise<void> {
     element.scrollIntoView({ block: "nearest" });
     const bounds = element.getBoundingClientRect();
     const frame = window.frameElement?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
@@ -28,10 +28,11 @@ export class SlowDoubleClick {
     await pointer.sendAsync("mouseReleased", 1);
     await pointer.sendAsync("mousePressed", 2);
     beforeLastRelease();
-    await pointer.sendAsync("mouseReleased", 2);
+    await pointer.sendAsync("mouseMoved", 0, slip * scale);
+    await pointer.sendAsync("mouseReleased", 2, slip * scale);
   }
 
-  private async sendAsync(type: "mousePressed" | "mouseReleased", clickCount: number): Promise<void> {
-    await cdp().send("Input.dispatchMouseEvent", { type, x: this.x, y: this.y, button: "left", clickCount });
+  private async sendAsync(type: "mousePressed" | "mouseMoved" | "mouseReleased", clickCount: number, down: number = 0): Promise<void> {
+    await cdp().send("Input.dispatchMouseEvent", { type, x: this.x, y: this.y + down, button: "left", clickCount });
   }
 }
