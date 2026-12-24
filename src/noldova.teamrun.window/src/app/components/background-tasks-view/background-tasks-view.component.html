@@ -36,6 +36,20 @@ LICENSE file in the root directory of this source tree.
         }
       </section>
     }
+    @if (reminders().length > 0) {
+      <section class="tasks-group tasks-reminders" [attr.aria-labelledby]="id + '-reminders'">
+        <div class="tasks-header">
+          <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel" [id]="id + '-reminders'">
+            <span class="tasks-title">{{ resources.remindersTitle }}</span><span class="tasks-count">{{ reminders().length }}</span>
+          </span>
+        </div>
+        @for (reminder of reminders(); track reminder.id) {
+          <nol-teamrun-reminder-row [attr.data-nol-teamrun-task]="reminder.id" [reminder]="reminder" [name]="reminderNameOf(reminder)" [now]="now()"
+            [isCancelling]="reminderStore.cancelling().has(reminder.id)" [error]="reminderStore.cancelErrors().get(reminder.id) ?? null"
+            (toggled)="keepReminder(reminder)" (cancelled)="reminderStore.cancelAsync(reminder)" />
+        }
+      </section>
+    }
     @if (showsFinished()) {
       <section class="tasks-group tasks-finished" [attr.aria-labelledby]="id + '-finished'">
         <div class="tasks-header">

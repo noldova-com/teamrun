@@ -1,0 +1,27 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="reminder" [class.reminder-open]="isOpen()">
+  <div class="reminder-header">
+    <button type="button" class="reminder-toggle" [attr.aria-expanded]="isOpen()" [attr.aria-controls]="id" (click)="toggle()">
+      <span class="reminder-title" [nolTooltip]="reminder().text" [nolTooltipTruncated]="true" [nolTooltipDisabled]="isOpen()" [nolTooltipSide]="above">{{ reminder().text }}</span>
+      <span class="reminder-due">{{ due() }}</span>
+    </button>
+    <button type="button" nol-icon-button class="reminder-cancel" [icon]="resources.closeIcon" [label]="resources.formatCancelReminder(reminder().text)"
+      [nolTooltip]="resources.cancelLabel" [disabled]="isCancelling()" (click)="cancelled.emit()"></button>
+  </div>
+  <div class="reminder-body" role="region" [id]="id" [attr.aria-label]="resources.reminderTextLabel" [hidden]="!isOpen()">
+    <p class="reminder-text">{{ reminder().text }}</p>
+    @if (repeat(); as words) {
+      <p class="reminder-repeat">{{ words }}</p>
+    }
+  </div>
+</div>
+@if (error(); as reason) {
+  <p class="reminder-error" role="alert">{{ reason }}</p>
+}

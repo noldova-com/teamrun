@@ -122,7 +122,7 @@ export class SessionReminder {
 
   public toChatReminder(): ChatReminder {
     const { prompt, schedule, repeats } = this.reminder;
-    return new ChatReminder(this.id, this.chatId, this.teammateId, prompt, new Date(this.dueAt).toISOString(), schedule, repeats);
+    return new ChatReminder(this.id, this.chatId, this.teammateId, this.kind, prompt, new Date(this.dueAt).toISOString(), schedule, repeats);
   }
 
   public nextRun(now: number): SessionReminder | null {

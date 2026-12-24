@@ -12,7 +12,7 @@ import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ef
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type BackgroundTask, BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+import { type BackgroundTask, BackgroundTaskStatus, type ChatReminder } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, OverlaySide, ToolCall, ToolCallComponent, ToolCallInput, ToolCallKind,
   ToolCallOutputState, ToolCallStatus, ToolCallViews, TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -25,12 +25,15 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
+import { FormatterService } from "../../services/formatter.service";
+import { ReminderStoreService } from "../../services/reminder-store.service";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
+import { ReminderRowComponent } from "../reminder-row/reminder-row.component";
 
 @Component({
   selector: "nol-teamrun-background-tasks-view",
-  imports: [ButtonComponent, IconButtonComponent, NgTemplateOutlet, ToolCallComponent, TooltipDirective],
-  providers: [ChatStoreService.provider, BackgroundTaskStoreService.provider],
+  imports: [ButtonComponent, IconButtonComponent, NgTemplateOutlet, ReminderRowComponent, ToolCallComponent, TooltipDirective],
+  providers: [ChatStoreService.provider, BackgroundTaskStoreService.provider, ReminderStoreService.provider],
   host: { "(scroll)": "place.see()", "(pointerover)": "place.point($event.target)", "(pointerenter)": "isPointed.set(true)", "(pointerleave)": "leave()" },
   templateUrl: "./background-tasks-view.component.html",
   styleUrl: "./background-tasks-view.component.css"
@@ -64,11 +67,14 @@ export class BackgroundTasksViewComponent {
   private seenRunning: Set<string> | null = null;
   private readonly stopped: Set<string> = new Set();
   private readonly clock: ClockService = inject(ClockService);
+  private readonly formatter: FormatterService = inject(FormatterService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly marked: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
+  protected readonly reminderStore: ReminderStoreService = inject(ReminderStoreService);
+  protected readonly now: WritableSignal<number> = signal(this.clock.now());
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly above: OverlaySide = OverlaySide.above;
   protected readonly place: ListPlace = new ListPlace(this.host, Resources.taskPartSelector, Resources.taskRoomProperty);
@@ -89,6 +95,11 @@ export class BackgroundTasksViewComponent {
     const conversationId = this.conversationId();
     return Object.isNull(conversationId) ? 0 : this.tasks.finishedOf(conversationId).length + this.tasks.unlistedOf(conversationId);
   });
+  protected readonly reminders: Signal<readonly ChatReminder[]> = computed(() => {
+    const conversationId = this.conversationId();
+    return Object.isNull(conversationId) ? [] : this.reminderStore.remindersOf(conversationId)
+      .filter(t => Object.isNull(t.teammateId) || !Object.isNull(this.store.teammate(t.teammateId)));
+  });
   protected readonly showsFinished: Signal<boolean> = computed(() => ChatDetails.showFinishedTasks() && this.finishedCount() > 0);
   protected readonly finished: Signal<readonly BackgroundTask[]> = computed(() => {
     const conversationId = this.conversationId();
@@ -106,9 +117,10 @@ export class BackgroundTasksViewComponent {
   });
   protected readonly loadError: Signal<string | null> = computed(() => {
     const conversationId = this.conversationId();
-    return Object.isNull(conversationId) ? null : this.tasks.loadErrorOf(conversationId);
+    return Object.isNull(conversationId) ? null : this.tasks.loadErrorOf(conversationId) ?? this.reminderStore.loadErrorOf(conversationId);
   });
-  protected readonly isEmpty: Signal<boolean> = computed(() => this.running().length === 0 && !this.showsFinished() && Object.isNull(this.loadError()));
+  protected readonly isEmpty: Signal<boolean> = computed(() => this.running().length === 0 && this.reminders().length === 0
+    && !this.showsFinished() && Object.isNull(this.loadError()));
   protected readonly emptyText: Signal<string> = computed(() => Object.isNull(this.conversationId()) ? Resources.noChatOpenText
     : this.finishedCount() > 0 ? Resources.noRunningTasksText : Resources.noBackgroundTasksText);
 
@@ -119,7 +131,16 @@ export class BackgroundTasksViewComponent {
       this.store.resyncs();
       untracked(() => this.shownCount.set(Resources.finishedTasksShown));
       if (!Object.isNull(conversationId))
-        untracked(() => this.tasks.watch(conversationId));
+        untracked(() => {
+          this.tasks.watch(conversationId);
+          this.reminderStore.watch(conversationId);
+        });
+    });
+    effect(onCleanup => {
+      if (this.reminders().length === 0)
+        return;
+      untracked(() => this.now.set(this.clock.now()));
+      onCleanup(this.clock.every(Resources.reminderRefreshMilliseconds, () => this.now.set(this.clock.now())));
     });
     effect(() => {
       this.conversationId();
@@ -191,6 +212,14 @@ export class BackgroundTasksViewComponent {
     this.views.update(t => new Map([...t, [task.id, views]]));
   }
 
+  protected reminderNameOf(reminder: ChatReminder): string {
+    return this.store.teammate(reminder.teammateId)?.name ?? this.formatter.providerName(reminder.kind, this.store.kinds());
+  }
+
+  protected keepReminder(reminder: ChatReminder): void {
+    this.place.keep(this.rowOf(reminder.id));
+  }
+
   protected toggleFinished(): void {
     this.place.keep(this.finishedToggle()!.nativeElement);
     this.isFinishedOpen.update(t => !t);
@@ -239,6 +268,9 @@ export class BackgroundTasksViewComponent {
   }
 
   protected retry(conversationId: string): void {
+    this.reminderStore.retry(conversationId);
+    if (Object.isNull(this.tasks.loadErrorOf(conversationId)))
+      return;
     if (this.tasks.isPageFailed(conversationId))
       void this.showMore(conversationId);
     else
@@ -255,6 +287,7 @@ export class BackgroundTasksViewComponent {
 
   private readsRows(): void {
     this.running();
+    this.reminders();
     this.shownFinished();
     this.calls();
     this.showsFinished();

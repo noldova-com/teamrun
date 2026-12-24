@@ -5560,6 +5560,8 @@ export declare class ChatReminder {
   public readonly chatId: string;
   /** The `Teammate` id, or `null` for the chat's default. */
   public readonly teammateId: string | null;
+  /** The provider kind that runs it. */
+  public readonly kind: string;
   /** The whole text. */
   public readonly text: string;
   /** When it is due next, as an ISO time. */
@@ -5573,13 +5575,15 @@ export declare class ChatReminder {
    * @param id TeamRun's id of it.
    * @param chatId The `Chat` id.
    * @param teammateId The `Teammate` id, or `null` for the chat's default.
+   * @param kind The provider kind that runs it.
    * @param text The whole text.
    * @param dueAt When it is due next, as an ISO time.
    * @param schedule Its five-field schedule.
    * @param repeats Whether it stays after it was due.
    * @throws ArgumentException when a text other than `teammateId` is blank.
    */
-  public constructor(id: string, chatId: string, teammateId: string | null, text: string, dueAt: string, schedule: string, repeats: boolean);
+  public constructor(id: string, chatId: string, teammateId: string | null, kind: string, text: string, dueAt: string, schedule: string,
+    repeats: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): ChatReminder;
   /** Returns the wire representation. */

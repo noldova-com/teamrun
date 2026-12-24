@@ -1799,6 +1799,24 @@ export class Resources {
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;
   public static readonly runningTasksTitle: string = "Running";
+  public static readonly remindersTitle: string = "Reminders";
+  public static readonly reminderRowIdPrefix: string = "nol-teamrun-reminder-";
+  public static readonly reminderTextLabel: string = "Reminder";
+  public static readonly reminderRepeats: string = "Repeats";
+  public static readonly reminderRefreshMilliseconds: number = 60_000;
+  public static readonly anyScheduleValue: string = "*";
+  public static readonly workdaySchedule: string = "1-5";
+  public static readonly scheduleNumber: RegExp = /^\d+$/u;
+  public static readonly schedulePart: RegExp = /^(?:\*|(\d+)-(\d+))(?:\/(\d+))?$/u;
+  public static readonly minutesPerHour: number = 60;
+  public static readonly hoursPerDay: number = 24;
+  public static readonly daysPerWeek: number = 7;
+  public static readonly minuteUnit: string = "minute";
+  public static readonly hourUnit: string = "hour";
+  public static readonly dayUnit: string = "day";
+  public static readonly workdayUnit: string = "weekday";
+  public static readonly weekUnit: string = "week";
+  public static readonly monthUnit: string = "month";
   public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedTasksShown: number = 10;
@@ -1816,11 +1834,11 @@ export class Resources {
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
   public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
-  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] .nol-tool-call-quiet-toggle, .tasks-empty";
+  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
   public static readonly plansHeadingLevel: number = 3;
-  public static readonly taskToggleSelector: string = ".nol-tool-call-quiet-toggle";
+  public static readonly taskToggleSelector: string = ".nol-tool-call-quiet-toggle, .reminder-toggle";
   public static readonly subAgentsViewName: string = "teamrun.subAgents";
   public static readonly subAgentsTitle: string = "Sub-agents";
   public static readonly subAgentsViewIcon: IconName = "device_hub";
@@ -4311,6 +4329,26 @@ export class Resources {
 
   public static formatBalanceLeft(balance: string): string {
     return `${balance} left`;
+  }
+
+  public static formatTomorrow(time: string): string {
+    return `Tomorrow, ${time}`;
+  }
+
+  public static formatDayAndTime(day: string, time: string): string {
+    return `${day}, ${time}`;
+  }
+
+  public static formatReminderDue(name: string, time: string, repeats: boolean): string {
+    return `${name} · ${time}${repeats ? ", repeats" : ""}`;
+  }
+
+  public static formatRepeat(count: number, unit: string): string {
+    return `${Resources.reminderRepeats} every ${count === 1 ? unit : `${count} ${unit}s`}`;
+  }
+
+  public static formatCancelReminder(text: string): string {
+    return `${Resources.cancelLabel}: ${text.slice(0, Resources.taskTitleLength)}`;
   }
 
   public static formatWeekdayTimePattern(time: string): string {
