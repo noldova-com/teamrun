@@ -10,6 +10,7 @@ import type { ILongFrameScript } from "./i-long-frame-script.ts";
 
 export interface ILongFrame {
   duration: number;
+  startTime: number;
   blocking: number;
   scripts: ILongFrameScript[];
 }
