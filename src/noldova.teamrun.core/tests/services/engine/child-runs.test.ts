@@ -747,7 +747,9 @@ export class ChildRunsTests {
     command.end(0, null, null, left);
     await host.until("the row of what the command left", async () => (await tasksAsync()).some(t => t.isLeft));
     await host.engine.waitForIdle();
-    const [first, second] = await tasksAsync();
+    const listed = await tasksAsync();
+    const first = listed.find(t => !t.isLeft);
+    const second = listed.find(t => t.isLeft);
     Assert.isDefined(first);
     Assert.isDefined(second);
     const { output } = await host.tasks.readAsync(new BackgroundTaskIdParams(second.id));
