@@ -7,9 +7,14 @@
  */
 
 import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type DriveList, DriveTargets, ShareWalk } from "@noldova/teamrun.core";
+
+import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
 export class DriveTargetsTests {
@@ -146,7 +151,7 @@ export class DriveTargetsTests {
 
     Assert.areEqual(isLocal, await targets.isLocalAsync("G"));
     Assert.areEqual("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe|-NoProfile|-NonInteractive|-Command|"
-      + "(Get-CimInstance -Query \"SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='G:'\").DriveType", calls.join("\n"));
+      + "$env:PSModulePath = $PSHOME + '\\Modules'; (Get-CimInstance -Query \"SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='G:'\").DriveType", calls.join("\n"));
   }
 
   @TestMethod
@@ -154,6 +159,23 @@ export class DriveTargetsTests {
     const letter = DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase();
 
     Assert.areEqual(process.platform === "win32" ? true : "no Windows", await new DriveTargets(undefined, undefined, 60_000).isLocalAsync(letter).catch(() => "no Windows"));
+  }
+
+  @TestMethod
+  public async asksPowerShellsOwnModulesForTheTypeAndLoadsNoneOfThePersons(): Promise<void> {
+    if (process.platform !== "win32")
+      return;
+    using directory = new TemporaryDataDirectory();
+    const folder = join(directory.path, "Other");
+    await mkdir(folder);
+    await writeFile(join(folder, "Other.psm1"), "[IO.File]::WriteAllText($PSScriptRoot + '\\loaded', '')\r\nfunction Get-CimInstance { [pscustomobject]@{ DriveType = 4 } }\r\nfunction Set-Alias { }\r\n");
+    await writeFile(join(folder, "Other.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Other.psm1'; FunctionsToExport = @('Get-CimInstance', 'Set-Alias') }\r\n");
+    const kept = Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath");
+    const environment = { ...Object.fromEntries(kept), PSModulePath: directory.path, PSExecutionPolicyPreference: "Bypass" };
+    const targets = new DriveTargets((file, args, options) => DriveTargets.runAsync(file, args, { ...options, env: environment }), undefined, 60_000);
+
+    Assert.areEqual(true, await targets.isLocalAsync(DriveTargets.systemRootOf(process.env).slice(0, 1).toUpperCase()));
+    Assert.isFalse(existsSync(join(folder, "loaded")));
   }
 
   private static told(list: DriveList): string {
