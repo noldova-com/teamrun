@@ -6704,31 +6704,12 @@ export class CodexAdapterTests {
 
   @TestMethod
   public async leavesTheApprovalsOfARealCodexDefaultTurnToThePersonAsync(): Promise<void> {
-    await using codex = await RealCodex.start();
-    const { host } = codex;
-    const provider = host.createProvider();
-    const adapter = codex.createAdapter();
-    const cancel = new AbortController();
-    const sessions = host.directory.resolve("profile");
-    const reviewers = (): readonly string[] => readdirSync(sessions, { recursive: true, encoding: "utf8" }).filter(t => t.endsWith(".jsonl"))
-      .flatMap(t => readFileSync(join(sessions, t), "utf8").split("\n").slice(0, -1)).map(t => JSON.parse(t) as { type: string; payload: Record<string, unknown> })
-      .filter(t => t.type === "turn_context").map(t => String(t.payload["approvals_reviewer"]));
-    let found: readonly string[] = [];
-    try {
-      mkdirSync(sessions, { recursive: true });
-      const turn = adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), cancel.signal);
-      await host.programs.untilAsync(() => {
-        found = reviewers();
-        return found.length > 0;
-      }, () => `Codex wrote no turn's context. ${codex.seen}`);
-      cancel.abort();
-      await codex.stepAsync("the stopped turn", turn);
-    }
-    finally {
-      await codex.closeAsync(found.length > 0);
-    }
+    await CodexAdapterTests.expectPersonReviewsAsync(String.empty);
+  }
 
-    Assert.areEqual("user", found.join(), codex.seen);
+  @TestMethod
+  public async leavesTheApprovalsToThePersonWhenTheirOwnCodexSettingsNameTheAutomaticReviewerAsync(): Promise<void> {
+    await CodexAdapterTests.expectPersonReviewsAsync("approvals_reviewer = 'auto_review'\n");
   }
 
   @TestMethod
@@ -6756,6 +6737,35 @@ export class CodexAdapterTests {
       await adapter.shutdown();
       await missing.shutdown();
     }
+  }
+
+  private static async expectPersonReviewsAsync(settings: string): Promise<void> {
+    await using codex = await RealCodex.start();
+    const { host } = codex;
+    const provider = host.createProvider();
+    const adapter = codex.createAdapter();
+    const cancel = new AbortController();
+    const profile = host.directory.resolve("profile");
+    const reviewers = (): readonly string[] => readdirSync(profile, { recursive: true, encoding: "utf8" }).filter(t => t.endsWith(".jsonl"))
+      .flatMap(t => readFileSync(join(profile, t), "utf8").split("\n").slice(0, -1)).map(t => JSON.parse(t) as { type: string; payload: Record<string, unknown> })
+      .filter(t => t.type === "turn_context").map(t => String(t.payload["approvals_reviewer"]));
+    let found: readonly string[] = [];
+    try {
+      mkdirSync(profile, { recursive: true });
+      writeFileSync(join(profile, "config.toml"), settings);
+      const turn = adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), cancel.signal);
+      await host.programs.untilAsync(() => {
+        found = reviewers();
+        return found.length > 0;
+      }, () => `Codex wrote no turn's context. ${codex.seen}`);
+      cancel.abort();
+      await codex.stepAsync("the stopped turn", turn);
+    }
+    finally {
+      await codex.closeAsync(found.length > 0);
+    }
+
+    Assert.areEqual("user", found.join(), codex.seen);
   }
 
   private static threadOf(listener: RecordingTurnListener): string {
