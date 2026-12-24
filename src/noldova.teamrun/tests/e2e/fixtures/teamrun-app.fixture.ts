@@ -97,6 +97,8 @@ export class TeamRunApp {
   private static readonly SUBPIXEL_PX: number = 0.5;
   private static readonly DESKTOP_DEFAULT_WIDTH: number = 1280;
   private static readonly DESKTOP_DEFAULT_HEIGHT: number = 800;
+  private static readonly LINUX_ROUNDED_SCALE: number = 1.5;
+  private static readonly LINUX_ROUNDED_WIDTH: number = 1282;
   private static readonly PROCESSES: string = "/proc";
   private static readonly RUNTIME_ENTRY: string = "/desktop.runtime/services/runtime-entry.js";
   private static readonly DATA_ARGUMENT: string = "--data-dir";
@@ -502,14 +504,16 @@ export class TeamRunApp {
     window.on("pageerror", t => this.failures.push(`renderer: ${t.message}`));
     window.on("console", t => this.console.push(`${t.type()}: ${t.text()}`));
     this.window = window;
-    const wanted = new WindowSize(TeamRunApp.DESKTOP_DEFAULT_WIDTH, TeamRunApp.DESKTOP_DEFAULT_HEIGHT);
+    const asked = new WindowSize(TeamRunApp.DESKTOP_DEFAULT_WIDTH, TeamRunApp.DESKTOP_DEFAULT_HEIGHT);
     const area = await application.evaluate(({ BrowserWindow, screen }, { width, height }) => {
       for (const shown of BrowserWindow.getAllWindows()) {
         shown.setContentSize(width, height);
         shown.center();
       }
       return screen.getPrimaryDisplay().workArea;
-    }, wanted);
+    }, asked);
+    const scale = await application.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
+    const wanted = TeamRunApp.givenFor(asked, scale, area.width);
     let previous = String.empty;
     const unsettled = async (): Promise<string> => {
       const sizes = await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
@@ -526,6 +530,11 @@ export class TeamRunApp {
       message: `the window at Desktop's default size, which the specs were written against, or as near it as a screen whose work area is ${area.width}×${area.height} allows`,
       ...TeamRunApp.pollOf(30_000) }).toBe(String.empty);
     return window;
+  }
+
+  private static givenFor(asked: WindowSize, scale: number, room: number): WindowSize {
+    const isRounded = process.platform === "linux" && scale === TeamRunApp.LINUX_ROUNDED_SCALE && room >= TeamRunApp.LINUX_ROUNDED_WIDTH;
+    return isRounded ? new WindowSize(TeamRunApp.LINUX_ROUNDED_WIDTH, asked.height) : asked;
   }
 
   private static fits(content: number, wanted: number, bound: number, room: number): boolean {

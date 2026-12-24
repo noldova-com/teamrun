@@ -23,6 +23,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -549,7 +550,10 @@ describe("ScratchDialogComponent", () => {
       }
     });
 
-    it("leaves a clear and a ticked box as it is at the end of a drag in its row or of a selection, and takes the next click", async () => {
+    it.each([
+      "across a name", "across one letter", "from the name to the size", "from the date to the name", "from the box to the name",
+      "three clicks that select the name", "Shift and a click that select a part of the name"
+    ])("leaves a clear and a ticked box as it is at the end of a drag in its row or of a selection, and takes the next click: %s", async name => {
       await openItemsAsync();
       const box = ScratchDialogPart.box("photos");
       const row = box.closest<HTMLElement>(".nol-teamrun-scratch-item")!;
@@ -573,13 +577,12 @@ describe("ScratchDialogComponent", () => {
           return userEvent.click(label, { modifiers: ["Shift"] });
         }]]);
 
-      for (const [name, gesture] of gestures)
-        for (const isTicked of [false, true]) {
-          await gesture();
-          expect([name, box.checked]).toEqual([name, isTicked]);
-          await userEvent.click(label);
-          await Wait.until(() => expect([name, box.checked]).toEqual([name, !isTicked]));
-        }
+      for (const isTicked of [false, true]) {
+        await Required.of(gestures.get(name))();
+        expect(box.checked).toBe(isTicked);
+        await userEvent.click(label);
+        await Wait.until(() => expect(box.checked).toBe(!isTicked));
+      }
     });
 
     it("takes a click whose pointer moves a little in its row, and one without a pointer after a drag", async () => {

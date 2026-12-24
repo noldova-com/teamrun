@@ -773,7 +773,7 @@ export class FakeAcpAgent {
         this.sendPlan("plan");
         return;
       }
-      if (prompt === "cursor-todos" || prompt === "cursor-task" || prompt === "cursor-image") {
+      if (prompt === "cursor-todos" || prompt === "cursor-task" || prompt === "cursor-image" || prompt === "cursor-missing-image") {
         const params = prompt === "cursor-todos" ? { toolCallId: "u1", todos: [{ id: "1", content: "Drop stale entries", status: "in_progress" }], merge: false }
           : prompt === "cursor-task" ? { toolCallId: "k1", description: "Explore codebase", prompt: "Find the cache.", subagentType: "explore" }
           : { toolCallId: "g1", description: "A flat icon", filePath: join(process.cwd(), "icon.png") };
@@ -806,10 +806,11 @@ export class FakeAcpAgent {
           ] } });
         return;
       }
-      if (prompt === "image") {
+      if (prompt === "image" || prompt === "missing image") {
         const images = join(FakeAcpAgent.variable("GROK_HOME"), "sessions", "%2Fwork", this.sessionId, "images");
         mkdirSync(images, { recursive: true });
-        writeFileSync(join(images, "1.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+        if (prompt === "image")
+          writeFileSync(join(images, "1.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
         this.update({ sessionUpdate: "tool_call", toolCallId: "i1", kind: "other", title: "image_gen", status: "in_progress", _meta: { "x.ai/tool": { name: "image_gen" } } });
         this.update({ sessionUpdate: "tool_call_update", toolCallId: "i1", status: "completed",
           rawOutput: { type: "ImageGen", path: join(images, "1.jpg"), filename: "1.jpg" } });

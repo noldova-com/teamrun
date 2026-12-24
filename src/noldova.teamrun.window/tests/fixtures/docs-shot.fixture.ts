@@ -11,6 +11,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { commands, page } from "vitest/browser";
 
 import ownSizeShots from "../../../noldova.teamrun.docs/src/own-size-shots.json";
+import { DocsEdge } from "./docs-edge.fixture.js";
 import { DocsLook } from "./docs-look.fixture.js";
 import { HistoryView } from "./history-view.fixture";
 import { Resources } from "../../src/resources";
@@ -18,6 +19,7 @@ import { Resources } from "../../src/resources";
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
+    teamrunWindowSize: (width: number, height: number) => Promise<void>;
   }
 }
 
@@ -32,11 +34,13 @@ export class DocsShot {
   private static readonly SCALE: number = 2;
   private static readonly FULL_WIDTH: number = 1472;
   private static readonly WINDOW_WIDTH: number = 1800;
+  private static readonly DRAWN_ROW: string = ".nol-virtual-list-slot:not(.nol-virtual-list-slot-outside, .nol-virtual-list-slot-hidden) > .nol-virtual-list-row";
   private static readonly ROWS: string = ".nol-virtual-list-row, .nol-virtual-list-rows";
   private static readonly PICTURES: string = "img, svg, canvas, input, textarea";
   private static readonly LEAST_SPACE: number = 16;
-  private static readonly CHAT: string = "nol-teamrun-history, nol-teamrun-history-message";
+  private static readonly CHAT: string = "nol-teamrun-history, nol-teamrun-history-message, nol-teamrun-work-line";
   private static readonly SIDES: readonly string[] = ["left", "top", "right", "bottom"];
+  private static readonly LAST_SIDE: string = "bottom";
   private static readonly SPACE: number = 12;
   private static readonly LEAST_TEXT_SPACE: number = 6;
   private static readonly JUMP_SHOWN: string = ".nol-virtual-list-jump-shown";
@@ -79,7 +83,7 @@ export class DocsShot {
     try {
       if (element.currentCSSZoom !== DocsShot.SCALE) {
         document.body.style.zoom = String(DocsShot.SCALE);
-        await page.viewport(innerWidth * DocsShot.SCALE, innerHeight * DocsShot.SCALE);
+        await DocsShot.growAsync(innerWidth * DocsShot.SCALE, innerHeight * DocsShot.SCALE);
       }
       expect(element.currentCSSZoom, `${name}'s scale, at which the docs show it`).toBe(DocsShot.SCALE);
       if (!Object.isNull(element.closest(DocsShot.CHAT) ?? element.querySelector(DocsShot.CHAT)))
@@ -94,7 +98,7 @@ export class DocsShot {
       expect(DocsShot.touches(element), `${name}'s text within ${DocsShot.LEAST_TEXT_SPACE} px of its edges`).toBe(false);
       const bottom = Math.ceil(element.getBoundingClientRect().bottom);
       if (bottom > window.innerHeight)
-        await page.viewport(window.innerWidth, bottom);
+        await DocsShot.growAsync(window.innerWidth, bottom);
       for (const look of DocsShot.LOOKS) {
         AppearanceFixture.apply(DefaultTheme.theme, look.mode);
         await DocsShot.drawnAsync(look, isAtEnd);
@@ -119,9 +123,14 @@ export class DocsShot {
     }
   }
 
+  private static async growAsync(width: number, height: number): Promise<void> {
+    await commands.teamrunWindowSize(width, height);
+    await page.viewport(width, height);
+  }
+
   private static async widenAsync(name: string, element: HTMLElement, frame: HTMLElement): Promise<void> {
     if (window.innerWidth < DocsShot.WINDOW_WIDTH)
-      await page.viewport(DocsShot.WINDOW_WIDTH, window.innerHeight);
+      await DocsShot.growAsync(DocsShot.WINDOW_WIDTH, window.innerHeight);
     await expect.poll(async () => {
       await HistoryView.renderedFrameAsync();
       const { width } = element.getBoundingClientRect();
@@ -133,18 +142,18 @@ export class DocsShot {
 
   private static giveSpace(element: HTMLElement): void {
     for (let given = 0; given < DocsShot.SIDES.length && DocsShot.touches(element); given++) {
-      const style = getComputedStyle(element);
-      const paddings = DocsShot.SIDES.map(t => Number.parseFloat(style.getPropertyValue(`padding-${t}`)));
+      const rows = [...element.querySelectorAll<HTMLElement>(DocsShot.DRAWN_ROW)];
       const drawn = [...element.querySelectorAll<HTMLElement>("*")].filter(t => DocsShot.isDrawn(t)).map(t => t.getBoundingClientRect());
-      DocsShot.spacesOf(element, [...DocsShot.textsOf(element), ...drawn]).forEach((space, index) => {
-        if (space < DocsShot.LEAST_TEXT_SPACE)
-          element.style.setProperty(`padding-${DocsShot.SIDES[index] ?? String.empty}`, `${(paddings[index] ?? 0) + DocsShot.SPACE - space}px`);
-      });
+      for (const { side, space } of DocsShot.edgesOf(element, [...DocsShot.textsOf(element), ...drawn]).filter(t => t.space < DocsShot.LEAST_TEXT_SPACE)) {
+        const padded = rows.at(side === DocsShot.LAST_SIDE ? -1 : 0) ?? element;
+        const name = `padding-${side}`;
+        padded.style.setProperty(name, `${Number.parseFloat(getComputedStyle(padded).getPropertyValue(name)) + DocsShot.SPACE - space}px`);
+      }
     }
   }
 
   private static touches(element: HTMLElement): boolean {
-    return DocsShot.spacesOf(element, DocsShot.textsOf(element)).some(t => t < DocsShot.LEAST_TEXT_SPACE);
+    return DocsShot.edgesOf(element, DocsShot.textsOf(element)).some(t => t.space < DocsShot.LEAST_TEXT_SPACE);
   }
 
   private static textsOf(element: HTMLElement): readonly DOMRect[] {
@@ -156,15 +165,18 @@ export class DocsShot {
       });
   }
 
-  private static spacesOf(element: HTMLElement, rects: readonly DOMRect[]): readonly number[] {
+  private static edgesOf(element: HTMLElement, rects: readonly DOMRect[]): readonly DocsEdge[] {
     const style = getComputedStyle(element);
-    if (element.matches(DocsShot.ROWS) || DocsShot.SIDES.some(t => style.getPropertyValue(`border-${t}-width`) !== "0px"))
+    if (DocsShot.SIDES.some(t => style.getPropertyValue(`border-${t}-width`) !== "0px"))
       return [];
     const box = element.getBoundingClientRect();
     const inside = rects.filter(t => t.width > 0 && t.left > box.left - 1 && t.right < box.right + 1 && t.top > box.top - 1 && t.bottom < box.bottom + 1
       && (t.width < box.width - 1 || t.height < box.height - 1));
-    return inside.length === 0 ? [] : [Math.min(...inside.map(t => t.left)) - box.left, Math.min(...inside.map(t => t.top)) - box.top,
-      box.right - Math.max(...inside.map(t => t.right)), box.bottom - Math.max(...inside.map(t => t.bottom))].map(t => t / element.currentCSSZoom);
+    return inside.length === 0 ? [] : [
+      new DocsEdge("left", (Math.min(...inside.map(t => t.left)) - box.left) / element.currentCSSZoom),
+      new DocsEdge("top", (Math.min(...inside.map(t => t.top)) - box.top) / element.currentCSSZoom),
+      new DocsEdge("right", (box.right - Math.max(...inside.map(t => t.right))) / element.currentCSSZoom),
+      new DocsEdge(DocsShot.LAST_SIDE, (box.bottom - Math.max(...inside.map(t => t.bottom))) / element.currentCSSZoom)];
   }
 
   private static isShown(element: Element): boolean {

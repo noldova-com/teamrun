@@ -33,7 +33,7 @@ export class GrokAdapter extends AcpAdapter {
     idleTimer: ITimer = new NodeTimer(), launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
     const home = new GrokHome(environment, formerProfileDirectory);
     super(new GrokAgent(command, environment, formerProfileDirectory, locate, home, undefined, launchDirectory), clientInfo, starter, timings, timer,
-      new GrokImageReader(home), log, processTree, idleTimer);
+      new GrokImageReader(home, log), log, processTree, idleTimer);
     if (!Object.isNull(installation))
       this.installation = installation;
   }

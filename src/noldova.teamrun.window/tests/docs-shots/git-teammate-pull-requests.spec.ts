@@ -80,6 +80,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     frame.style.height = "460px";
     frame.style.padding = "8px";
     frame.style.zoom = "2";
+    frame.style.backgroundColor = "var(--nol-panel)";
     frame.append(element());
     document.body.append(frame);
     fixture.autoDetectChanges();

@@ -517,7 +517,9 @@ export class OtherChatsFeed {
   }
 
   public async reopenAsync(): Promise<void> {
+    const styles = this.view.element().querySelectorAll(":scope > style");
     this.replace(TestBed.createComponent(HistoryComponent));
+    this.view.element().append(...styles);
     await this.openAsync();
   }
 

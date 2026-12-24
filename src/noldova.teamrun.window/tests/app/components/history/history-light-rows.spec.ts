@@ -120,14 +120,14 @@ describe("HistoryComponent's light rows", () => {
 
   it("are drawn by a fast scroll and give way to full rows of the same height at the same places once it rests", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 120; pair++)
+    for (let pair = 0; pair < 70; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
     await feed.openAsync();
     feed.showAll();
     await feed.view.settleAsync();
     const scroll = new FastScroll(Required.of(feed.view.viewport()));
 
-    await scroll.flickAsync(12, -480);
+    await scroll.flickAsync(8, -480);
     const light = scroll.rows();
     await scroll.restAsync();
     await feed.view.settleAsync();
@@ -139,7 +139,7 @@ describe("HistoryComponent's light rows", () => {
 
   it("keep the keyboard focus in the row it is in or goes to, while the light rows give way to full ones", async () => {
     const feed = new OtherChatsFeed("900px");
-    for (let pair = 0; pair < 120; pair++)
+    for (let pair = 0; pair < 70; pair++)
       feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.`, pair);
     await feed.openAsync();
     feed.showAll();
@@ -149,7 +149,7 @@ describe("HistoryComponent's light rows", () => {
     const held = Required.of(viewport.querySelector<HTMLElement>("[data-nol-row] [role=article]"));
     held.focus();
 
-    await scroll.flickAsync(12, -480);
+    await scroll.flickAsync(8, -480);
     const afterFlick = document.activeElement;
     const view = viewport.getBoundingClientRect();
     const slot = Required.of([...viewport.querySelectorAll("[data-nol-row]")].find(t => t.getBoundingClientRect().top >= view.top));

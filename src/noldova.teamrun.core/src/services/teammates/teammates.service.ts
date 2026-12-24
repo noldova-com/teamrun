@@ -24,6 +24,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { UnflushedTransaction } from "../unflushed-transaction.js";
 import { MovingModels } from "./moving-models.js";
 
 export class TeammatesService implements ITeammatesService {
@@ -52,7 +53,7 @@ export class TeammatesService implements ITeammatesService {
   }
 
   public async createAsync(params: TeammateCreateParams): Promise<Teammate> {
-    return await this.context.database.connection.runInTransactionAsync(async transaction => {
+    return await UnflushedTransaction.runFollowedAsync(this.context.database.connection, async transaction => {
       await this.requireProviderAsync(params.providerId, transaction);
       await this.requireUniqueNameAsync(params.name, null, transaction);
       await this.requireTeammatesAsync(params.usageHandOffs, transaction);

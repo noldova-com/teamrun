@@ -4283,6 +4283,8 @@ export declare class Resources {
   public static readonly macPlatform: string;
   public static readonly acceptEncodingHeader: string;
   public static readonly identityEncoding: string;
+  /** The codes `fetch`'s failure has as its cause when the other side closed or reset the connection. */
+  public static readonly droppedConnectionCodes: readonly string[];
   public static readonly executableMode: number;
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
@@ -5929,6 +5931,13 @@ export declare class Resources {
   public static readonly readOnlyPolicy: string;
   public static readonly workspaceWritePolicy: string;
   public static readonly approvalPolicyField: string;
+  /** Where Codex's app-server takes who answers a thread's approval requests, on a thread's start, resume and fork and on a turn's start. */
+  public static readonly approvalsReviewerField: string;
+  /**
+   * The reviewer that leaves Codex's approval requests to the person: `user`. TeamRun names it with every approval policy, since Codex 0.180.0 and later
+   * let a reviewer of their own answer in the workspace-write sandbox when none is named.
+   */
+  public static readonly personReviewer: string;
   public static readonly sandboxPolicyField: string;
   /** The id of Codex's Read Only preset: the read-only sandbox, asking on request. */
   public static readonly codexReadOnlyMode: string;
@@ -6482,7 +6491,8 @@ export declare class Resources {
   public static readonly imageDataField: string;
   public static readonly mediaTypeField: string;
   public static readonly maximumImageDataLength: number;
-  public static readonly base64Pattern: RegExp;
+  /** Finds a character that base64 doesn't use, or one after its padding, without the stack that a check of the whole text can run out of. */
+  public static readonly notBase64Pattern: RegExp;
   public static readonly imageSignatures: Readonly<Record<string, string>>;
   public static readonly maximumImageBytes: number;
   public static readonly acpRawOutputField: string;
@@ -8683,6 +8693,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexTurnEndStepFailed(threadId: string, error: string): string;
+
+  /**
+   * Formats the log line for an error that kept an image a provider saved from being read.
+   * @param failureKind The error's kind and code.
+   * @returns The text.
+   */
+  public static formatSavedImageNotRead(failureKind: string): string;
 
   /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
@@ -14418,8 +14435,12 @@ export declare class SavedImageFile {
   /** Whether a value is an absolute path with no `.` or `..` segment. */
   public static isPlain(path: unknown): path is string;
 
-  /** The real path, links resolved, or null when it can't be read. */
-  public static realPathOf(path: string): string | null;
+  /**
+   * The real path, links resolved, or null when it can't be read.
+   * @param path The path.
+   * @param log Gets the kind and code of the error when it can't be read, never the path.
+   */
+  public static realPathOf(path: string, log?: ILog | null): string | null;
 
   /** Whether a path is the folder or inside it, by their text alone. */
   public static isInside(directory: string, path: string): boolean;
@@ -14431,8 +14452,9 @@ export declare class SavedImageFile {
    * @param path The path as the provider named it, kept as the image's path.
    * @param target The path's real path, checked before this call.
    * @param allowed Whether a real path, owned by the given user id (0 on Windows), may be read.
+   * @param log Gets the kind and code of an error that kept the file from being read, never its path.
    */
-  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean): SavedImage | null;
+  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean, log?: ILog | null): SavedImage | null;
 }
 
 /**
@@ -14445,6 +14467,13 @@ export declare class ImageDataReader {
    * @returns The media type, or null when the data is missing, too long, not base64 or not one of those images.
    */
   public static mediaTypeOf(data: string | null): string | null;
+
+  /**
+   * Returns the media type the leading bytes name, for data known to be base64, such as a file's bytes TeamRun encoded itself.
+   * @param data The base64 data.
+   * @returns The media type, or null when the data isn't a PNG, JPEG, GIF or WebP.
+   */
+  public static signedTypeOf(data: string): string | null;
 }
 
 /**
@@ -15220,8 +15249,9 @@ export declare class GrokHome {
 export declare class GrokImageReader implements ISavedImageReader {
   /**
    * @param home Where each provider's Grok home is.
+   * @param log Gets the kind and code of an error that kept an image from being read.
    */
-  public constructor(home: GrokHome);
+  public constructor(home: GrokHome, log?: ILog | null);
 
   public read(tool: JsonReader, sessionId: string, provider: Provider | null): SavedImage | null;
 
@@ -16058,9 +16088,12 @@ export declare class CursorImageReader implements ISavedImageReader {
   /**
    * @param temporaryDirectories The temp folders the reader also takes images from; `temporaryDirectoriesOf` the running platform by default.
    * @param userId The user a file in a temp folder must belong to, or null to take any owner; `userIdOf` the running process by default.
-   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder.
+   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder. For that
+   *   path it also gets `log`, for an error.
+   * @param log Gets the kind and code of an error that kept an image from being read.
    */
-  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string) => string | null);
+  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string, log?: ILog | null) => string | null,
+    log?: ILog | null);
 
   /**
    * The user id of a process, or null where it has none, as on Windows.
@@ -19476,6 +19509,22 @@ export declare class UpdateHints {
    * A tool's hint: `own` while the kind's program is TeamRun's own copy, its installation naming no `foundPath`, else `found` for the program's path.
    */
   public static unlessOwn(installation: IProviderKindInstallation, own: string | null, found: (path: string) => string | null): (path: string) => string | null;
+}
+
+/**
+ * Asks a release server with `fetch`, which keeps a connection for later requests: a server can close a kept one just as the next request goes out.
+ */
+export declare class ReleaseRequest {
+  /**
+   * Sends a GET request as `fetch` does, and once more when the other side closed or reset the connection before it answered, which HTTP allows for a GET
+   * (RFC 9110, 9.2.2).
+   * Any other failure, a second closed connection and an aborted signal fail at once, and an answer whose body breaks off isn't asked for again.
+   * @param url The address to ask.
+   * @param init The request's settings as `fetch` takes them, without a method or a body.
+   * @returns The server's answer.
+   * @throws What `fetch` throws.
+   */
+  public static send(url: string, init: RequestInit): Promise<Response>;
 }
 
 export declare class ReleaseDownload {

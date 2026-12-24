@@ -45,6 +45,7 @@ export class LocalHttpServer implements AsyncDisposable {
         response.write(answer.body);
       response.end(answer?.status === 204 || answer?.sized === false ? undefined : answer?.body);
     });
+    this.server.keepAliveTimeout = 0;
   }
 
   public static async start(): Promise<LocalHttpServer> {
