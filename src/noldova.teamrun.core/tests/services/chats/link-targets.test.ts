@@ -162,8 +162,9 @@ export class LinkTargetsTests {
     symlinkSync(join(root, "near", "old"), join(folder, "gone"), "junction");
     symlinkSync(join(folder, "second"), join(folder, "first"), "junction");
     symlinkSync(join(folder, "first"), join(folder, "second"), "junction");
-    const mounts = [root, share].map(t => `//ada@files/team on ${t} (smbfs, nodev)\n`).join(String.empty);
-    const links = new LinkTargets("darwin", new NetworkMounts("darwin", () => Promise.resolve(mounts)));
+    const mounts = new NetworkMounts("darwin");
+    mock.method(mounts, "readAsync", () => Promise.resolve([root, share]));
+    const links = new LinkTargets("darwin", mounts);
 
     Assert.areEqual(`${join(root, "near", "pages")}:Folder`, await LinkTargetsTests.findAsync(links, folder, "pages"));
     Assert.areEqual(`${join(root, "far", "plans")}:Unknown`, await LinkTargetsTests.findAsync(links, folder, "plans"));
