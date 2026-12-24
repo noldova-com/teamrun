@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome } from "@noldova/teamrun.core";
-import { ChatMemberParams, DetailKind, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { AskedAcross } from "../../fixtures/asked-across.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -144,9 +144,9 @@ export class UnreachedLinesTests {
   @TestMethod
   public async givesTheTurnANoticeStartedNoNoticeForTheOneWhoseUrgentMessageItTookInEither(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const asked = await AskedAcross.createAsync(host, "@Alice the login fix is in.\n@Carol it is in.");
+    const asked = await AskedAcross.createAsync(host, "@Alice the login fix is in.");
     asked.steersCarolLater = true;
-    await host.chats.addMemberAsync(new ChatMemberParams(asked.answering.id, asked.carol.id));
+    asked.laterText = "@Carol it is in.";
 
     await asked.runAsync();
 

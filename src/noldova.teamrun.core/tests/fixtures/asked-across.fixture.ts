@@ -120,7 +120,7 @@ export class AskedAcross {
       const asked = messages.find(t => t.sender?.teammateId === this.carol.id);
       return messages.some(t => t.inReplyTo === asked?.id && t.status === MessageStatus.Completed);
     });
-    await listener?.onDetailAsync(new TurnDetail(DetailKind.Text, this.text, null, null));
+    await listener?.onDetailAsync(new TurnDetail(DetailKind.Text, this.steersCarolLater ? this.laterText : this.text, null, null));
     this.carolsEnd.resolve();
   }
 
