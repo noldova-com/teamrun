@@ -47,6 +47,7 @@ describe("OpeningTable", () => {
     assert.equal(table.isHoldingRelease, false);
     assert.equal(table.verdict, "Nothing that was compared is clearly slower.\n"
       + "Not compared, since neither version reached the first message in time: 2700 messages, jump to the first message.");
+    assert.match(String(table), /\| 2700 messages \| jump to the first message \| not reached \| not reached \| not compared \|/u);
   });
 
   it("holds the release for a jump only the last release finished", () => {
