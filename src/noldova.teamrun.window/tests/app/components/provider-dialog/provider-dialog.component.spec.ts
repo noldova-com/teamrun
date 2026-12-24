@@ -992,6 +992,30 @@ describe("ProviderDialogComponent", () => {
       expect([element().querySelector(".nol-teamrun-install"), element().querySelectorAll(".nol-teamrun-update").length, closes]).toEqual([null, 1, 0]);
     });
 
+  it("says Close while an install runs, which goes on once the dialog closes, so only the install's own button says Cancel, and Cancel again after it",
+    async () => {
+      await create(t => t.answer(MethodName.ProviderKindList, () => [antigravity.toJson()])
+        .answer(MethodName.ProviderKindInstallationList, () => [ownCopy(ProviderKindInstallState.NotInstalled).toJson()])
+        .answer(MethodName.ProviderKindInstall, () => new Promise<never>(() => undefined)));
+      await store.refreshInstallations();
+      await settle();
+      const labels = (): readonly (string | undefined)[] => [...element().querySelectorAll(".nol-teamrun-cancel, .nol-teamrun-cancel-install")].map(t => t.textContent?.trim());
+
+      const before = labels();
+      field<HTMLButtonElement>(".nol-teamrun-install").click();
+      context.emit(EventName.ProviderKindInstallationChanged, ownCopy(ProviderKindInstallState.Installing, 420).toJson());
+      await settle();
+      const during = labels();
+      context.emit(EventName.ProviderKindInstallationChanged, ownCopy(ProviderKindInstallState.Installed, 0, "1.3.0").toJson());
+      await settle();
+      const after = labels();
+      context.emit(EventName.ProviderKindInstallationChanged, ownCopy(ProviderKindInstallState.Installing, 420, "1.3.0").toJson());
+      await settle();
+      field<HTMLButtonElement>(".nol-teamrun-cancel").click();
+
+      expect([before, during, after, closes, context.count(MethodName.ProviderKindInstallCancel)]).toEqual([["Cancel"], ["Cancel", "Close"], ["Cancel"], 1, 0]);
+    });
+
   it("shows a failed install, cancel or subscription page in the dialog only", async () => {
     await create(t => t.answer(MethodName.ProviderKindList, () => [antigravity.toJson(), SampleData.claude.toJson()])
       .answer(MethodName.ProviderKindInstallationList, () => [ownCopy(ProviderKindInstallState.NotInstalled).toJson()])
