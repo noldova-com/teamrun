@@ -12,7 +12,7 @@ import { mock } from "node:test";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources, TaskEnd, TaskStart, type TurnRequest } from "@noldova/teamrun.core";
+import { Resources, TaskEnd, TaskStart, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
 import {
   BackgroundTaskStatus,
   ChatFolderAttachParams,
@@ -20,6 +20,7 @@ import {
   ChatCreateParams,
   ChatIdParams,
   ChatMoveParams,
+  DetailKind,
   ErrorCode,
   type Message,
   MessageAuthor,
@@ -38,6 +39,32 @@ import { FolderChange } from "../../fixtures/folder-change.fixture.js";
 
 @TestClass
 export class RunningWorkTests {
+  @TestMethod
+  public async letsAChatChangeAndItsReplyEndWhileWhatACommandLeftRunsOnAndIsListed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const since = "2026-10-21T10:00:00.000Z";
+    const stopped: string[] = [];
+    host.adapter.holdTurn = async (): Promise<void> => {
+      const listener = host.adapter.lastListener;
+      await listener?.onDetailAsync(new TurnDetail(DetailKind.Command, "> npm start &", { tool: "Bash", toolUseId: "c1", title: "Start the server" }, "c1"));
+      await listener?.onTaskStartedAsync(TaskStart.leftBy("c1", "npm start &", since, () => { stopped.push("c1"); return Promise.resolve(); }));
+    };
+
+    await RunningWorkTests.sendAsync(host, chat.id);
+    await host.engine.waitForIdle();
+    const lasting = await host.engine.readLastingWorkAsync();
+    const moved = await RunningWorkTests.dispatchAsync(host, MethodName.ChatMove, new ChatMoveParams(chat.id, project.id).toJson());
+    const listed = await host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    Assert.isFalse(moved.hasErrors);
+    Assert.areEqual(0, lasting.length);
+    Assert.areEqual(JSON.stringify([["npm start &", "Start the server", since, true, true]]),
+      JSON.stringify(listed.map(t => [t.command, t.description, t.startedAt, t.isLeft, t.isRunning])));
+    Assert.areEqual(0, stopped.length);
+  }
+
   @TestMethod
   public async refusesAMoveAndAnAttachWhileABackgroundCommandRunsAndMovesOnceItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();

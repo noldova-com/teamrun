@@ -7,12 +7,26 @@
  */
 
 import {
-  StatusBarItem, type CommandContribution, type DocumentContribution, type SettingsPageContribution, type SettingsRow, type StatusBarItemContribution
+  StatusBarItem, type CommandContribution, type DocumentContribution, type SettingsPageContribution, type SettingsRow, type StatusBarItemContribution,
+  type IWindowWebViews
 } from "@noldova/desktop.window";
+import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { RecordingWindowPartContext } from "./recording-window-part-context.fixture";
 
 export class BrowserPartContext extends RecordingWindowPartContext {
+  private readonly pageViews: FakeWindowWebViews = new FakeWindowWebViews();
+
+  public constructor() {
+    super();
+    this.pageViews.allow("onDownload");
+    this.pageViews.answer("downloadsAsync", () => Promise.resolve([]));
+  }
+
+  public override get webViews(): IWindowWebViews {
+    return this.pageViews;
+  }
+
   public override registerCommand(command: CommandContribution): void {
     this.commands.push(command);
   }
@@ -43,6 +57,10 @@ export class BrowserPartContext extends RecordingWindowPartContext {
   }
 
   public override provideSettingCheck(): () => void {
+    return () => undefined;
+  }
+
+  public override onSettingChanged(): () => void {
     return () => undefined;
   }
 }

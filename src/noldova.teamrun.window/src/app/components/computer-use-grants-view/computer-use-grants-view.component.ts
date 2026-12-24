@@ -16,7 +16,7 @@ import {
   ConfigurationTableComponent,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
-  ConfigurationTableRowActionsDirective,
+  ConfigurationTableRowActionsComponent,
   ConfigurationTableShareDirective,
   IconButtonComponent,
   TooltipDirective
@@ -29,7 +29,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-computer-use-grants-view",
-  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ConfigurationTableRowActionsDirective,
+  imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent,
     ConfigurationTableShareDirective, IconButtonComponent, TooltipDirective],
   providers: [ChatStoreService.provider],
   templateUrl: "./computer-use-grants-view.component.html",

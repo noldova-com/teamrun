@@ -10,9 +10,8 @@ import { once } from "node:events";
 
 import "@noldova/context.core";
 import type { JsonReader } from "@noldova/context.json";
-import { type ITurnListener, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
+import { type ITurnListener, type LeftWork, MovableCommand, type TurnRequest, TurnWake } from "@noldova/teamrun.core";
 
-import type { LeftProcess } from "../../models/left-process.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
@@ -31,7 +30,7 @@ export class LocalChatCommands {
   private ends: readonly LocalCommand[] = [];
   private refused: readonly LocalCommand[] = [];
   private telling: readonly LocalCommand[] = [];
-  private exits: readonly LeftProcess[] = [];
+  private left: readonly Promise<LeftWork | null>[] = [];
   private started: number = 0;
   private request: TurnRequest;
   private listener: ITurnListener;
@@ -48,7 +47,7 @@ export class LocalChatCommands {
   }
 
   public get isEmpty(): boolean {
-    return this.commands.size === 0 && this.exits.length === 0;
+    return this.commands.size === 0 && this.left.length === 0;
   }
 
   public beginTurn(request: TurnRequest, listener: ITurnListener): void {
@@ -116,10 +115,9 @@ export class LocalChatCommands {
     this.settle(this.ends);
     this.telling = [];
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
-    const exits = this.exits;
-    this.exits = [];
-    if (exits.length > 0)
-      await this.sources.tree.endAllLeftoversAsync(exits);
+    const left = this.left;
+    this.left = [];
+    await Promise.all(left.map(async t => (await t)?.stopAsync().catch(() => undefined)));
   }
 
   private refuse(waiting: readonly LocalCommand[]): void {
@@ -145,7 +143,7 @@ export class LocalChatCommands {
     const environment = { ...this.sources.environment, ...this.request.environment };
     const command = new LocalCommand(text, this.sources, environment, this.request.workingDirectory, this.listener);
     this.search.startOnce(environment);
-    void command.ended.then(() => this.noteExit(command));
+    void command.ended.then(() => this.noteLeft(command));
     try {
       if (isBackground)
         return LocalToolResult.ok(LocalResources.formatInBackground(await this.keepAsync(command)));
@@ -163,10 +161,10 @@ export class LocalChatCommands {
     }
   }
 
-  private noteExit(command: LocalCommand): void {
-    const exit = command.exit;
-    if (!Object.isNull(exit))
-      this.exits = [...this.exits, exit];
+  private noteLeft(command: LocalCommand): void {
+    const left = command.heldLeft;
+    if (!Object.isNull(left))
+      this.left = [...this.left, left];
   }
 
   private async waitUnlessMovedAsync(command: LocalCommand, limit: number, toolUseId: string, signal: AbortSignal): Promise<void> {

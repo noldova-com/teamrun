@@ -632,6 +632,25 @@ export declare class SaveUnfinishedException extends CoreException {
 }
 
 /**
+ * Something a finished command left running survived its stop.
+ */
+export declare class LeftWorkRunningException extends CoreException {
+  /**
+   * The exception's name, `"LeftWorkRunningException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+  /**
+   * The ids of the processes that still run.
+   */
+  public readonly processIds: readonly number[];
+
+  /**
+   * @param processIds The ids of the processes that still run.
+   */
+  public constructor(processIds: readonly number[]);
+}
+
+/**
  * The worker thread that prepares a message ended without an answer, so the message stays whole.
  */
 export declare class MessageWorkerException extends CoreException {
@@ -12384,6 +12403,83 @@ export declare class MovableCommand {
 }
 
 /**
+ * What hears of background tasks: the part of `ITurnListener` that takes their start, output and end.
+ */
+export interface ITaskListener {
+  /**
+   * A task began.
+   * @param start The task's id, command and stop.
+   * @returns Resolves once the task is taken.
+   */
+  onTaskStartedAsync(start: TaskStart): Promise<void>;
+
+  /**
+   * A task wrote output.
+   * @param taskId The task's id.
+   * @param text The new output.
+   */
+  onTaskOutput(taskId: string, text: string): void;
+
+  /**
+   * A task ended.
+   * @param end The task's id, status and exit code.
+   * @returns Resolves once the end is taken.
+   */
+  onTaskEndedAsync(end: TaskEnd): Promise<void>;
+}
+
+/**
+ * The programs a finished command left running, such as a server it started in the background.
+ */
+export declare class LeftWork {
+  /**
+   * Resolves, never rejects, with `true` once nothing of it runs any more, or with `false` once it can no longer be followed.
+   */
+  public readonly ended: Promise<boolean>;
+
+  /**
+   * Initializes the leftover.
+   * @param ended Resolves with `true` when it ends and with `false` when it is lost.
+   * @param stop Ends it, and resolves with the ids of the processes that still run.
+   * @param listen Passes on what it writes to the command's output from now on.
+   */
+  public constructor(ended: Promise<boolean>, stop: () => Promise<readonly number[]>, listen: (write: (text: string) => void) => void);
+
+  /**
+   * Ends everything the command left.
+   * @returns The ids of the processes that still run; none when everything ended.
+   */
+  public stopAsync(): Promise<readonly number[]>;
+
+  /**
+   * Passes on what the programs write to the command's output from now on.
+   * @param write Receives each text.
+   */
+  public onOutput(write: (text: string) => void): void;
+}
+
+/**
+ * Lists what a finished command left running as a task of its own, until it ends.
+ */
+export declare class LeftTask {
+  private constructor();
+
+  /**
+   * Waits for what a command left, and lists it until it ends; does nothing when the command left nothing. Its stop rejects with a
+   * `LeftWorkRunningException` while something still runs, and the task then stays listed.
+   * @param listener Receives the task's start, output and end.
+   * @param commandId The command's id within its reply.
+   * @param command The command line, which names the task.
+   * @param launched When the command was started, in milliseconds since the epoch.
+   * @param leaving Resolves with what the command left, or `null`.
+   * @param description What the command was for, or `null`, the default.
+   * @returns Resolves once the task's end was told, or at once when there is none; rejects when the listener does.
+   */
+  public static followAsync(listener: ITaskListener, commandId: string, command: string, launched: number, leaving: Promise<LeftWork | null>,
+    description?: string | null): Promise<void>;
+}
+
+/**
  * A command an adapter reports running in the background: the provider's id for it, its command
  * line, and how to stop it through the provider or the process that owns it.
  */
@@ -12415,6 +12511,10 @@ export declare class TaskStart {
    * then names it when it can.
    */
   public readonly description: string | null;
+  /**
+   * For what a finished command left running, the ISO 8601 timestamp of that command's start, which the task's time counts from; `null` for any other task.
+   */
+  public readonly leftSince: string | null;
 
   /**
    * Initializes the start.
@@ -12424,10 +12524,33 @@ export declare class TaskStart {
    * @param subAgentId The `SubAgent.toolUseId` of the sub-agent the task runs, or `null`; blank is `null`.
    * @param hasOwnStop Whether the task has a stop of its own; `true` by default.
    * @param description What the task is for, or `null`, the default; blank is `null`.
+   * @param leftSince The start of the finished command that left the task running, or `null`, the default, for any other task.
    * @throws ArgumentException when `taskId` or `command` is blank.
    */
   public constructor(taskId: string, command: string, stop: () => Promise<void>, subAgentId?: string | null, hasOwnStop?: boolean,
-    description?: string | null);
+    description?: string | null, leftSince?: string | null);
+
+  /**
+   * Whether the task is what a finished command left running; Core lists it but lets it hold nothing up.
+   */
+  public get isLeft(): boolean;
+
+  /**
+   * The id of the finished command that left the task running, or the task's own id for any other task.
+   */
+  public get commandId(): string;
+
+  /**
+   * Creates the start of what a finished command left running, with an id of its own beside the command's.
+   * @param commandId The provider's id of the finished command.
+   * @param command The command line, which names the task as it named the command.
+   * @param since ISO 8601 timestamp of the command's start.
+   * @param stop Ends everything the command left; rejects when something of it still runs.
+   * @param description What the command was for, or `null`, the default; blank is `null`.
+   * @returns The start.
+   * @throws ArgumentException when `command` is blank.
+   */
+  public static leftBy(commandId: string, command: string, since: string, stop: () => Promise<void>, description?: string | null): TaskStart;
 }
 
 /**
@@ -19072,6 +19195,11 @@ export interface IRunningCommand {
    * Resolves, never rejects, with how the command ended, including when it couldn't start.
    */
   readonly exited: Promise<CommandExit>;
+
+  /**
+   * Resolves, never rejects, once the command has ended, with what it left running, or `null` when it left nothing.
+   */
+  readonly left: Promise<LeftWork | null>;
 
   /**
    * Ends the command and what it started.

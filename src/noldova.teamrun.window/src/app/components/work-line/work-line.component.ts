@@ -221,7 +221,7 @@ export class WorkLineComponent {
     const run = this.run();
     const ids = new Set([...run.replies, ...this.workers()].map(t => t.id));
     const start = this.part()?.joinedStart;
-    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => ids.has(t.messageId) && start?.includesTask(t) !== false)
+    const tasks = this.tasks.finishedOf(run.first.chatId).filter(t => !t.isLeft && ids.has(t.messageId) && start?.includesTask(t) !== false)
       .map(t => t.endedAt).filter(t => !Object.isNull(t));
     return [...this.lines().endedIn(run, this.workers()), ...tasks];
   });
@@ -513,6 +513,10 @@ export class WorkLineComponent {
 
   protected timeOf(entry: WorkEntry): string {
     return this.times.time(entry.time);
+  }
+
+  protected saysTime(entry: WorkEntry): boolean {
+    return this.waits(entry) || !Object.isNull(this.queuedOf(entry)) || Resources.formatGroupedTimes(this.timeOf(entry)) !== this.time();
   }
 
   protected fullTimeOf(entry: WorkEntry): string {

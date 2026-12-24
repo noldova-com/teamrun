@@ -60,7 +60,7 @@ export class LastingWorks {
     const subAgents = this.childRuns.subAgentRuns.filter(t => t.current.isRunning && !replying.has(t.messageId));
     const listed = new Set(subAgents.map(t => t.id));
     for (const task of tasks?.listRunning() ?? [])
-      if (Object.isNull(task.subAgentId) || !listed.has(task.subAgentId))
+      if (!task.isLeft && (Object.isNull(task.subAgentId) || !listed.has(task.subAgentId)))
         work.push(await this.workOfAsync(task, async () => { await tasks?.stop(new BackgroundTaskIdParams(task.id)); }));
     for (const run of subAgents)
       work.push(new LastingWork(LastingWorkKind.SubAgent, Resources.lastingSubAgentKey + run.id, Resources.formatLastingSubAgent(await this.workerOfAsync(run.messageId), run.current.description),

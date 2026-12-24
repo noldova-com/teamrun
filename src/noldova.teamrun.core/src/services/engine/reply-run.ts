@@ -861,6 +861,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
+    if (start.isLeft)
+      return this.listLeftAsync(start);
     this.runningTasks.set(start.taskId, start);
     if (this.finished && !this.followLateTask(start))
       return;
@@ -873,6 +875,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (this.taskStarts.get(start.taskId) === starting)
         this.taskStarts.delete(start.taskId);
     }
+  }
+
+  private async listLeftAsync(start: TaskStart): Promise<void> {
+    if (await this.hasLeftAsync() || !await this.isStoredAsync())
+      await start.stop();
+    else
+      await this.tasks?.startAsync(this.message.chatId, this.message.id, this.provenance.requested.kind, this.describedStartOf(start), this.message.teammateId);
   }
 
   private followLateTask(start: TaskStart): boolean {
@@ -2198,10 +2207,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private describedStartOf(start: TaskStart): TaskStart {
     if (!Object.isNull(start.description))
       return start;
-    const payload = this.commandStepOf(start.taskId)?.payload;
+    const payload = this.commandStepOf(start.commandId)?.payload;
     const title = ReplyRun.isJsonObject(payload) ? payload[ProtocolResources.titleField] : undefined;
     return !Object.isString(title) || String.isNullOrWhitespace(title) || MessageDetail.repeatsCommand(title, start.command) ? start
-      : new TaskStart(start.taskId, start.command, start.stop, start.subAgentId, start.hasOwnStop, title.trim());
+      : new TaskStart(start.taskId, start.command, start.stop, start.subAgentId, start.hasOwnStop, title.trim(), start.leftSince);
   }
 
   private commandNameOf(toolUseId: string): string {

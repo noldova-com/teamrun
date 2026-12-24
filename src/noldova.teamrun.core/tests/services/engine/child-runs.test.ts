@@ -19,6 +19,7 @@ import {
   type CommandAsk,
   InstructionsService,
   type ITurnListener,
+  LeftWork,
   QuestionAsk,
   Resources,
   SharedMcpFailure,
@@ -725,6 +726,71 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async listsWhatABackgroundCommandLeftUntilItsChatIsDeletedAndWakesOnlyForTheCommand(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.turnTexts = [["Started."], ["Done."]];
+    ChildRunsTests.startOnce(host, "npm start", "Serve");
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+    const [command] = host.commands.started;
+    Assert.isDefined(command);
+    const ended = Promise.withResolvers<boolean>();
+    let stops = 0;
+    const left = new LeftWork(ended.promise, () => {
+      stops++;
+      ended.resolve(true);
+      return Promise.resolve([]);
+    }, write => write("listening"));
+    const tasksAsync = (): ReturnType<CoreHost["tasks"]["listAsync"]> => host.tasks.listAsync(new ChatIdParams(chat.id));
+
+    command.end(0, null, null, left);
+    await host.until("the row of what the command left", async () => (await tasksAsync()).some(t => t.isLeft));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const listed = await tasksAsync();
+    const first = listed.find(t => !t.isLeft);
+    const second = listed.find(t => t.isLeft);
+    Assert.isDefined(first);
+    Assert.isDefined(second);
+    const outputAsync = async (): Promise<string | null> => (await host.tasks.readAsync(new BackgroundTaskIdParams(second.id))).output;
+    await host.until("the output of what the command left", async () => await outputAsync() !== String.empty);
+    const output = await outputAsync();
+    const requests = host.adapter.requests.length;
+    const deleted = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
+
+    Assert.areEqual(JSON.stringify([[false, BackgroundTaskStatus.Completed], [true, BackgroundTaskStatus.Running]]),
+      JSON.stringify([first, second].map(t => [t.isLeft, t.status])));
+    Assert.areEqual(JSON.stringify([first.command, first.description, first.startedAt, "listening"]),
+      JSON.stringify([second.command, second.description, second.startedAt, output]));
+    Assert.isFalse(deleted.hasErrors, JSON.stringify(deleted.toJson()));
+    Assert.areEqual(2, requests);
+    Assert.areEqual(1, stops);
+  }
+
+  @TestMethod
+  public async logsWhenTheRowOfWhatACommandLeftCantBeSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.turnTexts = [["Started."], ["Done."]];
+    const started = ChildRunsTests.startOnce(host, "npm start", "Serve");
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+    const [command] = host.commands.started;
+    const [first] = started;
+    Assert.isDefined(command);
+    Assert.isDefined(first);
+    const failure = new Error("The disk is full.");
+    const line = Resources.formatBackgroundTaskNotSaved(first.id, Resources.formatFailureKind(failure));
+    host.tasks.startAsync = () => Promise.reject(failure);
+
+    command.end(0, null, null, new LeftWork(Promise.resolve(true), () => Promise.resolve([]), () => undefined));
+
+    await host.until("the logged row", () => host.log.lines.includes(line));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async logsACommandWhoseEndCantBeSavedAndKeepsTheEngineRunning(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -976,9 +1042,18 @@ export class ChildRunsTests {
     await listener.onTaskStartedAsync(new TaskStart("task-2", "Inner", () => Promise.resolve(), "inner"));
     await listener.onTaskEndedAsync(new TaskEnd("task-2", BackgroundTaskStatus.Ended));
     const tasksAsync = (): ReturnType<CoreHost["tasks"]["listAsync"]> => host.tasks.listAsync(new ChatIdParams(chat.id));
+    let leftStops = 0;
+    await listener.onTaskStartedAsync(TaskStart.leftBy("task-3", "npm start", "2026-12-24T01:00:00.000Z", () => {
+      leftStops++;
+      return Promise.resolve();
+    }));
     const helper = (await tasksAsync()).find(t => t.command === "Check the tests");
     Assert.isDefined(helper);
     await host.tasks.stop(new BackgroundTaskIdParams(helper.id));
+    const left = (await tasksAsync()).find(t => t.isLeft);
+    Assert.isDefined(left);
+    listener.onTaskOutput("task-3:left", "up");
+    await listener.onTaskEndedAsync(new TaskEnd("task-3:left", BackgroundTaskStatus.Ended));
 
     const stored = await host.messages.findAsync(reply.id);
     Assert.isNotNull(stored);
@@ -999,6 +1074,8 @@ export class ChildRunsTests {
     Assert.areEqual(SubAgentStatus.Stopped, SubAgent.fromJson(row.payload).status);
     Assert.areEqual(JSON.stringify(["null Ended ready", `${helper.subAgentId}${Resources.subAgentItemSeparator}inner Ended `, `${helper.subAgentId} Stopped `]),
       JSON.stringify(await Promise.all(["npm run dev", "Inner", "Check the tests"].map(statusOfAsync))));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Running, "2026-12-24T01:00:00.000Z", 0]), JSON.stringify([left.status, left.startedAt, leftStops]));
+    Assert.areEqual("null Ended up", await statusOfAsync("npm start"));
     await host.until("the undeliverable wake", async () => (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes"))).map(t => t.readString("state")).join() === "Undeliverable", host.runs());
     Assert.areEqual(2, host.adapter.requests.length);
   }

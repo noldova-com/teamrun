@@ -9,10 +9,9 @@
 import { randomUUID } from "node:crypto";
 
 import "@noldova/context.core";
-import { type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { type ITurnListener, LeftTask, type LeftWork, TaskEnd, TaskStart } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
-import { LeftProcess } from "../../models/left-process.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
@@ -56,7 +55,10 @@ export class LocalCommand {
       this.spawnedBy = Date.now();
     });
     this.child.once(Resources.errorEvent, (error: Error) => this.end(null, error.message));
-    this.child.once(Resources.closeEvent, (code: number | null) => this.end(code, null));
+    this.child.once(Resources.closeEvent, (code: number | null) => {
+      this.end(code, null);
+      void LeftTask.followAsync(listener, this.taskId, text, this.launched, this.child.left).catch(() => undefined);
+    });
   }
 
   public get hasEnded(): boolean {
@@ -67,10 +69,8 @@ export class LocalCommand {
     return !Object.isNull(this.stopping);
   }
 
-  public get exit(): LeftProcess | null {
-    const processId = this.child.pid;
-    const endedAt = this.child.endedAt;
-    return this.isStopped || Object.isUndefined(processId) || Object.isNull(endedAt) ? null : new LeftProcess(processId, this.launched, endedAt);
+  public get heldLeft(): Promise<LeftWork | null> | null {
+    return this.child.isOutputHeld ? this.child.left : null;
   }
 
   public get result(): LocalToolResult {

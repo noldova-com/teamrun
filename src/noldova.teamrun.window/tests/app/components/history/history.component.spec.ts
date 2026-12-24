@@ -3362,7 +3362,7 @@ describe("HistoryComponent", () => {
       expect([opened(), flashing()]).toEqual([["true"], [false, false, false]]);
     });
 
-    it("opens a wake's line to one entry per reply, each 24 px tall and a space-1 below the one before", async () => {
+    it("opens a wake's line to one entry per reply, each a row high and a row's gap below the one before", async () => {
       const at = SampleData.timestamp;
       const messages = [
         new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null,
@@ -3383,9 +3383,9 @@ describe("HistoryComponent", () => {
       const entries = [...feed.element().querySelectorAll("nol-teamrun-work-line .work-entry")].map(t => t.getBoundingClientRect());
 
       for (const entry of entries)
-        AppearanceFixture.expectPixels(entry.height, 24);
+        AppearanceFixture.expectPixels(entry.height, AppearanceFixture.measureLook("row-height"));
       for (const [index, entry] of entries.slice(1).entries())
-        AppearanceFixture.expectPixels(entry.top - Required.of(entries[index]).bottom, AppearanceFixture.measureLook("space-1"));
+        AppearanceFixture.expectPixels(entry.top - Required.of(entries[index]).bottom, AppearanceFixture.measureLook("row-gap"));
     });
 
     it("sets a person's message a space-2 less a half space under a wake's line, and gives the line and every reply no gap of its own", async () => {

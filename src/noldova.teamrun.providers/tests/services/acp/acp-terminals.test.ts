@@ -13,8 +13,9 @@ import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { LeftWork, type TaskEnd, type TaskStart } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
+import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 import { AcpRequestException, AcpTerminals, type IProcessTree, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
 import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
@@ -45,70 +46,89 @@ export class AcpTerminalsTests {
     const starter = new HeldProcessStarter();
     const tree = new SettledProcessTree();
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    let stops = 0;
+    const left = new LeftWork(new Promise(() => undefined), () => {
+      stops++;
+      return Promise.resolve([]);
+    }, () => undefined);
     terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
     const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminal = { sessionId: "s", terminalId: JsonReader.fromValue(created).readNonBlankString("terminalId") };
 
-    starter.end(3, "last", String.empty);
+    starter.end(3, "last", String.empty, left);
     const exit = await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue(terminal));
     const shown = JsonReader.fromValue(await terminals.request("r", "terminal/output", JsonReader.fromValue(terminal)));
 
     Assert.areEqual(JSON.stringify({ exitCode: 3, signal: null }), JSON.stringify(exit));
     Assert.areEqual("last", shown.readString("output"));
     await terminals.request("r", "terminal/release", JsonReader.fromValue(terminal));
-    const released = [...tree.asked];
+    const released = stops;
     await terminals.stopAll();
     terminals.endAll();
-    Assert.areEqual("[[],[\"endLeftovers\"]]", JSON.stringify([released, tree.asked]));
+    Assert.areEqual("[0,1,[]]", JSON.stringify([released, stops, tree.asked]));
   }
 
   @TestMethod
-  public async stopsAllWhenWhatACommandLeftCannotBeEndedAndAsksForThatOnce(): Promise<void> {
+  public async stopsAllWhenWhatACommandLeftCannotBeListedOrEndedAndAsksForThatOnce(): Promise<void> {
     const starter = new HeldProcessStarter();
     const tree = new SettledProcessTree();
     let asked = 0;
-    tree.endLeftovers = () => {
+    const left = new LeftWork(new Promise(() => undefined), () => {
       asked++;
       return Promise.reject(new Error("The programs can't be listed."));
-    };
-    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
+    }, () => undefined);
+    const listener = new RecordingTurnListener();
+    listener.taskStartFailure = new Error("The chat is gone.");
+    const terminals = new AcpTerminals(listener, "Agent", starter, new ManualTimer(), process.cwd(), () => ({}), null, tree, "linux");
     terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
     const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
-    starter.end(0, String.empty, String.empty);
+    starter.end(0, String.empty, String.empty, left);
     await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
 
     await terminals.stopAll();
     await terminals.stopAll();
 
     Assert.areEqual(1, asked);
+    Assert.areEqual(1, listener.taskStarts.length);
   }
 
   @TestMethod
-  public async endsWhatACommandLeftHoldingItsOutputByTheTimeTheCommandItselfEnded(): Promise<void> {
+  public async listsWhatACommandLeftAsARowOfItsOwnThatGoesOnAfterASessionWhoseOutputItDoesNotHold(): Promise<void> {
+    const starter = new HeldProcessStarter();
+    const listener = new RecordingTurnListener();
     const timer = new ManualTimer();
-    const started = new StartedProcess();
-    const bounds: number[] = [];
-    const asked: string[] = [];
-    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
-      endOwnTree: () => { asked.push("endOwnTree"); return Promise.resolve(true); },
-      endLeftovers: (_processId, _launched, exited) => { bounds.push(exited); return Promise.resolve(); } };
-    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
-      process.cwd(), () => ({}), null, tree, "linux");
+    const terminals = new AcpTerminals(listener, "Agent", starter, timer, process.cwd(), () => ({}), null, new SettledProcessTree(), "linux");
+    const ended = Promise.withResolvers<boolean>();
+    let stops = 0;
+    const left = new LeftWork(ended.promise, () => {
+      stops++;
+      ended.resolve(true);
+      return Promise.resolve([]);
+    }, write => write("late"));
     terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
     const created = await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
     const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
-    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
-
-    started.end(0, null);
+    const launched = new Date(timer.now()).toISOString();
+    await Wait.until(() => !Object.isUndefined(starter.started.pid), "The command didn't start.");
     timer.advance(60_000);
+    starter.output.end();
+    starter.errors.end();
+    await Promise.all([starter.started.stdout, starter.started.stderr].map(t => t.readableEnded ? null : once(t, "end")));
+    starter.started.end(0, null, Promise.resolve(left));
     await terminals.request("r", "terminal/wait_for_exit", JsonReader.fromValue({ sessionId: "s", terminalId }));
+    await Wait.until(() => listener.taskStarts.length === 1, "What the command left wasn't listed.");
+    const [start] = listener.taskStarts;
+    Assert.isDefined(start);
     await terminals.stopAll();
+    const afterSession = stops;
+    await start.stop();
+    await Wait.until(() => listener.taskEnds.length === 1, "The end of what the command left wasn't reported.");
 
-    Assert.isTrue(started.isOutputHeld);
-    Assert.areNotEqual(timer.now(), started.endedAt);
-    Assert.areEqual(JSON.stringify([started.endedAt]), JSON.stringify(bounds));
-    Assert.areEqual("[]", JSON.stringify(asked));
+    Assert.areEqual(JSON.stringify([`${terminalId}:left`, "node", launched, true]), JSON.stringify([start.taskId, start.command, start.leftSince, start.isLeft]));
+    Assert.areEqual(JSON.stringify([{ taskId: `${terminalId}:left`, text: "late" }]), JSON.stringify(listener.taskOutputs));
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([afterSession, stops]));
+    Assert.areEqual(BackgroundTaskStatus.Stopped, listener.taskEnds.map(t => t.status).join());
   }
 
   @TestMethod

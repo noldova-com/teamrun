@@ -67,7 +67,9 @@ LICENSE file in the root directory of this source tree.
       @let opened = opens && isEntryOpen(entry);
       <li #row class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
         <ng-template #stamp>
-          <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
+          @if (saysTime(entry)) {
+            <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
+          }
         </ng-template>
         <ng-template #words>
           <ng-container [ngTemplateOutlet]="stamp" />

@@ -43,7 +43,6 @@
 
 .work-branch {
   overflow: hidden;
-  font-family: var(--nol-font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

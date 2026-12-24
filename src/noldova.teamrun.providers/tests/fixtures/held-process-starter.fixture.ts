@@ -8,6 +8,7 @@
 
 import { PassThrough } from "node:stream";
 
+import type { LeftWork } from "@noldova/teamrun.core";
 import { type IProcessStarter, StartedProcess } from "@noldova/teamrun.providers";
 
 export class HeldProcessStarter implements IProcessStarter {
@@ -24,9 +25,9 @@ export class HeldProcessStarter implements IProcessStarter {
     return Promise.resolve(own);
   }
 
-  public end(code: number, output: string, errors: string): void {
+  public end(code: number, output: string, errors: string, left: LeftWork | null = null): void {
     this.output.write(output);
     this.errors.write(errors);
-    this.started.end(code, null);
+    this.started.end(code, null, Promise.resolve(left));
   }
 }
