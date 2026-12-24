@@ -7,6 +7,7 @@
  */
 
 import { HeldPageClock } from "./held-page-clock.fixture";
+import "./zz-each.fixture";
 import type { PageTime } from "./page-time.fixture";
 
 export class Wait {

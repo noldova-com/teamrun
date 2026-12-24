@@ -21,6 +21,7 @@ import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { ListTrace } from "./list-trace.fixture";
 import { PaintedFrames } from "./painted-frames.fixture";
 import { PartReads } from "./part-reads.fixture";
+import { ZzEach } from "./zz-each.fixture";
 
 export class HistoryView {
   public static readonly revealLimit: number = 30_000;
@@ -48,6 +49,8 @@ export class HistoryView {
         channel.port1.close();
         HistoryView.frames++;
         HistoryView.frameTime += performance.now() - at;
+        ZzEach.frames++;
+        ZzEach.frameTime += performance.now() - at;
         resolve();
       };
       channel.port2.postMessage(null);
