@@ -75,10 +75,11 @@ You can [read those parts from the command line](command-line.md#long-outputs) t
 | Asks | Tools |
 |---|---|
 | Never | Tools that only read, such as listing chats or reading messages. |
-| Medium risk | Sending a message to another chat (no card in an unrestricted mode), stopping another chat's replies, taking a teammate out of a chat, setting another teammate's model, effort or speed for a chat, adding or changing a teammate, and changing an organization. |
-| High risk | Deleting a chat, forgetting a project, deleting a teammate, deleting an organization, a unit or a unit type, and running a background task (no card in an unrestricted mode). |
+| Medium risk | Sending a message to another chat, stopping another chat's replies, resetting another teammate's session, setting another teammate's model, effort or speed for a chat, taking a teammate out of a chat, moving a chat to a project, changing a chat's folders, opening a project, adding or changing a teammate, and creating or changing an organization. |
+| High risk | Deleting a chat, forgetting a project, deleting a teammate or changing its provider, deleting an organization, a unit or a unit type, and running a background task. |
 
 These cards offer **Allow once** and **Deny**.
+In an [unrestricted mode](permissions.md#unrestricted-modes), the medium-risk ones and starting a background task show no card.
 A teammate can't delete its own chat, forget its own project, or take out or delete itself.
 
 On Antigravity, and on an added ACP agent that names them as Gemini CLI does, only TeamRun's tools that read run without asking; the others ask.
