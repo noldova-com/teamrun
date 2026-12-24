@@ -18,22 +18,28 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { BoxAboveWatch } from "../../models/box-above-watch";
+import { ChatFileActions } from "../../models/chat-file-actions";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
+import { ImageViewerService } from "../../services/image-viewer.service";
 import { OrganizationTabs } from "../../services/organization-tabs";
 import { ReplyAnnouncements } from "../../services/reply-announcements";
+import { ReplyLinksService } from "../../services/reply-links.service";
 import { ComposerComponent } from "../composer/composer.component";
 import { ConversationMembersComponent } from "../conversation-members/conversation-members.component";
 import { HistoryComponent } from "../history/history.component";
+import { QuoteButtonComponent } from "../quote-button/quote-button.component";
 
 @Component({
   selector: "nol-teamrun-conversation",
-  imports: [ComposerComponent, ConversationMembersComponent, NgComponentOutlet],
-  providers: [ChatStoreService.provider],
+  imports: [ComposerComponent, ConversationMembersComponent, NgComponentOutlet, QuoteButtonComponent],
+  providers: [ChatStoreService.provider, ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./conversation.component.html",
   styleUrl: "./conversation.component.css",
   host: {
+    "[attr.data-nol-teamrun-conversation]": "instance()",
     "(focusin)": "activate()",
     "(pointerdown)": "activate(); leaveFocus($event)",
     "(keydown)": "composer().stopOnEscape($event)",
@@ -47,6 +53,7 @@ export class ConversationComponent {
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly announcements: ReplyAnnouncements = new ReplyAnnouncements(inject(Announcer),
     t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers()));
   private readonly composerBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
@@ -76,6 +83,12 @@ export class ConversationComponent {
       stopAnnouncing();
       this.store.conversationOutOfView(this.instance());
       this.environment.destroy();
+    });
+    effect(onCleanup => {
+      const instance = this.instance();
+      onCleanup(CommandTargetsService.of(this.context).provideFiles(instance, new ChatFileActions(
+        (path, messageId, sourceChatId) => this.openFile(instance, path, messageId, sourceChatId),
+        (path, sourceChatId) => this.links.showInFolder(path, sourceChatId))));
     });
     effect(() => {
       const instance = this.instance();
@@ -128,6 +141,14 @@ export class ConversationComponent {
 
   protected activate(): void {
     void this.store.activateConversation(this.instance());
+  }
+
+  private openFile(chatId: string, path: string, messageId: string | null, sourceChatId: string): void {
+    const message = Object.isNull(messageId) ? null : this.store.historyOf(chatId)?.find(messageId) ?? null;
+    if (Object.isNull(message))
+      this.links.openChatFile(path, sourceChatId, this.store.folderOf(sourceChatId));
+    else
+      this.links.openFile(path, message, this.store.folderOf(sourceChatId));
   }
 
   private show(instance: string): void {

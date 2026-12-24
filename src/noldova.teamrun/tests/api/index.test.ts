@@ -139,7 +139,10 @@ export class TeamRunApiTests {
       ["teamrun.reply", "teamrun.chats", ["teamrun.focusComposer", "teamrun.stopReply"]],
       ["teamrun.manage", "desktop.view", ["teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants"]],
       ["teamrun.terminals", "terminal.shellMenu", ["teamrun.newChatTerminal"]],
-      ["teamrun.help", "desktop.help", ["teamrun.openDocumentation"]]
+      ["teamrun.help", "desktop.help", ["teamrun.openDocumentation"]],
+      ["teamrun.quoting", "desktop.selection", ["teamrun.quote", "teamrun.quoteInNewChat"]],
+      ["teamrun.searching", "desktop.selection", ["teamrun.searchSelection"]],
+      ["teamrun.selectedFile", "desktop.selection", ["teamrun.openSelectedFile", "teamrun.showSelectedFile"]]
     ]), JSON.stringify(menus.groups.map(t => [t.name, t.place, t.items.map(u => u.command)])));
     Assert.areEqual("desktop.support", menus.groups.find(t => t.name === "teamrun.help")?.before);
   }

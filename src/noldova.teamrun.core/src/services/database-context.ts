@@ -17,6 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import type { IClock } from "../interfaces/i-clock.js";
 import type { ILog } from "../interfaces/i-log.js";
 import type { IStoredContentSource } from "../interfaces/i-stored-content-source.js";
 import type { ITimer } from "../interfaces/i-timer.js";
@@ -43,6 +44,7 @@ import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
+import { StepSize } from "./step-size.js";
 import { UnflushedTransaction } from "./unflushed-transaction.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
@@ -68,7 +70,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private isVacuumed: boolean = false;
   private isRenumbered: boolean = false;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues) {
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues,
+    clock?: IClock) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
@@ -82,16 +85,16 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.messageTable = new MessageTable(this, log, stored);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
-    this.pace = new StepPace(timer);
+    this.pace = new StepPace(timer, clock);
     this.messageShortening = new MessageShortening(this.database.connection, stored, new DiskRoom(dataDirectory), log, this.pace);
   }
 
   public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer(),
-    stored: StoredValues = new StoredValues()): Promise<DatabaseContext> {
+    stored: StoredValues = new StoredValues(), clock?: IClock): Promise<DatabaseContext> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
     const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log, timer,
-      stored);
+      stored, clock);
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
@@ -253,9 +256,9 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async mergeAsync(signal: AbortSignal): Promise<boolean> {
     for (let step = 0; step < Resources.mergeStepLimit && !signal.aborted; step++) {
-      const started = performance.now();
+      const started = this.pace.now();
       const isWorking = await this.database.connection.runInTransactionAsync(t => DatabaseContext.mergeStepAsync(t));
-      await this.pace.restAsync(performance.now() - started, signal);
+      await this.pace.restAsync(this.pace.now() - started, signal);
       if (!isWorking)
         return true;
     }
@@ -267,15 +270,16 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return false;
     if (isCompacted && await this.vacuumWholeAsync(signal))
       return true;
-    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
-      const started = performance.now();
-      const step = new SqlQuery(Resources.formatVacuumStep(pages));
+    const pages = new StepSize(Resources.firstVacuumStepPages, Resources.vacuumStepPages);
+    while (!signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0) {
+      const started = this.pace.now();
+      const step = new SqlQuery(Resources.formatVacuumStep(pages.value));
       await UnflushedTransaction.runAsync(this.database.connection, async transaction => {
         await transaction.queryAsync(step);
         await transaction.executeAsync(new SqlQuery(Resources.restartLog, [Resources.vacuumWork]));
       });
-      const elapsed = performance.now() - started;
-      pages = StepPace.next(pages, Resources.firstVacuumStepPages, Resources.vacuumStepPages, elapsed);
+      const elapsed = this.pace.now() - started;
+      pages.update(elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return !signal.aborted;

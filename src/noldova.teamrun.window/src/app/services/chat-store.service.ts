@@ -2501,6 +2501,12 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async searchWeb(text: string): Promise<void> {
+    await this.attempt(async () => {
+      await this.context.runCommandAsync(Resources.browserSearchCommand, { [Resources.selectionTextArgument]: text });
+    }, this.actionFailed(ChatAction.OpenBrowser, Resources.browserSearchCommand));
+  }
+
   public async openSettings(page: string): Promise<void> {
     await this.attempt(async () => {
       await this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: page });

@@ -77,8 +77,8 @@ LICENSE file in the root directory of this source tree.
     @for (reply of received().replies; track $index) {
       <p class="wake-reply-heading">{{ headingOf(reply) }}</p>
       @if (reply.body; as text) {
-        <nol-markdown-view class="wake-reply-text wake-reply-markdown sent-markdown" [text]="linked(text)" [mentions]="mentions()"
-          [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+        <nol-markdown-view class="wake-reply-text wake-reply-markdown sent-markdown" [attr.data-nol-teamrun-source-chat]="replyChatId()"
+          [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
           [references]="replyReferences()" (linkOpen)="openReplyLink($event)" (linkMenu)="replyMenu.open($event)" (fileActivate)="openReplyFile($event)" />
       }
     }

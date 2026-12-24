@@ -220,7 +220,7 @@ describe("ReplyLinksService", () => {
     const found = "E:\\first\\docs\\notes.md";
     context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "first/docs", "# Notes", SampleData.timestamp, found).toJson());
 
-    links.showInFolder("D:\\repo\\docs/notes.md", linked);
+    links.showInFolder("D:\\repo\\docs/notes.md", linked.chatId);
 
     await Wait.until(() => expect(context.shownInFolder).toEqual([found]));
   });
@@ -228,14 +228,14 @@ describe("ReplyLinksService", () => {
   it("shows a file in its folder, and reports one it can't show unless its chat was deleted", async () => {
     const user = SampleData.userMessage;
     const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
-    links.showInFolder("/repo/plan.md", user);
+    links.showInFolder("/repo/plan.md", user.chatId);
     await Wait.until(() => expect(context.shownInFolder).toEqual(["/repo/plan.md"]));
     context.showInFolderFailure = "Not shown";
     context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
 
-    links.showInFolder("/repo/gone.md", user);
-    links.showInFolder("/repo/notes.md", other);
+    links.showInFolder("/repo/gone.md", user.chatId);
+    links.showInFolder("/repo/notes.md", other.chatId);
 
     await Wait.until(() => expect(context.shownNotices().map(t => t.text)).toEqual([Resources.formatShowInFolderFailed("notes.md")]));
     expect(context.shownInFolder).toEqual(["/repo/plan.md", "/repo/gone.md", "/repo/notes.md"]);
