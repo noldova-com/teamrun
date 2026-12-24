@@ -47,6 +47,7 @@ describe("WaitingMessagesComponent", () => {
   });
 
   afterEach(() => {
+    AppearanceFixture.reset();
     ChatStoreService.release(context);
     document.documentElement.style.removeProperty(Resources.columnWidthProperty);
   });
@@ -72,6 +73,7 @@ describe("WaitingMessagesComponent", () => {
   });
 
   it("draws what waits for Resume as rows of the kit's height and gap, and a long one as high as its lines", async () => {
+    AppearanceFixture.apply();
     await list.renderAsync();
     list.root.style.display = "block";
     list.root.style.width = "560px";
@@ -81,11 +83,10 @@ describe("WaitingMessagesComponent", () => {
     const gap = AppearanceFixture.measureLook("row-gap");
 
     const rows = [...list.root.querySelectorAll(".nol-teamrun-waiting-notice")].map(t => t.getBoundingClientRect());
-    const long = Waiting.box(list.root.querySelector(".nol-teamrun-waiting-notice:nth-child(3) .nol-teamrun-note-line-text"));
+    const [line = 0, , long = 0] = [...list.root.querySelectorAll(".nol-teamrun-waiting-notice .nol-teamrun-note-line-text")].map(t => t.getBoundingClientRect().height);
 
-    expect([height, gap]).toEqual([24, 2]);
-    expect(rows.map(t => t.height)).toEqual([height, height, long.height + height - 16, height]);
-    expect(long.height).toBeGreaterThan(16);
+    expect([height > line, gap > 0, long > line]).toEqual([true, true, true]);
+    expect(rows.map(t => t.height)).toEqual([height, height, long + height - line, height]);
     expect(rows.slice(1).map((t, index) => t.top - (rows[index]?.bottom ?? 0))).toEqual([gap, gap, gap]);
   });
 

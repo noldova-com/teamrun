@@ -37,7 +37,7 @@ export class DocsShot {
   private static readonly ROWS: string = ".nol-virtual-list-row, .nol-virtual-list-rows";
   private static readonly PICTURES: string = "img, svg, canvas, input, textarea";
   private static readonly LEAST_SPACE: number = 16;
-  private static readonly CHAT: string = "nol-teamrun-history, nol-teamrun-history-message";
+  private static readonly CHAT: string = "nol-teamrun-history, nol-teamrun-history-message, nol-teamrun-work-line";
   private static readonly SIDES: readonly string[] = ["left", "top", "right", "bottom"];
   private static readonly LAST_SIDE: string = "bottom";
   private static readonly SPACE: number = 12;

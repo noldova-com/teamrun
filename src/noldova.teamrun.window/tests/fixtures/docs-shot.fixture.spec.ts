@@ -240,6 +240,7 @@ describe("DocsShot", () => {
         row.textContent = t;
         const slot = document.createElement("div");
         slot.className = "nol-virtual-list-slot";
+        slot.style.paddingInline = "20px";
         slot.append(row);
         return row;
       });
@@ -286,7 +287,7 @@ describe("DocsShot", () => {
       expect(words.map(t => right - t.getBoundingClientRect().right >= 24)).toEqual([true, true, true]);
     });
 
-    it("draws a chat on the chat's own background, so a row that keeps its place has the same one as what is around it", async () => {
+    it("draws a chat, also one that shows only a work line, on the chat's own background, so a row that keeps its place has the same one as what is around it", async () => {
       const row = document.createElement("div");
       row.className = "nol-virtual-list-row";
       const history = document.createElement("nol-teamrun-history");
@@ -298,8 +299,11 @@ describe("DocsShot", () => {
       view.style.backgroundColor = "";
       history.remove();
       await DocsShot.takeAsync("wide-view", framed);
+      const alone = view.style.backgroundColor;
+      framed.append(document.createElement("nol-teamrun-work-line"));
+      await DocsShot.takeAsync("wide-view", framed);
 
-      expect([around, view.style.backgroundColor]).toEqual(["var(--nol-panel)", ""]);
+      expect([around, alone, view.style.backgroundColor]).toEqual(["var(--nol-panel)", "", "var(--nol-panel)"]);
     });
 
     it("draws what has no scale of its own at the double scale the docs show it at, and takes that scale off again", async () => {
