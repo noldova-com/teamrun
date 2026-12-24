@@ -9,6 +9,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import "@noldova/context.core";
+import { Resources as CoreResources, type ILog } from "@noldova/teamrun.core";
 
 import { SavedImage } from "../models/saved-image.js";
 import { Resources } from "../resources.js";
@@ -21,8 +22,8 @@ export class SavedImageFile {
     return Object.isString(path) && isAbsolute(path) && !path.split(Resources.pathSeparatorPattern).some(t => Resources.dotSegments.includes(t));
   }
 
-  public static realPathOf(path: string): string | null {
-    return SavedImageFile.attempt(() => realpathSync(path));
+  public static realPathOf(path: string, log: ILog | null = null): string | null {
+    return SavedImageFile.attempt(() => realpathSync(path), log);
   }
 
   public static isInside(directory: string, path: string): boolean {
@@ -30,7 +31,7 @@ export class SavedImageFile {
     return !isAbsolute(child) && child !== Resources.parentSegment && !child.startsWith(Resources.parentSegment + sep);
   }
 
-  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean): SavedImage | null {
+  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean, log: ILog | null = null): SavedImage | null {
     return SavedImageFile.attempt(() => {
       const found = statSync(target);
       if (!found.isFile())
@@ -43,20 +44,21 @@ export class SavedImageFile {
           return null;
         const bytes = Buffer.alloc(opened.size);
         const data = bytes.subarray(0, readSync(file, bytes, 0, opened.size, 0)).toString(Resources.acpBase64Encoding);
-        const mediaType = ImageDataReader.mediaTypeOf(data);
+        const mediaType = ImageDataReader.signedTypeOf(data);
         return Object.isNull(mediaType) ? null : new SavedImage(path, mediaType, data);
       }
       finally {
         closeSync(file);
       }
-    });
+    }, log);
   }
 
-  private static attempt<T>(action: () => T): T | null {
+  private static attempt<T>(action: () => T, log: ILog | null = null): T | null {
     try {
       return action();
     }
-    catch {
+    catch (error) {
+      log?.write(Resources.formatSavedImageNotRead(CoreResources.formatFailureKind(error)));
       return null;
     }
   }
