@@ -6841,6 +6841,10 @@ export declare class Resources {
   public static readonly claudeStepLimitCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
+  /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
+  public static readonly claudeUpdateCause: string;
+  /** Why TeamRun started Claude Code again: "TeamRun had closed its session". */
+  public static readonly claudeClosedCause: string;
   /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
   public static readonly claudeEndedForSignOut: string;
   /** Why TeamRun started Claude Code again: "it had started without the teammate's memory folder". */
@@ -9951,7 +9955,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /**
    * @inheritdoc
    */
-  public retireProgramsAsync(): Promise<void>;
+  public retireProgramsAsync(replacesFiles: boolean): Promise<void>;
 
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
@@ -11489,10 +11493,21 @@ export declare class ClaudeChat {
    */
   public stop(reason?: string | null): Promise<void>;
 
+  /** Why no turn takes the query any more, as `retire` was first told; `null` while turns may take it. */
+  public get retirement(): string | null;
+
   /**
    * Closes the query as soon as it runs no turn, background task or wake, in place of starting the idle limit; an idle query closes now.
+   * No turn takes it any more: the chat's next one ends it, and its background tasks with it.
+   * @param cause Why, in the words the note and the ended tasks give; the first cause stays.
    */
-  public retire(): void;
+  public retire(cause: string): void;
+
+  /**
+   * Closes the query as soon as it runs no turn, background task or wake, as `retire` does, but turns still take it until then, so an update never
+   * ends its background tasks.
+   */
+  public outdate(): void;
 
   /**
    * Ends the input and closes the query, tolerating one that already ended.

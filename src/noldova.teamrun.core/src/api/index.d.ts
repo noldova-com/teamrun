@@ -999,9 +999,10 @@ export interface IProviderAdapter {
   /**
    * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
    * version installed now. Absent when the adapter keeps none.
+   * @param replacesFiles Whether the update replaces the program's files where they are, as npm does.
    * @returns A promise that resolves once the idle ones are closed.
    */
-  retireProgramsAsync?(): Promise<void>;
+  retireProgramsAsync?(replacesFiles: boolean): Promise<void>;
 
   /**
    * Opens a session again without a message, so that the provider starts the turn of a reminder the session keeps, and keeps the session open for it.
