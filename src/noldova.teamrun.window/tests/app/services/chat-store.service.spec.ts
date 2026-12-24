@@ -294,7 +294,7 @@ describe("ChatStoreService", () => {
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammatePullRequestsChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
@@ -1699,6 +1699,27 @@ describe("ChatStoreService", () => {
 
     expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")])
       .toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
+  });
+
+  it("knows a chat opens at a message from the moment one is to be shown in it until the message is shown, also when it is asked for twice", async () => {
+    const held = new DeferredResponse();
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]).answer(MethodName.MessagePage, () => held.promise);
+    await store.initialize();
+    const opens = (): readonly boolean[] => ["c1", "c2"].map(t => store.opensAtMessage(t));
+    const steps = [opens()];
+
+    const first = store.selectForMessage("c1");
+    steps.push(opens());
+    const others = [store.selectForMessage("c2"), store.selectForMessage("c2")];
+    steps.push(opens());
+    held.resolve(SampleData.page([], false, false).toJson());
+    await first;
+    await Promise.all(others);
+    steps.push(opens());
+    store.focusMessage(new MessageFocus("c2", "m1", 1));
+    steps.push(opens());
+
+    expect(steps).toEqual([[false, false], [true, false], [false, true], [false, false], [false, true]]);
   });
 
   it("keeps the chat selected last, and its project, when the held load of a chat selected before it ends later", async () => {

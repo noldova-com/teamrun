@@ -223,7 +223,7 @@ test("the browser page's shots of ad blocking: Site details with what was blocke
   try {
     await StoredFilters.writeAsync(app.dataFolder, News.RULES);
     const scene = new DocsScene().tools(News.ASK, [new DocsTool("browser_navigate", { url: `${News.ORIGIN}/` })], News.ANSWER);
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     await DocsTeam.seedAsync(app, page, scene);
     await app.nameLocalSitesAsync(News.SITES);
     const settings = page.locator("nol-settings");
@@ -271,7 +271,7 @@ test("the browser page's shots: a chat with its Browser page in a tab of its own
   try {
     const scene = new DocsScene().tools(Browser.ASK,
       [new DocsTool("browser_navigate", { url: `${Browser.ORIGIN}/` }), new DocsTool("browser_snapshot", {})], Browser.ANSWER);
-    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     const team = await DocsTeam.seedAsync(app, page, scene);
     await app.nameLocalSitesAsync(Browser.ORIGIN);
     const settings = page.getByRole("tab", { name: "Settings", exact: true });
@@ -314,7 +314,7 @@ test("the browser page's shots of the person's own tab: the list under the addre
   const server = await Trails.serveAsync();
   try {
     await StoredFilters.writeAsync(app.dataFolder, News.RULES);
-    const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync({}, [], DocsScene.SHOT_SWITCHES);
     const folder = path.join(app.work, "downloads");
     await app.electronApp.evaluate(({ app: electron }, place) => electron.setPath("downloads", place), folder);
     await app.nameLocalSitesAsync(Trails.ORIGIN);
@@ -374,7 +374,7 @@ test("the browser page's shots of what the person keeps: the bookmarks, in a fol
   const server = await Kept.serveAsync();
   try {
     await StoredFilters.writeAsync(app.dataFolder, News.RULES);
-    const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync({}, [], DocsScene.SHOT_SWITCHES);
     await app.nameLocalSitesAsync([...new Set(Kept.PLACES.map(t => t.origin))].join(","));
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");

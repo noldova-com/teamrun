@@ -28,7 +28,7 @@ class GitDiff {
   public static readonly FORMAT_AFTER: string = "export const locale = \"en-GB\";\n";
 
   public static async openAsync(app: TeamRunApp, hasStaged: boolean): Promise<Page> {
-    const page = await app.openChatAsync(new DocsScene().variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+    const page = await app.openChatAsync(new DocsScene().variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
     const repository = GitRepository.create(app.work);
     mkdirSync(path.join(repository.folder, GitDiff.FOLDER), { recursive: true });
     repository.write(`${GitDiff.FOLDER}/${GitDiff.FILE}`, GitDiff.BEFORE);

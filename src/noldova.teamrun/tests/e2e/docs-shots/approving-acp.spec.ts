@@ -21,7 +21,7 @@ class ApprovingAcp {
 
 test("the approving page's ACP shot: an added ACP agent's Run a command card with its folder, its variable, Run once and Don't run", async ({ app }) => {
   const pids = path.join(app.work, "fork.pid");
-  const page = await app.startAsync({}, [], DocsScene.SCALE_SWITCHES);
+  const page = await app.startAsync({}, [], DocsScene.SHOT_SWITCHES);
   const providers = page.locator("nol-teamrun-providers-view");
   await expect(providers.getByRole("note", { name: "Welcome to TeamRun" })).toBeVisible({ timeout: 60_000 });
 

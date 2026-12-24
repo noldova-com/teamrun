@@ -84,6 +84,17 @@ export class TimeFormatService {
     return WrittenTime.rewrite(text, WrittenTime.ofPayload(payload), t => ProtocolResources.formatWrittenTime(this.timeOn(t.at, writtenAt), t.isOn(writtenAt)));
   }
 
+  public upcoming(at: string | number, now: number): string {
+    const time = new Date(at);
+    const today = new Date(now);
+    const dayAhead = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+    if (time.toDateString() === today.toDateString())
+      return this.time(at);
+    if (time < today || time >= dayAhead(Resources.daysPerWeek))
+      return this.shortDateTime(at);
+    return time < dayAhead(2) ? Resources.formatTomorrow(this.time(at)) : Resources.formatDayAndTime(DatePattern.format(time, Resources.shortWeekdayToken), this.time(at));
+  }
+
   public weekdayTime(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.weekdayTimePattern());
   }

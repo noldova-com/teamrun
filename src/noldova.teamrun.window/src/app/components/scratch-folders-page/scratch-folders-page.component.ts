@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, type Signal, type WritableSignal, computed, effect, inject, signal } from "@angular/core";
+import { Component, DestroyRef, ElementRef, type Signal, type WritableSignal, computed, effect, inject, signal, viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -42,6 +42,7 @@ export class ScratchFoldersPageComponent {
   protected readonly isRead: WritableSignal<boolean> = signal(false);
   protected readonly limit: WritableSignal<number> = signal(Resources.scratchChatLimit);
   private readonly sizes: WritableSignal<ReadonlyMap<string, ChatScratchSize>> = signal(new Map());
+  private readonly chats: Signal<ElementRef<HTMLElement>> = viewChild.required("chats", { read: ElementRef });
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly catalog: OrganizationCatalog = OrganizationCatalog.of(this.context);
@@ -76,6 +77,10 @@ export class ScratchFoldersPageComponent {
 
   protected retry(): void {
     void this.readAsync();
+  }
+
+  protected focusChats(): void {
+    this.chats().nativeElement.focus();
   }
 
   protected open(row: ScratchChatRow): void {

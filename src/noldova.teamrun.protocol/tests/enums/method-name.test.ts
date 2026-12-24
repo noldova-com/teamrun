@@ -69,6 +69,7 @@ export class MethodNameTests {
     Assert.areEqual("UnusedFilesRead", MethodName.UnusedFilesRead);
     Assert.areEqual("UnusedFilesClean", MethodName.UnusedFilesClean);
     Assert.areEqual("UnusedCheckpointsList", MethodName.UnusedCheckpointsList);
+    Assert.areEqual("UnusedCheckpointsDelete", MethodName.UnusedCheckpointsDelete);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
@@ -131,6 +132,8 @@ export class MethodNameTests {
     Assert.areEqual("ComputerUseGrantList", MethodName.ComputerUseGrantList);
     Assert.areEqual("ComputerUseGrantRevoke", MethodName.ComputerUseGrantRevoke);
     Assert.areEqual("WaitingMessageAdd", MethodName.WaitingMessageAdd);
+    Assert.areEqual("ReminderList", MethodName.ReminderList);
+    Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
     Assert.areEqual("WaitingMessageList", MethodName.WaitingMessageList);
     Assert.areEqual("WaitingMessageEdit", MethodName.WaitingMessageEdit);
     Assert.areEqual("WaitingMessageRemove", MethodName.WaitingMessageRemove);

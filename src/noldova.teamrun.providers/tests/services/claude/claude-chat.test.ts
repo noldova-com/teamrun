@@ -100,6 +100,13 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async letsAPromptRunBeforeItsFirstTurn(): Promise<void> {
+    const chat = new ClaudeChat(new ClaudeLaunch(), 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
+
+    Assert.isFalse(await chat.refusesPromptAsync("s-cron", "Check the runs."));
+  }
+
+  @TestMethod
   public async interruptsTheTurnButLeavesTheChatsTasksRunning(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

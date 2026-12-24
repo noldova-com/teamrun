@@ -26,7 +26,7 @@ class Messages {
 test("the home, messages and permissions pages' shots: two answers, an @mention, a quoted answer, the Permissions menu and two waiting messages", async ({ app }) => {
   const scene = new DocsScene().reply(Messages.BUILD, Messages.BUILT).reply(Messages.REVIEW, Messages.REVIEWED)
     .command(Messages.TESTS, "npm test", "The tests pass.");
-  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
   scene.variablesIn(app.work);
 

@@ -32,6 +32,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   [Find a page you visited](browser.md#find-a-page-you-visited) says how to remove them.
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
   Files the database has no record of, such as a chat's after an older copy of the database is put back, stay in TeamRun's data folder until you remove them.
+  Settings lists them under [Files without a chat](settings.md#files-without-a-chat).
 - **Earlier copies:** deleted data can stay in the database file's free space until it's written over, and in its backups until newer ones replace them.
   With the daily backup, that is a day or so while TeamRun runs, or longer while an older one is kept because part of a message is missing; turned off, the last daily one stays until you delete it.
 

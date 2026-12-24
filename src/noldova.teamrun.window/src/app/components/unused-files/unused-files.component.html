@@ -41,6 +41,10 @@ LICENSE file in the root directory of this source tree.
                   <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRowAction(resources.scratchShowContentsLabel, row.label)"
                     (click)="open(kind)">{{ resources.scratchShowContentsLabel }}</button>
                 }
+                @if (row.checkpoints; as checkpoints) {
+                  <button type="button" nol-button [variant]="secondary" attr.aria-label="{{ resources.unusedCheckpointsDeleteLabel }} {{ row.label }} {{ row.path }}"
+                    [attr.aria-disabled]="deleting().has(row.id)" (click)="askDelete(checkpoints)">{{ resources.unusedCheckpointsDeleteLabel }}</button>
+                }
               </td>
             </tr>
           }
@@ -54,4 +58,9 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   </section>
+}
+@if (notice(); as message) {
+  <div class="nol-teamrun-error nol-teamrun-unused-notice" role="alert">
+    <span class="nol-teamrun-error-text">{{ message }}</span>
+  </div>
 }

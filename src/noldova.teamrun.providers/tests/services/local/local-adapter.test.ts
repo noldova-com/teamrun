@@ -20,6 +20,7 @@ import { AppServerClientInfo, ForkUnavailableException, LocalAdapter, ProcessCom
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { CleanUp } from "../../fixtures/clean-up.fixture.js";
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture.js";
@@ -771,9 +772,7 @@ export class LocalAdapterTests {
   @TestMethod
   public async checksThatItsServerAnswersAndFailsATurnPlainlyWhenItDoesntAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync();
-    const gone = await LocalChatServer.start();
-    const address = gone.address;
-    await gone[Symbol.asyncDispose]();
+    const { address } = ClosedPort;
     const down = turn.providerAt(address);
     const reason = `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;
 
@@ -2169,14 +2168,14 @@ export class LocalAdapterTests {
   @TestMethod
   public async closesATurnsServerAndFoldersWhenItsProgramsDoNotClose(): Promise<void> {
     const turn = await LocalTurn.startAsync();
-    const { address } = turn.server;
+    const wasListening = turn.server.isListening;
     const failure = new Error("llama-server still runs.");
     turn.starter.closedAsync = () => Promise.reject(failure);
 
     const thrown = await Assert.throwsAsync(() => turn[Symbol.asyncDispose](), Error);
 
     Assert.isTrue(failure === thrown);
-    await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
+    Assert.areEqual("true,false", [wasListening, turn.server.isListening].join());
     Assert.areEqual("false,false", [turn.directory.path, turn.models.path].map(t => String(existsSync(t))).join());
   }
 }

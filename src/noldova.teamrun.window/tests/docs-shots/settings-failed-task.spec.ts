@@ -14,6 +14,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
@@ -65,8 +66,8 @@ describe("the settings page's folded failed background task docs shot", () => {
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
-    await Wait.until(() => expect(element().querySelector(".tasks-toggle")).not.toBeNull());
-    element().querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    await Wait.until(() => expect(element().querySelector(".tasks-finished .tasks-toggle")).not.toBeNull());
+    Required.of(element().querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")).click();
     await Wait.until(() => expect(row("npm test")?.querySelector(".nol-tool-call-hidden-text")?.textContent).toContain("Failed"));
     expect(row("npm test")?.querySelector(".nol-tool-call-quiet-toggle")?.getAttribute("aria-expanded")).toBe("false");
     await Wait.until(() => expect(row("npm run dev")).toBeDefined());

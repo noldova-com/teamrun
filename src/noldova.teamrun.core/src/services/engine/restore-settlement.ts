@@ -81,7 +81,7 @@ export class RestoreSettlement {
   private async settleRemindersAsync(restoredFrom: Date, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
     const now = this.timer.now();
     const lines: PlacedMessage[] = [];
-    for (const reminder of (await this.reminders.listAsync(transaction)).filter(t => t.dueAt <= now).toSorted((t, u) => t.dueAt - u.dueAt)) {
+    for (const reminder of (await this.reminders.waitingAsync(transaction)).filter(t => t.dueAt <= now).toSorted((t, u) => t.dueAt - u.dueAt)) {
       const source = await this.services.messages.findAsync(reminder.sourceMessageId, transaction)
         ?? await this.services.messages.findAsync(reminder.setByMessageId, transaction);
       await this.reminders.moveOnAsync(reminder, now, transaction);

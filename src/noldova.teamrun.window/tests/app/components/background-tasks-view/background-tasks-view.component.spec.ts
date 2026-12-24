@@ -70,7 +70,7 @@ describe("BackgroundTasksViewComponent", () => {
   const row = (command: string): HTMLElement =>
     [...element().querySelectorAll<HTMLElement>(".task")].find(t => t.querySelector(".nol-tool-call-title")?.textContent?.trim() === command) as HTMLElement;
   const cancel = (command: string): HTMLButtonElement => row(command).querySelector(".nol-tool-call-cancel") as HTMLButtonElement;
-  const toggle = (): HTMLButtonElement => element().querySelector(".tasks-toggle") as HTMLButtonElement;
+  const toggle = (): HTMLButtonElement => element().querySelector(".tasks-finished .tasks-toggle") as HTMLButtonElement;
   const deletes = (): HTMLButtonElement => element().querySelector(".tasks-delete") as HTMLButtonElement;
   const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-dialog");
   const answerDelete = async (selector: string = ".nol-teamrun-confirm"): Promise<void> => {
@@ -176,11 +176,11 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev", "npm test -- --watch"]));
     expect([toggle().getAttribute("aria-expanded"), titles(finished())]).toEqual(["false", []]);
     expect([...element().querySelectorAll("[role='heading']")].map(t => [t.textContent?.replace(/\s+/g, ""), t.getAttribute("aria-level")]))
-      .toEqual([["Running2", "3"], [`Finished2${Resources.collapsedIcon}`, "3"]]);
+      .toEqual([[`Running2${Resources.expandedIcon}`, "3"], [`Finished2${Resources.collapsedIcon}`, "3"]]);
     await openFinished();
     expect(titles(finished())).toEqual(["false", "make"]);
     expect([running(), finished()].map(t => t.getAttribute("aria-labelledby")).map(t => element().querySelector(`#${t}`)?.textContent?.replace(/\s+/g, "")))
-      .toEqual(["Running2", `Finished2${Resources.expandedIcon}`]);
+      .toEqual([`Running2${Resources.expandedIcon}`, `Finished2${Resources.expandedIcon}`]);
     expect(titles(element()).map(t => stateOf(t))).toEqual(["Running", "Running", `Failed, ${Resources.formatExitCode(1)}`, "Worked"]);
     expect(texts(".nol-tool-call-quiet-time")).toEqual(["1m 05s", "5.0s", "20s", "20s"]);
     expect([...element().querySelectorAll(".nol-tool-call-cancel")].map(t => t.getAttribute("aria-label")))
@@ -592,7 +592,7 @@ describe("BackgroundTasksViewComponent", () => {
     context.emit(EventName.BackgroundTaskUpdated, tasks[0]!.withEnd(BackgroundTaskStatus.Completed, 0, at(0)).toJson());
     await settle();
     expect([toggle().getAttribute("aria-expanded"), titles(finished()), texts(".tasks-count", finished())]).toEqual(["false", [], ["3"]]);
-    expect(texts(".tasks-twistie")).toEqual([Resources.collapsedIcon]);
+    expect(texts(".tasks-finished .tasks-twistie")).toEqual([Resources.collapsedIcon]);
     expect(deletes().disabled).toBe(false);
 
     toggle().focus();
@@ -685,32 +685,32 @@ describe("BackgroundTasksViewComponent", () => {
     let next: () => Promise<JsonValue> = () => Promise.reject(new Error("The runtime is busy."));
     await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 11) : next());
     const store = BackgroundTaskStoreService.of(context);
-    const more = (): HTMLButtonElement => finished().querySelector<HTMLButtonElement>(".tasks-more")!;
+    const isOff = (): boolean => moreButton().getAttribute("aria-disabled") === "true";
     await Wait.until(() => expect(titles(finished())).toHaveLength(10));
 
-    more().click();
+    moreButton().click();
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([["The runtime is busy."], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([["The runtime is busy."], 10, false]);
     next = () => Promise.reject("The runtime is still busy.");
-    more().click();
+    moreButton().click();
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([["The runtime is still busy."], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([["The runtime is still busy."], 10, false]);
 
     const stale: { reject: (error: Error) => void } = { reject: () => undefined };
     next = () => new Promise((_, reject) => { stale.reject = reject; });
-    more().click();
+    moreButton().click();
     await settle();
     await store.loadMore(SampleData.conversation.id);
-    expect([texts(".tasks-error"), more().disabled, context.count(MethodName.BackgroundTaskList)]).toEqual([[], true, 4]);
+    expect([texts(".tasks-error"), isOff(), context.count(MethodName.BackgroundTaskList)]).toEqual([[], true, 4]);
     context.emit(EventName.StateInvalidated, null);
     await settle();
     stale.reject(new Error("The runtime stopped."));
     await settle();
-    expect([texts(".tasks-error"), titles(finished()).length, more().disabled]).toEqual([[], 10, false]);
+    expect([texts(".tasks-error"), titles(finished()).length, isOff()]).toEqual([[], 10, false]);
 
     const late = new DeferredResponse();
     next = () => late.promise;
-    more().click();
+    moreButton().click();
     await settle();
     context.emit(EventName.ChatDeleted, new ChatIdParams(SampleData.conversation.id).toJson());
     late.resolve(SampleData.tasks([task("o0", "old 0", BackgroundTaskStatus.Completed, 0, -200, -150)]));
@@ -1074,6 +1074,26 @@ describe("BackgroundTasksViewComponent", () => {
       expect([titles(finished()).at(-1), texts(".tasks-error"), context.count(MethodName.BackgroundTaskList)]).toEqual([`old ${shownRows + 9 - count}`, [], 4]);
     });
 
+  it("keeps the focus on Show more while a page loads and after it failed, and asks once though it's pressed twice", async () => {
+    tasks = finishedJobs(10);
+    const pages = new HeldAnswers();
+    await create(undefined, t => Object.isNull(BackgroundTaskListParams.fromJson(t).afterTaskId) ? SampleData.tasks(tasks, true, 40) : pages.next());
+    await Wait.until(() => expect(titles(finished())).toHaveLength(10));
+    const more = moreButton();
+
+    more.focus();
+    more.click();
+    await settle();
+    more.click();
+    await settle();
+    expect([document.activeElement === more, more.getAttribute("aria-disabled"), pages.count]).toEqual([true, "true", 1]);
+    pages.reject(0, new Error("The runtime is busy."));
+    await Wait.until(() => expect(texts(".tasks-error")).toEqual(["The runtime is busy."]));
+    await settle();
+
+    expect([document.activeElement === more, more.getAttribute("aria-disabled")]).toEqual([true, null]);
+  });
+
   it("gives the focus to the first older task though a newer one ended while its page loaded, and leaves a focus the person moved", async () => {
     tasks = finishedJobs(10);
     const pages = new HeldAnswers();
@@ -1147,7 +1167,7 @@ describe("BackgroundTasksViewComponent", () => {
     expect([titles(finished()).at(-1), element().contains(document.activeElement)]).toEqual(["job 4", false]);
   });
 
-  it.each([[".tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
+  it.each([[".tasks-finished .tasks-toggle", true], [".tasks-delete", true], [".tasks-more", true], [".tasks-finished .tasks-toggle", false], [".tasks-delete", false], [".tasks-more", false]])(
     "moves the focus from %s to what remains once Finished leaves, with a running task: %s", async (selector, runs) => {
       const followed = followSetting(Resources.showFinishedTasksSetting, true);
       tasks = [...runs ? [task("live", "live", BackgroundTaskStatus.Running, null, -20, null)] : [], ...finishedJobs(12)];
@@ -1892,7 +1912,7 @@ describe("BackgroundTasksViewComponent", () => {
       for (const [above, below] of [[0, 1], [2, 3], [3, 4]] as const)
         AppearanceFixture.expectPixels(box(rows[below]!).top - box(rows[above]!).bottom, 0);
       if (forcedColors === "none") {
-        const twistie = one(".tasks-twistie");
+        const twistie = one(".tasks-twistie", toggle());
         const looks = (name: string): string => AppearanceFixture.readColor(FixtureTheme.theme, mode, name);
         const still = [getComputedStyle(toggle()).backgroundColor, getComputedStyle(toggle()).color];
         expect(getComputedStyle(twistie).color).toBe(looks("text-muted"));

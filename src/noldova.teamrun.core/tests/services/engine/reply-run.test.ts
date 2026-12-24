@@ -76,6 +76,16 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async letsEveryReminderThroughWithNothingThatKeepsTheCancelledOnes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("reminded-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+
+    Assert.isFalse(await run.refusesReminderAsync(["Check the runs"]));
+  }
+
+  @TestMethod
   public async showsTheAccountARunningReplyMovedToOnceItsRunStartsAndRepeatsNothingWithoutAMove(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

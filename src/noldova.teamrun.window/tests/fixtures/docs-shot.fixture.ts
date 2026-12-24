@@ -99,6 +99,8 @@ export class DocsShot {
       const bottom = Math.ceil(element.getBoundingClientRect().bottom);
       if (bottom > window.innerHeight)
         await DocsShot.growAsync(window.innerWidth, bottom);
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
+      await HistoryView.renderedFrameAsync();
       for (const look of DocsShot.LOOKS) {
         AppearanceFixture.apply(DefaultTheme.theme, look.mode);
         await DocsShot.drawnAsync(look, isAtEnd);

@@ -111,21 +111,23 @@ export class McpHttpEndpointTests {
 
   @TestMethod
   public async listensOnlyOnTheLoopbackAddressOnAPortTheSystemPicksUntilItCloses(): Promise<void> {
-    const first = new McpHttpEndpoint(new RecordingLines());
+    const server = createServer();
+    const first = new McpHttpEndpoint(new RecordingLines(), server);
     const second = new McpHttpEndpoint(new RecordingLines());
     await new McpHttpEndpoint(new RecordingLines()).closeAsync();
 
     const firstUrl = await first.listenAsync();
     const secondUrl = await second.listenAsync();
+    const wasListening = server.listening;
     await first.closeAsync();
     await first.closeAsync();
-    const closed = await McpHttpEndpointTests.failure(firstUrl);
+    const isListening = server.listening;
     await second.closeAsync();
 
     Assert.isTrue(/^http:\/\/127\.0\.0\.1:[1-9]\d*\/mcp$/.test(firstUrl), firstUrl);
     Assert.isTrue(/^http:\/\/127\.0\.0\.1:[1-9]\d*\/mcp$/.test(secondUrl), secondUrl);
     Assert.areNotEqual(firstUrl, secondUrl);
-    Assert.areEqual("ECONNREFUSED", closed);
+    Assert.areEqual("true,false", [wasListening, isListening].join());
   }
 
   @TestMethod
@@ -227,7 +229,7 @@ export class McpHttpEndpointTests {
     });
   }
 
-  private static async failure(url: string, headers: OutgoingHttpHeaders = {}): Promise<string> {
+  private static async failure(url: string, headers: OutgoingHttpHeaders): Promise<string> {
     try {
       await McpHttpEndpointTests.send(url, "POST", headers);
     }

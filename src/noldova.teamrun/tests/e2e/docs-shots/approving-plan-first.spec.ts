@@ -20,7 +20,7 @@ class ApprovingPlanFirst {
 }
 
 test("the approving page's Plan first shot: a cancelled Codex reply whose step says TeamRun stopped it", async ({ app }) => {
-  const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
+  const page = await app.openChatAsync({}, [], DocsScene.SHOT_SWITCHES);
   await expect(page.locator("nol-teamrun-conversation-members .nol-teamrun-member")).toHaveCount(1, { timeout: 60_000 });
 
   await app.sendAsync(`${CodexDouble.HOLD_PREFIX}${ApprovingPlanFirst.WORKING}`);

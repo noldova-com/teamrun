@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { StorageList } from "@noldova/checkpoints.protocol";
+import type { DeleteFolderResult, DeleteStorageRequest, StorageList } from "@noldova/checkpoints.protocol";
 
 export interface ICheckpointStorage {
   storageAsync(signal?: AbortSignal): Promise<StorageList>;
+  deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }

@@ -85,6 +85,7 @@ import { OpenFilePart } from "../../models/open-file-part";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
 import { RowModels } from "../../models/row-models";
+import { RunWords } from "../../models/run-words";
 import { SentMessage } from "../../models/sent-message";
 import { SingleStep } from "../../models/single-step";
 import type { SourceRows } from "../../models/source-rows";
@@ -135,6 +136,7 @@ export abstract class MessageRowRules {
 
   protected readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   protected readonly formatter: FormatterService = inject(FormatterService);
+  private readonly runWords: RunWords = new RunWords(this.formatter);
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
@@ -541,12 +543,13 @@ export abstract class MessageRowRules {
     && (this.groupHasActivity() || this.message().author === MessageAuthor.Provider && !this.workedWithoutSteps()));
   private readonly workedWithoutSteps: Signal<boolean> = computed(() => !Object.isNull(this.message().startedAt)
     && Object.isNull(this.groupLive()));
-  protected readonly yieldsTime: Signal<boolean> = computed(() => {
+  protected readonly yieldsButtons: Signal<boolean> = computed(() => {
     const pointed = this.groupActivity?.pointedId() ?? null;
-    return !Object.isNull(pointed) && pointed !== this.message().id;
+    return !Object.isNull(pointed) && pointed !== this.rowKey();
   });
+  protected readonly yieldsTime: Signal<boolean> = computed(() => this.yieldsButtons() && this.groupActivity?.pointedId() !== Resources.otherRowId);
   protected readonly showsFooter: Signal<boolean> = computed(() => ChatDetails.footerAlways()
-    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers()) === true);
+    || this.isSharing() && this.holdsTools() && this.groupActivity?.isApproached(this.sharers(), this.joinedStart()) === true);
   protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly);
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
   protected readonly liveOwnStep: Signal<ActivityEntry | null> = computed(() => {
@@ -738,6 +741,7 @@ export abstract class MessageRowRules {
     new RowClass(Resources.nameActiveRowClass, this.isNameActive()),
     new RowClass(Resources.waitsForTurnRowClass, this.waitsForTurn()),
     new RowClass(Resources.foldsLineRowClass, this.isFolded()),
+    new RowClass(Resources.yieldsButtonsRowClass, this.yieldsButtons()),
     new RowClass(Resources.yieldsTimeRowClass, this.yieldsTime())
   ]));
   private readonly isPlain: Signal<boolean> = computed(() => Object.isUndefined(this.currentPart()) && !this.isActive() && this.status() !== Status.Streaming
@@ -862,9 +866,8 @@ export abstract class MessageRowRules {
   }
 
   protected runSummaryOf(segment: ReplySegment): string {
-    const entries = this.stepsIn(segment);
     return this.singleStepIn(segment.key)?.textOf(this.isRunOpen(segment.key))
-      ?? this.formatter.activitySummary(entries, null, this.formatter.sentOf(this.message(), entries), this.store.teammates());
+      ?? this.runWords.of(this.message(), segment.key, this.stepsIn(segment), this.store.teammates());
   }
 
   private singleStepsOf(segment: ReplySegment): readonly SingleStep[] {

@@ -54,6 +54,7 @@ import { ProjectsLayoutService } from "./services/projects-layout.service";
 import { PushedPullRequests } from "./services/pushed-pull-requests";
 import { SubAgentsBadge } from "./services/sub-agents-badge";
 import { TitleModelOptions } from "./services/title-model-options";
+import { ReminderStoreService } from "./services/reminder-store.service";
 import { TimeFormatService } from "./services/time-format.service";
 import { TeamRunSearchSources } from "./services/teamrun-search-sources";
 import { TeammateStatusStoreService } from "./services/teammate-status-store.service";
@@ -208,6 +209,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatPageAction.release(this.activeContext);
       PageDocuments.release(this.activeContext);
       BackgroundTaskStoreService.release(this.activeContext);
+      ReminderStoreService.release(this.activeContext);
       OrganizationStoreService.release(this.activeContext);
       OrganizationLayoutService.release(this.activeContext);
       OrganizationFlowService.release(this.activeContext);

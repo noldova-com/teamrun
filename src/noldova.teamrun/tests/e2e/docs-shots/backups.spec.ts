@@ -56,13 +56,13 @@ class Backups {
 test("the settings and troubleshooting pages' shots of the daily backup: its row in Settings, and the card that offers to restore it", async ({ app }) => {
   test.setTimeout(600_000);
   const scene = new DocsScene();
-  const first = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const first = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   await DocsTeam.seedAsync(app, first, scene);
   await ChatDocks.collapseDockAsync(first, "Right");
   await Backups.quitAsync(app);
   Backups.clear(app);
 
-  const page = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const page = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   await expect.poll(() => Backups.count(app), TeamRunApp.pollOf(120_000)).toBe(1);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await TeamRunApp.chooseSettingsPageAsync(page, "TeamRun");
@@ -73,7 +73,7 @@ test("the settings and troubleshooting pages' shots of the daily backup: its row
   await Backups.quitAsync(app);
   Backups.damage(app);
 
-  const damaged = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
+  const damaged = await app.startAsync(scene.variablesIn(app.work), [], DocsScene.SHOT_SWITCHES);
   const card = damaged.locator("nol-module-failure-card:visible").first();
   await expect(card.getByRole("button", { name: /^Restore the backup of .*\d/u })).toBeVisible({ timeout: 60_000 });
   await damaged.getByRole("button", { name: "Maximize the left dock", exact: true }).click();

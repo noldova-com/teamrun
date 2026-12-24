@@ -29,6 +29,7 @@ It shows at once, and its sign-in follows; you can add it before that.
 The arrow after its title folds the section away, and TeamRun keeps it folded, as it does the sidebar's sections.
 
 In the Add provider dialog, which the composer and a provider's **Edit…** open, a kind with no provider yet and nothing found on this computer also offers **Get a subscription**; Pi and Antigravity don't.
+While a provider installs there, **Close** closes the dialog and the install goes on; only the install's own **Cancel** stops it.
 
 ### When you install it yourself
 
@@ -172,6 +173,9 @@ What runs isn't stopped for an update:
 - **A provider npm installs** has its files replaced where they are, so its new replies wait until npm is done, and say so.
 - **The others** update beside the version in use.
   A reply keeps the version it started with, and the next one takes the new version.
+
+A Claude Code chat with background tasks keeps the version it started with until they end, and your next message then starts the new version.
+Only on Windows, when npm installed Claude Code, your next message ends those tasks, and the reply says that the update did.
 
 When an update fails, the version you had stays in use.
 A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
@@ -360,8 +364,9 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
 
 - **Install:** you install fx with fx's own install command; on macOS and Linux, **Install** runs it in TeamRun's terminal.
   fx has no Windows build yet, so on Windows it stays not found.
-- **Your own fx:** TeamRun runs the fx you installed, with its sign-in, settings, saved sessions and MCP servers.
+- **Your own fx:** TeamRun runs the fx you installed, with its sign-in, settings and saved sessions.
   So TeamRun takes one fx provider per computer.
+- **Your fx's MCP servers:** fx's teammates use them while [fx's switch](mcp-servers.md#your-providers-own-servers) is on.
 - **Sign in:** **Sign in** runs `fx login` in a terminal, which signs in your own fx.
 - **Update:** updates are yours, with `fx upgrade`.
 

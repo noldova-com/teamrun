@@ -116,6 +116,8 @@ export class ClaudeChat {
   private compaction: Deadline | null = null;
   private reminding: Deadline | null = null;
   private readonly reminders: ClaudeReminders = new ClaudeReminders();
+  private readonly sentPrompts: Set<string> = new Set();
+  private refusedReminders: number = 0;
   public readonly openedAt: number;
   private readyAt: number;
   private readonly resumedId: string | null;
@@ -618,6 +620,13 @@ export class ClaudeChat {
     }
     this.discarding = false;
     this.unstarted.stop();
+    if (this.refusedReminders > 0 && unstamped && message.type === Resources.resultMessageType && ClaudeChat.isEmpty(message)
+      && Object.isNull(this.replying) && !this.waking) {
+      this.refusedReminders -= 1;
+      this.currentSessionId = message.session_id;
+      await this.afterTurnAsync(query);
+      return;
+    }
     if (message.type !== Resources.resultMessageType)
       this.steering.noteFrame(message);
     if (message.type === Resources.userMessageType && ClaudeTurn.isDetached(message.tool_use_result))
@@ -719,6 +728,8 @@ export class ClaudeChat {
     this.changeToolGate();
     this.rateLimit = null;
     const pending = this.pending;
+    if (Object.isNull(pending))
+      this.sentPrompts.clear();
     if (!Object.isNull(pending) && !Object.isNull(pending.held) && !Object.isNull(query)) {
       const held = pending.held;
       pending.held = null;
@@ -1470,6 +1481,21 @@ export class ClaudeChat {
       });
   }
 
+  public async refusesPromptAsync(sessionId: string, prompt: string): Promise<boolean> {
+    if (this.sentPrompts.has(prompt.trim()))
+      return false;
+    try {
+      const isRefused = await this.listener?.refusesReminderAsync?.(ClaudeReminders.promptsOf(prompt)) ?? false;
+      if (isRefused)
+        this.refusedReminders += 1;
+      return isRefused;
+    }
+    catch (error) {
+      this.diagnostics.write(Resources.formatClaudeReminderNotChecked(sessionId, this.diagnostics.describe(error)));
+      return false;
+    }
+  }
+
   private async keepRemindersAsync(sessionId: string, isWhole: boolean, note: () => boolean): Promise<void> {
     try {
       if (note())
@@ -1573,8 +1599,16 @@ export class ClaudeChat {
     return true;
   }
 
+  private noteSent(message: SDKUserMessage): void {
+    const content = message.message.content;
+    const texts = typeof content === "string" ? [content] : content.flatMap(t => t.type === Resources.textBlockType ? [t.text] : []);
+    for (const text of texts)
+      this.sentPrompts.add(text.trim());
+  }
+
   private send(message: SDKUserMessage): void {
     this.idleReported = false;
+    this.noteSent(message);
     this.input.push(message);
   }
 
@@ -1583,6 +1617,7 @@ export class ClaudeChat {
     pending.isSent = true;
     pending.turn.markSent();
     pending.followsTask = this.ended.length > 0;
+    this.noteSent(message);
     this.input.push(message, () => pending.markWritten());
   }
 
