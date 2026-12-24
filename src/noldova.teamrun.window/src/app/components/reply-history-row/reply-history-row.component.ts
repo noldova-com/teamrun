@@ -11,7 +11,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
 
 import "@noldova/context.core";
 import {
-  type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary, type Teammate
+  type FileChangeSummary, FileChangeReader, type FileEdit, type Message, type PermissionPayload, ReplyPanel, type ReplyPlan, type ReplySummary, type Teammate
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -31,9 +31,12 @@ import {
 } from "@noldova/ui.components.angular";
 
 import type { ActivityEntry } from "../../models/activity-entry";
+import { MessageHeaders } from "../../models/message-headers";
+import type { ModelCatalog } from "../../models/model-catalog";
 import type { ReplyExpansion } from "../../models/reply-expansion";
 import { TakenChanges } from "../../models/taken-changes";
 import { Resources } from "../../../resources";
+import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -54,7 +57,7 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 @Component({
   selector: "nol-teamrun-reply-history-row",
   imports: [ActivityBlockComponent, ButtonComponent, CheckpointNoteComponent, EditedFilesComponent, FileMenuComponent, MessageComponent, MessageSlotDirective, PlanCardComponent],
-  providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
+  providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ClippedContentService.provider, ReplyLinksService],
   host: { "[class.nol-teamrun-reply-plan-row]": "panel() === planPanel" },
   templateUrl: "./reply-history-row.component.html",
   styleUrls: ["../note-line.css", "./reply-history-row.component.css"]
@@ -68,6 +71,7 @@ export class ReplyHistoryRowComponent {
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, inject(BackgroundTaskStoreService));
   private readonly details: WritableSignal<Message | null> = signal(null);
   private loaded: ReplySummary | null = null;
   private pending: Promise<boolean> | null = null;
@@ -94,6 +98,12 @@ export class ReplyHistoryRowComponent {
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
+  protected readonly isPartial: Signal<boolean> = computed(() => Object.isNull(this.details()));
+  protected readonly isAsking: Signal<boolean> = computed(() => this.headers.isAsking(this.message()));
+  protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => this.headers.askersOf(this.message()));
+  protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.headers.askedOf(this.message()));
+  protected readonly catalog: Signal<ModelCatalog | undefined> = computed(() => this.store.loadedCatalogOf(this.message()));
+  protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;
   protected readonly entries: Signal<readonly ActivityEntry[]> = computed(() => this.formatter.activity(this.message()));
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
@@ -209,6 +219,10 @@ export class ReplyHistoryRowComponent {
 
   protected openFile(target: string): void {
     this.links.openFile(target, this.message(), this.rootPath());
+  }
+
+  protected showChatPage(): void {
+    this.links.showChatPage(this.message().chatId);
   }
 
   protected retryClipped(): void {

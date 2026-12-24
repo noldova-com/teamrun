@@ -51,7 +51,6 @@ import { RowWords } from "../row-words";
   selector: "nol-teamrun-activity-block",
   imports: [ButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, PlanComponent, ShellRunOutputDirective, ToolCallComponent,
     ToolCallOutputDirective],
-  host: { "[class.compact]": "compact()" },
   templateUrl: "./activity-block.component.html",
   styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
@@ -78,15 +77,16 @@ export class ActivityBlockComponent implements OnInit {
   private initialTitles: ReadonlySet<string> = new Set();
   private wasStreaming: boolean = false;
   private sizing: ResizeObserver | null = null;
+  private pressedStep: string | null = null;
+  private bareStep: string | null = null;
 
   public readonly message: InputSignal<Message> = input.required<Message>();
   public readonly entries: InputSignal<readonly ActivityEntry[]> = input.required<readonly ActivityEntry[]>();
   public readonly rootPath: InputSignal<string | null> = input<string | null>(null);
   public readonly expansion: InputSignal<ReplyExpansion> = input(new ReplyExpansion());
   public readonly changedFiles: InputSignal<readonly FileChangeSummary[] | null> = input<readonly FileChangeSummary[] | null>(null);
-  public readonly compact: InputSignal<boolean> = input(false);
   public readonly hasSummary: InputSignal<boolean> = input(true);
-  public readonly commandFont: InputSignal<boolean> = input(true);
+  public readonly partial: InputSignal<boolean> = input(false);
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
@@ -179,7 +179,9 @@ export class ActivityBlockComponent implements OnInit {
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly wholeRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
-    : this.rows().filter(t => !Object.isNull(t.call) && this.saysWhole(t, t.call)));
+    : this.rows().filter(t => !Object.isNull(t.call) && (this.saysWhole(t, t.call) || this.isBareThought(t))));
+  private readonly openedRows: Signal<readonly ActivityRow[]> = computed(() => Object.isNull(this.beforeExpand()) || this.partial() || this.bodyOnly() ? []
+    : this.rows().filter(t => !Object.isNull(t.call) && t.views.isExpanded(t.call)));
   private readonly hasWholeRows: Signal<boolean> = computed(() => this.wholeRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
@@ -210,12 +212,21 @@ export class ActivityBlockComponent implements OnInit {
     });
     afterRenderEffect(() => {
       const rows = this.wholeRows();
-      untracked(() => this.measure(rows));
+      const opened = this.openedRows();
+      const isPartial = this.partial();
+      untracked(() => {
+        this.measure(rows);
+        this.closeBare(opened);
+        this.keepFocus(isPartial);
+      });
     });
     effect(onCleanup => {
       if (!this.hasWholeRows())
         return;
-      const sizes = new ResizeObserver(() => this.measure(this.wholeRows()));
+      const sizes = new ResizeObserver(() => {
+        this.measure(this.wholeRows());
+        this.closeBare(this.openedRows());
+      });
       sizes.observe(this.host);
       onCleanup(() => sizes.disconnect());
     });
@@ -228,33 +239,6 @@ export class ActivityBlockComponent implements OnInit {
   public ngOnInit(): void {
     this.initial = this.entering() ? new Set() : new Set(this.entries().map(t => t.detail.sequence));
     this.initialTitles = new Set(this.titles().keys());
-  }
-
-  protected isOpen(step: ActivityStep): boolean {
-    return this.expansion().activity().has(step.sequence);
-  }
-
-  protected async toggle(step: ActivityStep): Promise<void> {
-    const load = this.beforeExpand();
-    if (!this.isOpen(step) && !Object.isNull(load) && !await load())
-      return;
-    this.expansion().activity.update(t => ActivityBlockComponent.with(t, step.sequence, !t.has(step.sequence)));
-  }
-
-  protected showsAll(sequence: number): boolean {
-    return this.expansion().activityBodies().has(sequence);
-  }
-
-  protected toggleAll(sequence: number): void {
-    this.expansion().activityBodies.update(t => ActivityBlockComponent.with(t, sequence, !this.showsAll(sequence)));
-  }
-
-  protected shownBody(sequence: number, body: string): string {
-    return this.showsAll(sequence) ? body : body.split(Resources.lineSeparator).slice(0, Resources.previewLineCount).join(Resources.lineSeparator);
-  }
-
-  protected keyOf(sequence: number): string {
-    return String(sequence);
   }
 
   protected sequenceOf(id: string): number {
@@ -271,13 +255,9 @@ export class ActivityBlockComponent implements OnInit {
     return ChatLinks.linkedWhole(text, this.chatTitleOf());
   }
 
-  protected hasMore(body: string): boolean {
-    return body.split(Resources.lineSeparator).length > Resources.previewLineCount;
-  }
-
   protected viewsOf(call: ToolCall): ToolCallViews {
     const expansion = this.expansion();
-    const opensFailed = ChatDetails.openFailedSteps();
+    const opensFailed = Object.isNull(this.beforeExpand()) && ChatDetails.openFailedSteps();
     const found = ActivityBlockComponent.treeOf(call).reduce((views, t) => {
       const sequence = Number(t.id);
       const isOpen = expansion.activity().has(sequence);
@@ -295,27 +275,80 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected opensBody(call: ToolCall, row: ActivityRow): boolean {
-    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || row.views.isExpanded(call)
+    return this.saysWhole(row, call) ? this.cutRows().has(row.key) || this.staysOpen(row, call)
       : this.sentRows().has(row.key) || this.isThought(row) || FormatterService.hasBody(call);
+  }
+
+  protected mayOpen(row: ActivityRow): boolean {
+    return !this.expansion().activityBare().has(this.sequenceOf(row.key)) || this.isThought(row) && this.cutRows().has(row.key);
+  }
+
+  private isBareThought(row: ActivityRow): boolean {
+    return this.partial() && this.isThought(row) && this.expansion().activityBare().has(this.sequenceOf(row.key));
+  }
+
+  private closeBare(opened: readonly ActivityRow[]): void {
+    const rows = this.host.offsetWidth === 0 ? [] : opened.filter(t => !Object.isNull(t.call) && !this.opensBody(t.call, t));
+    if (rows.length === 0)
+      return;
+    const bare = rows.map(t => this.sequenceOf(t.key));
+    if (!this.formatter.isActive(this.message()))
+      this.expansion().activityBare.update(t => new Set([...t, ...rows.filter(u => u.call?.hasEnded).map(u => this.sequenceOf(u.key))]));
+    this.expansion().activity.update(t => new Set([...t].filter(u => !bare.includes(u))));
+    this.bareStep = rows.find(t => t.key === this.pressedStep)?.key ?? null;
+  }
+
+  private keepFocus(isPartial: boolean): void {
+    if (!isPartial)
+      this.pressedStep = null;
+    if (Object.isNull(this.bareStep))
+      return;
+    const row = this.rowOf(this.bareStep);
+    const expansion = this.expansion();
+    const isPlain = !Object.isNull(row) && !(row instanceof HTMLButtonElement);
+    if (isPartial || isPlain && expansion.activity().size + expansion.files().size > 0)
+      this.bareStep = null;
+    const owner = this.host.ownerDocument;
+    if (Object.isNull(row) || owner.activeElement !== owner.body)
+      return;
+    if (isPlain)
+      row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+  }
+
+  private rowOf(key: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`${Resources.formatStepSelector(this.sequenceOf(key))} > ${Resources.callRowSelector}`);
   }
 
   private saysWhole(row: ActivityRow, call: ToolCall): boolean {
     return this.sentRows().get(row.key)?.isWhole ?? (this.isThought(row) && this.rowBody().isWholeThought(row.text, call.title));
   }
 
+  private staysOpen(row: ActivityRow, call: ToolCall): boolean {
+    return row.views.isExpanded(call) && (Object.isNull(this.beforeExpand()) || this.sentRows().has(row.key));
+  }
+
   private measure(rows: readonly ActivityRow[]): void {
     if (rows.length === 0)
       return;
     const titles = new Map([...this.host.querySelectorAll<HTMLElement>(Resources.callSelector)].map(t => [t.dataset["step"], t.querySelector<HTMLElement>(Resources.callTitleSelector)]));
-    this.cutRows.set(new Set(rows.filter(({ key, call, views }) => {
-      const title = titles.get(key);
-      return !Object.isNull(call) && views.isExpanded(call)
+    this.cutRows.set(new Set(rows.filter(row => {
+      const title = titles.get(row.key);
+      return !Object.isNull(row.call) && this.staysOpen(row, row.call)
         || !Object.isNullOrUndefined(title) && RowWords.areCut(title, Resources.callRoomSelector, Resources.callArrowSelector);
     }).map(t => t.key)));
   }
 
-  protected toggleCall(row: ActivityRow, call: ToolCall): void {
-    this.remember(call, row.views.withExpanded(call, !row.views.isExpanded(call)));
+  protected async toggleCall(row: ActivityRow, call: ToolCall): Promise<void> {
+    const isOpening = this.partial() || !row.views.isExpanded(call);
+    const load = this.beforeExpand();
+    const isFocused = this.rowOf(row.key) === this.host.ownerDocument.activeElement;
+    if (isOpening && !Object.isNull(load)) {
+      if (!await load())
+        return;
+      this.pressedStep = isFocused ? row.key : null;
+    }
+    this.remember(call, row.views.withExpanded(call, isOpening));
   }
 
   protected loadOutput(call: ToolCall): void {

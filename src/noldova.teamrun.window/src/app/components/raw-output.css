@@ -6,6 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+:host {
+  --nol-teamrun-step-height: var(--nol-pointer-target);
+  --nol-teamrun-step-gap: var(--nol-space-1);
+}
+
 :host ::ng-deep .raw-output.nol-tool-call {
   border: 0;
   border-radius: 0;
@@ -40,17 +45,22 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children {
-  gap: var(--nol-space-1);
+  gap: var(--nol-teamrun-step-gap);
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call {
+  --nol-tool-call-first-line: var(--nol-teamrun-step-height);
+
   width: 100%;
   margin-inline: 0;
   border: 0;
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-header {
-  min-height: var(--nol-pointer-target);
+  --nol-line-panel: var(--nol-line-label);
+
+  min-height: var(--nol-teamrun-step-height);
+  margin-block: 0;
   padding: 0;
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
@@ -58,7 +68,20 @@
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-toggle {
-  padding: 0;
+  min-height: var(--nol-teamrun-step-height);
+  padding-inline: 0;
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children > .nol-tool-call + .nol-tool-call > .nol-tool-call-header > button.nol-tool-call-toggle::after {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  height: var(--nol-teamrun-step-gap);
+  content: "";
+}
+
+:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-kind {
+  margin-inline-end: calc(var(--nol-space-2) - var(--nol-space-1));
 }
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-twistie {
@@ -75,10 +98,6 @@
 
 :host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-body {
   padding: 0;
-  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
   border-top: 0;
-}
-
-:host ::ng-deep .raw-output .nol-tool-call-children .nol-tool-call-state:is(.nol-tool-call-succeeded, .nol-tool-call-running) > :is(.nol-tool-call-status-glyph, .nol-tool-call-spinner) {
-  display: none;
 }
