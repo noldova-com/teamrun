@@ -16,7 +16,11 @@ The Explorer lists:
 - **Projects**, each with its chats;
 - **Chats**, the chats without a project, newest first, ten until **Show more**.
 
-You can drag projects and chats into the order you want; the order survives a restart and shows in every window.
+You can drag every row into the order you want: pinned chats, organizations, units, teammates, projects and chats.
+A row goes to any place in its own list, and the Explorer scrolls while you hold it at the top or bottom edge.
+A teammate stays in its unit, and whom it reports to doesn't change; a project's chat can also go to another project.
+**Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
+The order survives a restart and shows in every window.
 
 Forgetting a project removes it and its chats from TeamRun and asks you first.
 The folder's files stay.

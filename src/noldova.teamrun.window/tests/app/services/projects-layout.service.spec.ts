@@ -84,7 +84,7 @@ describe("ProjectsLayoutService", () => {
     expect(saves.map(t => ProjectsLayout.fromJson(t).pinnedConversations))
       .toEqual([["c1"], ["c1", "c2"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"], ["c2", "c1"]]);
     expect(saves.at(-1))
-      .toEqual({ collapsedProjects: ["p2"], pinnedChats: ["c2", "c1"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3"] }, collapsedGroups: [] });
+      .toEqual({ collapsedProjects: ["p2"], pinnedChats: ["c2", "c1"], projectOrder: ["p2", "p1"], chatOrder: { p1: ["c3"] }, collapsedGroups: [], organizationOrder: {} });
     expect(layout.layout().isProjectCollapsed("p2")).toBe(true);
   });
 
@@ -114,7 +114,7 @@ describe("ProjectsLayoutService", () => {
   it("saves nothing when it opens, even on a layout under the earlier names, so another window's save that lands after its read stays", async () => {
     context = contextKeeping({ collapsedProjects: ["p1"], pinnedConversations: ["c2"], projectOrder: ["p2", "p1"], conversationOrder: { p1: ["c3", "c2"] } });
     const layout = await open();
-    const other = { collapsedProjects: [], pinnedChats: ["c2", "c9"], projectOrder: ["p1", "p2"], chatOrder: { p1: ["c3", "c2"] }, collapsedGroups: [] };
+    const other = { collapsedProjects: [], pinnedChats: ["c2", "c9"], projectOrder: ["p1", "p2"], chatOrder: { p1: ["c3", "c2"] }, collapsedGroups: [], organizationOrder: {} };
 
     context.emit(EventName.ProjectsLayoutUpdated, other);
     await settle();
@@ -129,7 +129,7 @@ describe("ProjectsLayoutService", () => {
 
     expect(layout.pinnedConversations()).toEqual(["c1"]);
     await Wait.until(() => expect(localStorage.getItem(key)).toBeNull());
-    expect(saves).toEqual([{ collapsedProjects: [], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2"] }, collapsedGroups: [] }]);
+    expect(saves).toEqual([{ collapsedProjects: [], pinnedChats: ["c1"], projectOrder: [], chatOrder: { p1: ["c2"] }, collapsedGroups: [], organizationOrder: {} }]);
   });
 
   it("keeps the stored layout when its move can't be saved, to move it at the next start", async () => {
