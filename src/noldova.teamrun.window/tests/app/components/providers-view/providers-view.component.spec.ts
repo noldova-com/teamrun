@@ -3393,7 +3393,7 @@ describe("ProvidersViewComponent", () => {
         expect(box(caret).left).toBeGreaterThanOrEqual(box(label).right);
         expect(box(caret).right).toBeLessThan(box(time).left);
         AppearanceFixture.expectPixels(box(label).left, box(list).left);
-        expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-radius-small)", "borderTopLeftRadius"));
+        expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-row-radius)", "borderTopLeftRadius"));
         header.setAttribute("data-nol-state", "Hover");
         await settle();
         if (forcedColors === "active")

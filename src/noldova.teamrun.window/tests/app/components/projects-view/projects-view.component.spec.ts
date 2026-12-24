@@ -69,6 +69,7 @@ import { ProjectsGroup } from "../../../../src/app/enums/projects-group";
 import { TeammateStatus } from "../../../../src/app/enums/teammate-status";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { OrganizationNode } from "../../../../src/app/models/organization.node";
+import { ProjectsLayout } from "../../../../src/app/models/projects-layout";
 import { BrowserAvailability } from "../../../../src/app/services/browser-availability";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
@@ -95,6 +96,7 @@ import { RowAsk } from "../../../fixtures/row-ask.fixture";
 import { RowEnd } from "../../../fixtures/row-end.fixture";
 import { RowPair } from "../../../fixtures/row-pair.fixture";
 import { RowTooltip } from "../../../fixtures/row-tooltip.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -259,11 +261,14 @@ describe("ProjectsViewComponent", () => {
       await settle();
     };
   };
-  const holdDragAsync = async (handle: Element, target: Element, share: number = 0.25): Promise<() => Promise<void>> => {
+  const press = (handle: Element): PointerPoint => {
     const start = pointAt(handle, 0.5);
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, clientX: start.clientX, clientY: start.clientY }));
     handle.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, buttons: 1, detail: 1, clientX: start.clientX, clientY: start.clientY }));
-    return moveHeldAsync(start, pointAt(target, share));
+    return start;
   };
+  const holdDragAsync = (handle: Element, target: Element, share: number = 0.25): Promise<() => Promise<void>> =>
+    moveHeldAsync(press(handle), pointAt(target, share));
   const dragAsync = async (handle: Element, target: Element, share: number = 0.25): Promise<void> => {
     const release = await holdDragAsync(handle, target, share);
     await release();
@@ -1410,26 +1415,29 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
-    it("draws chat rows 1.5rem high and 0.125rem apart under the Explorer's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
-      async () => {
-        const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
-        conversations = [SampleData.conversation, scratch, notes];
-        await create();
-        AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
-        try {
-          const box = (target: Element): DOMRect => target.getBoundingClientRect();
-          const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
-          const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
+    it("gives chats, actions and headers the kit's one row, its height, corners and gap, also between a header and its first row", async () => {
+      const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
+      conversations = [SampleData.conversation, scratch, notes];
+      await create();
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      try {
+        const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
+        const [newChat, openFolder, chatsHeader] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel), header(Resources.chatsTitle)];
+        const project = projectRow(SampleData.project.name);
 
-          AppearanceFixture.expectPixels(box(first).height, AppearanceFixture.toPixels(1.5));
-          AppearanceFixture.expectPixels(box(next).top - box(first).bottom, AppearanceFixture.toPixels(0.125));
-          for (const row of [newChat, openFolder, header(Resources.chatsTitle)])
-            AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.toPixels(1.625));
-          AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, AppearanceFixture.toPixels(0.25));
-        } finally {
-          AppearanceFixture.reset();
+        for (const row of [first, next, newChat, openFolder, project, chatsHeader]) {
+          RowSize.expectHeight(row);
+          RowSize.expectCorners(row);
         }
-      });
+        RowSize.expectGap(newChat, openFolder);
+        RowSize.expectGapAnswers(newChat, openFolder);
+        RowSize.expectGap(header(Resources.projectsViewTitle), project);
+        RowSize.expectGap(chatsHeader, first);
+        RowSize.expectGap(first, next);
+      } finally {
+        AppearanceFixture.reset();
+      }
+    });
 
     it("sets each group's title in capitals, while the rows under it keep their own case", async () => {
       conversations = [SampleData.conversation, second, scratch];
@@ -1678,8 +1686,8 @@ describe("ProjectsViewComponent", () => {
     await release();
     await dropFinished();
 
-    await Wait.until(() => expect(layout.layout().projectOrder).toEqual(["p3", "p2", "p1"]));
-    await Wait.until(() => expect(projectNames()).toEqual([site.name, SampleData.otherProject.name, SampleData.project.name]));
+    await Wait.until(() => expect(layout.layout().projectOrder).toEqual(["p3", "p1", "p2"]));
+    await Wait.until(() => expect(projectNames()).toEqual([site.name, SampleData.project.name, SampleData.otherProject.name]));
   });
 
   describe("a chat deleted elsewhere above a chat held in a drag", () => {
@@ -1715,6 +1723,80 @@ describe("ProjectsViewComponent", () => {
 
       await dropThirdOnFirstAsDeletedAsync(nested, "p1");
     });
+  });
+
+  it("lets no row answer the pointer while one is dragged, so no tooltip opens, and every row again after the drop", async () => {
+    await create();
+    const rowUnder = (title: string): Element | null => {
+      const { clientX, clientY } = pointAt(conversationRow(title), 0.5);
+      return document.elementFromPoint(clientX, clientY)?.closest(".nol-teamrun-row") ?? null;
+    };
+
+    const release = await holdDragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.otherProject.name));
+    const held = rowUnder(second.title);
+    await release();
+    await dropFinished();
+    await settle();
+
+    expect(held).toBeNull();
+    expect(rowUnder(second.title)).toBe(conversationRow(second.title));
+  });
+
+  it("stays scrolled to its end when a drag starts there, and drops the chat on the row under the pointer", async () => {
+    conversations = Array.from({ length: 4 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    element().style.height = "160px";
+    await settle();
+    const view = part(element(), ".nol-teamrun-projects");
+    view.scrollTop = view.scrollHeight;
+    await settle();
+    const top = view.scrollTop;
+
+    const release = await holdDragAsync(dragItemOf(conversationRow("Note 0")), dragItemOf(conversationRow("Note 2")));
+    const held = view.scrollTop;
+    await release();
+    await dropFinished();
+
+    expect([top > 0, held]).toEqual([true, top]);
+    await Wait.until(() => expect(chats()).toEqual(["Note 3", "Note 0", "Note 2", "Note 1"]));
+  });
+
+  it("keeps the rows as they are while one is dragged, then shows a chat started meanwhile and leaves the dragged one where it was dropped", async () => {
+    conversations = Array.from({ length: 3 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    const release = await holdDragAsync(dragItemOf(conversationRow("Note 0")), dragItemOf(conversationRow("Note 2")));
+
+    conversations = [...conversations, scratchOf("s9", "Started meanwhile", "2026-10-01T08:00:00.000Z")];
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(store.conversation("s9")).not.toBeNull());
+    await settle();
+    const held = [...new Set(chats())].sort();
+    await release();
+    await dropFinished();
+
+    await Wait.until(() => expect(chats()).toEqual(["Note 0", "Note 2", "Note 1", "Started meanwhile"]));
+    expect(held).toEqual(["Note 0", "Note 1", "Note 2"]);
+    expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-drag-item")].map(t => t.style.transform)).toEqual(["", "", "", ""]);
+  });
+
+  it("goes on showing what changes after a drag of a chat that was deleted elsewhere just before the drag started", async () => {
+    conversations = Array.from({ length: 3 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    await create();
+    const start = press(dragItemOf(conversationRow("Note 0")));
+    const end = pointAt(dragItemOf(conversationRow("Note 2")), 0.25);
+
+    conversations = conversations.filter(t => t.id !== "s0");
+    context.emit(EventName.ChatDeleted, new ChatIdParams("s0").toJson());
+    const release = await moveHeldAsync(start, end);
+    const isHeld = !Object.isNull(document.querySelector(".cdk-drag-preview"));
+    await release();
+    await dropFinished();
+    await Wait.until(() => expect(chats()).toEqual(["Note 2", "Note 1"]));
+    conversations = [...conversations, scratchOf("s9", "Started later", "2026-10-01T08:00:00.000Z")];
+    context.emit(EventName.StateInvalidated, null);
+
+    await Wait.until(() => expect([...chats()].sort()).toEqual(["Note 1", "Note 2", "Started later"]));
+    expect(isHeld).toBe(true);
   });
 
   describe("a row above the held one leaving the list during a drag", () => {
@@ -2240,7 +2322,7 @@ describe("ProjectsViewComponent", () => {
         Resources.formatRowMoveRefused(organization.name, false)]);
     });
 
-    it("moves a teammate among the teammates under its own parent and a department among its sibling departments with Move row up and down, saying where each went or why not", async () => {
+    it("moves a teammate and a department to every place in its own list with Move row up and down, saying where each went or why not, and saves a place among its siblings only when that changes", async () => {
       const sent: string[] = [];
       await createOrganization(answerArrangements(sent, SampleData.organizationOf(organization.departments, [...nestedOrganization.placements,
         placementOf("sol", "devops", 0), placementOf("agy", "devops", 1)])));
@@ -2248,8 +2330,9 @@ describe("ProjectsViewComponent", () => {
 
       await focusOn(teammateRow("Opus 1"));
       expect(await up()).toBe(true);
+      const moved = [names().slice(0, 4), document.activeElement === teammateRow("Opus 1"), [...sent]];
+      await up();
       await Wait.until(() => expect(sent).toEqual(["opus@0"]));
-      const moved = [names().slice(0, 4), document.activeElement === teammateRow("Opus 1")];
       await focusOn(teammateRow("Zed"));
       await up();
       await focusOn(organizationRow("Marketing"));
@@ -2257,14 +2340,14 @@ describe("ProjectsViewComponent", () => {
       await Wait.until(() => expect(sent).toEqual(["opus@0", "marketing@1"]));
       await focusOn(organizationRow(infra));
       await down();
+      await up();
       await settle();
 
-      expect(moved).toEqual([[organization.name, "Opus 1", "Grok", "Zed"], true]);
-      expect(names().slice(4, 10)).toEqual(["DevOps", "Sol", "Agy", infra, "Marketing", "Labs"]);
+      expect(moved).toEqual([[organization.name, "Grok", "Opus 1", "Zed"], true, []]);
+      expect(names()).toEqual([organization.name, "Opus 1", "Zed", "Grok", "DevOps", "Sol", "Agy", infra, "Marketing", "Labs", "Research", "Nova"]);
       expect(sent).toEqual(["opus@0", "marketing@1"]);
-      expect(said(announce))
-        .toEqual([Resources.formatRowMoved("Opus 1", 1, 2), Resources.formatRowMoveRefused("Zed", true), Resources.formatRowMoved("Marketing", 2, 2),
-        Resources.formatRowMoveRefused(infra, false)]);
+      expect(said(announce)).toEqual([Resources.formatRowMoved("Opus 1", 2, 3), Resources.formatRowMoved("Opus 1", 1, 3), Resources.formatRowMoved("Zed", 2, 3),
+        Resources.formatRowMoved("Marketing", 2, 3), Resources.formatRowMoveRefused(infra, false), Resources.formatRowMoved(infra, 2, 3)]);
     });
 
     it("refuses a move past a list's first or last row, under Chats too, saying why", async () => {
@@ -2374,9 +2457,8 @@ describe("ProjectsViewComponent", () => {
     { look: "forced colors", mode: ThemeMode.Light, forcedColors: "active" }
   ])("in $look", ({ mode, forcedColors }) => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
-    const treeRow = (): number => AppearanceFixture.measureLook("space-6");
-    const treeGap = (): number => AppearanceFixture.measureLook("space-half");
-    const actionRow = (): number => treeRow() + treeGap();
+    const treeRow = (): number => AppearanceFixture.measureLook("row-height");
+    const headerRow = (): number => AppearanceFixture.measureLook("section-header-height");
     const box = (target: Element): DOMRect => target.getBoundingClientRect();
     const closeInset = (): number => AppearanceFixture.measureLook("pill-padding") + (AppearanceFixture.measureLook("icon") - AppearanceFixture.measureLook("tab-action-slot")) / 2;
 
@@ -2486,12 +2568,12 @@ describe("ProjectsViewComponent", () => {
       const row = action(Resources.newConversationLabel);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      AppearanceFixture.expectPixels(box(row).height, actionRow());
+      AppearanceFixture.expectPixels(box(row).height, treeRow());
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-glyph")).left - box(row).left, space(2));
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-label")).left - box(part(row, ".nol-teamrun-glyph")).right, space(2));
     });
 
-    it("stands each tree row a tab's inset below the row above it, a rem and a half high, so a hovered row and a selected one never touch", async () => {
+    it("stands each tree row the rows' gap below the row above it, at the kit's row height, so a hovered row and a selected one never touch", async () => {
       const later = scratchOf("c6", "Later", "2026-09-14T08:00:00.000Z");
       const kept = scratchOf("c7", "Kept", "2026-09-15T08:00:00.000Z");
       const saved = scratchOf("c8", "Saved", "2026-09-16T08:00:00.000Z");
@@ -2508,7 +2590,7 @@ describe("ProjectsViewComponent", () => {
       const pairs = [new RowPair(pinAbove, pinBelow), new RowPair(projectRow(SampleData.project.name), nestedAbove),
         new RowPair(nestedAbove, nestedBelow), new RowPair(nestedBelow, next), new RowPair(next, find<HTMLElement>(".nol-teamrun-conversation-list .nol-teamrun-muted", Resources.noConversations)),
         new RowPair(conversationRow(later.title), conversationRow(scratch.title))];
-      const gap = treeGap();
+      const gap = rowGap();
 
       await store.conversationInView(SampleData.conversation.id);
       await PointerFixture.hoverAsync(nestedAbove);
@@ -2529,7 +2611,7 @@ describe("ProjectsViewComponent", () => {
           .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "hover"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected")]);
     });
 
-    it("stands a project's Show more a tab's inset below its last shown chat", async () => {
+    it("stands a project's Show more the rows' gap below its last shown chat", async () => {
       conversations = Array.from({ length: 12 }, (_, i) => {
         const at = `2026-09-11T${String(i).padStart(2, "0")}:00:00.000Z`;
         return new Chat(`n${i}`, "p1", `Talk ${i}`, at, at);
@@ -2540,7 +2622,7 @@ describe("ProjectsViewComponent", () => {
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(showMore.textContent?.trim()).toBe(Resources.formatShowMore(2));
-      AppearanceFixture.expectPixels(box(showMore).top - box(lastShown).bottom, treeGap());
+      AppearanceFixture.expectPixels(box(showMore).top - box(lastShown).bottom, rowGap());
       AppearanceFixture.expectPixels(box(showMore).height, treeRow());
     });
 
@@ -2558,7 +2640,7 @@ describe("ProjectsViewComponent", () => {
       AppearanceFixture.expectPixels(box(header(Resources.organizationsTitle)).top - box(part(element(), ".nol-teamrun-pins")).bottom, rowGap());
     });
 
-    it("stands each section header the rows' gap under the row or header above, a tree row and that gap under the last row, the actions' pitch under a header",
+    it("stands each section header the rows' gap under the row or header above, a tree row and that gap under the last row, a header and that gap under a header",
       async () => {
         conversations = [SampleData.conversation, scratch, second];
         await createOrganization();
@@ -2573,7 +2655,6 @@ describe("ProjectsViewComponent", () => {
         };
         const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
         const actionGap = box(openFolder).top - box(newChat).bottom;
-        const pitch = box(openFolder).top - box(newChat).top;
         const expanded = [below(Resources.organizationsTitle, part(element(), ".nol-teamrun-pins")),
           below(Resources.projectsViewTitle, part(element(), ".nol-teamrun-organization-list")), below(Resources.chatsTitle, part(element(), ".nol-teamrun-project-list"))];
         const expandedSteps = [step(Resources.organizationsTitle, lastRowOf(".nol-teamrun-pins")), step(Resources.projectsViewTitle, lastRowOf(".nol-teamrun-organization-list")),
@@ -2595,11 +2676,11 @@ describe("ProjectsViewComponent", () => {
         for (const distance of expandedSteps)
           AppearanceFixture.expectPixels(distance, treeRow() + actionGap);
         for (const distance of collapsedSteps)
-          AppearanceFixture.expectPixels(distance, pitch);
+          AppearanceFixture.expectPixels(distance, headerRow() + actionGap);
         AppearanceFixture.expectPixels(box(header(Resources.pinnedTitle)).top - box(openFolder).bottom, rowGap());
       });
 
-    it("stands New chat, Open folder, Organizations, Projects with none and Chats the rows' gap apart, each at a tree row's height", async () => {
+    it("stands New chat, Open folder, Organizations, Projects with none and Chats the rows' gap apart, the actions at a tree row's height and the headings at a header's", async () => {
       conversations = [SampleData.conversation, scratch];
       await create();
       const header = (label: string): HTMLElement => find<HTMLElement>("nol-section-header", label);
@@ -2607,13 +2688,13 @@ describe("ProjectsViewComponent", () => {
       await settle();
       const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
       const [organizations, projects, chats] = [header(Resources.organizationsTitle), header(Resources.projectsViewTitle), header(Resources.chatsTitle)];
-      const height = actionRow();
 
       expect(element().querySelector(".nol-teamrun-project-row")).toBeNull();
-      expect(height).toBeLessThan(AppearanceFixture.measureLook("section-header-height"));
-      expect(treeRow()).toBeLessThan(height);
-      for (const row of [newChat, openFolder, organizations, projects, chats])
-        AppearanceFixture.expectPixels(box(row).height, height);
+      expect(treeRow()).toBeLessThan(headerRow());
+      for (const row of [newChat, openFolder])
+        AppearanceFixture.expectPixels(box(row).height, treeRow());
+      for (const row of [organizations, projects, chats])
+        AppearanceFixture.expectPixels(box(row).height, headerRow());
       AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, rowGap());
       AppearanceFixture.expectPixels(box(organizations).top - box(openFolder).bottom, rowGap());
       AppearanceFixture.expectPixels(box(projects).top - box(organizations).bottom, rowGap());
@@ -2710,11 +2791,11 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(text).left - box(row).left, space(2));
         AppearanceFixture.expectPixels(box(row).right, end);
         AppearanceFixture.expectPixels(box(row).height, treeRow());
-        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
+        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, headerRow());
       }
     });
 
-    it("sets each heading in capitals, in the small text size below a label's and the rows' text, in the full text colour, at a tree row's height",
+    it("sets each heading in capitals, in the small text size below a label's and the rows' text, in the full text colour, at a header's height",
       async () => {
         conversations = [SampleData.conversation, second, scratch];
         await create();
@@ -2729,7 +2810,7 @@ describe("ProjectsViewComponent", () => {
 
         for (const title of titles) {
           expect([labelOf(title).textTransform, labelOf(title).color]).toEqual(["uppercase", forcedColors === "active" ? canvasText : theme("text")]);
-          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
+          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, headerRow());
         }
         document.documentElement.style.setProperty("--nol-text-panel", "1rem");
         try {
@@ -3023,14 +3104,14 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(conversationRow(title)).height, treeRow());
     });
 
-    it("parts the Organizations group's rows by a tab's inset, as Projects and Chats part theirs, in a department, after one and an empty one", async () => {
+    it("parts the Organizations group's rows by the rows' gap, as Projects and Chats part theirs, in a department, after one and an empty one", async () => {
       await createOrganization();
       const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-organization-list .nol-teamrun-row")];
       const gaps = rows.slice(1).map((t, index) => box(t).top - box(Required.of(rows[index])).bottom);
 
       expect(rows.map(t => t.textContent?.trim().split(/\s+/u).at(-1))).toHaveLength(names().length);
       for (const gap of gaps)
-        AppearanceFixture.expectPixels(gap, treeGap());
+        AppearanceFixture.expectPixels(gap, rowGap());
     });
   });
 
@@ -3039,10 +3120,10 @@ describe("ProjectsViewComponent", () => {
     try {
       await create();
       const actions = part(conversationRow(second.title), ".nol-teamrun-row-actions");
-      const list = part(element(), ".nol-teamrun-project-list");
+      const view = part(element(), ".nol-teamrun-projects");
       const release = await holdDragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.project.name));
       const moving = dragItemOf(projectRow(SampleData.project.name));
-      const dragging = [list.classList.contains("cdk-drop-list-dragging"), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
+      const dragging = [view.contains(document.querySelector(".cdk-drag-placeholder")), moving.classList.contains("cdk-drag-placeholder"), getComputedStyle(moving).transitionDuration];
       await release();
 
       expect(getComputedStyle(actions).transitionDuration).toBe("0s");
@@ -3093,27 +3174,106 @@ describe("ProjectsViewComponent", () => {
       const devops = Object.isUndefined(shown) ? undefined : OrganizationNode.walk(OrganizationNode.treeOf(shown, store.teammates())).find(t => t.department?.id === "devops");
 
       expect(after.map((t, i) => Math.round(t - Listed.at(before, i)))).toEqual([0, 0, 0]);
-      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "DevOps", "Builder", "Sol", "Agy", infra, "Mia", "Marketing", "Labs", "Research", "Nova"]);
+      expect(names()).toEqual([organization.name, "Grok", "Opus 1", "DevOps", "Builder", "Sol", "Agy", "Marketing", infra, "Mia", "Labs", "Research", "Nova"]);
       expect([devops?.leader?.name, devops?.members.map(t => t.name)]).toEqual(["Sol", ["Builder", "Agy"]]);
     });
 
-    it("lists a teammate placed under another teammate right after it and lets a drag place a teammate only among the teammates under its own parent", async () => {
+    it("places a teammate anywhere in its department's list by a drag while rows update, whomever the others are under, keeping it after a reload and under its own lead", async () => {
       const sent: string[] = [];
-      await createOrganization(answerArrangements(sent, nestedOrganization));
+      const kept: unknown[] = [];
+      await createOrganization(t => {
+        answerArrangements(sent, nestedOrganization)(t);
+        t.answer(MethodName.ProjectsLayoutSave, u => {
+          kept.push(ProjectsLayoutSaveParams.fromJson(u).layout);
+          return ProjectsLayoutSaveParams.fromJson(u).layout;
+        });
+      });
       const listed = names().slice(0, 4);
-      const zed = teammateRow("Zed").getBoundingClientRect().top;
 
-      const release = await holdDragAsync(teammateRow("Opus 1"), teammateRow("Zed"), 0.5);
-      const held = Math.round(teammateRow("Zed").getBoundingClientRect().top - zed);
+      const release = await holdDragAsync(teammateRow("Opus 1"), teammateRow("Zed"));
+      SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));
+      await settle();
       await release();
       await dropFinished();
       await settle();
-      await dragAsync(teammateRow("Opus 1"), teammateRow("Grok"));
-      await Wait.until(() => expect(sent).toEqual(["opus@0"]));
+      const between = [names().slice(0, 4), [...sent]];
+      await dragAsync(teammateRow("Zed"), teammateRow("Grok"));
+      await dropFinished();
+      await OrganizationCatalog.of(context).reload();
       await settle();
 
-      expect([listed, held, context.count(MethodName.TeammatePlace)]).toEqual([[organization.name, "Grok", "Zed", "Opus 1"], 0, 1]);
-      expect(names().slice(0, 4)).toEqual([organization.name, "Opus 1", "Grok", "Zed"]);
+      expect([listed, between]).toEqual([[organization.name, "Grok", "Zed", "Opus 1"], [[organization.name, "Grok", "Opus 1", "Zed"], []]]);
+      expect([names().slice(0, 4), sent]).toEqual([[organization.name, "Zed", "Grok", "Opus 1"], []]);
+      expect(kept.map(t => ProjectsLayout.fromJson(t).organizationOrderOf(myOrganizationKey))).toEqual([["grok", "opus", "zed"], ["zed", "grok", "opus"]]);
+      expect(OrganizationCatalog.of(context).organizations().find(t => t.id === organization.id)?.managerOf("zed")).toBe("grok");
+    });
+
+    it("shows the order another window saved, and follows the organization's own order for teammates under one lead", async () => {
+      await createOrganization(answerArrangements([], nestedOrganization));
+
+      context.emit(EventName.ProjectsLayoutUpdated, { [Resources.organizationOrderField]: { [myOrganizationKey]: ["opus", "zed", "grok"] } });
+      await settle();
+
+      expect(names().slice(0, 4)).toEqual([organization.name, "Grok", "Zed", "Opus 1"]);
+      await OrganizationCatalog.of(context).placeTeammateAsync(organization.id, "opus", 0);
+      await settle();
+      expect(names().slice(0, 4)).toEqual([organization.name, "Opus 1", "Zed", "Grok"]);
+    });
+
+    it("keeps a teammate in its department when it is dropped on another department's teammate", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent));
+      const before = names();
+
+      await dragAsync(teammateRow("Mia"), teammateRow("Sol"));
+      await dropFinished();
+      await settle();
+
+      expect([names(), sent, context.count(MethodName.ProjectsLayoutSave)]).toEqual([before, [], 0]);
+    });
+
+    it("holds a dragged row inside its own list, and puts it last when the pointer goes past the list's end at once", async () => {
+      const sent: string[] = [];
+      await createOrganization(answerArrangements(sent));
+      const list = Required.of(teammateRow("Sol").closest(".nol-teamrun-drop-list")).getBoundingClientRect();
+
+      const release = await holdDragAsync(teammateRow("Sol"), organizationRow(labs.name), 2);
+      const preview = Required.of(document.querySelector(".cdk-drag-preview")).getBoundingClientRect();
+      await release();
+      await dropFinished();
+      await settle();
+
+      expect([preview.top >= list.top - 1, preview.bottom <= list.bottom + 1]).toEqual([true, true]);
+      expect(names().slice(3, 9)).toEqual(["Marketing", "DevOps", "Agy", "Builder", "Sol", infra]);
+      expect(sent).toEqual(["sol@2"]);
+    });
+
+    it("moves only the own row of an organization, a unit and a teammate with the pointer, not the rows under it", async () => {
+      conversations = [SampleData.conversation, placedChatOf("g1", null, "Grok plan", at, OrganizationParent.teammate("grok"))];
+      await createOrganization();
+      const heights: number[] = [];
+      for (const row of [organizationRow(organization.name), organizationRow("DevOps"), teammateRow("Grok")]) {
+        const release = await holdDragAsync(row, row);
+        const [own, whole] = [".cdk-drag-preview .nol-teamrun-row", ".cdk-drag-preview"].map(t => part(document.body, t).getBoundingClientRect().height);
+        heights.push(Number(own) / Number(whole));
+        await release();
+        await dropFinished();
+      }
+
+      for (const share of heights)
+        expect(share).toBeGreaterThan(0.75);
+    });
+
+    it("scrolls the view while a row is held at its lower edge", async () => {
+      await createOrganization();
+      const view = part(element(), ".nol-teamrun-projects");
+      element().style.height = "160px";
+      await settle();
+
+      const release = await holdDragAsync(organizationRow(organization.name), view, 0.98);
+      await Wait.until(() => expect(view.scrollTop).toBeGreaterThan(40));
+      await release();
+      await dropFinished();
     });
 
     it("saves nothing for a teammate or a department released where it started", async () => {

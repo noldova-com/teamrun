@@ -8,7 +8,7 @@
 
 import { TestBed } from "@angular/core/testing";
 import { DiffLine, DiffLineKind, FileChangeSummary, FileEdit } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -22,6 +22,7 @@ import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { ShownPath } from "../../../fixtures/shown-path.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -50,6 +51,19 @@ describe("EditedFilesComponent", () => {
     restore();
 
     expect([during, style.getPropertyValue(scaleProperty)]).toEqual(["1.5", earlier]);
+  });
+
+  it("is as high as the kit's row while folded, with each file's row as high once open, and keeps a panel's corners", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    const files = EditedFilesFixture.render([EditedFilesFixture.edit("a.ts", []), EditedFilesFixture.edit("b.ts", [])], null, new ReplyExpansion(), true);
+    const header = files.button("button.header");
+
+    RowSize.expectHeight(header);
+    RowSize.expectCorners(files.element, "radius-medium");
+    header.click();
+    await files.fixture.whenStable();
+    RowSize.expectHeight(files.one(".name"));
   });
 
   it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {

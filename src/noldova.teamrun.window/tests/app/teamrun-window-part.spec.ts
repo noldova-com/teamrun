@@ -118,7 +118,7 @@ describe("TeamRun's window part", () => {
       const before = sizes();
       await part.activateAsync(new RecordingWindowPartContext());
 
-      expect([before, sizes()]).toEqual([[26, 4], [26, 4]]);
+      expect([before, sizes()]).toEqual([[24, 2], [24, 2]]);
     } finally {
       await part.deactivateAsync();
       probe.remove();

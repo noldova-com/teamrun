@@ -305,7 +305,7 @@ export class PiAdapterTests {
     const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
 
     const checking = adapter.checkSignIn(provider);
-    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    await host.programs.untilAsync(() => host.records.length > 0, "Pi's check didn't start.");
     const key = JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).readObject("anthropic").readString("key");
     await adapter.releaseProviderAsync(provider);
     const afterRelease = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
@@ -324,7 +324,7 @@ export class PiAdapterTests {
     const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
 
     const checking = Assert.throwsAsync(() => adapter.checkSignIn(provider), ProviderStoppedException);
-    await Wait.until(() => host.records.length > 0, "Pi's check didn't start.");
+    await host.programs.untilAsync(() => host.records.length > 0, "Pi's check didn't start.");
     await adapter.shutdown();
     const afterShutdown = readFileSync(join(provider.profileDir, "auth.json"), "utf8");
 
@@ -1674,7 +1674,7 @@ export class PiAdapterTests {
     const adapter = host.createAdapter();
 
     const running = adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
-    await Wait.until(() => host.commands("prompt").length === 1, "Pi did not get a prompt command.");
+    await host.programs.untilAsync(() => host.commands("prompt").length === 1, "Pi did not get a prompt command.");
     await adapter.shutdown();
     const result = await running;
 

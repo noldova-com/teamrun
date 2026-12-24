@@ -42,6 +42,7 @@ import { HeldAnswers } from "../../../fixtures/held-answers.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -226,6 +227,30 @@ describe("BackgroundTasksViewComponent", () => {
 
     expect(signs("npm run dev", "npm test -- --watch")).toEqual(["check_circle", "error"]);
     expect(stateOf("npm test -- --watch")).toBe(`Failed, ${Resources.formatExitCode(2)}`);
+  });
+
+  it("draws its headers and one-line tasks at the kit's row height, with the row's corners and gap", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    await create();
+    await Wait.until(() => expect(titles(running())).toHaveLength(2));
+    const surface = (command: string): CSSStyleDeclaration => getComputedStyle(one(".nol-tool-call-quiet", row(command)), "::before");
+    const [first, second] = [row("npm run dev"), row("npm test -- --watch")];
+    const [height, gap] = [AppearanceFixture.measureLook("row-height"), AppearanceFixture.measureLook("row-gap")];
+    const headers = [...element().querySelectorAll(".tasks-header")];
+
+    expect(headers).toHaveLength(2);
+    for (const header of headers)
+      RowSize.expectHeight(header);
+    RowSize.expectHeight(toggle());
+    RowSize.expectCorners(toggle());
+    for (const command of ["npm run dev", "npm test -- --watch"]) {
+      AppearanceFixture.expectPixels(Number.parseFloat(surface(command).height), height);
+      AppearanceFixture.expectPixels(row(command).getBoundingClientRect().height, height + gap);
+      RowSize.expectCorners(one(".nol-tool-call-quiet", row(command)), "row-radius", "::before");
+    }
+    AppearanceFixture.expectPixels(second.getBoundingClientRect().top, first.getBoundingClientRect().bottom);
+    AppearanceFixture.expectPixels(first.getBoundingClientRect().top - one(".tasks-running .tasks-header").getBoundingClientRect().bottom, gap / 2);
+    RowSize.expectGapAnswers(toggle(), one(".tasks-finished .task"));
   });
 
   it("shows each task's time short, with tabular digits, and counts a running task's time up each second", async () => {
@@ -1860,7 +1885,7 @@ describe("BackgroundTasksViewComponent", () => {
       for (const view of element().querySelectorAll(".tasks-title"))
         AppearanceFixture.expectPixels(box(view).left, start);
       for (const view of headers) {
-        AppearanceFixture.expectPixels(box(view).height, space(4) * 2);
+        RowSize.expectHeight(view);
         expect(getComputedStyle(view).fontWeight).toBe(getComputedStyle(view).getPropertyValue("--nol-weight-emphasis").trim());
       }
       AppearanceFixture.expectPixels(box(finished()).top - box(running()).bottom, space(4));

@@ -14,7 +14,6 @@ import { StdioMcpServer } from "./stdio-mcp-server.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class ServerLives implements AsyncDisposable {
-  private static readonly PATIENCE: number = 20_000;
   private readonly lives: Socket[] = [];
   private readonly server: Server;
 
@@ -44,7 +43,7 @@ export class ServerLives implements AsyncDisposable {
   }
 
   public endedAsync(index: number): Promise<void> {
-    return Wait.until(() => !this.isRunning(index), `Server ${index + 1} of ${this.lives.length} started ones didn't end.`, ServerLives.PATIENCE);
+    return Wait.reachAsync(() => !this.isRunning(index), `Server ${index + 1} of ${this.lives.length} started ones didn't end.`);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

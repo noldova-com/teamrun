@@ -1012,9 +1012,10 @@ export interface IProviderAdapter {
   /**
    * Closes the programs the adapter keeps between turns, those at work once their turn and background work end, so the next turn starts the
    * version installed now. Absent when the adapter keeps none.
+   * @param replacesFiles Whether the update replaces the program's files where they are, as npm does.
    * @returns A promise that resolves once the idle ones are closed.
    */
-  retireProgramsAsync?(): Promise<void>;
+  retireProgramsAsync?(replacesFiles: boolean): Promise<void>;
 
   /**
    * Opens a session again without a message, so that the provider starts the turn of a reminder the session keeps, and keeps the session open for it.
@@ -6121,6 +6122,14 @@ export declare class Resources {
    * A path a reply links to that names a network share, which `ChatEngine.listLinkedFolders` never looks at.
    */
   public static readonly linkedNetworkPathPattern: RegExp;
+  /**
+   * A Windows device path to a drive or a volume of this computer, such as `\\?\C:\`, which isn't a network path.
+   */
+  public static readonly localDevicePathPattern: RegExp;
+  /**
+   * The start of a Windows device path to a network share, before the server's name.
+   */
+  public static readonly deviceSharePrefixPattern: RegExp;
   /**
    * A control character in a path a reply links to, which `ChatEngine.listLinkedFolders` never looks at.
    */
@@ -16001,12 +16010,13 @@ export declare class CommandWrites {
    * @param since When the turn started, in milliseconds since the epoch: a named file modified since then that looks the same both times
    * was written before its first read, and is listed without a diff.
    * @param platform The platform the commands ran on, as `process.platform` names it, which it is by default.
+   * @param extraFolders The chat's other folders, whose shares count as its own for `ToolPaths`; none by default.
    */
-  public constructor(root: string, since: number, platform?: string);
+  public constructor(root: string, since: number, platform?: string, extraFolders?: readonly string[]);
 
   /**
    * Reads the state of each file a command's step names as written outside the chat's folder, the first time a step names it, for the
-   * first `Resources.maximumEvidenceFiles` files.
+   * first `Resources.maximumEvidenceFiles` files. It never looks at a file `ToolPaths.reach` leaves alone, and the evidence is then incomplete.
    * @param payload The command step's payload.
    */
   public note(payload: JsonValue): void;
@@ -16032,11 +16042,13 @@ export declare class CommandWrites {
   public static targetsOf(payload: JsonValue, root: string, platform?: string): CommandTargets;
 
   /**
-   * Returns the key two paths to one folder share: its nearest existing ancestor's real path, with the rest of the path after it.
+   * Returns the key two paths to one folder share: its nearest existing ancestor's real path, with the rest of the path after it, or the
+   * path as written when `paths` leaves it alone.
    * @param path The absolute path.
+   * @param paths Tells which paths may be looked at.
    * @returns The key.
    */
-  public static folderKey(path: string): string;
+  public static folderKey(path: string, paths: ToolPaths): string;
 
   /**
    * Returns whether a folder key is outside another's.
@@ -16047,11 +16059,43 @@ export declare class CommandWrites {
   public static isOutside(root: string, path: string): boolean;
 
   /**
-   * Returns the key two paths to one file share: its folder's real path when it exists, and its name, in lower case.
+   * Returns the key two paths to one file share: its folder's real path when it exists and `paths` doesn't leave it alone, and its name,
+   * in lower case.
    * @param path The path.
+   * @param paths Tells which paths may be looked at.
    * @returns The key.
    */
-  public static pathKey(path: string): string;
+  public static pathKey(path: string, paths: ToolPaths): string;
+}
+
+/**
+ * Tells which paths a tool names TeamRun may look at. On Windows a network path is left alone unless it's on the same share as one of the
+ * folders the paths belong to, as written or in its real path, and so is a path that reaches one through a link. Elsewhere every path may be
+ * looked at. It remembers the folders it found to be no links, so one serves a single pass over a reply's paths.
+ */
+export declare class ToolPaths {
+  /**
+   * The folders the paths belong to, resolved on Windows.
+   */
+  public readonly folders: readonly string[];
+
+  /**
+   * @param folders The folders the paths belong to, such as the chat's main and extra folders, themselves trusted with the folders above them.
+   * @param platform The platform, as `process.platform` names it, which it is by default.
+   * @param linkOf Reads a link's target, or null for anything but a link; from the disk by default.
+   * @param realPathOf Resolves a folder's links and mapped drive, called at most once for each, and only for a path whose share none of the
+   * folders names; `realpathSync.native` by default.
+   */
+  public constructor(folders: readonly string[], platform?: string, linkOf?: (path: string) => string | null, realPathOf?: (path: string) => string);
+
+  /**
+   * Follows a path's links one by one, from the folder that holds it or the path's drive down, and compares the server and share of each target as
+   * text, without case, before anything looks at it.
+   * @param path The absolute path.
+   * @returns The path to look at, with its links followed on Windows and as given elsewhere; or null when TeamRun leaves it alone, it has more
+   * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
+   */
+  public reach(path: string): string | null;
 }
 
 /**
@@ -16099,9 +16143,11 @@ export declare class ToolWindows {
    * written by the tools.
    * @param path The file's absolute path.
    * @param root The chat's folder.
+   * @param paths Tells which paths may be looked at, new for the folder by default; the times of one left alone are its nearest folder's
+   * that isn't.
    * @returns Whether a tool may have written it.
    */
-  public covers(path: string, root: string): boolean;
+  public covers(path: string, root: string, paths?: ToolPaths): boolean;
 }
 
 /**
@@ -16700,8 +16746,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * rest until the provider ends it. A failure to store the reply is thrown, for its group to fail.
    * @param wake The turn.
    * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
+   * @param extraFolders The chat's extra folders that are present, whose shares count as its own for `ToolPaths`; none by default.
    */
-  public followAsync(wake: WakeTurn, adapter: IProviderAdapter): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[]): Promise<void>;
 
   /**
    * The reply's id.

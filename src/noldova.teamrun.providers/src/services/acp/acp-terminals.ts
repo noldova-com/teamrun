@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { isAbsolute } from "node:path";
 import { JsonException, type JsonReader, type JsonValue } from "@noldova/context.json";
-import { type ITimer, type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnListener, TaskEnd, TaskStart, ToolPaths } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import { AcpRequestException } from "../../exceptions/acp-request.exception.js";
@@ -279,7 +279,10 @@ export class AcpTerminals {
 
 
   private holds(directory: string): boolean {
-    const real = SavedImageFile.realPathOf(directory);
+    const reached = new ToolPaths([this.directory]).reach(directory);
+    if (Object.isNull(reached))
+      return false;
+    const real = SavedImageFile.realPathOf(reached);
     return Object.isNull(real) ? SavedImageFile.isInside(this.directory, directory)
       : SavedImageFile.isInside(SavedImageFile.realPathOf(this.directory) ?? this.directory, real);
   }

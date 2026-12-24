@@ -10,7 +10,9 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { ErrorCode, EventName, MethodName, NodeType, Organization, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { DialogService } from "@noldova/ui.components.angular";
+import { DialogService, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { OrganizationTypesDialogComponent } from "../../../../src/app/components/organization-types-dialog/organization-types-dialog.component";
@@ -18,6 +20,7 @@ import { OrganizationScope } from "../../../../src/app/services/organization-sco
 import { OrganizationStoreService } from "../../../../src/app/services/organization-store.service";
 import { Resources } from "../../../../src/resources";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -74,6 +77,16 @@ describe("OrganizationTypesDialogComponent", () => {
     expect([one(".nol-dialog-title", top()).textContent?.trim(), names(), icon("Department"), icon("Team")?.textContent?.trim(), icon("Team")?.style.color,
       one(".type-edit", row("Team")).getAttribute("aria-label"), one(".type-delete", row("Team")).getAttribute("aria-label")])
       .toEqual(["Types", ["Department", "Team"], null, "groups", "var(--nol-swatch-teal)", "Edit Team", "Delete Team"]);
+  });
+
+  it("lists the types in rows of the kit's height and gap", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    await open([SampleData.departmentType, team]);
+
+    RowSize.expectHeight(row("Department"));
+    RowSize.expectHeight(row("Team"));
+    RowSize.expectGap(row("Department"), row("Team"));
   });
 
   it("says so when the organization has no types yet", async () => {

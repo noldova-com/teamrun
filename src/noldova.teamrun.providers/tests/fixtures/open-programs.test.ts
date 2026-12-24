@@ -55,10 +55,10 @@ export class OpenProgramsTests {
     const processId = Number(program.pid);
 
     await CleanUp.runAsync(async () => {
-      await Wait.until(() => !Object.isNull(program.exitCode), "The program didn't end.");
+      await Wait.reachAsync(() => !Object.isNull(program.exitCode), "The program didn't end.");
       const error = await Assert.throwsAsync(() => open.closedAsync(), Error);
       Assert.areEqual(`The clean-up waited 20 ms for programs to close: codex (process ${processId} ended with 0, its output is still open)`, error.message);
-    }, () => TestProgram.end(TestProgram.idOf(String(holder)), "SIGKILL"), () => Wait.within(closed, 5_000, () => "The program's output didn't close."));
+    }, () => TestProgram.end(TestProgram.idOf(String(holder)), "SIGKILL"), () => closed);
   }
 
   @TestMethod

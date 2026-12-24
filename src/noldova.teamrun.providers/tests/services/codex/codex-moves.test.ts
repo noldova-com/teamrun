@@ -18,7 +18,6 @@ import { CodexItemReader, CodexMoves, CodexTurn, Deadline, DeltaStream, Resource
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 
 @TestClass
@@ -452,10 +451,10 @@ export class CodexMovesTests {
     };
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moved = await listener.movables[0]?.move();
       const result = await running;
-      await Wait.until(() => listener.wakes.length === 1, "The moved command's end woke no one.");
+      await host.programs.untilAsync(() => listener.wakes.length === 1, "The moved command's end woke no one.");
 
       Assert.isTrue(moved === true);
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
@@ -480,7 +479,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moved = await this.offerOf(listener).move();
       const result = await running;
 
@@ -499,9 +498,9 @@ export class CodexMovesTests {
     listener.heldDetail = handling.promise;
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moving = this.offerOf(listener).move();
-      await Wait.until(() => Object.isNull(listener.heldDetail), "The plan did not arrive with the list.");
+      await host.programs.untilAsync(() => Object.isNull(listener.heldDetail), "The plan did not arrive with the list.");
       await setImmediate();
       handling.resolve();
       const moved = await moving;
@@ -524,7 +523,7 @@ export class CodexMovesTests {
     const stop = new AbortController();
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, stop.signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const refusal = await Assert.throwsAsync(() => this.offerOf(listener).move(), Error);
       stop.abort();
       const result = await running;
@@ -541,7 +540,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       await listener.movables[0]?.move();
       const result = await running;
 
@@ -558,7 +557,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movableBeside", host.createProvider()), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moving = this.offerOf(listener).move();
       writeFileSync(host.directory.resolve("profile", "tool-release"), "");
       const result = await running;
@@ -583,7 +582,7 @@ export class CodexMovesTests {
       const running = adapter.runTurn(host.createRequest("movable"), listener, controller.signal).finally(() => {
         settled = true;
       });
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const refusal = await Assert.throwsAsync(() => this.offerOf(listener).move(), Error);
       const during = settled;
       const offered = JSON.stringify(offers);
@@ -594,7 +593,7 @@ export class CodexMovesTests {
       Assert.areEqual(JSON.stringify([true, false, true]), offered);
       const result = await running;
       Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
-      await Wait.untilAsync(async () => await host.readTerminatesAsync(adapter, result) === JSON.stringify(["p-1"]), "The command that didn't move was not ended.");
+      await host.programs.untilAsync(async () => await host.readTerminatesAsync(adapter, result) === JSON.stringify(["p-1"]), "The command that didn't move was not ended.");
       Assert.areEqual(0, listener.taskStarts.length);
     }
     finally { await adapter.shutdown(); }
@@ -607,7 +606,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moved = await listener.movables[0]?.move();
       const result = await running;
 
@@ -623,7 +622,7 @@ export class CodexMovesTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const refusal = await Assert.throwsAsync(() => this.offerOf(listener).move(), Error);
       const result = await running;
 
@@ -652,12 +651,12 @@ export class CodexMovesTests {
       };
     try {
       const running = adapter.runTurn(host.createRequest("movable", host.createProvider()), listener, controller.signal);
-      await Wait.until(() => listener.movables.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1, "The command was not offered.");
       const moving = this.offerOf(listener).move();
       if (step === "listing")
-        await Wait.until(() => existsSync(host.directory.resolve("profile", "list")), "Codex was not asked for its list.");
+        await host.programs.untilAsync(() => existsSync(host.directory.resolve("profile", "list")), "Codex was not asked for its list.");
       else if (step === "starting")
-        await Wait.until(() => existsSync(host.directory.resolve("profile", "move-held")), "The reply did not try to go on.");
+        await host.programs.untilAsync(() => existsSync(host.directory.resolve("profile", "move-held")), "The reply did not try to go on.");
       if (step !== "interrupting")
         controller.abort();
       await moving;
@@ -683,7 +682,7 @@ export class CodexMovesTests {
     listener.onSteerable = t => offers.push(t);
     try {
       const running = adapter.runTurn(host.createRequest("movable"), listener, new AbortController().signal);
-      await Wait.until(() => listener.movables.length === 1 && offers.length === 1, "The command was not offered.");
+      await host.programs.untilAsync(() => listener.movables.length === 1 && offers.length === 1, "The command was not offered.");
       const taken = await offers[0]?.(new TurnSteer("Also check the docs", [new MessageAttachment("image.png", "image/png", 1, "image.png")]));
       await this.offerOf(listener).move();
       await running;
@@ -701,13 +700,13 @@ export class CodexMovesTests {
   @TestData(true)
   public async movesACommandARealCodexWaitsOnAndWakesItWithTheOutputAsync(isPolled: boolean): Promise<void> {
     await using codex = await WaitingCodex.startAsync(isPolled);
-    const running = codex.run(AbortSignal.timeout(60_000));
+    const running = codex.run(new AbortController().signal);
     await codex.untilWaitingAsync(running);
     const moved = await codex.listener.movables.at(-1)?.move();
     const result = await running;
     const before = [codex.listener.taskEnds.length, WaitingCodex.textOf(codex.listener)];
     codex.endCommand();
-    const reply = await Wait.within(codex.woken, 30_000, () => "The moved command's end started no turn.");
+    const reply = await codex.host.programs.resultAsync(codex.woken, "The moved command's end started no turn.");
 
     Assert.areEqual(JSON.stringify([true, TurnOutcome.Completed]), JSON.stringify([moved, result.outcome]), String(result.error));
     Assert.areEqual(JSON.stringify([0, "Went on."]), JSON.stringify(before));
@@ -731,7 +730,7 @@ export class CodexMovesTests {
       if (!Object.isNull(t))
         steerable.resolve(t);
     };
-    const running = codex.run(AbortSignal.timeout(60_000));
+    const running = codex.run(new AbortController().signal);
     const steer = await steerable.promise;
     if (!isRead)
       await codex.untilWaitingAsync(running);

@@ -6841,6 +6841,10 @@ export declare class Resources {
   public static readonly claudeStepLimitCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
+  /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
+  public static readonly claudeUpdateCause: string;
+  /** Why TeamRun started Claude Code again: "TeamRun had closed its session". */
+  public static readonly claudeClosedCause: string;
   /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
   public static readonly claudeEndedForSignOut: string;
   /** Why TeamRun started Claude Code again: "it had started without the teammate's memory folder". */
@@ -9951,7 +9955,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /**
    * @inheritdoc
    */
-  public retireProgramsAsync(): Promise<void>;
+  public retireProgramsAsync(replacesFiles: boolean): Promise<void>;
 
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
@@ -11489,10 +11493,21 @@ export declare class ClaudeChat {
    */
   public stop(reason?: string | null): Promise<void>;
 
+  /** Why no turn takes the query any more, as `retire` was first told; `null` while turns may take it. */
+  public get retirement(): string | null;
+
   /**
    * Closes the query as soon as it runs no turn, background task or wake, in place of starting the idle limit; an idle query closes now.
+   * No turn takes it any more: the chat's next one ends it, and its background tasks with it.
+   * @param cause Why, in the words the note and the ended tasks give; the first cause stays.
    */
-  public retire(): void;
+  public retire(cause: string): void;
+
+  /**
+   * Closes the query as soon as it runs no turn, background task or wake, as `retire` does, but turns still take it until then, so an update never
+   * ends its background tasks.
+   */
+  public outdate(): void;
 
   /**
    * Ends the input and closes the query, tolerating one that already ended.
@@ -14336,7 +14351,8 @@ export declare class ScratchFolder {
    * @param path The path a tool names.
    * @returns Whether `path` is an absolute path without a NUL character whose nearest existing entry's real path lies inside the scratch folder's real path,
    * and which isn't an existing file with more than one hard link; false when either is missing or the file system refuses with one of
-   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long.
+   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long, or `ToolPaths.reach` leaves the path alone, which is then never
+   * looked at.
    * @throws Any other error reading an entry or its real path throws.
    */
   public static holds(scratch: string | null, path: unknown): boolean;
@@ -15116,7 +15132,7 @@ export declare class GrokHome {
  * Reads the image Grok Build's image tool saved: a completed call whose raw output is an ImageGen or ImageEdit with an absolute path.
  * The path's real place, with links followed, must be `<n>.<jpg|jpeg|png|webp>` in the `images` folder of the session's own folder under the
  * provider's Grok home's `sessions` folder, a file no larger than the image limit whose bytes are an image; a path with a `.` or `..` segment
- * is refused.
+ * is refused, and one `ToolPaths.reach` leaves alone is never looked at.
  */
 export declare class GrokImageReader implements ISavedImageReader {
   /**
@@ -15951,9 +15967,9 @@ export declare class CursorAboutReader {
 
 /**
  * Reads the image file Cursor's `cursor/generate_image` notification names in its `filePath`: an absolute path with no `.` or `..` segment that,
- * as written, is inside the chat's folder or a temp folder, before anything touches it, so a network path is never opened; whose real path,
- * links resolved, is inside one of those folders too, and in a temp folder belongs to the user; and a regular file no larger than the image
- * limit whose bytes are an image, read through `SavedImageFile.read`.
+ * as written, is inside the chat's folder or a temp folder, before anything touches it, and which `ToolPaths.reach` doesn't leave alone, so
+ * a network path is never opened; whose real path, links resolved, is inside one of those folders too, and in a temp folder belongs to the
+ * user; and a regular file no larger than the image limit whose bytes are an image, read through `SavedImageFile.read`.
  */
 export declare class CursorImageReader implements ISavedImageReader {
   /**

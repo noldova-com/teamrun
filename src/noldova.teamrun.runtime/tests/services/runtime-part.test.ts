@@ -189,6 +189,7 @@ import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
 import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
+import { ProcessTrees } from "../fixtures/process-trees.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
@@ -2930,7 +2931,8 @@ export class RuntimePartTests {
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
-    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const trees = new ProcessTrees(supervisor);
+    context.startProcess = request => trees.startAsync(request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
     const registry = new ProviderKindRegistry();
     const adapter = new CommandModeAdapter();
@@ -2941,7 +2943,7 @@ export class RuntimePartTests {
       RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
-      const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
+      const started: { chatId: string; taskId: string; pids: number[] }[] = [];
       for (const name of ["stopped", "deleted", "shut"]) {
         const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: name }));
         adapter.command = `"${process.execPath}" tree.mjs ${name}.pids`;
@@ -2950,25 +2952,25 @@ export class RuntimePartTests {
           new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
         await ended;
         const task = IdentifiedResult.fromJson(JsonReader.parseValue(RuntimePartTests.textOf(adapter.answers.at(-1))));
-        trees.push({ chatId: chat.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) });
+        started.push({ chatId: chat.id, taskId: task.id, pids: await trees.startedAsync(join(directory.path, `${name}.pids`)) });
       }
-      const [stopped, deleted, shut] = trees;
+      const [stopped, deleted, shut] = started;
       Assert.isDefined(stopped, "The stopped tree did not start.");
       Assert.isDefined(deleted, "The deleted tree did not start.");
       Assert.isDefined(shut, "The shut tree did not start.");
 
       await RuntimePartTests.callAsync(context, "teamrun.backgroundTaskStop", { taskId: stopped.taskId });
-      const afterStop = await RuntimePartTests.survivorsAsync(stopped.pids);
-      const othersAfterStop = [...deleted.pids, ...shut.pids].filter(t => RuntimePartTests.isRunning(t)).length;
+      const afterStop = await ProcessTrees.endedAsync(stopped.pids);
+      const othersAfterStop = [...deleted.pids, ...shut.pids].filter(t => ProcessTrees.isRunning(t)).length;
       const deleteChat = context.methods.get("teamrun.chatDelete");
       Assert.isDefined(deleteChat);
       await deleteChat.handleAsync(new RequestContext("cli", { chatId: deleted.chatId }, new AbortController().signal, 2));
-      const afterDelete = await RuntimePartTests.survivorsAsync(deleted.pids);
-      const othersAfterDelete = shut.pids.filter(t => RuntimePartTests.isRunning(t)).length;
+      const afterDelete = await ProcessTrees.endedAsync(deleted.pids);
+      const othersAfterDelete = shut.pids.filter(t => ProcessTrees.isRunning(t)).length;
       await part.deactivateAsync();
-      const afterShutdown = await RuntimePartTests.survivorsAsync(shut.pids);
+      const afterShutdown = await ProcessTrees.endedAsync(shut.pids);
 
-      Assert.areEqual(JSON.stringify([3, 3, 3]), JSON.stringify(trees.map(t => t.pids.length)));
+      Assert.areEqual(JSON.stringify([3, 3, 3]), JSON.stringify(started.map(t => t.pids.length)));
       Assert.areEqual(JSON.stringify([[], 6, [], 3, []]), JSON.stringify([afterStop, othersAfterStop, afterDelete, othersAfterDelete, afterShutdown]));
     }
     finally {
@@ -2985,7 +2987,8 @@ export class RuntimePartTests {
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
-    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const trees = new ProcessTrees(supervisor);
+    context.startProcess = request => trees.startAsync(request);
     const begin = context.beginWork.bind(context);
     const begun: WorkItem[] = [];
     context.beginWork = (description, kind) => {
@@ -3009,7 +3012,7 @@ export class RuntimePartTests {
       await RuntimePartTests.callAsync(context, "teamrun.messageSend",
         new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
       await replyEnded;
-      const pids = await RuntimePartTests.pidsAsync(join(directory.path, "lasting.pids"));
+      const pids = await trees.startedAsync(join(directory.path, "lasting.pids"));
       while (![...context.openWork].some(t => RuntimePartTests.isTaskOf(adapter.command, t)))
         await context.whenWorkBegins();
       const during = [...context.openWork].filter(t => RuntimePartTests.isTaskOf(adapter.command, t)).length;
@@ -3017,7 +3020,7 @@ export class RuntimePartTests {
         item.cancel();
       while ([...context.openWork].some(t => RuntimePartTests.isTaskOf(adapter.command, t)))
         await context.whenWorkEnds();
-      const survivors = await RuntimePartTests.survivorsAsync(pids);
+      const survivors = await ProcessTrees.endedAsync(pids);
       await part.deactivateAsync();
 
       Assert.areEqual(JSON.stringify([1, 3, []]), JSON.stringify([during, pids.length, survivors]));
@@ -3037,7 +3040,8 @@ export class RuntimePartTests {
     const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput(), RuntimePartTests.quickStop);
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await using _center = await OpenPermissionCenter.openAsync(before.tools.center);
-    before.startProcess = request => supervisor.startAsync("teamrun", request);
+    const trees = new ProcessTrees(supervisor);
+    before.startProcess = request => trees.startAsync(request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
     writeFileSync(join(directory.path, "fails.mjs"), "process.exit(3);");
     const failed = Promise.withResolvers<void>();
@@ -3068,9 +3072,9 @@ export class RuntimePartTests {
       while (before.openWork.size > 0)
         await before.whenWorkEnds();
       await run(`"${process.execPath}" tree.mjs shut.pids`);
-      const pids = await RuntimePartTests.pidsAsync(join(directory.path, "shut.pids"));
+      const pids = await trees.startedAsync(join(directory.path, "shut.pids"));
       await part.deactivateAsync();
-      const survivors = await RuntimePartTests.survivorsAsync(pids);
+      const survivors = await ProcessTrees.endedAsync(pids);
 
       const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
       await part.activateAsync(after);
@@ -3206,7 +3210,8 @@ export class RuntimePartTests {
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await using _center = await OpenPermissionCenter.openAsync(before.tools.center);
     before.settings = new DeclaredSettings();
-    before.startProcess = request => supervisor.startAsync("teamrun", request);
+    const trees = new ProcessTrees(supervisor);
+    before.startProcess = request => trees.startAsync(request);
     writeFileSync(join(directory.path, "tree.mjs"), RuntimePartTests.treeScript);
     const adapter = new ProviderDouble(RuntimePartTests.realAdapterOf(kind, directory));
     const registry = new ProviderKindRegistry();
@@ -3229,19 +3234,19 @@ export class RuntimePartTests {
         const task = IdentifiedResult.fromJson(JsonReader.parseValue(RuntimePartTests.textOf(adapter.answers.at(-1))));
         const [reply] = sent.replies;
         Assert.isDefined(reply, "The message got no reply.");
-        return { chatId: chat.id, replyId: reply.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) };
+        return { chatId: chat.id, replyId: reply.id, taskId: task.id, pids: await trees.startedAsync(join(directory.path, `${name}.pids`)) };
       };
       const stopped = await run("stopped", false);
       const cancelled = await run("cancelled", true);
       const shut = await run("shut", false);
 
       await RuntimePartTests.callAsync(before, "teamrun.backgroundTaskStop", { taskId: stopped.taskId });
-      const afterStop = await RuntimePartTests.survivorsAsync(stopped.pids);
+      const afterStop = await ProcessTrees.endedAsync(stopped.pids);
       await RuntimePartTests.callAsync(before, "teamrun.messageCancel", new MessageIdParams(cancelled.replyId).toJson());
-      const afterCancel = await RuntimePartTests.survivorsAsync(cancelled.pids);
-      const shutRunning = shut.pids.filter(t => RuntimePartTests.isRunning(t)).length;
+      const afterCancel = await ProcessTrees.endedAsync(cancelled.pids);
+      const shutRunning = shut.pids.filter(t => ProcessTrees.isRunning(t)).length;
       await part.deactivateAsync();
-      const afterShutdown = await RuntimePartTests.survivorsAsync(shut.pids);
+      const afterShutdown = await ProcessTrees.endedAsync(shut.pids);
 
       const after = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
       after.settings = new DeclaredSettings();
@@ -3655,32 +3660,6 @@ export class RuntimePartTests {
       sent.once("error", reject);
       sent.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
     });
-  }
-
-  private static async pidsAsync(file: string): Promise<number[]> {
-    for (let attempt = 0; attempt < 300; attempt++) {
-      const pids = existsSync(file) ? readFileSync(file, "utf8").split(" ").map(Number).filter(t => t > 0) : [];
-      if (pids.length === 3)
-        return pids;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    return [];
-  }
-
-  private static async survivorsAsync(pids: readonly number[]): Promise<number[]> {
-    for (let attempt = 0; attempt < 300 && pids.some(t => RuntimePartTests.isRunning(t)); attempt++)
-      await new Promise(resolve => setTimeout(resolve, 50));
-    return pids.filter(t => RuntimePartTests.isRunning(t));
-  }
-
-  private static isRunning(pid: number): boolean {
-    try {
-      process.kill(pid, 0);
-      return true;
-    }
-    catch (error) {
-      return error instanceof Error && "code" in error && error.code === "EPERM";
-    }
   }
 
   private static waitingFailed(context: RecordingPartContext): Promise<void> {

@@ -92,7 +92,7 @@ export class TurnAbilityProbes {
       [ProviderAbility.MoveCommand]: async () => {
         const listener = new RecordingTurnListener();
         const running = this.adapterFor(prompt).runTurn(this.request(prompt, null, []), listener, new AbortController().signal);
-        await Wait.until(() => listener.movables.length > 0, "The running command was not offered for a move.");
+        await Wait.namedAsync("The running command was not offered for a move.", () => Wait.untilOrSettled(() => listener.movables.length > 0, running));
         const moved = await listener.movables[0]?.move();
         return moved === true && (await running).outcome === TurnOutcome.Completed && listener.taskStarts.length > 0;
       }

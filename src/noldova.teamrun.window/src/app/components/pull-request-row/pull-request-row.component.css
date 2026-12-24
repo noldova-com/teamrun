@@ -165,7 +165,7 @@
     grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) 9rem 7rem;
     column-gap: var(--nol-space-4);
     align-items: center;
-    min-height: 1.5rem;
+    min-height: var(--nol-row-height);
   }
 
   .place,

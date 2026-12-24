@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
       <span class="number">{{ resources.formatTeammatePullRequestNumber(item().item.reference.number) }}</span>
     </span>
     @if (lines(); as lines) {
-      <span class="lines">{{ lines }}</span>
+      <nol-teamrun-line-totals class="lines" [added]="lines.additions" [removed]="lines.deletions" />
     }
   </div>
   <div class="state">

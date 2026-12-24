@@ -317,6 +317,7 @@ export { OfferedSettings } from "../models/offered-settings.js";
 export { SettingRefusal } from "../models/setting-refusal.js";
 export { CommandWrites } from "../services/engine/command-writes.js";
 export { CommandTargets } from "../models/command-targets.js";
+export { ToolPaths } from "../services/engine/tool-paths.js";
 export { ToolWindows } from "../services/engine/tool-windows.js";
 export { GitIgnores } from "../services/engine/git-ignores.js";
 export { ReplyCheckpoints } from "../services/engine/reply-checkpoints.js";
