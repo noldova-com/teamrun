@@ -25,6 +25,7 @@ import { AngularTestReport } from "./angular-test-report.ts";
 import { AngularTestRun } from "./angular-test-run.ts";
 import { PreBundleRun } from "./pre-bundle-run.ts";
 import { RetriedTest } from "./retried-test.ts";
+import { SlowTest } from "./slow-test.ts";
 
 export class AngularProject {
   public static readonly LOG_FILE: string = "_build/angular-tests.log";
@@ -168,7 +169,8 @@ export class AngularProject {
       exitCode,
       Object.isNull(results) ? null : new AngularTestReport(this.describe(report), t => this.specName(path.resolve(t))).read(results),
       existsSync(coverage) ? await this.readCoverageAsync(coverage) : null,
-      Object.isNull(results) ? [] : results.flatMap((t, i) => this.readRetried(new JsonFields(t, this.describe(report), [`test file ${i + 1}`]))));
+      this.readFiles(results, report).flatMap(t => this.readRetried(t)),
+      this.readFiles(results, report).flatMap(t => this.readSlow(t)));
   }
 
   private async testOptionsAsync(): Promise<unknown> {
@@ -189,6 +191,18 @@ export class AngularProject {
   private async readCoverageAsync(summary: string): Promise<ICoverageCount> {
     const statements = new JsonFields(await this.readJsonAsync(summary), this.describe(summary)).object("total").object(AngularProject.COVERAGE_UNIT);
     return { unit: AngularProject.COVERAGE_UNIT, covered: statements.count("covered"), total: statements.count("total") };
+  }
+
+  private readFiles(results: readonly unknown[] | null, report: string): readonly JsonFields[] {
+    return (results ?? []).map((t, i) => new JsonFields(t, this.describe(report), [`test file ${i + 1}`]));
+  }
+
+  private readSlow(result: JsonFields): readonly SlowTest[] {
+    const file = this.specName(path.resolve(result.text("name")));
+    return result.objects("assertionResults")
+      .filter(t => t.text("status") === AngularProject.PASSED_STATUS && t.has("duration") && t.has("meta") && t.object("meta").has("limit"))
+      .map(t => new SlowTest(file, t.text("fullName"), t.number("duration"), t.object("meta").number("limit")))
+      .filter(t => t.isClose);
   }
 
   private readRetried(result: JsonFields): readonly RetriedTest[] {

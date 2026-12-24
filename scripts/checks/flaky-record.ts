@@ -14,6 +14,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import { JsonFields } from "../totals/json-fields.ts";
+import { SummaryCell } from "../totals/summary-cell.ts";
 import { FlakyRecordException } from "./flaky-record.exception.ts";
 import { FlakyTest } from "./flaky-test.ts";
 
@@ -77,10 +78,6 @@ export class FlakyRecord {
     output.write(`Flaky, passed when run again: ${added.map(t => `${t.name} (${t.file})`).join(", ")}\n`);
     const summary = this.environment[FlakyRecord.SUMMARY_VARIABLE];
     if (!Object.isUndefined(summary))
-      await appendFile(summary, `${FlakyRecord.SUMMARY_HEADER}${added.map(t => `| ${FlakyRecord.escape(t.runner)} | ${FlakyRecord.escape(t.name)} | ${FlakyRecord.escape(t.file)} | ${FlakyRecord.escape(t.failure.split("\n", 1).join(""))} |\n`).join("")}\n`);
-  }
-
-  private static escape(text: string): string {
-    return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;").replaceAll("`", "&#96;").replaceAll("\n", " ");
+      await appendFile(summary, `${FlakyRecord.SUMMARY_HEADER}${added.map(t => `| ${SummaryCell.escape(t.runner)} | ${SummaryCell.escape(t.name)} | ${SummaryCell.escape(t.file)} | ${SummaryCell.escape(t.failure.split("\n", 1).join(""))} |\n`).join("")}\n`);
   }
 }
