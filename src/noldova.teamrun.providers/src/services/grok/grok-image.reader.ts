@@ -9,7 +9,7 @@
 import { basename, dirname, join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import { ToolPaths } from "@noldova/teamrun.core";
+import { type ILog, ToolPaths } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import type { ISavedImageReader } from "../../interfaces/i-saved-image.reader.js";
@@ -20,9 +20,11 @@ import type { GrokHome } from "./grok-home.js";
 
 export class GrokImageReader implements ISavedImageReader {
   private readonly home: GrokHome;
+  private readonly log: ILog | null;
 
-  public constructor(home: GrokHome) {
+  public constructor(home: GrokHome, log: ILog | null = null) {
     this.home = home;
+    this.log = log;
   }
 
   public read(tool: JsonReader, sessionId: string, provider: Provider | null): SavedImage | null {
@@ -39,7 +41,7 @@ export class GrokImageReader implements ISavedImageReader {
     if (Object.isNull(sessions) || Object.isNull(target) || !SavedImageFile.isInside(sessions, target) || !Resources.grokImageNamePattern.test(basename(target))
       || basename(dirname(target)) !== Resources.grokImagesDirectory || basename(dirname(dirname(target))) !== sessionId)
       return null;
-    return SavedImageFile.read(path, target, t => SavedImageFile.isInside(sessions, t));
+    return SavedImageFile.read(path, target, t => SavedImageFile.isInside(sessions, t), this.log);
   }
 
   public failureOf(tool: JsonReader): JsonObject | null {
