@@ -15,9 +15,12 @@ import {
   MessageDetail,
   MessageStatus,
   ObservedSettings,
+  PictureSize,
   Provenance,
   RequestedSettings,
-  TeammateMention
+  ShownSize,
+  TeammateMention,
+  WrittenImageReader
 } from "@noldova/teamrun.protocol";
 
 import { StressChatScenario } from "../../models/stress-chat/stress-chat-scenario.js";
@@ -31,6 +34,7 @@ export class StressChatComposer {
     new TeammateMention(StressChatResources.atlasId, StressChatResources.atlasName),
     new TeammateMention(StressChatResources.novaId, StressChatResources.novaName)
   ];
+  private readonly images: WrittenImageReader = new WrittenImageReader();
   private readonly provenance: Provenance = new Provenance(null,
     new RequestedSettings(StressChatResources.kind, StressChatResources.model, null),
     new ObservedSettings(StressChatResources.kind, StressChatResources.model, null, null), null, false);
@@ -67,8 +71,15 @@ export class StressChatComposer {
       new MessageDetail(0, DetailKind.Text, StressChatResources.formatHeading(scenario.name), null, startedAt),
       ...steps.map((t, index) => new MessageDetail(index + 1, t.kind, t.text, t.payload, new Date(started + Math.floor(work * (index + 1) / steps.length)).toISOString()))
     ];
-    yield new Message(Guid.createVersion7(started).toString(), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, scenario.status,
+    const reply = new Message(Guid.createVersion7(started).toString(), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, scenario.status,
       details, this.provenance, startedAt, startedAt, new Date(started + work).toISOString());
+    yield reply.withPictureSizes(this.pictureSizesOf(reply));
+  }
+
+  private pictureSizesOf(reply: Message): readonly PictureSize[] {
+    const paths = new Set(this.images.shownPathsOf(reply, this.root));
+    return StressChatResources.images.map(t => new PictureSize(StressChatResources.formatImagePath(this.root, t.name), new ShownSize(t.width, t.height)))
+      .filter(t => paths.has(t.path));
   }
 
   private static requestOf(turn: number, scenario: StressChatScenario): string {

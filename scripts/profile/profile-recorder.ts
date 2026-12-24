@@ -100,15 +100,15 @@ export class ProfileRecorder {
   }
 
   public async recordAsync(name: string, work: () => Promise<void>): Promise<boolean> {
-    await this.frame.evaluate(() => {
-      const perf = window.__perf;
-      Object.assign(perf, { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: true, start: performance.now() });
-    });
     if (this.trace)
       await this.cdp.send("Tracing.start",
         { transferMode: "ReturnAsStream", traceConfig: { includedCategories: [...ProfileRecorder.TRACE_CATEGORIES] } });
     else
       await this.cdp.send("Profiler.start");
+    await this.frame.evaluate(() => {
+      const perf = window.__perf;
+      Object.assign(perf, { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: true, start: performance.now() });
+    });
     const started = Date.now();
     try {
       await work();
@@ -120,9 +120,9 @@ export class ProfileRecorder {
       return false;
     }
     const elapsed = Date.now() - started;
+    const perf = await this.stopSamplingAsync();
     const profiled = this.trace ? null : (await this.cdp.send("Profiler.stop")).profile;
     const traced = this.trace ? await this.endTraceAsync() : null;
-    const perf = await this.stopSamplingAsync();
     const loafTotal = perf.loaf.reduce((sum, t) => sum + t.duration, 0);
     const blocking = perf.loaf.reduce((sum, t) => sum + t.blocking, 0);
     const events = EventWindow.startedSince(perf.events, perf.start);
