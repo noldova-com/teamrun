@@ -1676,7 +1676,7 @@ export class Resources {
   public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
   public static readonly scratchNamedLimit: number = 3;
   public static readonly unusedFilesTitle: string = "Files without a chat";
-  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you move them. "
+  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you remove them. "
     + "TeamRun never removes them by itself.";
   public static readonly unusedFilesColumn: string = "Files";
   public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
@@ -3771,12 +3771,12 @@ export class Resources {
   }
 
   public static formatUnusedCheckpoints(folder: string | null): string {
-    return Object.isNull(folder) ? "the checkpoints of an unknown folder" : `the checkpoints of ${folder}`;
+    return Object.isNull(folder) ? "these checkpoints" : `the checkpoints of ${folder}`;
   }
 
   public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
     const checkpoints = Resources.formatUnusedCheckpoints(folder);
-    return `${checkpoints.charAt(0).toUpperCase()}${checkpoints.slice(1)}, ${size}, are deleted for good. Nothing in the project's folder changes.`;
+    return `${checkpoints.charAt(0).toUpperCase()}${checkpoints.slice(1)}, ${size}, are deleted for good. Your own files don't change.`;
   }
 
   public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
@@ -3784,7 +3784,7 @@ export class Resources {
   }
 
   public static formatUnusedCheckpointsKept(folder: string | null): string {
-    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}, because a project or a chat may use them now.`;
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. A project or a chat may use them now.`;
   }
 
   public static formatUnusedMoveTitle(files: number): string {

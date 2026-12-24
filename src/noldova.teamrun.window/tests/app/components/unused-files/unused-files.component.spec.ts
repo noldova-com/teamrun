@@ -146,7 +146,7 @@ describe("UnusedFilesComponent", () => {
     await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
 
     expect(question.title).toBe("Delete these checkpoints?");
-    expect(question.text).toContain("The checkpoints of shop, 300 MB, are deleted for good. Nothing in the project's folder changes.");
+    expect(question.text).toContain("The checkpoints of shop, 300 MB, are deleted for good. Your own files don't change.");
     expect(question.confirmLabel).toBe("Delete");
     expect(question.isOpenedOnCancel).toBe(true);
     expect(asked).toBe(0);
@@ -174,7 +174,7 @@ describe("UnusedFilesComponent", () => {
     chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
     await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. Restoring files in this project stopped partway, and TeamRun still needs them to finish.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
-    await deleteAsync(1, "TeamRun didn't delete the checkpoints of an unknown folder, because a project or a chat may use them now.", 2);
+    await deleteAsync(1, "TeamRun didn't delete these checkpoints. A project or a chat may use them now.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
     await deleteAsync(1, undefined, 1);
     context.refuse(MethodName.UnusedCheckpointsDelete, ErrorCode.Unavailable, "The disk didn't answer.");
