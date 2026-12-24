@@ -207,6 +207,16 @@ describe("HistoryMessageComponent", () => {
     fixture.componentRef.setInput("labelId", "label-1");
     fixture.detectChanges();
   };
+  const withTerminals = async (check: () => Promise<void>): Promise<void> => {
+    const terminals = ChatTerminals.provide(context, store(), null, () => new InlineTerminals(new FakeRunStarter(), (sessionId, _injector, rows) => new FakeInlineTerminals().open(sessionId, rows)));
+    try {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      await check();
+    }
+    finally {
+      await terminals.removeAsync();
+    }
+  };
   const show = async (message: Message): Promise<void> => {
     fixture.componentRef.setInput("message", message);
     await fixture.whenStable();
@@ -1359,7 +1369,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("gives the open live step the same runs with each new version of the message", async () => {
+    it("gives the open live step the same runs with each new version of the message", () => withTerminals(async () => {
       render(running(ls));
       await click(one(".step-live-toggle"));
       const read = (): readonly unknown[] => {
@@ -1371,7 +1381,7 @@ describe("HistoryMessageComponent", () => {
 
       expect(first).toEqual([new Map(), new Map()]);
       expect(read().map((t, i) => t === first[i])).toEqual([true, true]);
-    });
+    }));
 
     it("offers no list while its only step runs, stands the line for the run once a second step joins it, opens the run's list from the line, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
       const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
@@ -4590,7 +4600,7 @@ describe("HistoryMessageComponent", () => {
     expect(messageView().references()).toBe(source);
   });
 
-  it("keeps the names its text marks and its runs while the reply is written, so the blocks already drawn aren't checked again, and takes a name once the text gives it", async () => {
+  it("keeps the names its text marks and its runs while the reply is written, so the blocks already drawn aren't checked again, and takes a name once the text gives it", () => withTerminals(async () => {
     new TeammateFixture(context);
     await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
     const written = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, text)]);
@@ -4605,7 +4615,7 @@ describe("HistoryMessageComponent", () => {
     expect(messageView().mentions().map(t => t.name).sort()).toEqual(["Alice", "Bob"]);
     expect(next.map((t, i) => t === first[i])).toEqual([true, true, true]);
     expect(first[0]).toEqual([expect.objectContaining({ name: "Bob" })]);
-  });
+  }));
 
   it("takes a new source of its text's links when the chat moves to another project or its folders change, and keeps that one for the next words", async () => {
     const moved = SampleData.conversation.withProjectId("p2", SampleData.timestamp);
