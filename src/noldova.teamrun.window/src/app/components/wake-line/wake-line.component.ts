@@ -13,7 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind,
-    ToolCallStatus, ToolCallViews
+    ToolCallStatus, ToolCallViews, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -41,7 +41,7 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent],
+  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],

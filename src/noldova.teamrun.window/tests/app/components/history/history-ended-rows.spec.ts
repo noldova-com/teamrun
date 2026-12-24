@@ -7,7 +7,7 @@
  */
 
 import { DetailKind, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 
 import { EndedRowCase } from "../../../fixtures/ended-row-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -92,6 +92,30 @@ describe("HistoryComponent with the rows a restart leaves at a chat's end", () =
     }
 
     expect(higher).toEqual([]);
+  });
+
+  it("shows a cut name or department in full in a tooltip, and none for a name that fits", async () => {
+    const name = "The teammate who writes the release notes and every page they name";
+    const tip = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
+    feed = new OtherChatsFeed("300px", place).own("Check the release.", 0).reply("The checks run.", 1);
+    for (const [index, text] of ["Two checks failed.", null].entries())
+      for (const [step, wakeChatId] of ["c2", "deleted"].entries())
+        feed.woken([name], 10 + index * 2 + step, [note], { wakeChatId, wakeReplies: [{ name, status: MessageStatus.Failed, text }] });
+    feed.woken([name], 14, [note], { wakeReplies: [] });
+    failed(15, "Two checks failed.");
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".reply-line, .wake-line")).toHaveLength(6), MarkdownWait.coldImport);
+    const words = feed.all(".sent-toggle, .sent-chat, .sent-chat-gone, .wake-toggle, .wake-chat, .wake-chat-gone, .wake-label");
+    const fitting = Required.of(words.at(-2));
+
+    expect(words.map(t => t.className)).toEqual(["sent-toggle", "sent-chat", "sent-toggle", "sent-chat-gone", "wake-toggle", "wake-chat", "wake-toggle",
+      "wake-chat-gone", "wake-label", "wake-chat", "sent-toggle", "sent-chat"]);
+    for (const cut of words.filter(t => t !== fitting)) {
+      await PointerFixture.hoverAsync(cut);
+      await Wait.until(() => expect(tip()).toBe(cut.textContent.trim()));
+    }
+    await PointerFixture.hoverAsync(fitting);
+    await Wait.until(() => expect(tip()).toBeNull());
   });
 
   it.each([true, false])("stands a failed reply a row's gap under tasks that ended before it, folded and opened, with a text of its own %s", async isAnswered => {

@@ -12,7 +12,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 import { type Chat, ContentClip, DetailKind, type Message, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate,
-  MessageText, ToolCallOutputState
+  MessageText, ToolCallOutputState, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -37,7 +37,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
 
 @Component({
   selector: "nol-teamrun-reply-line",
-  imports: [ButtonComponent, EmptyReplyCheckComponent, KeepsTabDirective, MarkdownViewComponent],
+  imports: [ButtonComponent, EmptyReplyCheckComponent, KeepsTabDirective, MarkdownViewComponent, TooltipDirective],
   providers: [ImageViewerService.provider, ClippedContentService.provider, ReplyLinksService],
   templateUrl: "./reply-line.component.html",
   styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../sent-message/sent-message.component.css", "../jump-mark.css", "./reply-line.component.css"],
