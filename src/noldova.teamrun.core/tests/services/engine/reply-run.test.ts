@@ -1031,6 +1031,41 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  @TestData("ends", null)
+  @TestData("ends", "The capture failed.")
+  @TestData("is stopped", null)
+  @TestData("is stopped", "The capture failed.")
+  public async leavesAReplyAsItWasWhenItsCheckpointStillRunsOnceTheReplyEndsOrIsStopped(way: "ends" | "is stopped", failure: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.createChatAsync(project);
+    host.checkpoints.holds = "capture";
+    host.checkpoints.isAbortIgnored = true;
+    const { run, active } = await ReplyRunTests.checkpointRunAsync(host, chat.id, "left", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
+      new WorkFolder(project.id, project.rootPath));
+    const running = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+    await host.until("the capture", () => host.checkpoints.captures.length === 1);
+    if (way === "ends")
+      host.timer.advance(Resources.checkpointDeadline);
+    else
+      active.cancel();
+    await running;
+    const before = await ReplyRunTests.messageAsync(host, "left");
+    const told = ReplyRunTests.checkpointEvents(host).length;
+
+    host.checkpoints.settleHeldCaptures(Object.isNull(failure) ? null : new Error(failure));
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    Assert.areEqual(way === "ends" ? MessageStatus.Completed : MessageStatus.Cancelled, before.status);
+    Assert.areEqual(way === "ends" ? 1 : 0, host.adapter.requests.length);
+    Assert.areEqual(JSON.stringify(before.toJson()), JSON.stringify((await ReplyRunTests.messageAsync(host, "left")).toJson()));
+    Assert.isNull(await host.messages.findCheckpointAsync("left"));
+    Assert.areEqual(0, host.checkpoints.compares.length);
+    Assert.areEqual(told, ReplyRunTests.checkpointEvents(host).length);
+  }
+
+  @TestMethod
   public async endsAndMarksPartialTheEvidenceOfAReplyWhoseCompareOutlivesItsDeadline(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
