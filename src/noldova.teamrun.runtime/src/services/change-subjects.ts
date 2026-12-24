@@ -13,7 +13,7 @@ import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureC
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
-  type ITeammatesService, ToolPaths } from "@noldova/teamrun.core";
+  type ITeammatesService, ReachedFolder } from "@noldova/teamrun.core";
 import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
   type Teammate } from "@noldova/teamrun.protocol";
 
@@ -56,7 +56,7 @@ export class ChangeSubjects {
       [MethodName.ChatRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.ChatFolderAttach, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.attachedFolderOfAsync(chat, folder, chatId))],
       [MethodName.ChatFolderAdd, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.addedFolderOfAsync(chat, folder, chatId))],
-      [MethodName.ChatFolderRemove, t => this.folderOfAsync(t, (chat, folder) => this.removedFolderOfAsync(chat, folder))],
+      [MethodName.ChatFolderRemove, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.removedFolderOfAsync(chat, folder, chatId))],
       [MethodName.TeammateCreate, t => this.newTeammateOfAsync(t)],
       [MethodName.TeammateUpdate, t => this.changedTeammateOfAsync(t)],
       [MethodName.TeammateDelete, t => this.teammateOfAsync(t)],
@@ -256,14 +256,22 @@ export class ChangeSubjects {
 
   private async locatedOfAsync(given: string, chatId: string | null, check: (path: string) => Promise<FolderState>): Promise<LocatedFolder> {
     const resolved = this.path.resolve(given);
-    if (new ToolPaths(await this.foldersOfAsync(chatId), this.platform).isNear(resolved))
+    const reached = await this.reachedOfAsync(resolved, chatId);
+    if (Object.isNull(reached))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatFolderUnreachable(resolved)));
+    if (reached.isNear)
       return new LocatedFolder(await this.locateAsync(resolved, check));
-    return new LocatedFolder(resolved, async () => {
-      const real = await this.locateAsync(resolved, check);
-      if (!ProfileFolderPath.isSame(real, resolved))
-        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatFolderElsewhere(resolved, real)));
+    return new LocatedFolder(reached.path, async () => {
+      const real = await this.locateAsync(reached.path, check);
+      if (!ProfileFolderPath.isSame(real, reached.path))
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatFolderElsewhere(reached.path, real)));
       return real;
     });
+  }
+
+  private async reachedOfAsync(resolved: string, chatId: string | null): Promise<ReachedFolder | null> {
+    return this.platform === Resources.windowsPlatform ? await this.projects.followFolderAsync(resolved, await this.foldersOfAsync(chatId))
+      : new ReachedFolder(resolved, true);
   }
 
   private async foldersOfAsync(chatId: string | null): Promise<readonly string[]> {
@@ -290,15 +298,21 @@ export class ChangeSubjects {
     return given === folder ? [] : [ChangeSubjects.detail(Resources.givenLabel, given, PermissionDetailKind.Code)];
   }
 
-  private async removedFolderOfAsync(chat: Chat, given: string): Promise<ChangeView> {
+  private async removedFolderOfAsync(chat: Chat, given: string, chatId: string | null): Promise<ChangeView> {
     const resolved = this.path.resolve(given);
-    const folder = ChangeSubjects.extraOf(chat, [given, resolved]) ?? await this.linkedExtraOfAsync(chat, resolved);
+    const folder = ChangeSubjects.extraOf(chat, [given, resolved]) ?? await this.linkedExtraOfAsync(chat, resolved, chatId);
     if (Object.isUndefined(folder))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatNotExtraFolder(given, chat.title)));
     return ChangeSubjects.folderView(chat, Resources.formatRemoveFolderRequest(chat.title), new LocatedFolder(folder), ChangeSubjects.givenOf(given, folder));
   }
 
-  private async linkedExtraOfAsync(chat: Chat, resolved: string): Promise<string | undefined> {
+  private async linkedExtraOfAsync(chat: Chat, resolved: string, chatId: string | null): Promise<string | undefined> {
+    const reached = await this.reachedOfAsync(resolved, chatId);
+    if (Object.isNull(reached))
+      return undefined;
+    const extra = ChangeSubjects.extraOf(chat, [reached.path]);
+    if (!Object.isUndefined(extra) || !reached.isNear)
+      return extra;
     if (await this.projects.checkFolderAsync(resolved, null) !== FolderState.Present)
       return undefined;
     return ChangeSubjects.extraOf(chat, [await this.realPathOfAsync(resolved).catch(() => resolved)]);

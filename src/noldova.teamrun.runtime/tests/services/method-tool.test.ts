@@ -1200,6 +1200,84 @@ export class MethodToolTests {
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([before, handler.payloads.length]));
   }
 
+  @TestMethod
+  @TestData("teamrun_attach_chat_folder", "C:\\near\\far")
+  @TestData("teamrun_add_chat_folder", "C:\\near\\far")
+  @TestData("teamrun_open_project", "C:\\near\\far")
+  @TestData("teamrun_add_chat_folder", "\\\\files\\attached\\notes\\far")
+  @TestData("teamrun_add_chat_folder", "Z:\\")
+  public async asksBeforeItLooksWhenALinkOrAMappedDriveLeadsToAnotherShareAndShowsItsTarget(tool: string, folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share").set("\\\\files\\attached\\notes\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    let before = -1;
+    const permissions = new ScriptedPermissions(() => {
+      before = services.checkedFolders.length;
+      return PermissionDecision.AllowedOnce;
+    });
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const plans = `${folder.replace(/\\$/u, "")}\\plans`;
+
+    await MethodToolTests.toolOf(tool, services, handler).handleAsync(MethodToolTests.callOf("c7/t1", MethodToolTests.inputOf(tool, plans), permissions));
+
+    Assert.areEqual(JSON.stringify([0, 1, 1]), JSON.stringify([before, services.checkedFolders.length, handler.payloads.length]));
+    Assert.areEqual(JSON.stringify([["Folder", "\\\\far\\share\\plans"], ["As given", plans]]),
+      JSON.stringify(permissions.requests[0]?.details.filter(t => t.label !== "Chat").map(t => [t.label, t.value])));
+    Assert.isTrue(JSON.stringify(handler.payloads).includes(JSON.stringify("\\\\far\\share\\plans")));
+    Assert.isFalse(services.readLinks.some(t => t.startsWith("\\\\far")));
+  }
+
+  @TestMethod
+  public async refusesAFolderWhoseWayDoesNotAnswerInTimeBeforeItAsks(): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.silentFolders.push("\\\\files\\attached\\plans");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_add_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c7/t1", MethodToolTests.inputOf("teamrun_add_chat_folder", "\\\\files\\attached\\plans"), permissions)), ToolFailureException);
+
+    Assert.areEqual("The folder \"\\\\files\\attached\\plans\" can't be read or didn't answer in time, so nothing changed.", failure.failure.message);
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length, services.checkedFolders.length]));
+  }
+
+  @TestMethod
+  @TestData("\\\\far\\share\\plans")
+  @TestData("C:\\near\\far\\plans")
+  @TestData("Z:\\plans")
+  @TestData("\\\\files\\attached\\silent")
+  public async refusesToRemoveAFolderThatIsNoExtraOneWithoutALookAtAnotherShare(folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    services.silentFolders.push("\\\\files\\attached\\silent");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+
+    const failure = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_remove_chat_folder", services, new RecordingMethod(() => Promise.resolve(null)))
+      .handleAsync(MethodToolTests.callOf("c7/t1", { chat_id: "c7", folder }, permissions)), ToolFailureException);
+
+    Assert.areEqual(`The folder "${folder}" isn't one of the chat "Files"'s extra folders, so nothing changed.`, failure.failure.message);
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([permissions.requests.length, services.checkedFolders.length]));
+    Assert.isFalse(services.readLinks.some(t => t.startsWith("\\\\far")));
+  }
+
+  @TestMethod
+  @TestData("C:\\near\\far\\plans")
+  @TestData("Z:\\plans")
+  public async removesAnExtraFolderOnAnotherShareByALinkOrADriveThatLeadsToItWithoutALook(folder: string): Promise<void> {
+    const services = MethodToolTests.onWindows();
+    services.links.set("C:\\near\\far", "\\\\far\\share");
+    services.drives.set("Z", "\\\\far\\share");
+    services.chats.push(ChangeServices.chatOf("c10", null, "Far", null, ["\\\\Far\\share\\plans"]));
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+
+    await MethodToolTests.toolOf("teamrun_remove_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c7/t1", { chat_id: "c10", folder }, new ScriptedPermissions(() => PermissionDecision.AllowedOnce)));
+
+    Assert.areEqual(JSON.stringify([{ chatId: "c10", folder: "\\\\Far\\share\\plans" }]), JSON.stringify(handler.payloads));
+    Assert.areEqual(0, services.checkedFolders.length);
+  }
+
   private static onWindows(): ChangeServices {
     const at = MethodToolTests.at;
     const services = new ChangeServices();

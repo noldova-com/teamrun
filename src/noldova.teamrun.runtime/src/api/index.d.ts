@@ -2589,7 +2589,7 @@ export declare class ChangeSubjects {
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
    * @param platform The platform, as `process.platform` names it, which it is by default; on Windows a folder on another network share than the
-   * caller's chat's folders is shown before anything looks at it.
+   * caller's chat's folders, also one a link or a mapped drive leads to, is shown before anything looks at it.
    * @param realPathOfAsync Gives a folder's real path, with its links followed; `realpath` by default.
    */
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,

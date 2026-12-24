@@ -45,6 +45,10 @@ export class ChangeServices {
   public readonly organizations: Organization[] = [];
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
+  public readonly links: Map<string, string> = new Map();
+  public readonly drives: Map<string, string> = new Map();
+  public readonly readLinks: string[] = [];
+  public readonly silentFolders: string[] = [];
   public attachRefusal: Error | null = null;
   public platform: string = process.platform;
   public realPathOfAsync: (path: string) => Promise<string> = realpath;

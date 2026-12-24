@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FolderState, type IProjectsService } from "@noldova/teamrun.core";
+import { FolderState, type IProjectsService, type ReachedFolder, ShareWalk } from "@noldova/teamrun.core";
 import type { Project } from "@noldova/teamrun.protocol";
 
 import type { ChangeServices } from "./change-services.fixture.js";
@@ -29,6 +29,15 @@ export class FakeProjectsService implements IProjectsService {
 
   public checkAttachedFolderAsync(path: string): Promise<FolderState> {
     return Promise.resolve(this.check("attached", path));
+  }
+
+  public async followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null> {
+    if (this.services.silentFolders.includes(path))
+      return null;
+    return await new ShareWalk(t => {
+      this.services.readLinks.push(t);
+      return Promise.resolve(this.services.links.get(t) ?? null);
+    }, t => Promise.resolve(this.services.drives.get(t) ?? null)).followAsync(path, folders);
   }
 
   public listProjectsAsync(): Promise<never> {

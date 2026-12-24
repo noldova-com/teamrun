@@ -19,19 +19,23 @@ import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
 import { LinkedFileTurn } from "../../models/linked-file-turn.js";
 import { PictureRead } from "../../models/picture-read.js";
 import { PictureTurn } from "../../models/picture-turn.js";
+import type { ReachedFolder } from "../../models/reached-folder.js";
 import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
 import { LinkedFileHead } from "./linked-file-head.js";
 import { PictureFile } from "./picture-file.js";
+import { ShareWalk } from "./share-walk.js";
 
 export class FolderProbe {
   private readonly statAsync: (path: string) => Promise<{ isDirectory(): boolean }>;
   private readonly lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
   private readonly readFileAsync: (path: string, within: string) => Promise<LinkedFile | null>;
   private readonly readPictureFileAsync: (path: string, within: string) => Promise<PictureRead>;
+  private readonly walk: ShareWalk;
   private readonly timings: FolderCheckTimings;
   private readonly timer: ITimer;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
+  private readonly stuckWalks: Map<string, Promise<ReachedFolder>> = new Map();
   private readonly pictures: Map<string, PictureTurn> = new Map();
   private readonly stuckFolders: Set<string> = new Set();
   private readonly linkedTurns: (() => void)[] = [];
@@ -42,11 +46,13 @@ export class FolderProbe {
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat,
     readFileAsync: (path: string, within: string) => Promise<LinkedFile | null> = LinkedFileHead.readAsync,
-    readPictureFileAsync: (path: string, within: string) => Promise<PictureRead> = PictureFile.readAsync) {
+    readPictureFileAsync: (path: string, within: string) => Promise<PictureRead> = PictureFile.readAsync,
+    walk: ShareWalk = new ShareWalk()) {
     this.statAsync = statAsync;
     this.lstatAsync = lstatAsync;
     this.readFileAsync = readFileAsync;
     this.readPictureFileAsync = readPictureFileAsync;
+    this.walk = walk;
     this.timings = timings;
     this.timer = timer;
   }
@@ -59,6 +65,15 @@ export class FolderProbe {
     if (!this.stuck.has(path))
       this.stuck.set(path, check.finally(() => this.stuck.delete(path)));
     return FolderState.Unreachable;
+  }
+
+  public async followAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null> {
+    const key = JSON.stringify([path, ...folders]);
+    const walk = this.stuckWalks.get(key) ?? this.walk.followAsync(path, folders);
+    const reached = await this.withinAsync<ReachedFolder | null>(walk, this.timings.deadline, null);
+    if (Object.isNull(reached) && !this.stuckWalks.has(key))
+      this.stuckWalks.set(key, walk.finally(() => this.stuckWalks.delete(key)));
+    return reached;
   }
 
   public async checkLinkedAsync(path: string, within: string | null = null): Promise<FolderState> {

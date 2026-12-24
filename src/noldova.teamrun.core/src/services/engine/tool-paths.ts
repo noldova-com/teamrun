@@ -52,6 +52,10 @@ export class ToolPaths {
     return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share);
   }
 
+  public startOf(path: string): string {
+    return this.folders.find(t => ToolPaths.isUnder(t, path)) ?? win32.parse(path).root;
+  }
+
   private isReallyNear(path: string): boolean {
     return this.isNear(path) || this.folders.some(t => this.realShareOf(t) === ToolPaths.shareOf(path));
   }
@@ -70,7 +74,7 @@ export class ToolPaths {
   }
 
   private pastFirstLink(path: string): string | null {
-    let current = this.folders.find(t => ToolPaths.isUnder(t, path)) ?? win32.parse(path).root;
+    let current = this.startOf(path);
     const parts = win32.relative(current, path).split(win32.sep).filter(t => t.length > 0);
     for (const [index, part] of parts.entries()) {
       const folder = current;
