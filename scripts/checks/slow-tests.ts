@@ -12,6 +12,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import type { SlowTest } from "../angular/slow-test.ts";
+import { SummaryCell } from "../totals/summary-cell.ts";
 
 export class SlowTests {
   private static readonly SUMMARY_VARIABLE: string = "GITHUB_STEP_SUMMARY";
@@ -40,15 +41,10 @@ export class SlowTests {
   }
 
   private static formatRow(test: SlowTest): string {
-    return `| ${SlowTests.escape(test.name)} | ${SlowTests.escape(test.file)} | ${SlowTests.format(test.duration)} | ${SlowTests.format(test.limit)} |\n`;
+    return `| ${SummaryCell.escape(test.name)} | ${SummaryCell.escape(test.file)} | ${SlowTests.format(test.duration)} | ${SlowTests.format(test.limit)} |\n`;
   }
 
   private static format(milliseconds: number): string {
     return `${(milliseconds / 1_000).toFixed(1)} s`;
-  }
-
-  private static escape(text: string): string {
-    return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-      .replaceAll("|", "&#124;").replaceAll("`", "&#96;").replaceAll("\n", " ");
   }
 }

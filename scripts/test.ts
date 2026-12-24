@@ -52,6 +52,7 @@ import { TestOptions } from "./test-options.ts";
 import { TestOptionsException } from "./test-options.exception.ts";
 import { NpmCommand } from "./toolchain/npm-command.ts";
 import { RunnerTotals } from "./totals/runner-totals.ts";
+import { SummaryCell } from "./totals/summary-cell.ts";
 
 export class Test {
   private static readonly USAGE: string = "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
@@ -231,7 +232,7 @@ export class Test {
   }
 
   private static formatSummaryFilter(filter: string): string {
-    return `<code>${filter.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;")}</code>`;
+    return `<code>${SummaryCell.escape(filter)}</code>`;
   }
 
   private static countByRunner(tests: readonly FlakyTest[]): ReadonlyMap<string, number> {

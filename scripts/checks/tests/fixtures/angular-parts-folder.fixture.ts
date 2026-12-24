@@ -21,10 +21,13 @@ export class AngularPartsFolder {
   public static readonly SPECS: readonly string[] = ["app/a.spec.ts", "app/b.spec.ts", "app/c.spec.ts"];
   public static readonly TIMES: Readonly<Record<string, number>> = { "app/c.spec.ts": 300 };
 
+  public static readonly SLOW_LIST: string = "Window tests close to their time limit: 2\n"
+    + "  7.5 s of 15.0 s: works (app/c.spec.ts)\n  28.0 s of 60.0 s: a <b> | works (app/a.spec.ts)\n";
+
   private static readonly TEST_TIMES: Readonly<Record<string, unknown>> = {
-    "app/a.spec.ts": { fullName: "a <b> | works", duration: 7_000, meta: { limit: 15_000 } },
+    "app/a.spec.ts": { fullName: "a <b> | works", duration: 28_000, meta: { limit: 60_000 } },
     "app/b.spec.ts": { duration: 6_999, meta: { limit: 15_000 } },
-    "app/c.spec.ts": { duration: 20_000, meta: { limit: 60_000 } }
+    "app/c.spec.ts": { duration: 7_500, meta: { limit: 15_000 } }
   };
   private static readonly PREFIX: string = "angular-parts-";
   private static readonly CLI_RUN: readonly string[] = ["_build", "cli-run.json"];
