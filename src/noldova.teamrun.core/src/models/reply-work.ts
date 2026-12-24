@@ -31,7 +31,6 @@ export class ReplyWork {
   private unknown: boolean = false;
   private placed: boolean = false;
   private expected: number = 0;
-  private steering: boolean = false;
 
   public readonly instructions: string | null;
   public readonly run: ActiveRun;
@@ -119,10 +118,6 @@ export class ReplyWork {
     return this.expected > 0;
   }
 
-  public get isBeingSteered(): boolean {
-    return this.steering;
-  }
-
   public get isStarted(): boolean {
     return this.started;
   }
@@ -169,14 +164,6 @@ export class ReplyWork {
 
   public endHandOff(): void {
     this.expected--;
-  }
-
-  public beginSteer(): void {
-    this.steering = true;
-  }
-
-  public endSteer(): void {
-    this.steering = false;
   }
 
   public takeIn(urgent: ReplyWork): void {

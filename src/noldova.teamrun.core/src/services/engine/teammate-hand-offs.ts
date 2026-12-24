@@ -18,7 +18,6 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { EngineServices } from "./engine-services.js";
-import { ReplyOrder } from "./reply-order.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -32,8 +31,10 @@ export class TeammateHandOffs {
   private readonly teammateReplies: TeammateReplies;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
+  private readonly isOnItsWay: (item: ReplyWork) => boolean;
 
-  public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, readHopLimit: () => number, readTurnLimit: () => number) {
+  public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, readHopLimit: () => number, readTurnLimit: () => number,
+    isOnItsWay: (item: ReplyWork) => boolean) {
     this.context = services.context;
     this.messages = services.messages;
     this.chats = services.chats;
@@ -43,6 +44,7 @@ export class TeammateHandOffs {
     this.teammateReplies = teammateReplies;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
+    this.isOnItsWay = isOnItsWay;
   }
 
   public async handOffAsync(item: ReplyWork, work: ReplyWork[]): Promise<void> {
@@ -119,7 +121,7 @@ export class TeammateHandOffs {
     const pending: ReplyWork[] = [];
     for (const teammate of stopped ? [] : others) {
       const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake)
-        && !t.isBeingSteered && !ReplyOrder.goesIntoReply(t.trigger));
+        && !this.isOnItsWay(t));
       if (!Object.isUndefined(open)) {
         open.expectHandOff();
         waiting.push(open);

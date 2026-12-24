@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 import "@noldova/context.core";
-import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
+import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, type DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
   type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, Resources, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
@@ -18,6 +18,7 @@ import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, M
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
+import { MigratedDatabase } from "./migrated-database.fixture.js";
 import { OpenDatabaseCalls } from "./open-database-calls.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
@@ -78,7 +79,7 @@ export class UrgentChats implements AsyncDisposable {
     if (!Object.isNull(reader))
       registry.register(reader);
     const data = new TemporaryDirectory();
-    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => DatabaseContext.openAsync(data.path)), registry, requests, readerText);
+    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => MigratedDatabase.openAsync(data.path)), registry, requests, readerText);
     await made.stepAsync("opening the project and its chats", () => made.openAsync(adapter, reader ?? adapter));
     return made;
   }

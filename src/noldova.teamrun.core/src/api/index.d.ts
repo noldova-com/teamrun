@@ -17719,6 +17719,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Tells each change of `workLevel` as the turn leaves its plan, returns to it or works in another mode.
+   * @param changed Called after each change; it may be called when the level stayed the same.
+   */
+  public watchLevel(changed: () => void): void;
+
+  /**
    * Tells whether a turn that planned may now work: it left its plan mode, its tools no longer only read, the gate still allows its mode, and Plan
    * first wasn't turned on after its plan was approved.
    * @param helper The id of the helper whose turn it is, or `null` (the default) for the reply's own turn.
@@ -22586,21 +22592,6 @@ export declare class ReplyWork {
    * Ends one `expectHandOff`, once the hand-off has joined or its save failed.
    */
   public endHandOff(): void;
-
-  /**
-   * Whether the person's Steer of this reply's message is being saved, so that a hand-off gets a reply of its own.
-   */
-  public get isBeingSteered(): boolean;
-
-  /**
-   * Records that the person's Steer of this reply's message is being saved, until `endSteer`.
-   */
-  public beginSteer(): void;
-
-  /**
-   * Ends `beginSteer`, once the message is marked or its save failed.
-   */
-  public endSteer(): void;
 
   /**
    * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in

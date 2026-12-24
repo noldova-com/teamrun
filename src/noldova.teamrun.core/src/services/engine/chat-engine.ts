@@ -437,7 +437,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.keptReplies = new KeptReplies(services);
     this.savingSends = new SavingSends(services, timer, followReturnAsync);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.savingSends, this.keptReplies);
-    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit);
+    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, readHopLimit, readTurnLimit,
+      t => this.urgentSends.isOnItsWay(t));
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);
@@ -1896,6 +1897,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
+    run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));

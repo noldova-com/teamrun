@@ -103,13 +103,13 @@ export class UrgentSends {
     const refusal = this.steerRefusalOf(item);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [params.messageId]);
-    item.beginSteer();
-    const marked = this.steerOnceAsync(item).finally(() => {
-      this.marking.delete(item);
-      item.endSteer();
-    });
+    const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
     this.marking.set(item, marked);
     return await marked;
+  }
+
+  public isOnItsWay(item: ReplyWork): boolean {
+    return this.marking.has(item) || this.waiting.includes(item);
   }
 
   public steerableIn(chatId: string): readonly string[] {
