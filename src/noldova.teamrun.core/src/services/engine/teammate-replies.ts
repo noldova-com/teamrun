@@ -16,6 +16,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import { Guid } from "../../models/guid.js";
 import { ReplyWork } from "../../models/reply-work.js";
+import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { EngineServices } from "./engine-services.js";
 
@@ -50,6 +51,15 @@ export class TeammateReplies {
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, await this.answersOutsideAsync(trigger, transaction), transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
+  }
+
+  public async refusalOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string> {
+    const provider = await this.providers.findAsync(teammate.providerId, transaction);
+    if (Object.isNull(provider))
+      return Resources.providerWasDeleted;
+    if (!this.registry.has(provider.kind))
+      return Resources.sustainKindMissing;
+    return provider.enabled ? Resources.sustainSignedOut : Resources.sustainTurnedOff;
   }
 
   public async prepareDefaultReplyAsync(settings: RequestedSettings, providerId: string | null, trigger: Message, sequence: number, createdAt: string, hop: number,
