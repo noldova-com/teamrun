@@ -84,6 +84,20 @@ describe("FormatterService", () => {
     expect(FormatterService.plainTextOf(text)).toBe("Development\nRead the plan\nRan npm test, twice\nDone\nKeeps 3 * 4 and a_b_c");
   });
 
+  it.each([
+    { text: "**The patch is ready.** Branch `a`", plain: "The patch is ready. Branch a" },
+    { text: "**The patch for `item-2` is ready.** Look", plain: "The patch for item-2 is ready. Look" },
+    { text: "**`npm test`** and *all of `a` and `b`*", plain: "npm test and all of a and b" },
+    { text: "~~old `a`~~, __new `b`__ and _so `c`_", plain: "old a, new b and so c" },
+    { text: "Read [the `plan` page](docs/PLAN.md) and [this](a`b`c), then `d`", plain: "Read the plan page and this, then d" },
+    { text: "### The `name` row", plain: "The name row" },
+    { text: "1. First **`a`**", plain: "First a" },
+    { text: "`2 ** 3 ** 4`, `*a*`, 2 ** 3, 4 * 5 and `[x](y)`", plain: "2 ** 3 ** 4, *a*, 2 ** 3, 4 * 5 and [x](y)" },
+    { text: "Uses `a` and \ue0807\ue081", plain: "Uses a and \ue0807\ue081" }
+  ])("reads $text as plain words, with the marks around code gone and the code as written", ({ text, plain }) => {
+    expect(FormatterService.plainTextOf(text)).toBe(plain);
+  });
+
   it("drops a fenced block's fences and keeps its code as written, and every mark of a quoted or nested list item", () => {
     const text = "```ts\nconst a = *b*;\n- kept\n```\n> - Done\n>   > 1. Quoted *twice*\n  - Nested **item**\n> ~~~\n> keeps `code` and *marks*\n> ~~~";
 

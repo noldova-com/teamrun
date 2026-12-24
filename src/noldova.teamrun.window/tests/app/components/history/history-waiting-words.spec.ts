@@ -101,6 +101,28 @@ describe("HistoryComponent with the words of messages that wait for their turn",
   });
 
   it.each([
+    { kind: "bold", text: "**The patch is ready.** Look", plain: "The patch is ready. Look" },
+    { kind: "bold around code", text: "**The patch for `item-2` is ready.** Look", plain: "The patch for item-2 is ready. Look" },
+    { kind: "italic", text: "The *patch* is _ready_", plain: "The patch is ready" },
+    { kind: "code", text: "Run `npm test`", plain: "Run npm test" },
+    { kind: "links", text: "Read [the `plan` page](docs/PLAN.md)", plain: "Read the plan page" },
+    { kind: "headings", text: "## The patch\n\nIt is ready", plain: "The patch It is ready" },
+    { kind: "list marks", text: "- One\n- Two\n1. Three", plain: "One Two Three" },
+    { kind: "signs that aren't marks", text: "2 * 3 * 4, a_b_c and #12", plain: "2 * 3 * 4, a_b_c and #12" }
+  ])("shows $kind of a message as plain words, in its waiting row and in its folded row", async ({ text, plain }) => {
+    feed.from("Bob", text, 1).set(Resources.showLastTextOnlySetting, true);
+    next = 1;
+    waits("Carol", text);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    const said = feed.all(".work-entry .work-row").map(t => t.textContent.trim());
+
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain(`From Bob · ${plain}`);
+    expect(said[1]).toContain(`From Carol · waiting · ${plain}`);
+  });
+
+  it.each([
     { names: ["Carol"], words: "1 waiting from Carol", tip: undefined },
     { names: ["Carol", "Carol"], words: "2 waiting from Carol", tip: undefined },
     { names: ["Carol", "Alice"], words: "2 waiting from Carol and Alice", tip: undefined },
