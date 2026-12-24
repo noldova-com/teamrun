@@ -25,6 +25,10 @@ export class WorkEntry {
     return this.sentStep ?? this.steps[0]?.detail.sequence ?? null;
   }
 
+  public get isRunningTask(): boolean {
+    return this.isRunning && !Object.isNull(this.wakeKind);
+  }
+
   public get isThought(): boolean {
     return !Object.isNull(this.text) && this.steps.length > 0;
   }

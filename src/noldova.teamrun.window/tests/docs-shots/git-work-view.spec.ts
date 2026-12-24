@@ -94,7 +94,7 @@ describe("the git page's docs shot of the Work view", () => {
     frame.style.width = "600px";
     frame.style.height = "515px";
     frame.style.padding = "8px";
-    frame.style.zoom = "1.5";
+    frame.style.zoom = "2";
     frame.append(element());
     document.body.append(frame);
     fixture.autoDetectChanges();

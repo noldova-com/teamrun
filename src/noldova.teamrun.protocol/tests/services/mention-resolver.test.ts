@@ -9,6 +9,8 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MentionResolver, MentionToken, TeammateMention } from "@noldova/teamrun.protocol";
 
+import { QuotedNameCase } from "../fixtures/quoted-name-case.fixture.js";
+
 @TestClass
 export class MentionResolverTests {
   @TestMethod
@@ -30,6 +32,33 @@ export class MentionResolverTests {
       Assert.areEqual(0, MentionResolver.resolve(text, available).length, text);
     for (const text of ["`code` @Alice", "~~~code~~~ @Alice", "~~text~~ @Alice", "(@Alice)", "\\\\@Alice", "``code```more`` @Alice", "````code```` @Alice"])
       Assert.areEqual(1, MentionResolver.resolve(text, available).length, text);
+  }
+
+  @TestMethod
+  public namesNoOneInAQuotedLineAndKeepsTheNamesAroundIt(): void {
+    const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
+    const cases = [
+      ...["> @Alice", ">@Alice", "   > ask @Alice", "> > @Alice", "> [@Alice](mention:a)", "> one\n> @Alice\n>\n> @Bob", "> one\r\n> @Alice\r\n",
+        "> ```\n> @Alice\n> ```", "Hi\n> @Alice", "Is ` right?\n> Use the ` key, @Alice said", "Is `` right?\nReally?\n> Use the `` key, @Alice said",
+        "Is ``` right?\n> Use the ``` key, @Alice said", "~~~\n> Use the ~~~ key, @Alice said\n> and @Bob",
+        "`@Bob\n@Bob` said", "```\n> code\n@Bob\n```"].map(t => new QuotedNameCase(t, String.empty)),
+      ...["> @Alice\n\n@Bob look", "> @Alice\n@Bob", "@Bob\n> @Alice", "> a lone ` here\n@Bob", "> ```\n> code\n@Bob", "so 2 > 1, @Bob", "\\> @Bob",
+        "Is ` right?\n> Use the ` key, @Alice said\n\n@Bob look", "Is ``` right?\n> Use the ``` key, @Alice said\n\n@Bob look",
+        "Is ` right?\n> @Alice said so\n\n@Bob look"].map(t => new QuotedNameCase(t, "b"))
+    ];
+    for (const { text, teammateIds } of cases) {
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+      Assert.areEqual(teammateIds, MentionResolver.resolveTeammateText(text, available).map(t => t.teammateId).join(","), text);
+    }
+  }
+
+  @TestMethod
+  public tellsWhetherTheLineAtAPositionIsQuoted(): void {
+    const text = "\n> one\n   > two\n    > code\nso 2 > 1";
+    const quoted = [...text].map((_, index) => MentionResolver.isQuoted(text, index) ? "q" : "-").join(String.empty);
+    Assert.areEqual(`-${"q".repeat(6)}${"q".repeat(9)}${"-".repeat(19)}`, quoted);
+    Assert.isTrue(MentionResolver.isQuoted("> one", 5));
+    Assert.isFalse(MentionResolver.isQuoted("> one\n", 6));
   }
 
   @TestMethod
@@ -218,6 +247,7 @@ export class MentionResolverTests {
     const token = MentionToken.format("c", "Chat");
     const text = `${token} and \`${token}\`, then ${MentionToken.format("x", "Someone")}.`;
     Assert.areEqual(`@Chat GPT and \`${token}\`, then @Someone.`, MentionResolver.rewrite(text, t => t.teammateId === "c" ? "Chat GPT" : t.label));
+    Assert.areEqual("> @Chat GPT", MentionResolver.rewrite(`> ${token}`, () => "Chat GPT"));
     Assert.areEqual("no tokens", MentionResolver.rewrite("no tokens", () => "never"));
   }
 }

@@ -67,6 +67,7 @@ import {
   ComputerUseGrantsService,
   ComputerUseGrantTimings,
   NodeTimer,
+  StoppedBackupStore,
   TeammatesService,
   OrganizationService,
   WindowsService
@@ -92,6 +93,10 @@ import { CreatedPullRequests } from "./created-pull-requests.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
 import { CommandTool } from "./command-tool.js";
+import { DailyBackupLetGoMethod } from "./daily-backup-let-go-method.js";
+import { DailyBackupMethod } from "./daily-backup-method.js";
+import { DailyBackupRepair } from "./daily-backup-repair.js";
+import { DailyBackupSetting } from "./daily-backup-setting.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
 import { FittedTools } from "./fitted-tools.js";
@@ -142,6 +147,7 @@ import { ServedCalls } from "./served-calls.js";
 import { ToolUpdateChecks } from "./tool-update-checks.js";
 import { SharedMcpAccounts } from "./shared-mcp-accounts.js";
 import { SharedMcpOauth } from "./shared-mcp-oauth.js";
+import { StoppedBackupNotice } from "./stopped-backup-notice.js";
 import { SubAgentTool } from "./sub-agent-tool.js";
 import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
@@ -165,7 +171,8 @@ export class RuntimePart implements IRuntimePart {
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun]);
-  private static readonly OUTSIDE: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset]);
+  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
+    MethodName.DailyBackupRead, MethodName.DailyBackupLetGo]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
     MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
@@ -205,8 +212,11 @@ export class RuntimePart implements IRuntimePart {
   private agentStops: Registration[] = [];
   private updateStop: (() => void) | null = null;
   private subscriptions: EventSubscription[] = [];
+  private backupRelease: (() => void) | null = null;
+  private stoppedBackup: StoppedBackupNotice | null = null;
 
   public readonly migrations: readonly Migration[] = HostedMigrations.all;
+  public readonly settlesRestore: boolean = true;
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
     commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
@@ -245,6 +255,10 @@ export class RuntimePart implements IRuntimePart {
     for (const registration of this.agentStops)
       registration[Symbol.dispose]();
     this.agentStops = [];
+    this.backupRelease?.();
+    this.backupRelease = null;
+    this.stoppedBackup?.[Symbol.dispose]();
+    this.stoppedBackup = null;
     this.updateStop?.();
     this.updateStop = null;
     for (const subscription of this.subscriptions)
@@ -388,6 +402,14 @@ export class RuntimePart implements IRuntimePart {
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await planUsage.restoreAsync(new AccountLimits(database), await providers.listAsync());
+    const scratch = new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log);
+    const scratchRules = new ScratchRulesService(database, scratch, context.log);
+    const restoredFrom = context.database.restoredFrom ?? null;
+    if (!Object.isNull(restoredFrom))
+      await engine.settleRestoredAsync(restoredFrom, async transaction => {
+        await scratchRules.noteRestoredAsync(transaction);
+        context.database.settleRestored?.();
+      });
     await engine.reconcileAsync();
     await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
@@ -408,8 +430,6 @@ export class RuntimePart implements IRuntimePart {
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
-    const scratch = new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log);
-    const scratchRules = new ScratchRulesService(database, scratch, context.log);
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
       new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal)]).then(() => undefined);
@@ -433,7 +453,10 @@ export class RuntimePart implements IRuntimePart {
     await outside.startAsync();
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
-    for (const method of Object.values(MethodName).filter(t => !RuntimePart.OUTSIDE.has(t))) {
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupLetGo),
+      new MainProcessMethod(new DailyBackupLetGoMethod(context.dailyBackup)));
+    for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
       const handler = this.handlerOf(context, engine, providers, database, method,
         method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher));
@@ -462,6 +485,9 @@ export class RuntimePart implements IRuntimePart {
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
     this.subscriptions.push(events.subscribe(waiting));
+    context.dailyBackup.repairWith(new DailyBackupRepair(database));
+    this.stoppedBackup = new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(database), new WrittenTimes(context.settings));
+    this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);
     void lasting.refresh();
     void waiting.refresh();
   }

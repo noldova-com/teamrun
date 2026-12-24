@@ -53,7 +53,7 @@ describe("the approving page's docs shot of a file chip's menu in the Activity p
     fixture = TestBed.createComponent(ActivityViewComponent);
     element().style.display = "block";
     element().style.width = "420px";
-    element().style.height = "260px";
+    element().style.height = "206px";
     element().style.zoom = "2";
     fixture.autoDetectChanges();
   });

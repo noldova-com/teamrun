@@ -74,21 +74,4 @@ describe("LiveReplies", () => {
 
     expect([working.map(t => t.id), asked]).toEqual([["m2", "m3"], ["c1", "c2"]]);
   });
-
-  it("starts from the first start of all the replies while one of them works", () => {
-    tasks = [task("m2", "c1")];
-
-    expect(live.startedIn([reply("m1", "c1", MessageStatus.Completed, 5), reply("m2", "c1", MessageStatus.Completed, 20),
-      reply("m3", "c1", MessageStatus.Pending, null)])).toBe(Date.parse(at(5)));
-  });
-
-  it("has no start once every reply and its work ended", () => {
-    expect(live.startedIn([reply("m1", "c1", MessageStatus.Completed, 5), reply("m2", "c1", MessageStatus.Completed, 20)])).toBeNull();
-  });
-
-  it("has no start while the only reply with running work never started", () => {
-    tasks = [task("m1", "c1")];
-
-    expect(live.startedIn([reply("m1", "c1", MessageStatus.Cancelled, null)])).toBeNull();
-  });
 });

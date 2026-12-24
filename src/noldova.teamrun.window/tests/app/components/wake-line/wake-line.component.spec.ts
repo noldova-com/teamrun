@@ -423,6 +423,7 @@ describe("WakeLineComponent", () => {
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
     const asked = part.context.parametersOf(MethodName.LinkedFileRead);
+    expect(PartReads.one(part.root, ".wake-reply-markdown").getAttribute(Resources.sourceChatAttribute)).toBe("c9");
 
     for (const item of [".nol-teamrun-file-menu-show", ".nol-teamrun-file-menu-open"]) {
       RightClick.on(PartReads.one(part.root, ".wake-replies a.nol-link-reference-chip"));

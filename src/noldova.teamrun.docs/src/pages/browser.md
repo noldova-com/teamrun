@@ -17,6 +17,8 @@ It opens any public site, as any browser does.
 Type words instead of an address and press Enter: TeamRun searches for them with DuckDuckGo, or with the engine you choose under **Search engine** in Settings, on the **Browser** page.
 As you type, a list under the field shows what Enter does and the open pages that match; choose a page to go to its tab.
 
+![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, and two open tabs, Trail news and Trail closures](/screenshots/browser-address-list.png)
+
 A search from the chat's Browser page, or from a tab a teammate is using, opens in a new tab of your own.
 Teammates can't see that tab unless you share it, and a search adds no site to those they may open.
 A site you open from the results can receive your words in its address, so a teammate who may read that site later can see them there.
@@ -35,6 +37,8 @@ Its list shows each file, newest first:
 - if the connection breaks, the list says so and offers **Resume**.
 
 When a page starts a download you didn't press for, it waits in the list until you choose **Download** or **Cancel**.
+
+![The Downloads list: a zip file on its way with Pause and Cancel, a finished PDF with Open and Show in folder, and a PDF that waits for Download or Cancel](/screenshots/browser-downloads.png)
 
 Files go to your system's downloads folder.
 To choose a place each time, turn on **Ask where to save each file** in Settings, on the **Browser** page.

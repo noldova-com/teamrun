@@ -124,6 +124,7 @@ export abstract class MessageRowRules {
   public abstract readonly headerGroups: Signal<HeaderGroups | null>;
   public abstract readonly nameFolds: Signal<NameFolds | null>;
   public abstract readonly rows: Signal<SourceRows | null>;
+  public abstract readonly ownerRows: Signal<SourceRows | null>;
   public abstract readonly noteRows: Signal<NoteRows | null>;
   public abstract readonly flashStart: Signal<Date | null>;
   public abstract readonly flashedSteerId: Signal<string | null>;
@@ -247,6 +248,9 @@ export abstract class MessageRowRules {
   protected readonly singleSteps: Signal<ReadonlyMap<number, SingleStep>> = computed(() => new Map(this.activitySegments().flatMap(t =>
     this.singleStepsOf(t).map(single => [t.key, single] as const))));
   protected readonly cutRuns: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  protected readonly cutTitles: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  protected readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
+    single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -507,17 +511,10 @@ export abstract class MessageRowRules {
     const members = this.nameMembers();
     return this.formatter.liveOf(members.reduce(first => first), members.slice(1));
   });
-  protected readonly nameWorking: Signal<number | null> = computed(() => {
-    if (!Object.isNull(this.nameLive()))
-      return null;
-    const members = this.hasRunningWork() ? this.workingMembers() : this.nameMembers();
-    const live = this.rows()?.work.live;
-    return live?.startedIn(members, this.earlierSections().length > 0 ? this.sourceMessage() : null, this.joinedStart()) ?? null;
-  });
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.startsJoined() && !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || !Object.isNull(this.nameWorking())
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   private readonly nameCounts: Signal<readonly string[]> = computed(() => {
@@ -529,14 +526,12 @@ export abstract class MessageRowRules {
       || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
-    const working = this.nameWorking();
-    return Object.isNull(working) ? this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive())
-      : Resources.formatWorkingFor(Resources.formatDuration(Math.max(0, this.now() - working)));
+    return this.labelOf(members.reduce(first => first), members.slice(1), this.nameLive());
   });
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const worked = this.nameWorked();
     const counts = this.nameCounts();
-    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || !Object.isNull(this.nameWorking()) || counts.length === 0;
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
     const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
@@ -653,6 +648,7 @@ export abstract class MessageRowRules {
       .map(t => ({ sequence: t.sequence, glyph: FormatterService.stopsSustain(t) ? Resources.usageStoppedGlyph : Resources.usageHandedOffGlyph, text: t.text,
         handover: FormatterService.stopsSustain(t) ? null : FormatterService.handoverOf(t) })));
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.section()?.steers ?? this.sections().at(-1)?.steers ?? []);
+  protected readonly steerRows: Signal<SourceRows | null> = computed(() => this.rows() ?? this.ownerRows());
   private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
     const message = this.message();
     const sender = message.sender;
@@ -719,7 +715,10 @@ export abstract class MessageRowRules {
   });
   protected readonly lineOpens: Signal<ReadonlyMap<string, boolean>> = computed(() => {
     const choices = this.state().sentChoices();
-    return new Map([...this.activitySegments().map((t): [string, boolean] => [this.runSlotOf(t.key), this.isRunOpen(t.key)]),
+    const rows = this.steerRows();
+    const received = Object.isNull(rows) ? [] : this.steers().filter(t => !FormatterService.isPersonsSteer(t))
+      .map((t): [string, boolean] => [Resources.formatSteerSlot(t.id), rows.isLineOpen(t, 0)]);
+    return new Map([...received, ...this.activitySegments().map((t): [string, boolean] => [this.runSlotOf(t.key), this.isRunOpen(t.key)]),
       ...this.sentMessages().map((t): [string, boolean] => [Resources.formatSentSlot(t.sequence), choices.get(t.sequence) ?? ChatDetails.otherChatsOpen()])]);
   });
   protected readonly endsFolded: Signal<boolean> = computed(() => {
@@ -849,6 +848,10 @@ export abstract class MessageRowRules {
 
   protected singleStepIn(key: number): SingleStep | null {
     return this.singleSteps().get(key) ?? null;
+  }
+
+  protected headlineOf(key: number): string | null {
+    return this.cutTitles().has(key) ? null : this.singleStepIn(key)?.title ?? null;
   }
 
   protected isLiveRun(key: number): boolean {
@@ -1014,7 +1017,7 @@ export abstract class MessageRowRules {
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
     const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
-    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
+    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key && (!this.isFolded() || FormatterService.isPersonsSteer(t))).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
   }
 
   private static cardOf(read: Signal<LinkReference | null> | null): LinkCard | null {

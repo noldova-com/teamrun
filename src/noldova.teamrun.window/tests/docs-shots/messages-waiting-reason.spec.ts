@@ -8,7 +8,7 @@
 
 import { Message, MessageDelivery, MethodName, Provenance, RequestedSettings, SteerHold } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { DocsShot } from "../fixtures/docs-shot.fixture";
@@ -35,14 +35,16 @@ describe("the messages page's docs shot of what a steered message waits for", ()
   });
 
   it("says it in the tip of Waiting, in light and dark", async () => {
+    await page.viewport(1800, 900);
     const list = new WaitingMessagesFixture(context);
     await list.renderAsync();
     list.root.style.display = "block";
-    list.root.style.width = "426px";
+    list.root.style.boxSizing = "border-box";
+    list.root.style.width = "736px";
     list.root.style.zoom = "2";
-    list.root.style.paddingInlineEnd = "56px";
+    list.root.style.padding = "12px 100px 12px 12px";
     list.root.style.backgroundColor = "var(--nol-panel)";
-    await list.listAsync("c1", WaitingMessagesFixture.waiting("w1", "Leave out the archived notes, since nobody reads them any more. Then check the links in the rest of the notes.", MessageDelivery.Steer).withHold(SteerHold.Tool));
+    await list.listAsync("c1", WaitingMessagesFixture.waiting("w1", "Leave out the archived notes, since nobody reads them any more. Check the rest.", MessageDelivery.Steer).withHold(SteerHold.Tool));
 
     WaitingMessagesFixture.present(list.rows[0]?.querySelector<HTMLElement>(".nol-teamrun-waiting-menu")).focus();
     await userEvent.tab();

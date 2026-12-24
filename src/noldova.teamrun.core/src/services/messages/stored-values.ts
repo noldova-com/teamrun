@@ -14,6 +14,7 @@ import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/cont
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, JsonDepth, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ValueReturn } from "../../enums/value-return.js";
 import { CompactMessage } from "../../models/compact-message.js";
 import { ExpandedRecord } from "../../models/expanded-record.js";
 import { LongValue } from "../../models/long-value.js";
@@ -50,15 +51,63 @@ export class StoredValues {
       ? [Resources.unreadableField, Resources.missingField].map(t => StoredValues.kept(detail, t)) : [detail];
   }
 
+  public static hashesOf(json: string): readonly string[] {
+    return [...StoredValues.kindsOf(json).keys()];
+  }
+
+  public static kindsOf(json: string): ReadonlyMap<string, string> {
+    const kinds = new Map<string, string>();
+    for (const detail of StoredValues.isStored(json) ? StoredValues.detailsOf(StoredValues.messageOf(json)) : [])
+      for (const entry of StoredValues.listOf(StoredValues.fieldOf(detail, Resources.storedValuesField))) {
+        const content = StoredValues.fieldOf(entry, Resources.contentField);
+        const [field] = StoredValues.listOf(StoredValues.fieldOf(entry, Resources.pathField));
+        if (Object.isString(content))
+          kinds.set(content, Resources.formatStoredValueKind(String(StoredValues.fieldOf(detail, ProtocolResources.kindField)), String(field)));
+      }
+    return kinds;
+  }
+
+  public static restored(hash: string, packed: string): PreparedContent | null {
+    const value = StoredValues.contentOf(packed, hash);
+    return Object.isUndefined(value) ? null : new PreparedContent(hash, JSON.stringify(value).length, packed);
+  }
+
+  public static wholeIn(jsons: readonly string[]): ReadonlyMap<string, JsonValue> {
+    const values = new Map<string, JsonValue>();
+    for (const json of jsons)
+      StoredValues.collectWhole(StoredValues.valueOf(json), values);
+    return values;
+  }
+
+  public static packedOf(value: JsonValue): PreparedContent {
+    const text = JSON.stringify(value);
+    return StoredValues.packed(LongValue.hashOf(text), text);
+  }
+
+  public static async bringBackAsync(messageId: string, json: string, hash: string, content: PreparedContent | null,
+    transaction: SqlTransaction): Promise<ValueReturn> {
+    if (!StoredValues.hashesOf(json).includes(hash))
+      return ValueReturn.Whole;
+    const query = new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([hash])]);
+    const isHeld = StoredValues.idsOf(await transaction.queryAsync(query)).has(hash);
+    if (!isHeld) {
+      if (Object.isNull(content))
+        return ValueReturn.Lost;
+      await transaction.executeAsync(new SqlQuery(Resources.insertMessageContent, [content.hash, content.length, content.data]));
+    }
+    const used = JSON.stringify([...StoredValues.idsOf(await transaction.queryAsync(query)).values()]);
+    await transaction.executeAsync(new SqlQuery(Resources.insertMessageContentUses, [messageId, used]));
+    await StoredValues.keepOnlyAsync(messageId, json, transaction);
+    return isHeld ? ValueReturn.Whole : ValueReturn.Back;
+  }
+
   public static async keepOnlyAsync(messageId: string, json: string, transaction: SqlTransaction): Promise<void> {
-    const hashes = new Set<string>();
-    if (StoredValues.isStored(json))
-      StoredValues.collectHashes(StoredValues.detailsOf(StoredValues.messageOf(json)), hashes);
-    if (hashes.size === 0) {
+    const hashes = StoredValues.hashesOf(json);
+    if (hashes.length === 0) {
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageContentUses, [messageId]));
       return;
     }
-    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify([...hashes])])));
+    const ids = StoredValues.idsOf(await transaction.queryAsync(new SqlQuery(Resources.selectMessageContentIds, [JSON.stringify(hashes)])));
     await transaction.executeAsync(new SqlQuery(Resources.deleteOtherMessageContentUses, [messageId, JSON.stringify([...ids.values()])]));
   }
 
@@ -246,6 +295,14 @@ export class StoredValues {
     return new PreparedContent(hash, text.length, zstdCompressSync(Buffer.from(text, Resources.utf8Encoding), options).toString("hex").toUpperCase());
   }
 
+  private static collectWhole(value: JsonValue | undefined, values: Map<string, JsonValue>): void {
+    if (Object.isString(value) || Array.isArray(value))
+      values.set(LongValue.hashOf(JSON.stringify(value)), value);
+    if (Object.isObject(value))
+      for (const item of Object.values(value))
+        StoredValues.collectWhole(item, values);
+  }
+
   private static idsOf(records: readonly DataRecord[]): ReadonlyMap<string, number> {
     return new Map(records.map(t => [t.readString(Resources.hashColumn), t.readInteger(Resources.idColumn)]));
   }
@@ -349,7 +406,7 @@ export class StoredValues {
 
   private static collectHashes(details: readonly JsonValue[], hashes: Set<string>): void {
     for (const stored of details.map(t => StoredValues.fieldOf(t, Resources.storedValuesField)))
-      for (const content of (Array.isArray(stored) ? stored : []).map(t => StoredValues.fieldOf(t, Resources.contentField)))
+      for (const content of StoredValues.listOf(stored).map(t => StoredValues.fieldOf(t, Resources.contentField)))
         if (Object.isString(content))
           hashes.add(content);
   }
@@ -367,8 +424,11 @@ export class StoredValues {
   }
 
   private static detailsOf(value: JsonValue | undefined): readonly JsonValue[] {
-    const details = StoredValues.fieldOf(value, ProtocolResources.detailsField);
-    return Array.isArray(details) ? details : [];
+    return StoredValues.listOf(StoredValues.fieldOf(value, ProtocolResources.detailsField));
+  }
+
+  private static listOf(value: JsonValue | undefined): readonly JsonValue[] {
+    return Array.isArray(value) ? value : [];
   }
 
   private static isObject(value: JsonValue | undefined): value is JsonObject {

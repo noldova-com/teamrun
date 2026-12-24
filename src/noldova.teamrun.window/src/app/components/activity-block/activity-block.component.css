@@ -150,6 +150,10 @@ button.call-row:hover :is(.call-sent, .call-ending) {
   min-width: 0;
 }
 
+.opened-thought {
+  margin-block-start: calc((var(--nol-icon-button-target) - 1lh) / 2);
+}
+
 .call-whole {
   grid-column: 1 / -1;
 }

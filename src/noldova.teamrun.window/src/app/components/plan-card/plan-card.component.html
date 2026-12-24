@@ -12,14 +12,14 @@ LICENSE file in the root directory of this source tree.
       <nol-avatar class="avatar" [name]="author.name" [image]="author.avatar" [initials]="author.initials" [color]="author.accent" [filledColor]="author.avatarColor"
         [unavailable]="author.unavailable" [size]="byline" [decorative]="true" />
       <span class="who">
-        <span class="name" [class.unavailable]="author.unavailable">{{ author.name }}</span>
+        <span class="name" [class.unavailable]="author.unavailable" [nolTooltip]="author.name" [nolTooltipTruncated]="true">{{ author.name }}</span>
         @if (time(); as time) {
           <span class="time">{{ time }}</span>
         }
       </span>
     </span>
   } @else {
-    <span class="title">{{ title() }}</span>
+    <span class="title" [nolTooltip]="title()" [nolTooltipTruncated]="true">{{ title() }}</span>
   }
   @if (progress(); as progress) {
     <span class="progress" [nolTooltip]="progress" [nolTooltipTruncated]="true">{{ progress }}</span>

@@ -66,14 +66,18 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     expect(await lineAsync()).toMatch(working);
   });
 
-  it("says the line works while an ended reply's background command runs, and that it worked once the command ends", async () => {
+  it("says how long the line worked, with its check, while an ended reply's background command runs, and the same once the command ends", async () => {
     feed.from("Ada", "First.", 9).put(1, "m0", at(LineSteps.ran, 9), MessageStatus.Completed, 9);
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
-    const running = await lineAsync();
+    await lineAsync();
+    const ended = "1 message from Ada · worked for 1s | 12:09 PM | check";
+    await Wait.until(() => expect(feed.rows().at(0)).toBe(ended), MarkdownWait.coldImport);
+    expect(feed.all(".work-dot")).toHaveLength(0);
     feed.context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(10)).toJson());
 
-    expect(running).toBe("1 message from Ada · working for 1m 30s | 12:09–12:10 PM");
-    await Wait.until(() => expect(feed.rows().at(0)).toBe("1 message from Ada · worked for 1s | 12:09–12:10 PM | check"));
+    await feed.passAsync(0);
+
+    expect(feed.rows().at(0)).toBe(ended);
   });
 
   it("says the line works while the reply that an ended background command starts runs", async () => {
@@ -98,7 +102,7 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     expect(await lineAsync()).toMatch(working);
   });
 
-  it("keeps the time and the range going across minutes while a reply asks for a permission, and leaves its time to its own row once all end", async () => {
+  it("keeps the time and the range going across minutes while a reply asks for a permission, and leaves its time to its own row once it ends, also while its command runs", async () => {
     const asked = new BackgroundTask("b2", "c1", "m3", "codex", "npm publish", BackgroundTaskStatus.Running, null, OtherChatsFeed.at(10), null, "");
     const line = "2 messages from Ada, Bob · 1 sent";
     feed.from("Ada", "First.", 9).put(1, "m0", at(LineSteps.all, 9), MessageStatus.Completed, 9).from("Bob", "Second.", 10)
@@ -110,11 +114,12 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     await feed.passAsync(2 * Resources.minuteMilliseconds);
     const later = feed.rows().at(0);
     await feed.putAsync(3, "m2", at([LineSteps.command], 10), MessageStatus.Completed, 10, 12);
-    const commanding = feed.rows().at(0);
+    const worked = `${line} · worked for 1s | 12:09–12:10 PM | check`;
+    await Wait.until(() => expect(feed.rows().at(0)).toBe(worked), MarkdownWait.coldImport);
     feed.context.emit(EventName.BackgroundTaskUpdated, asked.withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(13)).toJson());
+    await feed.passAsync(0);
 
-    expect([first, stops, later, commanding]).toEqual([`${line} · working for 1m 30s | 12:09–12:10 PM`, 0, `${line} · working for 3m 30s | 12:09–12:12 PM`,
-      `${line} · working for 3m 30s | 12:09–12:12 PM`]);
-    await Wait.until(() => expect(feed.rows().at(0)).toBe(`${line} · worked for 1s | 12:09–12:10 PM | check`), MarkdownWait.coldImport);
+    expect([first, stops, later, feed.rows().at(0)]).toEqual([`${line} · working for 1m 30s | 12:09–12:10 PM`, 0,
+      `${line} · working for 3m 30s | 12:09–12:12 PM`, worked]);
   });
 });

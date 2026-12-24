@@ -29,6 +29,10 @@ export class WrittenTimes {
     });
   }
 
+  public dateTimeOf(at: string): string {
+    return DatePattern.format(new Date(at), this.patternOf(Resources.dateTimeFormatSetting, Resources.defaultDateTimeFormat));
+  }
+
   private patternOf(setting: string, fallback: string): string {
     const pattern = this.settings.read(setting);
     return Object.isString(pattern) && !String.isNullOrWhitespace(pattern) ? pattern : fallback;

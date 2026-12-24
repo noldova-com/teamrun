@@ -63,6 +63,7 @@ describe("the providers page's Claude Code key docs shot", () => {
       Resources.formatProviderApiKeyInUse("Personal", true, !helper)]));
     const part = element().querySelector<HTMLElement>(".nol-teamrun-your-providers");
     expect(part).not.toBeNull();
+    element().style.backgroundColor = "var(--nol-panel)";
     if (!Object.isNull(part))
       await DocsShot.takeAsync("providers-claude-key", part);
   });

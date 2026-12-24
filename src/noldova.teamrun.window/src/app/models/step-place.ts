@@ -16,16 +16,24 @@ export class StepPlace {
   public readonly top: number;
   public readonly bottom: number;
   public readonly end: number;
+  private readonly text: string;
 
-  private constructor(body: Element, content: DOMRect, row: number) {
+  private constructor(body: Element, content: Element, row: number) {
+    const { top, bottom } = content.getBoundingClientRect();
     this.body = body;
     this.key = String(body.getAttribute(Resources.loneStepAttribute));
-    this.top = content.top - row;
-    this.bottom = content.bottom - row;
+    this.top = top - row;
+    this.bottom = bottom - row;
     this.end = body.getBoundingClientRect().bottom - row;
+    this.text = content.textContent.trim();
   }
 
   public static of(body: Element, row: Element): readonly StepPlace[] {
-    return [...body.querySelectorAll(Resources.stepContentSelector)].slice(0, 1).map(t => new StepPlace(body, t.getBoundingClientRect(), row.getBoundingClientRect().top));
+    return [...body.querySelectorAll(Resources.stepContentSelector)].slice(0, 1).map(t => new StepPlace(body, t, row.getBoundingClientRect().top));
+  }
+
+  public movedTo(place: StepPlace): number {
+    const hasLostStart = place.text.length < this.text.length && this.text.endsWith(place.text);
+    return hasLostStart ? this.bottom - place.bottom : this.top - place.top;
   }
 }

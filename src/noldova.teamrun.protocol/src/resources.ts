@@ -16,6 +16,7 @@ export class Resources {
   public static readonly mentionFenceLength: number = 3;
   public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}_@.\/:\-])@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
+  public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
   public static readonly mentionTokenStart: string = "[";
   public static readonly mentionTokenOpen: string = "[@";
   public static readonly mentionTokenMiddle: string = "](mention:";
@@ -328,6 +329,11 @@ export class Resources {
   public static readonly pathsField: string = "paths";
   public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
+  public static readonly fileField: string = "file";
+  public static readonly madeAtField: string = "madeAt";
+  public static readonly problemField: string = "problem";
+  public static readonly stoppedSinceField: string = "stoppedSince";
+  public static readonly backupIdsField: string = "backupIds";
   public static readonly homeFolderField: string = "homeFolder";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";

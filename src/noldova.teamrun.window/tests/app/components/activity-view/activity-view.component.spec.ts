@@ -68,7 +68,7 @@ describe("ActivityViewComponent", () => {
       .toEqual([Resources.activityTitle, null]);
   });
 
-  it("shows a finished thought whole in the first frame that has more than its first line, with the system's motion on", async () => {
+  it("shows all of a finished thought below its title in the first frame that has any of it, with the system's motion on", async () => {
     const root = PartReads.elementOf(fixture.nativeElement);
     await Wait.until(() => expect(root.querySelector("nol-teamrun-activity-block button.call-row")).not.toBeNull());
     const seen: string[] = [];
@@ -78,7 +78,7 @@ describe("ActivityViewComponent", () => {
 
     await Wait.until(() => expect(root.querySelector(".call-thought strong")).not.toBeNull(), MarkdownWait.coldImport);
     observer.disconnect();
-    expect(new Set(seen.filter(t => t !== String.empty))).toEqual(new Set(["Weighing the fix.It follows the architecture."]));
+    expect(new Set(seen.filter(t => t !== String.empty))).toEqual(new Set(["It follows the architecture."]));
   });
 
   it("gives the activity its own Markdown environment and closes it when it closes", async () => {

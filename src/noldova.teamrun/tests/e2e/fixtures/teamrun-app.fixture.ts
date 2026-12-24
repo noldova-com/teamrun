@@ -15,7 +15,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
-import { WindowsElevation } from "@noldova/desktop.runtime";
+import { DataDirectory, RuntimeServer, WindowsElevation } from "@noldova/desktop.runtime";
 import type { Size, WebContents } from "electron";
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from "playwright/test";
 
@@ -53,6 +53,7 @@ export class TeamRunApp {
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
   private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
+  private static readonly SETTINGS_PAGE_TRY: number = 5_000;
   private static readonly LAST_TEXT_SETTING: string = "teamrun.showLastTextOnly";
   private static readonly LAST_TEXT_SWITCH: RegExp = /^Shows one answer under each name/u;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -66,6 +67,9 @@ export class TeamRunApp {
   private static readonly REGISTRY_LOG_VARIABLE: string = "TEAMRUN_ACP_REGISTRY_DOUBLE_LOG";
   private static readonly REFUSED_PREFIX: string = "refused ";
   private static readonly WORK_PREFIX: string = "tre-";
+  private static readonly WORK_UNIQUE_PART: string = "XXXXXX";
+  private static readonly DATA_FOLDER: string = "data";
+  private static readonly SHORT_ROOT: string = "/tmp";
   private static readonly QUIT_TIMEOUT: number = 90_000;
   private static readonly QUIT_WAIT_SECONDS: number = 30;
   private static readonly QUIT_ARGUMENTS: readonly string[] = ["quit", "--json", "--timeout", String(TeamRunApp.QUIT_WAIT_SECONDS)];
@@ -139,9 +143,9 @@ export class TeamRunApp {
   public constructor(isTraced: boolean = false, runtimeLimit: number = TeamRunApp.RUNTIME_TIMEOUT) {
     this.isTraced = isTraced;
     this.runtimeLimit = runtimeLimit;
-    this.work = TeamRunApp.makeWork(process.platform === "win32" ? tmpdir() : "/tmp", work => TeamRunApp.prepareWork(process.platform, work));
+    this.work = TeamRunApp.makeWork(TeamRunApp.workRootOf(process.platform, tmpdir()), work => TeamRunApp.prepareWork(process.platform, work));
     this.home = path.join(this.work, "home");
-    this.data = path.join(this.work, "data");
+    this.data = path.join(this.work, TeamRunApp.DATA_FOLDER);
     this.appData = (WindowsElevation.create()?.isElevated() ?? false) ? `${this.data}${TeamRunApp.ELEVATED_SUFFIX}` : this.data;
     this.device = path.join(this.work, "device");
     this.bin = path.join(this.work, "bin");
@@ -269,13 +273,17 @@ export class TeamRunApp {
     const settings = page.locator("nol-settings");
     const select = settings.locator(".nol-settings-page-select").getByRole("button");
     const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
-    await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(TeamRunApp.SETTINGS_PAGE_TIMEOUT)).toBe(true);
-    if (await select.isVisible()) {
-      await select.click();
-      await page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES }).getByRole("option", { name: title, exact: true }).click();
-    } else
-      await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
-    await expect(item).toHaveAttribute("aria-selected", "true");
+    const list = page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES });
+    await expect(async () => {
+      if (await item.isVisible())
+        await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      else {
+        if (!await list.isVisible())
+          await select.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+        await list.getByRole("option", { name: title, exact: true }).click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      }
+      await expect(item).toHaveAttribute("aria-selected", "true", { timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+    }).toPass({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
   }
 
   public static async showEveryTextAsync(page: Page): Promise<void> {
@@ -322,6 +330,15 @@ export class TeamRunApp {
     return environment;
   }
 
+  public static longestSocketPath(root: string): string {
+    return new DataDirectory(path.join(root, `${TeamRunApp.WORK_PREFIX}${TeamRunApp.WORK_UNIQUE_PART}`, TeamRunApp.DATA_FOLDER)).terminalHostSocket;
+  }
+
+  public static workRootOf(platform: NodeJS.Platform, temporary: string): string {
+    const isShort = Buffer.byteLength(TeamRunApp.longestSocketPath(temporary)) <= RuntimeServer.maximumSocketPathLength;
+    return platform === "win32" || isShort ? temporary : TeamRunApp.SHORT_ROOT;
+  }
+
   public static makeWork(root: string, prepare: (work: string) => void, remove: (work: string) => void = t => TeamRunApp.removeWork(t)): string {
     const work = mkdtempSync(path.join(root, TeamRunApp.WORK_PREFIX));
     try {
@@ -346,7 +363,7 @@ export class TeamRunApp {
   private static prepareWork(platform: NodeJS.Platform, work: string): void {
     const home = path.join(work, "home");
     const bin = path.join(work, "bin");
-    for (const folder of [...Object.values(TeamRunApp.homeVariablesOf(platform, home)), path.join(home, ".codex"), path.join(work, "data"), path.join(work, "device"), bin])
+    for (const folder of [...Object.values(TeamRunApp.homeVariablesOf(platform, home)), path.join(home, ".codex"), path.join(work, TeamRunApp.DATA_FOLDER), path.join(work, "device"), bin])
       mkdirSync(folder, { recursive: true });
     writeFileSync(path.join(home, ".codex", "config.toml"), "");
     for (const shim of TeamRunApp.shimsOf(platform, bin)) {
@@ -681,8 +698,8 @@ export class TeamRunApp {
     this.isRecordingPageViews = true;
   }
 
-  public run(args: readonly string[]): string {
-    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT);
+  public run(args: readonly string[], environment: NodeJS.ProcessEnv = process.env): string {
+    return this.runFor(args, TeamRunApp.QUIT_TIMEOUT, environment);
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
@@ -808,8 +825,8 @@ export class TeamRunApp {
     }
   }
 
-  private runFor(args: readonly string[], limit: number): string {
-    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment() }, limit);
+  private runFor(args: readonly string[], limit: number, environment: NodeJS.ProcessEnv = process.env): string {
+    const result = BoundedCommand.run(TeamRunApp.electron, this.cliArgumentsOf(args), { encoding: "utf8", env: TeamRunApp.cliEnvironment(environment) }, limit);
     return `${result.status} ${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim()}`;
   }
 
@@ -953,8 +970,8 @@ export class TeamRunApp {
     this.left = running.map(t => `${t.pid} ${t.name}`);
   }
 
-  private static cliEnvironment(): NodeJS.ProcessEnv {
-    return { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+  private static cliEnvironment(environment: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+    return { ...environment, ELECTRON_RUN_AS_NODE: "1" };
   }
 
   private static async endRefusedNavigationAsync(application: ElectronApplication, address: string): Promise<void> {

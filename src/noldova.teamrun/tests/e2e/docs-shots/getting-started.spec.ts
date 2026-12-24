@@ -90,6 +90,8 @@ test("the getting started and providers pages' shots: a provider found before it
     await app.sendAsync(GettingStarted.QUESTION);
     const conversation = page.locator("nol-teamrun-conversation");
     await expect(conversation.getByText("I didn't change any files.")).toBeVisible({ timeout: 60_000 });
+    await page.mouse.move(0, 0);
+    await expect(page.locator(".cdk-overlay-container nol-tooltip")).toHaveCount(0);
     await DocsShot.takeAsync(page, "getting-started-first-chat", conversation);
 
     await app.sendAsync(GettingStarted.TESTS);
