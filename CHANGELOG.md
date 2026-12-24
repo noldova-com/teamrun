@@ -7,6 +7,112 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.38
+
+### Added
+
+- **Daily backup:** once a day TeamRun makes a checked backup of its database, and Settings, TeamRun, Data says when the last one was made and how large it is (#2031).
+- **Repair:** when TeamRun's database lost part of a message, TeamRun brings it back from the older daily backup by itself, in an open chat too, and keeps that backup until a new one has everything it has or you let it go (#2031).
+- **Restore:** when its database is damaged, TeamRun offers to restore the last good backup, and nothing starts by itself afterwards (#2031).
+- **What a command leaves running:** when a command ends but a program it started runs on, such as a dev server, that program shows in a row of its own under Running in Background tasks, with its output and a Stop that ends it (#2193).
+- **Quote from a chat:** select text and choose Quote beside it to answer it in the message box (#1604).
+- **A menu on selected text:** right-click selected text for Copy, Copy as Markdown, Quote, Quote in a new chat and Search the web (#2267).
+- **Search from the browser's address field:** type words and press Enter to search with DuckDuckGo, Bing, Google or Brave Search (#2300).
+  A list under the field shows what Enter does and the open pages that match.
+  The engine's own suggestions are off until you turn them on in Settings, since they send what you type while you type.
+- **Downloads in the browser:** a tab of your own now downloads files, and a list beside the address field pauses, resumes, cancels, opens and shows them (#2300).
+  A download you didn't start waits until you allow it, and teammates never download files.
+
+### Changed
+
+- **Less empty space in a very fast scroll:** a chat now draws its messages much sooner while you scroll through it very fast, so far less empty space shows on the way (#1476).
+  They look as always, except that code gets its colors, and buttons and links work, as soon as the scroll slows down.
+- **Steps look the same everywhere:** the Activity view shows a reply's steps as the chat does, as plain rows whose output opens to ten lines and scrolls in place, without a box of its own and without Show more (#1569).
+  A step says so when it failed, was denied or still runs.
+  The steps inside a sub-agent do the same, in the chat too, without their depth, a sign or a dividing line.
+  A sub-agent's failed command gives its exit code after its title.
+- **A sub-agent's whole result:** opening it shows all of its text, as a reply's text, instead of its first six lines with Show more (#1569).
+- **Labels in the interface font:** a teammate's work branch, a running reply's time and the path in a request to change files no longer use the code font, which now marks only code, commands and their output, and values to copy (#1778).
+- **One row size in every list:** chats, projects, background tasks, pages, pull requests, menus and settings now have rows of the same height, gap and corners, and buttons and fields are as high as a row (#2166).
+  They grow together with "Interface text size".
+- **Colored line counts in the Work panel:** added lines are green and removed lines red, for pull requests and uncommitted changes (#2166).
+- **An opened thought says its first line once:** where the title already shows the whole first line, the opened text starts with the second, in the chat and in the Activity view (#2179).
+  It stays whole while the title is cut or says something else, and in a list where the opened text takes the title's place.
+- **Asked before a network folder is looked at, on Windows:** when a teammate asks to open or add a folder on another network share than the chat's folder, also through a link or a mapped drive, the card shows at once, and TeamRun looks at the folder only after you allow it (#2303).
+- **Ended replies say so:** a reply that has ended says "Worked for" with the time it took, also while a background task or sub-agent it started still runs (#2329).
+  Only the button at the row's end, such as **2 tasks running**, shows that work, until the last of it ends.
+  A line of messages from other chats does the same.
+- **Calmer tables in Settings:** tables no longer draw lines between their rows, and the background of the row under the pointer or an open row has round corners (#2335).
+  A row's text and its buttons stand on one line at every text size.
+- **Urgent messages fold too:** a teammate's urgent message now shows as one small line where the reply read it, such as "1 message from Bob · Urgent · 12:09 PM ›", instead of a card with its whole text (#2343).
+  With **Show only a reply's last text** on, it's behind the reply's arrow and counted in the name row.
+  An urgent message that waited shows **Urgent** in its row as well.
+
+### Removed
+
+- **Show organization in the View menu:** it opened only your first organization, so it's gone, from the command search too (#2330).
+  Open any organization from the Explorer, under **Organizations**.
+- **The browser's loading line:** the blue line under the address field is gone, since many sites draw one of their own right there (#2446).
+  The ring in the tab still shows that a page loads, and Reload still turns into Stop.
+
+### Fixed
+
+- **Less work while a large chat's scrollbar is dragged:** TeamRun finds a chat's messages by an index instead of going through all it holds, and tells whether two replies are by the same author from their ids alone (#1036).
+- **Space comes back faster on a slow disk:** after you delete chats, TeamRun's database file shrinks in minutes instead of hours on a disk that is slow to save (#1531).
+- **Time beside a reply:** the time in the margin shows only while you point at that part of the reply, not at a message of yours inside it (#2166).
+- **A first chat opens at once on a slow disk:** Start chatting and New chat no longer wait until the new teammate and the empty chat are safely on the disk, which could take several seconds (#2187, #2400).
+  A message you send still waits for the disk before a teammate gets it.
+  If the disk stays busy or refuses the change, the notice "Waiting for the disk" still tells you.
+- **No Codex download left running:** on macOS and Linux, a `git` that Codex started for its plugins is now asked to stop when Codex ends, instead of running on without it (#2194).
+- **No more empty space in a chat with many messages from other chats:** opening such a chat, or closing a long group of messages in it, could leave only one row visible and the rest of the view empty (#2233).
+- **Less empty space around a waiting message:** a message from a teammate that waits under a working reply now stands as close to the reply's last line as the reply's steps stand to each other (#2240).
+  It starts at the edge of the reply's text, and the space between it and the message box is just as small.
+  Your own waiting message now stands as close to the reply as a sent one.
+- **Names in a quote ask no one:** a teammate named in a line that begins with `>` is no longer asked to answer (#2269).
+- **Background commands after a Claude Code update:** an update no longer ends the background commands your teammates run (#2272).
+  The chat goes on with the version it started with until its commands have ended, and the next message then starts the new version.
+  On Windows, an update of a Claude Code installed with npm still ends them, and the note now says that the update did, not that the provider signed out.
+- **The window no longer stops when a very long sub-agent result opens:** the first part shows at once and the rest follows below it, while your selection and your place stay, and Copy always copies the whole result (#2291).
+- **Put any row of the Explorer where you want it:** a teammate can go anywhere among its unit's teammates, and a unit anywhere among the units, also when some of them are under another teammate or unit (#2292).
+  Before, such a row moved only beside those under the same teammate or unit, and nothing said why.
+  Whom a teammate reports to doesn't change.
+  A row dragged quickly past the end of its list lands at the end, a row stays inside its own list, and the Explorer scrolls while you hold a row at its top or bottom edge.
+  Starting a drag near the end of the Explorer no longer makes it jump, which put the row in the wrong place.
+  The other rows stay as they are while you drag one, and a chat started meanwhile shows once you let go.
+  No tooltip opens while you drag.
+  While you drag an organization, a unit or a project, only its own row follows the pointer, so you see where it goes.
+- **Chats open at once after the start:** a chat opened right after TeamRun's start no longer waits up to 5 seconds for its messages while TeamRun reads which folders every chat worked in (#2299).
+- **Network paths a tool names:** on Windows, TeamRun no longer looks at a file on a network share that a tool names, unless the share also holds one of the chat's folders (#2301).
+  The reply then says that its list of changes isn't complete.
+- **Even space under a line of other chats' messages:** your message now stands as far below such a line as always, also when a reply read another message of yours just before (#2307).
+- **The scrollbar reaches a chat's first message:** dragging the scrollbar to the top of a chat with very long replies now shows its first message (#2317).
+  Before, the view stopped a little below it, and you had to scroll further.
+- **Cleaner rows after a restart:** the rows at the end of a chat, such as a failed reply from another chat and tasks that were stopped, now stand as one even list (#2320).
+  A failed reply without a text starts with "From" too, like every other line from another chat.
+  A reply's name, department and time stay on one line, and a long name ends with "…" in a narrow chat.
+  The note under it, such as why a chat wasn't woken, shows whole.
+  The opened rows of finished tasks and messages stand as close as other lists' rows, and say their time only when it differs from the time in the line above.
+- **Links within a documentation page:** a link to a section of the same page works, where it showed as its source text (#2332).
+- **Less work to draw long texts:** the chat's styles no longer search a message's whole text each time something is added to it (#2333).
+- **Whole names in narrow chats:** a name or department that ends with "…" in a row from another chat shows its full text in a tooltip (#2340).
+- **The full text of cut names and paths:** more names, titles, folders and commands that don't fit in their place now show their full text when you point at them (#2346).
+  A teammate's details show a long name and place whole, on more lines.
+- **A mapped drive counts as the share it leads to, on Windows:** when a teammate's tool names a file on a drive that leads to another network share than the chat's folder, TeamRun leaves the file alone, as it does for the share's own path, and says that the reply's list of changes isn't complete (#2349).
+  Before, a share that didn't answer could hold TeamRun up.
+- **A running reply whose text shows as it's written takes less work:** TeamRun no longer measures a message's name line again each time the message grows, so the page is laid out about a quarter less often in a short reply (#2371).
+- **Files on some cloud drives are recognized sooner on Windows:** with many PowerShell modules installed, TeamRun could wait up to 30 seconds and then give up when it asked Windows what kind of drive a file is on (#2372).
+  It no longer searches those modules.
+- **Even lines after Stop agents:** the lines that say **Waits for Resume** above the message box now stand as far apart as the rows of every other list (#2381).
+- **Smoother while a long reply is written:** with "Show only a reply's last text" off, new words no longer make the window read the whole text above them again, so it draws more than one and a half times as often under a very long text (#2399).
+- **A large image an agent made no longer goes missing:** when TeamRun had been running for long, an image of several megabytes could be left out without a word (#2401).
+  If an image file can't be read, TeamRun's log now says what kind of error it was.
+- **An install or an update no longer fails when the server closes a connection just before it answers:** TeamRun then asks once more, instead of saying at once that it couldn't reach the releases (#2405).
+- **Codex asks you again in Default mode:** from Codex 0.180.0 on, Codex could answer its own requests in a chat, such as for internet access or an edit outside the project, instead of asking you (#2436).
+  TeamRun now leaves them to you, also when your own Codex settings name another reviewer for the whole chat.
+- **Computer use on a slow Mac:** a teammate's request to control an app no longer fails while macOS is slow to start the input process; its card comes later instead of not at all (#2446).
+- **A steady list in a fast scroll:** rows no longer jump after a slow moment while you scroll up fast, and a jump to a list's end shows its last row (#2446).
+- **A smoother window with Settings open:** while a table of Settings is open, such as the one of what each provider can do, other changes in the window no longer make it work through every cell of the table again (#2446).
+
 ## 0.0.37
 
 ### Added
