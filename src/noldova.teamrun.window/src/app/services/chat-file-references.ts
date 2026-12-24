@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type LinkedFile, WrittenImageReader } from "@noldova/teamrun.protocol";
@@ -31,6 +31,16 @@ export class ChatFileReferences implements ILinkReferenceSource {
     this.store = store;
     this.chatId = chatId;
     this.rootPath = rootPath;
+  }
+
+  public static of(store: ChatStoreService, chatId: Signal<string>, rootPath: Signal<string | null>, isWritten: Signal<boolean>): Signal<ILinkReferenceSource | null> {
+    const linkedFolders = computed(() => store.linkedFoldersKeyOf(chatId()));
+    return computed(() => {
+      const root = rootPath();
+      linkedFolders();
+      isWritten();
+      return Object.isNull(root) ? null : new ChatFileReferences(store, chatId(), root);
+    });
   }
 
   public static pathOf(url: string, rootPath: string): string | null {

@@ -135,11 +135,10 @@ export class ReplyHistoryRowComponent {
     && !this.dismissals.isDismissed(this.summary().preview.id));
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly teammates: Signal<readonly Teammate[]> = this.store.teammates;
-  protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
-  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
-    const rootPath = this.rootPath();
-    return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
-  });
+  private readonly chatId: Signal<string> = computed(() => this.message().chatId);
+  protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.chatId()));
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = ChatFileReferences.of(this.store, this.chatId, this.rootPath,
+    computed(() => !this.formatter.isActive(this.message())));
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
   protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
