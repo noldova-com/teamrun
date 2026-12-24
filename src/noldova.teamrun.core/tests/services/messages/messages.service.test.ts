@@ -1576,7 +1576,7 @@ export class MessagesServiceTests {
     Assert.areEqual(before.join("|"), after.join("|"));
     Assert.areEqual([join(host.directory.path, "far"), ...["api", "", "lib", "notes", "last"].map(t => join(own, t))].toSorted().join("|"),
       after.map(t => join(t)).toSorted().join("|"));
-    Assert.isTrue(after.at(-1)?.endsWith("last"));
+    Assert.areEqual("last", basename(after.at(-1) ?? ""));
   }
 
   @TestMethod
@@ -1605,7 +1605,8 @@ export class MessagesServiceTests {
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [MessagesServiceTests.wrote("src/a.ts")]));
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO messageFacts "
-      + "(messageId, chatId, sequence, isFinished, hasUsage, hasAttachments, hasPlan, hasSubAgent, hasRunningSubAgent, hasWrites) VALUES ('gone', ?, 2, 0, 0, 0, 0, 0, 0, 1)", [chat.id]));
+      + "(messageId, chatId, sequence, isFinished, hasUsage, hasAttachments, hasPlan, hasSubAgent, hasRunningSubAgent, "
+      + "hasWrites) VALUES ('gone', ?, 2, 0, 0, 0, 0, 0, 0, 1)", [chat.id]));
 
     const { folders } = await host.messages.listWrittenFoldersAsync(chat.id, null);
 
