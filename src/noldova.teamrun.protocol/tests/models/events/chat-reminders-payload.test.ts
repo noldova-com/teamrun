@@ -27,7 +27,7 @@ export class ChatRemindersPayloadTests {
     const other = new ChatReminder("r-1", "c-2", null, "claude", "Check", "2026", "* * * * *", false);
 
     Assert.throws(() => new ChatRemindersPayload(" ", []), ArgumentException);
-    Assert.areEqual("reminders", Assert.throws(() => new ChatRemindersPayload("c-1", [other]), ArgumentException).paramName);
+    Assert.areEqual("reminders", Assert.throws(() => new ChatRemindersPayload("c-1", [other]), ArgumentException).parameterName);
     Assert.areEqual("$.reminders.0.id",
       Assert.throws(() => ChatRemindersPayload.fromJson({ chatId: "c-2", reminders: [{ ...other.toJson(), id: " " }] }), JsonException).path);
   }
