@@ -38,11 +38,12 @@ export class MessagePagesReader {
       t => Promise.resolve(this.leaveOut(read.chatId, t)));
     if (Object.isNull(places))
       return new ReplyRows([], true);
+    const ids = await this.idsAsync(read.chatId);
     const records: DataRecord[] = [];
     const parts = places.length === 0 ? [] : [places.map(t => t.readInteger(Resources.sequenceColumn))];
     let hasUnreadable = false;
     for (let part = parts.pop(); !Object.isUndefined(part) && records.length < read.limit; part = parts.pop()) {
-      const found = await this.readPartAsync(read, part, read.limit - records.length);
+      const found = await this.readPartAsync(read, part, read.limit - records.length, ids);
       if (!Object.isNull(found))
         records.push(...found);
       else if (part.length === 1)
@@ -55,14 +56,14 @@ export class MessagePagesReader {
     return new ReplyRows(records, hasUnreadable);
   }
 
-  private readPartAsync(read: ReplyPageRead, part: readonly number[], limit: number): Promise<readonly DataRecord[] | null> {
+  private readPartAsync(read: ReplyPageRead, part: readonly number[], limit: number, ids: ReadonlyMap<number, string>): Promise<readonly DataRecord[] | null> {
     const [place, ...others] = part;
     return DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.table.queryDamagedAsync(read.queryAt(part, limit)),
-      t => Object.isUndefined(place) || others.length > 0 ? Promise.resolve(null) : this.readAloneAsync(read, place, t));
+      t => Object.isUndefined(place) || others.length > 0 ? Promise.resolve(null) : this.readAloneAsync(read, place, MessagePagesReader.nameAt(ids, read.chatId, place), t));
   }
 
-  private async readAloneAsync(read: ReplyPageRead, place: number, error: unknown): Promise<readonly DataRecord[] | null> {
-    const leaveOutAsync = async (reason: unknown): Promise<null> => this.leaveOut(MessagePagesReader.nameAt(await this.idsAsync(read.chatId), read.chatId, place), reason);
+  private readAloneAsync(read: ReplyPageRead, place: number, name: string, error: unknown): Promise<readonly DataRecord[] | null> {
+    const leaveOutAsync = (reason: unknown): Promise<null> => Promise.resolve(this.leaveOut(name, reason));
     return read.isOfPlans ? DatabaseDamage.recoverAsync<readonly DataRecord[] | null>(() => this.readPlanAsync(read, place), leaveOutAsync) : leaveOutAsync(error);
   }
 
