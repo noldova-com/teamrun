@@ -9,12 +9,15 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, StepSize } from "@noldova/teamrun.core";
 
+import { Listed } from "../fixtures/listed.fixture.js";
+
 @TestClass
 export class StepSizeTests {
   private static readonly SMALLEST: number = 16;
   private static readonly LARGEST: number = 1_024;
   private static readonly STEPS: number = 60;
   private static readonly SLOW_PAGE: number = 3.4;
+  private static readonly VARYING: readonly number[] = [1, 0.7, 1.3, 0.85, 1.15];
 
   private static run(size: StepSize, timeOf: (value: number) => number): readonly number[] {
     return Array.from({ length: StepSizeTests.STEPS }, () => {
@@ -95,6 +98,16 @@ export class StepSizeTests {
 
     Assert.areEqual(StepSizeTests.SMALLEST, sizes[2], sizes.join());
     Assert.areEqual(StepSizeTests.LARGEST, size.value, sizes.join());
+  }
+
+  @TestMethod
+  public growsToTheLargestThoughTheTimeOfASlowCommitVariesFromStepToStep(): void {
+    let steps = 0;
+    const timeOf = (): number => 40 * Listed.at(StepSizeTests.VARYING, steps++ % StepSizeTests.VARYING.length);
+
+    const sizes = StepSizeTests.run(new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST), timeOf);
+
+    Assert.isTrue(sizes.slice(10).every(t => t === StepSizeTests.LARGEST), sizes.join());
   }
 
   @TestMethod
