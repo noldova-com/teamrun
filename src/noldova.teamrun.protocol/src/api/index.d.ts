@@ -1641,7 +1641,8 @@ export declare enum EventName {
    */
   StateInvalidated = "StateInvalidated",
   /**
-   * The desktop reconnected and may have missed message events; reload catalog, active work, and the selected chat. Payload: null.
+   * The desktop reconnected and may have missed message events, or saved messages were repaired; reload catalog, active work, and the selected chat.
+   * Payload: null.
    */
   StateResyncRequested = "StateResyncRequested",
   /**

@@ -14,15 +14,31 @@ import "@noldova/context.core";
 import { Required } from "./required.fixture";
 
 export class RestyledElements {
+  public static isPrepared: boolean = false;
+
   private static readonly categories: string = "devtools.timeline,blink.user_timing";
   private static readonly pass: string = "UpdateLayoutTree";
   private static readonly readSize: number = 16_777_216;
+  private static readonly steps: string[] = [];
+  private static step: string = "nothing yet";
+  private static since: number = 0;
+
+  public static get progress(): string {
+    return [...RestyledElements.steps, `waiting for ${RestyledElements.step} since ${RestyledElements.elapsed()} ms`].join(", ");
+  }
+
+  public static async prepareAsync(): Promise<void> {
+    await RestyledElements.startAsync();
+    await RestyledElements.endAsync();
+    RestyledElements.isPrepared = true;
+  }
 
   public static async countAsync(runAsync: () => Promise<unknown>): Promise<number> {
     const id = crypto.randomUUID();
     let events: readonly unknown[] = [];
-    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReturnAsStream" });
+    await RestyledElements.startAsync();
     try {
+      RestyledElements.enter("the measured work");
       performance.mark(`start-${id}`);
       await runAsync();
       performance.mark(`end-${id}`);
@@ -40,6 +56,24 @@ export class RestyledElements {
       .reduce<number>((sum, t) => sum + Number(RestyledElements.field(RestyledElements.field(t, "args"), "elementCount") ?? 0), 0);
   }
 
+  private static async startAsync(): Promise<void> {
+    RestyledElements.steps.length = 0;
+    RestyledElements.step = String.empty;
+    RestyledElements.enter("the trace's start");
+    await cdp().send("Tracing.start", { categories: RestyledElements.categories, transferMode: "ReturnAsStream" });
+  }
+
+  private static enter(step: string): void {
+    if (RestyledElements.step.length > 0)
+      RestyledElements.steps.push(`${RestyledElements.step} took ${RestyledElements.elapsed()} ms`);
+    RestyledElements.step = step;
+    RestyledElements.since = performance.now();
+  }
+
+  private static elapsed(): number {
+    return Math.round(performance.now() - RestyledElements.since);
+  }
+
   private static async endAsync(): Promise<readonly unknown[]> {
     const session = cdp();
     let complete: (stream: string) => void = () => undefined;
@@ -47,8 +81,10 @@ export class RestyledElements {
     const finish = (payload: { readonly stream?: string }): void => complete(Required.of(payload.stream));
     session.on("Tracing.tracingComplete", finish);
     try {
+      RestyledElements.enter("the trace's end");
       await session.send("Tracing.end");
       const handle = await completed;
+      RestyledElements.enter("the trace's events");
       const parts: string[] = [];
       for (let isEnded = false; !isEnded;) {
         const read = await session.send("IO.read", { handle, size: RestyledElements.readSize });
@@ -56,6 +92,7 @@ export class RestyledElements {
         isEnded = read.eof;
       }
       await session.send("IO.close", { handle });
+      RestyledElements.enter("nothing more");
       const events = RestyledElements.field(JSON.parse(parts.join(String.empty)), "traceEvents");
       return Array.isArray(events) ? events : [];
     }

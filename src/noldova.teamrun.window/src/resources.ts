@@ -101,6 +101,7 @@ export class Resources {
   public static readonly workBelowAttribute: string = "data-work-below";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
+  public static readonly cutNamesLineSelector: string = ".work-head, .activity-line";
   public static readonly cutNamesRowSelector: string = "nol-teamrun-work-line, nol-teamrun-history-message";
   public static readonly markdownImageHolderSelector: string = ".nol-markdown-paragraph, .nol-markdown-item, td, th";
   public static readonly markdownCellSelector: string = "td, th";
@@ -1037,6 +1038,7 @@ export class Resources {
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
   public static readonly historyHeldRows: number = 1_000;
+  public static readonly stretchLength: number = 25;
   public static readonly joinedRepliesReach: number = Resources.historyHeldRows - Resources.messagePageSize;
   public static readonly unreadRepliesNote: string = "The replies before these aren't read yet, so they aren't counted.";
   public static readonly unreadLaterRepliesNote: string = "The replies after these aren't read yet, so they aren't counted.";
@@ -1378,6 +1380,7 @@ export class Resources {
   public static readonly planAsWrittenNote: string = "Shown as written, since formatting would hide part of this plan.";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
+  public static readonly gradualTextLength: number = 65_536;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";

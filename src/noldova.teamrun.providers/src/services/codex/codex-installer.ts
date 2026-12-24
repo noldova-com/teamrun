@@ -24,6 +24,7 @@ import type { ExecutableVersionReader } from "../executables/executable-version.
 import { InstallRename } from "../installs/install-rename.js";
 import { InstallStaging } from "../installs/install-staging.js";
 import { ReleaseDownload } from "../installs/release-download.js";
+import { ReleaseRequest } from "../installs/release-request.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import type { CodexAppServerProgram } from "./codex-app-server-program.js";
 
@@ -278,7 +279,7 @@ export class CodexInstaller implements IProviderKindInstallation {
 
   private read(url: string, signal: AbortSignal): Promise<string> {
     return ReleaseDownload.reachable(Resources.codexDisplayName, signal, async () => {
-      const response = await fetch(url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
+      const response = await ReleaseRequest.send(url, { headers: { [Resources.acceptHeader]: Resources.jsonContentType }, signal });
       if (!response.ok)
         throw new ReleaseSourceException(Resources.formatReleaseChannelFailed(Resources.codexDisplayName, response.status));
       return response.text();

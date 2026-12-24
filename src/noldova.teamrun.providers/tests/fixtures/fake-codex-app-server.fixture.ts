@@ -914,7 +914,7 @@ export class FakeCodexAppServer {
       return;
     }
     this.lastCollaboration = params["collaborationMode"] ?? null;
-    this.lastTurnPolicy = [params["approvalPolicy"] ?? null, params["sandboxPolicy"] ?? null];
+    this.lastTurnPolicy = [params["approvalPolicy"] ?? null, params["approvalsReviewer"] ?? null, params["sandboxPolicy"] ?? null];
     this.lastTurnSettings = Object.fromEntries(["model", "effort", "cwd"].filter(t => t in params).map(t => [t, params[t]]));
     const started = this.loaded.get(threadId);
     if (started !== undefined && typeof params["cwd"] === "string")

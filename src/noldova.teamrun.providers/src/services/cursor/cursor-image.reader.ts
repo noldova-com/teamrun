@@ -9,7 +9,7 @@
 import { tmpdir } from "node:os";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
-import { ToolPaths } from "@noldova/teamrun.core";
+import { type ILog, ToolPaths } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import type { ISavedImageReader } from "../../interfaces/i-saved-image.reader.js";
@@ -20,13 +20,16 @@ import { SavedImageFile } from "../saved-image-file.js";
 export class CursorImageReader implements ISavedImageReader {
   private readonly temporaryDirectories: readonly string[];
   private readonly userId: number | null;
-  private readonly realPathOf: (path: string) => string | null;
+  private readonly realPathOf: (path: string, log?: ILog | null) => string | null;
+  private readonly log: ILog | null;
 
   public constructor(temporaryDirectories: readonly string[] = CursorImageReader.temporaryDirectoriesOf(process.platform),
-    userId: number | null = CursorImageReader.userIdOf(process), realPathOf: (path: string) => string | null = t => SavedImageFile.realPathOf(t)) {
+    userId: number | null = CursorImageReader.userIdOf(process),
+    realPathOf: (path: string, log?: ILog | null) => string | null = (t, u) => SavedImageFile.realPathOf(t, u), log: ILog | null = null) {
     this.temporaryDirectories = temporaryDirectories;
     this.userId = userId;
     this.realPathOf = realPathOf;
+    this.log = log;
   }
 
   public static temporaryDirectoriesOf(platform: string): readonly string[] {
@@ -50,8 +53,8 @@ export class CursorImageReader implements ISavedImageReader {
       return null;
     const allowed = (realPath: string, owner: number): boolean => folders.some(t => SavedImageFile.isInside(t.real, realPath)
       && (!t.shared || Object.isNull(this.userId) || owner === this.userId));
-    const target = this.realPathOf(path);
-    return Object.isNull(target) ? null : SavedImageFile.read(path, target, allowed);
+    const target = this.realPathOf(path, this.log);
+    return Object.isNull(target) ? null : SavedImageFile.read(path, target, allowed, this.log);
   }
 
   public failureOf(_tool: JsonReader): JsonObject | null {

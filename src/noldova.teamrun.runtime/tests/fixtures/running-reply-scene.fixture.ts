@@ -30,6 +30,7 @@ export class RunningReplyScene implements AsyncDisposable {
   private readonly listener: ITurnListener;
   private readonly endAsync: () => Promise<void>;
   private readonly timer: ManualTimer;
+  private readonly providerId: string;
 
   public readonly database: PowerCutDatabase;
   public readonly adapter: HeldTurnAdapter;
@@ -38,7 +39,7 @@ export class RunningReplyScene implements AsyncDisposable {
   public readonly otherChatId: string;
 
   private constructor(resources: AsyncDisposableStack, context: RecordingPartContext, database: PowerCutDatabase, adapter: HeldTurnAdapter, listener: ITurnListener,
-    endAsync: () => Promise<void>, timer: ManualTimer, teammateId: string, chatId: string, otherChatId: string) {
+    endAsync: () => Promise<void>, timer: ManualTimer, providerId: string, teammateId: string, chatId: string, otherChatId: string) {
     this.resources = resources;
     this.context = context;
     this.database = database;
@@ -46,6 +47,7 @@ export class RunningReplyScene implements AsyncDisposable {
     this.listener = listener;
     this.endAsync = endAsync;
     this.timer = timer;
+    this.providerId = providerId;
     this.teammateId = teammateId;
     this.chatId = chatId;
     this.otherChatId = otherChatId;
@@ -78,7 +80,11 @@ export class RunningReplyScene implements AsyncDisposable {
     const alice = await idOfAsync("teamrun.teammateCreate", new TeammateCreateParams("Alice", "Alice", provider, Harness.Provider, null, null).toJson());
     const turn = adapter.nextTurnAsync();
     await RunningReplyScene.callOnAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice begin", null, null, [], [alice]).toJson());
-    return new RunningReplyScene(resources.move(), context, database, adapter, await turn, endAsync, timer, alice, chat, other);
+    return new RunningReplyScene(resources.move(), context, database, adapter, await turn, endAsync, timer, provider, alice, chat, other);
+  }
+
+  public teammateParams(name: string): TeammateCreateParams {
+    return new TeammateCreateParams(name, null, this.providerId, Harness.Provider, null, null);
   }
 
   public callAsync(method: string, payload: JsonValue): Promise<unknown> {

@@ -167,16 +167,17 @@ export abstract class MessageRowRules {
   protected readonly layout: Signal<MessageLayout> = computed(() => this.isOwnWords() ? MessageLayout.Column : MessageLayout.Gutter);
   protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals)
     && (Object.isNull(this.section()) || !this.formatter.isActive(this.callSource())));
+  private readonly messageId: Signal<string> = computed(() => this.message().id);
   protected readonly terminalOwner: Signal<string> = computed(() => ChatTerminals.ownerFor(this.message().chatId));
   protected readonly runBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
-    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.message().id) ?? new Map());
+    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.messageId()) ?? new Map());
   protected readonly bodySite: Signal<string> = computed(() => {
     const preceding = this.currentPart()?.preceding;
     return Object.isNullOrUndefined(preceding) ? Resources.runBodySite : Resources.formatSteerSlot(preceding.id);
   });
   protected readonly bodyRunOutputs: Signal<ReadonlySet<number>> = computed(() => this.runBlocks().get(this.bodySite()) ?? new Set());
   protected readonly runStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
-    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.message().id) ?? new Map());
+    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.messageId()) ?? new Map());
   protected readonly bodyRunStates: Signal<ReadonlyMap<number, ShellRunState>> = computed(() => this.runStates().get(this.bodySite()) ?? new Map());
   protected readonly isActive: Signal<boolean> = computed(() => this.formatter.isActive(this.message()));
   protected readonly groupLive: Signal<Message | null> = computed(() => {
@@ -344,11 +345,10 @@ export abstract class MessageRowRules {
   }));
   protected readonly cutReplies: Signal<readonly Message[]> = computed(() =>
     this.otherFiles().filter(t => t.reply.hasEarlierDetails && this.openFiles().some(file => file.pathsIn(t).length > 0)).map(t => t.reply));
-  protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
-  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
-    const rootPath = this.rootPath();
-    return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
-  });
+  private readonly chatId: Signal<string> = computed(() => this.message().chatId);
+  protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.chatId()));
+  private readonly linkRootPath: Signal<string | null> = computed(() => this.isPerson() ? null : this.rootPath());
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = ChatFileReferences.of(this.store, this.chatId, this.linkRootPath, this.isActive);
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly rowBody: Signal<RowBody> = computed(() => new RowBody(this.chatTitleOf, this.references()));
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => MessageRowRules.cardOf(this.onlyLinkRead()));
@@ -445,17 +445,20 @@ export abstract class MessageRowRules {
   protected readonly workingMembers: Signal<readonly Message[]> = computed(() =>
     this.isPerson() || this.continued() ? [] : this.withOwn(this.headerGroups()?.countedAt(this.message()) ?? [this.message(), ...this.followers()]));
   protected readonly joinedStart: Signal<ReplySection | undefined> = computed(() => this.part().joinedStart);
-  protected readonly hasRunningWork: Signal<boolean> = computed(() =>
-    this.headers.runningWorkOf(this.workingMembers(), this.currentPart(), this.joinedStart()).length > 0);
+  private readonly runningWork: Signal<readonly string[]> = computed(() =>
+    this.headers.runningWorkOf(this.workingMembers(), this.currentPart(), this.joinedStart()).map(t => t.label));
+  protected readonly hasRunningWork: Signal<boolean> = computed(() => this.runningWork().length > 0);
+  private readonly mentionCandidates: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
-    const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
+    const candidates = this.mentionCandidates();
     const message = this.message();
     if (message.author === MessageAuthor.User && Object.isNull(message.sender))
       return candidates;
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);
     const named = new Set(MentionResolver.resolveTeammateText(text, candidates.map(t => new TeammateMention(t.id, t.name))).map(t => t.teammateId));
     return candidates.filter(t => named.has(t.id) && t.id !== message.sender?.teammateId);
-  });
+  }, { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
   protected readonly status: Signal<Status> = computed(() => MessageRowRules.statusOf(this.message().status));
   protected readonly head: Signal<Message | null> = computed(() => {
     const groups = this.groups();
@@ -540,6 +543,7 @@ export abstract class MessageRowRules {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
     return [...named, ...counted, ...isTimed ? times : []];
   });
+  protected readonly besideName: Signal<string> = computed(() => [...this.runningWork(), this.statusLabel(), this.waiting().length, this.canStop()].join());
   protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
     this.nameTexts().slice(-1).flatMap(t => t.split(Resources.workSeparator)));
   private readonly hasWorkLine: Signal<boolean> = computed(() => (!Object.isNull(this.replyRow()) || this.isEmptyReply() && this.fold().isLastTextOnly) && this.carriesLine() && !this.waitsForTurn()

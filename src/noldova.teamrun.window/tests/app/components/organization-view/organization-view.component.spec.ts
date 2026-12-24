@@ -2164,8 +2164,9 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
-      const lines = (chatId: string): Message[] => Array.from({ length: 80 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
-        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+      const lower = "\nLower line".repeat(9);
+      const lines = (chatId: string): Message[] => Array.from({ length: 20 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+        MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}${lower}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
         .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));

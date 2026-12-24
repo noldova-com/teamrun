@@ -49,14 +49,19 @@ import { TimeFormatService } from "./time-format.service";
 export class FormatterService {
   private static readonly unsentStatuses: ReadonlySet<ToolCallStatus> = new Set([ToolCallStatus.Failed, ToolCallStatus.Denied, ToolCallStatus.Cancelled]);
   private static readonly times: TimeFormatService = new TimeFormatService();
+  private static readonly steeredIntoHeld: WeakMap<Message, string | null> = new WeakMap();
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
-    return new Author(message.teammateId ?? name, name, MessageAuthorKind.Agent, null, this.authorInitials(message.teammateId, name),
+    return new Author(this.replyAuthorId(message, kinds, providers), name, MessageAuthorKind.Agent, null, this.authorInitials(message.teammateId, name),
       color, null, isUnavailable);
+  }
+
+  public replyAuthorId(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[]): string {
+    return message.teammateId ?? this.authorLabel(message, kinds, providers);
   }
 
   public authorInitials(teammateId: string | null, name: string): string {
@@ -323,8 +328,15 @@ export class FormatterService {
   }
 
   public static steeredIntoOf(message: Message): string | null {
-    return message.author !== MessageAuthor.User ? null : message.details.filter(t => t.kind === DetailKind.Text)
+    if (message.author !== MessageAuthor.User)
+      return null;
+    const known = FormatterService.steeredIntoHeld.get(message);
+    if (!Object.isUndefined(known))
+      return known;
+    const replyId = message.details.filter(t => t.kind === DetailKind.Text)
       .map(t => FormatterService.payloadOf(t)?.[Resources.steeredIntoField]).find(t => Object.isString(t)) ?? null;
+    FormatterService.steeredIntoHeld.set(message, replyId);
+    return replyId;
   }
 
   public isWakeReceivedNote(detail: MessageDetail): boolean {

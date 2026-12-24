@@ -10,6 +10,7 @@ import { realpathSync, statSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SavedImageFile } from "@noldova/teamrun.providers";
 
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -51,5 +52,22 @@ export class SavedImageFileTests {
     writeFileSync(path, SavedImageFileTests.PNG);
 
     Assert.isNull(SavedImageFile.read(path, realpathSync(path), () => false));
+  }
+
+  @TestMethod
+  public logsTheKindAndCodeOfAnErrorThatKeptTheFileFromBeingReadWithoutItsPath(): void {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("icon.png");
+    const log = new RecordingLog();
+
+    const missing = SavedImageFile.read(path, path, () => true, log);
+    writeFileSync(path, SavedImageFileTests.PNG);
+    const failed = SavedImageFile.read(path, realpathSync(path), () => {
+      throw new RangeError("Maximum call stack size exceeded");
+    }, log);
+
+    Assert.isNull(missing);
+    Assert.isNull(failed);
+    Assert.areEqual("An image a provider saved couldn't be read: Error ENOENT|An image a provider saved couldn't be read: RangeError", log.lines.join("|"));
   }
 }

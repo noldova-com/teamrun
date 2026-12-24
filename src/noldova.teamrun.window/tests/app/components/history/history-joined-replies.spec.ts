@@ -11,7 +11,7 @@ import {
   Approval, ApprovalKind, ApprovalStatus, AttachmentContent, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageAuthor,
   MessageDetail, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, ReplyRetryingPayload, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
-import { ClipboardWriter } from "@noldova/ui.components.angular";
+import { ClipboardWriter, VirtualListAlign } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
@@ -676,6 +676,8 @@ describe("HistoryComponent with replies joined under one header", () => {
     await feed.readsToAsync(earlier.length + 1);
     const read = feed.longReads().length;
     feed.holdEarlier();
+    feed.view.list().reveal(earlier.length + 2, VirtualListAlign.Start);
+    await feed.view.settleAsync();
     await showAsync(`m${earlier.length + 2}`);
 
     expect(read).toBe(1);
@@ -691,6 +693,8 @@ describe("HistoryComponent with replies joined under one header", () => {
     later.forEach((text, index) => feed.reply(text, index / 4 + 17));
     await feed.holdEarlier().openAsync();
     const first = firstLoaded();
+    feed.view.list().reveal(Number(first.slice(1)), VirtualListAlign.Start);
+    await feed.view.settleAsync();
     await showAsync(first);
     await openStatsAsync(first);
     const notes = statsNotes();

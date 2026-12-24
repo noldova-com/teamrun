@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ApprovalKind, DetailKind, type Message, MessageAuthor, MessageStatus, PermissionPayload } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, type Message, MessageAuthor, type MessageSender, MessageStatus, PermissionPayload } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -53,7 +53,7 @@ export class MessageHeaders {
   }
 
   public isSameAuthor(before: Message, message: Message): boolean {
-    return this.authorOf(before).id === this.authorOf(message).id;
+    return this.authorIdOf(before) === this.authorIdOf(message);
   }
 
   public runningWorkOf(members: readonly Message[], current?: ReplySection, joinedStart?: ReplySection): readonly RunningWork[] {
@@ -81,22 +81,37 @@ export class MessageHeaders {
       case MessageAuthor.User: {
         const sender = message.sender;
         if (Object.isNull(sender))
-          return new Author(Resources.personAuthorId, name, MessageAuthorKind.Person);
-        const shown = sender.outside ? JSON.stringify(sender.name) : name;
-        return new Author(sender.teammateId ?? shown, shown, MessageAuthorKind.Agent, null, this.formatter.authorInitials(sender.teammateId, name),
-            this.store.teammateColor(sender.teammateId), null, !Object.isNull(sender.teammateId) && this.store.isTeammateUnavailable(sender.teammateId));
+          return new Author(this.authorIdOf(message), name, MessageAuthorKind.Person);
+        return new Author(this.authorIdOf(message), MessageHeaders.shownNameOf(sender), MessageAuthorKind.Agent, null,
+            this.formatter.authorInitials(sender.teammateId, name), this.store.teammateColor(sender.teammateId), null,
+            !Object.isNull(sender.teammateId) && this.store.isTeammateUnavailable(sender.teammateId));
       }
       case MessageAuthor.Provider: {
         return this.formatter.replyAuthor(message, this.store.kinds(), this.store.providers(), this.store.isReplyAuthorUnavailable(message.teammateId), this.store.teammateColor(message.teammateId));
       }
       default:
-        return new Author(Resources.moduleId, name, MessageAuthorKind.System);
+        return new Author(this.authorIdOf(message), name, MessageAuthorKind.System);
     }
   }
 
   public static isOwnWords(message: Message): boolean {
     const { sender } = message;
     return message.author === MessageAuthor.User && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId);
+  }
+
+  private authorIdOf(message: Message): string {
+    switch (message.author) {
+      case MessageAuthor.User:
+        return Object.isNull(message.sender) ? Resources.personAuthorId : message.sender.teammateId ?? MessageHeaders.shownNameOf(message.sender);
+      case MessageAuthor.Provider:
+        return this.formatter.replyAuthorId(message, this.store.kinds(), this.store.providers());
+      default:
+        return Resources.moduleId;
+    }
+  }
+
+  private static shownNameOf(sender: MessageSender): string {
+    return sender.outside ? JSON.stringify(sender.name) : sender.name;
   }
 
   private static isSameRun(before: Message, message: Message): boolean {

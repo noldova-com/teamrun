@@ -8,7 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type ITimer, TurnRequest } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, type MessageAttachment, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AppServerClientInfo, NodeProcessStarter, CursorAdapter, type IProcessStarter, ProcessCommand, ProcessTerminator, ProviderTimings }
   from "@noldova/teamrun.providers";
@@ -35,10 +35,10 @@ export class CursorTestHost implements AsyncDisposable {
 
   public createAdapter(environment: NodeJS.ProcessEnv = {}, command: ProcessCommand | null = this.command,
     starter: IProcessStarter = new NodeProcessStarter(this.terminator), platform: string = process.platform, timings: ProviderTimings = this.timings,
-    timer: ITimer = this.timer): CursorAdapter {
+    timer: ITimer = this.timer, log: ILog | null = null): CursorAdapter {
     mkdirSync(this.directory.resolve("chat"), { recursive: true });
     const adapter = new CursorAdapter(command, { ...this.environment, ...environment }, this.directory.resolve("default-profile"), this.info,
-      this.programs.wrap(starter), timings, timer, new SettledProcessTree(), undefined, null, platform);
+      this.programs.wrap(starter), timings, timer, new SettledProcessTree(), undefined, log, platform);
     this.adapters.push(adapter);
     return adapter;
   }

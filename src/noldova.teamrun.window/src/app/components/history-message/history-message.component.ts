@@ -313,10 +313,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !Object.isUndefined(sequence) && controls.liveStep() === sequence && controls.expansion.activity().has(sequence);
   });
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveOpens() && this.isLiveStepChosen());
+  private readonly liveCardId: Signal<string> = computed(() => this.liveCardMessage().id);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
-    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
-    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
     const running = this.liveCardMessage();
@@ -702,6 +703,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleLiveStep(sequence: number): void {
+    this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
     const run = this.runStoodFor();
     if (!Object.isNull(run)) {
       this.state().chooseRun(run, RunChoice.Opened);
@@ -734,8 +736,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const isOpen = !this.isRunOpen(key);
     const single = this.singleStepIn(key);
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
-    if (!Object.isNull(single))
+    if (!Object.isNull(single)) {
+      this.state().expansion.noteOpening(single.sequence, isOpen);
       this.state().chooseStep(single.sequence, isOpen);
+    }
   }
 
   protected liveHeadlineOf(step: ActivityStep): string | null {

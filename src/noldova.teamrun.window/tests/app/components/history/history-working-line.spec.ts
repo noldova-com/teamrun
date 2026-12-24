@@ -412,8 +412,8 @@ describe("HistoryComponent's line of a group of replies", () => {
       ["while its first reply with the toggle has scrolled out of the list", true], ["when the person leaves before the click is drawn", false]
     ])("keeps a run's steps open, and closed again, across leaving and showing the chat, %s", async (_, scrollsOn) => {
       const long = [WorkingGroup.woke, WorkingGroup.tested,
-        SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(60))];
-      feed.put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", [...WorkingGroup.answered(3).slice(0, 2), ...long.slice(2)], ended, 0);
+        SampleData.detail(2, DetailKind.Text, "The code is clean.\n\nNothing else to do.\n\n".repeat(7))];
+      feed.tallRows().put(1, "m0", long, ended, 0).put(2, "m1", long, ended, 0).put(3, "m1", [...WorkingGroup.answered(3).slice(0, 2), ...long.slice(2)], ended, 0);
       await feed.openAsync();
       const seen: string[] = [];
       for (let round = 0; round < 2; round++) {

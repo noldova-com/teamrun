@@ -15,6 +15,7 @@ import { AttachmentStore, ChatsService, DatabaseContext, DraftsService, Resource
 import {
   ChatCreateParams,
   DetailKind,
+  EventName,
   Message,
   MessageAuthor,
   MessageDetail,
@@ -25,6 +26,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { DailyBackupRepair } from "@noldova/teamrun.runtime";
 
+import { RecordingEventSink } from "../fixtures/recording-event-sink.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
@@ -51,13 +53,15 @@ export class DailyBackupRepairTests {
       await connection.executeAsync(lose);
     await connection.executeAsync(new SqlQuery("VACUUM INTO ?", [older]));
     await connection.executeAsync(lose);
-    const repair = new DailyBackupRepair(context);
+    const events = new RecordingEventSink();
+    const repair = new DailyBackupRepair(context, events);
     const found = spawnSync(process.execPath, ["-e", repair.script, join(directory.path, CoreResources.databaseFileName), older], { encoding: "utf8" });
 
     await repair.repairAsync(older, found.stdout, new AbortController().signal);
 
     const [record] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageContents"));
     Assert.areEqual("", found.stderr);
+    Assert.areEqual(expected, events.events.filter(t => t.name === EventName.StateResyncRequested).length);
     Assert.areEqual(expected, record?.readInteger(CoreResources.countColumn));
   }
 }

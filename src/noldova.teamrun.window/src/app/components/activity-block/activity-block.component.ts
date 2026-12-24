@@ -61,6 +61,8 @@ export class ActivityBlockComponent implements OnInit {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly announcer: Announcer = inject(Announcer);
+  private readonly noRuns: ReadonlySet<number> = new Set();
+  private readonly noRunStates: ReadonlyMap<number, ShellRunState> = new Map();
   private endedCalls: ReadonlyMap<string, boolean> = new Map();
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly reveals: Map<number, TextReveal> = new Map();
@@ -178,6 +180,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
+  private readonly openedCalls: WritableSignal<ReadonlySet<number>> = signal(new Set());
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly measuredRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
@@ -241,6 +244,7 @@ export class ActivityBlockComponent implements OnInit {
   public ngOnInit(): void {
     this.initial = this.entering() ? new Set() : new Set(this.entries().map(t => t.detail.sequence));
     this.initialTitles = new Set(this.titles().keys());
+    this.openedCalls.set(this.expansion().takeOpenings(this.entries().map(t => t.detail.sequence)));
   }
 
   protected sequenceOf(id: string): number {
@@ -368,10 +372,15 @@ export class ActivityBlockComponent implements OnInit {
     const before = this.viewsOf(call);
     const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
     this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
+    this.openedCalls.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
     this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), !views.isExpanded(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
       this.expansion().activityChildren.update(t => new Map([...t, ...shown.map(u => [Number(u.id), views.shownChildrenOf(u, Resources.activityChildrenStep)] as const)]));
+  }
+
+  protected drawsInPieces(id: string, text: string): boolean {
+    return text.length > Resources.gradualTextLength && this.openedCalls().has(Number(id));
   }
 
   protected siteOf(key: string): string {
@@ -379,11 +388,11 @@ export class ActivityBlockComponent implements OnInit {
   }
 
   protected runOutputsOf(key: string): ReadonlySet<number> {
-    return this.runBlocks().get(this.siteOf(key)) ?? new Set();
+    return this.runBlocks().get(this.siteOf(key)) ?? this.noRuns;
   }
 
   protected runStatesOf(key: string): ReadonlyMap<number, ShellRunState> {
-    return this.runStates().get(this.siteOf(key)) ?? new Map();
+    return this.runStates().get(this.siteOf(key)) ?? this.noRunStates;
   }
 
   private revealSized(step: Element): void {

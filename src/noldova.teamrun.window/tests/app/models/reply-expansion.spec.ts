@@ -9,6 +9,15 @@
 import { ReplyExpansion } from "../../../src/app/models/reply-expansion";
 
 describe("ReplyExpansion", () => {
+  it("gives a step's opening once, only to the block that draws the step, and not after it's closed again", () => {
+    const expansion = new ReplyExpansion();
+    [1, 2, 3].forEach(t => expansion.noteOpening(t, true));
+    expansion.noteOpening(2, false);
+
+    expect([[4], [1, 2], [1, 3], [3]].map(t => [...expansion.takeOpenings(t)])).toEqual([[], [1], [3], []]);
+    expect(expansion.hasChanges).toBe(false);
+  });
+
   it("has no changes while nothing in the reply is expanded", () => {
     expect(new ReplyExpansion().hasChanges).toBe(false);
   });

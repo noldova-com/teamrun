@@ -2119,6 +2119,7 @@ export class CodexAdapter implements IProviderAdapter {
       model: requested.model,
       sandbox,
       approvalPolicy: isolated ? Resources.neverApprovalPolicy : CodexAdapter.sandboxOf(CodexAdapter.modeOf(requested)).approvalPolicy,
+      [Resources.approvalsReviewerField]: Resources.personReviewer,
       ephemeral: isolated,
       developerInstructions: instructions ?? String.empty,
       config,
@@ -2313,7 +2314,7 @@ export class CodexAdapter implements IProviderAdapter {
     const policy = sandbox === Resources.dangerFullAccessSandbox ? { type: Resources.dangerFullAccessPolicy }
       : sandbox === Resources.readOnlySandbox ? { type: Resources.readOnlyPolicy, networkAccess: false }
         : { type: Resources.workspaceWritePolicy, writableRoots: [...roots], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false };
-    return { [Resources.approvalPolicyField]: approval, [Resources.sandboxPolicyField]: policy };
+    return { [Resources.approvalPolicyField]: approval, [Resources.approvalsReviewerField]: Resources.personReviewer, [Resources.sandboxPolicyField]: policy };
   }
 
   private static keepsOwnServers(provider: Provider | null): boolean {

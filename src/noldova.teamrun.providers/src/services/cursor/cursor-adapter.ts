@@ -37,7 +37,7 @@ export class CursorAdapter extends AcpAdapter {
     locate: () => ProcessCommand | null = CommandSource.none, log: ILog | null = null, platform: string = process.platform,
     installation: IProviderKindInstallation | null = null) {
     const agent = new CursorAgent(command, environment, defaultProfileDirectory, locate, platform);
-    super(agent, clientInfo, starter, timings, timer, new CursorImageReader(), log, processTree);
+    super(agent, clientInfo, starter, timings, timer, new CursorImageReader(undefined, undefined, undefined, log), log, processTree);
     this.cursor = agent;
     this.runner = new CommandRunner(starter, undefined, timer);
     this.commandTimeout = timings.signInCheckTimeout;

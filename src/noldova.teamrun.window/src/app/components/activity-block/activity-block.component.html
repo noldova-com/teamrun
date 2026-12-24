@@ -49,7 +49,7 @@ LICENSE file in the root directory of this source tree.
               <nol-plan class="sub-agent-plan" [plan]="plan" />
             }
             @if (shown.output; as output) {
-              <nol-markdown-view class="sub-agent-output" [text]="linked(output)" [mentions]="mentions()" [fileLinks]="true"
+              <nol-markdown-view class="sub-agent-output" [text]="linked(output)" [gradual]="drawsInPieces(shown.id, output)" [mentions]="mentions()" [fileLinks]="true"
                 [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)"
                 (fileActivate)="fileActivate.emit($event)" />
             }
