@@ -891,7 +891,7 @@ export class Resources {
   }
 
   public static formatDriveKindQuestion(letter: string): string {
-    return `(Get-CimInstance -Query "SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='${letter}:'").DriveType`;
+    return `$env:PSModulePath = $PSHOME + '\\Modules'; (Get-CimInstance -Query "SELECT DriveType FROM Win32_LogicalDisk WHERE DeviceID='${letter}:'").DriveType`;
   }
 
   public static formatProviderUpdateFailed(kind: string): string {
