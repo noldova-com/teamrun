@@ -272,17 +272,20 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const before = untracked(this.stretchesSignal);
     const stretches = HeldStretch.split(this.rows.all, before);
     const [known, now] = [new Set(before), new Set(stretches)];
-    const gone = before.filter(t => !now.has(t)).flatMap(t => t.messages);
     const come = stretches.filter(t => !known.has(t));
-    gone.forEach(t => this.stretchesHeld.delete(t.sequence));
+    const were = new Set(before.filter(t => !now.has(t)).flatMap(t => t.messages));
+    const are = new Set(come.flatMap(t => t.messages));
+    were.forEach(t => this.stretchesHeld.delete(t.sequence));
     for (const stretch of come)
       stretch.messages.forEach(t => this.stretchesHeld.set(t.sequence, stretch));
-    const landed = come.flatMap(t => t.messages);
+    const gone = [...were].filter(t => !are.has(t));
+    const landed = [...are].filter(t => !were.has(t));
     this.keepAnswers(gone, landed);
     this.stretchesSignal.set(stretches);
+    for (const { sequence } of [...were, ...landed])
+      this.stretchPlaces.tell(sequence);
     for (const { id, inReplyTo, sequence } of [...gone, ...landed]) {
       this.rowPlaces.tell(sequence);
-      this.stretchPlaces.tell(sequence);
       this.sequences.tell(id);
       if (!Object.isNull(inReplyTo))
         this.answeredAt.tell(inReplyTo);
