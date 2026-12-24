@@ -71,6 +71,24 @@ describe("WaitingMessagesComponent", () => {
     expect(list.notices).toEqual([]);
   });
 
+  it("draws what waits for Resume as rows of the kit's height and gap, and a long one as high as its lines", async () => {
+    await list.renderAsync();
+    list.root.style.display = "block";
+    list.root.style.width = "560px";
+    await list.noticeAsync("c1", new WaitingNotice("n1", WaitingNoticeKind.Command, "Run the tests"), new WaitingNotice("n2", WaitingNoticeKind.SubAgent, "Explore"),
+      new WaitingNotice("n3", WaitingNoticeKind.Chat, "Read every page ".repeat(12).trim()), new WaitingNotice("n4", WaitingNoticeKind.Chat, "Docs"));
+    const height = AppearanceFixture.measureLook("row-height");
+    const gap = AppearanceFixture.measureLook("row-gap");
+
+    const rows = [...list.root.querySelectorAll(".nol-teamrun-waiting-notice")].map(t => t.getBoundingClientRect());
+    const long = Waiting.box(list.root.querySelector(".nol-teamrun-waiting-notice:nth-child(3) .nol-teamrun-note-line-text"));
+
+    expect([height, gap]).toEqual([24, 2]);
+    expect(rows.map(t => t.height)).toEqual([height, height, long.height + height - 16, height]);
+    expect(long.height).toBeGreaterThan(16);
+    expect(rows.slice(1).map((t, index) => t.top - (rows[index]?.bottom ?? 0))).toEqual([gap, gap, gap]);
+  });
+
   it("shows nothing until a message waits, then each one as your bubble with its whole text, or its file count in plain text when it has only files, its other files and Waiting under it, for its own chat only", async () => {
     await list.renderAsync();
     expect(list.section).toBeNull();

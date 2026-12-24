@@ -32,6 +32,7 @@ export class DocsShot {
   private static readonly SCALE: number = 2;
   private static readonly FULL_WIDTH: number = 1472;
   private static readonly WINDOW_WIDTH: number = 1800;
+  private static readonly DRAWN_ROW: string = ".nol-virtual-list-slot:not(.nol-virtual-list-slot-outside, .nol-virtual-list-slot-hidden) > .nol-virtual-list-row";
   private static readonly ROWS: string = ".nol-virtual-list-row, .nol-virtual-list-rows";
   private static readonly PICTURES: string = "img, svg, canvas, input, textarea";
   private static readonly LEAST_SPACE: number = 16;
@@ -133,12 +134,13 @@ export class DocsShot {
 
   private static giveSpace(element: HTMLElement): void {
     for (let given = 0; given < DocsShot.SIDES.length && DocsShot.touches(element); given++) {
-      const style = getComputedStyle(element);
-      const paddings = DocsShot.SIDES.map(t => Number.parseFloat(style.getPropertyValue(`padding-${t}`)));
+      const rows = [...element.querySelectorAll<HTMLElement>(DocsShot.DRAWN_ROW)];
+      const padded = DocsShot.SIDES.map(t => rows.at(t === "bottom" ? -1 : 0) ?? element);
+      const paddings = padded.map((t, index) => Number.parseFloat(getComputedStyle(t).getPropertyValue(`padding-${DocsShot.SIDES[index] ?? String.empty}`)));
       const drawn = [...element.querySelectorAll<HTMLElement>("*")].filter(t => DocsShot.isDrawn(t)).map(t => t.getBoundingClientRect());
       DocsShot.spacesOf(element, [...DocsShot.textsOf(element), ...drawn]).forEach((space, index) => {
         if (space < DocsShot.LEAST_TEXT_SPACE)
-          element.style.setProperty(`padding-${DocsShot.SIDES[index] ?? String.empty}`, `${(paddings[index] ?? 0) + DocsShot.SPACE - space}px`);
+          padded[index]?.style.setProperty(`padding-${DocsShot.SIDES[index] ?? String.empty}`, `${(paddings[index] ?? 0) + DocsShot.SPACE - space}px`);
       });
     }
   }
@@ -158,7 +160,7 @@ export class DocsShot {
 
   private static spacesOf(element: HTMLElement, rects: readonly DOMRect[]): readonly number[] {
     const style = getComputedStyle(element);
-    if (element.matches(DocsShot.ROWS) || DocsShot.SIDES.some(t => style.getPropertyValue(`border-${t}-width`) !== "0px"))
+    if (DocsShot.SIDES.some(t => style.getPropertyValue(`border-${t}-width`) !== "0px"))
       return [];
     const box = element.getBoundingClientRect();
     const inside = rects.filter(t => t.width > 0 && t.left > box.left - 1 && t.right < box.right + 1 && t.top > box.top - 1 && t.bottom < box.bottom + 1
