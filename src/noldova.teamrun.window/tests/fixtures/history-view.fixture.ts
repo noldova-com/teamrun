@@ -24,6 +24,7 @@ import { PartReads } from "./part-reads.fixture";
 
 export class HistoryView {
   public static readonly revealLimit: number = 30_000;
+  private static readonly openingFrames: number = 5;
   private readonly host: () => ComponentFixture<unknown>;
   private readonly context: () => FakeWindowPartContext;
   private readonly heldStore: () => ChatStoreService;
@@ -196,6 +197,12 @@ export class HistoryView {
       last = now;
     }
     throw new Error(`The feed still changed after 10 frames: ${last}.`);
+  }
+
+  public async openedAsync(): Promise<void> {
+    for (let frame = 0; frame < HistoryView.openingFrames; frame++)
+      await HistoryView.renderedFrameAsync();
+    await this.settleAsync();
   }
 
   public async decodedImageAsync(container: () => Element | null): Promise<HTMLImageElement> {

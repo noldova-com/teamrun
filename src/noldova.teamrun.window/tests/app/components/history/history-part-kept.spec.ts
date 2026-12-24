@@ -79,12 +79,11 @@ describe("HistoryComponent keeping a found step or plan in view", () => {
         if (part instanceof Element)
           asked.push(shorten(row));
         reveal(index, align, part);
-        if (part instanceof Element)
-          scrolled();
       });
 
       open(row, kind);
       await Wait.until(() => expect(asked).not.toEqual([]), { timeout: HistoryView.revealLimit });
+      scrolled();
       await feed.view.settleAsync();
 
       expect(asked.map(t => t > 1)).toEqual([before === 0]);
