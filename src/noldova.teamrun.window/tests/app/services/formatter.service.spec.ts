@@ -41,6 +41,7 @@ import { ToolCall, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@no
 import { ClippedContentService } from "../../../src/app/services/clipped-content.service";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { PlainWordsCase } from "../../fixtures/plain-words-case.fixture";
 import { RecordedClicks } from "../../fixtures/recorded-clicks.fixture";
 import { RecordedToolSteps } from "../../fixtures/recorded-tool-steps.fixture";
 import { Required } from "../../fixtures/required.fixture";
@@ -85,16 +86,16 @@ describe("FormatterService", () => {
   });
 
   it.each([
-    { text: "**The patch is ready.** Branch `a`", plain: "The patch is ready. Branch a" },
-    { text: "**The patch for `item-2` is ready.** Look", plain: "The patch for item-2 is ready. Look" },
-    { text: "**`npm test`** and *all of `a` and `b`*", plain: "npm test and all of a and b" },
-    { text: "~~old `a`~~, __new `b`__ and _so `c`_", plain: "old a, new b and so c" },
-    { text: "Read [the `plan` page](docs/PLAN.md) and [this](a`b`c), then `d`", plain: "Read the plan page and this, then d" },
-    { text: "### The `name` row", plain: "The name row" },
-    { text: "1. First **`a`**", plain: "First a" },
-    { text: "`2 ** 3 ** 4`, `*a*`, 2 ** 3, 4 * 5 and `[x](y)`", plain: "2 ** 3 ** 4, *a*, 2 ** 3, 4 * 5 and [x](y)" },
-    { text: "Uses `a` and \ue0807\ue081", plain: "Uses a and \ue0807\ue081" }
-  ])("reads $text as plain words, with the marks around code gone and the code as written", ({ text, plain }) => {
+    new PlainWordsCase("code after bold", "**The patch is ready.** Branch `a`", "The patch is ready. Branch a"),
+    new PlainWordsCase("code inside bold", "**The patch for `item-2` is ready.** Look", "The patch for item-2 is ready. Look"),
+    new PlainWordsCase("bold and italic around code", "**`npm test`** and *all of `a` and `b`*", "npm test and all of a and b"),
+    new PlainWordsCase("struck, underlined and italic code", "~~old `a`~~, __new `b`__ and _so `c`_", "old a, new b and so c"),
+    new PlainWordsCase("links around code and code after them", "Read [the `plan` page](docs/PLAN.md) and [this](a`b`c), then `d`", "Read the plan page and this, then d"),
+    new PlainWordsCase("code in a heading", "### The `name` row", "The name row"),
+    new PlainWordsCase("code in a numbered item", "1. First **`a`**", "First a"),
+    new PlainWordsCase("marks inside code", "`2 ** 3 ** 4`, `*a*`, 2 ** 3, 4 * 5 and `[x](y)`", "2 ** 3 ** 4, *a*, 2 ** 3, 4 * 5 and [x](y)"),
+    new PlainWordsCase("signs that look like held code", "Uses `a` and \ue0807\ue081", "Uses a and \ue0807\ue081")
+  ])("reads $kind as plain words, with the marks around code gone and the code as written", ({ text, plain }) => {
     expect(FormatterService.plainTextOf(text)).toBe(plain);
   });
 

@@ -15,6 +15,7 @@ import { page } from "vitest/browser";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PlainWordsCase } from "../../../fixtures/plain-words-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WaitingPlace } from "../../../fixtures/waiting-place.fixture";
@@ -101,14 +102,14 @@ describe("HistoryComponent with the words of messages that wait for their turn",
   });
 
   it.each([
-    { kind: "bold", text: "**The patch is ready.** Look", plain: "The patch is ready. Look" },
-    { kind: "bold around code", text: "**The patch for `item-2` is ready.** Look", plain: "The patch for item-2 is ready. Look" },
-    { kind: "italic", text: "The *patch* is _ready_", plain: "The patch is ready" },
-    { kind: "code", text: "Run `npm test`", plain: "Run npm test" },
-    { kind: "links", text: "Read [the `plan` page](docs/PLAN.md)", plain: "Read the plan page" },
-    { kind: "headings", text: "## The patch\n\nIt is ready", plain: "The patch It is ready" },
-    { kind: "list marks", text: "- One\n- Two\n1. Three", plain: "One Two Three" },
-    { kind: "signs that aren't marks", text: "2 * 3 * 4, a_b_c and #12", plain: "2 * 3 * 4, a_b_c and #12" }
+    new PlainWordsCase("bold", "**The patch is ready.** Look", "The patch is ready. Look"),
+    new PlainWordsCase("bold around code", "**The patch for `item-2` is ready.** Look", "The patch for item-2 is ready. Look"),
+    new PlainWordsCase("italic", "The *patch* is _ready_", "The patch is ready"),
+    new PlainWordsCase("code", "Run `npm test`", "Run npm test"),
+    new PlainWordsCase("links", "Read [the `plan` page](docs/PLAN.md)", "Read the plan page"),
+    new PlainWordsCase("headings", "## The patch\n\nIt is ready", "The patch It is ready"),
+    new PlainWordsCase("list marks", "- One\n- Two\n1. Three", "One Two Three"),
+    new PlainWordsCase("signs that aren't marks", "2 * 3 * 4, a_b_c and #12", "2 * 3 * 4, a_b_c and #12")
   ])("shows $kind of a message as plain words, in its waiting row and in its folded row", async ({ text, plain }) => {
     feed.from("Bob", text, 1).set(Resources.showLastTextOnlySetting, true);
     next = 1;
