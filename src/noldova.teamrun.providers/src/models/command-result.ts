@@ -14,13 +14,15 @@ export class CommandResult {
   public readonly stdout: string;
   public readonly stderr: string;
   public readonly timedOut: boolean;
+  public readonly isCut: boolean;
 
-  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean) {
+  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean, isCut: boolean = false) {
     this.exitCode = exitCode;
     this.signal = signal;
     this.stdout = stdout;
     this.stderr = stderr;
     this.timedOut = timedOut;
+    this.isCut = isCut;
   }
 
   public get succeeded(): boolean {

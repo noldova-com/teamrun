@@ -28,7 +28,7 @@ export class OpenPrograms {
     this.closingLimit = limit;
   }
 
-  public add(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[]): void {
+  public add(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[]): () => boolean {
     const emitter: EventEmitter = program;
     const closing = new Promise<void>(resolve => {
       emitter.once("close", () => resolve());
@@ -36,6 +36,7 @@ export class OpenPrograms {
     const wasAskedToStop = OpenPrograms.watchStops(program);
     this.closings.set(closing, () => `${[executable, ...programArguments].join(" ")} (${OpenPrograms.stateOf(program, wasAskedToStop())})`);
     void closing.then(() => this.closings.delete(closing));
+    return wasAskedToStop;
   }
 
   public async stoppedAsync(stops: ReadonlyMap<string, Promise<unknown>>): Promise<void> {

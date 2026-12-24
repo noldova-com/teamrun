@@ -1395,6 +1395,11 @@ export class Resources {
   public static readonly psExecutable: string = "ps";
   public static readonly psProcessListArguments: readonly string[] = ["-A", "-o", "pid=,ppid=,lstart="];
   public static readonly psProcessGroupArguments: readonly string[] = ["-A", "-o", "pid=,pgid=,lstart="];
+  public static readonly psProcessNameArguments: readonly string[] = ["-A", "-o", "pid=,pgid=,lstart=,comm="];
+  public static readonly psOneProcessNameArguments: readonly string[] = ["-o", "pid=,pgid=,lstart=,comm=", "-p"];
+  public static readonly leftGitNotListed: string = "The programs Codex left running couldn't be listed, so a git of its may still run.";
+  public static readonly processNamePattern: RegExp = /^[ \t]*(\d+)[ \t]+(\d+)[ \t]+(\S+[ \t]+\S+[ \t]+\d+[ \t]+[\d:]+[ \t]+\d+)[ \t]+(\S[^\r\n]*?)[ \t]*$/gm;
+  public static readonly gitProgramPattern: RegExp = /^git(?:-|$)/;
   public static readonly psStartTolerance: number = 2000;
   public static readonly powershellExecutable: string = "powershell.exe";
   public static readonly powershellCommandArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
@@ -2610,6 +2615,8 @@ export class Resources {
   public static readonly claudeMemoryCause: string = "the teammate's memory setting changed";
   public static readonly claudeStepLimitCause: string = "Steps per reply changed in Settings";
   public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
+  public static readonly claudeUpdateCause: string = "an update of Claude Code had to replace its files";
+  public static readonly claudeClosedCause: string = "TeamRun had closed its session";
   public static readonly claudeEndedForSignOut: string = "TeamRun ended Claude Code because its provider signed out.";
   public static readonly claudeMemoryFolderCause: string = "it had started without the teammate's memory folder";
   public static readonly claudePlanAgainCause: string = "the next reply plans first";
@@ -3776,6 +3783,10 @@ export class Resources {
 
   public static formatCodexFailedStartStopFailed(kind: string): string {
     return `A Codex app-server whose start failed did not stop: ${kind}.`;
+  }
+
+  public static formatLeftGitNotChecked(processId: string): string {
+    return `The git ${processId} that Codex left running couldn't be checked again, so it wasn't asked to stop.`;
   }
 
   public static formatCodexStopFailed(kind: string): string {

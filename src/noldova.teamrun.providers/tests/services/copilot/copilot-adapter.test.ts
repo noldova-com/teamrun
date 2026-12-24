@@ -226,8 +226,8 @@ export class CopilotAdapterTests {
     const stuck = (): string[] => log.lines.filter(t => t.startsWith(CopilotAdapterTests.stuckPrefix));
 
     const run = host.createAdapter({}, host.command, log).runTurn(host.request("background-sub-agents-held"), listener, controller.signal);
-    await Wait.until(() => last("toolu-notes")?.isBackground === true, "The notes tool was not in the background.");
-    await Wait.until(() => last("toolu-todo")?.isBackground === true, "The todo tool was not in the background.");
+    await host.programs.untilAsync(() => last("toolu-notes")?.isBackground === true, "The notes tool was not in the background.");
+    await host.programs.untilAsync(() => last("toolu-todo")?.isBackground === true, "The todo tool was not in the background.");
     const during = ["toolu-notes", "toolu-todo"].map(t => last(t)?.status);
     controller.abort();
     await Wait.untilOrSettled(() => stuck().length > 0, run);
@@ -254,11 +254,11 @@ export class CopilotAdapterTests {
 
     const run = host.createAdapter({ TEAMRUN_FAKE_ACP_IGNORE_CANCEL: "1" }, host.command, log, timings, host.terminator, timer)
       .runTurn(host.request("background-sub-agents-held"), listener, controller.signal);
-    await Wait.until(() => last("toolu-todo")?.isBackground === true && last("toolu-notes")?.isBackground === true, "The sub-agents were not in the background.");
+    await host.programs.untilAsync(() => last("toolu-todo")?.isBackground === true && last("toolu-notes")?.isBackground === true, "The sub-agents were not in the background.");
     controller.abort();
     const before = stuck();
     timer.advance(timings.stopReportWait);
-    await Wait.until(() => stuck().length > 0, "The stopped turn logged nothing.");
+    await host.programs.untilAsync(() => stuck().length > 0, "The stopped turn logged nothing.");
     timer.advance(timings.interruptGrace);
     const stopped = await run;
 
@@ -282,7 +282,7 @@ export class CopilotAdapterTests {
 
     const run = host.createAdapter({}, host.command, log, timings, host.terminator, timer)
       .runTurn(host.request("background-sub-agents-held"), listener, controller.signal);
-    await Wait.until(() => last("toolu-todo")?.isBackground === true && last("toolu-notes")?.isBackground === true, "The sub-agents were not in the background.");
+    await host.programs.untilAsync(() => last("toolu-todo")?.isBackground === true && last("toolu-notes")?.isBackground === true, "The sub-agents were not in the background.");
     controller.abort();
     const stopped = await run;
     const pending = timer.pendingWithin(timings.stopReportWait);
@@ -549,7 +549,7 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "holdDelete" }, host.command, log, host.timings, host.terminator, timer);
 
     const listing = adapter.listModels(host.provider);
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-delete-held.txt")), "The fake did not write headless-delete-held.txt.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-delete-held.txt")), "The fake did not write headless-delete-held.txt.");
     await Wait.delay(host.timings.stopGrace * 3);
     const waited = log.lines.length;
     timer.advance(host.timings.stopGrace);
@@ -591,8 +591,8 @@ export class CopilotAdapterTests {
       const checking = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: mode }, host.command, null, timings, host.terminator, timer).checkSignIn(host.provider);
       let ended = false;
       void Promise.allSettled([checking]).then(() => { ended = true; });
-      await Wait.until(() => existsSync(methods) && readFileSync(methods, "utf8") === held, "Copilot did not get the held requests.");
-      await Wait.until(() => timer.pendingWithin(timings.accountTimeout) === 1, "The timer did not hold just one wait within the account timeout.");
+      await host.programs.untilAsync(() => existsSync(methods) && readFileSync(methods, "utf8") === held, "Copilot did not get the held requests.");
+      await host.programs.untilAsync(() => timer.pendingWithin(timings.accountTimeout) === 1, "The timer did not hold just one wait within the account timeout.");
       await Wait.delay(timings.accountTimeout * 3);
       const waited = ended;
       timer.advance(timings.accountTimeout);
@@ -667,7 +667,7 @@ export class CopilotAdapterTests {
     const adapter = host.createManualAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "hold" }, log, timings, timer);
 
     const listing = Assert.throwsAsync(() => adapter.listModels(null), ModelListException);
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "Copilot did not hold the listing.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "Copilot did not hold the listing.");
     timer.advance(timings.requestTimeout);
     const failed = await listing;
 
@@ -757,7 +757,7 @@ export class CopilotAdapterTests {
     const adapter = host.createManualAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "hold", TEAMRUN_FAKE_ACP_OPTIONS: CopilotAdapterTests.modelOptions }, log, timings, timer);
 
     const listing = adapter.listModels(null);
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "Copilot did not hold the listing.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "Copilot did not hold the listing.");
     timer.advance(timings.requestTimeout);
     const listed = await listing;
 
@@ -828,17 +828,17 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "stay" }, host.command, null, host.timings, host.terminator, timer);
 
     const older = adapter.listModels(host.provider);
-    await Wait.until(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
+    await host.programs.untilAsync(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
     timer.advance(1);
     const refreshed = adapter.listModels(host.provider, true);
-    await Wait.until(() => timer.begunOfCounted === 4 && timer.pendingWithin(host.timings.stopGrace) === 2, "The timer did not begin 4 stop-grace waits and hold 2.");
+    await host.programs.untilAsync(() => timer.begunOfCounted === 4 && timer.pendingWithin(host.timings.stopGrace) === 2, "The timer did not begin 4 stop-grace waits and hold 2.");
     timer.advance(host.timings.stopGrace - 1);
     await older;
     const joined = adapter.listModels(host.provider);
     let ended = false;
     void Promise.allSettled([refreshed, joined]).then(() => { ended = true; });
     await IdleLimit.elapseAsync(timer, host.timings.stopGrace, "The refresh held no wait due within the stop grace.");
-    await Wait.until(() => ended, "The refresh and the joined listing did not end.");
+    await host.programs.untilAsync(() => ended, "The refresh and the joined listing did not end.");
 
     Assert.isTrue(await joined === await refreshed);
     Assert.areEqual(2, host.programs.started.length);
@@ -851,7 +851,7 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "stay>signedOut" }, host.command, null, host.timings, host.terminator, timer);
 
     const older = adapter.listModels(host.provider);
-    await Wait.until(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
+    await host.programs.untilAsync(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
     const refreshed = await adapter.listModels(host.provider, true);
     timer.advance(host.timings.stopGrace);
     const stale = await older;
@@ -933,7 +933,7 @@ export class CopilotAdapterTests {
 
     try {
       const listing = adapter.listModels(host.provider);
-      await Wait.until(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
+      await host.programs.untilAsync(() => timer.begunOfCounted === 2 && timer.pendingWithin(host.timings.stopGrace) === 1, "The timer did not begin 2 stop-grace waits and hold 1.");
       timer.advance(host.timings.stopGrace);
       const listed = await listing;
       await adapter.shutdown();
@@ -946,7 +946,7 @@ export class CopilotAdapterTests {
     }
     finally {
       TestProgram.end(host.programs.started[0]!.processId);
-      await Wait.until(() => host.programs.ended.length === 1, "The headless program did not end.");
+      await host.programs.untilAsync(() => host.programs.ended.length === 1, "The headless program did not end.");
     }
   }
 
@@ -956,7 +956,7 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "hold" });
 
     const failure = adapter.listModels(null).then(() => null, (error: unknown) => error);
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
     await adapter.shutdown();
 
     Assert.isInstanceOf(await failure, Error);
@@ -1270,8 +1270,8 @@ export class CopilotAdapterTests {
 
     await adapter.listModels(host.provider);
     const run = adapter.runTurn(host.request("launch", null, "gpt-5.4", null, host.provider), new RecordingTurnListener(), new AbortController().signal);
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
-    await Wait.until(() => wait === "held" || timer.pendingWithin(Resources.modelCheckWait) > 0, "The timer held no wait within the model check wait.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
+    await host.programs.untilAsync(() => wait === "held" || timer.pendingWithin(Resources.modelCheckWait) > 0, "The timer held no wait within the model check wait.");
     if (wait === "held")
       writeFileSync(host.directory.resolve("work", "headless-released.txt"), "");
     else
@@ -1330,8 +1330,8 @@ export class CopilotAdapterTests {
 
     await adapter.listModels(host.provider);
     const run = adapter.runTurn(host.request("launch", null, "kimi-k3", null, host.provider), new RecordingTurnListener(), controller.signal);
-    await Wait.until(() => timer.pendingWithin(Resources.modelCheckWait) > 0, "The timer held no wait within the model check wait.");
-    await Wait.until(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
+    await host.programs.untilAsync(() => timer.pendingWithin(Resources.modelCheckWait) > 0, "The timer held no wait within the model check wait.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("work", "headless-held.txt")), "The fake did not write headless-held.txt.");
     if (ending === "stop")
       controller.abort();
     else
@@ -1670,7 +1670,7 @@ export class CopilotAdapterTests {
 
     const turn = await adapter.runTurn(host.request(prompt, null, null, null, host.provider), listener, new AbortController().signal);
     const atOnce = shown();
-    await Wait.until(() => !refused || existsSync(methods) && readFileSync(methods, "utf8") === "connect {}\n", "Copilot did not get the connect request.");
+    await host.programs.untilAsync(() => !refused || existsSync(methods) && readFileSync(methods, "utf8") === "connect {}\n", "Copilot did not get the connect request.");
     const held = shown();
     writeFileSync(host.directory.resolve("work", "headless-released.txt"), String.empty);
     await adapter.shutdown();

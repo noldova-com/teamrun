@@ -394,6 +394,14 @@ export class OtherChatsFeed {
     await this.view.settleAsync();
   }
 
+  public async answerWaitingAsync(from: number): Promise<void> {
+    for (const waiting of this.messages.slice(from).filter(t => t.status === MessageStatus.Pending)) {
+      this.put(waiting.sequence, Required.of(waiting.inReplyTo), [SampleData.detail(0, DetailKind.Text, "Read.")], MessageStatus.Completed, 10);
+      this.context.emit(EventName.MessageUpdated, this.messageAt(waiting.sequence).toJson());
+    }
+    await this.view.settleAsync();
+  }
+
   public async receiveAsync(): Promise<void> {
     this.context.emit(EventName.MessageCreated, Required.of(this.messages.at(-1)).toJson());
     await this.view.settleAsync();

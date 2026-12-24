@@ -47,6 +47,8 @@ import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
+import { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
@@ -3713,13 +3715,14 @@ export class ClaudeAdapterTests {
   public async showsClaudeCodeAmongTheRunningProgramsWhileATurnRunsAndNotAfter(): Promise<void> {
     using host = new ClaudeTestHost();
     const starter = new RunningProgramsStarter();
+    const programs = new ProgramRecorder();
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeTestHost.FAKE_CLAUDE_PATH, []), { ...process.env, TEAMRUN_FAKE_CLAUDE_TURN: "hold" },
-      "0.0.1-test", new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
+      "0.0.1-test", new AgentSdkQueryFactory(programs.wrap(starter)), host.runner, host.versionReader, host.timings);
     const controller = new AbortController();
 
     const run = adapter.runTurn(host.createRequest("Hello"), new RecordingTurnListener(), controller.signal);
     try {
-      await Wait.until(() => starter.ofKind("claude").length === 1, "The starter did not start Claude.");
+      await programs.untilAsync(() => starter.ofKind("claude").length === 1, "The starter did not start Claude.");
     }
     finally {
       controller.abort();
@@ -3727,7 +3730,7 @@ export class ClaudeAdapterTests {
     }
 
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
-    await Wait.until(() => starter.running.length === 0, "A started process still ran.");
+    await programs.reachAsync(() => starter.running.length === 0, "A started process still ran.");
   }
 
   @TestMethod
@@ -4980,9 +4983,9 @@ export class ClaudeAdapterTests {
     const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
 
     const running = adapter.checkSignIn(keyed);
-    await Wait.until(() => host.starter.started.some(t => t.arguments.includes("auth")), "The sign-in check did not start.");
+    await Wait.reachAsync(() => host.starter.started.some(t => t.arguments.includes("auth")), "The sign-in check did not start.");
     await adapter.shutdown();
-    const stoppedWhileRunning = await Wait.within(running, 10000, () => "The sign-in check did not stop.");
+    const stoppedWhileRunning = await Wait.namedAsync("The sign-in check did not stop.", () => running);
     keys.beforeRead = async () => adapter.shutdown();
     const startedBefore = host.starter.started.length;
     const stoppedBefore = await adapter.checkSignIn(keyed);
@@ -7332,7 +7335,7 @@ export class ClaudeAdapterTests {
       new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
     const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
 
-    const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
 
@@ -7366,8 +7369,8 @@ export class ClaudeAdapterTests {
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
       host.runner, host.versionReader, host.timings);
 
-    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768), new RecordingTurnListener(),
-      AbortSignal.timeout(20_000));
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768),
+      new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(exits);
 
@@ -7404,11 +7407,11 @@ export class ClaudeAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const processes: StartedProcess[] = [];
+    const programs: RealProgram[] = [];
     const exits: Promise<unknown>[] = [];
     const starter = new WatchingProcessStarter((_, started) => {
-      processes.push(started);
-      const number = processes.length;
+      programs.push(new RealProgram(started));
+      const number = programs.length;
       steps.mark(ClaudeAdapterTests.startedAs(number));
       started.once(Resources.exitEvent, () => steps.mark(`Claude Code ${String(number)} exited`));
       exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
@@ -7427,14 +7430,14 @@ export class ClaudeAdapterTests {
       const [started, request] = [ClaudeAdapterTests.startedAs(number), ClaudeAdapterTests.askedBy(number)];
       const running = adapter.runTurn(asked, heard, new AbortController().signal);
       try {
-        await steps.reachAsync(started, running, 5_000);
-        await steps.reachAsync(request, running, 30_000);
+        await steps.reachAsync(started, running);
+        await steps.reachAsync(request, running);
       }
       finally {
         console.log(`Claude Code ${String(number)}: from TeamRun's call to its start: ${steps.between(name, started)}; `
           + `from there to its first model request: ${steps.between(started, request)}`);
       }
-      return await steps.withinAsync(`the rest of ${name}`, running, 25_000);
+      return await steps.endAsync(`the rest of ${name}`, running);
     };
     let first: TurnResult | null = null;
     let reply: TurnResult | null = null;
@@ -7446,10 +7449,11 @@ export class ClaudeAdapterTests {
       first = await turnAsync(1, "the first turn", new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
         false, null, [definition]), listener);
       command.release();
-      reply = await steps.withinAsync("the wake", woken, 10_000);
+      reply = await steps.endAsync("the wake", programs.at(0)?.resultAsync(woken, "Claude Code did not wake.", () => factory.aborts.at(0)?.aborted === true)
+        ?? Promise.reject(new Error("Claude Code never started")));
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
-        await steps.withinAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")), 10_000);
+        await steps.endAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")));
         ownExit = true;
       }
       again = await turnAsync(2, "the turn after the wake", new TurnRequest(provider, host.directory.path, "Again", settings, first.nativeSessionId,
@@ -7457,7 +7461,7 @@ export class ClaudeAdapterTests {
       finished = true;
     }
     finally {
-      const closed = steps.withinAsync("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)), 10_000);
+      const closed = steps.endAsync("the adapter's shutdown", adapter.shutdown().then(() => Promise.all(exits)));
       if (finished)
         await closed;
       else
@@ -7614,8 +7618,8 @@ export class ClaudeAdapterTests {
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), process.env, "0.0.1-test", new AgentSdkQueryFactory(starter),
       host.runner, host.versionReader, host.timings);
 
-    const result = await adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768), new RecordingTurnListener(),
-      AbortSignal.timeout(20_000));
+    const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768),
+      new RecordingTurnListener(), new AbortController().signal));
     await adapter.shutdown();
     await Promise.all(exits);
 
