@@ -9,6 +9,7 @@
 import { afterNextRender, Injector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { DetailKind, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { VirtualListAlign } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../../src/resources";
 import { FocusFrames } from "../../../fixtures/focus-frames.fixture";
@@ -92,8 +93,9 @@ describe("HistoryComponent with the focus on a line's button", () => {
     feed.from("Cy", "The patch is ready.", 9);
     for (let index = 0; index < page - 3; index++)
       feed.own("After.", 9);
-    feed.view.element().style.height = "12000px";
     await feed.openAsync();
+    feed.view.list().reveal(page, VirtualListAlign.Start);
+    await feed.view.settleAsync();
     await feed.readEarlierAsync();
     focusLine();
     const from = [rowOfFocus(), feed.all(".work-open").length];

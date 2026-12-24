@@ -34,6 +34,7 @@ describe("HistoryComponent left open while messages keep coming", () => {
 
   it("holds at most the rows around its end, and shows the newest message", async () => {
     const count = Resources.historyHeldRows + 300;
+    feed.view.element().style.height = "200px";
     await feed.own("Check the parts.", 0).reply("I check them.", 0).openAsync();
 
     await receiveAsync(2, count - 1);
