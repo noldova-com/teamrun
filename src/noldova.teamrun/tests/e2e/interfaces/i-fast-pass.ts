@@ -12,7 +12,7 @@ export interface IFastPass {
   top: number;
   steps: number;
   back: number;
-  rises: number;
+  lost: number;
   halfEmpty: number;
   endEmpty: number;
   parts: number;

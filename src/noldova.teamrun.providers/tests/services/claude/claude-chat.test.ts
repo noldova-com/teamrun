@@ -10,7 +10,7 @@ import type { McpServerConfig, PermissionMode, SDKTaskStartedMessage, SlashComma
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnSteer, TurnTools, WakeReach,
+import { Resources as CoreResources, SessionTokens, TimeoutException, TurnOutcome, type TurnResult, TurnRequest, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, InstructionKey, ReplyAction, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
@@ -2182,13 +2182,88 @@ export class ClaudeChatTests {
       const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
       await Wait.until(() => listener.starts.length === 1, "The busy turn did not start.");
 
-      await adapter.retireProgramsAsync();
+      await adapter.retireProgramsAsync(false);
       const whileBusy = [idle.closeCount, busy.closeCount];
       gate.open();
       const result = await running;
       await Wait.until(() => busy.closeCount === 1, "The busy query was not closed after its turn.");
 
       Assert.areEqual(JSON.stringify([[1, 0], TurnOutcome.Completed]), JSON.stringify([whileBusy, result.outcome]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false, "win32")
+  @TestData(true, "darwin")
+  @TestData(true, "linux")
+  public async keepsTheCommandsOfAChatThroughAnUpdateAndStartsTheNewVersionOnceTheyEnded(replacesFiles: boolean, platform: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, null, undefined, platform);
+    const old = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-2272", "none", null, []),
+      SdkMessages.taskStarted("s-2272", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-2272", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-2272", "Still up")),
+      new WaitForInputStep(),
+      SdkMessages.taskNotification("s-2272", "server", "completed", host.directory.resolve("missing.output")),
+      new StampedStep(SdkMessages.success("s-2272", "Ended")),
+      new WaitForCloseStep()
+    ]);
+    const updated = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-2272", "none", null, []),
+      new StampedStep(SdkMessages.success("s-2272", "New version")), new WaitForCloseStep()]);
+    host.factory.next = old;
+    host.factory.queued.push(updated);
+    const listener = new RecordingTurnListener();
+    const send = (text: string, resume: string | null = "s-2272"): Promise<TurnResult> =>
+      adapter.runTurn(host.createRequest(text, null, resume), listener, new AbortController().signal);
+
+    try {
+      await send("Start", null);
+      await adapter.retireProgramsAsync(replacesFiles);
+      await send("Is it up?");
+      Assert.areEqual(JSON.stringify([0, 2, 0]), JSON.stringify([old.closeCount, old.inputs.length, listener.taskEnds.length]));
+
+      await send("Stop it");
+      await Wait.until(() => old.closeCount === 1, "The old version was not closed once its command had ended.");
+      await send("Next");
+
+      Assert.areEqual(JSON.stringify([3, 1, 2]), JSON.stringify([old.inputs.length, updated.inputs.length, host.factory.queries.length]));
+      Assert.areEqual("null", listener.taskEnds.map(t => String(t.reason)).join("|"));
+      Assert.areEqual(0, listener.details.filter(t => t.kind === DetailKind.Note).length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async namesWhyAChatThatNoTurnMayTakeEndedWithItsCommands(isUpdate: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, null, undefined, "win32");
+    const old = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-2273", "none", null, []),
+      SdkMessages.taskStarted("s-2273", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-2273", "Started")), new WaitForCloseStep()]);
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-2273", "none", null, []),
+      new StampedStep(SdkMessages.success("s-2273", "Fresh")), new WaitForCloseStep()]);
+    host.factory.next = old;
+    host.factory.queued.push(fresh);
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Start"), first, new AbortController().signal);
+      if (isUpdate)
+        await adapter.retireProgramsAsync(true);
+      await adapter.closeSessions(["s-2273"]);
+      const whileRunning = old.closeCount;
+      await adapter.runTurn(host.createRequest("Next", null, "s-2273"), second, new AbortController().signal);
+
+      const causes = [isUpdate ? Resources.claudeUpdateCause : Resources.claudeClosedCause];
+      Assert.areEqual(JSON.stringify([0, 1, 1]), JSON.stringify([whileRunning, old.closeCount, fresh.inputs.length]));
+      Assert.areEqual(Resources.formatClaudeChatEndedForChange(causes), second.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+      Assert.areEqual(Resources.formatClaudeStartedAgain(causes), first.taskEnds.map(t => t.reason).join("|"));
     }
     finally { await adapter.shutdown(); }
   }

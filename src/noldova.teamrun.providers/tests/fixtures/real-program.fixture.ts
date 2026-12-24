@@ -19,6 +19,7 @@ export class RealProgram {
   private readonly program: ChildProcess | StartedProcess;
   private errors: string = String.empty;
   private ending: string | null = null;
+  private endedWell: boolean = false;
 
   public constructor(program: ChildProcess | StartedProcess) {
     this.program = program;
@@ -33,6 +34,14 @@ export class RealProgram {
 
   public get state(): string {
     return this.ending ?? `The program still runs. ${this.written}`;
+  }
+
+  public get hasEnded(): boolean {
+    return !Object.isNull(this.ending);
+  }
+
+  public get hasFailed(): boolean {
+    return this.hasEnded && !this.endedWell;
   }
 
   private get written(): string {
@@ -51,10 +60,19 @@ export class RealProgram {
     return Wait.reachAsync(() => this.hasReached(step, missing), () => `${missing} ${this.state}`);
   }
 
+  public async resultAsync<T>(work: Promise<T>, missing: string, wasStopped: () => boolean): Promise<T> {
+    let isSettled = false;
+    const settle = (): void => { isSettled = true; };
+    void work.then(settle, settle);
+    await this.untilAsync(() => isSettled || wasStopped(), missing);
+    return work;
+  }
+
   private async endAsync(code: number | null, signal: string | null): Promise<void> {
     for (const stream of [this.program.stdout, this.program.stderr])
       if (stream?.readableFlowing === true)
         await ProgramOutput.readRestAsync(stream);
+    this.endedWell = code === 0;
     this.ending ??= `The program ended first, with ${Object.isNull(code) ? `signal ${String(signal)}` : `exit code ${String(code)}`}. ${this.written}`;
   }
 }

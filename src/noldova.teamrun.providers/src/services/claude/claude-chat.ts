@@ -89,7 +89,8 @@ export class ClaudeChat {
   private listener: ITurnListener | null = null;
   private currentSessionId: string | null = null;
   private closed: boolean = false;
-  private retired: boolean = false;
+  private retiredFor: string | null = null;
+  private outdated: boolean = false;
   private graceTimer: NodeJS.Timeout | null = null;
   private reserved: boolean = false;
   private refused: boolean = false;
@@ -230,8 +231,8 @@ export class ClaudeChat {
     return this.tasks.hasRunning || this.subAgents.hasRunning || this.live.size > 0 || this.hasDetached;
   }
 
-  public get isRetired(): boolean {
-    return this.retired;
+  public get retirement(): string | null {
+    return this.retiredFor;
   }
 
   public get isBusy(): boolean {
@@ -515,8 +516,13 @@ export class ClaudeChat {
     this.close();
   }
 
-  public retire(): void {
-    this.retired = true;
+  public retire(cause: string): void {
+    this.retiredFor ??= cause;
+    this.closeWhenIdle();
+  }
+
+  public outdate(): void {
+    this.outdated = true;
     this.closeWhenIdle();
   }
 
@@ -1397,7 +1403,7 @@ export class ClaudeChat {
     }
     if (!this.notified) {
       this.silence.stop();
-      if (this.retired)
+      if (this.outdated || !Object.isNull(this.retiredFor))
         this.close();
       else
         this.waitToCompact();
@@ -1582,7 +1588,7 @@ export class ClaudeChat {
 
   private async endExceededWakeAsync(wake: WakeTurn, note: string): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeWakeExceedsLaunch(this.currentSessionId));
-    this.retired = true;
+    this.retiredFor ??= Resources.claudeClosedCause;
     this.abort.abort();
     this.close();
     await this.endUnsentWakeAsync(wake, note);
