@@ -448,8 +448,12 @@ export class WorkLineComponent {
     return entry.names.some(t => entry.lead === Resources.formatReplyFrom(t)) ? Resources.formatReplyFrom(String.empty) : String.empty;
   }
 
+  protected urgentOf(entry: WorkEntry): string {
+    return entry.kind === WorkEntryKind.From && FormatterService.isUrgent(entry.message) ? `${Resources.workSeparator}${Resources.urgentChip}` : String.empty;
+  }
+
   protected wordsOf(entry: WorkEntry): string {
-    return [`${entry.lead}${Resources.workWaits}`, entry.rest].filter(t => t.length > 0).join(Resources.workSeparator);
+    return [`${entry.lead}${Resources.workWaits}${this.urgentOf(entry)}`, entry.rest].filter(t => t.length > 0).join(Resources.workSeparator);
   }
 
   protected describe(queued: WaitingEntry): string {

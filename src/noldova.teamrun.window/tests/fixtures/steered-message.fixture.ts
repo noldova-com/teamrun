@@ -83,6 +83,10 @@ export class SteeredMessage {
     return this.replyHost()?.querySelector<HTMLElement>("nol-teamrun-history-message.steered-message") ?? null;
   }
 
+  public urgentRow(): HTMLElement | null {
+    return this.replyHost()?.querySelector<HTMLElement>("nol-teamrun-reply-line") ?? null;
+  }
+
   public steered(): HTMLElement | null {
     return this.steeredRow()?.querySelector<HTMLElement>("nol-message") ?? null;
   }

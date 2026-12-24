@@ -124,6 +124,7 @@ export abstract class MessageRowRules {
   public abstract readonly headerGroups: Signal<HeaderGroups | null>;
   public abstract readonly nameFolds: Signal<NameFolds | null>;
   public abstract readonly rows: Signal<SourceRows | null>;
+  public abstract readonly ownerRows: Signal<SourceRows | null>;
   public abstract readonly noteRows: Signal<NoteRows | null>;
   public abstract readonly flashStart: Signal<Date | null>;
   public abstract readonly flashedSteerId: Signal<string | null>;
@@ -644,6 +645,7 @@ export abstract class MessageRowRules {
       .map(t => ({ sequence: t.sequence, glyph: FormatterService.stopsSustain(t) ? Resources.usageStoppedGlyph : Resources.usageHandedOffGlyph, text: t.text,
         handover: FormatterService.stopsSustain(t) ? null : FormatterService.handoverOf(t) })));
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.section()?.steers ?? this.sections().at(-1)?.steers ?? []);
+  protected readonly steerRows: Signal<SourceRows | null> = computed(() => this.rows() ?? this.ownerRows());
   private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
     const message = this.message();
     const sender = message.sender;
@@ -710,7 +712,10 @@ export abstract class MessageRowRules {
   });
   protected readonly lineOpens: Signal<ReadonlyMap<string, boolean>> = computed(() => {
     const choices = this.state().sentChoices();
-    return new Map([...this.activitySegments().map((t): [string, boolean] => [this.runSlotOf(t.key), this.isRunOpen(t.key)]),
+    const rows = this.steerRows();
+    const received = Object.isNull(rows) ? [] : this.steers().filter(t => !FormatterService.isPersonsSteer(t))
+      .map((t): [string, boolean] => [Resources.formatSteerSlot(t.id), rows.isLineOpen(t, 0)]);
+    return new Map([...received, ...this.activitySegments().map((t): [string, boolean] => [this.runSlotOf(t.key), this.isRunOpen(t.key)]),
       ...this.sentMessages().map((t): [string, boolean] => [Resources.formatSentSlot(t.sequence), choices.get(t.sequence) ?? ChatDetails.otherChatsOpen()])]);
   });
   protected readonly endsFolded: Signal<boolean> = computed(() => {
@@ -1005,7 +1010,7 @@ export abstract class MessageRowRules {
 
   private steersBefore(key: number | null): readonly MessageBlock[] {
     const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
-    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
+    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key && (!this.isFolded() || FormatterService.isPersonsSteer(t))).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
   }
 
   private static cardOf(read: Signal<LinkReference | null> | null): LinkCard | null {

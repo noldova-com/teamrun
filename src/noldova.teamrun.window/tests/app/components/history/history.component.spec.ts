@@ -560,8 +560,8 @@ describe("HistoryComponent", () => {
     it("places an urgent teammate message after the last detail without starting another part", async () => {
       arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 38));
       await steering.openAsync();
-      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
-      expect(SteeredMessage.isAbove(steering.partOf("Second part."), steering.steered())).toBe(true);
+      await Wait.until(() => expect(steering.urgentRow()).not.toBeNull());
+      expect(SteeredMessage.isAbove(steering.partOf("Second part."), steering.urgentRow())).toBe(true);
       expect(steering.replyHost()?.querySelector(".earlier-section")).toBeNull();
     });
 
@@ -1093,25 +1093,17 @@ describe("HistoryComponent", () => {
       expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
     });
 
-    it("shows an urgent message from another chat where the reply read it, not where it was sent, with its sender and Urgent, and hides the reply that waited for it", async () => {
+    it("shows an urgent message from another chat where the reply read it, not where it was sent, as a line with its sender and Urgent, and hides the reply that waited for it", async () => {
       const late = new Message("s4", "c3", 4, MessageAuthor.User, null, MessageStatus.Completed, [SteeredMessage.text(0, "Thanks.", 50)], null, WakeChat.at(50), null,
         WakeChat.at(50));
       arrived.push(SteeredMessage.asked, SteeredMessage.ended, SteeredMessage.urgent("s1", 12), SteeredMessage.readElsewhere(), late);
       await steering.openAsync();
 
-      await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
-      expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()), SteeredMessage.isAbove(steering.steered(), steering.partOf("Second part."))])
-        .toEqual([true, true]);
-      expect(steering.replyHost()?.querySelectorAll(".nol-message-author:not(.steered-message *)")).toHaveLength(1);
-      expect([steering.part(".urgent-chip")?.textContent?.trim(), steering.steered()?.textContent?.includes("Bob")]).toEqual([Resources.urgentChip, true]);
-      const box = Required.of(steering.steered()?.querySelector<HTMLElement>(":scope > .nol-message-main"));
-      const colors = [box, Required.of(steering.partOf("Second part."))].map(t => getComputedStyle(t).backgroundColor);
-      expect(colors[0]).not.toBe(colors[1]);
-      const placeOf = (selector: string): DOMRect => Required.of(box.querySelector<HTMLElement>(selector)).getBoundingClientRect();
-      const [author, time, sender, chip, copy] = [".nol-message-author", ".nol-message-time", ".sender-place", ".urgent-chip", ".nol-message-copy"].map(placeOf);
-      expect(Math.abs((Required.of(sender).left - Required.of(time).right) - (Required.of(time).left - Required.of(author).right))).toBeLessThanOrEqual(4.5);
-      expect(Required.of(copy).left).toBeGreaterThanOrEqual(Required.of(chip).right);
-      expect(Math.abs((Required.of(copy).top + Required.of(copy).bottom) / 2 - (Required.of(chip).top + Required.of(chip).bottom) / 2)).toBeLessThanOrEqual(1);
+      await Wait.until(() => expect(steering.urgentRow()).not.toBeNull());
+      const row = steering.urgentRow();
+      expect([SteeredMessage.isAbove(steering.partOf("First part."), row), SteeredMessage.isAbove(row, steering.partOf("Second part."))]).toEqual([true, true]);
+      expect(steering.replyHost()?.querySelectorAll(".nol-message-author")).toHaveLength(1);
+      expect([row?.querySelector(".reply-urgent")?.textContent?.trim(), row?.textContent?.includes("Bob")]).toEqual([`${Resources.timeJoint}${Resources.urgentChip}`, true]);
       expect(feed.element().querySelector('nol-teamrun-history-message[data-message-id="s3"]')).toBeNull();
       expect(feed.element().textContent).not.toContain("The running reply read this message.");
 

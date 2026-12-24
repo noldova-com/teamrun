@@ -274,6 +274,16 @@ describe("ReplyLineComponent", () => {
       .toEqual([Resources.formatReplyFrom("Code Reviewer"), null, null]);
   });
 
+  it("opens inside a reply when a search result lands on it, also without a list that scrolls to it", async () => {
+    part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+    part.fixture.componentRef.setInput("replyRow", 3);
+    part.fixture.componentRef.setInput("counted", true);
+    part.fixture.componentRef.setInput("flashStart", new Date());
+
+    await Wait.until(() => expect(part.text(".sent-text strong")).toBe("the"), MarkdownWait.coldImport);
+    expect([part.text(".sent-toggle"), part.root.querySelector(".sent-chat"), part.root.querySelector(".reply-urgent")]).toEqual(["1 message from Alice", null, null]);
+  });
+
   it("opens a folded From line a search result lands on, and lets the flash go on, as it does at once for a line already open", async () => {
     part = await ReplyLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
     let ready = 0;

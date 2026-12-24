@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @for (earlier of earlierSections(); track earlier.end?.id) {
-  <nol-teamrun-history-message class="earlier-section" [message]="earlier.reply" [section]="earlier" [sectionFolds]="nameFolds()"
+  <nol-teamrun-history-message class="earlier-section" [message]="earlier.reply" [section]="earlier" [sectionFolds]="nameFolds()" [ownerRows]="rows()"
     [joinedGroup]="$first ? groupBeforeSteer() : null" [class.after-work]="$first && rows()?.work.isAfterRun(sourceMessage())" [isReaderAtEnd]="isReaderAtEnd()"
     [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
     [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
@@ -410,8 +410,17 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
   @for (steer of steers(); track steer.id) {
-    <ng-template [nolMessageSlot]="resources.formatSteerSlot(steer.id)">
-      @if (areSlotsShown()) {
+    @let received = steerReceivedOf(steer);
+    <ng-template [nolMessageSlot]="resources.formatSteerSlot(steer.id)" [nolMessageSlotAttached]="attachedSlots().has(resources.formatSteerSlot(steer.id))"
+      [nolMessageSlotLine]="received !== null">
+      @if (received !== null) {
+        @if (steerRows(); as rows) {
+          @for (reply of received.replies; track $index) {
+            <nol-teamrun-reply-line class="in-reply" [message]="steer" [received]="received" [reply]="reply" [replyIndex]="$index" [rows]="rows" [replyRow]="message().sequence"
+              [counted]="!fold().isLastTextOnly" [flashStart]="steer.id === flashedSteerId() ? flashStart() : null" />
+          }
+        }
+      } @else if (areSlotsShown()) {
         <nol-teamrun-history-message class="steered-message" [message]="steer" [replyRow]="message().sequence"
           [flashStart]="steer.id === flashedSteerId() ? flashStart() : null" />
       }

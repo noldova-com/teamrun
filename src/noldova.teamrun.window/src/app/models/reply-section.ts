@@ -56,6 +56,13 @@ export class ReplySection {
     return [...sections, new ReplySection(reply, preceding, last, pending, null)];
   }
 
+  public static receivedIn(part: Message, steers: readonly Message[]): readonly Message[] {
+    const own = steers.filter(t => MessageHeaders.isOwnWords(t)).map(t => FormatterService.steeredAtOf(t)).sort((a, b) => a - b);
+    const end = own.find(t => new Date(t).toISOString() === part.endedAt) ?? Number.POSITIVE_INFINITY;
+    const start = own.findLast(t => t < end) ?? Number.NEGATIVE_INFINITY;
+    return steers.filter(t => !FormatterService.isPersonsSteer(t) && FormatterService.steeredAtOf(t) > start && FormatterService.steeredAtOf(t) <= end);
+  }
+
   private static detailsOf(reply: Message, steers: readonly Message[]): readonly MessageDetail[][] {
     let current: MessageDetail[] = [];
     const groups = [current];
