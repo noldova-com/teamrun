@@ -35,6 +35,20 @@ export class UrgentMessagesTests {
 
   @TestMethod
   @Timeout(120_000)
+  public async comeFromTheirSendersChatAlsoWhenTheReadersTurnBeganFirst(): Promise<void> {
+    await using chats = await UrgentChats.createAsync(null, true);
+    await chats.startAsync();
+
+    const sent = await chats.sendUrgentAsync("Stop the build");
+    await chats.endAsync();
+
+    Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
+    await UrgentMessagesTests.assertReadAsync(chats);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", await chats.codexInputsAsync());
+  }
+
+  @TestMethod
+  @Timeout(120_000)
   public async startTheNextCodexReplyOnceWhenTheRunningOneRefusesThem(): Promise<void> {
     await using chats = await UrgentChats.createAsync(null);
     await chats.startAsync();

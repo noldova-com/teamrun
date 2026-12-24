@@ -11,7 +11,7 @@ import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FolderCheckTimings, FolderProbe, FolderState, PictureRead, type ReadProgress } from "@noldova/teamrun.core";
+import { FolderCheckTimings, FolderProbe, FolderState, PictureRead, type ReadProgress, ShareWalk } from "@noldova/teamrun.core";
 import { LinkedFile, ShownSize } from "@noldova/teamrun.protocol";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
@@ -545,6 +545,31 @@ export class FolderProbeTests {
     await waiting;
 
     Assert.areEqual("0,1,0", [ended, started, timer.pending].join());
+  }
+
+  @TestMethod
+  public async givesUpFollowingAPathThatDoesNotAnswerInTimeAndWaitsOnThatWalkUntilItDoes(): Promise<void> {
+    const timer = new ManualTimer();
+    const held = Promise.withResolvers<null>();
+    const read: string[] = [];
+    const walk = new ShareWalk(t => {
+      read.push(t);
+      return held.promise;
+    }, () => Promise.resolve(null));
+    const probe = new FolderProbe(new HeldFolderStat().statAsync, new FolderCheckTimings(1_000, 500), timer, undefined, undefined, undefined, walk);
+
+    for (let times = 0; times < 2; times++) {
+      const late = probe.followAsync("\\\\files\\team\\plans", ["\\\\files\\team\\site"]);
+      timer.advance(1_000);
+      Assert.isNull(await late);
+    }
+    Assert.areEqual(1, read.length);
+    held.resolve(null);
+    await FolderProbeTests.settle();
+    const found = await probe.followAsync("\\\\files\\team\\plans", ["\\\\files\\team\\site"]);
+
+    Assert.isTrue(found?.isNear === true);
+    Assert.areEqual(2, read.length);
   }
 
   private static settle(): Promise<void> {

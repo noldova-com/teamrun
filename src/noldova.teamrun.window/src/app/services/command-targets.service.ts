@@ -10,16 +10,15 @@ import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources";
+import { ChatFileActions } from "../models/chat-file-actions";
+import { ComposerActions } from "../models/composer-actions";
 
 export class CommandTargetsService {
   private static readonly targets: WeakMap<IWindowPartContext, CommandTargetsService> = new WeakMap();
 
-  private readonly composers: Map<string, {
-    readonly focus: () => void;
-    readonly isFresh: () => boolean;
-    readonly openSettings: () => void;
-    readonly isTyping: () => boolean;
-  }> = new Map();
+  private readonly composers: Map<string, ComposerActions> = new Map();
+  private readonly pendingQuotes: Map<string, string> = new Map();
+  private readonly files: Map<string, ChatFileActions> = new Map();
   private rowMover: { readonly canMove: () => boolean; readonly move: (step: number) => void } | null = null;
   private pendingFocus: string | null = null;
   private typedAt: number = Number.NEGATIVE_INFINITY;
@@ -35,12 +34,17 @@ export class CommandTargetsService {
   }
 
   public provideComposer(conversationId: string, focus: () => void, isFresh: () => boolean = () => false, openSettings: () => void = () => undefined,
-    isTyping: () => boolean = () => false): () => void {
-    const composer = { focus, isFresh, openSettings, isTyping };
+    isTyping: () => boolean = () => false, quote: (markdown: string) => void = () => undefined): () => void {
+    const composer = new ComposerActions(focus, isFresh, openSettings, isTyping, quote);
     this.composers.set(conversationId, composer);
     if (this.pendingFocus === conversationId) {
       this.pendingFocus = null;
       requestAnimationFrame(() => focus());
+    }
+    const quoted = this.pendingQuotes.get(conversationId);
+    if (!Object.isUndefined(quoted)) {
+      this.pendingQuotes.delete(conversationId);
+      requestAnimationFrame(() => quote(quoted));
     }
     return () => {
       if (this.composers.get(conversationId) === composer)
@@ -84,6 +88,34 @@ export class CommandTargetsService {
       this.pendingFocus = conversationId;
     else
       composer.focus();
+  }
+
+  public quote(conversationId: string, markdown: string): void {
+    const composer = this.composers.get(conversationId);
+    if (Object.isUndefined(composer))
+      this.pendingQuotes.set(conversationId, markdown);
+    else
+      composer.quote(markdown);
+  }
+
+  public provideFiles(conversationId: string, files: ChatFileActions): () => void {
+    this.files.set(conversationId, files);
+    return () => {
+      if (this.files.get(conversationId) === files)
+        this.files.delete(conversationId);
+    };
+  }
+
+  public canOpenFiles(conversationId: string): boolean {
+    return this.files.has(conversationId);
+  }
+
+  public openFile(conversationId: string, path: string, messageId: string | null, sourceChatId: string): void {
+    this.files.get(conversationId)?.open(path, messageId, sourceChatId);
+  }
+
+  public showFile(conversationId: string, path: string, sourceChatId: string): void {
+    this.files.get(conversationId)?.show(path, sourceChatId);
   }
 
   public openComposerSettings(conversationId: string): void {

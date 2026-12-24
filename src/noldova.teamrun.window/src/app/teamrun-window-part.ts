@@ -27,7 +27,6 @@ import { ViewPlace } from "./models/view-place";
 import { WorkDotDocument } from "./models/work-dot-document";
 import { AbilitySettingsRows } from "./services/ability-settings-rows";
 import { BackgroundTaskStoreService } from "./services/background-task-store.service";
-import { OrganizationCatalog } from "./services/organization-catalog";
 import { OrganizationFlowService } from "./services/organization-flow.service";
 import { OrganizationLayoutState } from "./services/organization-layout-state";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
@@ -42,6 +41,7 @@ import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
 import { ComputerUseBorder } from "./services/computer-use-border";
 import { ComposerDefaultService } from "./services/composer-default.service";
+import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
 import { InlineTerminals } from "./services/inline-terminals";
@@ -85,6 +85,7 @@ export class TeamRunWindowPart implements IWindowPart {
     ComputerUseBorder.register(context);
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
+    DailyBackupNote.register(context);
     ChatDetails.register(context);
     void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
@@ -110,18 +111,6 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/activity-view/activity-view.component").then(t => t.ActivityViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.changesViewName, Resources.changesTitle, Resources.changesViewIcon, DockSide.Bottom, true,
       () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, new ViewPlace(0, 20)));
-    context.registerCommand(new CommandContribution(Resources.showOrganizationCommand, Resources.showOrganizationTitle, Resources.organizationViewIcon, null, async () => {
-      const catalog = OrganizationCatalog.of(context);
-      const organization = await catalog.firstAsync();
-      if (!Object.isNull(organization))
-        context.openDocument(Resources.organizationDocumentName, organization.id, organization.name);
-      else if (!Object.isNull(catalog.loadError()))
-        context.openDocument(Resources.organizationDocumentName, Resources.organizationDocumentInstance, Resources.organizationTitle);
-      return null;
-    }, () => {
-      const catalog = OrganizationCatalog.of(context);
-      return !catalog.listed() || catalog.organizations().length > 0 || !Object.isNull(catalog.loadError());
-    }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, Resources.teammatesViewIcon,
       Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle));
     context.registerCommand(new CommandContribution(Resources.showProvidersCommand, Resources.showProvidersTitle, Resources.providersViewIcon, null, () => {
@@ -179,6 +168,7 @@ export class TeamRunWindowPart implements IWindowPart {
     PanelRequests.reportAgain(context);
     SubAgentsBadge.reload(context);
     ComputerUseBorder.reload(context);
+    DailyBackupNote.reload(context);
     EngineResync.request(context);
     PagesViewComponent.resync(context);
     return ChatStoreService.resync(context).then(t => {
@@ -208,6 +198,7 @@ export class TeamRunWindowPart implements IWindowPart {
       PushedPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
+      DailyBackupNote.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
       ChatDetails.release(this.activeContext);

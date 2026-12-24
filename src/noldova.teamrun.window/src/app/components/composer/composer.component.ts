@@ -105,6 +105,7 @@ import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
 import type { MembersReads } from "../../models/members-reads";
+import { MessageQuote } from "../../models/message-quote";
 import { ModelCatalog } from "../../models/model-catalog";
 import { PickedAttachment } from "../../models/picked-attachment";
 import { ProviderChoice } from "../../models/provider-choice";
@@ -851,7 +852,7 @@ export class ComposerComponent {
     effect(onCleanup => {
       const conversationId = this.conversationId();
       onCleanup(untracked(() => CommandTargetsService.of(this.context).provideComposer(conversationId, () => this.focusBox(), () => this.isFresh(conversationId),
-        () => this.openSettings(), () => this.isTyping())));
+        () => this.openSettings(), () => this.isTyping(), t => this.quote(t))));
     });
     effect(() => {
       if (!this.shown() || !this.focusOnShow())
@@ -993,15 +994,31 @@ export class ComposerComponent {
   }
 
   private suggest(suggestion: AnswerSuggestion): void {
+    this.insert(suggestion.inserted, suggestion.position, suggestion.start, suggestion.end);
+  }
+
+  private quote(markdown: string): void {
+    const quote = MessageQuote.of(markdown);
+    this.focusBox();
+    if (!this.canCompose() || !untracked(this.shown)) {
+      this.chatDrafts.append(new ComposerDraft(this.conversationId(), quote, []));
+      return;
+    }
+    const position = this.box().nativeElement.selectionEnd;
+    const inserted = MessageQuote.at(this.text(), position, quote);
+    this.insert(inserted, position, position + inserted.length, position + inserted.length);
+  }
+
+  private insert(inserted: string, position: number, start: number, end: number): void {
     const box = this.box().nativeElement;
-    box.setSelectionRange(suggestion.position, suggestion.position);
-    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, suggestion.inserted)) {
-      box.setRangeText(suggestion.inserted, suggestion.position, suggestion.position, Resources.selectionEnd);
+    box.setSelectionRange(position, position);
+    if (!box.ownerDocument.execCommand(Resources.insertTextCommand, false, inserted)) {
+      box.setRangeText(inserted, position, position, Resources.selectionEnd);
       box.dispatchEvent(new Event(Resources.inputEvent, { bubbles: true }));
     }
-    box.setSelectionRange(suggestion.start, suggestion.end);
+    box.setSelectionRange(start, end);
     box.dispatchEvent(new KeyboardEvent(Resources.keyUpEvent));
-    box.scrollTop = ComposerComponent.heightTo(box, suggestion.end) - box.clientHeight;
+    box.scrollTop = ComposerComponent.heightTo(box, end) - box.clientHeight;
   }
 
   private static heightTo(box: HTMLTextAreaElement, end: number): number {
@@ -1048,10 +1065,7 @@ export class ComposerComponent {
     const quotes = end === 0 ? [Resources.formatFlagQuote(flag)] : [lines.slice(0, end).join(Resources.lineSeparator), Resources.formatFlagQuote(flag)];
     const unnamed = Resources.formatFlagAnswer(quotes, undefined, body);
     const name = this.flaggerToNameIn(unnamed, flag);
-    if (Object.isUndefined(name))
-      return unnamed;
-    const named = Resources.formatFlagAnswer(quotes, name, body);
-    return this.reaches(flag, named) ? named : Resources.formatMention(name) + Resources.paragraphSeparator + unnamed;
+    return Object.isUndefined(name) ? unnamed : Resources.formatFlagAnswer(quotes, name, body);
   }
 
   protected cancelEditing(): void {
@@ -1516,7 +1530,7 @@ export class ComposerComponent {
     if (this.isArriving)
       this.flags.startReading(conversationId);
     const { text, attachments } = this.draft.take();
-    this.value.set(text);
+    this.value.set(MessageQuote.withoutMentions(text));
     if (!this.isArriving && this.flags.isReading(conversationId))
       this.flags.endReading(conversationId, this.text());
     this.attachments.set(attachments);
@@ -1548,7 +1562,7 @@ export class ComposerComponent {
 
   private fill(value: string): void {
     const before = this.text();
-    this.value.set(value);
+    this.value.set(MessageQuote.withoutMentions(value));
     this.flags.dropRemoved(this.shownConversationId, before, this.text());
   }
 

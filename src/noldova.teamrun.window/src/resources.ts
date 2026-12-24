@@ -371,6 +371,7 @@ export class Resources {
   public static readonly terminalNewCommand: string = "terminal.new";
   public static readonly browserOpenPageCommand: string = "browser.openPage";
   public static readonly browserClosePageCommand: string = "browser.closePage";
+  public static readonly browserSearchCommand: string = "browser.search";
   public static readonly browserProfileKeyField: string = "profileKey";
   public static readonly browserOtherWorkspaceError: string = "PageOnOtherWorkspaceException";
   public static readonly browserInstanceField: string = "instance";
@@ -1879,8 +1880,6 @@ export class Resources {
   public static readonly changedDetailsLimit: number = 1_000;
   public static readonly showTeammatesCommand: string = "teamrun.showTeammates";
   public static readonly showTeammatesTitle: string = "Manage teammates";
-  public static readonly showOrganizationCommand: string = "teamrun.showOrganization";
-  public static readonly showOrganizationTitle: string = "Show organization";
   public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
   public static readonly showOrganizationChatTitle: string = "Show organization chat";
   public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
@@ -1902,6 +1901,22 @@ export class Resources {
   public static readonly openDocumentationIcon: IconName = "open_in_new";
   public static readonly documentationLink: string = "https://teamrun.noldova.dev/";
   public static readonly dataFolderIcon: IconName = "folder_open";
+  public static readonly showBackupsFolderCommand: string = "teamrun.showBackupsFolder";
+  public static readonly showBackupsFolderTitle: string = "Show backups folder";
+  public static readonly dailyBackupSetting: string = "teamrun.dailyBackup";
+  public static readonly noDailyBackup: string = "No backup yet.";
+  public static readonly backupNoteSeparator: string = " ";
+  public static readonly shortDatesSeparator: string = ", ";
+  public static readonly wholeDatesSeparator: string = "; ";
+  public static readonly letBackupsGoCommand: string = "teamrun.letBackupsGo";
+  public static readonly letBackupsGoTitle: string = "Let kept backups go";
+  public static readonly letBackupsGoIcon: IconName = "delete";
+  public static readonly letBackupGoLabel: string = "Let it go";
+  public static readonly letBackupsGoLabel: string = "Let them go";
+  public static readonly showKeptBackupCommand: string = "teamrun.showKeptBackup";
+  public static readonly showKeptBackupTitle: string = "Show kept backup";
+  public static readonly showInFolderLabel: string = "Show in folder";
+  public static readonly backupStillKept: string = "Not every backup was deleted, since one changed or couldn't be deleted. Settings shows which ones are kept now.";
   public static readonly newChatTerminalCommand: string = "teamrun.newChatTerminal";
   public static readonly newChatTerminalTitle: string = "New chat terminal";
   public static readonly newChatTerminalIcon: IconName = "terminal";
@@ -1957,6 +1972,35 @@ export class Resources {
   public static readonly focusComposerTitle: string = "Go to the message box";
   public static readonly focusComposerIcon: IconName = "edit_note";
   public static readonly focusComposerKey: string = "Mod+L";
+  public static readonly quoteCommand: string = "teamrun.quote";
+  public static readonly quoteLabel: string = "Quote";
+  public static readonly quoteIcon: IconName = "format_quote";
+  public static readonly quoteInNewChatCommand: string = "teamrun.quoteInNewChat";
+  public static readonly quoteInNewChatLabel: string = "Quote in a new chat";
+  public static readonly quoteInNewChatIcon: IconName = "add_comment";
+  public static readonly quotedLineStart: string = "> ";
+  public static readonly searchSelectionCommand: string = "teamrun.searchSelection";
+  public static readonly searchSelectionLabel: string = "Search the web";
+  public static readonly searchSelectionMaximumLength: number = 500;
+  public static readonly openSelectedFileCommand: string = "teamrun.openSelectedFile";
+  public static readonly openSelectedFileIcon: IconName = "description";
+  public static readonly showSelectedFileCommand: string = "teamrun.showSelectedFile";
+  public static readonly showSelectedFileIcon: IconName = "folder_open";
+  public static readonly linkUrlArgument: string = "url";
+  public static readonly markdownArgument: string = "markdown";
+  public static readonly selectionLengthArgument: string = "length";
+  public static readonly selectionTextArgument: string = "text";
+  public static readonly conversationAttribute: string = "data-nol-teamrun-conversation";
+  public static readonly conversationSelector: string = "[data-nol-teamrun-conversation]";
+  public static readonly sourceChatAttribute: string = "data-nol-teamrun-source-chat";
+  public static readonly sourceChatSelector: string = "[data-nol-teamrun-source-chat]";
+  public static readonly messageTextSelector: string = ".nol-message-content";
+  public static readonly selectionChangeEvent: string = "selectionchange";
+  public static readonly pointerDownEvent: string = "pointerdown";
+  public static readonly contextMenuEvent: string = "contextmenu";
+  public static readonly pointerUpEvent: string = "pointerup";
+  public static readonly pointerCancelEvent: string = "pointercancel";
+  public static readonly scrollEvent: string = "scroll";
   public static readonly openChatPageCommand: string = "teamrun.openChatPage";
   public static readonly openChatPageTitle: string = "Open the chat's Browser page";
   public static readonly openChatPageIcon: IconName = "language";
@@ -3787,6 +3831,31 @@ export class Resources {
 
   public static formatScratchMoved(count: number): string {
     return `Moved ${Resources.formatScratchItems(count)} to the Trash.`;
+  }
+
+  public static formatDailyBackup(time: string, size: string): string {
+    return `Last backup: ${time}, ${size}.`;
+  }
+
+  public static formatKeptBackups(count: number, size: string, isStopped: boolean): string {
+    if (isStopped)
+      return `They take ${size}.`;
+    return count === 1 ? `The older backup takes ${size}.` : `The ${count} older backups take ${size}.`;
+  }
+
+  public static formatLetBackupsGoTitle(count: number): string {
+    return count === 1 ? "Let this backup go?" : `Let these ${count} backups go?`;
+  }
+
+  public static formatLetBackupsGoText(times: readonly string[], separator: string): string {
+    if (times.length === 1)
+      return `The backup from ${times.join(String.empty)} has saved data that is missing now. Deleting it deletes that data for good.`;
+    const named = `${times.slice(0, -1).join(separator)} and ${times.slice(-1).join(String.empty)}`;
+    return `The backups from ${named} have saved data that is missing now. Deleting them deletes that data for good.`;
+  }
+
+  public static formatLetBackupsGoLabel(count: number): string {
+    return count === 1 ? "Delete the backup" : `Delete ${count} backups`;
   }
 
   public static formatFileSize(bytes: number): string {

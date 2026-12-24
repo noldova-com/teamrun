@@ -23,6 +23,27 @@ If you type again after the error, the next close starts over.
 If the window has stopped responding and holds text that isn't saved yet, TeamRun waits 5 seconds and then asks whether to close it.
 **Keep open** keeps the window and your text, and **Close anyway** closes without that text.
 
+## Quote a part of a chat
+
+Select text in a message and choose **Quote** beside it.
+The text goes into the message box as a quote, with its formatting, and you write your answer under it.
+Quote as often as you like before you send.
+
+![Reviewer's answer selected in a chat, with the Quote button beside it](/screenshots/messages-quote.png)
+
+Right-click selected text for more:
+
+- **Copy** copies the text, and **Copy as Markdown** copies it with its formatting, such as headings, lists and code.
+- **Quote** puts it into the message box, also from another panel, such as the output of a command.
+- **Quote in a new chat** starts a chat in the same project with the quote in its message box.
+- **Search the web** searches for the text in TeamRun's browser, with the search engine from the browser's settings.
+  Nothing is sent before you choose it.
+  It needs the Browser module and shows for up to 500 characters.
+
+On a link to a file in the selected text, the menu also has the file's own rows: **Open**, and the one that shows the file in its folder.
+
+![The menu of the selected answer: Copy, Copy as Markdown, Quote, Quote in a new chat and Search the web](/screenshots/messages-quote-menu.png)
+
 ## Who answers
 
 - **Mention a teammate:** type `@` and the start of its name, and pick it from the list.
@@ -33,6 +54,7 @@ If the window has stopped responding and holds text that isn't saved yet, TeamRu
 - **No teammate at all:** the [default teammate](teammates.md#the-default-teammate) answers, under its provider's name.
 
 A name inside code doesn't count as a mention, and neither does something like `@angular/core`.
+A name in a quote, a line that begins with `>`, asks no one either; mention the teammate under the quote if you want its answer.
 
 A teammate you mention joins the chat.
 The members bar above the box shows who's in; see [Teammates in a chat](teammates.md#teammates-in-a-chat).
@@ -115,6 +137,8 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
+In a reply, a line that starts with `@Name` works only inside that chat and never reaches the teammate's own chat.
+To get an answer from a teammate in another chat, a teammate sends a message to that chat.
 A message waits for the teammate's running reply to end.
 To stop or correct work that runs now, a teammate can mark its message as urgent; see [Urgent messages](#urgent-messages).
 When an answer comes back, the asking chat folds it into one small muted line with no avatar, such as **1 message from Bob · 12:09 PM ›**.
@@ -183,7 +207,7 @@ It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
-#### Urgent messages
+### Urgent messages
 
 An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
 It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.

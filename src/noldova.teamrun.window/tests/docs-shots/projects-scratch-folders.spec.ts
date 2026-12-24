@@ -70,6 +70,7 @@ describe("the scratch folder docs shots of the projects and settings pages", () 
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     const fixture = TestBed.createComponent(ConversationMembersComponent);
     fixture.componentRef.setInput("conversationId", SampleData.conversation.id);
+    PartReads.elementOf(fixture.nativeElement).style.width = "15rem";
     fixture.autoDetectChanges();
     await store.selectConversation(SampleData.conversation.id);
     await fixture.whenStable();

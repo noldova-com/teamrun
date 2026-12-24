@@ -54,6 +54,12 @@ export class ReminderClock {
     this.own = own;
   }
 
+  public static wakeOf(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): ChatWake {
+    return new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reminder, reminder.chatId, sourceId, reminder.chatId,
+      [reminder.id], ChatWakeState.Waiting, ReminderClock.textOf(reminder, refusal, now), reminder.hop, new Date(now).toISOString(),
+      ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, new Date(reminder.dueAt).toISOString(), refusal, reminder.reminder.prompt));
+  }
+
   public start(): void {
     if (this.stopped.signal.aborted || !Object.isNull(this.running))
       return;
@@ -176,13 +182,8 @@ export class ReminderClock {
   }
 
   private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<void> {
-    const at = new Date(now);
-    const { prompt } = reminder.reminder;
-    const text = Object.isNull(refusal) ? Resources.formatReminderWake(reminder.dueAt, prompt, at)
-      : Resources.formatReminderShown(reminder.dueAt, prompt, refusal, at);
-    const waiting = new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reminder, reminder.chatId, sourceId, reminder.chatId,
-      [reminder.id], ChatWakeState.Waiting, text, reminder.hop, at.toISOString(),
-      ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, new Date(reminder.dueAt).toISOString(), refusal, prompt));
+    const text = ReminderClock.textOf(reminder, refusal, now);
+    const waiting = ReminderClock.wakeOf(reminder, sourceId, refusal, now);
     const ready = waiting.settled(ChatWakeState.Ready, text, reminder.hop, reminder.turns);
     await this.services.context.database.connection.runInTransactionAsync(async transaction => {
       await this.reminders.moveOnAsync(reminder, now, transaction);
@@ -192,6 +193,12 @@ export class ReminderClock {
     });
     await this.callbacks.settleSafelyAsync(reminder.chatId, () => Object.isNull(refusal) ? this.callbacks.sendWakesAsync(reminder.chatId)
       : this.own.showAsync(ready, text));
+  }
+
+  private static textOf(reminder: SessionReminder, refusal: string | null, now: number): string {
+    const { prompt } = reminder.reminder;
+    return Object.isNull(refusal) ? Resources.formatReminderWake(reminder.dueAt, prompt, new Date(now))
+      : Resources.formatReminderShown(reminder.dueAt, prompt, refusal, new Date(now));
   }
 
   private async openAsync(reminder: SessionReminder, source: Message): Promise<boolean> {

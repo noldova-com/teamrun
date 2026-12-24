@@ -51,9 +51,6 @@
       "place": "desktop.view",
       "items": [
         {
-          "command": "teamrun.showOrganization"
-        },
-        {
           "command": "teamrun.showTeammates"
         },
         {
@@ -83,6 +80,39 @@
       "items": [
         {
           "command": "teamrun.openDocumentation"
+        }
+      ]
+    },
+    {
+      "name": "teamrun.quoting",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.quote"
+        },
+        {
+          "command": "teamrun.quoteInNewChat"
+        }
+      ]
+    },
+    {
+      "name": "teamrun.searching",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.searchSelection"
+        }
+      ]
+    },
+    {
+      "name": "teamrun.selectedFile",
+      "place": "desktop.selection",
+      "items": [
+        {
+          "command": "teamrun.openSelectedFile"
+        },
+        {
+          "command": "teamrun.showSelectedFile"
         }
       ]
     }

@@ -274,6 +274,17 @@ describe("ProjectsViewComponent", () => {
     const release = await holdDragAsync(handle, target, share);
     await release();
   };
+  const scrolledPast = (view: HTMLElement, top: number): Promise<void> =>
+    new Promise<void>(resolve => {
+      const check = (): void => {
+        if (view.scrollTop <= top)
+          return;
+        view.removeEventListener("scroll", check);
+        resolve();
+      };
+      view.addEventListener("scroll", check);
+      check();
+    });
   const dropFinished = (): Promise<void> => Wait.until(() => expect(document.querySelector(".cdk-drag-preview")).toBeNull());
   const dragItemOf = (row: HTMLElement): HTMLElement => {
     const item = row.closest<HTMLElement>(".nol-teamrun-drag-item");
@@ -3278,7 +3289,8 @@ describe("ProjectsViewComponent", () => {
       await settle();
 
       const release = await holdDragAsync(organizationRow(organization.name), view, 0.98);
-      await Wait.until(() => expect(view.scrollTop).toBeGreaterThan(40));
+      await scrolledPast(view, 40);
+      expect(view.scrollTop).toBeGreaterThan(40);
       await release();
       await dropFinished();
     });

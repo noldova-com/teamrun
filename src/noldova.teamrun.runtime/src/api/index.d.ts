@@ -15,7 +15,9 @@ import type { NotificationPost, WorkKind } from "@noldova/desktop.protocol";
 import type {
   ClientClosure,
   EventChannel,
+  IDailyBackupRepair,
   IMethodHandler,
+  IModuleDailyBackup,
   IModuleDatabase,
   IModuleLog,
   IModuleSecrets,
@@ -39,6 +41,7 @@ import type {
   Registration,
   RequestContext,
   ToolCall,
+  ToolContent,
   ToolFailure,
   ToolResult,
   ToolRisk,
@@ -50,6 +53,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   ChatEngine,
+  DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
@@ -97,7 +101,8 @@ import type {
   ToolCallRecord,
   IPushRemotes,
   OwedRemovalStore,
-  PushRemote
+  PushRemote,
+  StoppedBackupStore
 } from "@noldova/teamrun.core";
 import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
@@ -1690,6 +1695,18 @@ export declare class Resources {
   public static readonly replyKind: WorkKind;
   /** The notice kind of a reply that failed off screen, without the module's id: `replyFailed`. */
   public static readonly replyFailedNotice: string;
+  /** The notice kind of daily backups that stopped, without the module's id: `backupsStopped`. */
+  public static readonly backupsStoppedNotice: string;
+  /** The title of that notice. */
+  public static readonly backupsStoppedTitle: string;
+  /** The window's command that asks to delete the kept backups, without the module's id. */
+  public static readonly letBackupsGoCommand: string;
+  /** The notice's action for it. */
+  public static readonly letBackupsGoAction: string;
+  /** The window's command that shows a kept backup in its folder, without the module's id. */
+  public static readonly showKeptBackupCommand: string;
+  /** The notice's action for it. */
+  public static readonly showKeptBackupAction: string;
   /** The notice kind of saves that wait for the disk, without the module's id: `diskWaiting`. */
   public static readonly diskWaitNotice: string;
   /** The title of the notice that saves wait for the disk. */
@@ -2024,6 +2041,14 @@ export declare class Resources {
    * @returns The refusal.
    */
   public static formatFolderUnreachable(folder: string): string;
+
+  /**
+   * The refusal of opening, attaching or adding a folder whose real place, looked up once the person allowed it, isn't the one the card showed.
+   * @param folder The folder the card showed.
+   * @param real The folder's real path.
+   * @returns The refusal.
+   */
+  public static formatFolderElsewhere(folder: string, real: string): string;
 
   /**
    * The refusal of attaching a main folder to a chat in a project, whose folder is the chat's.
@@ -2441,7 +2466,7 @@ export declare class ChangeView {
   public readonly files: number | null;
   /**
    * The folder a chat folder change attaches or adds: the given path resolved, `..` worked out and links followed, which the card shows and the
-   * change sends in place of the given path; `null` when the change names none to send.
+   * change sends in place of the given path; `null` when the change names none to send. With `locateAsync`, links aren't followed yet.
    */
   public readonly folder: string | null;
   /**
@@ -2449,6 +2474,11 @@ export declare class ChangeView {
    * `null` for the tool's default.
    */
   public readonly risk: ToolRisk | null;
+  /**
+   * Looks at `folder` once the person allowed the change and gives its real path, for a folder on another network share than the chat's, which nothing
+   * looks at before; it refuses one that is missing, can't be read or is really elsewhere. `null` when the folder was looked at already.
+   */
+  public readonly locateAsync: (() => Promise<string>) | null;
 
   /**
    * Initializes the view.
@@ -2459,9 +2489,10 @@ export declare class ChangeView {
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
    * @param risk The risk to ask at in place of the tool's default; `null`, the default, for the tool's default.
+   * @param locateAsync Looks at the folder once allowed; `null`, the default, when it was looked at already.
    */
   public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null,
-    risk?: ToolRisk | null);
+    risk?: ToolRisk | null, locateAsync?: (() => Promise<string>) | null);
 }
 
 /**
@@ -2574,9 +2605,12 @@ export declare class ChangeSubjects {
    * @param providers The providers.
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
+   * @param platform The platform, as `process.platform` names it, which it is by default; on Windows a folder on another network share than the
+   * caller's chat's folders, also one a link or a mapped drive leads to, is shown before anything looks at it.
+   * @param realPathOfAsync Gives a folder's real path, with its links followed; `realpath` by default.
    */
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
-    organization: IOrganizationService);
+    organization: IOrganizationService, platform?: string, realPathOfAsync?: (path: string) => Promise<string>);
 
   /**
    * Turns a new chat's place fields into its `place`, or drops them when the call names none.
@@ -2616,11 +2650,12 @@ export declare class ChangeSubjects {
    * What a change that asks first shows the person.
    * @param change The change.
    * @param payload The method's payload.
+   * @param chatId The caller's chat, whose folders tell which network share may be looked at before the person allows it; `null`, the default, for none.
    * @returns The view, or `null` when what it acts on isn't found, which the method then refuses.
    * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project, or when a chat folder change's
    * folder isn't a full path, is missing or can't be reached, isn't one of the chat's extra folders for a remove, or is attached to a chat in a project.
    */
-  public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null>;
+  public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>, chatId?: string | null): Promise<ChangeView | null>;
 
   /**
    * Counts the files in a chat's own folder, without holding up Core's other requests.
@@ -3176,6 +3211,11 @@ export declare class RuntimeToolSession implements ITurnToolSession {
     former?: readonly ToolSession[]);
 
   /**
+   * The registry's session's id, which its tool calls and permission requests name.
+   */
+  public get id(): string;
+
+  /**
    * Whether an id is the registry's session's or one of the former ones'.
    * @param id The id a permission request names.
    * @returns Whether it is.
@@ -3729,6 +3769,84 @@ export declare class TitleModelSetting {
    * @returns A function taking the provider's id and its catalog.
    */
   public static keeperOf(settings: IModuleSettings): (providerId: string, list: ProviderModelList) => void;
+}
+
+/**
+ * Answers `DailyBackupRead` with how the daily backup of TeamRun's database stands.
+ */
+export declare class DailyBackupMethod implements IMethodHandler {
+  /**
+   * Initializes the method.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   */
+  public constructor(backup: IModuleDailyBackup);
+
+  /**
+   * Reads the status.
+   * @returns A `DailyBackup`'s JSON.
+   * @throws Whatever the read throws.
+   */
+  public handleAsync(): Promise<JsonValue>;
+}
+
+/**
+ * Answers `DailyBackupLetGo` with whether every kept backup it was asked to delete is gone.
+ */
+export declare class DailyBackupLetGoMethod implements IMethodHandler {
+  /** @param backup The daily backup Noldova Desktop makes of the module's database. */
+  public constructor(backup: IModuleDailyBackup);
+  /** @inheritdoc */
+  public handleAsync(request: RequestContext): Promise<JsonValue>;
+}
+
+/**
+ * Posts one `teamrun.backupsStopped` notice when the kept backups leave no place for a new one, and dismisses it once new ones are made again. What
+ * it told of is kept in the database, so the notice doesn't come back each day or with each start.
+ */
+export declare class StoppedBackupNotice implements Disposable {
+  /**
+   * Initializes the notice and follows the daily backup.
+   * @param context Posts the notice and logs one that couldn't be posted.
+   * @param backup The daily backup Noldova Desktop makes of the module's database.
+   * @param store Where what it told of is kept.
+   * @param times Writes the time in the person's format.
+   */
+  public constructor(context: INotificationContext, backup: IModuleDailyBackup, store: StoppedBackupStore, times: WrittenTimes);
+
+  /**
+   * Reads how the daily backup stands and posts or dismisses the notice, one read after the other.
+   * @returns A promise that resolves when it is done; a failure is logged.
+   */
+  public refreshAsync(): Promise<void>;
+
+  /** Stops following the daily backup. */
+  public [Symbol.dispose](): void;
+}
+
+/**
+ * Has Noldova Desktop compare each new daily backup with the older one and brings the values TeamRun's database lost back from it.
+ */
+export declare class DailyBackupRepair implements IDailyBackupRepair {
+  /** `MissingValues.script`. */
+  public readonly script: string;
+  /** @param database TeamRun's running database. */
+  public constructor(database: DatabaseContext);
+  /** @inheritdoc */
+  public repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void>;
+}
+
+/**
+ * Follows `teamrun.dailyBackup`, whether Noldova Desktop makes a daily backup of TeamRun's database.
+ */
+export declare class DailyBackupSetting {
+  /**
+   * Turns the daily backup on or off as the setting says, now and at each change, and publishes `DailyBackupChanged` after each try.
+   * @param settings The module's settings.
+   * @param backup The daily backup of the module's database.
+   * @param events Where to publish.
+   * @returns Stops the publishing.
+   */
+  public static follow(settings: IModuleSettings, backup: IModuleDailyBackup, events: IEventSink): () => void;
 }
 
 /**
@@ -4474,6 +4592,12 @@ export declare class WrittenTimes {
    * day than the detail; a detail without times keeps its words.
    */
   public textOf(detail: MessageDetail): string;
+  /**
+   * Writes a time with its date.
+   * @param at The time, as an ISO 8601 time.
+   * @returns It in `desktop.dateTimeFormat`.
+   */
+  public dateTimeOf(at: string): string;
 }
 
 /**
@@ -4681,6 +4805,11 @@ export declare class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[];
 
   /**
+   * Always true: the part settles a restored database before anything of it can start.
+   */
+  public readonly settlesRestore: boolean;
+
+  /**
    * Initializes the part; it only sets fields.
    * @param registries Builds the providers; by default from this process's environment and programs.
    * @param productVersion The app's version; by default the runtime's build's.
@@ -4702,7 +4831,8 @@ export declare class RuntimePart implements IRuntimePart {
 
   /**
    * Composes the chat engine over the module's database, with the hand-off limit `HopLimitSetting` reads at each hand-off,
-   * finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
+   * settles what waited when the database came back from a backup, so that nothing of it starts by itself, turns the daily backup on or
+   * off through `DailyBackupSetting`, finishes the replies a stopped runtime left running, and registers its methods and events, and `TeamRunTools`' tools in
    * Noldova Desktop's tool registry, each running its command-line command in this process. Each teammate's turn opens its own agent
    * session of the registry, which every provider reaches through TeamRun's MCP endpoint.
    * `teamrun.approvalDecide` answers only the app's main process, through `MainProcessMethod`, and so do

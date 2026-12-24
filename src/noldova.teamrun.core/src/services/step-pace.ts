@@ -6,15 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IClock } from "../interfaces/i-clock.js";
 import type { ITimer } from "../interfaces/i-timer.js";
 import { Resources } from "../resources.js";
 import { NodeTimer } from "./node-timer.js";
 
 export class StepPace {
   private readonly timer: ITimer;
+  private readonly clock: IClock;
 
-  public constructor(timer: ITimer = new NodeTimer()) {
+  public constructor(timer: ITimer = new NodeTimer(), clock: IClock = performance) {
     this.timer = timer;
+    this.clock = clock;
   }
 
   public static next(size: number, smallest: number, largest: number, milliseconds: number): number {
@@ -30,6 +33,10 @@ export class StepPace {
       return;
     await StepPace.yieldAsync();
     signal.throwIfAborted();
+  }
+
+  public now(): number {
+    return this.clock.now();
   }
 
   public async shareAsync(milliseconds: number): Promise<void> {

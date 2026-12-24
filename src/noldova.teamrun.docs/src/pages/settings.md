@@ -195,6 +195,18 @@ See [Outside agents](outside-sessions.md).
 The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
+**Daily backup** is on unless you turn it off.
+Once a day, while TeamRun runs, it copies its database, checks the copy and then removes the older daily backup, so one good backup is always there.
+The line under it says when the last backup was made and how large it is, or why the last try made none.
+When the database lost part of a message since the older backup, TeamRun brings it back from there, and the older backup stays until a new one has everything it has.
+The line then says how many older backups are kept and how large they are together, and **Let it go** deletes them after a question that names their dates.
+With three kept backups and one more needed, no new backup is made until you let them go, and a notification says so.
+A backup is about as large as the database; when the disk has no room for it, the older one stays.
+**Backups folder** shows the newest daily backup in your system's file manager.
+If the database is ever damaged, [TeamRun offers to restore a backup](troubleshooting.md#teamruns-database).
+
+![Settings › TeamRun › Daily backup: turned on, with when the last backup was made and how large it is](/screenshots/settings-daily-backup.png)
+
 ## Instructions
 
 Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives.
@@ -235,6 +247,7 @@ The page counts one folder at a time, and shows a total under the table.
   Off, they are followed only when you choose **Clean now…**, which first says how much would move from how many chats.
 
 A chat whose reply, helper or background task may still use its folder is never cleaned, and neither is one used between the question and its turn.
+After a backup was restored, the rules clean nothing until the days you set for **Unused chats** have passed, since the backup doesn't know which chats you used after it was made.
 
 ## What each provider can do
 

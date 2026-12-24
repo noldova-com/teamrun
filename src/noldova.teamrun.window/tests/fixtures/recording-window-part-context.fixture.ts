@@ -15,6 +15,7 @@ import {
   type AccentEdgeReach,
   type AccentEdgeSide,
   type CommandContribution,
+  type Confirmation,
   type DockSide,
   type DocumentContribution,
   type FileSaveOutcome,
@@ -43,6 +44,7 @@ import {
   type PlaceholderContribution,
   RuntimeRequestException,
   type SearchSourceContribution,
+  type SettingNoteAction,
   type SettingsPageContribution,
   type SettingsRow,
   StatusBarItem,
@@ -122,6 +124,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly shownViews: string[] = [];
   public readonly hiddenViewDocks: ViewDockMark[] = [];
   public readonly grownViewDocks: GrownViewDock[] = [];
+  public readonly settingNotes: Map<string, string | null> = new Map();
+  public readonly settingNoteActions: Map<string, SettingNoteAction | null> = new Map();
+  public readonly questions: Confirmation[] = [];
+  public isConfirmed: boolean = true;
   public readonly badges: Map<string, ViewBadge | null> = new Map();
   public paletteHost: (<T>(type: Type<T>) => IWindowPalette<T> | null) | null = null;
   public chosenFolder: string | null = null;
@@ -331,6 +337,18 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public refreshSettingOptions(setting: string): void {
     this.refreshedSettings.push(setting);
+  }
+
+  public confirmAsync(question: Confirmation): Promise<boolean> {
+    this.questions.push(question);
+    return Promise.resolve(this.isConfirmed);
+  }
+
+  public setSettingNote(setting: string, note: string | null, action: SettingNoteAction | null = null): void {
+    if (!declaration.contributes.settings.includes(setting))
+      throw new Error(`TeamRun's module.json does not declare the setting ${setting}.`);
+    this.settingNotes.set(setting, note);
+    this.settingNoteActions.set(setting, action);
   }
 
   public setViewBadge(view: string, badge: ViewBadge | null): void {
