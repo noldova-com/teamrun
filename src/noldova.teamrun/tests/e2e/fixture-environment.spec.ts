@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
+import { RuntimeServer } from "@noldova/desktop.runtime";
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "./fixtures/codex-double.ts";
@@ -53,6 +54,27 @@ test.describe("the end-to-end fixture's environment", () => {
     try {
       expect(Object.values(TeamRunApp.homeVariablesOf(process.platform, app.home)).filter(t => !existsSync(t))).toEqual([]);
       expect(TeamRunApp.shimsOf(process.platform, path.join(app.work, "bin")).filter(t => !existsSync(t.file))).toEqual([]);
+    }
+    finally {
+      await app.closeAsync(false);
+    }
+  });
+
+  test("makes its work folder in the run's temporary folder when the sockets' paths fit there, and in /tmp when they don't", () => {
+    const platforms: readonly NodeJS.Platform[] = ["linux", "darwin"];
+    const start = path.join(path.parse(tmpdir()).root, "t");
+    const longest = start.padEnd(start.length + RuntimeServer.maximumSocketPathLength - Buffer.byteLength(TeamRunApp.longestSocketPath(start)), "t");
+
+    expect(Buffer.byteLength(TeamRunApp.longestSocketPath(longest))).toBe(RuntimeServer.maximumSocketPathLength);
+    for (const platform of platforms)
+      expect([longest, `${longest}t`].map(t => TeamRunApp.workRootOf(platform, t))).toEqual([longest, "/tmp"]);
+    expect(TeamRunApp.workRootOf("win32", `${longest}t`)).toBe(`${longest}t`);
+  });
+
+  test("makes its work folder directly in the folder it chose", async () => {
+    const app = new TeamRunApp();
+    try {
+      expect(path.dirname(app.work)).toBe(TeamRunApp.workRootOf(process.platform, tmpdir()));
     }
     finally {
       await app.closeAsync(false);
