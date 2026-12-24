@@ -53,6 +53,7 @@ export class TeamRunApp {
   private static readonly POLL_TIMEOUT: number = 5_000;
   private static readonly SETTINGS_PAGES: string = "Settings pages";
   private static readonly SETTINGS_PAGE_TIMEOUT: number = 30_000;
+  private static readonly SETTINGS_PAGE_TRY: number = 5_000;
   private static readonly LAST_TEXT_SETTING: string = "teamrun.showLastTextOnly";
   private static readonly LAST_TEXT_SWITCH: RegExp = /^Shows one answer under each name/u;
   private static readonly ROOT: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -269,13 +270,17 @@ export class TeamRunApp {
     const settings = page.locator("nol-settings");
     const select = settings.locator(".nol-settings-page-select").getByRole("button");
     const item = settings.locator(".nol-settings-pages").getByRole("treeitem", { name: title, exact: true, includeHidden: true });
-    await expect.poll(async () => await select.isVisible() || await item.isVisible(), TeamRunApp.pollOf(TeamRunApp.SETTINGS_PAGE_TIMEOUT)).toBe(true);
-    if (await select.isVisible()) {
-      await select.click();
-      await page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES }).getByRole("option", { name: title, exact: true }).click();
-    } else
-      await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
-    await expect(item).toHaveAttribute("aria-selected", "true");
+    const list = page.getByRole("listbox", { name: TeamRunApp.SETTINGS_PAGES });
+    await expect(async () => {
+      if (await item.isVisible())
+        await item.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      else {
+        if (!await list.isVisible())
+          await select.click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+        await list.getByRole("option", { name: title, exact: true }).click({ timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+      }
+      await expect(item).toHaveAttribute("aria-selected", "true", { timeout: TeamRunApp.SETTINGS_PAGE_TRY });
+    }).toPass({ timeout: TeamRunApp.SETTINGS_PAGE_TIMEOUT });
   }
 
   public static async showEveryTextAsync(page: Page): Promise<void> {

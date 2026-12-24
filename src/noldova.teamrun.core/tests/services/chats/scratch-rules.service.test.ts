@@ -73,6 +73,25 @@ export class ScratchRulesServiceTests {
   }
 
   @TestMethod
+  public async cleansNothingForTheTotalUntilTheDaysAfterARestoreHavePassed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const size = ScratchRulesServiceTests.gigabyte;
+    const old = await ScratchRulesServiceTests.chatAsync(host, 40, size);
+    const used = await ScratchRulesServiceTests.chatAsync(host, 50, size);
+    await host.scratchRules.saveAsync(new ScratchRules(false, 30, true, 1, true));
+    await host.context.database.connection.runInTransactionAsync(async transaction => host.scratchRules.noteRestoredAsync(transaction));
+    const restored = await ScratchRulesServiceTests.planAsync(host);
+    await ScratchRulesServiceTests.roundAsync(host);
+    const asked = host.trash.asked.length;
+    host.timer.advance(30 * Resources.millisecondsPerDay);
+    await ScratchRulesServiceTests.useAsync(host, used, 1);
+
+    Assert.areEqual("", restored);
+    Assert.areEqual(0, asked);
+    Assert.areEqual(`${old}:${size}`, await ScratchRulesServiceTests.planAsync(host));
+  }
+
+  @TestMethod
   public async choosesTheOtherChatsWhenOneIsDeletedWhileItCounts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const first = await ScratchRulesServiceTests.chatAsync(host, 42, 5);

@@ -116,8 +116,9 @@ export class ScratchRulesService implements IScratchRulesService {
   }
 
   private choosesOne(rules: ScratchRules, use: ScratchUse, total: number, restoredAt: number): boolean {
-    return rules.cleansUnused && Math.max(Date.parse(use.usedAt), restoredAt) <= this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay
-      || rules.limitsTotal && total > rules.totalGigabytes * Resources.bytesPerGigabyte;
+    const unusedUntil = this.timer.now() - rules.unusedDays * Resources.millisecondsPerDay;
+    return restoredAt <= unusedUntil
+      && (rules.cleansUnused && Date.parse(use.usedAt) <= unusedUntil || rules.limitsTotal && total > rules.totalGigabytes * Resources.bytesPerGigabyte);
   }
 
   private async usesAsync(signal: AbortSignal | undefined): Promise<readonly ScratchUse[]> {
