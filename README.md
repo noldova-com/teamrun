@@ -708,6 +708,10 @@ In a spec that sets `test.use({ isAppTraced: true })`, now `computer-use.spec.ts
 A trace ends with its app, so for a test that quit or restarted the app only the last start's trace is kept, and an app that crashed or exited on its own before the test ended keeps no trace.
 `npx playwright show-trace trace.zip` opens it.
 With every spec traced, the job's test step took 3:03 in one run, past the 1:25 to 2:49 of main's 10 runs before it, so a spec turns tracing on only while it needs a timeline.
+After a failed test on Linux and macOS the fixture first prints and attaches `machine.txt`: the load averages, the free memory, the swap and the ten busiest programs, each with its processor share and time, its age, its memory and its name, without its arguments or folder; on Linux only the first word of the name, since npm puts its arguments into it.
+So a test that failed on a machine that became slow shows what took the machine, and a program's age tells one an earlier test left running from one of the machine's own.
+macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
+Reading it stops after 10 seconds, and a listing that failed says why in its place.
 After each test the fixture attaches `web-views.txt`, which lists each window's web view guests, whether each is in the page, its web contents id, address, size and display, and every web contents with its type and address, and a failed test also prints it; a tab that shows no page with no error in the logs reads there as a guest with no web contents or one still at `about:blank`.
 The home folder is the app's `HOME`, and on Windows also its `USERPROFILE`, with `APPDATA` and `LOCALAPPDATA` in its `AppData` folder.
 When the test ends, even at its timeout, the app fixture closes the app, killing its process group when it doesn't close within 30 seconds; after a failure it stops what the test's command started and still runs; then it removes those folders.
