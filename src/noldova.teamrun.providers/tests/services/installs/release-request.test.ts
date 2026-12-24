@@ -9,13 +9,12 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ReleaseRequest, Resources } from "@noldova/teamrun.providers";
 
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { DroppingServer } from "../../fixtures/dropping-server.fixture.js";
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 
 @TestClass
 export class ReleaseRequestTests {
-  private static readonly refusing: string = "http://localhost:2/release";
-
   @TestMethod
   public asksOnceMoreOnANewConnectionWhenTheServerDropsAKeptHttp1ConnectionWithoutAWord(): Promise<void> {
     return ReleaseRequestTests.asksOnceMore(false, "1.1");
@@ -68,7 +67,7 @@ export class ReleaseRequestTests {
       return fetching(input, init);
     };
     try {
-      const refused = await Assert.throwsAsync(() => ReleaseRequest.send(ReleaseRequestTests.refusing, {}), TypeError);
+      const refused = await Assert.throwsAsync(() => ReleaseRequest.send(`${ClosedPort.address}/release`, {}), TypeError);
       Assert.areEqual("ECONNREFUSED", (refused.cause as NodeJS.ErrnoException).code);
     }
     finally {
