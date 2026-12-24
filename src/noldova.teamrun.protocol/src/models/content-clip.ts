@@ -11,6 +11,7 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { ContentPathReader } from "../services/content-path.reader.js";
 
 export class ContentClip {
   public readonly path: string;
@@ -39,12 +40,11 @@ export class ContentClip {
   }
 
   public static isPath(path: string): boolean {
-    return Resources.contentPathPattern.test(path);
+    return !Object.isNull(ContentPathReader.read(path));
   }
 
   public segments(): readonly (string | number)[] {
-    return [...this.path.matchAll(Resources.contentPathSegmentPattern)].map(t => Object.isUndefined(t[1]) ? Number(t[2])
-      : t[1].replace(Resources.contentPathEscapedPattern, "$1"));
+    return ContentPathReader.read(this.path)!;
   }
 
   public valueIn(item: JsonValue): JsonValue | undefined {

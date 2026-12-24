@@ -73,7 +73,7 @@ export class Resources {
   public static readonly titleLabelPattern: RegExp =
     /^\s*[#*_`"']*\s*(?:(?:chat|conversation)[\s-]+title|chat-?titel|(?:title|titre|titel|t[íi]tulo|titolo|tytuł|название|заголовок)(?:(?:\s+(?:of\s+the|of|de\s+la|du|de|del|do|da|della|des|der|van\s+de|van))?\s+(?:chats?|conversation|conversaci[óo]n|conversa|conversazione|discussion|unterhaltung|czatu|rozmowy|чата|разговора|gesprek))?|タイトル|标题|標題|제목)\s*[:：]/iu;
   public static readonly titleNotInLanguage: string = "A model's title wasn't in the language of the chat's first message, so the next model or the first characters stay.";
-  public static readonly titleWordSeparatorPattern: RegExp = /[^\p{L}\p{M}]+/u;
+  public static readonly titleWordSeparatorPattern: RegExp = /[^\p{L}\p{M}]/u;
   public static readonly titleScriptPatterns: readonly RegExp[] = [/\p{Script=Latin}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Greek}/gu, /\p{Script=Arabic}/gu,
     /\p{Script=Hebrew}/gu, /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu, /\p{Script=Hangul}/gu, /\p{Script=Devanagari}/gu, /\p{Script=Thai}/gu];
   public static readonly titleLanguageWords: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -503,7 +503,7 @@ export class Resources {
   public static readonly baseTextColumn: string = "baseText";
   public static readonly editedAtColumn: string = "editedAt";
   public static readonly noInstructionEdits: ReadonlyMap<string, string> = new Map();
-  public static readonly instructionVariablePattern: RegExp = /\{([^{}\r\n]+)\}/g;
+  public static readonly instructionVariablePattern: RegExp = /\{([^{}\r\n]{1,4096})\}/g;
   public static readonly scratchFolderVariable: string = "scratch folder";
   public static readonly foldersVariable: string = "folders";
   public static readonly commandVariable: string = "command";
@@ -2056,7 +2056,7 @@ export class Resources {
   public static readonly providerSenderSeparator: string = " · ";
   public static readonly lineSeparator: string = "\n";
   public static readonly compactCommand: string = "/compact";
-  public static readonly slashCommandPattern: RegExp = /^\/[^\s/]+(?:\s|$)/u;
+  public static readonly slashCommandPattern: RegExp = /^\/[^\s/]{1,4096}(?:\s|$)/u;
   public static readonly nothingToCompact: string = "There's no session to compact.";
   public static readonly completedStatus: string = "completed";
   public static readonly workingTreeSource: string = "workingTree";

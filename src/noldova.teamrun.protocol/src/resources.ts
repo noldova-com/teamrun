@@ -21,7 +21,7 @@ export class Resources {
   public static readonly mentionTokenOpen: string = "[@";
   public static readonly mentionTokenMiddle: string = "](mention:";
   public static readonly mentionTokenClose: string = ")";
-  public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]+)\]\(mention:([^()\s]+)\)/uy;
+  public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]{1,4096})\]\(mention:([^()\s]{1,4096})\)/uy;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]> = new Map([
     ["\"", ["\""]], ["'", ["'"]], ["“", ["”"]], ["‘", ["’"]], ["„", ["“", "”"]],
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
@@ -348,12 +348,13 @@ export class Resources {
   public static readonly imageDataField: string = "imageData";
   public static readonly writtenImagePathPattern: RegExp = /\.(?:png|jpe?g|gif|webp|svg)$/i;
   public static readonly writtenImagePathSearch: RegExp = /(?:[A-Za-z]:[\\/]|\/)[^\s"'<>|*?`]+?\.(?:png|jpe?g|gif|webp|svg)\b/gi;
-  public static readonly pathBreakPattern: RegExp = /[\s"'<>|*?`]+/;
+  public static readonly pathBreakPattern: RegExp = /[\s"'<>|*?`]/;
   public static readonly imageExtensionSearch: RegExp = /\.(?:png|jpe?g|gif|webp|svg)\b/gi;
   public static readonly backslash: string = "\\";
   public static readonly slash: string = "/";
   public static readonly codeSpanReplacement: string = " ";
   public static readonly trailingSlashesPattern: RegExp = /\/+$/;
+  public static readonly markdownReadLength: number = 1_000_000;
   public static readonly markdownImageSearches: readonly RegExp[] = [
     /!\[(?:[^\]\\]|\\.)*\]\([ \t\n]*(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))+))/g,
     /^ {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\n?[ \t]*(?:<([^<>\n]*)>|(\S+))/gm
@@ -633,8 +634,11 @@ export class Resources {
   public static readonly contentPathEscape: string = "\\";
   public static readonly contentPathSpecialPattern: RegExp = /["\\]/gu;
   public static readonly contentPathEscapedPattern: RegExp = /\\(["\\])/gu;
-  public static readonly contentPathPattern: RegExp = /^\$(?:\."(?:[^"\\]|\\["\\])*"|\[\d+\])+$/u;
-  public static readonly contentPathSegmentPattern: RegExp = /\."((?:[^"\\]|\\["\\])*)"|\[(\d+)\]/gu;
+  public static readonly contentPathQuote: string = "\"";
+  public static readonly contentPathKeyOpening: string = ".\"";
+  public static readonly contentPathIndexOpening: string = "[";
+  public static readonly contentPathIndexClosing: string = "]";
+  public static readonly notDigitPattern: RegExp = /\D/u;
   public static readonly invalidCutRangeValue: string = "A cut range holds an array or an object.";
   public static readonly invalidContentPath: string = "A content path is a JSON path from the item's root, such as $.\"payload\".\"output\".";
   public static readonly contentClipLength: number = 262_144;

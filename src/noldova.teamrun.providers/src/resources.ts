@@ -810,7 +810,7 @@ export class Resources {
   public static readonly opencodeBaselineSuffix: string = "-baseline";
   public static readonly opencodeArguments: readonly string[] = ["acp"];
   public static readonly opencodeLevelArguments: readonly string[] = ["models", "--verbose"];
-  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]+\/[^\s{}"]+\r?$/gm;
+  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]{1,1024}\/[^\s{}"]{1,1024}\r?$/gm;
   public static readonly opencodeVariantsField: string = "variants";
   public static readonly opencodeDefaultVariant: string = "default";
   public static readonly opencodeAuthMethod: string = "opencode-login";
@@ -1757,9 +1757,10 @@ export class Resources {
   public static readonly searchCommandAction: string = "search";
   public static readonly writingCommandWords: readonly string[] = ["tee", "tee-object", "xargs", "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls"];
   public static readonly findPrintOptionPrefix: string = "-fprint";
-  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]+/;
+  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]/;
   public static readonly commandPathPrefixPattern: RegExp = /^.*[\\/]/;
-  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0)+|(?:\0[^\0])+)/g;
+  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0){1,1000000}|(?:\0[^\0]){1,1000000})/g;
+  public static readonly longestUtf16Run: number = 2_000_000;
   public static readonly utf16PairPattern: RegExp = /([^\0])\0|\0([^\0])/g;
   public static readonly minimumUtf16Run: number = 4;
   public static readonly changesField: string = "changes";
