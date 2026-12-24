@@ -49,13 +49,17 @@ export class ToolPaths {
     if (this.platform !== Resources.windowsPlatform)
       return true;
     const share = ToolPaths.shareOf(path);
-    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share) || this.folders.some(t => this.realShareOf(t) === share);
+    return Object.isNull(share) || this.folders.some(t => ToolPaths.shareOf(t) === share);
+  }
+
+  private isReallyNear(path: string): boolean {
+    return this.isNear(path) || this.folders.some(t => this.realShareOf(t) === ToolPaths.shareOf(path));
   }
 
   private follow(path: string): string | null {
     let target = path;
     for (let hops = 0; hops <= Resources.maximumLinkHops; hops++) {
-      if (!this.isNear(target))
+      if (!this.isReallyNear(target))
         return null;
       const next = this.pastFirstLink(target);
       if (Object.isNull(next))

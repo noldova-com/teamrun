@@ -28,9 +28,12 @@ export class ToolPathsTests {
   }
 
   @TestMethod
-  public tellsByItsTextWhetherAPathIsOnAFoldersShareAndReadsNoLink(): void {
+  public tellsByItsTextWhetherAPathIsOnAFoldersShareAndReadsNoLinkAndNoFolder(): void {
     const read: string[] = [];
-    const paths = new ToolPaths(["\\\\Server\\Share\\repo"], "win32", ToolPathsTests.links({}, read));
+    const paths = new ToolPaths(["Z:\\work", "\\\\Server\\Share\\repo"], "win32", ToolPathsTests.links({}, read), t => {
+      read.push(t);
+      return "\\\\far\\share\\work";
+    });
     const linux = new ToolPaths(["/repo"], "linux", ToolPathsTests.links({}, read));
 
     Assert.areEqual("true|true|false", ["\\\\server\\share\\other", "D:\\out", "\\\\far\\share\\other"].map(t => paths.isNear(t)).join("|"));

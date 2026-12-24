@@ -15925,8 +15925,8 @@ export declare class ToolPaths {
   public reach(path: string): string | null;
 
   /**
-   * Tells whether a path is on this computer or on the same network share as one of the folders, by its text alone; nothing looks at the path.
-   * A mapped drive counts as on this computer.
+   * Tells whether a path is on this computer or on the network share one of the folders names, by their text alone; nothing looks at the path or
+   * at the folders. A mapped drive counts as on this computer, so a path on the share it leads to isn't near a folder on it.
    * @param path The absolute path.
    * @returns Whether it is; always true elsewhere than on Windows.
    */
