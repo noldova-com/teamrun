@@ -69,6 +69,7 @@ export type { IContextProcessTree } from "../interfaces/i-context-process-tree.j
 export type { IExitHandler } from "../interfaces/i-exit-handler.js";
 export type { INotificationHandler } from "../interfaces/i-notification-handler.js";
 export type { ILeftoverSweep } from "../interfaces/i-leftover-sweep.js";
+export type { ILeftGit } from "../interfaces/i-left-git.js";
 export type { IOrphanSweep } from "../interfaces/i-orphan-sweep.js";
 export type { IPowershellSession } from "../interfaces/i-powershell-session.js";
 export type { IProcessStarter } from "../interfaces/i-process-starter.js";
@@ -327,6 +328,7 @@ export { SavedImageFile } from "../services/saved-image-file.js";
 export { ScratchFolder } from "../services/scratch-folder.js";
 export { AbortTimer } from "../services/process/abort-timer.js";
 export { CommandRunner } from "../services/process/command-runner.js";
+export { LeftGit } from "../services/process/left-git.js";
 export { NodeProcessStarter } from "../services/process/node-process-starter.js";
 export { PowershellSession } from "../services/process/powershell-session.js";
 export { ProcessTerminator } from "../services/process/process-terminator.js";

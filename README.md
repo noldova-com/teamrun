@@ -397,7 +397,7 @@ The two computer use shots, `computer-use-card` and `computer-use-page`, are the
 Given a folder with another run's pictures, `npm run docs:shots:compare -- <folder>` compares with those instead: two runs on the same commit show the same in every picture, so one that visibly differs is a fault in its spec, which is fixed there.
 At most, some pixels where a rounded corner ends differ by a shade nobody sees, since the browser doesn't always smooth them the same.
 The comparison allows no difference, so it can list such a picture, which then looks the same on both sides.
-For that, the app's shots show the same time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
+For that, the app's shots show the same date and time, seconds worked, temporary folder and chat id in every run, which `docs-words.ts` writes into the page right before each picture.
 A spec whose picture shows an age or running seconds counts them from a fixed clock, or from a date that is always as far back.
 The script uses Node.js's own modules alone, and writes the version in `version.json`, the root, `src/`, `app/` and window app `package.json` files, `src/noldova.teamrun/module.json` and both lockfiles, where it also renames the archives of this repository's packages, such as `noldova-teamrun.runtime-<version>.tgz`, and leaves other packages' pins alone.
 In [CHANGELOG.md](CHANGELOG.md) it puts `## <version>` under the `## Unreleased` heading, which stays empty, and moves into it every entry under [changes/](changes/README.md), the file of its own each pull request adds, its sections in Added, Changed, Deprecated, Removed, Fixed and Security order, and deletes the files.
@@ -836,6 +836,7 @@ These component spec files' median test is over 100 milliseconds, measured on th
 | `src/noldova.teamrun.window/tests/app/components/organization-view/organization-view.component.spec.ts` | 98-208 ms in 3 runs on Linux x64 beside the other slow files; 92 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests wait, with `Wait.until`, for the message flow drawn on the Tree, which they check. It keeps motion: under reduced motion the flow overlay draws nothing, on purpose, so its flow tests would have nothing to check. |
 | `src/noldova.teamrun.window/tests/app/components/outside-connection-view/outside-connection-view.component.spec.ts` | 86-167 ms in 3 runs on Linux x64 beside the other slow files; 66 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests click through the browser's real pointer. |
 | `src/noldova.teamrun.window/tests/app/components/organization-card/organization-card-folder.spec.ts` | 83-160 ms in 3 runs on Linux x64 beside the other slow files; 85 ms on Windows x64 | Awaiting the maintainer's acceptance. Its tests move through the card with the browser's real keyboard. |
+| `src/noldova.teamrun.window/tests/app/components/history/history-light-rows.spec.ts` | 183-316 ms in 10 runs of the file alone on Linux x64 | Awaiting the maintainer's acceptance. Most of its tests open a whole chat and compare every light row with its full row, in place, look, words and roles. |
 
 These Window tests take over 1 second:
 
@@ -848,6 +849,8 @@ These Window tests take over 1 second:
 | `history-message.component.spec.ts`: "reveals a working reply's text at the streaming pace in the kit's bursts…", both cases | 1.3 s and 2.3 s | It reveals the text at the streaming pace, in the kit's bursts at least 48 ms apart, with batches six frames apart. |
 | `conversation.component.spec.ts`: "loads the code languages replies use most once the window is idle…" | 1.1 s | It waits for the idle preload to compile the preloaded languages. |
 | `conversation-members.component.spec.ts`: "shows each avatar's name, provider, model and effort in its tooltip…" | 1.3 s | It hovers each avatar with the real pointer and waits for its tooltip. |
+| `history-light-rows.spec.ts`: "are drawn by a fast scroll and give way to full rows…" | 1.2 s, the median of 10 runs | It opens 240 messages and scrolls fast through them, then gives the light rows 24 frames to become full. |
+| `history-light-rows.spec.ts`: "keep the keyboard focus in the row it is in or goes to…" | 1.2 s, the median of 10 runs | It scrolls through 240 messages the same way, with the focus in a row, and gives the light rows 24 frames to become full. |
 | `providers-view.component.spec.ts`: "names each shown window's full figure and reset in its tooltip…" | 1.1 s | It hovers each usage window with the real pointer and waits for its tooltip. |
 | `background-tasks-view.component.spec.ts`: "shows a cut command in full in its tooltip…" | 1.1 s | It hovers a cut command and Clear with the real pointer and waits for each tooltip. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
@@ -865,9 +868,9 @@ A row that names a call after the file, as "`file`, only `call`", lets that file
 | `src/noldova.teamrun.providers/tests/fixtures/fake-codex-app-server.fixture.ts` | When a test tells it to, the fake app-server stays alive for at most a minute after its input closes, so the test reaches the stop grace; or it answers a turn's start late, so the test can interrupt first; or it holds a `--version` read until the test releases it, for at most a minute; or it holds `initialize` unanswered, for at most a minute, until the adapter stops it; or it ends a background task 20 ms after listing it, so the command outlives its turn. |
 | `src/noldova.teamrun.providers/tests/fixtures/wait.fixture.ts` | Between checks of a condition, and in `delay`, which the delta stream test uses to show that a flushed stream reports nothing more, the Copilot adapter test to show that an unanswered session delete logs nothing before its grace elapses on its timer, the Pi auth file test to show that a change waits while Pi's lock is held, and the Pi API keys test to show that closing waits for a release and a drop under way. |
 | `src/noldova.teamrun.providers/tests/services/process/abort-timer.test.ts` | Past the timers' 10 ms, to show that disposed timers never fire. |
+| `src/noldova.teamrun.runtime/tests/fixtures/process-trees.fixture.ts` | Between checks, 50 ms apart, of a background task's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 | `src/noldova.teamrun.runtime/tests/fixtures/updates/sample-clock.fixture.ts`, only `setTimeout(resolve, milliseconds)` | The update test waits for a sample's chats to settle until 20 seconds after the test started; if their work never ends, this timer ends the wait, so the test names the release and the chat before the runner's limit. Its own test steps a clock instead. |
 | `src/noldova.teamrun.runtime/tests/services/mcp-http-endpoint.test.ts` | Gives a tool call at most 5 seconds to be aborted after its connection drops, so the test fails with that reason rather than at the runner's timeout. |
-| `src/noldova.teamrun.runtime/tests/services/runtime-part.test.ts` | Between bounded checks, 50 ms apart for at most 15 seconds, of a background task's process tree: until it has written its pid file, and until its pids are gone after a Stop, a chat's delete or a shutdown, which no event reports. |
 
 The check reads each test file with the TypeScript parser and treats these as fixed pauses, never text in strings or comments:
 
@@ -877,7 +880,13 @@ The check reads each test file with the TypeScript parser and treats these as fi
 
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
+`RealProgram.resultAsync` does the same for a result the test awaits, unless the test stopped the program itself.
 `Wait.reachAsync`, from the `wait.fixture.ts` beside it, waits the same way where the test has no program to watch, such as for a process to be gone.
+Where a test host starts the programs, its `programs.untilAsync` does this for all of them, and a program that ends well or was asked to stop doesn't fail the wait.
+Where the wait belongs to the one program a client starts, `programs.untilFromOneAsync` also fails when that program ends well.
+The tests with the real Claude Code and the real Codex name each step they wait for, with the steps before it, and give it no time either.
+`programs.reachAsync` is for a test that makes a program fail on purpose.
+In the runtime package, `ProcessTrees` waits this way for the process trees of a chat's commands.
 The fake ACP agent, `fake-acp-agent.fixture.ts`, imports no TeamRun package, not even through another fixture: the adapter tests start it hundreds of times, and each start would load the package again, which takes about a second on Windows.
 If the runner's limit ends the test first, the run writes at its end what each open wait waited for, and whether its program still ran or how it ended, with its errors.
 

@@ -28,6 +28,17 @@ export class ChatWrittenFoldersParamsTests {
   }
 
   @TestMethod
+  public tellsWhetherTheWindowShowsTheChatAndNamesItOnlyThen(): void {
+    const shown = ChatWrittenFoldersParams.fromJson({ ...ChatWrittenFoldersParamsTests.json, isShown: true });
+    const other = ChatWrittenFoldersParams.fromJson({ ...ChatWrittenFoldersParamsTests.json, isShown: false });
+    const unsaid = ChatWrittenFoldersParams.fromJson(ChatWrittenFoldersParamsTests.json);
+
+    Assert.areEqual("true:false:false", [shown.isShown, other.isShown, unsaid.isShown].join(":"));
+    Assert.areEqual(JSON.stringify({ ...ChatWrittenFoldersParamsTests.json, isShown: true }), JSON.stringify(shown.toJson()));
+    Assert.areEqual(JSON.stringify(ChatWrittenFoldersParamsTests.json), JSON.stringify(other.toJson()));
+  }
+
+  @TestMethod
   public rejectsABlankChatOrReply(): void {
     Assert.throws(() => new ChatWrittenFoldersParams(" ", null), ArgumentException);
     Assert.throws(() => new ChatWrittenFoldersParams("chat-1", String.empty), ArgumentException);
@@ -37,7 +48,8 @@ export class ChatWrittenFoldersParamsTests {
   public rejectsInvalidValuesWithTheirPath(): void {
     const chat = Assert.throws(() => ChatWrittenFoldersParams.fromJson({ ...ChatWrittenFoldersParamsTests.json, chatId: 1 }), JsonException);
     const reply = Assert.throws(() => ChatWrittenFoldersParams.fromJson({ ...ChatWrittenFoldersParamsTests.json, messageId: 2 }), JsonException);
+    const shown = Assert.throws(() => ChatWrittenFoldersParams.fromJson({ ...ChatWrittenFoldersParamsTests.json, isShown: "yes" }), JsonException);
 
-    Assert.areEqual("$.chatId:$.messageId", [chat.path, reply.path].join(":"));
+    Assert.areEqual("$.chatId:$.messageId:$.isShown", [chat.path, reply.path, shown.path].join(":"));
   }
 }

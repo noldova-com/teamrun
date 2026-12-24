@@ -24,7 +24,6 @@ import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class UrgentChats implements AsyncDisposable {
-  private static readonly limit: number = 30_000;
   private readonly codex: CodexTestHost;
   private readonly data: TemporaryDirectory;
   private readonly context: DatabaseContext;
@@ -102,7 +101,7 @@ export class UrgentChats implements AsyncDisposable {
 
   public async untilAsync(what: string, condition: () => Promise<boolean>): Promise<void> {
     try {
-      await this.stepAsync(`waiting for ${what}`, () => Wait.untilAsync(condition, `${what} never came`, UrgentChats.limit));
+      await this.stepAsync(`waiting for ${what}`, () => this.codex.programs.untilAsync(condition, `${what} never came`));
     }
     catch (error) {
       const seen = (await this.listAsync("Other")).concat(await this.listAsync("Home")).map(t => JSON.stringify([t.author, t.status, t.details.map(u => u.text)]));

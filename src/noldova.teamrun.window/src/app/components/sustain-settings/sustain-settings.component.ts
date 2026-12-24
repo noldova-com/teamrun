@@ -21,7 +21,7 @@ import {
   ConfigurationTableComponent,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
-  ConfigurationTableRowActionsDirective,
+  ConfigurationTableRowActionsComponent,
   FieldMessageComponent,
   IconButtonComponent,
   SelectComponent,
@@ -40,7 +40,7 @@ import type { ChatStoreService } from "../../services/chat-store.service";
 @Component({
   selector: "nol-teamrun-sustain-settings",
   imports: [ButtonComponent, CheckboxComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective,
-    ConfigurationTableFillDirective, ConfigurationTableRowActionsDirective, FieldMessageComponent, IconButtonComponent, SelectComponent, SwitchComponent,
+    ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent, FieldMessageComponent, IconButtonComponent, SelectComponent, SwitchComponent,
     TooltipDirective],
   templateUrl: "./sustain-settings.component.html",
   styleUrls: ["../settings-dialog.css", "./sustain-settings.component.css"]

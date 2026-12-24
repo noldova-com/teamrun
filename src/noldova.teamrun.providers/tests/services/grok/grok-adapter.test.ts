@@ -264,7 +264,7 @@ export class GrokAdapterTests {
     const listener = new RecordingTurnListener();
 
     const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
-    await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
+    await host.programs.untilAsync(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     const during = starter.ofKind("grok").length;
     controller.abort();
 
@@ -283,7 +283,7 @@ export class GrokAdapterTests {
     const listener = new RecordingTurnListener();
     terminator.stopFailures = 1;
     const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
-    await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
+    await host.programs.untilAsync(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     controller.abort();
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
     Assert.areEqual(0, terminator.stopFailures);
@@ -295,7 +295,7 @@ export class GrokAdapterTests {
     await failed.shutdown();
     terminator.stopFailures = 1;
     Assert.areEqual(TurnOutcome.Completed, (await failed.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal)).outcome);
-    await Wait.until(() => terminator.stopFailures === 0, "The agent's close after its idle limit was not tried.");
+    await host.programs.untilAsync(() => terminator.stopFailures === 0, "The agent's close after its idle limit was not tried.");
     await failed.shutdown();
     await host.programs.endedAt(host.programs.started.length);
     Assert.areEqual(host.programs.started.length, host.programs.ended.length);
@@ -353,7 +353,7 @@ export class GrokAdapterTests {
     Assert.isNull(result.observed.effort);
     const listener = new RecordingTurnListener();
     const running = adapter.runTurn(host.request("cancel"), listener, new AbortController().signal);
-    await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
+    await host.programs.untilAsync(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     await adapter.shutdown();
     Assert.areEqual(TurnOutcome.Failed, (await running).outcome);
     const controller = new AbortController();
@@ -475,7 +475,7 @@ export class GrokAdapterTests {
 
     const signing = host.createAdapter({ ...environment, TEAMRUN_FAKE_ACP_SIGNIN_HOLD: "1" }).signIn(provider, controller.signal)
       .then(() => "resolved", () => "rejected");
-    await Wait.until(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
+    await host.programs.untilAsync(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
     controller.abort();
 
     Assert.areEqual("rejected", await signing);
@@ -495,7 +495,7 @@ export class GrokAdapterTests {
     terminator.stopFailures = 1;
 
     const signing = adapter.signIn(provider, controller.signal).then(() => "resolved", () => "rejected");
-    await Wait.until(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
+    await host.programs.untilAsync(() => existsSync(provider.profileDir) && readdirSync(provider.profileDir).some(t => t.startsWith("browser-")), "Grok did not make a browser profile.");
     controller.abort();
 
     Assert.areEqual("rejected", await signing);
@@ -674,7 +674,7 @@ export class GrokAdapterTests {
     listener.onSteerable = t => offers.push(t);
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null);
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
     const turn = await running;
@@ -697,13 +697,13 @@ export class GrokAdapterTests {
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal).finally(() => {
       ended = true;
     });
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     let early: boolean | null = null;
     void (offers.at(-1)?.(new TurnSteer("Answer later", [])) ?? Promise.resolve(null)).then(t => {
       early = t;
     });
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
-    await Wait.until(() => !Object.isNull(early), "The held steer was not taken before the restarted prompt's turn ended.");
+    await host.programs.untilAsync(() => !Object.isNull(early), "The held steer was not taken before the restarted prompt's turn ended.");
     const endedEarly = ended;
     writeFileSync(host.directory.resolve("restart-released.txt"), "");
     const turn = await running;
@@ -722,7 +722,7 @@ export class GrokAdapterTests {
     listener.onSteerable = t => offers.push(t);
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = (offers.at(-1)?.(new TurnSteer("Answer never", [])) ?? Promise.resolve(null))
       .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
@@ -746,10 +746,10 @@ export class GrokAdapterTests {
 
     const turn = await GrokAdapterTests.holdingWhileReading(image, async () => {
       writeFileSync(host.directory.resolve("late-update.txt"), "");
-      await Wait.until(() => listener.texts.some(t => t.includes("Late tool")), "Grok's late update was not handled while the image was read.");
+      await host.programs.untilAsync(() => listener.texts.some(t => t.includes("Late tool")), "Grok's late update was not handled while the image was read.");
     }, async () => {
       const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
       taken = (offers.at(-1)?.(new TurnSteer("Answer never", [new MessageAttachment("late.png", "image/png", 5, image)])) ?? Promise.resolve(null))
         .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
       writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
@@ -771,16 +771,16 @@ export class GrokAdapterTests {
     const save = Promise.withResolvers<void>();
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = (offers.at(-1)?.(new TurnSteer("Exit when released", [])) ?? Promise.resolve(null))
       .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
     listener.heldDetail = save.promise;
     listener.heldDetailText = "Late tool";
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
-    await Wait.until(() => existsSync(host.directory.resolve("restart-received.txt")), "The restarted prompt was not sent.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("restart-received.txt")), "The restarted prompt was not sent.");
     const handledBefore = listener.texts.some(t => t.includes("Later tool"));
     save.resolve();
-    await Wait.until(() => listener.texts.some(t => t.includes("Later tool")), "The update queued behind the held save was not handled.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.includes("Later tool")), "The update queued behind the held save was not handled.");
     writeFileSync(host.directory.resolve("exit-released.txt"), "");
     const turn = await running;
 
@@ -798,11 +798,11 @@ export class GrokAdapterTests {
     listener.onSteerable = t => offers.push(t);
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = (offers.at(-1)?.(new TurnSteer("Retitle then exit", [])) ?? Promise.resolve(null))
       .then(t => String(t), (error: unknown) => error instanceof AcpConnectionException ? "unknown" : String(error));
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
-    await Wait.until(() => listener.titles.includes("Late title"), "Grok's title update was not handled.");
+    await host.programs.untilAsync(() => listener.titles.includes("Late title"), "Grok's title update was not handled.");
     writeFileSync(host.directory.resolve("exit-released.txt"), "");
     const turn = await running;
 
@@ -828,7 +828,7 @@ export class GrokAdapterTests {
       return Promise.resolve();
     }, async () => {
       const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+      await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
       taken = offers.at(-1)?.(new TurnSteer("See the screenshot.", [new MessageAttachment("shot.png", "image/png", 5, image)])) ?? Promise.resolve(null);
       writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
       return running;
@@ -849,7 +849,7 @@ export class GrokAdapterTests {
     listener.onSteerable = t => offers.push(t);
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const taken = (offers.at(-1)?.(new TurnSteer("Check the tests too.", [])) ?? Promise.resolve(null)).then(t => String(t), (error: unknown) => String(error));
     writeFileSync(host.directory.resolve("plan-left-exit.txt"), "");
     const turn = await running;
@@ -868,7 +868,7 @@ export class GrokAdapterTests {
     listener.onSteerable = t => offers.push(t);
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, new AbortController().signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     const offer = offers.at(-1) ?? null;
     const unread = offer?.(new TurnSteer("See the screenshot.", [new MessageAttachment("missing.png", "image/png", 13, host.directory.resolve("missing.png"))]))
       ?? Promise.resolve(null);
@@ -891,7 +891,7 @@ export class GrokAdapterTests {
     const stop = new AbortController();
 
     const running = adapter.runTurn(asked.withRequested(asked.requested.withPlanFirst(true)), listener, stop.signal);
-    await Wait.until(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
+    await host.programs.untilAsync(() => listener.texts.some(t => t.startsWith(GrokAdapterTests.editRefused)), "The edit was not refused.");
     stop.abort();
     writeFileSync(host.directory.resolve("plan-left-released.txt"), "");
     const turn = await running;
@@ -1094,8 +1094,7 @@ export class GrokAdapterTests {
       const timer = new ElapsedTurnsDelayTimer(timings.accountTimeout, [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout],
         ...accountCase.elapsed);
       const logged = GrokAdapterTests.usageRequestCount(host);
-      timer.beforeElapse = t => Wait.until(() => GrokAdapterTests.usageRequestCount(host) >= logged + t, "The agent did not log the request whose limit ends.",
-        20_000);
+      timer.beforeElapse = t => host.programs.untilAsync(() => GrokAdapterTests.usageRequestCount(host) >= logged + t, "The agent did not log the request whose limit ends.");
       const adapter = host.createAdapter({ ...host.environment, [`TEAMRUN_FAKE_ACP_${accountCase.read}`]: accountCase.mode }, host.command,
         host.terminator, timings, undefined, undefined, timer);
       const check = await timer.raceAsync(adapter.checkSignIn(provider));
@@ -1212,7 +1211,7 @@ export class GrokAdapterTests {
 
     let settled = false;
     const asking = adapter.runTurn(request(tools, "teamrun_check_provider"), listener, new AbortController().signal).finally(() => { settled = true; });
-    await Wait.until(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
+    await host.programs.untilAsync(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
     const waited = !settled && listener.asks.length === 0;
     tools.markListed();
     const asked = await asking;
@@ -1271,7 +1270,7 @@ export class GrokAdapterTests {
 
     let settled = false;
     const running = adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal).finally(() => { settled = true; });
-    await Wait.until(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
+    await host.programs.untilAsync(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
     const waited = !settled;
     tools.markListed();
     const result = await running;
@@ -1396,7 +1395,7 @@ export class GrokAdapterTests {
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
     const run = adapter.runTurn(host.request("cancel"), listener, controller.signal);
-    await Wait.until(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
+    await host.programs.untilAsync(() => listener.details.some(t => t.text === "working"), "The listener did not see 'working'.");
     controller.abort();
     Assert.areEqual(TurnOutcome.Interrupted, (await run).outcome);
     await host.programs.endedAt(host.programs.started.length);
@@ -1497,7 +1496,7 @@ export class GrokAdapterTests {
     const timings = host.timings;
     const timer = new ElapsedTurnsDelayTimer(timings.modelListTimeout,
       [timings.versionTimeout, timings.signInCheckTimeout, timings.initializeTimeout, timings.requestTimeout], 1);
-    timer.beforeElapse = () => Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.", 20_000);
+    timer.beforeElapse = () => host.programs.untilAsync(() => GrokAdapterTests.usageRequestCount(host) > 0, "The agent did not log the model list's request.");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_MODELS: "grok-4.6,grok-4.5", TEAMRUN_FAKE_ACP_MODEL_LIST: "hang" }, host.command,
       host.terminator, timings, undefined, undefined, timer);
 
@@ -1621,7 +1620,7 @@ export class GrokAdapterTests {
     const listener = new RecordingTurnListener();
 
     const running = adapter.runTurn(host.request("complete", "garble"), listener, new AbortController().signal);
-    await Wait.until(() => existsSync(host.directory.resolve("load-closed.txt")), "The fake did not write load-closed.txt.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("load-closed.txt")), "The fake did not write load-closed.txt.");
     const stopping = adapter.shutdown();
     const started = host.programs.started[0];
     Assert.isDefined(started);
@@ -1657,7 +1656,7 @@ export class GrokAdapterTests {
     const stopped = stopping.createAdapter();
     const shut = new RecordingTurnListener();
     const holding = stopped.runTurn(stopping.request("complete", "hold"), shut, new AbortController().signal);
-    await Wait.until(() => existsSync(stopping.directory.resolve("load-held.txt")), "The fake did not write load-held.txt.");
+    await stopping.programs.untilAsync(() => existsSync(stopping.directory.resolve("load-held.txt")), "The fake did not write load-held.txt.");
     await stopped.shutdown();
     Assert.areEqual(TurnOutcome.Failed, (await holding).outcome);
     Assert.areEqual(0, shut.starts.length);
@@ -1671,7 +1670,7 @@ export class GrokAdapterTests {
     const held = new RecordingTurnListener();
     const marker = host.directory.resolve("load-held.txt");
     const running = adapter.runTurn(host.request("complete", "hold"), held, controller.signal);
-    await Wait.until(() => existsSync(marker), "The marker file was not written.");
+    await stopping.programs.untilAsync(() => existsSync(marker), "The marker file was not written.");
     controller.abort();
     Assert.areEqual(TurnOutcome.Interrupted, (await running).outcome);
     Assert.areEqual(0, held.starts.length);
@@ -1779,8 +1778,8 @@ export class GrokAdapterTests {
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_NEW: newSession, TEAMRUN_FAKE_ACP_BILLING: "hang" });
 
     const turn = adapter.runTurn(host.request(prompt), new RecordingTurnListener(), controller.signal);
-    await Wait.until(() => GrokAdapterTests.usageRequestCount(host) > 0 && GrokAdapterTests.usageRequests(host).includes("billing"),
-      "The agent did not read the plan use.", 20_000);
+    await host.programs.untilAsync(() => GrokAdapterTests.usageRequestCount(host) > 0 && GrokAdapterTests.usageRequests(host).includes("billing"),
+      "The agent did not read the plan use.");
     controller.abort();
     const result = await turn;
 

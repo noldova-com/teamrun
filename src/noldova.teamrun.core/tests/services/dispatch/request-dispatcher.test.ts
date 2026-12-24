@@ -2563,6 +2563,21 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsTheShownChatsWrittenFoldersBeforeThoseThatWait(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chats = [await host.createChatAsync(project), await host.createChatAsync(project), await host.createChatAsync(project)];
+    const ended: number[] = [];
+
+    await Promise.all(chats.map(async (chat, i) => {
+      await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(chat.id, null, i === 2).toJson());
+      ended.push(i);
+    }));
+
+    Assert.areEqual("0,2,1", ended.join());
+  }
+
+  @TestMethod
   public async listsTheFoldersAChatOrOneOfItsRepliesWroteInAndRefusesParamsWithoutAChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

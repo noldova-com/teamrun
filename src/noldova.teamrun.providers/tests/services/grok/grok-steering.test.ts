@@ -14,7 +14,6 @@ import { MessageAttachment } from "@noldova/teamrun.protocol";
 import { AcpConnectionException, GrokSteering, Resources } from "@noldova/teamrun.providers";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class GrokSteeringTests {
@@ -29,8 +28,8 @@ export class GrokSteeringTests {
     writeFileSync(image, "png");
     try {
       const running = adapter.runTurn(host.request("cancel"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
-      await Wait.until(() => offers.length === 1, "The listener did not get a steering offer.");
+      await host.programs.untilAsync(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await host.programs.untilAsync(() => offers.length === 1, "The listener did not get a steering offer.");
       const offered = offers[0];
       const taken = await offered?.(new TurnSteer("Look again", [new MessageAttachment("image.png", "image/png", 3, image)]));
       const result = await running;
@@ -56,8 +55,8 @@ export class GrokSteeringTests {
     listener.onSteerable = t => offers.push(t);
     try {
       const running = adapter.runTurn(host.request("cancel"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
-      await Wait.until(() => offers.length === 1, "The listener did not get a steering offer.");
+      await host.programs.untilAsync(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await host.programs.untilAsync(() => offers.length === 1, "The listener did not get a steering offer.");
       const offered = offers[0];
       const unread = await offered?.(new TurnSteer("See this", [new MessageAttachment("missing.png", "image/png", 3, host.directory.resolve("missing.png"))]));
       const refused = await offered?.(new TurnSteer("Refuse this", []));

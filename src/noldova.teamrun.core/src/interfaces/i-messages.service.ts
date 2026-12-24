@@ -42,7 +42,7 @@ export interface IMessagesService {
   findLastProvenanceAsync(chatId: string, teammateId: string | null): Promise<Provenance | null>;
   listTeammateLastRepliesAsync(): Promise<readonly TeammateLastReply[]>;
   readTeammateWorkAsync(teammateId: string): Promise<TeammateWork>;
-  listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders>;
+  listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown?: boolean): Promise<ChatWrittenFolders>;
   listOpenAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;
   endUnreadAsync(keptIds: readonly string[], transaction: SqlTransaction): Promise<void>;
   listWithRunningSubAgentsAsync(transaction?: SqlTransaction): Promise<readonly Message[]>;

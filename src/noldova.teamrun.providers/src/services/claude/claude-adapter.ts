@@ -359,7 +359,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new SignOutException(Resources.formatClaudeSignOutFailed(String.isNullOrWhitespace(result.output) ? null : this.diagnostics.hide(result.output)));
     for (const chat of [...this.chats].filter(t => this.chatProviders.get(t) === provider.id)) {
       if (chat.isBusy) {
-        chat.retire();
+        chat.retire(Resources.claudeSignOutCause);
         continue;
       }
       this.chats.delete(chat);
@@ -560,16 +560,19 @@ export class ClaudeAdapter implements IProviderAdapter {
     return refused;
   }
 
-  public async retireProgramsAsync(): Promise<void> {
+  public async retireProgramsAsync(replacesFiles: boolean): Promise<void> {
     const open = [...this.chats].filter(t => !t.isClosed);
     for (const chat of open)
-      chat.retire();
+      if (replacesFiles && this.platform === Resources.windowsPlatform)
+        chat.retire(Resources.claudeUpdateCause);
+      else
+        chat.outdate();
     await Promise.all(open.filter(t => t.isClosed).map(t => t.closing));
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
     for (const chat of [...this.chats].filter(t => !t.isClosed && nativeSessionIds.some(s => s === t.sessionId)))
-      chat.retire();
+      chat.retire(Resources.claudeClosedCause);
     return Promise.resolve();
   }
 
@@ -798,7 +801,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
-      const isPrepared = !Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.launch.causesOf(launch).length === 0
+      const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(launch).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
       if (signal.aborted)
@@ -829,8 +832,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       }
       if (!Object.isUndefined(open)) {
         const causes = Object.isNull(refusedCause) ? this.endCausesOf(open, launch, request) : [refusedCause];
-        const changed = open.launch.causesOf(launch);
-        if (open.isRetired && open.isRunningTasks)
+        const changed = Object.isNull(open.retirement) ? open.launch.causesOf(launch) : [open.retirement];
+        if (open.isRunningTasks && open.retirement === Resources.claudeSignOutCause)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForSignOut, null, null));
         else if (open.isRunningTasks && changed.length > 0)
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
@@ -930,7 +933,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   public async carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry> {
     const open = [...this.chats].filter(t => !t.isClosed && t.sessionId === nativeSessionId);
     for (const chat of open.filter(t => !t.isRunningTasks))
-      chat.retire();
+      chat.retire(Resources.claudeClosedCause);
     if (open.some(t => !t.isClosed))
       return SessionCarry.Held;
     await Promise.all(open.map(t => t.closing));
@@ -1112,8 +1115,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private endCausesOf(open: ClaudeChat, launch: ClaudeLaunch, request: TurnRequest): readonly string[] {
-    if (open.isRetired)
-      return [Resources.claudeSignOutCause];
+    if (!Object.isNull(open.retirement))
+      return [open.retirement];
     const changed = open.launch.causesOf(launch);
     if (changed.length > 0)
       return changed;

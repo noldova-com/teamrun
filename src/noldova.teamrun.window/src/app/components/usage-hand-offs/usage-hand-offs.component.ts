@@ -17,7 +17,7 @@ import {
   ConfigurationTableComponent,
   ConfigurationTableDirective,
   ConfigurationTableFillDirective,
-  ConfigurationTableRowActionsDirective,
+  ConfigurationTableRowActionsComponent,
   FieldMessageComponent,
   IconButtonComponent,
   SelectComponent,
@@ -33,7 +33,7 @@ import { FormatterService } from "../../services/formatter.service";
 @Component({
   selector: "nol-teamrun-usage-hand-offs",
   imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective,
-    ConfigurationTableRowActionsDirective, FieldMessageComponent, IconButtonComponent, SelectComponent, TooltipDirective],
+    ConfigurationTableRowActionsComponent, FieldMessageComponent, IconButtonComponent, SelectComponent, TooltipDirective],
   templateUrl: "./usage-hand-offs.component.html",
   styleUrls: ["../settings-dialog.css", "./usage-hand-offs.component.css"]
 })

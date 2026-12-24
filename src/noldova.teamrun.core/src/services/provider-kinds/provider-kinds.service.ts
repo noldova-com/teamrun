@@ -276,8 +276,9 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async installAsync(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<void> {
     const adapter = this.registry.get(kind);
-    if (installation.updatesWhenUnused === true || installation.replacesFilesInPlace === true)
-      await this.retireAsync(adapter);
+    const replacesFiles = installation.replacesFilesInPlace === true;
+    if (installation.updatesWhenUnused === true || replacesFiles)
+      await this.retireAsync(adapter, replacesFiles);
     await installation.install((received, total) => {
       const shown = ProviderKindsService.percent(run.received, run.total);
       run.received = received;
@@ -296,7 +297,7 @@ export class ProviderKindsService implements IProviderKindsService {
     });
     run.outcome = ProviderUpdateOutcome.Updated;
     run.looksAgain = true;
-    await this.retireAsync(adapter);
+    await this.retireAsync(adapter, replacesFiles);
   }
 
   private formatNotOffered(kind: string, version: string): string {
@@ -307,9 +308,9 @@ export class ProviderKindsService implements IProviderKindsService {
     return Resources.formatVersionNotChecked(this.registry.get(kind).descriptor.displayName, version);
   }
 
-  private async retireAsync(adapter: IProviderAdapter): Promise<void> {
+  private async retireAsync(adapter: IProviderAdapter, replacesFiles: boolean): Promise<void> {
     try {
-      await adapter.retireProgramsAsync?.();
+      await adapter.retireProgramsAsync?.(replacesFiles);
     }
     catch (error) {
       this.log?.write(Resources.formatProgramsNotClosed(adapter.descriptor.id, Resources.formatFailureKind(error)));

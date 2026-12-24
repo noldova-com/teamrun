@@ -69,7 +69,7 @@ export class OtherChatsFeed {
       imports: [HistoryComponent],
       providers: [...isPartOnly ? [] : part, { provide: ClockService, useValue: new FakeClock(OtherChatsFeed.start) }, provideMarkdown(),
         provideCodeHighlighting(), CodeHighlightingFixture.sharedShiki,
-        provideTimeFormats(() => signal(new TimeFormats(t => new TimeFormatService().time(t.getTime()))))]
+        provideTimeFormats(() => signal(new TimeFormats(t => new TimeFormatService().time(t.getTime()), t => new TimeFormatService().dateTime(t.getTime()))))]
     });
     if (isPartOnly)
       TestBed.overrideComponent(HistoryComponent, { add: { providers: part } });
@@ -391,6 +391,14 @@ export class OtherChatsFeed {
       [SampleData.detail(0, DetailKind.Text, text)], SampleData.provenance, createdAt, createdAt, createdAt, [], "lead", "Lead", [], null);
     this.messages[index] = finished;
     this.context.emit(EventName.MessageUpdated, finished.toJson());
+    await this.view.settleAsync();
+  }
+
+  public async answerWaitingAsync(from: number): Promise<void> {
+    for (const waiting of this.messages.slice(from).filter(t => t.status === MessageStatus.Pending)) {
+      this.put(waiting.sequence, Required.of(waiting.inReplyTo), [SampleData.detail(0, DetailKind.Text, "Read.")], MessageStatus.Completed, 10);
+      this.context.emit(EventName.MessageUpdated, this.messageAt(waiting.sequence).toJson());
+    }
     await this.view.settleAsync();
   }
 
