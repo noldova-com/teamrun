@@ -218,7 +218,8 @@ describe("HistoryComponent with the words of messages that wait for their turn",
         wrong.push(`${String(width)}px: ${time.innerText}, ${String(words.right)} to ${String(stop.left)}`);
     }
 
-    expect([wrong, Required.of(feed.all(".work-head .sent-toggle")[0]).innerText.trim()]).toEqual([[], expect.stringMatching(narrowest === 240 ? /^working for \S+$/u : /working for \S+$/u)]);
+    const said = narrowest === 240 ? /^working for \S+$/u : /working for \S+$/u;
+    expect([wrong, Required.of(feed.all(".work-head .sent-toggle")[0]).innerText.trim()]).toEqual([[], expect.stringMatching(said)]);
   });
 
   it("reads the word once, on the row and not on its Remove", async () => {
