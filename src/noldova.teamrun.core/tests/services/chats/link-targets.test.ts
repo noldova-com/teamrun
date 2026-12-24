@@ -159,6 +159,8 @@ export class LinkTargetsTests {
     symlinkSync(share, join(root, "far"), "junction");
     symlinkSync(join(root, "near", "pages"), join(folder, "pages"), "junction");
     symlinkSync(join(root, "far", "plans"), join(folder, "plans"), "junction");
+    writeFileSync(join(root, "site", "notes.txt"), "notes");
+    symlinkSync(join(root, "near", "notes.txt"), join(folder, "notes"), "junction");
     symlinkSync(join(root, "near", "old"), join(folder, "gone"), "junction");
     symlinkSync(join(folder, "second"), join(folder, "first"), "junction");
     symlinkSync(join(folder, "first"), join(folder, "second"), "junction");
@@ -167,6 +169,7 @@ export class LinkTargetsTests {
     const links = new LinkTargets("darwin", mounts);
 
     Assert.areEqual(`${join(root, "near", "pages")}:Folder`, await LinkTargetsTests.findAsync(links, folder, "pages"));
+    Assert.areEqual(`${join(root, "near", "notes.txt")}:File`, await LinkTargetsTests.findAsync(links, folder, "notes"));
     Assert.areEqual(`${join(root, "far", "plans")}:Unknown`, await LinkTargetsTests.findAsync(links, folder, "plans"));
     Assert.areEqual(`${join(root, "near", "old")}:Gone`, await LinkTargetsTests.findAsync(links, folder, "gone"));
     Assert.areEqual(`${join(folder, "second")}:Unknown`, await LinkTargetsTests.findAsync(links, folder, "first"));
