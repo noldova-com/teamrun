@@ -7413,6 +7413,10 @@ export declare class Resources {
    */
   public static readonly sustainKindMissing: string;
   /**
+   * Why a teammate that work was handed to didn't start when its provider was deleted: `was deleted`.
+   */
+  public static readonly providerWasDeleted: string;
+  /**
    * The payload field that marks a reply's error as stopped at a usage limit, so the window shows its one stopped line; an earlier reply's Sustain
    * note with no entry left carries it too.
    */

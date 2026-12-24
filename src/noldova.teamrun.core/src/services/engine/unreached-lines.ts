@@ -51,7 +51,7 @@ export class UnreachedLines {
       return;
     const names = Resources.formatNames([...unreached, ...unstarted].map(t => t.name));
     const view = {
-      ...ChatWakes.taskViewOf(ProtocolResources.wakeUnreachedTask, names, null, null),
+      ...ChatWakes.taskViewOf(ProtocolResources.wakeUnreachedTask, names, unstarted.length === 0 ? null : ProtocolResources.wakeUnansweredEnd, null),
       [ProtocolResources.teammateNameField]: this.nameOf(reply),
       [Resources.unreachedIdsField]: unreached.map(t => t.teammateId)
     };

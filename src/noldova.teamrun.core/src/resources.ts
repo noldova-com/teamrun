@@ -1060,6 +1060,7 @@ export class Resources {
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
   public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
+  public static readonly providerWasDeleted: string = "was deleted";
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
@@ -1430,7 +1431,7 @@ export class Resources {
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly unreachedIdsField: string = "unreachedIds";
-  public static readonly unreachedNote: string = "Told that a line in its reply reached no one.";
+  public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([

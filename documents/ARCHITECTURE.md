@@ -1888,7 +1888,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A token's send starts teammates by the same rule, whether it comes from `send`, `teamrun_send_message` or `teamrun_message_report`; a person's message starts every teammate it names.
   A reply the person stopped, even after its answer arrived, starts no one, and it notes each teammate it addressed, as in "Stopped before handing off to Bob."
   A hand-off to a teammate whose provider can't answer starts no one, and the handing reply gets a note with the reason, as in "Bob didn't start: its provider is turned off."
+  The reasons are "is turned off", "is signed out", "was deleted" and "is of a kind TeamRun doesn't have" (`TeammateReplies.refusalOfAsync`).
   The teammate that handed the work over gets the same note once, through the `Unreached` wake, in one notice with any line that reached no one; the turn it starts gets no notice of its own.
+  Such a notice's `ending` is `unanswered`, and its line in the chat is then "Alice got no answer from Bob".
   A hand-off to a teammate with a reply queued in the chat that hasn't started yet joins that reply.
   The teammate answers once, its prompt closes with each hand-off it joined, and its own hand-offs count from the longest chain among them.
   The queued reply always comes after the handing one, so its transcript holds the handing reply.
