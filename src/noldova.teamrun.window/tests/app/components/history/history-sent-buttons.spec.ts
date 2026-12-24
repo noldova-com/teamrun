@@ -11,8 +11,10 @@ import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.proto
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { OwnedText } from "../../../fixtures/owned-text.fixture";
 import { PointerPath } from "../../../fixtures/pointer-path.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SentShape } from "../../../fixtures/sent-shape.fixture";
 import { StepsPointer } from "../../../fixtures/steps-pointer.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
@@ -33,11 +35,11 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
       .own("Back soon.", 4).put(5, "m4", [], pending, 4)],
     ["the chat's end", (feed, words) => feed.own("Go.", 0).reply("Done.", 0).own(words, 1)]
   ]);
-  const shapes = [
-    { shape: "a short message", words: short, width: "900px", size: String.empty },
-    { shape: "a long message", words: `${short} ${"It takes a while, so go on without me. ".repeat(12).trim()}`, width: "900px", size: String.empty },
-    { shape: "a narrow chat", words: short, width: "320px", size: String.empty },
-    { shape: "larger text", words: short, width: "900px", size: "24px" }
+  const shapes: readonly SentShape[] = [
+    new SentShape("a short message", short),
+    new SentShape("a long message", `${short} ${"It takes a while, so go on without me. ".repeat(12).trim()}`),
+    new SentShape("a narrow chat", short, "320px"),
+    new SentShape("larger text", short, "900px", "24px")
   ];
   let feed: OtherChatsFeed;
   let pointer: PointerPath;
@@ -80,7 +82,7 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     feed.release();
   });
 
-  describe.each(shapes)("in $shape", ({ words, width, size }) => {
+  describe.each(shapes)("in $name", ({ words, width, size }) => {
     it.each([...pairs.keys()])("holds them from the box down to their lower edge and along them, and takes a press on each, before %s", async name => {
       document.documentElement.style.fontSize = size;
       feed = Required.of(pairs.get(name))(new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, false), words);
@@ -110,28 +112,43 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     });
   });
 
-  it.each([
-    { name: "a reply", inside: [-2] },
-    { name: "a line of work", inside: [] },
-    { name: "another sent message", inside: [-2] }
-  ])("leaves the pointer to $name below them, and where it covers them while the pointer comes from there", async ({ name, inside }) => {
+  it.each(["a reply", "a line of work", "another sent message"])("leaves the pointer to %s below them, and where it covers them while the pointer comes from there", async name => {
     feed = Required.of(pairs.get(name))(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false), short);
     await openAsync();
     const row = footer().getBoundingClientRect();
+    const distances = name === "a line of work" ? [1] : [1, -2];
     const seen: boolean[] = [];
-    for (const distance of [1, ...inside]) {
+    for (const distance of distances) {
       await pointer.toAsync(row.left + row.width / 2, row.bottom + distance);
       seen.push(bubble().matches(":hover"));
     }
 
-    expect(seen).toEqual([1, ...inside].map(() => false));
+    expect(seen).toEqual(distances.map(() => false));
+  });
+
+  it.each(["a reply", "another sent message"])("leaves the pointer to %s below them after a press on one, once they're hidden again", async name => {
+    feed = Required.of(pairs.get(name))(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false), short);
+    await openAsync();
+    const copy = partOf(".nol-message-copy");
+    const target = copy.getBoundingClientRect();
+    const row = footer().getBoundingClientRect();
+    await goDownAsync(target.left + target.width / 2, partOf(".nol-message-content").getBoundingClientRect().bottom - 4, target.top + target.height / 2);
+    const pressed = await pointer.pressAsync();
+    await pointer.toAsync(target.left + target.width / 2, row.bottom + 4);
+    await Wait.until(() => expect(getComputedStyle(footer()).opacity).toBe("0"));
+    await pointer.toAsync(target.left + target.width / 2, row.bottom - 2);
+
+    expect([pressed, document.activeElement]).toEqual([copy, copy]);
+    expect([bubble().matches(":hover"), bubble().contains(pointer.hit())]).toEqual([false, false]);
   });
 
   it("shows only the buttons of the message under the pointer when one stands inside a reply that shares its buttons with the replies around it", async () => {
     feed = joined();
     await openAsync();
     const seen: unknown[] = [];
-    for (const [body, owner] of [["I look.", "m1"], ["I start.", "m1"], [short, "m3"], ["I go on.", "m2"], ["All done.", "m2"], [short, "m3"]] as const) {
+    const texts = [new OwnedText("I look.", "m1"), new OwnedText("I start.", "m1"), new OwnedText(short, "m3"), new OwnedText("I go on.", "m2"), new OwnedText("All done.", "m2"),
+      new OwnedText(short, "m3")];
+    for (const { text: body, owner } of texts) {
       await pointAtAsync(body);
       await feed.view.settleAsync();
       await Wait.until(() => expect(shown()).toEqual([owner]));

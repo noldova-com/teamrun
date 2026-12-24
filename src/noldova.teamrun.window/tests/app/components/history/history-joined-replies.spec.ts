@@ -753,10 +753,14 @@ describe("HistoryComponent with replies joined under one header", () => {
     const seen = (): readonly string[] => copies.filter(t => t.isConnected && StepsPointer.isSeen(t)).map(kindOf);
 
     expect(rowOf("m1").contains(steered)).toBe(true);
-    for (const [id, kind] of [["m4", "sent"], ["m3", "replies"], ["m2", "steered"], ["m3", "replies"]] as const) {
+    const pointAtAsync = async (id: string, kind: string): Promise<void> => {
       await userEvent.hover(Required.of(rowOf(id).querySelector(".nol-markdown-paragraph")));
       await Wait.until(() => expect(seen()).toEqual([kind]));
-    }
+    };
+    await pointAtAsync("m4", "sent");
+    await pointAtAsync("m3", "replies");
+    await pointAtAsync("m2", "steered");
+    await pointAtAsync("m3", "replies");
   });
 
   it("shows no Copy or Show stats and moves no text above while a joined reply is written, with Stop on the group's name row, and puts the one set back there once it ends", async () => {
