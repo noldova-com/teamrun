@@ -8,9 +8,11 @@
 
 import path from "node:path";
 
-import { type IRuntimePartContext, type OwnedProcess, ProcessRequest, SecretInput, UpdatePreparingException } from "@noldova/desktop.runtime";
+import {
+  type IRuntimePartContext, type LeftProgram, LeftProgramEnd, type OwnedProcess, ProcessRequest, SecretInput, UpdatePreparingException
+} from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { Resources as CoreResources } from "@noldova/teamrun.core";
+import { LeftWork, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
   type IProcessStarter, InvalidOperationException, type ProcessCommand, type ProcessOrigin, Resources as ProvidersResources, SharedMcpLauncher, StartedProcess
 } from "@noldova/teamrun.providers";
@@ -63,7 +65,12 @@ export class RuntimeProcessStarter implements IProcessStarter {
     started.attach(owned.processId, owned.input, owned.output, owned.errors, async () => {
       await owned.stopAsync();
     });
-    void owned.exited.then(exit => started.end(exit.code, exit.signal));
+    const left = owned.left.then(t => Object.isNull(t) ? null : RuntimeProcessStarter.leftOf(started, t));
+    void owned.exited.then(exit => started.end(exit.code, exit.signal, left));
+  }
+
+  private static leftOf(started: StartedProcess, left: LeftProgram): LeftWork {
+    return new LeftWork(left.ended.then(t => t === LeftProgramEnd.Ended), () => left.stopAsync(), read => started.onLateOutput(read));
   }
 
   private static refuse(started: StartedProcess, error: Error): void {

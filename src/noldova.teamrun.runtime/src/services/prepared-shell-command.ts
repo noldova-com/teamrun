@@ -29,7 +29,7 @@ export class PreparedShellCommand implements IPreparedCommand {
     const started = this.starter.start(this.shell, this.environment, directory, cancel.signal, directory);
     started.once(Resources.spawnEvent, () => cancel.release());
     started.once(Resources.errorEvent, () => cancel.release());
-    return { exited: PreparedShellCommand.follow(started, output), stopAsync: () => started.stopAsync() };
+    return { exited: PreparedShellCommand.follow(started, output), left: started.left, stopAsync: () => started.stopAsync() };
   }
 
   private static follow(started: StartedProcess, output: (text: string) => void): Promise<CommandExit> {

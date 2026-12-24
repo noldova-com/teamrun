@@ -28,6 +28,7 @@ describe("the approving page's Background tasks docs shot", () => {
       BackgroundTaskStatus.Running, null, new Date(now - 40_000).toISOString(), null, "", null, false, "Run the browser tests"),
     new BackgroundTask("t3", SampleData.conversation.id, "r1", "codex", "npm run dev", BackgroundTaskStatus.Running, null,
       new Date(now - 10_000).toISOString(), null, "Listening on http://localhost:5173\n")];
+  let shownTasks: readonly BackgroundTask[];
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
   let host: HTMLElement;
@@ -35,7 +36,8 @@ describe("the approving page's Background tasks docs shot", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
-    context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+    shownTasks = tasks;
+    context = SampleData.createContext().answer(MethodName.BackgroundTaskList, () => SampleData.tasks(shownTasks));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }] });
     fixture = TestBed.createComponent(BackgroundTasksViewComponent);
@@ -49,6 +51,25 @@ describe("the approving page's Background tasks docs shot", () => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
     vi.useRealTimers();
+  });
+
+  it("shows what a finished command left running, with its output and Stop, above the command under Finished, in light and dark", async () => {
+    const start = new Date(now - 40_000).toISOString();
+    shownTasks = [
+      new BackgroundTask("t1", SampleData.conversation.id, "r1", "local", "npm run dev &", BackgroundTaskStatus.Completed, 0, start,
+        new Date(now - 38_000).toISOString(), "Starting the server\n"),
+      new BackgroundTask("t2", SampleData.conversation.id, "r1", "local", "npm run dev &", BackgroundTaskStatus.Running, null, start, null,
+        "Listening on http://localhost:5173\n", null, false, null, null, true)];
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(host.querySelectorAll(".tasks-running .nol-tool-call-title")).toHaveLength(1));
+    host.querySelector<HTMLButtonElement>(".tasks-running .nol-tool-call-quiet-toggle")!.click();
+    host.querySelector<HTMLButtonElement>(".tasks-toggle")!.click();
+    await Wait.until(() => expect(host.querySelectorAll(".nol-tool-call-title")).toHaveLength(2));
+    await Wait.until(() => expect(host.textContent).toContain("Listening on http://localhost:5173"));
+    expect(host.querySelectorAll(".nol-tool-call-cancel")).toHaveLength(1);
+    await DocsShot.takeAsync("approving-left-program", host);
   });
 
   it("shows a running task named by what it's for beside one named by its command, above a finished one, in light and dark", async () => {

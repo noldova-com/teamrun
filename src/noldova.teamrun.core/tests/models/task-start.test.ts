@@ -38,6 +38,20 @@ export class TaskStartTests {
   }
 
   @TestMethod
+  public knowsWhichCommandLeftATaskAndSinceWhen(): void {
+    const since = "2026-12-24T10:00:00.000Z";
+    const left = TaskStart.leftBy("item-1", "npm start &", since, () => Promise.resolve(), "Start the server");
+    const own = new TaskStart("item-1", "npm start &", () => Promise.resolve());
+    const renamed = new TaskStart("item-2", "npm start &", () => Promise.resolve(), null, true, null, since);
+
+    Assert.areEqual(JSON.stringify([true, "item-1", since, "Start the server", null, true]),
+      JSON.stringify([left.isLeft, left.commandId, left.leftSince, left.description, left.subAgentId, left.hasOwnStop]));
+    Assert.areEqual(JSON.stringify([false, "item-1", null]), JSON.stringify([own.isLeft, own.commandId, own.leftSince]));
+    Assert.areNotEqual(own.taskId, left.taskId);
+    Assert.areEqual(JSON.stringify([true, "item-2"]), JSON.stringify([renamed.isLeft, renamed.commandId]));
+  }
+
+  @TestMethod
   public rejectsABlankIdOrCommand(): void {
     Assert.areEqual("taskId", Assert.throws(() => new TaskStart(" ", "npm run dev", () => Promise.resolve()), ArgumentException).parameterName);
     Assert.areEqual("command", Assert.throws(() => new TaskStart("item-1", String.empty, () => Promise.resolve()), ArgumentException).parameterName);
