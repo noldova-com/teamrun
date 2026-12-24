@@ -18,6 +18,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { RecordingWindowPartContext } from "../../../fixtures/recording-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SelectionOutsideCase } from "../../../fixtures/selection-outside-case.fixture";
+import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("QuoteButtonComponent", () => {
@@ -76,9 +77,9 @@ describe("QuoteButtonComponent", () => {
   });
 
   describe.each([
-    { look: "light", mode: ThemeMode.Light, forcedColors: "none" },
-    { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
-    { look: "forced colors", mode: ThemeMode.Dark, forcedColors: "active" }
+    new ThemeCase("light", ThemeMode.Light, "none"),
+    new ThemeCase("dark", ThemeMode.Dark, "none"),
+    new ThemeCase("forced colors", ThemeMode.Dark, "active")
   ])("in $look", ({ mode, forcedColors }) => {
     beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
 
@@ -92,7 +93,7 @@ describe("QuoteButtonComponent", () => {
       const pressed = Required.of(button());
       const surface = Required.of(pressed.parentElement);
       pressed.dataset["nolState"] = state;
-      const [front, back] = [pressed, surface].map(t => t.getBoundingClientRect());
+      const [front, back] = [pressed, surface].map(t => t.getBoundingClientRect().toJSON());
 
       expect(getComputedStyle(surface).backgroundColor).toMatch(/^rgb\(/);
       expect(back).toEqual(front);
