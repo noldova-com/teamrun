@@ -6613,13 +6613,18 @@ export declare class Resources {
    * commit is slow.
    */
   public static readonly reclaimStepGrowth: number;
-  /** The longest a reclaim's step ever aims to hold the runtime's thread, in milliseconds, since a person feels a longer one. */
-  public static readonly reclaimStepLimit: number;
   /**
-   * How many times in a row `StepSize` keeps the smallest size before it tries a larger one again, since the disk may have been slow for just one
-   * step when it last did.
+   * The longest a reclaim's step aims to hold the runtime's thread, in milliseconds, since a person feels a longer one. Where the commit alone takes
+   * nearly that long or longer, the step's own work may add `reclaimStepMilliseconds` to it, which hardly lengthens the step.
    */
-  public static readonly reclaimSmallestSteps: number;
+  public static readonly reclaimStepLimit: number;
+  /** What an earlier step still counts for `StepSize` with each step after it. */
+  public static readonly reclaimStepMemory: number;
+  /**
+   * How far apart the sizes of the remembered steps must be to tell the commit's time from the work's: their variance over the square of their
+   * mean.
+   */
+  public static readonly reclaimStepSpread: number;
   /**
    * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
@@ -11826,10 +11831,9 @@ export declare class StepPace {
    * @param smallest The least a step may be, so a disk whose commit alone takes longer than that doesn't shrink the steps to nothing.
    * @param largest The most a step may be.
    * @param milliseconds How long the last step took.
-   * @param aim How long the next one should take, `Resources.reclaimStepMilliseconds` by default.
    * @returns At least the smallest, at most twice the last size and at most the largest.
    */
-  public static next(size: number, smallest: number, largest: number, milliseconds: number, aim?: number): number;
+  public static next(size: number, smallest: number, largest: number, milliseconds: number): number;
 
   /**
    * Lets the event loop turn, so waiting requests run before the next step.
@@ -11864,10 +11868,10 @@ export declare class StepPace {
 }
 
 /**
- * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`, or for up to
- * `Resources.reclaimStepGrowth` times what the commit takes when that is longer, never more than `Resources.reclaimStepLimit`: on a disk whose commit
- * is slow, a smaller step ends no sooner, so the steps grow. Where the work itself is slow, or the commit alone takes longer than the limit, the
- * steps stay small.
+ * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`. On a disk whose commit is slow, a
+ * smaller step ends no sooner, so there it may take `Resources.reclaimStepGrowth` times as long as the commit, up to `Resources.reclaimStepLimit`,
+ * or `Resources.reclaimStepMilliseconds` longer than a commit that alone takes about that limit. Where the work itself is slow, the steps stay
+ * small.
  */
 export declare class StepSize {
   /**
@@ -11880,9 +11884,9 @@ export declare class StepSize {
   public get value(): number;
 
   /**
-   * Sizes the next step by the last one's time. The last step of another size tells how much of that time is the commit's: what is left once
-   * each unit's share, the difference of the two times over the difference of the two sizes, is taken off. Without such a step, as at the start
-   * and once it kept the smallest size `Resources.reclaimSmallestSteps` times in a row, the whole time counts as the commit's, so a larger step is tried.
+   * Sizes the next step, at most twice the last one, by the line through the last steps' sizes and times, on which a later step counts more: where it
+   * starts is the commit's time, and how it rises is the time of each unit of work. While the sizes are too close to each other for that, a
+   * larger one is tried, or half the size when a large step took longer than `Resources.reclaimStepLimit`.
    * @param milliseconds How long the step of the current size took.
    */
   public update(milliseconds: number): void;

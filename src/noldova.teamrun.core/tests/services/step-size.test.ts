@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, StepSize } from "@noldova/teamrun.core";
 
 @TestClass
 export class StepSizeTests {
   private static readonly SMALLEST: number = 16;
   private static readonly LARGEST: number = 1_024;
-  private static readonly STEPS: number = 40;
+  private static readonly STEPS: number = 60;
   private static readonly SLOW_PAGE: number = 3.4;
 
   private static run(size: StepSize, timeOf: (value: number) => number): readonly number[] {
@@ -26,11 +26,11 @@ export class StepSizeTests {
 
   private static assertStaysSmall(timeOf: (value: number) => number): void {
     const sizes = StepSizeTests.run(new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST), timeOf);
-    const settled = sizes.slice(3);
+    const settled = sizes.slice(4);
     const larger = settled.filter(t => t > StepSizeTests.SMALLEST);
 
-    Assert.isTrue(larger.length > 0 && larger.length <= settled.length / Resources.reclaimSmallestSteps, sizes.join());
-    Assert.isTrue(larger.every(t => t * StepSizeTests.SLOW_PAGE <= Resources.reclaimStepLimit), sizes.join());
+    Assert.isTrue(larger.length > 0 && larger.length < settled.length / 5, sizes.join());
+    Assert.isTrue(larger.every(t => t <= StepSizeTests.SMALLEST + 2), sizes.join());
   }
 
   @TestMethod
@@ -41,31 +41,27 @@ export class StepSizeTests {
   }
 
   @TestMethod
-  public growsToTheLargestWhereEveryStepHasTheSameSlowCommit(): void {
-    const size = new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST);
+  @TestData(40)
+  @TestData(60)
+  @TestData(200)
+  public growsToTheLargestWhereEveryStepHasTheSameSlowCommit(commit: number): void {
+    const sizes = StepSizeTests.run(new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST), () => commit);
 
-    const sizes = StepSizeTests.run(size, () => 40);
-
-    Assert.areEqual("16,24,36,54,81", sizes.slice(0, 5).join());
-    Assert.areEqual(StepSizeTests.LARGEST, size.value, sizes.join());
+    Assert.isTrue(sizes.slice(0, 10).includes(StepSizeTests.LARGEST), sizes.join());
+    Assert.isTrue(sizes.slice(10).filter(t => t === StepSizeTests.LARGEST).length >= 45, sizes.join());
   }
 
   @TestMethod
-  public staysAtTheSmallestWhereTheCommitAloneTakesLongerThanTheLimit(): void {
-    const sizes = StepSizeTests.run(new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST), () => Resources.reclaimStepLimit + 20);
+  @TestData(30, 60)
+  @TestData(60, 70)
+  @TestData(200, 210)
+  public growsOnlyTillAStepsOwnWorkFillsTheLimitOrAddsALittleToALongerCommit(commit: number, limit: number): void {
+    const timeOf = (value: number): number => commit + value * 0.05;
 
-    Assert.isTrue(sizes.every(t => t === StepSizeTests.SMALLEST), sizes.join());
-  }
+    const sizes = StepSizeTests.run(new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST), timeOf);
 
-  @TestMethod
-  public growsOnlyTillAStepWithASlowCommitTakesAsLongAsTheLimit(): void {
-    const timeOf = (value: number): number => 30 + value * 0.5;
-    const size = new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST);
-
-    const sizes = StepSizeTests.run(size, timeOf);
-
-    Assert.isTrue(sizes.every(t => timeOf(t) <= Resources.reclaimStepLimit), sizes.join());
-    Assert.isTrue(size.value > 50, sizes.join());
+    Assert.isTrue(sizes.every(t => timeOf(t) <= limit + 5), sizes.join());
+    Assert.isTrue(sizes.some(t => timeOf(t) >= limit - 1), sizes.join());
   }
 
   @TestMethod
@@ -75,7 +71,8 @@ export class StepSizeTests {
 
     const sizes = StepSizeTests.run(size, timeOf);
 
-    Assert.areEqual(Resources.reclaimStepMilliseconds, timeOf(size.value), sizes.join());
+    Assert.isTrue(sizes.every(t => timeOf(t) <= Resources.reclaimStepMilliseconds * 2), sizes.join());
+    Assert.isTrue(sizes.filter(t => timeOf(t) === Resources.reclaimStepMilliseconds).length >= 50, sizes.join());
   }
 
   @TestMethod
@@ -101,15 +98,12 @@ export class StepSizeTests {
   }
 
   @TestMethod
-  public followsADiskThatGetsSlowerInItsCommitAndThenInItsWork(): void {
+  public shrinksAtOnceWhenTheWorkOfLargeStepsTurnsSlow(): void {
     const size = new StepSize(StepSizeTests.SMALLEST, StepSizeTests.LARGEST);
     StepSizeTests.run(size, () => 1);
 
-    const slowCommit = StepSizeTests.run(size, () => 40);
-    const grown = size.value;
-    const slowWork = StepSizeTests.run(size, value => value * 0.25);
+    const sizes = StepSizeTests.run(size, value => value * 0.25);
 
-    Assert.areEqual(StepSizeTests.LARGEST, grown, slowCommit.join());
-    Assert.areEqual(40, size.value, slowWork.join());
+    Assert.areEqual("1024,512,40,40", sizes.slice(0, 4).join());
   }
 }

@@ -20,9 +20,8 @@ export class StepPace {
     this.clock = clock;
   }
 
-  public static next(size: number, smallest: number, largest: number, milliseconds: number,
-    aim: number = Resources.reclaimStepMilliseconds): number {
-    return Math.max(smallest, Math.min(size * 2, largest, Math.floor(size * aim / Math.max(milliseconds, 1))));
+  public static next(size: number, smallest: number, largest: number, milliseconds: number): number {
+    return Math.max(smallest, Math.min(size * 2, largest, Math.floor(size * Resources.reclaimStepMilliseconds / Math.max(milliseconds, 1))));
   }
 
   public static yieldAsync(): Promise<void> {

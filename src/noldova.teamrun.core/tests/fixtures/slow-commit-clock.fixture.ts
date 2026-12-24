@@ -9,7 +9,7 @@
 import type { IClock } from "@noldova/teamrun.core";
 
 export class SlowCommitClock implements IClock {
-  private static readonly COMMIT: number = 40;
+  private static readonly COMMIT: number = 60;
   private time: number = 0;
 
   public now(): number {
