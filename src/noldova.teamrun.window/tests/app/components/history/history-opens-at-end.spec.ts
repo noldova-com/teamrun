@@ -10,7 +10,6 @@ import { ChatSearchHit, DetailKind, MessageStatus, MethodName, PersonFlag, Waiti
 
 import { ReadingPosition } from "../../../../src/app/models/reading-position";
 import { ConversationActions } from "../../../../src/app/services/conversation-actions";
-import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OpeningFrames } from "../../../fixtures/opening-frames.fixture";
@@ -100,20 +99,31 @@ describe("HistoryComponent with a very long last reply", () => {
       });
     }
 
-  it("begins the reply at its end when only a reply that has just begun, and shows nothing yet, stands below it", async () => {
-    feed.reply(long, 0).replyWith([], 0, MessageStatus.Running);
-    const reply = new OpeningFrames(feed.view, "m1");
-    let began = false;
+  for (const status of [MessageStatus.Pending, MessageStatus.Running])
+    it(`begins the reply at its end when only a reply that has just begun stands below it, when the chat opens for the first time and again (${status})`, async () => {
+      feed.reply(long, 0).replyWith([], 0, status);
+      const reply = new OpeningFrames(feed.view, "m1");
+      for (const open of [() => feed.openAsync(), () => feed.reopenAsync()]) {
+        const frames = await reply.recordAsync(async () => {
+          await open();
+          await wholeAsync(reply);
+        });
 
-    await reply.recordAsync(async () => {
-      const opened = feed.openAsync();
-      await Wait.until(() => expect(reply.beginsAtEnd()).toBe(true));
-      began = true;
-      await opened;
+        expect(Required.of(frames[0]).paragraphs).toBeLessThan(count);
+        expect(reply.beginsAtEnd()).toBe(true);
+      }
+    });
+
+  it("draws the reply whole at once when a reply that already shows something stands below it", async () => {
+    feed.reply(long, 0).replyWith([SampleData.detail(0, DetailKind.Text, "On it.")], 0, MessageStatus.Running);
+    const reply = new OpeningFrames(feed.view, "m1");
+
+    const frames = await reply.recordAsync(async () => {
+      await feed.openAsync();
       await wholeAsync(reply);
     });
 
-    expect([began, feed.view.element().querySelector('[data-message-id="m2"]')?.classList.contains(Resources.blankRowClass)]).toEqual([true, true]);
+    expect(new Set(frames.map(t => t.paragraphs))).toEqual(new Set([count]));
   });
 
   it("draws a long reply above the last one whole at once", async () => {

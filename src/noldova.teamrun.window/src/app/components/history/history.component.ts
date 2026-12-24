@@ -119,7 +119,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly lastRowId: Signal<string | undefined> = computed(() => this.rows()?.lastShownWhere(t => this.isPassedOver(t)));
   protected readonly rowOpenedAtEnd: Signal<string | undefined> = computed(() =>
     this.isOpening() && this.isReaderAtEnd() && !this.opensAtMessage()
-      ? this.rows()?.lastShownWhere(t => this.isPassedOver(t), this.openingLength()) : undefined);
+      ? this.rows()?.lastShownWhere(t => this.isPassedOver(t) || this.hasJustBegun(t), this.openingLength()) : undefined);
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
   protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
@@ -350,6 +350,11 @@ export class HistoryComponent implements IRowReveal {
 
   private isPassedOver(id: string): boolean {
     return this.groupActivity.isBlank(id) || this.isFoldedAway(id);
+  }
+
+  private hasJustBegun(id: string): boolean {
+    const message = this.rows()?.source.find(id);
+    return !Object.isNullOrUndefined(message) && this.formatter.isActive(message) && message.details.length === 0 && !message.hasEarlierDetails;
   }
 
   private isFoldedAway(id: string): boolean {
