@@ -113,8 +113,8 @@ TeamRun asks before it replaces, detaches or removes a folder, and deletes nothi
 A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
 A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.
 
-A teammate can also ask to add a folder to a chat or to open one as a project.
-On Windows, when that folder is on a network share that holds none of the chat's folders, TeamRun looks at it only after you allow the request.
+A teammate can also ask to attach or add a folder to a chat, or to open one as a project.
+On Windows, when that folder is on a network share that holds none of the folders of the chat the teammate asks from, TeamRun looks at it only after you allow the request.
 The same goes for a folder that a link or a mapped drive leads to there.
 
 ## Checkpoints
@@ -133,7 +133,7 @@ The **Edited files** panel shows them for the whole chat.
 - A command that ran in a folder outside the chat's folder gets a note that changes made there aren't listed.
 - On Windows, TeamRun doesn't look at a file that a tool names on a network share, unless the share also holds one of the chat's folders.
   That also holds for a file that a link or a mapped drive leads to there.
-  The reply then says the list is incomplete.
+  When a command names such a file, the reply says the list is incomplete.
 
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.
