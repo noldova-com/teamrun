@@ -203,8 +203,9 @@ export class MissingValuesRepairTests {
     const chat = await host.createChatAsync(project);
     const payload = { changes: [{ path: "api/a.ts", kind: "update", diff: MissingValuesRepairTests.SHARED }] };
     for (const sequence of [1, 2])
-      await host.messages.insertAsync(MissingValuesRepairTests.replyOf(chat.id, sequence, "wrote", payload));
+      await host.messages.insertAsync(MissingValuesRepairTests.replyOf(chat.id, sequence, "wrote", payload, DetailKind.FileChange));
     await host.context.messageShortening.whenEndedAsync();
+    const whole = (await host.messages.listWrittenFoldersAsync(chat.id, null)).folders;
     const kept = await MissingValuesRepairTests.readContentsAsync(host);
     await MissingValuesRepairTests.keepAsync(host);
     await MissingValuesRepairTests.runAsync(host, MissingValuesRepairTests.loseAll);
@@ -217,6 +218,7 @@ export class MissingValuesRepairTests {
     await host.context.bringBackValuesAsync(missing, MissingValuesRepairTests.sourceOf(kept), MissingValuesRepairTests.signal);
     const found = (await Promise.all(["reply-1", "reply-2"].map(t => host.messages.listWrittenFoldersAsync(chat.id, t)))).map(t => t.folders.join());
 
+    Assert.areEqual(join(project.rootPath, "api"), whole.join());
     Assert.areEqual("", without.join());
     Assert.areEqual("reply-1 []|reply-2 []", lost.replaceAll("\n", "|"));
     Assert.areEqual([1, 2].map(() => join(project.rootPath, "api")).join(), found.join());
@@ -311,9 +313,9 @@ export class MissingValuesRepairTests {
     return StoredValues.restored(hash, state === "other" ? kept.get(other ?? "") ?? "" : state);
   }
 
-  private static replyOf(chatId: string, sequence: number, text: string, payload: JsonValue): Message {
+  private static replyOf(chatId: string, sequence: number, text: string, payload: JsonValue, kind: DetailKind = DetailKind.Command): Message {
     return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Command, text, payload, "t")],
+      [new MessageDetail(0, kind, text, payload, "t")],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t");
   }
 
