@@ -12,6 +12,40 @@ It opens any public site, as any browser does.
 
 ![A chat with its Browser page open in a tab of its own, Trail conditions, and the reply's Browser steps open](/screenshots/browser-chat-page.png)
 
+### Search from the address field
+
+Type words instead of an address and press Enter: TeamRun searches for them with DuckDuckGo, or with the engine you choose under **Search engine** in Settings, on the **Browser** page.
+As you type, a list under the field shows what Enter does and the open pages that match; choose a page to go to its tab.
+
+A search from the chat's Browser page, or from a tab a teammate is using, opens in a new tab of your own.
+Teammates can't see that tab unless you share it, and a search adds no site to those they may open.
+A site you open from the results can receive your words in its address, so a teammate who may read that site later can see them there.
+
+**Suggestions from the search engine**, on the same Settings page, adds the engine's own suggestions to the list.
+It's off until you turn it on, since it sends what you type to the engine while you type.
+[Privacy and network](privacy.md#addresses-teamrun-connects-to-when-you-ask) says what is sent.
+
+### Download a file
+
+A tab of your own downloads files: press a download link, and a Downloads button appears beside the address field.
+Its list shows each file, newest first:
+
+- while a file downloads, you can pause, resume or cancel it;
+- once it's done, **Open** opens it and **Show in folder** shows where it is; a program or script isn't opened from the list;
+- if the connection breaks, the list says so and offers **Resume**.
+
+When a page starts a download you didn't press for, it waits in the list until you choose **Download** or **Cancel**.
+
+Files go to your system's downloads folder.
+To choose a place each time, turn on **Ask where to save each file** in Settings, on the **Browser** page.
+
+**Clear the list** takes the finished rows out and keeps the files.
+The list belongs to its window and is gone once the window closes.
+If you quit while a file downloads, TeamRun asks first.
+
+Teammates never download files, and the chat's Browser page doesn't either.
+In a tab you share, downloads stop working once a teammate acts there, for you too, until you take over the tab.
+
 ### Follow a link yourself
 
 When you follow a link inside the Browser page, the site opens and joins the workspace's allowed sites if it isn't there already.

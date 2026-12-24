@@ -36,6 +36,7 @@ import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
+import { OrderedWork } from "../ordered-work.js";
 import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
 import { MessagePagesReader } from "./message-pages.reader.js";
@@ -48,12 +49,15 @@ export class MessagesService implements IMessagesService {
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
+  private readonly pace: StepPace;
+  private readonly folderReads: OrderedWork = new OrderedWork();
   private held: HeldContent | null = null;
   private heldCut: HeldCut | null = null;
   private writes: number = 0;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, pace: StepPace = new StepPace()) {
     this.context = context;
+    this.pace = pace;
     this.table = context.messageTable;
     this.pages = new MessagePagesReader(context);
   }
@@ -376,20 +380,46 @@ export class MessagesService implements IMessagesService {
     return new TeammateWork(teammateId, ordered[0] ?? null, ordered, [...documents.values()].slice(0, Resources.teammateDocumentLimit));
   }
 
-  public async listWrittenFoldersAsync(chatId: string, messageId: string | null): Promise<ChatWrittenFolders> {
-    const query = Object.isNull(messageId) ? new MessageQuery(Resources.selectChatWrittenReplies, [chatId], MessageReach.ofChat(chatId))
-      : new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
+  public async listWrittenFoldersAsync(chatId: string, messageId: string | null, isShown: boolean = false): Promise<ChatWrittenFolders> {
     const folders = new Set<string>();
-    for (const record of await this.table.queryAsync(query))
-      for (const detail of this.table.reader.readDetails(record))
-        for (const edit of MessagesService.fileChanges.editsIn([detail]))
-          for (const file of [...edit.earlierPaths, edit.path]) {
-            const folder = path.dirname(path.resolve(this.folderOf(record), file));
-            folders.delete(folder);
-            folders.add(folder);
-          }
-
+    if (Object.isNull(messageId))
+      await this.folderReads.runAsync(() => this.addChatFoldersAsync(chatId, folders), isShown);
+    else {
+      const query = new MessageQuery(Resources.selectChatWrittenReply, [chatId, messageId], MessageReach.ofMessage(messageId));
+      this.addWrittenFolders(await this.table.queryAsync(query), folders);
+    }
     return new ChatWrittenFolders([...folders]);
+  }
+
+  private async addChatFoldersAsync(chatId: string, folders: Set<string>): Promise<void> {
+    let after = -1;
+    let replies = Resources.firstWrittenStepReplies;
+    for (;;) {
+      let started = 0;
+      const query = new MessageQuery(Resources.selectChatWrittenReplies, [chatId, after, replies], MessageReach.ofChat(chatId));
+      const records = await this.table.readInTransactionAsync(t => {
+        started = performance.now();
+        return this.table.queryAsync(query, t);
+      });
+      this.addWrittenFolders(records, folders);
+      const elapsed = performance.now() - started;
+      await this.pace.shareAsync(elapsed);
+      const last = records.at(-1);
+      if (Object.isUndefined(last) || records.length < replies)
+        return;
+      after = last.readInteger(Resources.sequenceColumn);
+      replies = StepPace.next(replies, Resources.firstWrittenStepReplies, Resources.maximumWrittenStepReplies, elapsed);
+    }
+  }
+
+  private addWrittenFolders(records: readonly DataRecord[], folders: Set<string>): void {
+    for (const record of records)
+      for (const detail of this.table.reader.readDetails(record))
+        for (const file of MessagesService.fileChanges.pathsIn([detail])) {
+          const folder = path.dirname(path.resolve(this.folderOf(record), file));
+          folders.delete(folder);
+          folders.add(folder);
+        }
   }
 
   private static filesLeftBy(edits: readonly FileEdit[], folder: string): ReadonlyMap<string, boolean> {

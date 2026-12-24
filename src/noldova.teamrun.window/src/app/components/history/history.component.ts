@@ -7,15 +7,15 @@
  */
 
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, EnvironmentInjector, forwardRef, inject, Injector, input, type InputSignal, type Signal,
-  signal, untracked, viewChild, type WritableSignal
+  afterNextRender, Component, type ComponentRef, computed, createComponent, DestroyRef, effect, ElementRef, EnvironmentInjector, forwardRef, inject, Injector,
+  input, type InputSignal, runInInjectionContext, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition, VirtualRowDirective,
-  VirtualRowEndDirective
+  ButtonComponent, ButtonVariant, type IVirtualRowContext, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition,
+  VirtualRowDirective, VirtualRowEndDirective, VirtualRowLight
 } from "@noldova/ui.components.angular";
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
@@ -31,6 +31,7 @@ import { ReplyGroups } from "../../models/reply-groups";
 import { RequestFocus } from "../../models/request-focus";
 import { RequestReads } from "../../models/request-reads";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { RowClass } from "../../models/row-class";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
 import { SourceLabels } from "../../models/source-labels";
@@ -49,8 +50,12 @@ import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
+import { LightRowsService } from "../../services/light-rows.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
+import { HistoryWarmUpComponent } from "../history-warm-up/history-warm-up.component";
+import { LightMessageRow } from "../history-message/light-message-row";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
@@ -65,7 +70,7 @@ import { WorkLineComponent } from "../work-line/work-line.component";
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
-  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService,
+  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService, LightRowsService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   host: { "class": "nol-type-scope" },
   templateUrl: "./history.component.html",
@@ -81,6 +86,9 @@ export class HistoryComponent implements IRowReveal {
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
+  private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
+  private readonly lightRows: LightRowsService = inject(LightRowsService);
+  private samples: readonly ComponentRef<unknown>[] = [];
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
   private rowWait: AbortController = new AbortController();
@@ -139,6 +147,8 @@ export class HistoryComponent implements IRowReveal {
     return (source?.held ?? []).map(t => WaitingNote.of(t)).filter(t => !Object.isNull(t));
   }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t.messageId === b[index]?.messageId && t.chatId === b[index]?.chatId) });
   protected readonly otherNoteOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.teamRunNoteOf(item);
+  protected readonly lightRowOf: (context: IVirtualRowContext<Message>) => VirtualRowLight | null = (context: IVirtualRowContext<Message>) =>
+    untracked(() => this.drawLight(context));
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly headerGroups: WritableSignal<HeaderGroups | null> = signal(null);
   protected readonly groupActivity: GroupActivityService = inject(GroupActivityService);
@@ -154,8 +164,12 @@ export class HistoryComponent implements IRowReveal {
         onCleanup(untracked(() => this.store.showConversation(id)));
     });
     const destroyRef = inject(DestroyRef);
-    destroyRef.onDestroy(() => this.endFlash());
-    inject(HistoryWarmUpService).schedule(inject(EnvironmentInjector), this.injector, destroyRef);
+    destroyRef.onDestroy(() => {
+      this.endFlash();
+      this.samples.forEach(t => t.destroy());
+    });
+    this.lightRows.watch(this.host);
+    inject(HistoryWarmUpService).schedule(this.environment, this.injector, destroyRef);
     effect(() => {
       const id = this.chatId();
       untracked(() => this.tasks.watch(id));
@@ -262,6 +276,19 @@ export class HistoryComponent implements IRowReveal {
     approached.set(Object.isNull(message) ? null : message.getAttribute(Resources.messageIdAttribute));
   }
 
+  protected placeOf(item: Message, rows: SourceRows, previousEnd: string | null): readonly string[] {
+    const after = this.runBelow(item, rows);
+    return RowClass.namesOf([
+      new RowClass(Resources.lastRowRowClass, item.id === this.lastRowId()),
+      new RowClass(Resources.afterLineRowClass, !Object.isNull(previousEnd)),
+      new RowClass(Resources.afterWorkRowClass, this.isAfterWork(item, rows)),
+      new RowClass(Resources.beforeWorkRowClass, !Object.isNull(after)),
+      new RowClass(Resources.beforeWaitingRowClass, !Object.isNull(after) && rows.work.showsOnlyWaiting(after)),
+      new RowClass(Resources.beforeOwnLineRowClass, !Object.isNull(after) && this.headerGroups()?.spans(after) !== true),
+      new RowClass(Resources.beforeBoxRowClass, this.isBeforeBox(item, rows))
+    ]);
+  }
+
   protected isAfterWork(item: Message, rows: SourceRows): boolean {
     const run = rows.work.runBefore(item);
     return !Object.isNull(run) && this.nameFolds()?.hidesLine(run) !== true;
@@ -278,6 +305,37 @@ export class HistoryComponent implements IRowReveal {
   protected runBelow(item: Message, rows: SourceRows): WorkRun | null {
     const run = rows.work.runAfter(item);
     return Object.isNull(run) || this.nameFolds()?.hidesLine(run) === true ? null : run;
+  }
+
+  private drawLight({ $implicit: item, labelId, previousEnd }: IVirtualRowContext<Message>): VirtualRowLight | null {
+    const rows = this.rows();
+    if (Object.isNull(rows) || item.id === this.lastRowId() || item.id === this.flashRowId() || !this.isMessageRow(item, rows))
+      return null;
+    const row = runInInjectionContext(this.injector, () => new LightMessageRow(this.shownOf(item), this.groups, this.headerGroups, this.nameFolds, this.rows,
+      this.noteRows, this.isReaderAtEnd));
+    const look = row.look();
+    const element = Object.isNull(look) ? null : this.lightRows.draw(look, labelId, this.placeOf(item, rows, previousEnd));
+    if (Object.isNull(element))
+      return null;
+    if (this.samples.length === 0)
+      this.samples = this.createSamples();
+    return new VirtualRowLight(element, row.end);
+  }
+
+  private isMessageRow(item: Message, rows: SourceRows): boolean {
+    return [rows.workLineOf(item), this.usageHandOffOf(item), this.sessionResetOf(item), this.memberSettingsOf(item), this.sessionCompactedOf(item),
+      this.waitingOf(item), this.wakeOf(item), this.chatReplyOf(item), this.otherNoteOf(item)].every(t => Object.isNull(t));
+  }
+
+  private createSamples(): readonly ComponentRef<unknown>[] {
+    const place = { environmentInjector: this.environment, elementInjector: this.injector };
+    const chat = createComponent(HistoryWarmUpComponent, place);
+    const card = createComponent(EditedFilesComponent, place);
+    card.setInput(Resources.editsInput, []);
+    const samples = [chat, card];
+    for (const sample of samples)
+      sample.changeDetectorRef.detectChanges();
+    return samples;
   }
 
   private isFoldedAway(id: string): boolean {

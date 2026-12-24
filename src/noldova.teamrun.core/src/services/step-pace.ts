@@ -32,6 +32,10 @@ export class StepPace {
     signal.throwIfAborted();
   }
 
+  public async shareAsync(milliseconds: number): Promise<void> {
+    await this.timer.delayAsync(Math.min(Math.ceil(milliseconds), Resources.sharedPauseLimit), new AbortController().signal);
+  }
+
   public async restAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
     try {
       await this.timer.delayAsync(Math.min(Math.ceil(milliseconds * Resources.reclaimRestFactor), Resources.reclaimRestLimit), signal);

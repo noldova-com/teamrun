@@ -47,6 +47,51 @@ export class Resources {
   public static readonly lastSlashPattern: RegExp = /\/$/u;
   public static readonly headingSelector: string = ".sent-toggle";
   public static readonly nameTextClass: string = "name-text";
+  public static readonly inlineRowClass: string = "inline";
+  public static readonly columnRowClass: string = "nol-teamrun-column";
+  public static readonly fromPersonRowClass: string = "from-person";
+  public static readonly emptyReplyShownRowClass: string = "empty-reply-shown";
+  public static readonly blankRowClass: string = "blank";
+  public static readonly followsTextRowClass: string = "follows-text";
+  public static readonly isFollowedRowClass: string = "is-followed";
+  public static readonly nameOnlyRowClass: string = "name-only";
+  public static readonly inWorkLineRowClass: string = "in-work-line";
+  public static readonly endsFoldedRowClass: string = "ends-folded";
+  public static readonly holdsToolsOnlyRowClass: string = "holds-tools-only";
+  public static readonly endsPartRowClass: string = "ends-part";
+  public static readonly nameActiveRowClass: string = "name-active";
+  public static readonly waitsForTurnRowClass: string = "waits-for-turn";
+  public static readonly foldsLineRowClass: string = "folds-line";
+  public static readonly yieldsTimeRowClass: string = "yields-time";
+  public static readonly lastRowRowClass: string = "last-row";
+  public static readonly afterLineRowClass: string = "after-line";
+  public static readonly afterWorkRowClass: string = "after-work";
+  public static readonly beforeWorkRowClass: string = "before-work";
+  public static readonly beforeWaitingRowClass: string = "before-waiting";
+  public static readonly beforeOwnLineRowClass: string = "before-own-line";
+  public static readonly beforeBoxRowClass: string = "before-box";
+  public static readonly classSeparator: string = " ";
+  public static readonly shapeSeparator: string = "|";
+  public static readonly nameTextSelector: string = ".name-text";
+  public static readonly lightTimeSelector: string = ".nol-message-time";
+  public static readonly lightStatsSelector: string = ".stats-button:not(.nol-icon-button)";
+  public static readonly lightLabelSelector: string = ".nol-message-label";
+  public static readonly lightCopySelector: string = ".nol-message-copy";
+  public static readonly lightTextSelector: string = ".nol-markdown-blocks";
+  public static readonly lightFilesTitleSelector: string = "nol-teamrun-edited-files .title";
+  public static readonly lightFilesAddedSelector: string = "nol-teamrun-edited-files .totals .added";
+  public static readonly lightFilesRemovedSelector: string = "nol-teamrun-edited-files .totals .removed";
+  public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
+  public static readonly lightWorkedSelector: string = ".name-fit";
+  public static readonly lightMinimumSelector: string = ".name-minimum > span";
+  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby"];
+  public static readonly dateTimeAttribute: string = "datetime";
+  public static readonly labelAttribute: string = "aria-label";
+  public static readonly workedAttribute: string = "data-worked";
+  public static readonly wordsAttribute: string = "data-words";
+  public static readonly lightRoomMargin: number = 1;
+  public static readonly lightCodeHeight: number = 32;
+  public static readonly editsInput: string = "edits";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
@@ -75,6 +120,7 @@ export class Resources {
   public static readonly callTitleSelector: string = ".call-title";
   public static readonly callArrowSelector: string = ".call-arrow";
   public static readonly callSelector: string = ".call";
+  public static readonly callRowSelector: string = ".call-row";
   public static readonly callRoomSelector: string = ".call-said";
   public static readonly runRoomSelector: string = ".nol-message-part";
   public static readonly workRoomSelector: string = ".work-said";
@@ -426,6 +472,7 @@ export class Resources {
   public static readonly unansweredImageLifetime: number = 60 * 1000;
   public static readonly imageByteLimit: number = 48 * 1024 * 1024;
   public static readonly clipboardImageMediaType: string = "image/png";
+  public static readonly canvasTag: "canvas" = "canvas";
   public static readonly canvasContext: "2d" = "2d";
   public static readonly fallbackImageWidth: number = 300;
   public static readonly fallbackImageHeight: number = 150;
@@ -1169,10 +1216,7 @@ export class Resources {
   public static readonly runningCommandLabel: string = "Running a command";
   public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
-  public static readonly deniedStepLabel: string = "Denied";
-  public static readonly showMoreLabel: string = "Show more";
   public static readonly showLessLabel: string = "Show less";
-  public static readonly previewLineCount: number = 6;
   public static readonly stepGlyphs: Readonly<Record<StepCategory, IconName>> = {
     [StepCategory.Command]: "terminal",
     [StepCategory.Edit]: "edit_document",
@@ -4753,6 +4797,10 @@ export class Resources {
 
   public static formatExitCode(code: number): string {
     return `Exited with code ${code}`;
+  }
+
+  public static formatNestedExitCode(code: number): string {
+    return `exit code ${code}`;
   }
 
   public static formatNoProviderYet(found: readonly string[]): string {
