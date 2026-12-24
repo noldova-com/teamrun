@@ -38,7 +38,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
   private readonly stretchesSignal: WritableSignal<readonly HeldStretch[]> = signal([], { equal: KeyedSignals.areSame });
-  private readonly stretchesHeld: Map<number, HeldStretch> = new Map();
+  private stretchesHeld: ReadonlyMap<number, HeldStretch> = new Map();
+  private messagesHeld: readonly Message[] = [];
   private readonly answersHeld: Map<string, readonly number[]> = new Map();
   private readonly rowPlaces: ToldSignals<number, Message | null> = new ToldSignals((sequence: number): Message | null => this.rows.at(sequence));
   private readonly stretchPlaces: ToldSignals<number, HeldStretch | null> =
@@ -76,11 +77,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public stretchOf(message: Message): HeldStretch | null {
-    const stretch = this.stretchAt(message.sequence);
-    if (stretch?.at(message.sequence)?.id === message.id)
-      return stretch;
-    const moved = this.rowOf(message.id);
-    return Object.isNull(moved) ? null : this.stretchAt(moved.sequence);
+    const row = this.rowOf(message.id);
+    return Object.isNull(row) ? null : this.stretchAt(row.sequence);
   }
 
   public rowAt(sequence: number): Message | null {
@@ -270,20 +268,21 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   private cutStretches(): void {
     const before = untracked(this.stretchesSignal);
-    const stretches = HeldStretch.split(this.rows.all, before);
-    const [known, now] = [new Set(before), new Set(stretches)];
-    const come = stretches.filter(t => !known.has(t));
-    const were = new Set(before.filter(t => !now.has(t)).flatMap(t => t.messages));
-    const are = new Set(come.flatMap(t => t.messages));
-    were.forEach(t => this.stretchesHeld.delete(t.sequence));
-    for (const stretch of come)
-      stretch.messages.forEach(t => this.stretchesHeld.set(t.sequence, stretch));
-    const gone = [...were].filter(t => !are.has(t));
-    const landed = [...are].filter(t => !were.has(t));
+    const held = this.rows.all;
+    const stretches = HeldStretch.split(held, before);
+    before.filter(t => !stretches.includes(t)).forEach(t => t.hold([]));
+    const [were, are] = [new Set(this.messagesHeld), new Set(held)];
+    const gone = this.messagesHeld.filter(t => !are.has(t));
+    const landed = held.filter(t => !were.has(t));
+    this.messagesHeld = held;
     this.keepAnswers(gone, landed);
+    const had = this.stretchesHeld;
+    const has = new Map(stretches.flatMap(t => t.places().map((place): [number, HeldStretch] => [place, t])));
+    this.stretchesHeld = has;
     this.stretchesSignal.set(stretches);
-    for (const { sequence } of [...were, ...landed])
-      this.stretchPlaces.tell(sequence);
+    for (const place of new Set([...had.keys(), ...has.keys()]))
+      if (had.get(place) !== has.get(place))
+        this.stretchPlaces.tell(place);
     for (const { id, inReplyTo, sequence } of [...gone, ...landed]) {
       this.rowPlaces.tell(sequence);
       this.sequences.tell(id);

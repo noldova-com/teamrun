@@ -55,7 +55,7 @@ export class WorkLines {
     const groups: Message[][] = [];
     const followed = new Map<Message[], Message>();
     let group: Message[] = [];
-    for (const message of stretch.messages) {
+    for (const message of stretch.messages()) {
       const isElsewhere = this.isElsewhere(message, elsewhere);
       elsewhere.set(message.id, isElsewhere);
       if (this.isTurnHidden(message))
@@ -111,10 +111,10 @@ export class WorkLines {
   });
 
   private readonly directIn: KeyedSignals<HeldStretch, string | null> = new KeyedSignals((stretch: HeldStretch): string | null =>
-    stretch.messages.findLast(t => t.author === MessageAuthor.Provider && this.formatter.isActive(t) && !this.formatter.isWaitingForTurn(t)
+    stretch.messages().findLast(t => t.author === MessageAuthor.Provider && this.formatter.isActive(t) && !this.formatter.isWaitingForTurn(t)
       && Object.isNull(this.runOf(t)))?.id ?? null, new WeakMap());
   private readonly isWaitingIn: KeyedSignals<HeldStretch, boolean> = new KeyedSignals((stretch: HeldStretch): boolean =>
-    stretch.messages.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t))), new WeakMap());
+    stretch.messages().some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t))), new WeakMap());
   private readonly directId: Signal<string | null> = computed(() =>
     this.source.stretches().map(t => this.directIn.of(t)).findLast(t => !Object.isNull(t)) ?? null);
   private readonly lastDirectId: Signal<string | null> = linkedSignal<string | null, string | null>({
@@ -475,7 +475,7 @@ export class WorkLines {
 
   private isAskedAfterPersonWrote(note: Message, approvals: readonly Approval[]): boolean {
     const isWritten = (message: Message): boolean => message.sequence > note.sequence && this.isPersons(message) && !this.isTurnHidden(message);
-    const written = this.source.stretchOf(note)?.messages.find(isWritten) ?? this.source.stretches().flatMap(t => t.messages).find(isWritten);
+    const written = this.source.stretchOf(note)?.messages().find(isWritten) ?? this.source.stretches().flatMap(t => t.messages()).find(isWritten);
     return !Object.isUndefined(written) && approvals.some(t => Date.parse(t.createdAt) > Date.parse(written.createdAt));
   }
 

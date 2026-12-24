@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, linkedSignal, type Signal } from "@angular/core";
+import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -16,7 +16,6 @@ import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
 import type { HeaderGroups } from "./header-groups";
 import type { HeldStretch } from "./held-stretch";
-import { KeptReply } from "./kept-reply";
 import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
 import { RequestEntry } from "./request-entry";
@@ -29,8 +28,7 @@ import type { WorkRun } from "./work-run";
 export class NameFolds {
   private readonly keptOf: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
     new Set(this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))), new WeakMap());
-  private readonly kept: Map<string, Signal<boolean>> = new Map();
-  private readonly away: Signal<symbol | null> = computed(() => this.isReaderAtEnd() ? null : Symbol());
+  private readonly shownAway: Signal<Set<string> | null> = computed(() => this.isReaderAtEnd() ? null : new Set<string>());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: HeaderGroups, private readonly formatter: FormatterService,
     private readonly choices: SourceChoices, private readonly isReaderAtEnd: Signal<boolean>) {
@@ -122,16 +120,11 @@ export class NameFolds {
   }
 
   private isKept(reply: Message): boolean {
-    const known = this.kept.get(reply.id);
-    if (!Object.isUndefined(known))
-      return known();
-    const { id } = reply;
-    const kept = linkedSignal<KeptReply, boolean>({
-      source: () => new KeptReply(this.isKeptNow(id), this.away()),
-      computation: (now, previous) => now.isKept || !Object.isNull(now.away) && previous?.source.away === now.away && previous.value
-    });
-    this.kept.set(id, kept);
-    return kept();
+    const shown = this.shownAway();
+    if (!this.isKeptNow(reply.id))
+      return shown?.has(reply.id) === true;
+    shown?.add(reply.id);
+    return true;
   }
 
   private isKeptNow(id: string): boolean {

@@ -130,7 +130,7 @@ describe("ConversationHistorySource", () => {
     source.place([new Message("new", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp),
       message(1).withSequence(2), message(2).withSequence(3)]);
 
-    expect(source.stretchOf(message(1))?.at(2)?.id).toBe("m1");
+    expect(source.stretchOf(message(1))?.messages().map(t => t.id)).toContain("m1");
   });
 
   it("serves the rows it holds without reading, and reads the others once", async () => {

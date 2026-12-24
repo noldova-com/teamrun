@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
@@ -29,7 +28,7 @@ export class HeaderGroups {
     const joined = new Map<Message[][], ReplySection>();
     const runOf = new Map<string, Message[][]>();
     const lines = new NameLines(this.headers);
-    for (const message of stretch.messages) {
+    for (const message of stretch.messages()) {
       const line = this.rows.work.runOf(message);
       if (!Object.isNull(line))
         lines.pass(line);
@@ -80,9 +79,8 @@ export class HeaderGroups {
   private readonly holding: KeyedSignals<HeldStretch, ReadonlyMap<string, ReplyPart>> = new KeyedSignals((stretch: HeldStretch): ReadonlyMap<string, ReplyPart> =>
     new Map(this.partsIn(stretch).flatMap(part => part.lines.map((t): [string, ReplyPart] => [t.id, part]))), new WeakMap());
 
-  private readonly countedIds: Signal<ReadonlySet<string>> = computed(() => new Set(this.parts().flatMap(t => t.counted).map(t => t.id)));
-
-  public readonly parts: Signal<readonly ReplyPart[]> = computed(() => this.rows.source.stretches().flatMap(t => this.partsIn(t)));
+  private readonly countedIds: KeyedSignals<HeldStretch, ReadonlySet<string>> = new KeyedSignals((stretch: HeldStretch): ReadonlySet<string> =>
+    new Set(this.partsIn(stretch).flatMap(t => t.counted).map(t => t.id)), new WeakMap());
 
   public constructor(private readonly rows: SourceRows, private readonly groups: ReplyGroups, private readonly headers: MessageHeaders,
     private readonly formatter: FormatterService, private readonly isHidden: (message: Message) => boolean) {
@@ -122,7 +120,7 @@ export class HeaderGroups {
   }
 
   public isCounted(message: Message): boolean {
-    return this.countedIds().has(message.id);
+    return this.rows.source.stretches().some(t => this.countedIds.of(t).has(message.id));
   }
 
   public countedAt(message: Message): readonly Message[] {

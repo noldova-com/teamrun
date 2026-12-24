@@ -85,7 +85,7 @@ describe("HeaderGroups", () => {
     expect(afterFar).toBe(part);
     expect(groups.partOf(reply(1))).not.toBe(part);
     expect([partAt(1), partAt(61)]).toEqual([["m1", "m2"], ["m60", "m61", "m62"]]);
-    expect(groups.parts().map(t => t.first.id)).toEqual(["m1", "m60"]);
+    expect(source.stretches().flatMap(t => groups.partsIn(t)).map(t => t.first.id)).toEqual(["m1", "m60"]);
   });
 
   it("joins the replies on both sides of a gap once the rows between them land, and tells where rows are unread until then", async () => {

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+
 import "@noldova/context.core";
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
@@ -15,19 +17,21 @@ import { KeyedSignals } from "./keyed-signals";
 
 export class HeldStretch {
   public readonly start: number;
-  public readonly messages: readonly Message[];
+  public readonly messages: Signal<readonly Message[]>;
+  private readonly held: WritableSignal<readonly Message[]>;
 
   public constructor(start: number, messages: readonly Message[]) {
     this.start = start;
-    this.messages = messages;
+    this.held = signal(messages, { equal: KeyedSignals.areSame });
+    this.messages = this.held.asReadonly();
   }
 
-  public get end(): number {
-    return this.start + this.messages.length;
+  public hold(messages: readonly Message[]): void {
+    this.held.set(messages);
   }
 
-  public at(sequence: number): Message | null {
-    return this.messages[sequence - this.start] ?? null;
+  public places(): readonly number[] {
+    return untracked(this.messages).map(t => t.sequence);
   }
 
   public static split(held: readonly Message[], known: readonly HeldStretch[]): readonly HeldStretch[] {
@@ -40,7 +44,8 @@ export class HeldStretch {
       if (Object.isUndefined(first))
         return;
       const same = before.get(first.sequence);
-      stretches.push(!Object.isUndefined(same) && KeyedSignals.areSame(same.messages, messages) ? same : new HeldStretch(first.sequence, messages));
+      same?.hold(messages);
+      stretches.push(same ?? new HeldStretch(first.sequence, messages));
       messages = [];
     };
     for (const message of held) {

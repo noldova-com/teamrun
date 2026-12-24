@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed } from "@angular/core";
+
 import "@noldova/context.core";
 import { Message, MessageAuthor, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 
@@ -22,7 +24,7 @@ describe("HeldStretch", () => {
     new Message(`m${sequence}`, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, [], SampleData.provenance, at, at, at);
   const rows = (start: number, end: number, own: readonly number[] = []): Message[] =>
     Array.from({ length: end - start }, (_, index) => own.includes(start + index) ? asked(start + index) : reply(start + index));
-  const placesOf = (stretches: readonly HeldStretch[]): readonly string[] => stretches.map(t => `${t.start}-${t.end}`);
+  const placesOf = (stretches: readonly HeldStretch[]): readonly string[] => stretches.map(t => `${t.start}-${t.start + t.messages().length}`);
 
   it("cuts the held messages where one is missing, and gives none for none", () => {
     expect(HeldStretch.split([], [])).toEqual([]);
@@ -36,18 +38,24 @@ describe("HeldStretch", () => {
     expect(placesOf(HeldStretch.split([reply(0), asked(1, new MessageSender("c2", "bob", "Bob")), reply(2)], []))).toEqual(["0-3"]);
   });
 
-  it("gives the same stretch again while its messages stay, and a new one only where a message changed", () => {
+  it("gives a stretch again as long as one starts there, with the messages it has now, and tells only those whose messages changed", () => {
     const held = [...rows(0, 3), ...rows(10, 12)];
     const known = HeldStretch.split(held, []);
+    const worked: number[] = [];
+    const lengths = known.map(t => computed(() => {
+      worked.push(t.start);
+      return t.messages().length;
+    }));
+    lengths.forEach(t => t());
     const later = HeldStretch.split([...held.slice(0, 4), reply(11), ...rows(20, 21)], known);
+    lengths.forEach(t => t());
 
-    expect([later[0] === known[0], later[1] === known[1]]).toEqual([true, false]);
+    expect([later[0] === known[0], later[1] === known[1]]).toEqual([true, true]);
     expect(placesOf(later)).toEqual(["0-3", "10-12", "20-21"]);
+    expect(worked).toEqual([0, 10, 10]);
   });
 
-  it("finds its messages by their place", () => {
-    const [stretch] = HeldStretch.split(rows(block - 1, block + 1), []);
-
-    expect([stretch?.at(block)?.id, stretch?.at(block + 1), stretch?.at(0)]).toEqual([`m${block}`, null, null]);
+  it("lists the places of its messages", () => {
+    expect(HeldStretch.split(rows(block - 1, block + 1), []).map(t => t.places())).toEqual([[block - 1, block]]);
   });
 });

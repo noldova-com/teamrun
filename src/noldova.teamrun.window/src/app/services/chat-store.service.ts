@@ -323,12 +323,13 @@ export class ChatStoreService {
   private readonly approvalsByMessage: Signal<ReadonlyMap<string, readonly Approval[]>> = computed(() => ChatStoreService.byMessage(this.approvalsSignal()));
   private readonly approvalSignals: Map<string, Signal<readonly Approval[]>> = new Map();
   private readonly steerSignals: Map<string, Signal<readonly Message[]>> = new Map();
+  private readonly askedSignals: Map<string, Signal<boolean>> = new Map();
   private readonly approvals: KeyedSignals<string, readonly Approval[]> = new KeyedSignals((messageId: string): readonly Approval[] =>
     this.approvalsByMessage().get(messageId) ?? [], this.approvalSignals, KeyedSignals.areSame);
   private readonly steers: KeyedSignals<string, readonly Message[]> = new KeyedSignals((replyId: string): readonly Message[] =>
     this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId), this.steerSignals, KeyedSignals.areSame);
-  private readonly asked: KeyedSignals<Message, boolean> = new KeyedSignals((reply: Message): boolean =>
-    this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true, new WeakMap());
+  private readonly asked: KeyedSignals<string, boolean> = new KeyedSignals((replyId: string): boolean =>
+    this.approvalsOf(replyId).length > 0 || [...this.windowsSignal().values()].some(t => t.askedReplyIds().has(replyId)), this.askedSignals);
   private readonly answersSignal: WritableSignal<ReadonlyMap<string, ApprovalAnswer>> = signal(new Map());
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -1210,7 +1211,7 @@ export class ChatStoreService {
   }
 
   public hasAsked(reply: Message): boolean {
-    return this.asked.of(reply);
+    return this.asked.of(reply.id);
   }
 
   public steersOf(replyId: string): readonly Message[] {
@@ -3627,6 +3628,7 @@ export class ChatStoreService {
     this.linkedFiles.delete(window.conversationId);
     this.approvalSignals.clear();
     this.steerSignals.clear();
+    this.askedSignals.clear();
     this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, window.conversationId));
     this.windowsSignal.update(t => {
       const next = new Map(t);

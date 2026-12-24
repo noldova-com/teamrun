@@ -41,7 +41,7 @@ export class SourceRows {
     const rows: SourceRow[] = [];
     const answered = new Map<string, Message>();
     let shown: Message | null = null;
-    for (const message of stretch.messages) {
+    for (const message of stretch.messages()) {
       const member = this.memberOf(message);
       if (!Object.isNull(member))
         sources.set(message.id, message);
