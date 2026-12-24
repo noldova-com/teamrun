@@ -18,6 +18,8 @@ import { MaterialSymbols } from "@noldova/ui.components.angular/symbols";
 import type { ICheck } from "../../../scripts/checks/interfaces/i-check.ts";
 import { JsonFields } from "../../../scripts/totals/json-fields.ts";
 import { DocsMenuLink } from "./docs/docs-menu-link.ts";
+import { DocsSectionLink } from "./docs/docs-section-link.ts";
+import { DocsSectionLinks } from "./docs/docs-section-links.ts";
 import { DocsSymbols } from "./docs/docs-symbols.ts";
 import { DocsSiteServer } from "./docs/docs-site-server.ts";
 import type { IPlaywrightModule } from "./docs/interfaces/i-playwright-module.ts";
@@ -39,12 +41,14 @@ export class DocsSiteCheck implements ICheck {
   private static readonly MENU_LINKS: string =
     "JSON.stringify({ links: [...document.querySelectorAll('a.nol-docs-menu-link')].map(t => ({ link: t.getAttribute('href') ?? '', title: (t.textContent ?? '').trim() })) })";
   private static readonly SETTLED: string =
-    "document.querySelectorAll('h1').length > 0 && document.querySelectorAll('.nol-docs-page-body .nol-markdown-blocks > *').length > 0";
+    "document.querySelectorAll('h1').length > 0 && document.querySelectorAll('.nol-docs-page-body .nol-markdown-blocks > *').length > 0 && [...document.querySelectorAll('.nol-docs-page-body .nol-markdown-heading:is([aria-level=\"2\"], [aria-level=\"3\"])')].every(t => t.id !== '')";
   private static readonly SHOWN: string = "JSON.stringify({ titles: [...document.querySelectorAll('h1')].map(t => (t.textContent ?? '').trim()) })";
   private static readonly BROKEN_WORDS: string =
     "JSON.stringify({ words: [...document.querySelectorAll('.nol-markdown-table th, .nol-markdown-table td')].flatMap(cell => { const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT); const words = []; for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) for (const word of (node.textContent ?? '').matchAll(/[\\p{L}\\p{N}_]+/gu)) { const range = document.createRange(); range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length); if (new Set([...range.getClientRects()].filter(t => t.width > 0).map(t => Math.round(t.top))).size > 1) words.push(word[0]); } return words; }), names: [...document.querySelectorAll('.nol-docs-page .nol-markdown-table code')].filter(t => t.getClientRects().length > 1).map(t => t.textContent ?? '') })";
   private static readonly LINK_SOURCES: string =
     "JSON.stringify({ links: [...document.querySelectorAll('.nol-docs-page')].flatMap(t => { const page = t.cloneNode(true); page.querySelectorAll('pre, code').forEach(u => u.replaceWith('`')); return [...(page.textContent ?? '').matchAll(/[^\\n]{0,40}\\]\\([^\\n]{0,40}/gu)].map(u => u[0]); }) })";
+  private static readonly SECTIONS: string =
+    "JSON.stringify({ anchors: [...document.querySelectorAll('.nol-docs-page-body .nol-markdown-heading[id]')].map(t => t.id), links: [...document.querySelectorAll('.nol-docs-page-body a[href*=\"#\"]')].map(t => t.href) })";
   private static readonly SITE_STYLES: string = "getComputedStyle(document.documentElement).getPropertyValue('--nol-site-shell-gutter').trim()";
   private static readonly NEXT_FRAME: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(0))))";
   private static readonly SHARE_TAGS: string =
@@ -82,9 +86,11 @@ export class DocsSiteCheck implements ICheck {
     try {
       const findings: string[] = [];
       const images = new Set<string>();
+      const sections = new DocsSectionLinks(DocsSiteCheck.SITE_LINK);
       const links = await this.readMenuAsync(browser, address, findings);
       for (const link of links)
-        await this.checkPageAsync(browser, address, link.link, link.title, findings, images);
+        await this.checkPageAsync(browser, address, link.link, link.title, findings, images, sections);
+      findings.push(...sections.findMissing());
       for (const image of images)
         await this.checkShareImageAsync(image, findings);
       for (const finding of findings)
@@ -126,7 +132,7 @@ export class DocsSiteCheck implements ICheck {
     }
   }
 
-  private async checkPageAsync(browser: ISiteBrowser, address: string, link: string, title: string, findings: string[], images: Set<string>): Promise<void> {
+  private async checkPageAsync(browser: ISiteBrowser, address: string, link: string, title: string, findings: string[], images: Set<string>, sections: DocsSectionLinks): Promise<void> {
     const page = await browser.newPage();
     const errors: string[] = [];
     DocsSiteCheck.collectErrors(page, errors);
@@ -148,6 +154,9 @@ export class DocsSiteCheck implements ICheck {
       const sources = JsonFields.parse(String(await page.evaluate(DocsSiteCheck.LINK_SOURCES)), link).texts("links");
       if (sources.length > 0)
         findings.push(DocsSiteCheck.linksAsText(link, sources));
+      const found = JsonFields.parse(String(await page.evaluate(DocsSiteCheck.SECTIONS)), link);
+      sections.addSections(link, found.texts("anchors"));
+      sections.addLinks(found.texts("links").filter(t => t.startsWith(DocsSiteCheck.SITE_LINK)).map(t => new DocsSectionLink(link, t)));
       const drawn = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.drawnGlyphs), link);
       const fonts = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.loadedFonts), link);
       findings.push(...await this.symbols.findPageProblemsAsync(link, drawn, fonts));
