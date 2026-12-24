@@ -51,7 +51,16 @@ class EarlyFrame {
 }
 
 class FixedPlaceCase {
-  public constructor(public readonly end: string, public readonly shot: string, public readonly windowWidth: number, public readonly place: string) {
+  public readonly end: string;
+  public readonly shot: string;
+  public readonly windowWidth: number;
+  public readonly place: string;
+
+  public constructor(end: string, shot: string, windowWidth: number, place: string) {
+    this.end = end;
+    this.shot = shot;
+    this.windowWidth = windowWidth;
+    this.place = place;
   }
 }
 
