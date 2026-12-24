@@ -1781,6 +1781,16 @@ describe("ProvidersViewComponent", () => {
       expect(texts(".nol-teamrun-reset-note")).toEqual([]);
     });
 
+    it("puts the focus back on Use it from Cancel when the provider only counts its resets", async () => {
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(1, []));
+      button(".nol-teamrun-use-reset", row("Work")).click();
+      await settle();
+      button(".nol-teamrun-keep", row("Work")).click();
+      await settle();
+
+      expect(document.activeElement).toBe(button(".nol-teamrun-use-reset", row("Work")));
+    });
+
     it("moves the focus to the resets' line, or else to the row's menu, from Cancel once the asked reset is gone", async () => {
       const [first, second, third] = ["r1", "r2", "r3"].map(t => new UsageReset(t, "2999-12-25T12:00:00.000Z"));
       const all = [Required.of(first), Required.of(second), Required.of(third)];
