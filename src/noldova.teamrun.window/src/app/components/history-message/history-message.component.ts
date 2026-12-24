@@ -484,7 +484,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       const opening = runs.filter(t => this.opensRun(t));
       const isWhole = this.stepEntries().some(t => t.detail.sequence === step && t.detail.kind === DetailKind.Reasoning
         && this.rowBody().isWholeThought(t.detail.text, this.formatter.title(t.detail)));
-      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveTitleCut();
+      const opensStep = !isWhole || opening.some(t => !Object.isNull(this.singleStepIn(t))) || this.isLiveWhole() && this.isLiveTitleCut();
       untracked(() => {
         if (isFolded)
           this.chooseActivity(true);
@@ -505,7 +505,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (this.wholeRuns().length === 0 && !this.isLiveWhole())
+      if (this.wholeRuns().length === 0 && this.openTitles().length === 0 && !this.isLiveWhole() && !this.isLiveStepOpen())
         return;
       const sizes = new ResizeObserver(() => this.resizes.update(t => t + 1));
       sizes.observe(this.host);
@@ -516,10 +516,12 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       this.stepFrame();
       this.singleSteps();
       const runs = this.areSlotsShown() && !this.isFolded() ? this.wholeRuns() : [];
-      const isLiveShown = this.isLiveWhole() && this.areSlotsShown();
+      const titles = this.areSlotsShown() && !this.isFolded() ? this.openTitles() : [];
+      const isLiveShown = (this.isLiveWhole() || this.isLiveStepOpen()) && this.areSlotsShown();
       const open = new Set(runs.filter(t => this.isShownOpen(t)));
       untracked(() => {
         this.cutRuns.set(runs.length === 0 ? new Set() : new Set([...open, ...this.cutRunsIn(runs)]));
+        this.cutTitles.set(titles.length === 0 ? new Set() : new Set(this.cutRunsIn(titles)));
         this.isLiveTitleCut.set(isLiveShown && [...this.host.querySelectorAll(Resources.liveStepTitleSelector)].some(t => t.scrollWidth > t.clientWidth));
       });
     });
@@ -734,6 +736,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
     if (!Object.isNull(single))
       this.state().chooseStep(single.sequence, isOpen);
+  }
+
+  protected liveHeadlineOf(step: ActivityStep): string | null {
+    return this.isLiveTitleCut() ? null : step.title;
   }
 
   private cutRunsIn(runs: readonly number[]): readonly number[] {

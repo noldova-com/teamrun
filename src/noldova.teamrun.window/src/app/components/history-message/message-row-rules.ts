@@ -248,6 +248,9 @@ export abstract class MessageRowRules {
   protected readonly singleSteps: Signal<ReadonlyMap<number, SingleStep>> = computed(() => new Map(this.activitySegments().flatMap(t =>
     this.singleStepsOf(t).map(single => [t.key, single] as const))));
   protected readonly cutRuns: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  protected readonly cutTitles: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
+  protected readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
+    single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
   private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -845,6 +848,10 @@ export abstract class MessageRowRules {
 
   protected singleStepIn(key: number): SingleStep | null {
     return this.singleSteps().get(key) ?? null;
+  }
+
+  protected headlineOf(key: number): string | null {
+    return this.cutTitles().has(key) ? null : this.singleStepIn(key)?.title ?? null;
   }
 
   protected isLiveRun(key: number): boolean {

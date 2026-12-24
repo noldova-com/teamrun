@@ -879,6 +879,10 @@ export class FormatterService {
     return FormatterService.plainOf(text.trim()) === shown.trim();
   }
 
+  public static endsMarksBy(text: string, end: number): boolean {
+    return FormatterService.plainOf(text) === FormatterService.plainOf(text.slice(0, end)) + FormatterService.plainOf(text.slice(end));
+  }
+
   public latestThought(detail: MessageDetail): string {
     const paragraph = detail.text.split(Resources.paragraphBreak).filter(t => !String.isNullOrWhitespace(t)).at(-1) ?? String.empty;
     return FormatterService.plainOf(FormatterService.firstSentence(paragraph.trimStart()));

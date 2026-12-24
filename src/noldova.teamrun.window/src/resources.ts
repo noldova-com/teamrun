@@ -1750,6 +1750,12 @@ export class Resources {
   public static readonly abilityGroupMcpServers: string = "MCP servers";
   public static readonly abilityGroupSignIn: string = "Sign-in and install";
   public static readonly abilityGroupCommands: string = "/ commands";
+  public static readonly blankStartPattern: RegExp = /^(?:[ \t]*\r?\n)+/;
+  public static readonly openBlockPatterns: readonly RegExp[] = [
+    /^[ \t]*(?:`{3}|~{3})|^[^\n]*\n[ \t]*[|:=-][ \t|:=-]*(?:\r?\n|$)/,
+    Resources.markdownBlockMarkPattern,
+    Resources.markdownIndentedCodePattern
+  ];
   public static readonly sentenceEnds: string = ".!?";
   public static readonly mcpServersDocumentInstance: string = "mcpServers";
   public static readonly mcpServersViewIcon: IconName = "hub";

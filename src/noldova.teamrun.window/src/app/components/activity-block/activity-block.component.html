@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
               (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
           }
         } @else if (shown && isThought(row)) {
-          <nol-markdown-view class="call-body call-thought" [text]="linked(row.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+          <nol-markdown-view class="call-body call-thought opened-thought" [text]="linked(thoughtOf(row, call))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
             (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
         } @else if (shown) {
         <nol-tool-call class="call-body raw-output" [class.titled-error]="ending.length > 0" [nolTeamrunOutputStart]="call.status === failedCall" [call]="call" [views]="row.views" [childrenStep]="resources.activityChildrenStep" [shownTitles]="row.titles" [titleTooltip]="null" [stateAfterTitle]="true" (viewsChange)="remember(call, $event)"

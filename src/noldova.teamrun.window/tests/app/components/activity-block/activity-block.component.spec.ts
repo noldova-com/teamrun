@@ -34,6 +34,7 @@ import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
+import { ThoughtWidthCase } from "../../../fixtures/thought-width-case.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -627,6 +628,29 @@ describe("ActivityBlockComponent", () => {
       .toEqual([["Then"], ["build"], false]);
   });
 
+  it("starts an opened thought with its second line while its title shows the whole first one, and shows it whole while the title is cut", async () => {
+    const line = "Weighing the parser against the two others.";
+    const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Reasoning, `${line}\n\nThen the build.`, null, SampleData.timestamp)
+    ]);
+    const fixture = render(new ReplyExpansion(), thinking);
+    const element = PartReads.elementOf(fixture.nativeElement);
+    element.style.width = "40rem";
+    await click(fixture, element.querySelector<HTMLButtonElement>("button.call-row"));
+    const shown = (): string => PartReads.one(element, ".call-thought").textContent.replace(line, `${line} `).replaceAll(/\s+/gu, " ").trim();
+    const read: string[] = [];
+    for (const { width, hasLine } of [new ThoughtWidthCase(640, false), new ThoughtWidthCase(160, true), new ThoughtWidthCase(640, false)]) {
+      element.style.width = `${String(width)}px`;
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(shown().includes(line)).toBe(hasLine);
+      });
+      read.push(shown());
+    }
+
+    expect(read).toEqual(["Then the build.", `${line} Then the build.`, "Then the build."]);
+  });
+
   it("links a bare chat id in a thought by the chat's title, as a reply's text, and hands the link on to open", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
@@ -643,7 +667,7 @@ describe("ActivityBlockComponent", () => {
     PartReads.one(root, ".call-thought a").click();
 
     expect([PartReads.text(root, ".call-thought"), opened])
-      .toEqual(["Weighing the release.Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
+      .toEqual(["Astra asked from chat Release plan first.", ["teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f"]]);
   });
 
   it("renders a finished sub-agent's result as a reply's text is rendered, its usage a paragraph of its own, with no raw marks and a chat id it has no title for as written", async () => {

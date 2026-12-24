@@ -381,7 +381,7 @@ export class WorkLineComponent {
       return;
     const isRead = top + was.bottom > view.top;
     StepPlace.of(was.body, this.host).forEach(t =>
-      rows.placeAt(this.lines().hostOf(this.run()).sequence, top - view.top + (isRead ? was.top - t.top : was.end - t.end)));
+      rows.placeAt(this.lines().hostOf(this.run()).sequence, top - view.top + (isRead ? was.movedTo(t) : was.end - t.end)));
     this.drawnMoves = rows.moves();
   }
 
