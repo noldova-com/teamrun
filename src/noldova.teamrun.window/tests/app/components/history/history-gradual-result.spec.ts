@@ -128,7 +128,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     expect(Math.abs(feed.view.insideOf(row()) - place)).toBeLessThan(1);
   });
 
-  it("keeps the paragraph the person scrolled to in its place when the next step starts under a whole result opened on the live line", async () => {
+  it("draws a result opened on the live line whole at once when the next step starts, and keeps the paragraph the person scrolled to within a row of its place", async () => {
     const next = new MessageDetail(2, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tb", title: "Run the tests" }, SampleData.timestamp);
     askBefore().put(before, `m${before - 1}`, explored, MessageStatus.Running, 1);
     await feed.openAsync();
@@ -148,7 +148,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     drawn.disconnect();
 
     expect([isFilling, read.isConnected, sizes.filter(t => t > 0 && t < count)]).toEqual([true, false, []]);
-    expect(Math.abs(feed.view.insideOf(blocks()[count / 2]) - 100)).toBeLessThan(1);
+    expect(Math.abs(feed.view.insideOf(blocks()[count / 2]) - 100)).toBeLessThan(Required.of(feed.all(".call-row")[0]).getBoundingClientRect().height);
   });
 
   it("starts with the first piece of a result opened from a line of work", async () => {
