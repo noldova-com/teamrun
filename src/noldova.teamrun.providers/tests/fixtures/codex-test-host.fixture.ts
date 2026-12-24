@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 import { type ILog, type ITimer, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type IOrphanSweep, NodeProcessStarter, ProcessCommand, ProcessTerminator,
-  ProviderTimings } from "@noldova/teamrun.providers";
+import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type ILeftGit, type IOrphanSweep, NodeProcessStarter, ProcessCommand,
+  ProcessTerminator, ProviderTimings } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
@@ -44,9 +44,9 @@ export class CodexTestHost implements AsyncDisposable {
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command,
     timings: ProviderTimings = this.timings, timer: ITimer = this.timer, log: ILog | null = null, platform?: string, sweep?: IOrphanSweep,
-    serverProgram: CodexAppServerProgram | null = null): CodexAdapter {
+    serverProgram: CodexAppServerProgram | null = null, leftGit?: ILeftGit): CodexAdapter {
     return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer,
-      undefined, null, log, platform, sweep, this.idleTimer, serverProgram));
+      undefined, null, log, platform, sweep, this.idleTimer, serverProgram, null, leftGit));
   }
 
   public installCodex(versionFile: string, version: string): void {
