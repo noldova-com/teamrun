@@ -417,6 +417,7 @@ export class Resources {
   public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
+  public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";
@@ -4546,6 +4547,10 @@ export class Resources {
 
   public static formatGroupButtonSelector(sequence: number): string {
     return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
+  }
+
+  public static formatListedStepSelector(step: number): string {
+    return `nol-teamrun-activity-block:not(${Resources.liveStepCardSelector}) .call[data-step="${step}"]`;
   }
 
   public static formatRunNoteSelector(step: number): string {

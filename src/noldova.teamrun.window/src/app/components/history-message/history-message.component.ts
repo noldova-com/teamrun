@@ -84,7 +84,9 @@ import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { PendingMoves } from "../../models/pending-moves";
+import { DrawnRow } from "../../models/drawn-row";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { StepPlace } from "../../models/step-place";
 import { KeyedImage } from "../../models/keyed-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { NoteRows } from "../../models/note-rows";
@@ -544,8 +546,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
         return;
       const runs = this.activitySegments().filter(t => t.entries.some(u => u.detail.sequence === step)).map(t => t.key);
       untracked(() => {
-        if (!isOnLine)
+        if (!isOnLine) {
+          this.keepListedStep(step);
           state.liveStep.set(null);
+        }
         if (state.expansion.activity().has(step))
           runs.forEach(t => state.chooseRun(t, RunChoice.Opened));
       });
@@ -915,6 +919,22 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       else
         this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(name), conversationId);
     }
+  }
+
+  private keepListedStep(step: number): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    const card = this.host.querySelector(Resources.liveStepCardSelector);
+    const rows = this.rowReveal;
+    if (Object.isNull(viewport) || Object.isNull(card) || rows?.isReaderAtEnd() !== false)
+      return;
+    const row = this.host.getBoundingClientRect().top;
+    const view = viewport.getBoundingClientRect();
+    const read = StepPlace.of(card, this.host).filter(t => row + t.top < view.bottom && row + t.bottom > view.top);
+    if (read.length > 0)
+      new DrawnRow(this.host, viewport, rows, this.injector).placeNext(rows.moves(), () => {
+        const listed = [...this.host.querySelectorAll(Resources.formatListedStepSelector(step))].flatMap(t => StepPlace.of(t, this.host));
+        read.forEach(t => listed.slice(0, 1).forEach(u => rows.placeAt(this.message().sequence, row - view.top + t.movedTo(u))));
+      });
   }
 
   private holdReaderBelowStepLine(): void {
