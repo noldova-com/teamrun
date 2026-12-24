@@ -16972,6 +16972,14 @@ export declare class SessionReminder {
    */
   public asks(prompt: string): boolean;
 
+  /**
+   * This reminder at the run its open session can start next, or `null` when that session starts none: a run whose time passed before the session was
+   * opened doesn't start in it, except a repeating reminder's, for which the session has two minutes.
+   * @param openedAt When its session was opened, or `null` when that isn't known, which leaves the reminder as it is.
+   * @param now The time in milliseconds since 1970.
+   */
+  public askedIn(openedAt: number | null, now: number): SessionReminder | null;
+
   /** The reminder as the window lists it. */
   public toChatReminder(): ChatReminder;
 
@@ -17015,9 +17023,10 @@ export declare class SessionReminders {
 
   /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with the same text, the one that is
-   * due first decides. A repeating one moves to its next run, where it's refused again.
+   * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
+   * again.
    */
-  public refusesAsync(source: Message, prompt: string, now: number): Promise<boolean>;
+  public refusesAsync(source: Message, prompt: string, now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
   /** Tells whether a reminder is still stored and not cancelled. */
   public isWaitingAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;

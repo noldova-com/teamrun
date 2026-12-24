@@ -972,6 +972,24 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async letsALaterReminderRunWhenACancelledOneWithTheSameWordsCameDueWhileTheSessionWasClosed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.once(), ReminderClockTests.once("same", "Check the runs", 30));
+    const listener = host.adapter.lastListener;
+    await ReminderClockTests.cancelAsync(host, chat, "Check the runs");
+    host.adapter.sessionOpenedAt = () => 28 * ReminderClockTests.minute;
+
+    host.timer.advance(30 * ReminderClockTests.minute);
+    const later = await listener?.refusesReminderAsync?.("Check the runs");
+    host.adapter.sessionOpenedAt = () => 0;
+    const earlier = await listener?.refusesReminderAsync?.("Check the runs");
+
+    Assert.areEqual("false,true", [later, earlier].join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async removesACancelledReminderOnceItsRunWasRefusedAndTheSessionNoLongerReportsItAndAMissedOneAtOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

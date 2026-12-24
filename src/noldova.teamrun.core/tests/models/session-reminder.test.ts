@@ -39,6 +39,20 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  @TestData("one-time, its time passed while the session was closed", false, 600, 700, null)
+  @TestData("one-time, due after the session opened", false, 400, 700, 500)
+  @TestData("repeating, its missed run can still start", true, 600, 700, 500)
+  @TestData("repeating, its missed run didn't start in two minutes", true, 600, 600 + 120_000, new Date(2026, 11, 23, 7).getTime())
+  @TestData("the session's opening isn't known", false, null, 700, 500)
+  public namesTheRunItsOpenSessionCanStartNext(name: string, repeats: boolean, opened: number | null, now: number, expected: number | null): void {
+    const start = new Date(2026, 11, 22, 8).getTime();
+    const at = (time: number): number => time < start ? start + time : time;
+    const reminder = SessionReminderTests.reminder(repeats, true, at(500));
+
+    Assert.areEqual(Object.isNull(expected) ? null : at(expected), reminder.askedIn(Object.isNull(opened) ? null : at(opened), at(now))?.dueAt ?? null, name);
+  }
+
+  @TestMethod
   @TestData("one-time, due after the session opened", false, true, 500, 100, "s-1", true)
   @TestData("one-time, due before the session opened", false, true, 500, 600, "s-1", false)
   @TestData("not restored, set in the open session", false, false, 500, 100, "s-1", true)

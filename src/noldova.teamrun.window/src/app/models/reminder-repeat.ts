@@ -35,8 +35,9 @@ export class ReminderRepeat {
 
   private static stepOf(field: string, size: number): number | null {
     const values = field.split(",").flatMap(t => ReminderRepeat.valuesOf(t, size)).sort((a, b) => a - b);
+    const [first] = values;
     const step = size / values.length;
-    return values.length > 0 && values.every((value, index) => value === values[0]! + index * step) ? step : null;
+    return !Object.isUndefined(first) && values.every((value, index) => value === first + index * step) ? step : null;
   }
 
   private static valuesOf(part: string, size: number): readonly number[] {

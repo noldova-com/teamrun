@@ -120,6 +120,10 @@ export class SessionReminder {
     return asked === own || (own.length >= Resources.reminderCutLength && asked.startsWith(own));
   }
 
+  public askedIn(openedAt: number | null, now: number): SessionReminder | null {
+    return Object.isNull(openedAt) || this.isAwaitedFrom(this.sessionId, openedAt, now) ? this : this.nextRun(openedAt);
+  }
+
   public toChatReminder(): ChatReminder {
     const { prompt, schedule, repeats } = this.reminder;
     return new ChatReminder(this.id, this.chatId, this.teammateId, this.kind, prompt, new Date(this.dueAt).toISOString(), schedule, repeats);

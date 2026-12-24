@@ -1884,7 +1884,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
       this.limitPoolOf(item.provider, requested.model), (source, report) => this.reminders.keepAsync(source, requested.kind,
-        item.hop, item.turns, report), (source, prompt) => this.reminders.refusesAsync(source, prompt, this.timer.now()));
+        item.hop, item.turns, report), (source, prompt) => this.reminders.refusesAsync(source, prompt, this.timer.now(),
+        t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
     run.countUses(this.registry.uses);

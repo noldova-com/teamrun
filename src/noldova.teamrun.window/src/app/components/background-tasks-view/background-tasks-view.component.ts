@@ -62,6 +62,8 @@ export class BackgroundTasksViewComponent {
   private readonly shownCount: WritableSignal<number> = signal(Resources.finishedTasksShown);
   private readonly held: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly heldReminders: WritableSignal<readonly ChatReminder[]> = signal([]);
+  private listed: readonly ChatReminder[] = [];
   private ran: ReadonlySet<string> = new Set();
   private focused: FocusedTask | null = null;
   private drawn: ReadonlySet<string> = new Set();
@@ -106,6 +108,8 @@ export class BackgroundTasksViewComponent {
     return Object.isNull(conversationId) ? [] : this.reminderStore.remindersOf(conversationId)
       .filter(t => Object.isNull(t.teammateId) || !Object.isNull(this.store.teammate(t.teammateId)));
   });
+  protected readonly shownReminders: Signal<readonly ChatReminder[]> = computed(() => this.heldReminders().length > 0 ? this.heldReminders() : this.reminders());
+  protected readonly waiting: Signal<ReadonlySet<string>> = computed(() => new Set(this.reminders().map(t => t.id)));
   protected readonly showsFinished: Signal<boolean> = computed(() => ChatDetails.showFinishedTasks() && this.finishedCount() > 0);
   protected readonly finished: Signal<readonly BackgroundTask[]> = computed(() => {
     const conversationId = this.conversationId();
@@ -126,7 +130,7 @@ export class BackgroundTasksViewComponent {
     const conversationId = this.conversationId();
     return Object.isNull(conversationId) ? null : this.tasks.loadErrorOf(conversationId) ?? this.reminderStore.loadErrorOf(conversationId);
   });
-  protected readonly isEmpty: Signal<boolean> = computed(() => this.running().length === 0 && this.reminders().length === 0
+  protected readonly isEmpty: Signal<boolean> = computed(() => this.running().length === 0 && this.shownReminders().length === 0
     && !this.showsFinished() && Object.isNull(this.loadError()));
   protected readonly emptyText: Signal<string> = computed(() => Object.isNull(this.conversationId()) ? Resources.noChatOpenText
     : this.finishedCount() > 0 ? Resources.noRunningTasksText : Resources.noBackgroundTasksText);
@@ -156,6 +160,8 @@ export class BackgroundTasksViewComponent {
       this.focused = null;
       this.ran = new Set();
       this.held.set(new Set());
+      this.heldReminders.set([]);
+      this.listed = [];
       this.place.reset();
     });
     effect(() => {
@@ -167,6 +173,11 @@ export class BackgroundTasksViewComponent {
     effect(() => {
       const tasks = this.all();
       untracked(() => this.holdEnded(tasks));
+    });
+    effect(() => {
+      const reminders = this.reminders();
+      const isOpen = this.folds.isOpen(TaskGroup.Reminders);
+      untracked(() => this.holdReminders(reminders, isOpen));
     });
     effect(() => {
       if (!this.folds.isOpen(TaskGroup.Running))
@@ -207,6 +218,7 @@ export class BackgroundTasksViewComponent {
   protected leave(): void {
     this.isPointed.set(false);
     this.held.set(new Set());
+    this.heldReminders.set([]);
     this.place.leave();
   }
 
@@ -304,7 +316,7 @@ export class BackgroundTasksViewComponent {
   private readsRows(): void {
     this.running();
     this.shownRunning();
-    this.reminders();
+    this.shownReminders();
     this.folds.isOpen(TaskGroup.Reminders);
     this.shownFinished();
     this.calls();
@@ -333,6 +345,13 @@ export class BackgroundTasksViewComponent {
     if (ended.length > 0)
       this.held.update(t => new Set([...t, ...ended]));
     this.ran = new Set(tasks.filter(t => t.isRunning).map(t => t.id));
+  }
+
+  private holdReminders(reminders: readonly ChatReminder[], isOpen: boolean): void {
+    const shown = this.heldReminders().length > 0 ? this.heldReminders() : this.listed;
+    this.heldReminders.set(this.isPointed() && isOpen && shown.length > 0
+      ? [...shown.map(t => reminders.find(u => u.id === t.id) ?? t), ...reminders.filter(t => !shown.some(u => u.id === t.id))] : []);
+    this.listed = reminders;
   }
 
   private focusedTask(): FocusedTask | null {

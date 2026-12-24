@@ -35,15 +35,15 @@ LICENSE file in the root directory of this source tree.
         </div>
       </section>
     }
-    @if (reminders().length > 0) {
+    @if (shownReminders().length > 0) {
       <section class="tasks-group tasks-reminders" [attr.aria-labelledby]="id + '-reminders'">
         <nol-teamrun-task-group-header [name]="resources.remindersTitle" [count]="reminders().length" [isOpen]="folds.isOpen(remindersGroup)"
           [headingId]="id + '-reminders'" [listId]="id + '-reminders-list'" (toggled)="toggleGroup(remindersGroup, $event)" />
         <div class="tasks-list" [id]="id + '-reminders-list'" [hidden]="!folds.isOpen(remindersGroup)">
           @if (folds.isOpen(remindersGroup)) {
-            @for (reminder of reminders(); track reminder.id) {
+            @for (reminder of shownReminders(); track reminder.id) {
               <nol-teamrun-reminder-row [attr.data-nol-teamrun-task]="reminder.id" [reminder]="reminder" [name]="reminderNameOf(reminder)" [now]="now()"
-                [isCancelling]="reminderStore.cancelling().has(reminder.id)" [error]="reminderStore.cancelErrors().get(reminder.id) ?? null"
+                [isCancelling]="reminderStore.cancelling().has(reminder.id) || !waiting().has(reminder.id)" [error]="reminderStore.cancelErrors().get(reminder.id) ?? null"
                 (toggled)="keepReminder(reminder)" (cancelled)="reminderStore.cancelAsync(reminder)" />
             }
           }

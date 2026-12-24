@@ -633,6 +633,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With Show finished tasks off only Running shows, and the view says No background tasks are running when the chat has only finished ones.
   The view opens at its start, and its rows stay where they are as tasks start, end or print: `ListPlace` keeps the row under the pointer in place, or the first row in view once the person scrolled, by scrolling by as much as the rows moved, with room under the list when the scroll has none left.
   A task that ends by itself while the pointer is over the view stays at its place under an open Running, its result in Stop's place, until the pointer leaves, so no other task's Stop moves under the pointer; one the person stops moves at once.
+  The rows of an open Reminders keep their places in the same way: one that was cancelled or has started stays, its cross off, until the pointer leaves, so pressing a cross twice never cancels the next reminder.
   When a row that has the focus moves or goes, the focus follows the task under Finished, or goes to Finished while it's folded, and else to the next task or the empty message; from Finished, Delete or Show more it goes to Finished, or once that left too, to the first running task or the empty message.
   Opened from a reply's header, it opens Running when that's folded, scrolls to the reply's newest running task instead, or to its newest ended one once none runs, moves the focus to that row and marks those tasks for a moment, with the mark in the shape of the row's background.
   Finished counts every finished task of the chat, listed or not: the window lists the first page, and Show more shows ten more, asks for the next page of 100 first when fewer than ten listed ones wait, and takes the focus to the first task it adds, unless the person moved it meanwhile.
@@ -2029,7 +2030,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Claude Code has no way to remove a reminder from outside, so TeamRun keeps the cancelled one in `sessionReminders`, marked, and leaves it out of what the window shows and what `ReminderClock` starts or opens a session for.
   Claude Code still fires it in an open session: the adapter's `UserPromptSubmit` hook then asks `refusesReminderAsync` with the prompt, and blocks it, so no request goes to the model, and `ClaudeChat` shows no reply for the empty turn that Claude Code sends.
   A prompt that TeamRun sent itself always passes, so a person's message with the same words is answered.
-  When two reminders have the same words, the one due first decides.
+  When two reminders have the same words, the one due first decides; one whose time passed while the session was closed doesn't count, since the session never starts it.
   The row goes once a report at a turn's end no longer names the reminder, whichever session reports it.
   When the answer can't be read, the reminder runs, and the log says so.
 - **Stop and pause win over a reminder.**

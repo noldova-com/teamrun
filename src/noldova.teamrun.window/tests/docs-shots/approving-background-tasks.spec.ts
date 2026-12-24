@@ -14,6 +14,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { Required } from "../fixtures/required.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
@@ -66,8 +67,8 @@ describe("the approving page's Background tasks docs shot", () => {
     await Wait.until(() => expect(store.loaded()).toBe(true));
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(host.querySelectorAll(".tasks-running .nol-tool-call-title")).toHaveLength(1));
-    host.querySelector<HTMLButtonElement>(".tasks-running .nol-tool-call-quiet-toggle")!.click();
-    host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")!.click();
+    Required.of(host.querySelector<HTMLButtonElement>(".tasks-running .nol-tool-call-quiet-toggle")).click();
+    Required.of(host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")).click();
     await Wait.until(() => expect(host.querySelectorAll(".nol-tool-call-title")).toHaveLength(2));
     await Wait.until(() => expect(host.textContent).toContain("Listening on http://localhost:5173"));
     expect(host.querySelectorAll(".nol-tool-call-cancel")).toHaveLength(1);
@@ -92,7 +93,7 @@ describe("the approving page's Background tasks docs shot", () => {
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect(host.querySelectorAll(".reminder-title")).toHaveLength(3));
     await Wait.until(() => expect(host.querySelectorAll(".tasks-running .nol-tool-call-title")).toHaveLength(2));
-    host.querySelector<HTMLButtonElement>(".reminder-toggle")!.click();
+    Required.of(host.querySelector<HTMLButtonElement>(".reminder-toggle")).click();
     await Wait.until(() => expect(host.textContent).toContain("Repeats every 30 minutes"));
     await DocsShot.takeAsync("approving-reminders", host);
   });
@@ -103,7 +104,7 @@ describe("the approving page's Background tasks docs shot", () => {
     await store.conversationInView(SampleData.conversation.id);
     await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
       .toEqual(["Run the browser tests", "npm run dev"]));
-    host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")!.click();
+    Required.of(host.querySelector<HTMLButtonElement>(".tasks-finished .tasks-toggle")).click();
     await Wait.until(() => expect([...host.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent?.trim()))
       .toEqual(["Run the browser tests", "npm run dev", "npm run build"]));
     await DocsShot.takeAsync("approving-background-tasks", host);
