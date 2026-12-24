@@ -398,7 +398,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
         untracked(() => void this.store.learnDataFolder());
     });
     effect(onCleanup => {
-      if (this.lastVisible(false).id !== this.message().id || Object.isNull(this.tools.readableBefore()))
+      if (this.work().lastOfOwn().id !== this.message().id || Object.isNull(this.tools.readableBefore()))
         return;
       const left = new AbortController();
       onCleanup(() => left.abort());
