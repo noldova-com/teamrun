@@ -397,8 +397,10 @@ export class ProviderKindsServiceTests {
     const provider = await host.createProviderAsync();
     const first = new UsageReset("r1", null, "5-hour reset");
     const second = new UsageReset("r2", null);
-    const givenAsync = async (left: UsageResets | null): Promise<string> => {
+    const givenAsync = async (left: UsageResets | null, before: UsageReset = first): Promise<string> => {
       const asks: string[] = [];
+      host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, new UsageResets(2, [before, second])));
+      await host.kinds.readPlanUsageAsync(new PlanUsageParams("fake", provider.id));
       host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, left));
       host.adapter.useUsageResetAsync = (_given, id) => {
         asks.push(String(id));
@@ -412,6 +414,9 @@ export class ProviderKindsServiceTests {
     Assert.areEqual("Used r1,r1,r2 Used r1,r1,r2,r2", await givenAsync(new UsageResets(2, [first, second])));
     Assert.areEqual("AlreadyUsed r1,r1 Used r1,r1,r2", await givenAsync(new UsageResets(1, [second])));
     Assert.areEqual("AlreadyUsed r1,r1 Used r1,r1,r2", await givenAsync(null));
+    Assert.areEqual("AlreadyUsed r1,r1 Used r1,r1,r2", await givenAsync(new UsageResets(1, [second]), new UsageReset("r1", "2999-02-01T00:00:00.000Z")));
+    Assert.areEqual("Unclear r1,r1 Used r1,r1,r2", await givenAsync(new UsageResets(1, [second]), new UsageReset("r1", "2020-02-01T00:00:00.000Z")));
+    Assert.areEqual("Unclear r1,r1 Used r1,r1,r2", await givenAsync(new UsageResets(1, [second]), new UsageReset("r0", null)));
   }
 
   @TestMethod

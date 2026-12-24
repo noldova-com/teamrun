@@ -239,7 +239,7 @@ export class ProviderKindsService implements IProviderKindsService {
     const known = isOther ? await this.findLostResetAsync(params, provider, lost) : null;
     if (known === UsageResetAnswer.Unclear)
       return known;
-    const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId) : lost;
+    const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId, this.findResetExpiry(params)) : lost;
     if (Object.isNull(known))
       this.resetAttempts.set(provider.id, attempt);
     const answer = known ?? await this.askResetAsync(params, provider, attempt, ask);
@@ -251,13 +251,18 @@ export class ProviderKindsService implements IProviderKindsService {
     return answer;
   }
 
+  private findResetExpiry(params: UsageResetParams): number | null {
+    return this.planUsage.list().filter(t => t.kind === params.kind && t.providerId === params.providerId)
+      .flatMap(t => t.resets?.known ?? []).find(t => t.id === params.resetId)?.expiry ?? null;
+  }
+
   private async findLostResetAsync(params: UsageResetParams, provider: Provider, lost: UsageResetAttempt): Promise<UsageResetAnswer | null> {
     const usage = await this.readPlanUsageAsync(params).catch(() => null);
     const left = usage?.resets?.known ?? [];
     const isNamed = !Object.isNull(lost.resetId);
     if (isNamed && left.some(t => t.id === lost.resetId))
       return null;
-    if (isNamed && !Object.isNull(usage) && left.length === (usage.resets?.available ?? 0))
+    if (isNamed && !lost.mayHaveEnded && !Object.isNull(usage) && left.length === (usage.resets?.available ?? 0))
       return UsageResetAnswer.AlreadyUsed;
     if (!isNamed || Object.isNull(params.resetId) || left.length > 0)
       this.resetAttempts.delete(provider.id);
