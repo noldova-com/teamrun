@@ -12383,9 +12383,30 @@ export declare class MovableCommand {
 }
 
 /**
- * What reports background tasks to Core: the part of `ITurnListener` that tells their start, output and end.
+ * What hears of background tasks: the part of `ITurnListener` that takes their start, output and end.
  */
-export type ITaskListener = Pick<ITurnListener, "onTaskStartedAsync" | "onTaskOutput" | "onTaskEndedAsync">;
+export interface ITaskListener {
+  /**
+   * A task began.
+   * @param start The task's id, command and stop.
+   * @returns Resolves once the task is taken.
+   */
+  onTaskStartedAsync(start: TaskStart): Promise<void>;
+
+  /**
+   * A task wrote output.
+   * @param taskId The task's id.
+   * @param text The new output.
+   */
+  onTaskOutput(taskId: string, text: string): void;
+
+  /**
+   * A task ended.
+   * @param end The task's id, status and exit code.
+   * @returns Resolves once the end is taken.
+   */
+  onTaskEndedAsync(end: TaskEnd): Promise<void>;
+}
 
 /**
  * The programs a finished command left running, such as a server it started in the background.

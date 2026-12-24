@@ -36,7 +36,6 @@ class RecordingTaskListener implements ITaskListener {
 @TestClass
 export class LeftTaskTests {
   private static readonly LAUNCHED: number = Date.parse("2026-12-24T01:00:00.000Z");
-  private static readonly LOST: string = "TeamRun can no longer follow what this command left running, so something of it may still run.";
 
   @TestMethod
   public async listsNothingForACommandThatLeftNothing(): Promise<void> {
@@ -49,7 +48,7 @@ export class LeftTaskTests {
 
   @TestMethod
   @TestData(true, BackgroundTaskStatus.Ended, null)
-  @TestData(false, BackgroundTaskStatus.Ended, LeftTaskTests.LOST)
+  @TestData(false, BackgroundTaskStatus.Ended, "TeamRun can no longer follow what this command left running, so something of it may still run.")
   public async listsWhatACommandLeftWithItsOutputUntilItEndsOrIsLost(isGone: boolean, status: string, reason: string | null): Promise<void> {
     const listener = new RecordingTaskListener();
     const ended = Promise.withResolvers<boolean>();

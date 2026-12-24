@@ -6,6 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ITurnListener } from "./i-turn-listener.js";
+import type { TaskEnd } from "../models/task-end.js";
+import type { TaskStart } from "../models/task-start.js";
 
-export type ITaskListener = Pick<ITurnListener, "onTaskStartedAsync" | "onTaskOutput" | "onTaskEndedAsync">;
+export interface ITaskListener {
+  onTaskStartedAsync(start: TaskStart): Promise<void>;
+  onTaskOutput(taskId: string, text: string): void;
+  onTaskEndedAsync(end: TaskEnd): Promise<void>;
+}
