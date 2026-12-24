@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileOptionsWithStringEncoding } from "node:child_process";
 import { win32 } from "node:path";
 import { promisify } from "node:util";
 
@@ -15,35 +15,48 @@ import "@noldova/context.core";
 import { Resources } from "../../resources.js";
 
 export class DriveTargets {
-  private readonly executeAsync: (file: string, args: readonly string[], options: { cwd: string; windowsHide: boolean; windowsVerbatimArguments: boolean }) =>
-    Promise<{ stdout: string }>;
+  private readonly executeAsync: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>;
   private readonly systemFolder: string;
+  private readonly limit: number;
 
-  public constructor(executeAsync: (file: string, args: readonly string[], options: { cwd: string; windowsHide: boolean; windowsVerbatimArguments: boolean }) =>
-    Promise<{ stdout: string }> = promisify(execFile), systemRoot: string = process.env[Resources.systemRootVariable] ?? Resources.windowsSystemRoot) {
+  public constructor(executeAsync: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string> = DriveTargets.runAsync,
+    systemRoot: string = process.env[Resources.systemRootVariable] ?? Resources.windowsSystemRoot, limit: number = Resources.driveQuestionLimit) {
     this.executeAsync = executeAsync;
     this.systemFolder = win32.join(systemRoot, Resources.windowsSystemFolderName);
+    this.limit = limit;
   }
 
   public async findAsync(letter: string): Promise<string | null> {
-    const answer = await this.askAsync(letter);
-    const target = Resources.substitutedDrivePattern.exec(answer)?.[1]?.replace(Resources.substitutedSharePrefixPattern, Resources.sharePrefix)
-      ?? Resources.mappedDrivePattern.exec(answer)?.[1] ?? null;
+    const ending = AbortSignal.timeout(this.limit);
+    const target = await this.findSubstitutedAsync(letter, ending) ?? await this.findMappedAsync(letter, ending);
     if (!Object.isNull(target) && Resources.unprintedPathPattern.test(target))
       throw new Error(Resources.formatDriveTargetUnreadable(letter));
     return target;
   }
 
-  private async askAsync(letter: string): Promise<string> {
+  private async findSubstitutedAsync(letter: string, ending: AbortSignal): Promise<string | null> {
+    const printed = await this.askAsync(Resources.substitutedDrivesFileName, [], ending);
+    const drive = [...printed.matchAll(Resources.substitutedDrivePattern)].find(t => t[1] === letter);
+    return drive?.[2]?.replace(Resources.substitutedSharePrefixPattern, Resources.sharePrefix) ?? null;
+  }
+
+  private async findMappedAsync(letter: string, ending: AbortSignal): Promise<string | null> {
     try {
-      return (await this.executeAsync(win32.join(this.systemFolder, Resources.windowsShellFileName),
-        [...Resources.windowsShellCommandArguments, Resources.formatDriveQuestion(letter)],
-        { cwd: this.systemFolder, windowsHide: true, windowsVerbatimArguments: true })).stdout;
+      const printed = await this.askAsync(Resources.mappedDrivesFileName, [Resources.mappedDriveArgument, `${letter}:`], ending);
+      return Resources.mappedDrivePattern.exec(printed)?.[1] ?? null;
     }
     catch (error) {
       if (error instanceof Error && "code" in error && error.code === Resources.driveNotMappedExitCode)
-        return String.empty;
+        return null;
       throw error;
     }
+  }
+
+  private askAsync(file: string, args: readonly string[], signal: AbortSignal): Promise<string> {
+    return this.executeAsync(win32.join(this.systemFolder, file), args, { cwd: this.systemFolder, encoding: Resources.utf8Encoding, signal, windowsHide: true });
+  }
+
+  private static async runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string> {
+    return (await promisify(execFile)(file, args, options)).stdout;
   }
 }

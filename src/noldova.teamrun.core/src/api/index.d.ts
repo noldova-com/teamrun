@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
 import type { Readable } from "node:stream";
@@ -4014,13 +4015,6 @@ export declare class Resources {
   public static formatProviderUpdateFailed(kind: string): string;
 
   /**
-   * Formats the command that asks Windows where a drive leads, from its own tables and without a look at the drive.
-   * @param letter The drive's letter.
-   * @returns The command, for `windowsShellFileName`.
-   */
-  public static formatDriveQuestion(letter: string): string;
-
-  /**
    * Formats the error for a drive whose target Windows couldn't print.
    * @param letter The drive's letter.
    * @returns The text.
@@ -6404,7 +6398,7 @@ export declare class Resources {
    */
   public static readonly driveRootPattern: RegExp;
   /**
-   * The line `subst` prints for a drive that stands for a folder, with the folder.
+   * A line `subst` prints for a drive that stands for a folder, with the drive's letter and the folder.
    */
   public static readonly substitutedDrivePattern: RegExp;
   /**
@@ -6436,13 +6430,22 @@ export declare class Resources {
    */
   public static readonly windowsSystemFolderName: string;
   /**
-   * Windows' command line program.
+   * Windows' program that lists the drives that stand for a folder.
    */
-  public static readonly windowsShellFileName: string;
+  public static readonly substitutedDrivesFileName: string;
   /**
-   * The arguments before a command for `windowsShellFileName`, which leave out the person's start commands.
+   * Windows' program that names a mapped drive's share.
    */
-  public static readonly windowsShellCommandArguments: readonly string[];
+  public static readonly mappedDrivesFileName: string;
+  /**
+   * The argument of `mappedDrivesFileName` before a drive.
+   */
+  public static readonly mappedDriveArgument: string;
+  /**
+   * How long Windows may take to say where a drive leads, in milliseconds: 1000, less than the folder check's limit, so a drive that
+   * can't be told in time gets its card.
+   */
+  public static readonly driveQuestionLimit: number;
   /**
    * The exit code of `net use` for a drive that leads to no share: 2.
    */
@@ -13112,15 +13115,17 @@ export declare class DriveTargets {
    * Initializes the reader.
    * @param executeAsync Runs a program and gives what it printed; `execFile` by default.
    * @param systemRoot Windows' own folder; from the environment by default.
+   * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
    */
-  public constructor(executeAsync?: (file: string, args: readonly string[], options: { cwd: string; windowsHide: boolean; windowsVerbatimArguments: boolean }) =>
-    Promise<{ stdout: string }>, systemRoot?: string);
+  public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
+    limit?: number);
 
   /**
    * Asks for one drive.
    * @param letter The drive's letter.
    * @returns The network share of a mapped drive, the folder a `subst` drive stands for, or `null` for any other drive.
-   * @throws Error When Windows can't be asked, or gives the target with characters it can't print.
+   * @throws Error When Windows can't be asked, doesn't answer within the limit, which ends the program that asks, or gives the target with characters
+   * it can't print.
    */
   public findAsync(letter: string): Promise<string | null>;
 }
