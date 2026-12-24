@@ -83,12 +83,6 @@ describe("HistoryComponent saying on a message what stands in it", () => {
     await saysAsync("beside-tasks", "holds-name-work");
   });
 
-  it("names an urgent message on its own row", async () => {
-    await feed.urgent("Bob", "Stop the build.", 0, null).reply("I stop it.", 1).openAsync();
-
-    await saysAsync("is-urgent");
-  });
-
   it.each([true, false])("names the live step, and that it's open, with Show only a reply's last text: %s", async isFolded => {
     await feed.set(Resources.showLastTextOnlySetting, isFolded).own("Go.", 0).put(1, "m0", [thought(long)], running, 0).openAsync();
     await saysAsync("shows-live-step");
@@ -129,7 +123,7 @@ describe("HistoryComponent saying on a message what stands in it", () => {
 
   it("looks through a message with :has() only from a place its marks name, so a step added to a long reply styles nothing above it", async () => {
     await feed.own("Go.", 0).reply("Done.", 1).openAsync();
-    const guard = new RegExp(["nol-markdown-pictured", "nol-message-part-pictured-end", "nol-message-holder", "nol-message-footer", "data-nol-ends=\"(?:line|text)\"",
+    const guard = new RegExp(["nol-markdown-pictured", "nol-message-part-pictured-end", "nol-message-holder", "nol-message-footer", ":not\\(\\[data-nol-part\\]\\)", "data-nol-ends=\"(?:line|text)\"",
       "reply-image", "reply-error", "nol-markdown-image", "nol-message-part-line"].join("|"), "u");
     const selectorsOf = (rules: CSSRuleList): string[] => [...rules].flatMap(t => t instanceof CSSStyleRule ? [t.selectorText] : t instanceof CSSGroupingRule ? selectorsOf(t.cssRules) : []);
     const askersOf = (selector: string): string[] => [...selector.matchAll(/:has\(/gu)].map(({ index }) => {

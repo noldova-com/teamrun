@@ -486,7 +486,7 @@
 }
 
 :host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, [data-nol-next="steered"], [data-nol-next="card"], [data-nol-next="images"]),
-:host ::ng-deep .nol-message-bubble .nol-message-part:has(+ .nol-message-part > :is(.link-card, .written-images)) {
+:host ::ng-deep .nol-message-bubble .nol-message-part:where(:not([data-nol-part])):has(+ .nol-message-part > :is(.link-card, .written-images)) {
   --nol-teamrun-picture-end: trim-end;
 }
 
