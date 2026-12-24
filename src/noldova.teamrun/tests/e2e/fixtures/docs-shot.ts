@@ -9,8 +9,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { type Locator, type Page, expect } from "playwright/test";
+import { type CDPSession, type Locator, type Page, expect } from "playwright/test";
 
+import ownSizeShots from "../../../../noldova.teamrun.docs/src/own-size-shots.json" with { type: "json" };
 import { DocsWords } from "./docs-words.ts";
 import type { IDocsFrame } from "./i-docs-frame.ts";
 import { PointerPlace } from "./pointer-place.ts";
@@ -21,6 +22,9 @@ export class DocsShot {
   public static readonly EXTENSION: string = ".png";
   private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
   private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
+  private static readonly FULL_WIDTH: number = 736;
+  private static readonly LEAST_SPACE: number = 8;
+  private static readonly WIDENINGS: number = 5;
   private static readonly ABOVE: number = 12;
   private static readonly MARGIN: number = 16;
   private static readonly AROUND: number = 4;
@@ -38,7 +42,8 @@ export class DocsShot {
     showAsync: (() => Promise<void>) | null = null): Promise<void> {
     await DocsShot.shootAsync(page, name, showAsync, async () => Object.isNull(target)
       ? page.screenshot({ animations: "disabled", caret: "hide" })
-      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }));
+      : page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.insideAsync(target) }),
+    Object.isNull(target) ? null : () => DocsShot.insideAsync(target));
   }
 
   public static async takeAroundAsync(page: Page, name: string, target: Locator, isWhole: boolean = !Object.isNull(DocsShot.folder)): Promise<void> {
@@ -53,12 +58,12 @@ export class DocsShot {
 
   public static async takeRowAsync(page: Page, name: string, message: Locator): Promise<void> {
     await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.rowOfAsync(message) }));
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.rowOfAsync(message) }), () => DocsShot.rowOfAsync(message));
   }
 
   public static async takeFromAsync(page: Page, name: string, target: Locator, from: Locator): Promise<void> {
     await DocsShot.shootAsync(page, name, null,
-      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }));
+      async () => page.screenshot({ animations: "disabled", caret: "hide", clip: await DocsShot.fromAsync(target, from) }), () => DocsShot.fromAsync(target, from));
   }
 
   public static async takeSpanAsync(page: Page, name: string, first: Locator, last: Locator): Promise<void> {
@@ -68,13 +73,36 @@ export class DocsShot {
 
   private static async insideAsync(target: Locator): Promise<IDocsFrame> {
     await target.scrollIntoViewIfNeeded();
-    return target.evaluate(t => {
+    const end = await DocsShot.endAsync(target);
+    return target.evaluate((t, lowest) => {
       const box = t.getBoundingClientRect();
       const scale = window.devicePixelRatio;
       const x = Math.ceil(box.left * scale - 0.01) / scale;
       const y = Math.ceil(box.top * scale - 0.01) / scale;
-      return { x, y, width: Math.floor(box.right * scale + 0.01) / scale - x, height: Math.floor(box.bottom * scale + 0.01) / scale - y };
-    });
+      return { x, y, width: Math.floor(box.right * scale + 0.01) / scale - x, height: Math.floor(Math.min(box.bottom, lowest) * scale + 0.01) / scale - y };
+    }, end);
+  }
+
+  private static async endAsync(target: Locator): Promise<number> {
+    return target.evaluate((t, least) => {
+      const clear = "rgba(0, 0, 0, 0)";
+      const box = t.getBoundingClientRect();
+      if (getComputedStyle(t).borderBottomWidth !== "0px")
+        return box.bottom;
+      let under: Element | null = t;
+      while (under !== null && getComputedStyle(under).backgroundColor === clear)
+        under = under.parentElement;
+      const ground = under === null ? clear : getComputedStyle(under).backgroundColor;
+      const drawn = [...t.querySelectorAll("*")].filter(u => {
+        const { backgroundColor, borderBottomWidth } = getComputedStyle(u);
+        const { width, height } = u.getBoundingClientRect();
+        return width > 1 && height > 1 && u.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+          && (u.matches("img, svg, canvas, input, textarea, webview, iframe") || borderBottomWidth !== "0px" || ![clear, ground].includes(backgroundColor)
+            || [...u.childNodes].some(v => v.nodeType === Node.TEXT_NODE && (v.textContent ?? "").trim().length > 0));
+      }).map(u => u.getBoundingClientRect());
+      const above = Math.min(...drawn.map(u => u.top)) - box.top;
+      return drawn.length === 0 ? box.bottom : Math.min(box.bottom, Math.max(...drawn.map(u => u.bottom)) + Math.max(above, least));
+    }, DocsShot.LEAST_SPACE);
   }
 
   private static async fromAsync(target: Locator, from: Locator): Promise<IDocsFrame> {
@@ -97,20 +125,39 @@ export class DocsShot {
   }
 
   private static async rowOfAsync(message: Locator): Promise<IDocsFrame> {
-    return message.evaluate(t => {
+    const end = await DocsShot.endAsync(message);
+    return message.evaluate((t, lowest) => {
       const box = t.getBoundingClientRect();
       const style = getComputedStyle(t);
       const gutter = Number.parseFloat(style.marginInlineStart);
-      return { x: box.x - gutter, y: box.y, width: box.width + gutter + Number.parseFloat(style.marginInlineEnd), height: box.height };
-    });
+      return { x: box.x - gutter, y: box.y, width: box.width + gutter + Number.parseFloat(style.marginInlineEnd), height: Math.min(box.bottom, lowest) - box.y };
+    }, end);
+  }
+
+  private static async widenAsync(page: Page, session: CDPSession, name: string, frameAsync: () => Promise<IDocsFrame>): Promise<void> {
+    for (let widening = 0; widening < DocsShot.WIDENINGS; widening++) {
+      const missing = DocsShot.FULL_WIDTH - (await frameAsync()).width;
+      if (missing < 1)
+        return;
+      const { width, height, scale } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scale: devicePixelRatio }));
+      const wanted = Math.ceil(width + missing);
+      await session.send("Emulation.setDeviceMetricsOverride", { width: wanted, height, deviceScaleFactor: scale, mobile: false });
+      await expect.poll(() => page.evaluate(() => innerWidth), { message: `the window ${wanted}px wide for ${name}` }).toBe(wanted);
+    }
+    expect((await frameAsync()).width, `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json`)
+      .toBeGreaterThan(DocsShot.FULL_WIDTH - 1);
   }
 
   private static async shootAsync(page: Page, name: string, showAsync: (() => Promise<void>) | null,
-    shootAsync: (look: "light" | "dark") => Promise<Buffer>): Promise<void> {
+    shootAsync: (look: "light" | "dark") => Promise<Buffer>, frameAsync: (() => Promise<IDocsFrame>) | null = null): Promise<void> {
     expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
     expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
     const folder = DocsShot.folder;
+    const width = await page.evaluate(() => innerWidth);
+    const session = await page.context().newCDPSession(page);
     try {
+      if (!Object.isNull(frameAsync) && !Object.hasOwn(ownSizeShots, name))
+        await DocsShot.widenAsync(page, session, name, frameAsync);
       for (const look of DocsShot.LOOKS) {
         await page.emulateMedia({ colorScheme: look });
         await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
@@ -139,6 +186,9 @@ export class DocsShot {
     }
     finally {
       await page.emulateMedia({ colorScheme: null });
+      await session.send("Emulation.clearDeviceMetricsOverride");
+      await expect.poll(() => page.evaluate(() => innerWidth), { message: "the window as wide as before the shot" }).toBe(width);
+      await session.detach();
     }
   }
 }

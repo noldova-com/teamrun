@@ -21,6 +21,18 @@ class AwaitedAnimation {
   }
 }
 
+class FramedPictures {
+  public readonly sizes: string[] = [];
+
+  public constructor() {
+    vi.spyOn(page, "screenshot").mockImplementation(options => {
+      const box = Object.isUndefined(options) || !(options.element instanceof HTMLElement) ? new DOMRect() : options.element.getBoundingClientRect();
+      this.sizes.push(`${Math.round(box.width)}x${Math.round(box.height)}`);
+      return Promise.resolve("picture");
+    });
+  }
+}
+
 describe("DocsShot", () => {
   describe("takeAsync", () => {
     let view: HTMLElement;
@@ -100,6 +112,99 @@ describe("DocsShot", () => {
 
       expect(checked).toEqual(failing === "light" ? ["light"] : ["light", "dark"]);
       expect(pictures).toHaveBeenCalledTimes(failing === "light" ? 0 : 1);
+    });
+  });
+
+  describe("takeAsync's frame", () => {
+    let view: HTMLElement;
+    let framed: HTMLElement;
+    let pictures: FramedPictures;
+
+    beforeEach(() => {
+      view = document.createElement("div");
+      view.style.cssText = "width: 200px; zoom: 2";
+      framed = document.createElement("div");
+      framed.style.cssText = "margin: 0 10px; height: 50px";
+      view.append(framed);
+      document.body.append(view);
+      pictures = new FramedPictures();
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      view.remove();
+      AppearanceFixture.reset();
+    });
+
+    it("widens the view until what it frames is as wide as the page's text column, and gives the window its size back", async () => {
+      const { innerWidth, innerHeight } = window;
+
+      await DocsShot.takeAsync("wide-view", framed);
+
+      expect(pictures.sizes).toEqual(["1472x100", "1472x100"]);
+      expect([window.innerWidth, window.innerHeight]).toEqual([innerWidth, innerHeight]);
+    });
+
+    it("makes the window as tall as what it frames, so no picture is cut off, and gives it its height back", async () => {
+      framed.style.height = "2000px";
+      const { innerHeight } = window;
+      const heights: number[] = [];
+
+      await DocsShot.takeAsync("tall-view", framed, false, () => {
+        heights.push(window.innerHeight - framed.getBoundingClientRect().bottom);
+        return Promise.resolve();
+      });
+
+      expect(heights.map(t => t >= 0)).toEqual([true, true]);
+      expect(pictures.sizes).toEqual(["1472x4000", "1472x4000"]);
+      expect(window.innerHeight).toBe(innerHeight);
+    });
+
+    it("goes on widening when the view answers a new width with a layout of its own", async () => {
+      const observer = new ResizeObserver(() => {
+        framed.style.marginInline = view.clientWidth > 400 ? "30px" : "10px";
+      });
+      observer.observe(view);
+
+      await DocsShot.takeAsync("late-layout", framed);
+      observer.disconnect();
+
+      expect(pictures.sizes).toEqual(["1472x100", "1472x100"]);
+    });
+
+    it("leaves what has a reason for a size of its own as wide as it is", async () => {
+      await DocsShot.takeAsync("permissions-menu", framed);
+
+      expect(pictures.sizes).toEqual(["360x100", "360x100"]);
+    });
+
+    it("ends a list row's picture as far under what the row shows as it starts above it, and leaves nothing in the page", async () => {
+      framed.className = "nol-virtual-list-row";
+      const line = document.createElement("div");
+      line.textContent = "1 message from Bob";
+      line.style.cssText = "margin-top: 10px; height: 12px";
+      const hidden = document.createElement("button");
+      hidden.textContent = "Copy";
+      hidden.style.opacity = "0";
+      framed.style.display = "flow-root";
+      framed.append(line, hidden);
+      const count = document.querySelectorAll("*").length;
+
+      await DocsShot.takeAsync("one-line", framed);
+
+      expect(pictures.sizes).toEqual(["1472x64", "1472x64"]);
+      expect(document.querySelectorAll("*")).toHaveLength(count);
+    });
+
+    it("draws what has no scale of its own at the double scale the docs show it at, and takes that scale off again", async () => {
+      view.style.zoom = "";
+      const { innerWidth, innerHeight } = window;
+
+      await DocsShot.takeAsync("permissions-menu", framed);
+      await DocsShot.takeAsync("wide-view", framed);
+
+      expect(pictures.sizes).toEqual(["360x100", "360x100", "1472x100", "1472x100"]);
+      expect([document.body.style.zoom, window.innerWidth, window.innerHeight]).toEqual(["", innerWidth, innerHeight]);
     });
   });
 
