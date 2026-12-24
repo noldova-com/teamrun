@@ -196,8 +196,9 @@ export class HistoryView {
   }
 
   public async settleAsync(): Promise<void> {
-    for (; this.framesToOpen > 0; this.framesToOpen--)
+    for (; this.framesToOpen > 0 && !this.isDrawnWhole(); this.framesToOpen--)
       await HistoryView.renderedFrameAsync();
+    this.framesToOpen = 0;
     await this.host().whenStable();
     let last = this.shape();
     for (let pass = 0; pass < 10; pass++) {
@@ -320,6 +321,11 @@ export class HistoryView {
   public async showAsync(conversationId: string): Promise<void> {
     this.host().componentRef.setInput("chatId", conversationId);
     await this.openAsync(conversationId);
+  }
+
+  private isDrawnWhole(): boolean {
+    const view = this.viewport();
+    return !Object.isNull(view) && view.querySelectorAll("[data-nol-row]").length === this.list().source().length();
   }
 
   private static imageIn(container: () => Element | null): HTMLImageElement | null {
