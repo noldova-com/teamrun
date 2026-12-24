@@ -485,7 +485,8 @@
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
-:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, [data-nol-next="steered"], [data-nol-next="card"], [data-nol-next="images"]) {
+:host ::ng-deep .nol-message-part:is(.nol-message-part-last-shown, [data-nol-next="steered"], [data-nol-next="card"], [data-nol-next="images"]),
+:host ::ng-deep .nol-message-bubble .nol-message-part:has(+ .nol-message-part > :is(.link-card, .written-images)) {
   --nol-teamrun-picture-end: trim-end;
 }
 
