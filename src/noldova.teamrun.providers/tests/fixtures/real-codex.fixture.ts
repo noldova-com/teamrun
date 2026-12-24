@@ -102,12 +102,20 @@ export class RealCodex implements AsyncDisposable {
 
   private async endAsync<T>(name: string, work: Promise<T>, detail: () => string, awaitAsync: (ending: Promise<T>, missing: () => string) => Promise<T>): Promise<T> {
     this.mark(name);
+    let reason: unknown = null;
     const failed = work.catch((error: unknown) => {
+      reason = error;
       throw new Error(`${name} failed: ${String(error)} ${this.seen}${detail()}`, { cause: error });
     });
-    const done = await awaitAsync(failed, () => `${name} had not ended: ${this.seen}${detail()}`);
-    this.mark(`${name} ended`);
-    return done;
+    try {
+      const done = await awaitAsync(failed, () => `${name} had not ended: ${this.seen}${detail()}`);
+      this.mark(`${name} ended`);
+      return done;
+    }
+    catch (error) {
+      this.mark(`${name} failed: ${String(reason ?? error)}`);
+      throw error;
+    }
   }
 
   private async stopAsync(): Promise<void> {

@@ -69,7 +69,7 @@ export class ProcessTreesTests {
   }
 
   @TestMethod
-  public async failsAtOnceWhenTheCommandCannotStart(): Promise<void> {
+  public async failsAtOnceWhenTheCommandCannotStartAndWaitsForTheNextOneThatDoes(): Promise<void> {
     using directory = new TemporaryDirectory();
     await using shell = await OpenShellDatabase.openAsync();
     const supervisor = ProcessTreesTests.supervisorOf(shell);
@@ -81,6 +81,11 @@ export class ProcessTreesTests {
       const error = await Assert.throwsAsync(() => trees.startedAsync(file), Error);
 
       Assert.isTrue(error.message.startsWith(`The process tree did not write ${file}. The program could not start: `), error.message);
+
+      const script = `require("node:fs").writeFileSync(${JSON.stringify(file)}, [process.pid, process.pid, process.pid].join(" ")); setTimeout(() => undefined, 60000);`;
+      const program = await trees.startAsync(ProcessTreesTests.requestOf(directory, process.execPath, script));
+
+      Assert.areEqual(JSON.stringify([program.processId, program.processId, program.processId]), JSON.stringify(await trees.startedAsync(file)));
     }
     finally {
       await supervisor.stopAllAsync();

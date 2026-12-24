@@ -59,6 +59,40 @@ export class RealProgramTests {
   }
 
   @TestMethod
+  public async failsAnOpenResultAtOnceWhenTheProgramEndsWell(): Promise<void> {
+    const program = new RealProgram(spawn(process.execPath, ["-e", "console.error('bye')"], { windowsHide: true }));
+
+    const error = await Assert.throwsAsync(() => program.resultAsync(new Promise<void>(() => undefined), RealProgramTests.MISSING, () => false), Error);
+
+    Assert.areEqual(`${RealProgramTests.MISSING} The program ended first, with exit code 0. Its errors: bye`, error.message);
+  }
+
+  @TestMethod
+  public async givesAResultThatComesAfterTheTestStoppedTheProgram(): Promise<void> {
+    const started = new StartedProcess();
+    const program = new RealProgram(started);
+    const work = Promise.withResolvers<string>();
+    let isStopped = false;
+
+    const result = program.resultAsync(work.promise, RealProgramTests.MISSING, () => isStopped);
+    isStopped = true;
+    started.end(null, "SIGKILL");
+    await Wait.reachAsync(() => program.hasEnded, "The program's end was not seen.");
+    work.resolve("done");
+
+    Assert.areEqual("done", await result);
+  }
+
+  @TestMethod
+  public async passesOnTheFailureOfAResultWhoseProgramStillRuns(): Promise<void> {
+    const program = new RealProgram(new StartedProcess());
+
+    const error = await Assert.throwsAsync(() => program.resultAsync(Promise.reject(new Error("refused")), RealProgramTests.MISSING, () => false), Error);
+
+    Assert.areEqual("refused", error.message);
+  }
+
+  @TestMethod
   public async namesTheSignalThatEndedAProgramWithoutAnErrorPipe(): Promise<void> {
     const started = new StartedProcess();
     const program = new RealProgram(started);

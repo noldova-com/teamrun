@@ -877,6 +877,7 @@ The check reads each test file with the TypeScript parser and treats these as fi
 
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
+`RealProgram.resultAsync` does the same for a result the test awaits, unless the test stopped the program itself.
 `Wait.reachAsync`, from the `wait.fixture.ts` beside it, waits the same way where the test has no program to watch, such as for a process to be gone.
 Where a test host starts the programs, its `programs.untilAsync` does this for all of them, and a program that ends well or was asked to stop doesn't fail the wait.
 Where the wait belongs to the one program a client starts, `programs.untilFromOneAsync` also fails when that program ends well.

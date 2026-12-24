@@ -45,6 +45,7 @@ export class RealCodexTests {
     Assert.isTrue(failed?.startsWith("Error: the first turn failed: Error: Codex is offline. {\"asked\":[\"github.com:443\"]") ?? false, String(failed));
     for (const step of ["refused github.com:443", "the first turn"])
       Assert.isTrue(failed?.includes(` ms ${step}"`) ?? false, String(failed));
+    Assert.isTrue(codex.seen.includes(" ms the first turn failed: Error: Codex is offline.\""), codex.seen);
   }
 
   @TestMethod
@@ -78,6 +79,7 @@ export class RealCodexTests {
 
     Assert.isTrue(failed.message.startsWith("the wake had not ended: "), failed.message);
     Assert.isTrue(failed.message.endsWith("The program ended first, with exit code 3. Its errors: no room"), failed.message);
+    Assert.isTrue(codex.seen.endsWith("The program ended first, with exit code 3. Its errors: no room\"]}"), codex.seen);
   }
 
   @TestMethod

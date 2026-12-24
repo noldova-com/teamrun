@@ -41,7 +41,9 @@ export class TestSteps {
   public async endAsync<T>(name: string, work: Promise<T>): Promise<T> {
     this.mark(name);
     const failed = work.catch((error: unknown) => {
-      throw new Error(`${name} failed: ${String(error)} ${this.seen}`, { cause: error });
+      const failure = new Error(`${name} failed: ${String(error)} ${this.seen}`, { cause: error });
+      this.mark(`${name} failed`, `: ${String(error)}`);
+      throw failure;
     });
     const done = await Wait.namedAsync(() => `${name} had not ended: ${this.seen}`, () => failed);
     this.mark(`${name} ended`);

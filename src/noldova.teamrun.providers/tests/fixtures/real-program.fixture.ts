@@ -60,6 +60,14 @@ export class RealProgram {
     return Wait.reachAsync(() => this.hasReached(step, missing), () => `${missing} ${this.state}`);
   }
 
+  public async resultAsync<T>(work: Promise<T>, missing: string, wasStopped: () => boolean): Promise<T> {
+    let isSettled = false;
+    const settle = (): void => { isSettled = true; };
+    void work.then(settle, settle);
+    await this.untilAsync(() => isSettled || wasStopped(), missing);
+    return work;
+  }
+
   private async endAsync(code: number | null, signal: string | null): Promise<void> {
     for (const stream of [this.program.stdout, this.program.stderr])
       if (stream?.readableFlowing === true)

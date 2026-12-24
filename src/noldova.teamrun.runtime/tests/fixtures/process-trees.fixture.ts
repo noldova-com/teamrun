@@ -39,6 +39,7 @@ export class ProcessTrees {
     try {
       const program = await this.supervisor.startAsync("teamrun", request);
       this.programs.push(new StartedProgram(program));
+      this.refusal = null;
       return program;
     }
     catch (error) {

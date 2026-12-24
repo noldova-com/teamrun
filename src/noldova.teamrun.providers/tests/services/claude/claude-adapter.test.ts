@@ -48,6 +48,7 @@ import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
@@ -7406,11 +7407,11 @@ export class ClaudeAdapterTests {
     };
     const definition = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], docs.url, [], null);
     const provider = host.createProvider().withServerAddress(model.address);
-    const processes: StartedProcess[] = [];
+    const programs: RealProgram[] = [];
     const exits: Promise<unknown>[] = [];
     const starter = new WatchingProcessStarter((_, started) => {
-      processes.push(started);
-      const number = processes.length;
+      programs.push(new RealProgram(started));
+      const number = programs.length;
       steps.mark(ClaudeAdapterTests.startedAs(number));
       started.once(Resources.exitEvent, () => steps.mark(`Claude Code ${String(number)} exited`));
       exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
@@ -7448,7 +7449,7 @@ export class ClaudeAdapterTests {
       first = await turnAsync(1, "the first turn", new TurnRequest(provider, host.directory.path, "Start the server", settings, null, [], null, null, {},
         false, null, [definition]), listener);
       command.release();
-      reply = await steps.endAsync("the wake", woken);
+      reply = await steps.endAsync("the wake", programs[0]!.resultAsync(woken, "Claude Code did not wake.", () => factory.aborts.at(0)?.aborted === true));
       aborted = factory.aborts.at(0)?.aborted === true;
       if (readOnly) {
         await steps.endAsync("the refused session's exit", exits.at(0) ?? Promise.reject(new Error("Claude Code never started")));
