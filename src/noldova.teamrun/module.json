@@ -4,8 +4,8 @@
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.21", "terminal": "0.0.28" },
-  "optionalDependencies": { "browser": "0.0.19", "computer-use": "0.0.8", "git": "0.0.64", "git-github": "0.0.64" },
+  "dependencies": { "checkpoints": "0.0.22", "terminal": "0.0.29" },
+  "optionalDependencies": { "browser": "0.0.19", "computer-use": "0.0.8", "git": "0.0.66", "git-github": "0.0.66" },
   "noldovaDesktop": ">=0.0.74 <0.1.0",
   "contributes": {
     "methods": [
@@ -20,7 +20,7 @@
       "teamrun.chatSearch", "teamrun.messageList", "teamrun.messageListOpen", "teamrun.messagePage", "teamrun.messageActivityPage",
       "teamrun.messageChangesPage", "teamrun.messagePlanPage", "teamrun.messageSubAgentsPage", "teamrun.messageSummary", "teamrun.messageDetails", "teamrun.messageSend", "teamrun.messageCancel", "teamrun.messageApprovePlan", "teamrun.messageCommandMove",
       "teamrun.chatCancel", "teamrun.runningRepliesStop", "teamrun.approvalList", "teamrun.approvalListPending", "teamrun.approvalContentRead", "teamrun.approvalDecide", "teamrun.planUsageList",
-      "teamrun.planUsageRead", "teamrun.teammateUsageList", "teamrun.teammateChatSettingsList", "teamrun.chatReplySettingsList", "teamrun.runningSettingsRead", "teamrun.teammateLastReplyList", "teamrun.backgroundTaskList", "teamrun.backgroundTaskStop", "teamrun.chatFind", "teamrun.chatWrittenFolders", "teamrun.createdPullRequestList", "teamrun.pushedRepositoryList", "teamrun.pullRequestsMatch", "teamrun.teammatePullRequestList", "teamrun.messageSearch", "teamrun.subAgentStart", "teamrun.subAgentStop", "teamrun.subAgentWait", "teamrun.commandStart", "teamrun.personFlagList", "teamrun.personAnswer", "teamrun.personFlagAdd", "teamrun.personFlagRemove", "teamrun.personFlagDone",
+      "teamrun.planUsageRead", "teamrun.usageResetUse", "teamrun.teammateUsageList", "teamrun.teammateChatSettingsList", "teamrun.chatReplySettingsList", "teamrun.runningSettingsRead", "teamrun.teammateLastReplyList", "teamrun.backgroundTaskList", "teamrun.backgroundTaskStop", "teamrun.chatFind", "teamrun.chatWrittenFolders", "teamrun.createdPullRequestList", "teamrun.pushedRepositoryList", "teamrun.pullRequestsMatch", "teamrun.teammatePullRequestList", "teamrun.messageSearch", "teamrun.subAgentStart", "teamrun.subAgentStop", "teamrun.subAgentWait", "teamrun.commandStart", "teamrun.personFlagList", "teamrun.personAnswer", "teamrun.personFlagAdd", "teamrun.personFlagRemove", "teamrun.personFlagDone",
       "teamrun.backgroundTaskClearFinished", "teamrun.planClearFinished", "teamrun.backgroundTaskRead", "teamrun.windowFocused", "teamrun.windowClosed", "teamrun.windowReload",
       "teamrun.panelAnswered", "teamrun.providerOwnMcpServerList", "teamrun.sharedMcpServerList", "teamrun.sharedMcpServerCreate", "teamrun.sharedMcpServerUpdate",
       "teamrun.sharedMcpServerDelete", "teamrun.sharedMcpProviderSet", "teamrun.sharedMcpTeammateSet", "teamrun.sharedMcpSecretSet",

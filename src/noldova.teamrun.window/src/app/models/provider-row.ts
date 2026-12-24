@@ -7,6 +7,7 @@
  */
 import type { Provider } from "@noldova/teamrun.protocol";
 
+import type { ResetOffer } from "./reset-offer";
 import type { UsageMeter } from "./usage-meter";
 
 export class ProviderRow {
@@ -26,10 +27,12 @@ export class ProviderRow {
   public readonly warning: string | null;
   public readonly command: string | null;
   public readonly apiKey: string | null;
+  public readonly reset: ResetOffer | null;
 
   public constructor(provider: Provider, status: string, dot: string, account: string, accountDetail: string, isNote: boolean, isFailed: boolean,
     isError: boolean, announcement: string | null, sameAccountAs: string | null, plan: string, limits: readonly UsageMeter[],
-    limitsNote: string | null, warning: string | null, command: string | null, apiKey: string | null = null) {
+    limitsNote: string | null, warning: string | null, command: string | null, apiKey: string | null = null,
+    reset: ResetOffer | null = null) {
     this.provider = provider;
     this.status = status;
     this.dot = dot;
@@ -46,5 +49,6 @@ export class ProviderRow {
     this.warning = warning;
     this.command = command;
     this.apiKey = apiKey;
+    this.reset = reset;
   }
 }

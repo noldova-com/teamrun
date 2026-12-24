@@ -112,6 +112,7 @@ export class MethodNameTests {
     Assert.areEqual("SubAgentStop", MethodName.SubAgentStop);
     Assert.areEqual("PlanUsageList", MethodName.PlanUsageList);
     Assert.areEqual("PlanUsageRead", MethodName.PlanUsageRead);
+    Assert.areEqual("UsageResetUse", MethodName.UsageResetUse);
     Assert.areEqual("TeammateUsageList", MethodName.TeammateUsageList);
     Assert.areEqual("TeammateLastReplyList", MethodName.TeammateLastReplyList);
     Assert.areEqual("WindowFocused", MethodName.WindowFocused);
