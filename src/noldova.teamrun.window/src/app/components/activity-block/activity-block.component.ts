@@ -113,6 +113,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly movesCommands: InputSignal<boolean> = input(false);
   public readonly bodyOnly: InputSignal<boolean> = input(false);
   public readonly headline: InputSignal<string | null> = input<string | null>(null);
+  public readonly openedSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
   public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
@@ -178,6 +179,7 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
+  private readonly openedCalls: WritableSignal<ReadonlySet<number>> = signal(new Set());
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly measuredRows: Signal<readonly ActivityRow[]> = computed(() => this.bodyOnly() ? []
@@ -368,10 +370,15 @@ export class ActivityBlockComponent implements OnInit {
     const before = this.viewsOf(call);
     const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
     this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
+    this.openedCalls.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
     this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), !views.isExpanded(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
       this.expansion().activityChildren.update(t => new Map([...t, ...shown.map(u => [Number(u.id), views.shownChildrenOf(u, Resources.activityChildrenStep)] as const)]));
+  }
+
+  protected drawsInPieces(id: string, text: string): boolean {
+    return text.length > Resources.gradualTextLength && [this.openedCalls(), this.openedSteps()].some(t => t.has(Number(id)));
   }
 
   protected siteOf(key: string): string {

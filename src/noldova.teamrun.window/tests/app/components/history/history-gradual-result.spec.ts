@@ -1,0 +1,125 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DetailKind, MessageDetail, MessageStatus, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
+
+import { HistoryView } from "../../../fixtures/history-view.fixture";
+import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+import { MessageFocus } from "../../../../src/app/models/message-focus";
+import { Resources } from "../../../../src/resources";
+
+describe("HistoryComponent with a very long sub-agent result just opened", { timeout: 2 * HistoryView.revealLimit }, () => {
+  const count = 4_000;
+  const before = 12;
+  const mostFrames = 200;
+  const result = Array.from({ length: count }, (_, index) => `Finding ${index} in the parser.`).join("\n\n");
+  let feed: OtherChatsFeed;
+
+  const blocks = (): HTMLElement[] => feed.all(".sub-agent-output p");
+  const isWhole = (): boolean => blocks().at(-1)?.textContent === `Finding ${count - 1} in the parser.`;
+  const viewport = (): HTMLElement => Required.of(feed.view.viewport());
+  const scrollTo = (top: number): void => {
+    viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    viewport().scrollTop = top;
+  };
+  const framesAsync = async (isDone: () => boolean, seen: () => void = () => undefined): Promise<void> => {
+    for (let frame = 0; !isDone(); frame++) {
+      if (frame === mostFrames)
+        throw new Error(`The result shows ${blocks().length} of ${count} paragraphs after ${frame} frames: ${feed.shownTexts(".call-body, .work-message").join(" ").slice(0, 200)}`);
+      await HistoryView.renderedFrameAsync();
+      seen();
+    }
+  };
+  const openAsync = async (after: number): Promise<void> => {
+    const agent = new SubAgent("ta", "Explore", "Explore the parser", null, SubAgentStatus.Completed, false, 3, 1200);
+    for (let index = 0; index < before; index++)
+      feed.own(`Message ${index}.\n\nIts second line.`, 0);
+    feed.replyWith([new MessageDetail(0, DetailKind.SubAgent, agent.description, agent.toJson(), SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, result, { toolUseId: "ta" }, SampleData.timestamp), SampleData.detail(2, DetailKind.Text, "All read.")], 1, MessageStatus.Completed);
+    for (let index = 0; index < after; index++)
+      feed.own(`Later ${index}.\n\nIts second line.`, 2);
+    await feed.openAsync();
+    if (after > 0)
+      await feed.scrollToAsync(`m${before}`, -100);
+    await Wait.until(() => expect(feed.all(".run-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+  };
+  const pressAsync = async (): Promise<void> => {
+    Required.of(feed.all(".run-toggle")[0]).click();
+    await framesAsync(() => blocks().length > 2);
+  };
+  const placesAsync = async (part: () => Element | null | undefined): Promise<readonly number[]> => {
+    const places: number[] = [];
+    await framesAsync(isWhole, () => places.push(feed.view.insideOf(part())));
+    await feed.view.settleAsync();
+    return [...places, feed.view.insideOf(part())];
+  };
+  const expectStill = (places: readonly number[], place: number): void => {
+    expect(places.length).toBeGreaterThan(2);
+    expect(places.filter(t => !(Math.abs(t - place) < 1))).toEqual([]);
+  };
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, false);
+  });
+
+  afterEach(() => feed.release());
+
+  it.each([["in the middle of the chat", 12], ["at the chat's end", 0]] as const)("keeps the pressed step in its place while the result fills in %s", async (_, after) => {
+    await openAsync(after);
+    const place = feed.view.insideOf(feed.all(".run-toggle")[0]);
+    await pressAsync();
+
+    expectStill(await placesAsync(() => feed.all(".run-toggle")[0]), place);
+  });
+
+  it.each([["in the middle of the chat", 12], ["at the chat's end", 0]] as const)("keeps the paragraph the person scrolled to in its place while the rest fills in %s", async (_, after) => {
+    await openAsync(after);
+    await pressAsync();
+    const read = Required.of(blocks()[30]);
+    scrollTo(viewport().scrollTop + feed.view.insideOf(read) - 100);
+    await HistoryView.renderedFrameAsync();
+    const isFilling = !isWhole();
+    const places = await placesAsync(() => read);
+
+    expect(isFilling).toBe(true);
+    expectStill(places, 100);
+  });
+
+  it.each([["in the middle of the chat", 12], ["at the chat's end", 0]] as const)("keeps the chat's last text in its place when the person goes to the end while a result fills in %s", async (_, after) => {
+    await openAsync(after);
+    await pressAsync();
+    scrollTo(viewport().scrollHeight);
+    await HistoryView.renderedFrameAsync();
+    const isFilling = !isWhole();
+    const last = (): Element | undefined => feed.all("nol-teamrun-history-message .nol-markdown-view").at(-1);
+    const place = feed.view.insideOf(last());
+    const places = await placesAsync(last);
+
+    expect([isFilling, Math.round(feed.view.fromEnd())]).toEqual([true, 0]);
+    expectStill(places, place);
+  });
+
+  it.each([["above", 2], ["below", before + 6]] as const)("keeps the message the person jumped to in its place while a result fills in, with the message %s the result", async (_, asked) => {
+    await openAsync(12);
+    await pressAsync();
+    feed.view.store().focusMessage(new MessageFocus("c1", `m${asked}`, asked));
+    const isFilling = !isWhole();
+    const row = (): HTMLElement | null => feed.view.slotOf(asked);
+    await Wait.until(() => expect(Math.abs(feed.view.insideOf(row()) - Resources.jumpMarkRoom)).toBeLessThan(1), { timeout: HistoryView.revealLimit });
+    const place = feed.view.insideOf(row());
+    await framesAsync(() => blocks().length === 0 || isWhole(), () => expect(Math.abs(feed.view.insideOf(row()) - place)).toBeLessThan(1));
+    await feed.view.settleAsync();
+
+    expect(isFilling).toBe(true);
+    expect(Math.abs(feed.view.insideOf(row()) - place)).toBeLessThan(1);
+  });
+});

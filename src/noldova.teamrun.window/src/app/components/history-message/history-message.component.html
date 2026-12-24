@@ -241,7 +241,7 @@ LICENSE file in the root directory of this source tree.
         }
         @if (isRunOpen(segment.key)) {
           <nol-teamrun-activity-block [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
-            [expansion]="state().expansion"
+            [expansion]="state().expansion" [openedSteps]="openedSteps()"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
@@ -487,7 +487,7 @@ LICENSE file in the root directory of this source tree.
     </p>
     @if (isLiveStepOpen()) {
       <nol-teamrun-activity-block class="live-step-card" [message]="liveCardMessage()" [entries]="liveCardEntries()" [hasSummary]="false" [rootPath]="rootPath()" [teammates]="teammates()"
-        [expansion]="state().expansion"
+        [expansion]="state().expansion" [openedSteps]="openedSteps()"
         [streaming]="isGroupActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isLiveAsking()" [askers]="liveAskers()" [catalog]="catalog()" [asked]="liveAsked()"
         [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
         (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
