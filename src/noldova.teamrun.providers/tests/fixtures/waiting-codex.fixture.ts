@@ -67,11 +67,11 @@ export class WaitingCodex implements AsyncDisposable {
   }
 
   public async untilWaitingAsync(running: Promise<TurnResult>): Promise<void> {
-    await Wait.untilOrSettled(() => {
+    await Wait.namedAsync("Codex did not wait for its command.", () => Wait.untilOrSettled(() => {
       if (this.listener.taskStarts.length > 0)
         this.host.idleTimer.advance(Resources.codexPollQuiet);
       return this.commandIds.length > 0 && this.listener.movables.length > (this.isPolled ? 1 : 0);
-    }, running);
+    }, running));
   }
 
   public endCommand(): void {

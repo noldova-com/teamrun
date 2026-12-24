@@ -48,7 +48,6 @@ const resumable = { agentCapabilities: { loadSession: true, promptCapabilities: 
 @TestClass
 export class AcpAdapterTests {
   private static readonly http: object = { agentCapabilities: { mcpCapabilities: { http: true } } };
-  private static readonly turnsBound: number = 25_000;
   private static readonly sharedServers: readonly SharedMcpServerDefinition[] = [
     new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search-server"], ["TEAMRUN_TEST_SHARED_KEY", "TEAMRUN_TEST_SHARED_UNSET"],
       null, [], null),
@@ -70,7 +69,7 @@ export class AcpAdapterTests {
     const unlisted = await host.createAcpAdapter(agent, undefined, undefined, null, host.elapsing(Resources.acpCommandsWait)).runTurn(request(null), listener,
       new AbortController().signal);
     const stopping = host.createAcpAdapter(agent, undefined, undefined, null, held).runTurn(request("earlier"), new RecordingTurnListener(), stopped.signal);
-    await Wait.until(() => held.requested.includes(Resources.acpCommandsWait), "The adapter did not wait for the agent's commands.");
+    await host.programs.untilAsync(() => held.requested.includes(Resources.acpCommandsWait), "The adapter did not wait for the agent's commands.");
     stopped.abort();
     const interrupted = await stopping;
 
@@ -260,14 +259,14 @@ export class AcpAdapterTests {
     await using host = new GrokTestHost();
     const adapter = AcpAdapterTests.adapter(host, [], resumable, {}, host.idleTimer);
     const first = await AcpAdapterTests.run(adapter, host.request("methods"));
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
     host.idleTimer.advance(host.timings.idleLimit - 1);
     const kept = new RecordingTurnListener();
     const second = await adapter.runTurn(host.request("methods", first.nativeSessionId), kept, new AbortController().signal);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit after its next turn.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit after its next turn.");
     const before = [host.programs.started.length, host.programs.ended.length];
     host.idleTimer.advance(host.timings.idleLimit);
-    await Wait.until(() => host.programs.ended.length === 1, "The idle session's process did not end.");
+    await host.programs.untilAsync(() => host.programs.ended.length === 1, "The idle session's process did not end.");
     const reopened = new RecordingTurnListener();
     const third = await adapter.runTurn(host.request("methods", first.nativeSessionId), reopened, new AbortController().signal);
 
@@ -291,7 +290,7 @@ export class AcpAdapterTests {
       new RequestedSettings("grok", null, null), resume, [], null, null, {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [],
       null, delegates);
     const first = await AcpAdapterTests.run(adapter, request(null, false));
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
     const second = await AcpAdapterTests.run(adapter, request(first.nativeSessionId, true));
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first.outcome, second.outcome]));
@@ -349,7 +348,7 @@ export class AcpAdapterTests {
       [], null, null, {}, false, tools);
 
     const running = AcpAdapterTests.adapter(host, [], AcpAdapterTests.http).runTurn(request, listener, new AbortController().signal);
-    await Wait.until(() => listener.details.length === 2, "The agent's calls were not shown.");
+    await host.programs.untilAsync(() => listener.details.length === 2, "The agent's calls were not shown.");
     const held = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
     tools.noteCall("browser_type", { reference: "e1", text: "hunter2" });
     writeFileSync(join(host.directory.path, "typing-released.txt"), "");
@@ -429,7 +428,7 @@ export class AcpAdapterTests {
     const adapter = AcpAdapterTests.adapter(host, [model, effort], resumable, {}, host.idleTimer);
     const opened = new RecordingTurnListener();
     const first = await adapter.runTurn(host.request("methods", null, "fake-a", "low"), opened, new AbortController().signal);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
     const kept = [host.programs.started.length, host.programs.ended.length];
     const changed = new RecordingTurnListener();
     const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, "fake-b", "high"), changed, new AbortController().signal);
@@ -946,11 +945,11 @@ export class AcpAdapterTests {
   public async completesOnlyOnTheStopReasonsItsAgentAccepts(): Promise<void> {
     await using host = new GrokTestHost();
     const log = new RecordingLog();
-    await Wait.within((async () => {
+    await host.programs.resultAsync((async () => {
       Assert.areEqual(TurnOutcome.Completed, (await AcpAdapterTests.run(host.createAdapter(), host.request("refuse"))).outcome);
       AcpAdapterTests.failed(await AcpAdapterTests.run(AcpAdapterTests.adapter(host, [model], resumable, {}, host.elapsedIdleTimer, log), host.request("refuse")),
         "Fake ACP stopped: refusal.");
-    })(), AcpAdapterTests.turnsBound, () => `The turns took longer than ${String(AcpAdapterTests.turnsBound)} ms; the adapter's log: ${log.lines.join(" ")}`);
+    })(), () => `The turns did not end; the adapter's log: ${log.lines.join(" ")}`);
   }
 
   @TestMethod
@@ -1149,8 +1148,8 @@ export class AcpAdapterTests {
       new AbortController().signal);
     const kept = adapter.runTurn(new TurnRequest(other, host.directory.path, "cancel", new RequestedSettings("fake-acp", null, null), null), others,
       controller.signal);
-    await Wait.until(() => own.texts.includes("working"), "The own listener did not see 'working'.");
-    await Wait.until(() => others.texts.includes("working"), "The others listener did not see 'working'.");
+    await host.programs.untilAsync(() => own.texts.includes("working"), "The own listener did not see 'working'.");
+    await host.programs.untilAsync(() => others.texts.includes("working"), "The others listener did not see 'working'.");
     await adapter.signOut(provider);
     const stopped = await running;
     const received = JSON.parse(readFileSync(host.directory.resolve("logout.txt"), "utf8")) as { readonly params: object; readonly methods: readonly string[] };
@@ -1210,9 +1209,9 @@ export class AcpAdapterTests {
     const signingOutNow = Resources.formatSigningOut("Fake ACP");
 
     const loading = AcpAdapterTests.run(adapter, request("hold"));
-    await Wait.until(() => existsSync(host.directory.resolve("load-held.txt")), "The fake did not write load-held.txt.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("load-held.txt")), "The fake did not write load-held.txt.");
     const signingOut = adapter.signOut(provider);
-    await Wait.until(() => existsSync(host.directory.resolve("logout-held.txt")), "The fake did not write logout-held.txt.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("logout-held.txt")), "The fake did not write logout-held.txt.");
     const during = await AcpAdapterTests.run(adapter, request(null));
     const checked = await adapter.checkSignIn(provider);
     const listing = await Assert.throwsAsync(() => adapter.listModels(provider), Error);
@@ -1263,7 +1262,7 @@ export class AcpAdapterTests {
     const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     const cancel = new AbortController();
     const signingIn = host.createAcpAdapter(agent, starter).signIn(provider, cancel.signal);
-    await Wait.until(() => starter.reads >= 1, "The sign-in did not read the agent's environment.");
+    await host.programs.untilAsync(() => starter.reads >= 1, "The sign-in did not read the agent's environment.");
 
     cancel.abort();
     read.resolve();
@@ -1299,7 +1298,7 @@ export class AcpAdapterTests {
     const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [model], resumable), host.directory.path);
     const adapter = host.createAcpAdapter(agent, starter);
     const running = AcpAdapterTests.run(adapter, host.request("methods"));
-    await Wait.until(() => starter.reads >= 1, "The starter did not read the agent's output.");
+    await host.programs.untilAsync(() => starter.reads >= 1, "The starter did not read the agent's output.");
 
     await adapter.shutdown();
     read.resolve();
@@ -1717,7 +1716,7 @@ export class AcpAdapterTests {
     let settled = false;
     const log = new RecordingLog();
     const waiting = adapter(true, held, log).runTurn(request(listed), listener, new AbortController().signal).finally(() => { settled = true; });
-    await Wait.until(() => held.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
+    await host.programs.untilAsync(() => held.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
     const settledBeforeListing = settled;
     const promptedBeforeListing = listener.texts.length;
     listed.markListed();
@@ -1733,7 +1732,7 @@ export class AcpAdapterTests {
     const stopping = new AbortController();
     const stopLog = new RecordingLog();
     const stopRun = adapter(true, held, stopLog).runTurn(request(tools()), stopped, stopping.signal);
-    await Wait.until(() => held.requested.filter(t => t === Resources.teamRunToolsWait).length === 2, "The second run did not wait for the TeamRun tools.");
+    await host.programs.untilAsync(() => held.requested.filter(t => t === Resources.teamRunToolsWait).length === 2, "The second run did not wait for the TeamRun tools.");
     stopping.abort();
     const afterStop = await stopRun;
     const unawaited = new RecordingTurnListener();
@@ -1769,7 +1768,7 @@ export class AcpAdapterTests {
       const running = host.createAcpAdapter(agent, host.starter, host.timings, log, timer).runTurn(new TurnRequest(null, host.directory.path, "methods",
         new RequestedSettings("fake-acp", null, null), null, [], null, null, {}, false, tools), listener, new AbortController().signal);
       if (fails) {
-        await Wait.until(() => timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
+        await host.programs.untilAsync(() => timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
         tools.markFailed(new Error("The endpoint refused the list."));
       }
       const result = await running;

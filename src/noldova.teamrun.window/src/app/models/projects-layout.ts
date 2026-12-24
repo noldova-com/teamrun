@@ -18,15 +18,17 @@ export class ProjectsLayout {
   public readonly projectOrder: readonly string[];
   public readonly conversationOrder: ReadonlyMap<string, readonly string[]>;
   public readonly collapsedGroups: readonly ProjectsGroup[];
+  public readonly organizationOrder: ReadonlyMap<string, readonly string[]>;
 
   public constructor(collapsedProjects: readonly string[] = [], pinnedConversations: readonly string[] = [], projectOrder: readonly string[] = [],
-    conversationOrder: ReadonlyMap<string, readonly string[]> = new Map(), collapsedGroups: readonly ProjectsGroup[] = []) {
+    conversationOrder: ReadonlyMap<string, readonly string[]> = new Map(), collapsedGroups: readonly ProjectsGroup[] = [],
+    organizationOrder: ReadonlyMap<string, readonly string[]> = new Map()) {
     this.collapsedProjects = ProjectsLayout.distinct(collapsedProjects);
     this.pinnedConversations = ProjectsLayout.distinct(pinnedConversations);
     this.projectOrder = ProjectsLayout.distinct(projectOrder);
-    const orders = [...conversationOrder].filter(([projectId]) => !String.isNullOrWhitespace(projectId));
-    this.conversationOrder = new Map(orders.map(([projectId, ids]) => [projectId, ProjectsLayout.distinct(ids)]));
+    this.conversationOrder = ProjectsLayout.distinctOrders(conversationOrder);
     this.collapsedGroups = [...new Set(collapsedGroups)];
+    this.organizationOrder = ProjectsLayout.distinctOrders(organizationOrder);
   }
 
   public static fromJson(value: unknown): ProjectsLayout {
@@ -37,7 +39,7 @@ export class ProjectsLayout {
       ProjectsLayout.readIds(ProjectsLayout.fieldOf(record, Resources.pinnedChatsField, Resources.legacyPinnedChatsField)),
       ProjectsLayout.readIds(record[Resources.projectOrderField]),
       ProjectsLayout.readOrders(ProjectsLayout.fieldOf(record, Resources.chatOrderField, Resources.legacyChatOrderField)),
-      ProjectsLayout.readGroups(record[Resources.collapsedGroupsField]));
+      ProjectsLayout.readGroups(record[Resources.collapsedGroupsField]), ProjectsLayout.readOrders(record[Resources.organizationOrderField]));
   }
 
   private static fieldOf(record: Record<string, unknown>, name: string, legacyName: string): unknown {
@@ -59,6 +61,10 @@ export class ProjectsLayout {
     return Array.isArray(value) ? value.filter(t => Object.isString(t)) : [];
   }
 
+  private static distinctOrders(orders: ReadonlyMap<string, readonly string[]>): ReadonlyMap<string, readonly string[]> {
+    return new Map([...orders].filter(([key]) => !String.isNullOrWhitespace(key)).map(([key, ids]) => [key, ProjectsLayout.distinct(ids)]));
+  }
+
   private static distinct(ids: readonly string[]): readonly string[] {
     return [...new Set(ids.filter(t => !String.isNullOrWhitespace(t)))];
   }
@@ -69,7 +75,8 @@ export class ProjectsLayout {
       [Resources.pinnedChatsField]: [...this.pinnedConversations],
       [Resources.projectOrderField]: [...this.projectOrder],
       [Resources.chatOrderField]: Object.fromEntries([...this.conversationOrder].map(([projectId, ids]) => [projectId, [...ids]])),
-      [Resources.collapsedGroupsField]: [...this.collapsedGroups]
+      [Resources.collapsedGroupsField]: [...this.collapsedGroups],
+      [Resources.organizationOrderField]: Object.fromEntries([...this.organizationOrder].map(([key, ids]) => [key, [...ids]]))
     };
   }
 
@@ -99,6 +106,15 @@ export class ProjectsLayout {
     return this.copy(this.collapsedProjects, this.pinnedConversations, this.projectOrder, new Map(this.conversationOrder).set(projectId, order));
   }
 
+  public organizationOrderOf(key: string): readonly string[] {
+    return this.organizationOrder.get(key) ?? [];
+  }
+
+  public orderOrganizationRows(key: string, order: readonly string[]): ProjectsLayout {
+    return new ProjectsLayout(this.collapsedProjects, this.pinnedConversations, this.projectOrder, this.conversationOrder, this.collapsedGroups,
+      new Map(this.organizationOrder).set(key, order));
+  }
+
   public isProjectCollapsed(projectId: string): boolean {
     return this.collapsedProjects.includes(projectId);
   }
@@ -114,11 +130,12 @@ export class ProjectsLayout {
 
   public withGroupCollapsed(group: ProjectsGroup, collapsed: boolean): ProjectsLayout {
     const others = this.collapsedGroups.filter(t => t !== group);
-    return new ProjectsLayout(this.collapsedProjects, this.pinnedConversations, this.projectOrder, this.conversationOrder, collapsed ? [...others, group] : others);
+    return new ProjectsLayout(this.collapsedProjects, this.pinnedConversations, this.projectOrder, this.conversationOrder,
+      collapsed ? [...others, group] : others, this.organizationOrder);
   }
 
   private copy(collapsedProjects: readonly string[], pinnedConversations: readonly string[] = this.pinnedConversations,
     projectOrder: readonly string[] = this.projectOrder, conversationOrder: ReadonlyMap<string, readonly string[]> = this.conversationOrder): ProjectsLayout {
-    return new ProjectsLayout(collapsedProjects, pinnedConversations, projectOrder, conversationOrder, this.collapsedGroups);
+    return new ProjectsLayout(collapsedProjects, pinnedConversations, projectOrder, conversationOrder, this.collapsedGroups, this.organizationOrder);
   }
 }

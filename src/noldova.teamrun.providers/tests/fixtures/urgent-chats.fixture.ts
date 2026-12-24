@@ -18,15 +18,16 @@ import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, M
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
+import { OpenDatabaseCalls } from "./open-database-calls.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class UrgentChats implements AsyncDisposable {
-  private static readonly limit: number = 30_000;
   private readonly codex: CodexTestHost;
   private readonly data: TemporaryDirectory;
   private readonly context: DatabaseContext;
+  private readonly calls: OpenDatabaseCalls;
   private readonly providers: ProvidersService;
   private readonly messages: MessagesService;
   private readonly engine: ChatEngine;
@@ -42,6 +43,7 @@ export class UrgentChats implements AsyncDisposable {
     this.codex = codex;
     this.data = data;
     this.context = context;
+    this.calls = new OpenDatabaseCalls(context.database.connection);
     this.requests = requests;
     this.log = new RecordingLog();
     this.messages = new MessagesService(context);
@@ -67,26 +69,28 @@ export class UrgentChats implements AsyncDisposable {
     if (!Object.isNull(reader))
       registry.register(reader);
     const data = new TemporaryDirectory();
-    const made = new UrgentChats(codex, data, await DatabaseContext.openAsync(data.path), registry, requests);
-    await made.openAsync(adapter, reader ?? adapter);
+    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => DatabaseContext.openAsync(data.path)), registry, requests);
+    await made.stepAsync("opening the project and its chats", () => made.openAsync(adapter, reader ?? adapter));
     return made;
   }
 
   public async startAsync(): Promise<void> {
-    await this.writeAsync("Other", "hold the release");
-    await this.writeAsync("Home", "hold the build");
+    await this.stepAsync("sending the first message to Other", () => this.writeAsync("Other", "hold the release"));
+    await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", "hold the build"));
     await this.untilAsync("both replies", async () => (await this.repliesAsync("Other")).concat(await this.repliesAsync("Home")).filter(t => t.details.length > 0).length === 2);
   }
 
   public async sendUrgentAsync(text: string): Promise<MessageSendResult> {
     const [sender] = this.requests;
-    const { chatId, requested, providerId } = await this.paramsOfAsync("Home", text);
-    return await this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null, SenderEnvironment.read(sender?.environment ?? {}), true, [],
-      true));
+    const { chatId, requested, providerId } = await this.stepAsync("reading the settings for the urgent message", () => this.paramsOfAsync("Home", text));
+    return await this.stepAsync("sending the urgent message", () => this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null,
+      SenderEnvironment.read(sender?.environment ?? {}), true, [], true)));
   }
 
   public async steerAsync(title: string, text: string): Promise<void> {
-    await this.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOfAsync(title, text), MessageDelivery.Steer));
+    await this.stepAsync(`steering ${title}`, async () => {
+      await this.engine.addWaitingAsync(new WaitingMessageAddParams(await this.paramsOfAsync(title, text), MessageDelivery.Steer));
+    });
   }
 
   public async endAsync(): Promise<void> {
@@ -97,7 +101,7 @@ export class UrgentChats implements AsyncDisposable {
 
   public async untilAsync(what: string, condition: () => Promise<boolean>): Promise<void> {
     try {
-      await Wait.untilAsync(condition, `${what} never came`, UrgentChats.limit);
+      await this.stepAsync(`waiting for ${what}`, () => this.codex.programs.untilAsync(condition, `${what} never came`));
     }
     catch (error) {
       const seen = (await this.listAsync("Other")).concat(await this.listAsync("Home")).map(t => JSON.stringify([t.author, t.status, t.details.map(u => u.text)]));
@@ -122,7 +126,12 @@ export class UrgentChats implements AsyncDisposable {
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
-    await CleanUp.runAsync(() => this.codex[Symbol.asyncDispose](), () => this.context[Symbol.asyncDispose](), () => this.data[Symbol.dispose]());
+    await CleanUp.runAsync(() => this.stepAsync("stopping Codex", () => this.codex[Symbol.asyncDispose]()),
+      () => this.stepAsync("closing the database", () => this.context[Symbol.asyncDispose]()), () => this.data[Symbol.dispose]());
+  }
+
+  private stepAsync<T>(step: string, work: () => Promise<T>): Promise<T> {
+    return Wait.namedAsync(() => `${step}; ${this.calls.describe()}; running replies: ${String(this.engine.activeRunCount)}; the log: ${this.log.lines.join("|")}`, work);
   }
 
   private async openAsync(sender: IProviderAdapter, reader: IProviderAdapter): Promise<void> {
@@ -158,6 +167,6 @@ export class UrgentChats implements AsyncDisposable {
   }
 
   private listAsync(title: string): Promise<readonly Message[]> {
-    return this.messages.listAsync(new MessageListParams(this.chatOf(title).id, null));
+    return this.stepAsync(`reading the messages of ${title}`, () => this.messages.listAsync(new MessageListParams(this.chatOf(title).id, null)));
   }
 }

@@ -66,13 +66,13 @@ export class CommandRunner {
       child.on(Resources.errorEvent, (error: Error) => {
         finish();
         if (timedOut)
-          resolve(new CommandResult(null, null, stdout.toString(), stderr.toString(), true));
+          resolve(new CommandResult(null, null, stdout.toString(), stderr.toString(), true, stdout.isFull || stderr.isFull));
         else
           reject(error);
       });
       child.on(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => {
         finish();
-        resolve(new CommandResult(code, signal, stdout.toString(), stderr.toString(), timedOut));
+        resolve(new CommandResult(code, signal, stdout.toString(), stderr.toString(), timedOut, stdout.isFull || stderr.isFull));
       });
     });
   }

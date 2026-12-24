@@ -263,8 +263,8 @@ export class HistoryComponent implements IRowReveal {
   }
 
   protected isAfterWork(item: Message, rows: SourceRows): boolean {
-    const before = rows.work.isAfterRun(item) ? rows.source.heldAt(item.sequence - 1) : null;
-    return !Object.isNull(before) && this.nameFolds()?.hides(before) !== true;
+    const run = rows.work.runBefore(item);
+    return !Object.isNull(run) && this.nameFolds()?.hidesLine(run) !== true;
   }
 
   protected isBeforeBox(item: Message, rows: SourceRows): boolean {

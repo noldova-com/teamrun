@@ -22,7 +22,6 @@ import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TestProgram } from "../../fixtures/test-program.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
 export class GeneralAcpAdapterTests {
@@ -65,13 +64,13 @@ export class GeneralAcpAdapterTests {
 
     try {
       const turn = await adapter.runTurn(host.request("terminal-background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskOutputs.some(t => t.text.includes("ready")), "The terminal's output never reached its task.");
+      await host.programs.untilAsync(() => listener.taskOutputs.some(t => t.text.includes("ready")), "The terminal's output never reached its task.");
       const [start] = listener.taskStarts;
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 1, true, 0]),
         JSON.stringify([turn.outcome, listener.taskStarts.length, start?.command.startsWith(process.execPath) ?? false, listener.taskEnds.length]));
       await start?.stop();
-      await Wait.until(() => listener.taskEnds.length === 1, "The stopped terminal's task never ended.");
+      await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The stopped terminal's task never ended.");
       Assert.areEqual(JSON.stringify([[start?.taskId, BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
     }
     finally {
@@ -91,9 +90,9 @@ export class GeneralAcpAdapterTests {
 
     try {
       await adapter.runTurn(host.request("terminal-background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskOutputs.some(t => t.text.includes("ready")), "The terminal's output never reached its task.");
+      await host.programs.untilAsync(() => listener.taskOutputs.some(t => t.text.includes("ready")), "The terminal's output never reached its task.");
       await listener.taskStarts[0]?.stop();
-      await Wait.until(() => listener.taskEnds.length === 1, "The stopped terminal's task never ended.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The stopped terminal's task never ended.");
       Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Stopped]), JSON.stringify([asked.length, listener.taskEnds[0]?.status]));
     }
     finally {
@@ -165,7 +164,7 @@ export class GeneralAcpAdapterTests {
 
     try {
       await adapter.runTurn(host.request("terminal-follow-release"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The released terminal's task never ended.");
+      await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The released terminal's task never ended.");
       Assert.areEqual(JSON.stringify([1, 0, BackgroundTaskStatus.Stopped]),
         JSON.stringify([listener.taskStarts.length, listener.taskOutputs.length, listener.taskEnds[0]?.status]));
     }
@@ -189,7 +188,7 @@ export class GeneralAcpAdapterTests {
       try {
         await adapter.runTurn(host.request("terminal-finish"), listener, new AbortController().signal);
         writeFileSync(host.directory.resolve("finish.txt"), code);
-        await Wait.until(() => listener.taskEnds.length === 1, "The finished terminal's task never ended.");
+        await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The finished terminal's task never ended.");
         return JSON.stringify([listener.taskEnds[0]?.status, listener.taskEnds[0]?.exitCode, tailBeforeEnd]);
       }
       finally {
@@ -212,10 +211,10 @@ export class GeneralAcpAdapterTests {
       const [, child, root] = /child (\d+) root (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join("")) ?? [];
       const [childId, rootId] = [TestProgram.idOf(child), TestProgram.idOf(root)];
       writeFileSync(join(host.directory.path, "finish.txt"), "0");
-      await Wait.until(() => !TestProgram.runs(rootId), "The command's first process never exited.");
-      await Wait.until(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
+      await host.programs.untilAsync(() => !TestProgram.runs(rootId), "The command's first process never exited.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
       await adapter.shutdown();
-      await Wait.until(() => !TestProgram.runs(childId), "The forked child still ran after the chat's end.");
+      await host.programs.untilAsync(() => !TestProgram.runs(childId), "The forked child still ran after the chat's end.");
       Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.length, listener.taskEnds[0]?.status]));
     }
     finally {
@@ -236,18 +235,18 @@ export class GeneralAcpAdapterTests {
       const first = await adapter.runTurn(host.request("terminal-fork"), listener, new AbortController().signal);
       const childId = TestProgram.idOf(/child (\d+)/u.exec(listener.taskOutputs.map(t => t.text).join(""))?.[1]);
       writeFileSync(join(host.directory.path, "finish.txt"), "0");
-      await Wait.until(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The forked command's task never ended.");
       const agents = host.programs.started.length;
       for (let turn = 0; turn < 2; turn++)
         await adapter.runTurn(host.request(later, first.nativeSessionId), listener, new AbortController().signal);
       const kept = [host.programs.started.length - agents, TestProgram.runs(childId)];
       if (later === "complete") {
-        await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+        await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
         host.idleTimer.advance(host.timings.idleLimit);
       }
       else
         await adapter.shutdown();
-      await Wait.until(() => !TestProgram.runs(childId), "The forked child still ran after the session's end.");
+      await host.programs.reachAsync(() => !TestProgram.runs(childId), "The forked child still ran after the session's end.");
 
       Assert.areEqual(JSON.stringify([later === "complete" ? 0 : 2, true]), JSON.stringify(kept));
     }
@@ -267,10 +266,10 @@ export class GeneralAcpAdapterTests {
 
     try {
       await adapter.runTurn(host.request("terminal-agent-exit"), listener, new AbortController().signal).catch(() => null);
-      await Wait.until(() => listener.taskEnds.length === 1, "The terminal's task never ended with its agent.");
+      await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The terminal's task never ended with its agent.");
       await adapter.runTurn(host.request("terminal-background"), listener, new AbortController().signal);
       await adapter.shutdown();
-      await Wait.until(() => listener.taskEnds.length === 2, "The terminal's task never ended at shutdown.");
+      await host.programs.reachAsync(() => listener.taskEnds.length === 2, "The terminal's task never ended at shutdown.");
       Assert.areEqual(JSON.stringify([2, BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped]),
         JSON.stringify([listener.taskStarts.length, ...listener.taskEnds.map(t => t.status)]));
     }

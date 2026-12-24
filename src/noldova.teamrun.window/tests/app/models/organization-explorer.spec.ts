@@ -9,6 +9,8 @@
 import { Department, OrganizationParent, TeammatePlacement } from "@noldova/teamrun.protocol";
 
 import { OrganizationExplorer } from "../../../src/app/models/organization-explorer";
+import { ProjectsLayout } from "../../../src/app/models/projects-layout";
+import { Resources } from "../../../src/resources";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 
@@ -24,11 +26,30 @@ describe("OrganizationExplorer", () => {
       new TeammatePlacement("bea", OrganizationParent.department("design"), 1), new TeammatePlacement("cy", OrganizationParent.department("ui"), 0),
       new TeammatePlacement("dee", OrganizationParent.teammate("eve"), 0)]);
 
-    const explorer = OrganizationExplorer.of(organization, [eve, dee, cy, bea, ada]);
+    const explorer = OrganizationExplorer.of(organization, [eve, dee, cy, bea, ada], new ProjectsLayout());
 
     expect([explorer.id, explorer.name, explorer.folder, explorer.key]).toEqual([organization.id, "My organization", null, `organization:${organization.id}`]);
     expect(explorer.teammates.map(t => t.id)).toEqual(["ada"]);
     expect(explorer.departments.map(t => [t.id, t.path, t.type?.id ?? null, t.teammates.map(u => u.id)]))
       .toEqual([["design", "Design", "department", ["eve", "dee", "bea"]], ["ui", "Design › UI", "department", ["cy"]], ["ops", "Ops", "department", []]]);
+  });
+
+  it("mixes a department's teammates and the departments as the layout orders them, with those under one parent in the organization's order, and a new one after the row it follows there", () => {
+    const names = ["ada", "bea", "cy", "dan", "eve"];
+    const organization = SampleData.organizationOf([
+      new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
+      new Department("ui", "UI", "department", OrganizationParent.department("design"), null, 0, "c", "u"),
+      new Department("ops", "Ops", "department", OrganizationParent.person, null, 1, "c", "u")
+    ], [...["ada", "bea", "cy"].map((t, index) => new TeammatePlacement(t, OrganizationParent.department("design"), index)),
+      new TeammatePlacement("dan", OrganizationParent.teammate("ada"), 0), new TeammatePlacement("eve", OrganizationParent.teammate("ada"), 1)]);
+    const listed = (order: readonly string[]): readonly (readonly string[] | undefined)[] => {
+      const layout = new ProjectsLayout().orderOrganizationRows("design", order).orderOrganizationRows(Resources.formatDepartmentsKey(organization.id), ["ops", "design", "gone"]);
+      const { departments } = OrganizationExplorer.of(organization, names.map(t => TeammateFixture.plain(t, t)), layout);
+      return [departments.map(t => t.id), departments.find(t => t.id === "design")?.teammates.map(t => t.id)];
+    };
+
+    expect(listed([])).toEqual([["design", "ops", "ui"], ["ada", "dan", "eve", "bea", "cy"]]);
+    expect(listed(["ada", "bea", "dan", "cy", "eve"])).toEqual([["design", "ops", "ui"], ["ada", "bea", "dan", "cy", "eve"]]);
+    expect(listed(["dan", "cy", "ada", "bea"])).toEqual([["design", "ops", "ui"], ["dan", "eve", "ada", "bea", "cy"]]);
   });
 });

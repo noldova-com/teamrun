@@ -370,7 +370,7 @@ export class AcpTasksTests {
     const listener = new RecordingTurnListener();
     const turn = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_MOVE: mode })
       .runTurn(host.request("movable"), listener, new AbortController().signal);
-    await Wait.until(() => listener.movables.length === 1, "Grok's command was not offered.");
+    await host.programs.untilAsync(() => listener.movables.length === 1, "Grok's command was not offered.");
     const [command] = listener.movables;
     Assert.isDefined(command);
     const step = listener.details.findLast(t => t.kind === DetailKind.Command);
@@ -396,14 +396,13 @@ export class AcpTasksTests {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
     const turn = AcpTasksTests.adapter(host).runTurn(host.request("movable"), listener, new AbortController().signal);
-    await Wait.until(() => listener.movables.length === 1, "Grok's command was not offered.");
+    await host.programs.untilAsync(() => listener.movables.length === 1, "Grok's command was not offered.");
     const moved = await listener.movables[0]?.move();
     await turn;
     const tree = await AcpTasksTests.tree(host);
     await listener.taskStarts[0]?.stop();
     await host.programs.endedAt(1);
-    await Wait.until(() => tree.every(t => !AcpTasksTests.runs(t)), `On the moved command's stop, its tree ${tree.join(", ")} still ran.`,
-      Resources.processListTimeout + host.timings.killWait);
+    await host.programs.untilAsync(() => tree.every(t => !AcpTasksTests.runs(t)), `On the moved command's stop, its tree ${tree.join(", ")} still ran.`);
 
     Assert.isTrue(moved === true);
     Assert.areEqual(JSON.stringify([["CALL", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
@@ -440,7 +439,7 @@ export class AcpTasksTests {
     AcpTasksTests.endTask(host, {});
     const wake = await woken;
     await host.programs.endedAt(1);
-    await Wait.until(() => Object.isNull(tokens.find(token)), "The task's token was not withdrawn.");
+    await host.programs.untilAsync(() => Object.isNull(tokens.find(token)), "The task's token was not withdrawn.");
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(TurnOutcome.Completed, wake.outcome);
@@ -516,14 +515,14 @@ export class AcpTasksTests {
     const adapter = AcpTasksTests.adapter(host, host.idleTimer);
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
     host.idleTimer.advance(host.timings.silenceLimit - 1);
     AcpTasksTests.endTask(host, {});
-    await Wait.until(() => listener.taskEnds.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.idleLimit]),
+    await host.programs.untilAsync(() => listener.taskEnds.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.idleLimit]),
       "The idle limit did not start once the task ended.");
     const kept = host.programs.ended.length;
     host.idleTimer.advance(host.timings.idleLimit);
-    await Wait.until(() => host.programs.ended.length === 1, "Grok did not close once the idle limit passed.");
+    await host.programs.untilAsync(() => host.programs.ended.length === 1, "Grok did not close once the idle limit passed.");
 
     Assert.areEqual(JSON.stringify([0, [BackgroundTaskStatus.Completed]]), JSON.stringify([kept, listener.taskEnds.map(t => t.status)]));
   }
@@ -546,10 +545,10 @@ export class AcpTasksTests {
       host.timer, null, host.idleTimer);
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
     await AcpTasksTests.tree(host);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
 
     await adapter.shutdown();
-    await Wait.until(() => listener.taskEnds.length === 1, "The task did not end.");
+    await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The task did not end.");
     await new Promise(resolve => setImmediate(resolve));
 
     Assert.areEqual(JSON.stringify([1, 0]), JSON.stringify([host.programs.ended.length, host.idleTimer.pending]));
@@ -564,7 +563,7 @@ export class AcpTasksTests {
       null, undefined, undefined, null, true);
 
     const result = await adapter.runTurn(request, listener, new AbortController().signal);
-    await Wait.until(() => listener.taskStarts.length === 1, "The isolated turn's task did not start.");
+    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The isolated turn's task did not start.");
     const during = [host.programs.ended.length, host.idleTimer.pending];
     AcpTasksTests.endTask(host, { willWake: false });
     await host.programs.endedAt(1);
@@ -581,7 +580,7 @@ export class AcpTasksTests {
     const adapter = AcpTasksTests.adapter(host, host.idleTimer);
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
     host.idleTimer.advance(host.timings.silenceLimit);
     await host.programs.endedAt(1);
 
@@ -596,11 +595,11 @@ export class AcpTasksTests {
     const adapter = AcpTasksTests.adapter(host, host.idleTimer);
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
-    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
+    await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
     try {
       AcpTasksTests.endTask(host, { invalid: true });
       await host.programs.endedAt(1);
-      await Wait.until(() => listener.taskEnds.length === 1, "The task did not end after Grok's invalid frame.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The task did not end after Grok's invalid frame.");
 
       Assert.areEqual(1, host.programs.started.length);
     }
@@ -622,7 +621,7 @@ export class AcpTasksTests {
     const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
 
     const running = AcpTasksTests.adapter(host).runTurn(host.request(prompt), listener, stopping.signal);
-    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     if (isStopped)
       stopping.abort();
     const result = await running;
@@ -663,7 +662,7 @@ export class AcpTasksTests {
 
     await AcpTasksTests.adapter(host).runTurn(host.request("background"), listener, new AbortController().signal);
     AcpTasksTests.endTask(host, { wakeReason: "hold" });
-    await Wait.until(() => reply.texts.some(t => t.includes("finished")), "The reply listener did not see a text with 'finished'.");
+    await host.programs.untilAsync(() => reply.texts.some(t => t.includes("finished")), "The reply listener did not see a text with 'finished'.");
     stopping.abort();
     const wake = await woken;
     await host.programs.endedAt(1);
@@ -849,7 +848,7 @@ export class AcpTasksTests {
 
       await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
       AcpTasksTests.endTask(host, { wakeReason: "approve" });
-      await Wait.until(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
+      await host.programs.untilAsync(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
       plansFirstNow = raises;
       writeFileSync(host.directory.resolve("mode-released.txt"), "");
       await woken;
@@ -872,7 +871,7 @@ export class AcpTasksTests {
 
     await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
-    await Wait.until(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
+    await host.programs.untilAsync(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
     writeFileSync(host.directory.resolve("mode-released.txt"), "");
     await woken;
 
@@ -896,7 +895,7 @@ export class AcpTasksTests {
       new AbortController().signal);
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
     const stopped = Resources.formatWakeStoppedForUncheckedMode(Resources.grokDisplayName, Resources.grokAskModeName);
-    await Wait.until(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
+    await host.programs.untilAsync(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
     await woken;
 
     Assert.areEqual(TurnOutcome.Completed, started.outcome);
@@ -920,7 +919,7 @@ export class AcpTasksTests {
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
     await woken;
     const first = groks()[0] ?? 0;
-    await Wait.until(() => host.programs.ended.includes(first), "The Grok whose wake was stopped did not close.");
+    await host.programs.untilAsync(() => host.programs.ended.includes(first), "The Grok whose wake was stopped did not close.");
     const next = await adapter.runTurn(host.request("complete", started.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 2]), JSON.stringify([next.outcome, groks().length]));
@@ -973,14 +972,14 @@ export class AcpTasksTests {
     const listener = new RecordingTurnListener();
 
     const run = adapter.runTurn(host.request("background-held"), listener, controller.signal);
-    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     const written = AcpTasksTests.writtenTree(host).length;
     controller.abort();
     const result = await run;
     const ended = listener.taskEnds.length;
     AcpTasksTests.endTask(host, { willWake: false });
     await host.programs.endedAt(1);
-    await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+    await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
 
     Assert.areEqual(2, written);
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
@@ -997,7 +996,7 @@ export class AcpTasksTests {
     const listener = new TreeWatchingListener();
 
     const run = adapter.runTurn(host.request("background-held"), listener, controller.signal);
-    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     listener.tree = await AcpTasksTests.tree(host);
     controller.abort();
     await run;
@@ -1042,7 +1041,7 @@ export class AcpTasksTests {
     await adapter.shutdown();
     const child = Number(readFileSync(host.directory.resolve("close-child.txt"), "utf8"));
     try {
-      await Wait.until(() => !TreeWatchingListener.runs(child), "The child process still ran.");
+      await host.programs.untilAsync(() => !TreeWatchingListener.runs(child), "The child process still ran.");
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
     }
@@ -1128,16 +1127,16 @@ export class AcpTasksTests {
     const [otherGrok] = await turn("complete", "other-session");
     const before = groks().length;
     const running = adapter.runTurn(host.request("released"), listener, new AbortController().signal);
-    await Wait.until(() => listener.starts.length === 1, "The running turn did not start.");
+    await host.programs.untilAsync(() => listener.starts.length === 1, "The running turn did not start.");
     const runningGrok = groks()[before] ?? 0;
     await adapter.closeSessions([String(idle.nativeSessionId), String(busy.nativeSessionId), String(listener.starts[0]?.nativeSessionId), "missing"]);
-    await Wait.until(() => closed(idleGrok), "The deleted chat's idle Grok did not close.");
+    await host.programs.untilAsync(() => closed(idleGrok), "The deleted chat's idle Grok did not close.");
     const whileWorking = [closed(busyGrok), closed(runningGrok)];
     AcpTasksTests.endTask(host, { willWake: false });
-    await Wait.until(() => closed(busyGrok), "The deleted chat's busy Grok did not close once its task ended.");
+    await host.programs.untilAsync(() => closed(busyGrok), "The deleted chat's busy Grok did not close once its task ended.");
     writeFileSync(host.directory.resolve("prompt-released.txt"), "");
     const result = await running;
-    await Wait.until(() => closed(runningGrok), "The deleted chat's running Grok did not close once its turn ended.");
+    await host.programs.untilAsync(() => closed(runningGrok), "The deleted chat's running Grok did not close once its turn ended.");
 
     Assert.areEqual(JSON.stringify([[false, false], false, TurnOutcome.Completed]), JSON.stringify([whileWorking, closed(otherGrok), result.outcome]));
   }
@@ -1152,16 +1151,16 @@ export class AcpTasksTests {
     await adapter.runTurn(host.request("complete", "other-session"), new RecordingTurnListener(), new AbortController().signal);
     await adapter.runTurn(host.request("background"), new RecordingTurnListener(), new AbortController().signal);
     const running = adapter.runTurn(host.request("released"), listener, new AbortController().signal);
-    await Wait.until(() => listener.starts.length === 1, "The running turn did not start.");
+    await host.programs.untilAsync(() => listener.starts.length === 1, "The running turn did not start.");
 
     await adapter.retireProgramsAsync();
-    await Wait.until(() => closed()[0] === true, "The idle Grok did not close.");
+    await host.programs.untilAsync(() => closed()[0] === true, "The idle Grok did not close.");
     const whileWorking = closed();
     AcpTasksTests.endTask(host, { willWake: false });
-    await Wait.until(() => closed()[1] === true, "The busy Grok did not close once its task ended.");
+    await host.programs.untilAsync(() => closed()[1] === true, "The busy Grok did not close once its task ended.");
     writeFileSync(host.directory.resolve("prompt-released.txt"), "");
     const result = await running;
-    await Wait.until(() => closed()[2] === true, "The running Grok did not close once its turn ended.");
+    await host.programs.untilAsync(() => closed()[2] === true, "The running Grok did not close once its turn ended.");
 
     Assert.areEqual(JSON.stringify([[true, false, false], TurnOutcome.Completed]), JSON.stringify([whileWorking, result.outcome]));
   }
@@ -1203,7 +1202,7 @@ export class AcpTasksTests {
     await AcpTasksTests.adapter(host).runTurn(host.request("background"), listener, new AbortController().signal);
     AcpTasksTests.endTask(host, { exit: true });
     await host.programs.endedAt(1);
-    await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+    await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
 
     Assert.areEqual(JSON.stringify([["TASK", BackgroundTaskStatus.Ended, null]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
   }
@@ -1216,13 +1215,13 @@ export class AcpTasksTests {
     await adapter.runTurn(host.request("background"), running, new AbortController().signal);
     const tree = await AcpTasksTests.tree(host);
     await adapter.shutdown();
-    await Wait.until(() => tree.every(t => !AcpTasksTests.runs(t)), `On shutdown, the task's tree ${tree.join(", ")} still ran.`, Resources.processListTimeout + host.timings.killWait);
+    await host.programs.untilAsync(() => tree.every(t => !AcpTasksTests.runs(t)), `On shutdown, the task's tree ${tree.join(", ")} still ran.`);
     await using expectingHost = new GrokTestHost();
     const expecting = new RecordingTurnListener();
     const expectingAdapter = AcpTasksTests.adapter(expectingHost);
     await expectingAdapter.runTurn(expectingHost.request("background"), expecting, new AbortController().signal);
     AcpTasksTests.endTask(expectingHost, { woken: false });
-    await Wait.until(() => expecting.taskEnds.length === 1, "The expecting listener did not see a task end.");
+    await host.programs.untilAsync(() => expecting.taskEnds.length === 1, "The expecting listener did not see a task end.");
     await expectingAdapter.shutdown();
     await using wakingHost = new GrokTestHost();
     const waking = new RecordingTurnListener();
@@ -1232,7 +1231,7 @@ export class AcpTasksTests {
     const wakingAdapter = AcpTasksTests.adapter(wakingHost);
     await wakingAdapter.runTurn(wakingHost.request("background"), waking, new AbortController().signal);
     AcpTasksTests.endTask(wakingHost, { wakeReason: "hold" });
-    await Wait.until(() => reply.texts.some(t => t.includes("finished")), "The reply listener did not see a text with 'finished'.");
+    await host.programs.untilAsync(() => reply.texts.some(t => t.includes("finished")), "The reply listener did not see a text with 'finished'.");
     await wakingAdapter.shutdown();
 
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(running.taskEnds.map(t => t.status)));
@@ -1251,7 +1250,7 @@ export class AcpTasksTests {
     const running = tree.every(t => AcpTasksTests.runs(t));
     await listener.taskStarts[0]?.stop();
     await host.programs.endedAt(1);
-    await Wait.until(() => tree.every(t => !AcpTasksTests.runs(t)), `On the task's stop, its tree ${tree.join(", ")} still ran.`, Resources.processListTimeout + host.timings.killWait);
+    await host.programs.untilAsync(() => tree.every(t => !AcpTasksTests.runs(t)), `On the task's stop, its tree ${tree.join(", ")} still ran.`);
 
     Assert.isTrue(running);
     Assert.areEqual(JSON.stringify([["TASK", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.exitCode])));
@@ -1328,7 +1327,7 @@ export class AcpTasksTests {
     await adapter.listModels(provider);
     const before = [...swept];
     await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
-    await Wait.until(() => swept.length === 2, "Grok's processes were not swept once it closed.");
+    await host.programs.untilAsync(() => swept.length === 2, "Grok's processes were not swept once it closed.");
 
     Assert.areEqual(JSON.stringify([]), JSON.stringify(before));
     Assert.areEqual(JSON.stringify(["descendants", "leftovers"]), JSON.stringify(swept));
@@ -1356,7 +1355,7 @@ export class AcpTasksTests {
 
     const running = adapter.runTurn(new TurnRequest(null, host.directory.path, "complete", new RequestedSettings("grok", null, null), null, [], null, null, {},
       false, tools), new RecordingTurnListener(), stop.signal);
-    await Wait.until(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
+    await host.programs.untilAsync(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
     stop.abort();
     const result = await running;
     const servers = readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8");
@@ -1423,7 +1422,7 @@ export class AcpTasksTests {
   }
 
   private static async tree(host: GrokTestHost): Promise<number[]> {
-    await Wait.until(() => AcpTasksTests.writtenTree(host).length === 2, "The task tree did not get both processes.");
+    await host.programs.untilAsync(() => AcpTasksTests.writtenTree(host).length === 2, "The task tree did not get both processes.");
     return AcpTasksTests.writtenTree(host);
   }
 

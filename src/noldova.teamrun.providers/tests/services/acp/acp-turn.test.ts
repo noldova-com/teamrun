@@ -1316,7 +1316,7 @@ export class AcpTurnTests {
       const prompt = client.request("session/prompt", { sessionId: "s", prompt: [] }, null);
       await asked;
       output.write(`${tool("a", "First")}${tool("b", "Second")}${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } })}\n`);
-      await Wait.until(() => listener.details.length > 0, "The first tool call was not shown.");
+      await host.programs.untilAsync(() => listener.details.length > 0, "The first tool call was not shown.");
       const whileHeld = [listener.details.map(t => t.providerItemId), listener.finishedDetails.length];
       held.resolve();
       const answer = await prompt;

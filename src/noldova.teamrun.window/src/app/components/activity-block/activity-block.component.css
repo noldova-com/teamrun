@@ -24,18 +24,19 @@
 .steps {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-1);
+  gap: var(--nol-row-gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .step {
+  position: relative;
   display: flex;
   gap: var(--nol-space-2);
   align-items: flex-start;
   width: 100%;
-  padding: 0;
+  padding: max(0px, calc((var(--nol-row-height) - max(var(--nol-line-label), var(--nol-icon))) / 2)) 0;
   border: 0;
   background: none;
   color: var(--nol-text-muted);
@@ -44,6 +45,14 @@
   line-height: var(--nol-line-label);
   text-align: start;
   cursor: pointer;
+}
+
+.steps > li + li > .step::before {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 .step:hover {

@@ -39,6 +39,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly openLayerAsync: IWebViewHandle["openLayerAsync"] = RecordingWebView.unused;
   public readonly leaveFullScreenAsync: IWebViewHandle["leaveFullScreenAsync"] = RecordingWebView.unused;
   public readonly setDownloadsAsync: IWebViewHandle["setDownloadsAsync"] = RecordingWebView.unused;
+  public readonly watchDismissal: IWebViewHandle["watchDismissal"] = RecordingWebView.unused;
 
   public constructor(id: string, pane: WebViewPane, profileKey: string) {
     this.id = id;

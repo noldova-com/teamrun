@@ -17,9 +17,6 @@
   --nol-teamrun-group-indent: calc(var(--nol-space-2) + var(--nol-icon));
   --nol-teamrun-nested-step: calc(var(--nol-icon) + var(--nol-space-1));
   --nol-section-header-space-above: var(--nol-row-gap);
-  --nol-teamrun-action-height: calc(var(--nol-space-6) + var(--nol-space-half));
-  --nol-tree-row-height: var(--nol-space-6);
-  --nol-tree-row-gap: var(--nol-space-half);
 
   flex: auto;
   min-height: 0;
@@ -35,11 +32,11 @@
   gap: var(--nol-space-1);
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--nol-tree-row-height);
+  min-height: var(--nol-row-height);
   margin: 0;
   padding-inline: var(--nol-space-2);
   border: none;
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   background: none;
   color: var(--nol-text);
   font: inherit;
@@ -51,23 +48,7 @@
 .nol-teamrun-row + .nol-teamrun-conversation-list,
 .nol-teamrun-drag-item + :is(.nol-teamrun-drag-item, .nol-teamrun-row),
 .nol-teamrun-organization-list .nol-teamrun-row {
-  margin-block-start: var(--nol-tree-row-gap);
-}
-
-.nol-teamrun-action + .nol-teamrun-action,
-nol-section-header + p.nol-teamrun-row,
-:is(.nol-teamrun-pins, .nol-teamrun-project-list, .nol-teamrun-chat-list) > .nol-teamrun-drag-item:first-child,
-.nol-teamrun-organization-list > .nol-teamrun-drag-item:first-child > .nol-teamrun-row:first-child {
   margin-block-start: var(--nol-row-gap);
-}
-
-.nol-teamrun-projects > nol-section-header {
-  --nol-section-header-height: var(--nol-teamrun-action-height);
-}
-
-.nol-teamrun-action,
-nol-section-header + p.nol-teamrun-row {
-  min-height: var(--nol-teamrun-action-height);
 }
 
 .nol-teamrun-row:hover {
@@ -110,7 +91,16 @@ nol-section-header + p.nol-teamrun-row {
 }
 
 .nol-teamrun-action {
+  position: relative;
   gap: var(--nol-space-2);
+}
+
+.nol-teamrun-action::after {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: var(--nol-row-gap);
+  content: "";
 }
 
 .nol-teamrun-drop-list .nol-teamrun-row,
@@ -229,24 +219,36 @@ nol-section-header + p.nol-teamrun-row {
 
 .cdk-drag-preview {
   border: var(--nol-border-width) solid var(--nol-card-border);
-  border-radius: var(--nol-radius-small);
+  border-radius: var(--nol-row-radius);
   background: var(--nol-window);
   box-shadow: var(--nol-shadow-large);
+}
+
+.nol-teamrun-drag-item.cdk-drag-preview {
+  height: auto !important;
+}
+
+.cdk-drag-preview > .nol-teamrun-row ~ * {
+  display: none;
 }
 
 .cdk-drag-placeholder {
   opacity: 0.3;
 }
 
+.nol-teamrun-projects:has(.cdk-drag-placeholder) .nol-teamrun-row {
+  pointer-events: none;
+}
+
 .cdk-drag-animating,
-.nol-teamrun-drop-list.cdk-drop-list-dragging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
+.nol-teamrun-projects:has(.cdk-drag-placeholder) .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
   transition: transform 150ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .nol-teamrun-row-actions,
   .cdk-drag-animating,
-  .nol-teamrun-drop-list.cdk-drop-list-dragging .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
+  .nol-teamrun-projects:has(.cdk-drag-placeholder) .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
     transition: none;
   }
 }

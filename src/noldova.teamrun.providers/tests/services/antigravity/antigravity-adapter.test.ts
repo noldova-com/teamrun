@@ -32,7 +32,6 @@ import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 const model = { id: "model", name: "Model", category: "model", type: "select", currentValue: "gemini-fast", options: [
@@ -260,7 +259,7 @@ export class AntigravityAdapterTests {
       const opened = new RecordingTurnListener();
       const changed = new RecordingTurnListener();
       const first = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, "gemini-pro"), opened, new AbortController().signal);
-      await Wait.until(() => host.idleTimer.pendingWithin(host.timings.idleLimit) === 1, "The session was not kept for the idle limit.");
+      await host.programs.untilAsync(() => host.idleTimer.pendingWithin(host.timings.idleLimit) === 1, "The session was not kept for the idle limit.");
       const kept = [host.programs.started.length, host.programs.ended.length];
       const second = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", first.nativeSessionId, "partner-large"), changed,
         new AbortController().signal);
@@ -378,7 +377,7 @@ export class AntigravityAdapterTests {
       const listener = new RecordingTurnListener();
 
       const run = adapter.runTurn(AntigravityAdapterTests.request(host, provider, "cancel"), listener, controller.signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await host.programs.untilAsync(() => listener.texts.includes("working"), "The listener did not see 'working'.");
       const during = starter.ofKind("antigravity").length;
       controller.abort();
 
@@ -397,7 +396,7 @@ export class AntigravityAdapterTests {
       const listener = new RecordingTurnListener();
 
       const running = adapter.runTurn(AntigravityAdapterTests.request(host, provider, "cancel"), listener, new AbortController().signal);
-      await Wait.until(() => listener.texts.includes("working"), "The listener did not see 'working'.");
+      await host.programs.untilAsync(() => listener.texts.includes("working"), "The listener did not see 'working'.");
       await adapter.signOut(provider);
       const received = JsonReader.parse(readFileSync(join(provider.profileDir, "logout.txt"), "utf8"));
       const result = await running;
@@ -612,7 +611,7 @@ export class AntigravityAdapterTests {
       };
 
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), listener, new AbortController().signal);
-      await Wait.until(() => offered === 1, "The limits were not offered after the turn.");
+      await host.programs.untilAsync(() => offered === 1, "The limits were not offered after the turn.");
       await adapter.shutdown();
 
       Assert.areEqual(`${TurnOutcome.Completed} null`, `${turn.outcome} ${turn.error}`);
@@ -623,7 +622,7 @@ export class AntigravityAdapterTests {
   public stopsReadingTheLimitsWhenItShutsDown(): Promise<void> {
     return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
       const reading = adapter.readPlanUsage(provider);
-      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
       await adapter.shutdown();
 
       Assert.isNull(await reading);
@@ -635,7 +634,7 @@ export class AntigravityAdapterTests {
   public readsTheLimitsOnceForAReaderThatComesWhileTheyAreRead(): Promise<void> {
     return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
       const first = adapter.readPlanUsage(provider);
-      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
       const second = adapter.readPlanUsage(provider);
       await host.programs.endedAt(2);
       await adapter.listModels(provider);
@@ -653,7 +652,7 @@ export class AntigravityAdapterTests {
       const listener = new RecordingTurnListener();
 
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), listener, new AbortController().signal);
-      await Wait.until(() => listener.planUsages.length === 1, "The limits were not reported after the turn.");
+      await host.programs.untilAsync(() => listener.planUsages.length === 1, "The limits were not reported after the turn.");
 
       Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
       Assert.areEqual("gemini FiveHour 100,gemini Weekly 25,3p FiveHour 0,3p Weekly 0", AntigravityAdapterTests.windowsText(listener.planUsages[0]));
@@ -742,7 +741,7 @@ export class AntigravityAdapterTests {
     return AntigravityAdapterTests.withLimitsAsync(async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
       const older = adapter.readPlanUsage(provider);
-      await Wait.until(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "usage-held.txt")), "The CLI did not start to read its limits.");
 
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "limit-after-text"), listener, new AbortController().signal);
       writeFileSync(join(provider.profileDir, "usage-released.txt"), "");

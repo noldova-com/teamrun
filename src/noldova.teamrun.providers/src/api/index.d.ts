@@ -1387,6 +1387,23 @@ export interface IContextProcessTree {
 }
 
 /**
+ * Asks the `git` programs that an exited Codex left behind to stop.
+ */
+export interface ILeftGit {
+  /**
+   * Sends `SIGTERM`, and never `SIGKILL`, to each `git` still running in the exited process's own group, such as the one that downloads Codex's
+   * plugins, and waits for none of them. A `git` that is killed while it refreshes the plugins leaves its `shallow.lock` in their folder: every
+   * later `git fetch` there is refused then, so Codex may keep its old plugins for good. Asked to stop, `git` removes the lock itself.
+   * On Windows, which has no such request, it does nothing and leaves the `git` running. It never removes a lock, since another Codex may use
+   * the folder. What a chat's commands and MCP servers started isn't in this group: Codex starts each of them in a group of its own.
+   * It asks nothing when the processes can't be listed whole, or when the id, the group or the `git` itself may be a later process's.
+   * This is only what TeamRun asks: the host that started the exited process may end what it left by its own rules, and may kill it.
+   * @param left The process that exited, which led its process group.
+   */
+  askToStopAsync(left: LeftProcess): Promise<void>;
+}
+
+/**
  * Ends what a stop leaves running outside the process it stopped them through.
  */
 export interface IOrphanSweep {
@@ -1679,6 +1696,10 @@ export declare class CommandResult {
    * Whether the command was terminated because it exceeded its timeout.
    */
   public readonly timedOut: boolean;
+  /**
+   * Whether an output reached the most that is kept, so more of it may be missing.
+   */
+  public readonly isCut: boolean;
 
   /**
    * Initializes the result.
@@ -1687,8 +1708,9 @@ export declare class CommandResult {
    * @param stdout The standard output.
    * @param stderr The standard error.
    * @param timedOut Whether the command timed out.
+   * @param isCut Whether an output reached the most that is kept; false by default.
    */
-  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean);
+  public constructor(exitCode: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean, isCut?: boolean);
 
   /**
    * Whether the command exited with code zero without timing out.
@@ -4926,6 +4948,18 @@ export declare class Resources {
    */
   public static readonly psProcessGroupArguments: readonly string[];
   public static readonly psStartTolerance: number;
+  /**
+   * The listing `LeftGit` runs, `ps -A -o pid=,pgid=,lstart=,comm=`, the pattern of its lines, a process's id, its group's, its start and its program,
+   * and the pattern of the names of `git` and the programs it starts, such as `git-remote-https`.
+   */
+  public static readonly psProcessNameArguments: readonly string[];
+  /**
+   * The same listing of one process, whose id follows, which `LeftGit` runs right before it asks that `git`, and what it logs when it can't list them all.
+   */
+  public static readonly psOneProcessNameArguments: readonly string[];
+  public static readonly leftGitNotListed: string;
+  public static readonly processNamePattern: RegExp;
+  public static readonly gitProgramPattern: RegExp;
   public static readonly powershellExecutable: string;
   public static readonly powershellCommandArguments: readonly string[];
   /**
@@ -6841,6 +6875,10 @@ export declare class Resources {
   public static readonly claudeStepLimitCause: string;
   /** Why TeamRun started Claude Code again: "its provider signed out while it ran". */
   public static readonly claudeSignOutCause: string;
+  /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
+  public static readonly claudeUpdateCause: string;
+  /** Why TeamRun started Claude Code again: "TeamRun had closed its session". */
+  public static readonly claudeClosedCause: string;
   /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
   public static readonly claudeEndedForSignOut: string;
   /** Why TeamRun started Claude Code again: "it had started without the teammate's memory folder". */
@@ -8719,6 +8757,13 @@ export declare class Resources {
   public static formatCodexFailedStartStopFailed(kind: string): string;
 
   /**
+   * Formats the log line for a `git` Codex left running that couldn't be checked again right before it would have been asked to stop.
+   * @param processId The process's id.
+   * @returns The text.
+   */
+  public static formatLeftGitNotChecked(processId: string): string;
+
+  /**
    * Formats the log line for a Codex app-server that TeamRun retired, closed when idle or let go after its last lease, and which then did not stop.
    * @param kind The kind of the stop's failure.
    * @returns The text.
@@ -9951,7 +9996,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /**
    * @inheritdoc
    */
-  public retireProgramsAsync(): Promise<void>;
+  public retireProgramsAsync(replacesFiles: boolean): Promise<void>;
 
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
@@ -11489,10 +11534,21 @@ export declare class ClaudeChat {
    */
   public stop(reason?: string | null): Promise<void>;
 
+  /** Why no turn takes the query any more, as `retire` was first told; `null` while turns may take it. */
+  public get retirement(): string | null;
+
   /**
    * Closes the query as soon as it runs no turn, background task or wake, in place of starting the idle limit; an idle query closes now.
+   * No turn takes it any more: the chat's next one ends it, and its background tasks with it.
+   * @param cause Why, in the words the note and the ended tasks give; the first cause stays.
    */
-  public retire(): void;
+  public retire(cause: string): void;
+
+  /**
+   * Closes the query as soon as it runs no turn, background task or wake, as `retire` does, but turns still take it until then, so an update never
+   * ends its background tasks.
+   */
+  public outdate(): void;
 
   /**
    * Ends the input and closes the query, tolerating one that already ended.
@@ -11748,9 +11804,11 @@ export declare class AppServerClient {
    * @param timings The timeouts and grace periods.
    * @param log Where a notification handler's failure is written when it has no reply to note it in, or noting it there fails too.
    * @param timer Times out each request.
+   * @param leftGit Asks the `git` programs the process left behind to stop once it has exited; none by default. A stop waits for the asking, also one
+   * by force, unless the forced process's exit isn't seen within the timings' `stopGrace`: the asking comes with that exit then.
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    log?: ILog | null, timer?: ITimer);
+    log?: ILog | null, timer?: ITimer, leftGit?: ILeftGit | null);
 
   /**
    * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
@@ -11946,10 +12004,12 @@ export declare class CodexAdapter implements IProviderAdapter {
    * and `config/read` show the OpenAI provider, OpenAI's address and the ephemeral store; each keyed thread checks `config/read` again in its
    * working folder. A failed sign-in gives a fixed message, and a sign-out of such a provider runs `codex logout`, which signs its own sign-in out;
    * none by default.
+   * @param leftGit Asks the `git` programs an app-server left behind to stop once it has exited; by default a `LeftGit` on the platform, through a
+   * `CommandRunner` on the starter, with `Resources.processListTimeout` for its listing.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, versionReader: ExecutableVersionReader, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null,
-    apiKeys?: IProviderApiKeys | null);
+    apiKeys?: IProviderApiKeys | null, leftGit?: ILeftGit);
 
   /**
    * How TeamRun installs and updates Codex, when it was given one.
@@ -14336,7 +14396,8 @@ export declare class ScratchFolder {
    * @param path The path a tool names.
    * @returns Whether `path` is an absolute path without a NUL character whose nearest existing entry's real path lies inside the scratch folder's real path,
    * and which isn't an existing file with more than one hard link; false when either is missing or the file system refuses with one of
-   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long.
+   * `Resources.scratchFileSystemErrorCodes`, such as a name that is too long, or `ToolPaths.reach` leaves the path alone, which is then never
+   * looked at.
    * @throws Any other error reading an entry or its real path throws.
    */
   public static holds(scratch: string | null, path: unknown): boolean;
@@ -14529,6 +14590,30 @@ export declare class ProcessTerminator {
    * @throws InvalidOperationException The killed process is still running after the grace.
    */
   public stopAsync(child: ChildProcess): Promise<void>;
+}
+
+/**
+ * Asks the `git` programs an exited Codex left behind to stop, through listings of the processes' groups, starts and programs.
+ */
+export declare class LeftGit implements ILeftGit {
+  /**
+   * @param platform The platform; on Windows it does nothing.
+   * @param runner Runs the listing.
+   * @param environment The listing's environment.
+   * @param timeout How long each listing may take, in milliseconds.
+   * @param log Where a listing that fails is written; none by default.
+   * @param kill Sends a signal to a process, throwing when it has gone; `process.kill` by default.
+   */
+  public constructor(platform: string, runner: CommandRunner, environment: NodeJS.ProcessEnv, timeout: number, log?: ILog | null,
+    kill?: (processId: number, signal: NodeJS.Signals) => void);
+
+  /**
+   * Asks each `git` left in the exited process's group to stop, as `ILeftGit` describes, one after another. Right before each it lists that process
+   * again, and asks it only while its id, group and start are the ones listed first and it still is a `git`. A listing that fails, runs out of
+   * time or is cut is tried once more and then written to the log, and nothing is asked. A `git` that has gone is passed over.
+   * @param left The process that exited, which led its process group.
+   */
+  public askToStopAsync(left: LeftProcess): Promise<void>;
 }
 
 /**
@@ -15116,7 +15201,7 @@ export declare class GrokHome {
  * Reads the image Grok Build's image tool saved: a completed call whose raw output is an ImageGen or ImageEdit with an absolute path.
  * The path's real place, with links followed, must be `<n>.<jpg|jpeg|png|webp>` in the `images` folder of the session's own folder under the
  * provider's Grok home's `sessions` folder, a file no larger than the image limit whose bytes are an image; a path with a `.` or `..` segment
- * is refused.
+ * is refused, and one `ToolPaths.reach` leaves alone is never looked at.
  */
 export declare class GrokImageReader implements ISavedImageReader {
   /**
@@ -15951,9 +16036,9 @@ export declare class CursorAboutReader {
 
 /**
  * Reads the image file Cursor's `cursor/generate_image` notification names in its `filePath`: an absolute path with no `.` or `..` segment that,
- * as written, is inside the chat's folder or a temp folder, before anything touches it, so a network path is never opened; whose real path,
- * links resolved, is inside one of those folders too, and in a temp folder belongs to the user; and a regular file no larger than the image
- * limit whose bytes are an image, read through `SavedImageFile.read`.
+ * as written, is inside the chat's folder or a temp folder, before anything touches it, and which `ToolPaths.reach` doesn't leave alone, so
+ * a network path is never opened; whose real path, links resolved, is inside one of those folders too, and in a temp folder belongs to the
+ * user; and a regular file no larger than the image limit whose bytes are an image, read through `SavedImageFile.read`.
  */
 export declare class CursorImageReader implements ISavedImageReader {
   /**

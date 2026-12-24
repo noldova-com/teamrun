@@ -13,6 +13,7 @@ import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 
 export class PlanHeader {
+  public static readonly CUT: number = 8;
   public static readonly NARROWEST: number = 10;
   public static readonly WIDE: number = 30;
   private static readonly PARTS: readonly string[] = [".avatar", ".name", ".time", ".progress", ".chevron"];

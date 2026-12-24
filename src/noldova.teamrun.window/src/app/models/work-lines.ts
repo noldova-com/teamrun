@@ -135,10 +135,15 @@ export class WorkLines {
     this.source.revision();
     return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
   });
-  private readonly nextSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => WorkLines.lastOf(t) + 1)));
-  private readonly previousSequences: Signal<ReadonlySet<number>> = computed(() =>
-    new Set([...new Set(this.runs().values())].filter(t => !this.isAway(t) && !this.startsOnReplyAbove(t)).map(t => Math.min(...t.messages.map(u => u.sequence)) - 1)));
+  private readonly runsAbove: Signal<ReadonlyMap<number, WorkRun>> = computed(() =>
+    new Map([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => [this.shownFrom(WorkLines.lastOf(t) + 1, 1), t])));
+  private readonly runsBelow: Signal<ReadonlyMap<number, WorkRun>> = computed(() => {
+    const below = new Map<number, WorkRun>();
+    for (const run of new Set(this.runs().values()))
+      if (!this.isAway(run) && !this.startsOnReplyAbove(run))
+        below.set(this.shownFrom(Math.min(...run.messages.map(t => t.sequence)) - 1, -1), run);
+    return below;
+  });
   private readonly waitingRuns: Signal<readonly WorkRun[]> = computed(() => [...new Set(this.runs().values())].filter(t => t.waiting.length > 0));
   private readonly waitingAfter: Signal<readonly WaitingEntry[]> = computed(() => this.waitingRuns().filter(t => this.isAfterDirect(t)).flatMap(t => t.waiting));
   private readonly openWaiting: WritableSignal<ReadonlySet<string>> = linkedSignal<readonly (readonly WaitingEntry[])[], ReadonlySet<string>>({
@@ -207,7 +212,7 @@ export class WorkLines {
   }
 
   public isAfterRun(message: Message): boolean {
-    return this.nextSequences().has(message.sequence);
+    return !Object.isNull(this.runBefore(message));
   }
 
   public isUnderLine(message: Message): boolean {
@@ -223,13 +228,12 @@ export class WorkLines {
     return this.reasons.editsOf(message);
   }
 
-  public isBeforeRun(message: Message): boolean {
-    return this.previousSequences().has(message.sequence);
+  public runBefore(message: Message): WorkRun | null {
+    return this.runsAbove().get(message.sequence) ?? null;
   }
 
   public runAfter(message: Message): WorkRun | null {
-    const next = this.isBeforeRun(message) ? this.source.heldAt(message.sequence + 1) : null;
-    return Object.isNull(next) ? null : this.runOf(next);
+    return this.runsBelow().get(message.sequence) ?? null;
   }
 
   public waitingOn(workers: readonly Message[]): readonly WaitingEntry[] {
@@ -244,6 +248,10 @@ export class WorkLines {
 
   public isWaitingShown(run: WorkRun): boolean {
     return this.isWaitingOpen(run.waiting) || this.isWaitingRevealed(run);
+  }
+
+  public showsOnlyWaiting(run: WorkRun): boolean {
+    return this.isQuiet(run) && this.isWaitingShown(run);
   }
 
   public isLineOpenOver(reply: Message): boolean {
@@ -357,6 +365,13 @@ export class WorkLines {
       && [above, ...replies].every(t => t.author === MessageAuthor.Provider && t.teammateId === above.teammateId);
   }
 
+  private shownFrom(sequence: number, step: number): number {
+    let shown = sequence;
+    for (let row = this.source.heldAt(shown); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.heldAt(shown))
+      shown += step;
+    return shown;
+  }
+
   private rowAbove(sequence: number): Message | null {
     const row = this.source.heldAt(sequence);
     return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
@@ -372,7 +387,11 @@ export class WorkLines {
   }
 
   private isAway(run: WorkRun): boolean {
-    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0 && !this.isWaitingShown(run);
+    return this.isQuiet(run) && !this.isWaitingShown(run);
+  }
+
+  private isQuiet(run: WorkRun): boolean {
+    return run.entries.length === 0 && this.workingIn(run).length === 0 && this.waitingIn(run).length === 0;
   }
 
   private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
