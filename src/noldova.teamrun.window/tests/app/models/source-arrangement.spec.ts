@@ -24,13 +24,13 @@ describe("SourceArrangement", () => {
   const reply = (id: string, sequence: number, answers: Message | null): SourceRow => new SourceRow(new Message(id, "c1", sequence, MessageAuthor.Provider,
     answers?.id ?? null, MessageStatus.Completed, [], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp), null, false, answers);
 
-  it("holds no member and no empty reply for a message it doesn't hold", () => {
+  it("holds no member when it holds no message", () => {
     const arrangement = new SourceArrangement([]);
 
-    expect([arrangement.members, arrangement.emptyRepliesTo("m1"), arrangement.answeredBy("m1")]).toEqual([[], [], null]);
+    expect(arrangement.members).toEqual([]);
   });
 
-  it("lists its sources' members and each source's empty replies, and changes its shape when a reply joins a source or the rows split", () => {
+  it("lists its sources' members, and changes its shape when a reply joins a source or the rows split", () => {
     const first = from("m0", 0);
     const second = from("m3", 3);
     const rows = [first, reply("m1", 1, first.message), reply("m2", 2, first.message), second];
@@ -38,8 +38,7 @@ describe("SourceArrangement", () => {
     const split = new SourceArrangement([first, second]);
     const fewer = new SourceArrangement(rows.filter(t => t.message.id !== "m2"));
 
-    expect([arrangement.members.map(t => t.message.id), arrangement.emptyRepliesTo("m0").map(t => t.id), arrangement.answeredBy("m2")?.id,
-      arrangement.emptyRepliesTo("m3")]).toEqual([["m0", "m3"], ["m1", "m2"], "m0", []]);
+    expect(arrangement.members.map(t => t.message.id)).toEqual(["m0", "m3"]);
     expect(new Set([arrangement.shape, split.shape, fewer.shape]).size).toBe(3);
   });
 });

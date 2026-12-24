@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, signal, type WritableSignal } from "@angular/core";
+import { computed, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { Message, MessagePage } from "@noldova/teamrun.protocol";
@@ -16,7 +16,9 @@ import { Resources } from "../../resources";
 import { HistoryReadException } from "../exceptions/history-read.exception";
 import { EarlierPageRead } from "./earlier-page-read";
 import { HeldMessages } from "./held-messages";
+import { HeldStretch } from "./held-stretch";
 import { HistoryView } from "./history-view";
+import { KeyedSignals } from "./keyed-signals";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: HeldMessages = new HeldMessages();
@@ -34,6 +36,24 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly views: Set<HistoryView> = new Set();
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
+  private readonly stretchesSignal: WritableSignal<readonly HeldStretch[]> = signal([], { equal: KeyedSignals.areSame });
+  private readonly blocks: Map<number, WritableSignal<readonly HeldStretch[]>> = new Map();
+  private readonly sequences: KeyedSignals<string, number | null> = new KeyedSignals((id: string): number | null => {
+    this.revision();
+    return this.find(id)?.sequence ?? null;
+  }, new Map());
+  private readonly answers: Signal<ReadonlyMap<string, readonly number[]>> = computed(() => {
+    const answers = new Map<string, number[]>();
+    for (const { inReplyTo, sequence } of this.stretches().flatMap(t => t.messages))
+      if (!Object.isNull(inReplyTo))
+        answers.set(inReplyTo, [...answers.get(inReplyTo) ?? [], sequence]);
+    return answers;
+  });
+  private readonly answeredAt: KeyedSignals<string, readonly number[]> = new KeyedSignals((id: string): readonly number[] => this.answers().get(id) ?? [],
+    new Map(), KeyedSignals.areSame);
+  private readonly inside: KeyedSignals<number, boolean> = new KeyedSignals((sequence: number): boolean => sequence >= 0 && sequence < this.length(), new Map());
+
+  public readonly stretches: Signal<readonly HeldStretch[]> = this.stretchesSignal.asReadonly();
   private laterRead: Promise<void> | null = null;
 
   public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
@@ -54,6 +74,36 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public heldAt(sequence: number): Message | null {
     return this.rows.at(sequence);
+  }
+
+  public stretchAt(sequence: number): HeldStretch | null {
+    return this.blockAt(HeldStretch.blockOf(sequence)).find(t => !Object.isNull(t.at(sequence))) ?? null;
+  }
+
+  public stretchOf(message: Message): HeldStretch | null {
+    const stretch = this.stretchAt(message.sequence);
+    if (stretch?.at(message.sequence)?.id === message.id)
+      return stretch;
+    const moved = this.rowOf(message.id);
+    return Object.isNull(moved) ? null : this.stretchAt(moved.sequence);
+  }
+
+  public rowAt(sequence: number): Message | null {
+    return this.stretchAt(sequence)?.at(sequence) ?? null;
+  }
+
+  public rowOf(messageId: string): Message | null {
+    const sequence = this.sequences.of(messageId);
+    const row = Object.isNull(sequence) ? null : this.rowAt(sequence);
+    return row?.id === messageId ? row : null;
+  }
+
+  public answersTo(messageId: string): readonly Message[] {
+    return this.answeredAt.of(messageId).map(t => this.rowAt(t)).filter(t => !Object.isNull(t));
+  }
+
+  public isInside(sequence: number): boolean {
+    return this.inside.of(sequence);
   }
 
   public keepAround(drawn: () => readonly number[], hasSelection: () => boolean = () => false): () => void {
@@ -149,7 +199,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const message = changed.withSequence(this.find(changed.id)?.sequence ?? changed.sequence);
     const isNew = Object.isNull(this.rows.at(message.sequence));
     this.rows.hold(message);
-    this.revisionSignal.update(t => t + 1);
+    this.change();
     if (message.sequence >= count)
       this.reportInserted(count, message.sequence - count + 1);
     else
@@ -164,7 +214,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return;
     for (const message of held)
       this.rows.hold(message);
-    this.revisionSignal.update(t => t + 1);
+    this.change();
     for (const message of held)
       this.reportSwapped(message.sequence, message);
   }
@@ -176,7 +226,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     const isShift = added > 0 && messages.slice(added).every((t, index) => (this.heldAt(start + index)?.id ?? t.id) === t.id);
     for (const message of messages)
       this.rows.hold(message);
-    this.revisionSignal.update(t => t + 1);
+    this.change();
     if (added > 0)
       this.reportInserted(isShift ? start : count, added);
     if (!isShift)
@@ -189,7 +239,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
     this.removeFrom(page.count);
     this.rows.clear();
     this.hold(page);
-    this.revisionSignal.update(t => t + 1);
+    this.change();
     if (page.count > count)
       this.reportInserted(count, page.count - count);
     const kept = Math.min(count, page.count);
@@ -207,7 +257,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
         removed.push(message.id);
         this.rows.drop(message.sequence);
       }
-    this.revisionSignal.update(t => t + 1);
+    this.change();
     this.reportRemoved(sequence, count - sequence);
     return removed;
   }
@@ -215,6 +265,28 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   private hold(page: MessagePage): void {
     for (const message of page.messages)
       this.rows.hold(message);
+    this.cutStretches();
+  }
+
+  private change(): void {
+    this.cutStretches();
+    this.revisionSignal.update(t => t + 1);
+  }
+
+  private cutStretches(): void {
+    const stretches = HeldStretch.split(this.rows.all, untracked(this.stretchesSignal));
+    this.stretchesSignal.set(stretches);
+    for (const [block, held] of this.blocks)
+      held.set(stretches.filter(t => t.isIn(block)));
+  }
+
+  private blockAt(block: number): readonly HeldStretch[] {
+    const known = this.blocks.get(block);
+    if (!Object.isUndefined(known))
+      return known();
+    const held = signal(untracked(this.stretchesSignal).filter(t => t.isIn(block)), { equal: KeyedSignals.areSame });
+    this.blocks.set(block, held);
+    return held();
   }
 
   private firstMissing(start: number, before: number): number {
@@ -290,12 +362,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return t;
     });
     if (this.rows.size > heldBefore)
-      this.revisionSignal.update(t => t + 1);
+      this.change();
     return read;
   }
 
   private forget(start: number, end: number): void {
-    if (this.rows.size <= Resources.historyHeldRows)
+    const before = this.rows.size;
+    if (before <= Resources.historyHeldRows)
       return;
     const newest = this.length() - Resources.messagePageSize;
     const drawn = this.drawnRows();
@@ -305,6 +378,8 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
         && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows
         && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows))
         this.rows.drop(sequence);
+    if (this.rows.size < before)
+      this.cutStretches();
   }
 
   private static distance(sequence: number, start: number, end: number): number {

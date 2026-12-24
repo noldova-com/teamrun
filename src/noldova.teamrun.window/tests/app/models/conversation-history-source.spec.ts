@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed } from "@angular/core";
+
 import { Message, MessageAuthor, MessagePage, MessageStatus } from "@noldova/teamrun.protocol";
 import type { IVirtualListObserver } from "@noldova/ui.components.angular";
 
@@ -82,6 +84,35 @@ describe("ConversationHistorySource", () => {
     leaveSelected();
 
     expect([plain, selected, [source.drawnRows(), source.hasSelection()]]).toEqual([[[1, 2, 5], false], [[1, 2, 5, 7], true], [[5], false]]);
+  });
+
+  it("tells a reader of one place, message or question only of changes that touch it", async () => {
+    const answer = new Message("m21", "c1", 21, MessageAuthor.Provider, "m20", MessageStatus.Completed, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp);
+    const source = new ConversationHistorySource(page([message(20), answer], 100), (start, end) => Promise.resolve(range(start, end)));
+    const worked: string[] = [];
+    const near = computed(() => {
+      worked.push("near");
+      return [source.rowAt(20), source.rowOf("m21"), ...source.answersTo("m20"), source.rowAt(22)].map(t => t?.id ?? null);
+    });
+    const outside = [source.rowOf("m70"), source.stretchOf(message(70)), source.isInside(-1), source.isInside(99), source.isInside(100)];
+    const first = near();
+    await source.readAsync(60, 80);
+    const afterFar = [near(), worked.length, source.rowOf("m70")?.id];
+    await source.readAsync(22, 24);
+
+    expect(outside).toEqual([null, null, false, true, false]);
+    expect(first).toEqual(["m20", "m21", "m21", null]);
+    expect(afterFar).toEqual([first, 1, "m70"]);
+    expect([near(), worked.length]).toEqual([["m20", "m21", "m21", "m22"], 2]);
+  });
+
+  it("finds the stretch of a message whose copy names an older place", () => {
+    const source = new ConversationHistorySource(page(range(0, 3), 3), () => Promise.resolve([]));
+    source.place([new Message("new", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp),
+      message(1).withSequence(2), message(2).withSequence(3)]);
+
+    expect(source.stretchOf(message(1))?.at(2)?.id).toBe("m1");
   });
 
   it("serves the rows it holds without reading, and reads the others once", async () => {

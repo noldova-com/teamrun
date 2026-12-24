@@ -1,0 +1,67 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import { FormatterService } from "../services/formatter.service";
+import { KeyedSignals } from "./keyed-signals";
+
+export class HeldStretch {
+  public constructor(public readonly start: number, public readonly messages: readonly Message[]) {
+  }
+
+  public get end(): number {
+    return this.start + this.messages.length;
+  }
+
+  public at(sequence: number): Message | null {
+    return this.messages[sequence - this.start] ?? null;
+  }
+
+  public isIn(block: number): boolean {
+    return this.start < (block + 1) * Resources.stretchLength && this.end > block * Resources.stretchLength;
+  }
+
+  public static blockOf(sequence: number): number {
+    return Math.floor(sequence / Resources.stretchLength);
+  }
+
+  public static split(held: readonly Message[], known: readonly HeldStretch[]): readonly HeldStretch[] {
+    const before = new Map(known.map((t): [number, HeldStretch] => [t.start, t]));
+    const stretches: HeldStretch[] = [];
+    let messages: Message[] = [];
+    let cutIn = -1;
+    const close = (): void => {
+      const [first] = messages;
+      if (Object.isUndefined(first))
+        return;
+      const same = before.get(first.sequence);
+      stretches.push(!Object.isUndefined(same) && KeyedSignals.areSame(same.messages, messages) ? same : new HeldStretch(first.sequence, messages));
+      messages = [];
+    };
+    for (const message of held) {
+      const last = messages.at(-1);
+      const block = HeldStretch.blockOf(message.sequence);
+      const isCut = block !== cutIn && HeldStretch.isPersonsOwn(message);
+      if (isCut)
+        cutIn = block;
+      if (isCut || !Object.isUndefined(last) && last.sequence + 1 !== message.sequence)
+        close();
+      messages.push(message);
+    }
+    close();
+    return stretches;
+  }
+
+  private static isPersonsOwn(message: Message): boolean {
+    return message.author === MessageAuthor.User && Object.isNull(message.sender) && !message.isReadElsewhere && !FormatterService.startsTurn(message)
+      && Object.isNull(FormatterService.steeredIntoOf(message)) && Object.isNull(FormatterService.wakeReceivedOf(message));
+  }
+}

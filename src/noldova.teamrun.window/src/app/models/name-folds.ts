@@ -15,7 +15,9 @@ import { WorkEntryKind } from "../enums/work-entry-kind";
 import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
 import type { HeaderGroups } from "./header-groups";
+import type { HeldStretch } from "./held-stretch";
 import { KeptReplies } from "./kept-replies";
+import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
 import { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
@@ -25,8 +27,10 @@ import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
 
 export class NameFolds {
+  private readonly keptOf: KeyedSignals<HeldStretch, readonly string[]> = new KeyedSignals((stretch: HeldStretch): readonly string[] =>
+    this.groups.partsIn(stretch).filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t)), new WeakMap(), KeyedSignals.areSame);
   private readonly keptNow: Signal<ReadonlySet<string>> = computed(() =>
-    new Set(this.groups.parts().filter(t => t.first.author === MessageAuthor.Provider).flatMap(t => this.keptIn(t))));
+    new Set(this.rows.source.stretches().flatMap(t => this.keptOf.of(t))));
   private readonly kept: Signal<ReadonlySet<string>> = linkedSignal<KeptReplies, ReadonlySet<string>>({
     source: () => new KeptReplies(this.keptNow(), this.isReaderAtEnd()),
     computation: (now, previous) => now.isReaderAtEnd || Object.isUndefined(previous) ? now.ids : new Set([...previous.value, ...now.ids])
@@ -182,7 +186,7 @@ export class NameFolds {
   }
 
   private answersPerson(reply: Message): boolean {
-    const asked = Object.isNull(reply.inReplyTo) ? null : this.rows.source.find(reply.inReplyTo);
+    const asked = Object.isNull(reply.inReplyTo) ? null : this.rows.source.rowOf(reply.inReplyTo);
     return !Object.isNull(asked) && MessageHeaders.isOwnWords(asked) && Object.isNull(FormatterService.wakeReceivedOf(asked));
   }
 }

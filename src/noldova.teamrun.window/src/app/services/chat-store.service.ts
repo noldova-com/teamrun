@@ -190,6 +190,7 @@ import { ApprovalAnswer } from "../models/approval-answer";
 import { ChatContext } from "../models/chat-context";
 import { ChatSpeed } from "../models/chat-speed";
 import { ChatThread } from "../models/chat-thread";
+import { KeyedSignals } from "../models/keyed-signals";
 import { LastReply } from "../models/last-reply";
 import { ComposerSettings } from "../models/composer-settings";
 import { ConversationHistorySource } from "../models/conversation-history-source";
@@ -320,6 +321,12 @@ export class ChatStoreService {
   private readonly confirmations: Map<string, Promise<boolean>> = new Map();
   private readonly approvalsSignal: WritableSignal<readonly Approval[]> = signal([]);
   private readonly approvalsByMessage: Signal<ReadonlyMap<string, readonly Approval[]>> = computed(() => ChatStoreService.byMessage(this.approvalsSignal()));
+  private readonly approvals: KeyedSignals<string, readonly Approval[]> = new KeyedSignals((messageId: string): readonly Approval[] =>
+    this.approvalsByMessage().get(messageId) ?? [], new Map(), KeyedSignals.areSame);
+  private readonly steers: KeyedSignals<string, readonly Message[]> = new KeyedSignals((replyId: string): readonly Message[] =>
+    this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId), new Map(), KeyedSignals.areSame);
+  private readonly asked: KeyedSignals<Message, boolean> = new KeyedSignals((reply: Message): boolean =>
+    this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true, new WeakMap());
   private readonly answersSignal: WritableSignal<ReadonlyMap<string, ApprovalAnswer>> = signal(new Map());
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
@@ -1201,11 +1208,11 @@ export class ChatStoreService {
   }
 
   public hasAsked(reply: Message): boolean {
-    return this.approvalsOf(reply.id).length > 0 || this.windowOf(reply.chatId)?.askedReplyIds().has(reply.id) === true;
+    return this.asked.of(reply);
   }
 
   public steersOf(replyId: string): readonly Message[] {
-    return this.steersSignal().filter(t => FormatterService.steeredIntoOf(t) === replyId);
+    return this.steers.of(replyId);
   }
 
   public steeredIntoOf(messageId: string): string | null {
@@ -1295,7 +1302,7 @@ export class ChatStoreService {
   }
 
   public approvalsOf(messageId: string): readonly Approval[] {
-    return this.approvalsByMessage().get(messageId) ?? [];
+    return this.approvals.of(messageId);
   }
 
   public pendingApprovalsOf(messageId: string): readonly Approval[] {

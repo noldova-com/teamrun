@@ -6,25 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { FormatterService } from "../services/formatter.service";
+import { KeyedSignals } from "./keyed-signals";
 
 export class ReplyGroups {
   private readonly heldAt: (sequence: number) => Message | null;
-  private readonly revision: Signal<unknown>;
   private readonly isHidden: (message: Message) => boolean;
   private readonly keepsName: (before: Message, message: Message, beforeSteer: boolean) => boolean;
   private readonly isQuiet: (message: Message) => boolean;
-  private readonly linked: Map<string, boolean> = new Map();
-  private seen: unknown = null;
+  private readonly linked: KeyedSignals<Message, boolean> = new KeyedSignals((message: Message): boolean => this.find(message), new WeakMap());
 
-  public constructor(heldAt: (sequence: number) => Message | null, revision: Signal<unknown>, isHidden: (message: Message) => boolean,
+  public constructor(heldAt: (sequence: number) => Message | null, isHidden: (message: Message) => boolean,
     keepsName: (before: Message, message: Message, beforeSteer: boolean) => boolean, isQuiet: (message: Message) => boolean) {
     this.heldAt = heldAt;
-    this.revision = revision;
     this.isHidden = isHidden;
     this.keepsName = keepsName;
     this.isQuiet = isQuiet;
@@ -36,12 +33,10 @@ export class ReplyGroups {
   }
 
   public earlierOf(message: Message, beforeSteer: boolean = false): Message | null {
-    this.revision();
     return this.continues(message, beforeSteer) ? this.shownBefore(message.sequence, null) : null;
   }
 
   public followersOf(message: Message): readonly Message[] {
-    this.revision();
     const followers: Message[] = [];
     for (let row = this.shownAfter(message.sequence); !Object.isNull(row) && this.continues(row); row = this.shownAfter(row.sequence))
       followers.push(row);
@@ -49,7 +44,6 @@ export class ReplyGroups {
   }
 
   public quietAfter(message: Message): readonly Message[] {
-    this.revision();
     const quiet: Message[] = [];
     for (let at = message.sequence + 1, row = this.heldAt(at); !Object.isNull(row) && this.isHidden(row); row = this.heldAt(++at))
       if (this.isQuiet(row))
@@ -58,7 +52,6 @@ export class ReplyGroups {
   }
 
   public headOf(message: Message): Message {
-    this.revision();
     let head = message;
     for (let row = this.shownBefore(message.sequence, null); this.continues(head) && !Object.isNull(row); row = this.shownBefore(row.sequence, null))
       head = row;
@@ -66,14 +59,7 @@ export class ReplyGroups {
   }
 
   private isLinked(message: Message): boolean {
-    const revision = this.revision();
-    if (revision !== this.seen) {
-      this.linked.clear();
-      this.seen = revision;
-    }
-    const linked = this.linked.get(message.id) ?? this.find(message);
-    this.linked.set(message.id, linked);
-    return linked;
+    return this.linked.of(message);
   }
 
   private find(message: Message): boolean {

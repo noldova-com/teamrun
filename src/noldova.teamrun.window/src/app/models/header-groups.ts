@@ -12,6 +12,8 @@ import { type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { ChatDetails } from "../services/chat-details";
 import { FormatterService } from "../services/formatter.service";
+import type { HeldStretch } from "./held-stretch";
+import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
 import { NameLines } from "./name-lines";
 import type { ReplyGroups } from "./reply-groups";
@@ -21,14 +23,13 @@ import type { SourceRows } from "./source-rows";
 import type { WorkRun } from "./work-run";
 
 export class HeaderGroups {
-  private readonly found: Signal<ReadonlyMap<string, ReplyPart>> = computed(() => {
-    this.rows.source.revision();
+  private readonly found: KeyedSignals<HeldStretch, ReadonlyMap<string, ReplyPart>> = new KeyedSignals((stretch: HeldStretch): ReadonlyMap<string, ReplyPart> => {
     const isWhole = ChatDetails.lastTextOnly();
     const runs: Message[][][] = [];
     const joined = new Map<Message[][], ReplySection>();
     const runOf = new Map<string, Message[][]>();
     const lines = new NameLines(this.headers);
-    for (const message of this.rows.source.held) {
+    for (const message of stretch.messages) {
       const line = this.rows.work.runOf(message);
       if (!Object.isNull(line))
         lines.pass(line);
@@ -74,17 +75,21 @@ export class HeaderGroups {
         return members.map((t): [string, ReplyPart] => [t.id, part]);
       });
     }));
-  });
+  }, new WeakMap());
 
-  private readonly holding: Signal<ReadonlyMap<string, ReplyPart>> = computed(() =>
-    new Map(this.parts().flatMap(part => part.lines.map((t): [string, ReplyPart] => [t.id, part]))));
+  private readonly holding: KeyedSignals<HeldStretch, ReadonlyMap<string, ReplyPart>> = new KeyedSignals((stretch: HeldStretch): ReadonlyMap<string, ReplyPart> =>
+    new Map(this.partsIn(stretch).flatMap(part => part.lines.map((t): [string, ReplyPart] => [t.id, part]))), new WeakMap());
 
   private readonly countedIds: Signal<ReadonlySet<string>> = computed(() => new Set(this.parts().flatMap(t => t.counted).map(t => t.id)));
 
-  public readonly parts: Signal<readonly ReplyPart[]> = computed(() => [...new Set(this.found().values())]);
+  public readonly parts: Signal<readonly ReplyPart[]> = computed(() => this.rows.source.stretches().flatMap(t => this.partsIn(t)));
 
   public constructor(private readonly rows: SourceRows, private readonly groups: ReplyGroups, private readonly headers: MessageHeaders,
     private readonly formatter: FormatterService, private readonly isHidden: (message: Message) => boolean) {
+  }
+
+  public partsIn(stretch: HeldStretch): readonly ReplyPart[] {
+    return [...new Set(this.found.of(stretch).values())];
   }
 
   public joins(message: Message): boolean {
@@ -112,7 +117,8 @@ export class HeaderGroups {
   }
 
   public partHolding(run: WorkRun): ReplyPart | null {
-    return this.holding().get(run.id) ?? null;
+    const stretch = this.rows.source.stretchOf(run.first);
+    return Object.isNull(stretch) ? null : this.holding.of(stretch).get(run.id) ?? null;
   }
 
   public isCounted(message: Message): boolean {
@@ -121,7 +127,7 @@ export class HeaderGroups {
 
   public countedAt(message: Message): readonly Message[] {
     const part = this.partOf(message);
-    return part.isNamedBy(message) && (this.found().has(message.id) || !this.isCounted(message)) ? part.counted : [];
+    return part.isNamedBy(message) && (!Object.isNull(this.foundOf(message)) || !this.isCounted(message)) ? part.counted : [];
   }
 
   public partBeforeSteer(message: Message): ReplyPart | null {
@@ -131,12 +137,17 @@ export class HeaderGroups {
   }
 
   public partOf(message: Message): ReplyPart {
-    return this.found().get(message.id) ?? new ReplyPart([message], [message]);
+    return this.foundOf(message) ?? new ReplyPart([message], [message]);
   }
 
   public earlierOf(message: Message, beforeSteer: boolean = false): Message | null {
     const before = this.groups.earlierOf(message, beforeSteer) ?? this.runBefore(message, beforeSteer);
     return !Object.isNull(before) && this.isPassed(before) ? this.earlierOf(before) : before;
+  }
+
+  private foundOf(message: Message): ReplyPart | null {
+    const stretch = this.rows.source.stretchOf(message);
+    return Object.isNull(stretch) ? null : this.found.of(stretch).get(message.id) ?? null;
   }
 
   private partWith(members: readonly Message[], index: number, groupEnd: number, lines: readonly WorkRun[], counted: readonly Message[],
@@ -166,12 +177,12 @@ export class HeaderGroups {
 
   private unreadBeyond(edge: Message, step: -1 | 1): number | null {
     let sequence = edge.sequence + step;
-    let beyond = this.rows.source.heldAt(sequence);
+    let beyond = this.rows.source.rowAt(sequence);
     while (!Object.isNull(beyond) && this.isPassed(beyond) && (step < 0 || !this.rows.work.drawsLine(beyond))) {
       sequence += step;
-      beyond = this.rows.source.heldAt(sequence);
+      beyond = this.rows.source.rowAt(sequence);
     }
-    return Object.isNull(beyond) && sequence >= 0 && sequence < this.rows.source.length() ? sequence : null;
+    return Object.isNull(beyond) && this.rows.source.isInside(sequence) ? sequence : null;
   }
 
   private isPassed(row: Message): boolean {
