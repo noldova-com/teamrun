@@ -370,7 +370,7 @@ export class ProviderKindsServiceTests {
     const provider = await host.createProviderAsync();
     const ids: string[] = [];
     const keys: string[] = [];
-    const answers = [null, UsageResetAnswer.AlreadyUsed, UsageResetAnswer.NothingToReset, UsageResetAnswer.NoneLeft];
+    const answers = [null, null, UsageResetAnswer.AlreadyUsed, UsageResetAnswer.NothingToReset, UsageResetAnswer.NoneLeft];
     host.adapter.readPlanUsage = () => Promise.reject(new Error("unread"));
     host.adapter.useUsageResetAsync = (_given, id, key) => {
       ids.push(String(id));
@@ -384,42 +384,57 @@ export class ProviderKindsServiceTests {
 
     Assert.areEqual(ErrorCode.ProviderError, lost.info.name);
     Assert.areEqual("The connection closed.", lost.info.message);
-    Assert.isTrue(host.log.lines.includes("Fake provider didn't confirm a usage reset: The connection closed."));
+    Assert.areEqual(2, host.log.lines.filter(t => t === "Fake provider didn't confirm a usage reset: The connection closed.").length);
     Assert.areEqual("AlreadyUsed,NothingToReset,NoneLeft", given.join(","));
-    Assert.areEqual("r1,r1,r2,null", ids.join(","));
-    Assert.isTrue(keys[0] === keys[1]);
+    Assert.areEqual("r1,r1,r1,r2,null", ids.join(","));
+    Assert.areEqual(1, new Set(keys.slice(0, 3)).size);
     Assert.areEqual(3, new Set(keys).size);
   }
 
   @TestMethod
-  public async takesTheNextResetWhenTheOneThatEndsFirstIsGoneAndStopsWhereNoneIsLeft(): Promise<void> {
+  public async asksOnceMoreAfterALostAnswerAndCountsAResetAlreadyUsedThenAsThisOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const known = [new UsageReset("r2", "2999-02-01T00:00:00.000Z"), new UsageReset("r1", "2999-01-01T00:00:00.000Z")];
-    const plan = (resets: UsageResets | null): () => Promise<PlanReading> => () => Promise.resolve(new PlanReading([], null, resets));
-    const usedAsync = async (used: string | null, read: () => Promise<PlanReading>): Promise<string> => {
+    const givenAsync = async (second: UsageResetAnswer): Promise<string> => {
       const asks: string[] = [];
-      const keys = new Set<string>();
-      host.adapter.readPlanUsage = read;
       host.adapter.useUsageResetAsync = (_given, id, key) => {
-        asks.push(String(id));
-        keys.add(key);
-        return Promise.resolve(id === used ? UsageResetAnswer.Used : UsageResetAnswer.NoneLeft);
+        asks.push(`${id} ${key}`);
+        return asks.length === 1 ? Promise.reject(new Error("The connection closed.")) : Promise.resolve(second);
       };
       const answer = await host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, "r1"));
-      Assert.areEqual(asks.length, keys.size);
-      return `${answer} ${asks.join(",")}`;
+      return `${answer} ${asks.length} ${new Set(asks).size}`;
     };
 
-    Assert.areEqual("Used r1,r2", await usedAsync("r2", plan(new UsageResets(2, known))));
-    Assert.areEqual("NoneLeft r1,r2", await usedAsync(null, plan(new UsageResets(3, known))));
-    Assert.areEqual("NoneLeft r1", await usedAsync("r2", plan(null)));
-    Assert.areEqual("NoneLeft r1", await usedAsync("r2", plan(new UsageResets(1, [new UsageReset("r2", "2020-01-01T00:00:00.000Z")]))));
-    Assert.areEqual("NoneLeft r1", await usedAsync("r2", () => Promise.reject(new Error("unread"))));
+    Assert.areEqual("Used 2 1", await givenAsync(UsageResetAnswer.AlreadyUsed));
+    Assert.areEqual("Used 2 1", await givenAsync(UsageResetAnswer.Used));
+    Assert.areEqual("NothingToReset 2 1", await givenAsync(UsageResetAnswer.NothingToReset));
+  }
 
-    host.adapter.useUsageResetAsync = () => Promise.reject(new Error("The connection closed."));
-    await Assert.throwsAsync(() => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, "r1")), ServiceException);
-    Assert.areEqual("NoneLeft r1", await usedAsync("r2", plan(new UsageResets(2, known))));
+  @TestMethod
+  public async saysAResetWasUsedWhenTheKeptLimitCantBeForgotten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.useUsageResetAsync = () => Promise.resolve(UsageResetAnswer.Used);
+    host.planUsage.forgetLimitAsync = () => Promise.reject(new Error("The database is locked."));
+
+    Assert.areEqual(UsageResetAnswer.Used, await host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, "r1")));
+    Assert.isTrue(host.log.lines.includes(`${provider.label}'s usage limit from before its reset is still kept: The database is locked.`));
+  }
+
+  @TestMethod
+  public async usesNoOtherResetWhenTheOneItWasAskedForIsGoneAndReadsTheRestAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const asks: string[] = [];
+    host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, new UsageResets(1, [new UsageReset("r2", "2999-02-01T00:00:00.000Z")])));
+    host.adapter.useUsageResetAsync = (_given, id) => {
+      asks.push(String(id));
+      return Promise.resolve(UsageResetAnswer.NoneLeft);
+    };
+
+    Assert.areEqual(UsageResetAnswer.NoneLeft, await host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, "r1")));
+    Assert.areEqual("r1", asks.join(","));
+    Assert.areEqual("r2", host.planUsage.list().flatMap(t => t.resets?.known ?? []).map(t => t.id).join(","));
   }
 
   @TestMethod

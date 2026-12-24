@@ -186,6 +186,10 @@ export class ProvidersViewComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly injector: Injector = inject(Injector);
+  private readonly plansOpened: Set<string> = new Set();
+  private readonly unseenResetNotes: Set<string> = new Set();
+  private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
+  private plansReadAt: number = this.clock.now();
   private announced: ReadonlyMap<string, string> = new Map();
 
   public constructor() {
@@ -196,7 +200,7 @@ export class ProvidersViewComponent {
       opened.destroy();
       untracked(() => void this.search());
     });
-    inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
+    inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.tick()));
     this.store.showFirstTeammateStep(false);
     const keyed = effect(() => {
       if (!this.store.providers().some(t => !Object.isNull(t.apiKeyId)))
@@ -205,9 +209,16 @@ export class ProvidersViewComponent {
       untracked(() => void this.store.listApiKeys().catch(() => undefined));
     });
     effect(() => {
-      for (const provider of this.store.providers())
-        if (provider.enabled && provider.authStatus === AuthStatus.LoggedIn)
-          untracked(() => void this.store.readPlanUsage(provider.kind, provider.id));
+      if (!this.isShown())
+        return;
+      this.plansOpened.clear();
+      this.plansReadAt = this.clock.now();
+      untracked(() => this.dropResetNotes());
+      this.unseenResetNotes.clear();
+    });
+    effect(() => {
+      for (const provider of this.isShown() ? this.withPlans() : [])
+        untracked(() => this.readPlan(provider));
     });
     effect(() => {
       const live = new Map<string, string>();
@@ -222,6 +233,38 @@ export class ProvidersViewComponent {
       }));
       this.announced = live;
     });
+  }
+
+  private withPlans(): readonly Provider[] {
+    return this.store.providers().filter(t => t.enabled && t.authStatus === AuthStatus.LoggedIn);
+  }
+
+  private readPlan(provider: Provider): void {
+    if (this.plansOpened.has(provider.id))
+      void this.store.readPlanUsage(provider.kind, provider.id);
+    else {
+      this.plansOpened.add(provider.id);
+      void this.store.readPlanUsageAgain(provider.kind, provider.id);
+    }
+  }
+
+  private readPlansAgain(): void {
+    this.plansReadAt = this.clock.now();
+    this.dropResetNotes();
+    for (const provider of this.withPlans())
+      void this.store.readPlanUsageAgain(provider.kind, provider.id);
+  }
+
+  private tick(): void {
+    const now = this.clock.now();
+    this.now.set(now);
+    if (this.isShown() && now - this.plansReadAt >= Resources.planReadMilliseconds)
+      this.readPlansAgain();
+  }
+
+  private dropResetNotes(): void {
+    const using = this.usingResets();
+    this.resetNotes.update(t => new Map([...t].filter(([id]) => using.has(id) || this.unseenResetNotes.has(id))));
   }
 
   protected async retryKinds(): Promise<void> {
@@ -258,6 +301,7 @@ export class ProvidersViewComponent {
 
   protected async checkAll(): Promise<void> {
     this.checking.set(true);
+    this.readPlansAgain();
     const left = [...this.checkable()];
     const checkNext = async (): Promise<void> => {
       for (let id = left.shift(); !Object.isUndefined(id); id = left.shift())
@@ -351,8 +395,11 @@ export class ProvidersViewComponent {
     this.usingResets.update(t => new Set(t).add(provider.id));
     this.noteReset(provider.id, new ResetNote(Resources.usingResetText));
     afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-row-menu"), { injector: this.injector });
-    await this.store.useUsageReset(provider.kind, provider.id, resetId, t => {
+    await this.store.useUsageReset(provider.kind, provider.id, resetId, () => this.clock.now(), t => {
       this.noteReset(provider.id, t);
+      this.plansReadAt = this.clock.now();
+      if (!this.isShown())
+        this.unseenResetNotes.add(provider.id);
       this.announcer.announce(t.text, AnnouncementPoliteness.Polite);
     });
     this.usingResets.update(t => new Set([...t].filter(u => u !== provider.id)));

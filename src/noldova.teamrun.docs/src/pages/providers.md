@@ -78,6 +78,7 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 
 Sometimes Codex gives you a free reset.
 It makes your limits full again right away.
+TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check every provider again**.
 
 ![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
 

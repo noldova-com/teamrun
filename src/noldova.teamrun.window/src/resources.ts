@@ -965,6 +965,7 @@ export class Resources {
   public static readonly weekMilliseconds: number = 604_800_000;
   public static readonly secondMilliseconds: number = 1_000;
   public static readonly minuteMilliseconds: number = 60_000;
+  public static readonly planReadMilliseconds: number = 300_000;
   public static readonly hourMinutes: number = 60;
   public static readonly dayHours: number = 24;
   public static readonly usageNumberLocale: string = "en-US";
@@ -2649,10 +2650,11 @@ export class Resources {
   public static readonly noEndDateText: string = "no end date";
   public static readonly usingResetText: string = "Using your free reset…";
   public static readonly resetFailedText: string = "The reset didn't work. Try again. You won't lose a second reset.";
+  public static readonly resetGoneText: string = "That reset was already used or has ended. Look at your limits first.";
   public static readonly usageResetAnswers: ReadonlyMap<string, string> = new Map([
     [UsageResetAnswer.Used, "Done. Your limits are full again."],
     [UsageResetAnswer.NothingToReset, "There's nothing to reset now. You still have your free reset."],
-    [UsageResetAnswer.NoneLeft, "You have no free reset left."],
+    [UsageResetAnswer.NoneLeft, "That reset was already used or has ended."],
     [UsageResetAnswer.AlreadyUsed, "You already used this free reset."]
   ]);
   public static readonly removeQuestion: string = "Remove it? Its folder and sign-in stay on this computer.";

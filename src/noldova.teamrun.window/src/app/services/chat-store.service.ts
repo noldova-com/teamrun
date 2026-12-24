@@ -169,6 +169,7 @@ import {
   ReplyRetryingPayload,
   WindowIdParams,
   WrittenImageReadParams,
+  UsageResetAnswer,
   UsageResetParams
 } from "@noldova/teamrun.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
@@ -1253,10 +1254,17 @@ export class ChatStoreService {
     }
   }
 
-  public async useUsageReset(kind: string, providerId: string, resetId: string | null, report: (note: ResetNote) => void): Promise<void> {
+  public async readPlanUsageAgain(kind: string, providerId: string): Promise<void> {
+    this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+    await this.readPlanUsage(kind, providerId);
+  }
+
+  public async useUsageReset(kind: string, providerId: string, resetId: string | null, now: () => number,
+    report: (note: ResetNote) => void): Promise<void> {
     await this.attempt(async () => {
       const answer = await this.request(MethodName.UsageResetUse, new UsageResetParams(kind, providerId, resetId).toJson());
-      const said = Resources.usageResetAnswers.get(String(answer));
+      const isLeft = this.planUsagesOf(kind, providerId).some(t => !Object.isNull(t.resets?.leftAt(now()) ?? null));
+      const said = answer === UsageResetAnswer.NoneLeft && isLeft ? Resources.resetGoneText : Resources.usageResetAnswers.get(String(answer));
       report(Object.isUndefined(said) ? new ResetNote(Resources.resetFailedText, String(answer)) : new ResetNote(said));
     }, t => report(new ResetNote(Resources.resetFailedText, t)));
   }

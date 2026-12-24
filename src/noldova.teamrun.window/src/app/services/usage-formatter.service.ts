@@ -13,6 +13,7 @@ import { StatusBarItemState } from "@noldova/desktop.window";
 import { type ContextUsage, type Message, type PlanUsage, type PlanWindow, PlanWindowName, type Provenance, ReplyUsage, type UsageResets } from "@noldova/teamrun.protocol";
 
 import { UsageLevel } from "../enums/usage-level";
+import { LimitLeft } from "../models/limit-left";
 import { ReplyStatRow } from "../models/reply-stat-row";
 import { ReplyStats } from "../models/reply-stats";
 import { Resources } from "../../resources";
@@ -105,14 +106,14 @@ export class UsageFormatterService {
 
   public resetQuestion(usage: PlanUsage, available: number): string {
     const counted = UsageFormatterService.ordered(usage).flatMap(t => {
-      const left = this.meterOf(t).percent;
-      return Object.isNull(left) ? [] : [[t.name, left] as const];
+      const percent = this.meterOf(t).percent;
+      return Object.isNull(percent) ? [] : [new LimitLeft(t.name, percent)];
     });
-    const [name, left] = counted.find(([t]) => t === PlanWindowName.Weekly) ?? counted[0] ?? [null, 0];
-    if (usage.usedUp || Object.isNull(name) || counted.some(([, t]) => t === 0))
+    const shown = counted.find(t => t.name === PlanWindowName.Weekly) ?? counted[0];
+    if (usage.usedUp || Object.isUndefined(shown) || counted.some(t => t.percent === 0))
       return Resources.formatResetQuestion(available, null);
     return Resources.formatResetQuestion(available,
-      Resources.formatLeftOf(left, Resources.planPeriods.get(name) ?? Resources.formatLimitName(Resources.planWindowLabels[name])));
+      Resources.formatLeftOf(shown.percent, Resources.planPeriods.get(shown.name) ?? Resources.formatLimitName(Resources.planWindowLabels[shown.name])));
   }
 
   public limitsOf(usage: PlanUsage, pool: string | null = null): readonly UsageMeter[] {

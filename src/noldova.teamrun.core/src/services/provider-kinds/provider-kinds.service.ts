@@ -227,25 +227,22 @@ export class ProviderKindsService implements IProviderKindsService {
     if (!Object.isUndefined(running))
       return running;
     const attempt = this.resetAttempts.get(provider.id) ?? new UsageResetAttempt(params.resetId);
-    const done = this.useNextResetAsync(params, provider, attempt, [], t => this.registry.usingAsync(adapter, () => use(provider, t.resetId, t.key)))
+    const done = this.useResetAsync(params, provider, attempt, t => this.registry.usingAsync(adapter, () => use(provider, t.resetId, t.key)))
       .finally(() => this.resetUses.delete(provider.id));
     this.resetUses.set(provider.id, done);
     return done;
   }
 
-  private async useNextResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt, gone: readonly string[],
+  private async useResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,
     ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
     this.resetAttempts.set(provider.id, attempt);
     const answer = await this.askResetAsync(params, provider, attempt, ask);
     this.resetAttempts.delete(provider.id);
     if (answer === UsageResetAnswer.Used || answer === UsageResetAnswer.AlreadyUsed)
-      await this.planUsage.forgetLimitAsync(provider.id);
-    const usage = await this.readPlanUsageAsync(params).catch(() => null);
-    if (answer !== UsageResetAnswer.NoneLeft || Object.isNull(attempt.resetId) || attempt.isUnanswered)
-      return answer;
-    const tried = [...gone, attempt.resetId];
-    const next = usage?.resets?.leftAt(Date.now())?.known.find(t => !tried.includes(t.id));
-    return Object.isUndefined(next) ? answer : this.useNextResetAsync(params, provider, new UsageResetAttempt(next.id), tried, ask);
+      await this.planUsage.forgetLimitAsync(provider.id)
+        .catch((error: unknown) => this.log?.write(Resources.formatLimitNotForgotten(provider.label, Resources.messageOf(error))));
+    await this.readPlanUsageAsync(params).catch(() => null);
+    return answer;
   }
 
   private async askResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,
@@ -254,12 +251,22 @@ export class ProviderKindsService implements IProviderKindsService {
       return await ask(attempt);
     }
     catch (error) {
-      attempt.isUnanswered = true;
+      this.logUnansweredReset(params.kind, Resources.messageOf(error));
+    }
+    try {
+      const answer = await ask(attempt);
+      return answer === UsageResetAnswer.AlreadyUsed ? UsageResetAnswer.Used : answer;
+    }
+    catch (error) {
       const reason = Resources.messageOf(error);
-      this.log?.write(Resources.formatUsageResetUnanswered(this.registry.get(params.kind).descriptor.displayName, reason));
+      this.logUnansweredReset(params.kind, reason);
       await this.readPlanUsageAsync(params).catch(() => null);
       throw new ServiceException(ErrorCode.ProviderError, reason, [provider.id]);
     }
+  }
+
+  private logUnansweredReset(kind: string, reason: string): void {
+    this.log?.write(Resources.formatUsageResetUnanswered(this.registry.get(kind).descriptor.displayName, reason));
   }
 
   private begin(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {

@@ -9,7 +9,6 @@
 export class UsageResetAttempt {
   public readonly key: string = crypto.randomUUID();
   public readonly resetId: string | null;
-  public isUnanswered: boolean = false;
 
   public constructor(resetId: string | null) {
     this.resetId = resetId;
