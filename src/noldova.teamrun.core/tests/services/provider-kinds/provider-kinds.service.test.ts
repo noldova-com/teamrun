@@ -739,8 +739,8 @@ export class ProviderKindsServiceTests {
     await installation.read;
     const steps: string[] = [];
     const adapter = host.registry.get("agy");
-    adapter.retireProgramsAsync = () => {
-      steps.push(`closed after ${installation.installs}`);
+    adapter.retireProgramsAsync = replacesFiles => {
+      steps.push(`closed after ${installation.installs} ${replacesFiles}`);
       return Promise.resolve();
     };
     const running = host.registry.uses.use("agy");
@@ -755,7 +755,7 @@ export class ProviderKindsServiceTests {
     running[Symbol.dispose]();
 
     Assert.isTrue(isHeld);
-    Assert.areEqual("closed after 0,closed after 1,asked", steps.join(","));
+    Assert.areEqual("closed after 0 true,closed after 1 true,asked", steps.join(","));
     Assert.isFalse(host.registry.uses.isUsed("agy"));
   }
 
