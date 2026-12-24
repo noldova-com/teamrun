@@ -26,6 +26,10 @@ export class ReplyOrder {
     return message.details.some(t => JsonObjects.is(t.payload) && t.payload[ProtocolResources.steeredField] === true);
   }
 
+  public static goesIntoReply(message: Message): boolean {
+    return ReplyOrder.isUrgent(message) || ReplyOrder.isSteered(message);
+  }
+
   public static firstAfterUrgent(group: readonly ReplyWork[]): ReplyWork | null {
     return group.find(t => !t.isEnded && !ReplyOrder.staysNext(t) && !ReplyOrder.isUrgent(t.trigger)) ?? null;
   }

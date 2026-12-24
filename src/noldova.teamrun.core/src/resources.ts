@@ -2369,6 +2369,10 @@ export class Resources {
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = ProtocolResources.steeredIntoField;
   public static readonly messageNotSteerable: string = "This message can't go into the running reply, so it waits for its turn.";
+  public static readonly steerJoinedByHandOff: string =
+    "Another reply handed work to this teammate, which it does together with this message, so the message waits for its turn.";
+  public static readonly steerOnlyAtReplyEnd: string = "The running reply takes no message before it ends, so this one waits for its turn.";
+  public static readonly steerNeedsPermission: string = "The message's sender may do less than the running reply, so it waits for its turn.";
   public static readonly urgentReadNote: string = "The running reply read this message.";
   public static readonly urgentUncertain: string = "TeamRun couldn't tell whether the running reply got this message, so it isn't sent again. Check that reply before sending it once more.";
   public static readonly mediaTypeField: string = "mediaType";

@@ -97,8 +97,9 @@ export class UrgentSends {
     const earlier = this.marking.get(item);
     if (!Object.isUndefined(earlier))
       return await earlier;
-    if (!this.canSteer(item))
-      throw new ServiceException(ErrorCode.Conflict, Resources.messageNotSteerable, [params.messageId]);
+    const refusal = this.steerRefusalOf(item);
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.Conflict, refusal, [params.messageId]);
     const marked = this.steerOnceAsync(item).finally(() => this.marking.delete(item));
     this.marking.set(item, marked);
     return await marked;
@@ -146,18 +147,26 @@ export class UrgentSends {
     return item;
   }
 
-  private canSteer(item: ReplyWork): boolean {
+  private steerRefusalOf(item: ReplyWork): string | null {
     const { trigger } = item;
     const run = this.state.replyRuns.get(this.readerOf(item));
-    return trigger.author === MessageAuthor.User && !ReplyOrder.isFromPerson(trigger) && !ReplyOrigins.isNotice(trigger) && trigger.mentions.length < 2
-      && !item.continuesWork && UrgentSends.asksOnce(item) && !Object.isUndefined(run) && run.steerHold !== SteerHold.ReplyEnd
-      && this.registry.get(run.requested.kind).descriptor.takesSteers && !this.raisesMode(item, run);
+    if (trigger.author !== MessageAuthor.User || ReplyOrder.isFromPerson(trigger) || ReplyOrigins.isNotice(trigger) || trigger.mentions.length > 1
+      || item.continuesWork || Object.isUndefined(run) || !this.registry.get(run.requested.kind).descriptor.takesSteers)
+      return Resources.messageNotSteerable;
+    if (!UrgentSends.asksOnce(item))
+      return Resources.steerJoinedByHandOff;
+    if (run.steerHold === SteerHold.ReplyEnd)
+      return Resources.steerOnlyAtReplyEnd;
+    return this.raisesMode(item, run) ? Resources.steerNeedsPermission : null;
   }
 
   private async markAsync(item: ReplyWork, isSteered: boolean): Promise<Message> {
-    const details = item.trigger.details.map(t => new MessageDetail(t.sequence, t.kind, t.text,
-      JsonObjects.with(t.payload, ProtocolResources.steeredField, isSteered), t.createdAt));
-    await this.context.database.connection.runInTransactionAsync(transaction => this.messages.updateAsync(item.trigger.withDetails(details), transaction));
+    const details = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const marked = item.trigger.details.map(t => new MessageDetail(t.sequence, t.kind, t.text,
+        JsonObjects.with(t.payload, ProtocolResources.steeredField, isSteered && UrgentSends.asksOnce(item)), t.createdAt));
+      await this.messages.updateAsync(item.trigger.withDetails(marked), transaction);
+      return marked;
+    });
     item.markTrigger(details);
     this.events.publish(new Event(EventName.MessageUpdated, item.trigger.toJson()));
     return item.trigger;
@@ -211,7 +220,7 @@ export class UrgentSends {
   private async isBehindAsync(item: ReplyWork, waits: boolean): Promise<boolean> {
     return await this.personGoesFirstAsync(item.message, waits)
       || this.findGroup(item.message.chatId)?.some(t => t !== item && t.message.teammateId === item.message.teammateId && !t.isStarted && !t.isEnded
-        && (ReplyOrder.isFromPerson(t.trigger) || (ReplyOrder.isUrgent(t.trigger) || ReplyOrder.isSteered(t.trigger)) && t.trigger.sequence < item.trigger.sequence)) === true;
+        && (ReplyOrder.isFromPerson(t.trigger) || ReplyOrder.goesIntoReply(t.trigger) && UrgentSends.asksOnce(t) && t.trigger.sequence < item.trigger.sequence)) === true;
   }
 
   private async takeAsync(item: ReplyWork, reader: ReplyWork): Promise<void> {

@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, Resources, type TurnSteer } from "@noldova/teamrun.core";
-import { AbilityCell, AbilitySource, ErrorCode, EventName, type Message, MessageIdParams, MessageSendParams, MessageStatus, MethodName, ProviderAbilities,
-  ProviderAbility, ProviderKind, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, SteerHold,
+import { ApprovalAsk, ChatEngine, Resources, type TurnSteer } from "@noldova/teamrun.core";
+import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ErrorCode, EventName, type Message,
+  MessageDelivery, MessageIdParams, MessageSendParams, MessageStatus, MethodName, ProviderAbilities, ProviderAbility, ProviderKind, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, SteerHold,
   WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
@@ -189,7 +189,8 @@ export class SteeredWaitingTests {
     release();
     await chat.endsAsync(2);
 
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.messageNotSteerable}`, SteeredWaitingTests.failureOf(refused));
+    Assert.areEqual(`${ErrorCode.Conflict} ${reason === "ending" ? Resources.steerOnlyAtReplyEnd : Resources.messageNotSteerable}`,
+      SteeredWaitingTests.failureOf(refused));
     Assert.areEqual(`${ErrorCode.NotFound} ${Resources.formatMessageNotFound("gone")}`, SteeredWaitingTests.failureOf(unknown));
     Assert.areEqual(0, marked);
   }
@@ -213,7 +214,7 @@ export class SteeredWaitingTests {
     release();
 
     Assert.areEqual("a", await chat.endsAsync(1));
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.messageNotSteerable}`, SteeredWaitingTests.failureOf(refused));
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.steerNeedsPermission}`, SteeredWaitingTests.failureOf(refused));
   }
 
   @TestMethod
@@ -236,8 +237,53 @@ export class SteeredWaitingTests {
     const order = await chat.endsAsync(3);
 
     Assert.areEqual("b,p,s", order);
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.messageNotSteerable}`, SteeredWaitingTests.failureOf(refused));
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.steerJoinedByHandOff}`, SteeredWaitingTests.failureOf(refused));
     Assert.isTrue(chat.requestOf("s").prompt.includes("please check it."), chat.requestOf("s").prompt);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async givesAMessageOnItsWayIntoTheReplyBeforeAHandOffThatComesLaterAndGetsItsOwnReply(isUrgent: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredWaitingTests.createAsync(host);
+    const steers: string[] = [];
+    const releaseBob = chat.hold("b");
+    host.adapter.turnTexts = [[], [], ["@Ada please check it."]];
+    await chat.startOutsiderAsync();
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
+      [new ApprovalOption("accept", "Allow once", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    const reply = Listed.at((await chat.startAsync("a")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    const listener = host.adapter.lastListener;
+    listener?.onSteerable?.(null, SteerHold.Question);
+    await chat.writeAsync("b", MessageDelivery.Queue, [chat.bob]);
+    await chat.startedAsync("b");
+    if (isUrgent)
+      await chat.sendUrgentAsync("s");
+    else {
+      await chat.sendFromOtherAsync("s");
+      await SteeredWaitingTests.steerAsync(host, chat, "s");
+    }
+    await chat.sendUrgentAsync("t");
+    releaseBob();
+    await host.until("the end of Bob's reply", async () => (await chat.replyToAsync("b")).status === MessageStatus.Completed);
+
+    listener?.onSteerable?.(t => {
+      steers.push(t.text.slice(-1));
+      return Promise.resolve(true);
+    });
+    await host.until("both", async () => (await chat.replyToAsync("t")).status === MessageStatus.Completed);
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await chat.endsAsync(3);
+
+    Assert.areEqual("s,t", steers.join());
+    Assert.areEqual(Resources.urgentReadNote, (await chat.replyToAsync("s")).details.at(-1)?.text);
+    Assert.areEqual(3, chat.order().length);
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("please check it.") === true, host.adapter.requests.at(-1)?.prompt);
   }
 
   @TestMethod

@@ -3538,9 +3538,10 @@ export interface IChatEngine {
    * sent again. A message already on its way is returned as it is.
    * @param params The waiting reply's id.
    * @returns The message the waiting reply answers, with its mark.
-   * @throws ServiceException named `ErrorCode.NotFound` when the reply does not exist, and `ErrorCode.Conflict` when it no longer waits, or with
-   * `Resources.messageNotSteerable` when its message can't go in: it is the person's or a wake's, names several teammates, was joined by a hand-off, no
-   * reply of its teammate runs that takes messages, or that reply may do more than the message's sender.
+   * @throws ServiceException named `ErrorCode.NotFound` when the reply does not exist, and `ErrorCode.Conflict` when it no longer waits, or when its
+   * message can't go in: `Resources.messageNotSteerable` when it is the person's or a wake's, names several teammates, or no reply of its teammate
+   * runs that takes messages; `Resources.steerJoinedByHandOff` when a hand-off joined it; `Resources.steerOnlyAtReplyEnd` when that reply takes
+   * none before its end; and `Resources.steerNeedsPermission` when that reply may do more than the message's sender.
    */
   steerWaitingAsync(params: MessageIdParams): Promise<Message>;
 
@@ -8041,6 +8042,12 @@ export declare class Resources {
   public static readonly steeredIntoField: string;
   /** The message of a steer refused because the waiting message can't go into the running reply. */
   public static readonly messageNotSteerable: string;
+  /** The message of a steer refused because a hand-off joined the waiting message's reply, which answers both. */
+  public static readonly steerJoinedByHandOff: string;
+  /** The message of a steer refused because the running reply takes no message before its end, as on an older Claude Code. */
+  public static readonly steerOnlyAtReplyEnd: string;
+  /** The message of a steer refused because the message's sender may do less than the running reply. */
+  public static readonly steerNeedsPermission: string;
   /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
   public static readonly urgentReadNote: string;
   /** The error of an urgent message whose reading is unknown, which is never sent again. */

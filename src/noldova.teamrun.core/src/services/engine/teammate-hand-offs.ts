@@ -18,6 +18,7 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { EngineServices } from "./engine-services.js";
+import { ReplyOrder } from "./reply-order.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
 
@@ -103,7 +104,8 @@ export class TeammateHandOffs {
     const pending: ReplyWork[] = [];
     const waiting: ReplyWork[] = [];
     for (const teammate of stopped ? [] : others) {
-      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake));
+      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake)
+        && !ReplyOrder.goesIntoReply(t.trigger));
       if (!Object.isUndefined(open)) {
         waiting.push(open);
         continue;
