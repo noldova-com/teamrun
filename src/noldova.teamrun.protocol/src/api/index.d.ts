@@ -1375,6 +1375,11 @@ export declare enum MethodName {
    */
   PlanUsageRead = "PlanUsageRead",
   /**
+   * Uses one of the extra usage resets of a provider's account, which can't be taken back, then reads and publishes its plan use. Only the
+   * person's window asks for it: no command line command and no teammate's tool does. Parameters: `UsageResetParams`. Result: a `UsageResetAnswer`.
+   */
+  UsageResetUse = "UsageResetUse",
+  /**
    * Lists, for each teammate in each chat, the usage of its latest reply that reports any, while that reply is in the teammate's current
    * session there. Parameters: none. Result: an array of `TeammateUsage`, one per teammate and chat, leaving out the pairs whose replies
    * report none or whose latest such reply is from a session since reset, such as by a provider change.
@@ -3631,6 +3636,11 @@ export declare class Resources {
    * Name of the field referencing a provider: `providerId`.
    */
   public static readonly providerIdField: string;
+  public static readonly resetIdField: string;
+  public static readonly resetsField: string;
+  public static readonly availableField: string;
+  public static readonly knownField: string;
+  public static readonly usageResetsInvalid: string;
   /**
    * Name of a provider field, by which a chat's reply settings mark a provider set in that chat: `provider`.
    */
@@ -3857,6 +3867,10 @@ export declare class Resources {
    * Name of a provider descriptor's field for the groups of models that each have limits of their own: `limitPools`.
    */
   public static readonly limitPoolsField: string;
+  /**
+   * Name of a provider descriptor's flag that the kind can give an account free resets of its limits: `offersUsageResets`.
+   */
+  public static readonly offersUsageResetsField: string;
   /**
    * Name of a limit pool's field for how its models' ids start: `modelPrefix`.
    */
@@ -8185,6 +8199,10 @@ export declare class ProviderKind {
    * empty when an account's limits hold for every model.
    */
   public readonly limitPools: readonly LimitPool[];
+  /**
+   * `true` when the kind can give an account free resets of its limits, which its plan read then reports.
+   */
+  public readonly offersUsageResets: boolean;
 
   /**
    * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
@@ -8220,6 +8238,7 @@ export declare class ProviderKind {
    * @param apiKeyVendors The vendors whose API keys the kind's tool can run on; none by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @param limitPools The groups of models that each have limits of their own, copied; none by default.
+   * @param offersUsageResets Whether the kind can give an account free resets of its limits; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
    * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
@@ -8244,7 +8263,8 @@ export declare class ProviderKind {
     sessionsChecked?: boolean,
     apiKeyVendors?: readonly ApiKeyVendor[],
     takesServerAddress?: boolean,
-    limitPools?: readonly LimitPool[]);
+    limitPools?: readonly LimitPool[],
+    offersUsageResets?: boolean);
 
   /**
    * Finds the limit pool a model belongs to: the first whose `modelPrefix` the model's id starts with.
@@ -8296,8 +8316,8 @@ export declare class ProviderKind {
    * Reads a provider descriptor from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `displayName`, `supportsResume`,
    * `supportsSignInCheck`, and optionally `supportsFork`,
-   * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked` and
-   * `takesServerAddress` (each `false` when absent),
+   * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked`,
+   * `takesServerAddress` and `offersUsageResets` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
    * (each `null` when absent), and `apiKeyVendors` and `limitPools` (none when absent).
@@ -8313,7 +8333,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendors`, `takesServerAddress` and `limitPools`.
+   * `apiKeyVendors`, `takesServerAddress`, `limitPools` and `offersUsageResets`.
    */
   public toJson(): JsonObject;
 }
@@ -20792,6 +20812,10 @@ export declare class PlanUsage {
    * The id of the limit pool the plan use is of, or `null` when it's of the whole account.
    */
   public readonly pool: string | null;
+  /**
+   * The extra usage resets the account can use, or `null` when it has none or the provider names none.
+   */
+  public readonly resets: UsageResets | null;
 
   /**
    * Initializes the plan use.
@@ -20803,21 +20827,200 @@ export declare class PlanUsage {
    * @param usedUp Whether the provider is used up; `false` by default.
    * @param usedUpUntil When it stops being used up, or `null`; `null` by default.
    * @param pool The limit pool's id, or `null`; the windows' by default.
+   * @param resets The extra usage resets, or `null`; `null` by default.
    * @throws ArgumentException when a name, the plan, `usedUpUntil` or `pool` is blank, a window repeats or is of another pool, or `usedUpUntil` is named while `usedUp`
    * is `false`.
    */
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, usedUp?: boolean,
-    usedUpUntil?: string | null, pool?: string | null);
+    usedUpUntil?: string | null, pool?: string | null, resets?: UsageResets | null);
 
   /**
    * Reads the plan use from untrusted JSON.
    * @param value The untrusted value, with `kind`, the nullable `providerId`, the `windows` array, `readAt`, the optional nullable `plan`, the
-   * optional boolean `usedUp` and the optional nullable `usedUpUntil` and `pool`; an older report without them is not used up and is of its windows' pool.
+   * optional boolean `usedUp` and the optional nullable `usedUpUntil`, `pool` and `resets`; an older report without them is not used up, is of its windows' pool and has no resets.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The plan use.
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): PlanUsage;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An extra usage reset an account was given: using it sets the account's usage limits back at once.
+ */
+export declare class UsageReset {
+  /**
+   * The provider's id of the reset.
+   */
+  public readonly id: string;
+  /**
+   * ISO 8601 time the reset expires unused, or `null` when it doesn't expire.
+   */
+  public readonly expiresAt: string | null;
+  /**
+   * What the provider calls the reset, such as "5-hour reset", or `null` when it doesn't say.
+   */
+  public readonly title: string | null;
+  /**
+   * What the provider says the reset gives back, or `null` when it doesn't say.
+   */
+  public readonly description: string | null;
+
+  /**
+   * Initializes the reset.
+   * @param id The provider's id of the reset.
+   * @param expiresAt When it expires, or `null`.
+   * @param title What the provider calls it, or `null`.
+   * @param description What the provider says it gives back, or `null`.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(id: string, expiresAt: string | null, title?: string | null, description?: string | null);
+
+  /**
+   * When the reset expires, in milliseconds since the epoch; infinite when it doesn't.
+   */
+  public get expiry(): number;
+
+  /**
+   * The reset's kind as a person reads it: its title, or "Full reset" without one.
+   */
+  public get kind(): string;
+
+  /**
+   * Reads the reset from a reader of untrusted JSON.
+   * @param reader The reader, with `id` and the nullable `expiresAt`, `title` and `description`.
+   * @returns The reset.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): UsageReset;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The extra usage resets an account can use, at least one.
+ */
+export declare class UsageResets {
+  /**
+   * How many there are.
+   */
+  public readonly available: number;
+  /**
+   * Those the provider described, the one that expires first at the start; fewer than `available`, or none, when it described only some or only counted them.
+   */
+  public readonly known: readonly UsageReset[];
+
+  /**
+   * Initializes the resets.
+   * @param available How many there are, a whole number from 1.
+   * @param known Those the provider described, in any order; none by default.
+   * @throws ArgumentException when `available` isn't such a number or is below the count of `known`.
+   */
+  public constructor(available: number, known?: readonly UsageReset[]);
+
+  /**
+   * The known reset that expires first, or `null` when none is known.
+   */
+  public get next(): UsageReset | null;
+
+  /**
+   * Whether those the provider described are of more than one kind.
+   */
+  public get differ(): boolean;
+
+  /**
+   * Reads the resets from untrusted JSON.
+   * @param value The untrusted value, with the number `available` and the `known` array.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The resets.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): UsageResets;
+
+  /**
+   * Leaves out the resets that have expired.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns Those left, or `null` when none is.
+   */
+  public leftAt(now: number): UsageResets | null;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the provider answered to the use of an extra usage reset.
+ */
+export declare enum UsageResetAnswer {
+  /**
+   * The reset is used up and the account's limits are set back.
+   */
+  Used = "Used",
+  /**
+   * The account had no limit to set back, so the reset is still there.
+   */
+  NothingToReset = "NothingToReset",
+  /**
+   * The account has no such reset any more, such as after it expired.
+   */
+  NoneLeft = "NoneLeft",
+  /**
+   * This reset was used before, such as by the same attempt whose answer was lost; no other was used.
+   */
+  AlreadyUsed = "AlreadyUsed",
+  /**
+   * An earlier use of another reset got no answer, and nothing tells whether it worked, so this one wasn't used.
+   */
+  Unclear = "Unclear"
+}
+
+/**
+ * Names the reset that `UsageResetUse` uses.
+ */
+export declare class UsageResetParams {
+  /**
+   * The kind's id.
+   */
+  public readonly kind: string;
+  /**
+   * The `Provider` id.
+   */
+  public readonly providerId: string;
+  /**
+   * The provider's id of the reset, or `null` to let the provider choose, for resets it only counted.
+   */
+  public readonly resetId: string | null;
+
+  /**
+   * Initializes the parameters.
+   * @param kind The kind's id.
+   * @param providerId The provider's id.
+   * @param resetId The reset's id, or `null`.
+   * @throws ArgumentException when a name is blank.
+   */
+  public constructor(kind: string, providerId: string, resetId: string | null);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, with `kind`, `providerId` and the nullable `resetId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): UsageResetParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.
