@@ -19,6 +19,7 @@ export class CutNamesDirective implements ICutLine {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly fits: LineFitService = inject(LineFitService);
   private cutAt: DOMRect = new DOMRect();
+  private lineHeight: number = 0;
 
   public readonly texts: InputSignal<readonly string[]> = input.required<readonly string[]>({ alias: "nolTeamrunCutNames" });
   public readonly beside: InputSignal<string> = input<string>(String.empty);
@@ -43,7 +44,7 @@ export class CutNamesDirective implements ICutLine {
   }
 
   public isCutFor(rowSize: DOMRect): boolean {
-    return this.cutAt.width === rowSize.width && this.cutAt.height === rowSize.height;
+    return this.cutAt.width === rowSize.width && this.lineHeight === this.measureLine();
   }
 
   public writeWhole(): void {
@@ -90,6 +91,7 @@ export class CutNamesDirective implements ICutLine {
 
   private cutWords(): void {
     this.cutAt = this.host.closest(Resources.cutNamesRowSelector)?.getBoundingClientRect() ?? this.cutAt;
+    this.lineHeight = this.measureLine();
     const heading = this.host.closest(Resources.headingSelector);
     for (const text of this.texts().slice(1)) {
       if (!CutNamesDirective.isCut(this.host))
@@ -102,6 +104,10 @@ export class CutNamesDirective implements ICutLine {
     workers.filter(t => CutNamesDirective.isCut(t)).forEach(t => CutNamesDirective.closeGap(t));
     if (!Object.isNull(heading) && !Object.isNull(heading.nextElementSibling))
       heading.toggleAttribute(Resources.timeWrappedAttribute, heading.nextElementSibling.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 1);
+  }
+
+  private measureLine(): number {
+    return (this.host.closest(Resources.cutNamesLineSelector) ?? this.host).getBoundingClientRect().height;
   }
 
   private writeText(text: string): void {

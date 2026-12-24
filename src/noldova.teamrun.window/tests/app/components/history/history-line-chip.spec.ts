@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import {
-  BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName, SubAgent, SubAgentStatus
+  BackgroundTask, BackgroundTaskStatus, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, SubAgent, SubAgentStatus
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -203,6 +203,20 @@ describe("HistoryComponent with the running tasks of a line", () => {
       expect(Required.of(feed.all(chip)[0]).getBoundingClientRect().top).toBeGreaterThanOrEqual(head.bottom);
       expect(feed.all(`${chip} button`).map(t => isReachable(t))).toEqual([true, true]);
     });
+
+  it("gives an ended line's names the whole row while a task runs beside its agent, and cuts them again once the task ends", async () => {
+    const names = (shown: string, label: string): Promise<void> => Wait.until(() => expect([feed.shownTexts(".work-names"), feed.shownTexts(chip)]).toEqual([[shown], [label]]));
+    feed.view.element().style.width = "34rem";
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]));
+    feed.set(Resources.emptyRepliesSetting, ["."]).own("Go.", 0).from("Bob", "First.", 1).reply(".", 1).from("Carol", "Second.", 1).reply(".", 1)
+      .from("Alice", "Third.", 2).put(6, "m5", [...LineSteps.timed(LineSteps.ran, 2), agent(4)], MessageStatus.Completed, 2);
+    await feed.openAsync();
+    await names("Bob…", "1 agent running");
+    feed.context.emit(EventName.BackgroundTaskUpdated, task("b1", "m6").toJson());
+    await names("Bob, Carol, Alice", "1 task, 1 agent running");
+    feed.context.emit(EventName.BackgroundTaskUpdated, task("b1", "m6").withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(4)).toJson());
+    await names("Bob…", "1 agent running");
+  });
 
   it("stands after N waiting, which opens its messages while the chip stays in place", async () => {
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1")]));
