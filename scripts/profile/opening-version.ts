@@ -28,6 +28,8 @@ export class OpeningVersion {
   private static readonly SEED: string = "opening-seed.ts";
   private static readonly SEED_FILES: readonly string[] = [OpeningVersion.SEED, "opening-chat.ts", "opening-messages.ts"];
 
+  private static readonly SHOWN_LINES: number = 20;
+
   public readonly isReleased: boolean;
   private readonly root: string;
   private readonly data: string;
@@ -85,15 +87,19 @@ export class OpeningVersion {
 
   public async startAsync(): Promise<ProfiledApp> {
     const welcome = FirstLaunchRecord.isPending(this.data);
-    const app = await ProfiledApp.startAsync(this.root, this.data, this.device, null, () => undefined);
+    const lines: string[] = [];
+    let app: ProfiledApp | null = null;
     try {
+      app = await ProfiledApp.startAsync(this.root, this.data, this.device, null, t => lines.push(t));
       await app.skipWelcomeAsync(welcome);
+      return app;
     }
     catch (error) {
-      await app.stopAsync();
+      for (const line of lines.slice(-OpeningVersion.SHOWN_LINES))
+        this.log(line);
+      await app?.stopAsync();
       throw error;
     }
-    return app;
   }
 
   private async runAsync(command: string, commandArguments: readonly string[]): Promise<void> {

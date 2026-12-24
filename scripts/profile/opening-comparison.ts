@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
+import { TemporaryFolder } from "../processes/temporary-folder.ts";
 import { OpeningChat } from "./opening-chat.ts";
 import { OpeningOptions } from "./opening-options.ts";
 import { OpeningStart } from "./opening-start.ts";
@@ -25,6 +26,7 @@ export class OpeningComparison {
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly FOLDER: readonly string[] = ["_build", "opening"];
   private static readonly TABLE_FILE: string = "table.md";
+  private static readonly WORK_PREFIX: string = "teamrun-opening-";
 
   private readonly root: string;
   private readonly runner: ProcessRunner;
@@ -47,8 +49,8 @@ export class OpeningComparison {
     const released = await ReleasedVersion.readAsync(options.release);
     this.log(`comparing this checkout with TeamRun ${released.version}, built from ${released.commit}`);
     const folder = path.join(this.root, ...OpeningComparison.FOLDER);
-    const work = path.join(folder, `run-${Date.now()}`);
-    await mkdir(work, { recursive: true });
+    const folders = new TemporaryFolder();
+    const work = await folders.createAsync(process.platform, OpeningComparison.WORK_PREFIX);
     const table = new OpeningTable(released.version);
     try {
       const earlier = this.createVersion(true, path.join(folder, released.version), work);
@@ -67,7 +69,7 @@ export class OpeningComparison {
             await this.measureTwiceAtMostAsync(version, chat, start, table);
     }
     finally {
-      await rm(work, { recursive: true, force: true });
+      await folders.removeAsync(work);
     }
     await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n`);
     this.output.write(`\n${table}\n\n${table.slower.length === 0 ? "Nothing is clearly slower." : `Clearly slower, so it holds the release: ${table.slower.join("; ")}.`}\n`);

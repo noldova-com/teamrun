@@ -112,6 +112,7 @@ npm run profile:opening
 
 It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
 The last release's own packages then write three made-up chats, of 26,500 messages, of 2,700 with very long replies and of 50, among some 50 others, and this checkout's app opens a copy of that data.
+The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end.
 Each version tidies its data up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the scrollbar, and opens it again after another chat, the two versions in turns.
 It prints a table with each version's median and slowest time, from the click until the newest message, or the first one, is painted, and writes it to `_build/opening/table.md`.
 A median that is at least 0.1 seconds and a quarter longer than the last release's counts as clearly slower: the table marks it, and the command exits with 1.
