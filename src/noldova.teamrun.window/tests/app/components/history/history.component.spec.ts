@@ -732,7 +732,7 @@ describe("HistoryComponent", () => {
         .toEqual(["1 task running", "2 tasks running"]);
     });
 
-    it.each([5, 20])("limits the work line above a steer to tasks started there, with a task at %s seconds", async seconds => {
+    it.each([5, 20])("keeps the time worked and the range of the work line above a steer while a task runs and after it, with a task at %s seconds", async seconds => {
       context.changeSetting(Resources.showLastTextOnlySetting, false);
       const steer = joinedWake(false);
       arrived[0] = WakeChat.sent("s0", 0, "Check the build.", 0, WakeChat.fromChat("c2", "alice", "Alice"));
@@ -745,20 +745,17 @@ describe("HistoryComponent", () => {
       const line = (): Element => Required.of(feed.element().querySelector("nol-teamrun-work-line"));
       const time = (): string => Required.of(line().querySelector(".work-time")?.textContent);
       const label = (): string => Required.of(line().querySelector(".sent-toggle")?.textContent);
-      const initial = time();
+      const initial = [label(), time()];
       expect(label()).toMatch(/worked for/i);
       const task = new BackgroundTask("b1", "c3", "s1", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(seconds), null, "");
       context.emit(EventName.BackgroundTaskUpdated, task.toJson());
       await Wait.until(() => expect(BackgroundTaskStoreService.of(context).runningOf("c3")).toHaveLength(1));
       await feed.settleAsync();
-      const above = seconds < 12;
-      expect(label()).toMatch(above ? /working for/i : /worked for/i);
-      expect(time() === initial).toBe(!above);
+      expect([label(), time()]).toEqual(initial);
       context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, WakeChat.at(130)).toJson());
       await Wait.until(() => expect(BackgroundTaskStoreService.of(context).finishedOf("c3")).toHaveLength(1));
       await feed.settleAsync();
-      expect(label()).toMatch(/worked for/i);
-      expect(time() === initial).toBe(!above);
+      expect([label(), time()]).toEqual(initial);
     });
 
     it("opens only the running tasks counted by each joined chip", async () => {
@@ -946,7 +943,7 @@ describe("HistoryComponent", () => {
       await steering.updateAsync(SteeredMessage.reply(MessageStatus.Completed, details), EventName.MessageUpdated);
       await Wait.until(() => expect(command()?.querySelector(".running-dot")).toBeNull());
       checkAgent();
-      expect(host.querySelector(":scope > nol-message .name-text")?.textContent).toContain("Working for");
+      expect(host.querySelector(":scope > nol-message .name-text")?.textContent).toContain("Worked for");
       expect(command()).not.toBeNull();
       expect(earlier.textContent).not.toContain("Stopped");
       const cancel = vi.spyOn(feed.store(), "cancel").mockResolvedValue(true);
