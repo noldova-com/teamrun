@@ -18,6 +18,7 @@ import { Resources } from "../resources.js";
 export class ModuleDatabaseSession extends SqlSession {
   private readonly database: IModuleDatabase;
   private open: boolean = true;
+  private firstWriter: string | null = null;
 
   public constructor(database: IModuleDatabase) {
     super();
@@ -29,15 +30,25 @@ export class ModuleDatabaseSession extends SqlSession {
     return this.open;
   }
 
+  public get writer(): string {
+    return this.firstWriter ?? Resources.reader;
+  }
+
   public get changeCount(): number {
     return Number(this.database.read(Resources.selectChangeCount)?.[Resources.countColumn]);
   }
 
+  public forgetWriter(): void {
+    this.firstWriter = null;
+  }
+
   public override async executeAsync(query: SqlQuery): Promise<number> {
+    this.noteWriter(query.text);
     return Number(this.database.run(query.text, ...query.parameters).changes);
   }
 
   public override async insertAsync(query: SqlQuery): Promise<number> {
+    this.noteWriter(query.text);
     return Number(this.database.run(query.text, ...query.parameters).lastInsertRowid);
   }
 
@@ -47,6 +58,10 @@ export class ModuleDatabaseSession extends SqlSession {
 
   public override async closeAsync(): Promise<void> {
     this.open = false;
+  }
+
+  private noteWriter(statement: string): void {
+    this.firstWriter ??= Resources.writerPattern.exec(statement)?.[0] ?? null;
   }
 
   private static toRecord(row: Record<string, SQLOutputValue>): DataRecord {

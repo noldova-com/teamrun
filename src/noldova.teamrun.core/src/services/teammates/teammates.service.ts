@@ -53,7 +53,7 @@ export class TeammatesService implements ITeammatesService {
   }
 
   public async createAsync(params: TeammateCreateParams): Promise<Teammate> {
-    return await UnflushedTransaction.runAsync(this.context.database.connection, async transaction => {
+    return await UnflushedTransaction.runFollowedAsync(this.context.database.connection, async transaction => {
       await this.requireProviderAsync(params.providerId, transaction);
       await this.requireUniqueNameAsync(params.name, null, transaction);
       await this.requireTeammatesAsync(params.usageHandOffs, transaction);

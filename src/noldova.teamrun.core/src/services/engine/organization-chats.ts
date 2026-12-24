@@ -47,7 +47,7 @@ export class OrganizationChats {
     const place = params.place;
     if (Object.isNull(place))
       return await this.chats.createAsync(params);
-    return await UnflushedTransaction.runAsync(this.context.database.connection, async transaction => {
+    return await UnflushedTransaction.runFollowedAsync(this.context.database.connection, async transaction => {
       const people = await this.peopleOfAsync(place, transaction);
       const chat = await this.chats.createAsync(params, transaction, null, people.members);
       return Object.isNull(people.lead) ? chat

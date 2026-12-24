@@ -49,7 +49,7 @@ export class OrganizationChatsTests {
     {
       using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
         if ([Resources.insertChat, Resources.insertMember, Resources.updateChat].includes(t.text))
-          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction) && UnflushedTransaction.isFollowed(transaction));
         return t;
       });
       await OrganizationChatsTests.createAsync(host, OrganizationParent.department(tree.devs.id));

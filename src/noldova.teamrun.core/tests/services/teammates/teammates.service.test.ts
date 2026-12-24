@@ -29,7 +29,7 @@ export class TeammatesServiceTests {
     {
       using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
         if ([Resources.insertTeammate, Resources.updateTeammate].includes(t.text))
-          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction));
+          marks.push(!Object.isNull(transaction) && UnflushedTransaction.isMarked(transaction) && UnflushedTransaction.isFollowed(transaction));
         return t;
       });
       const created = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));

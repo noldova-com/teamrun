@@ -12059,6 +12059,16 @@ export declare class UnflushedTransaction {
   public static runAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
 
   /**
+   * Runs an action in such a transaction for something a person starts and sees at once. The connection follows its flush in the background as it
+   * follows a save that waits: it asks a disk that refuses it again, and the person sees the notice when it takes long.
+   * @param connection The connection to run it on, as in `runAsync`.
+   * @param action Runs the statements. It doesn't begin or end a transaction.
+   * @returns A promise of the action's result, once it's committed.
+   * @throws As `runAsync`.
+   */
+  public static runFollowedAsync<T>(connection: SqlConnection, action: (transaction: SqlTransaction) => Promise<T>): Promise<T>;
+
+  /**
    * Makes an open transaction one that settles before its changes are on the disk.
    * @param transaction The transaction.
    */
@@ -12070,6 +12080,13 @@ export declare class UnflushedTransaction {
    * @returns Whether it was marked.
    */
   public static isMarked(transaction: SqlTransaction): boolean;
+
+  /**
+   * Whether a transaction was run by `runFollowedAsync`.
+   * @param transaction The transaction.
+   * @returns Whether its flush is followed.
+   */
+  public static isFollowed(transaction: SqlTransaction): boolean;
 }
 
 /**

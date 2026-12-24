@@ -332,7 +332,7 @@ export class RuntimePart implements IRuntimePart {
     const version = this.productVersion ?? RuntimeBuild.identity.productVersion;
     RuntimePart.startSaves(context);
     const events = new EventHub(context.log);
-    const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
+    const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context), context.log);
     this.diskWaits = diskWaits;
     const provider = new ModuleDatabaseProvider(context.database, diskWaits);
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
