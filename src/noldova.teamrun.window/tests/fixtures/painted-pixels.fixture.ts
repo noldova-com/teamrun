@@ -12,6 +12,8 @@ import { Required } from "./required.fixture";
 
 export class PaintedPixels {
   private static readonly INSET: number = 20;
+  private static readonly SIDE: number = 0.1;
+  private static readonly TINT: number = 12;
 
   public static async countAsync(element: HTMLElement, color: string): Promise<number> {
     const patch = document.body.appendChild(document.createElement("div"));
@@ -23,6 +25,21 @@ export class PaintedPixels {
     for (let index = 0; index < data.length; index += 4)
       if (wanted.every((t, channel) => Math.abs(t - (data[index + channel] ?? Number.NaN)) <= 48))
         count++;
+    return count;
+  }
+
+  public static async reddishAtEdgeAsync(element: HTMLElement, isAtEnd: boolean, depth: number): Promise<number> {
+    const { data, width, height } = await PaintedPixels.drawAsync(await page.screenshot({ element, save: false }));
+    const lines = Math.ceil(depth * devicePixelRatio);
+    const [side, first] = [Math.ceil(width * PaintedPixels.SIDE), isAtEnd ? height - lines : 0];
+    let count = 0;
+    for (let y = first; y < first + lines; y++)
+      for (let x = side; x < width - side; x++) {
+        const index = (y * width + x) * 4;
+        const [red, green] = data.subarray(index, index + 2);
+        if (Required.of(red) - Required.of(green) > PaintedPixels.TINT)
+          count++;
+      }
     return count;
   }
 

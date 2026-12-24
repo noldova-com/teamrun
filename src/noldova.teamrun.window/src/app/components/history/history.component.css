@@ -31,6 +31,17 @@ nol-virtual-list {
   isolation: isolate;
 }
 
+nol-virtual-list::after {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: start;
+  height: var(--nol-space-1);
+  margin-block-start: calc(-1 * var(--nol-border-width));
+  background-color: var(--nol-panel);
+  pointer-events: none;
+  content: "";
+}
+
 nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows {
   isolation: isolate;
 }

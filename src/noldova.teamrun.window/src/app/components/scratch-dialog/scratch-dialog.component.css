@@ -49,10 +49,28 @@ nol-dialog {
   flex: none;
 }
 
-.nol-teamrun-scratch > .nol-teamrun-scratch-list {
+.nol-teamrun-scratch > .nol-teamrun-scratch-frame {
+  display: flex;
+  position: relative;
   flex: 0 1 auto;
+  flex-direction: column;
   min-height: calc(4.5rem * var(--nol-type-scale));
   margin-inline: calc(-1 * var(--nol-space-2)) calc(-1.25rem * var(--nol-type-scale));
+}
+
+.nol-teamrun-scratch-frame::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: calc(-1 * var(--nol-space-half)) 0 auto;
+  height: calc(2 * var(--nol-space-half));
+  background-color: var(--nol-dialog);
+  pointer-events: none;
+}
+
+.nol-teamrun-scratch-list {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   scroll-padding-block-start: calc(2.5rem * var(--nol-type-scale));

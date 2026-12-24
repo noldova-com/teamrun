@@ -39,9 +39,10 @@
 :host(.opened)::before {
   position: sticky;
   z-index: 1;
-  top: var(--nol-teamrun-work-pin);
+  top: calc(-1 * var(--nol-border-width));
   grid-area: 1 / 1 / 2 / -1;
   align-self: stretch;
+  margin-block-start: calc(-1 * (var(--nol-teamrun-work-pin) + var(--nol-border-width)));
   margin-inline-start: calc(var(--nol-space-2) * -1);
   background-color: var(--nol-panel);
   box-shadow: 0 0 0 var(--nol-space-1) var(--nol-panel);

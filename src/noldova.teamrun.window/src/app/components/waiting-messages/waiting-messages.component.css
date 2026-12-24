@@ -26,11 +26,11 @@
 
 .nol-teamrun-waiting::after {
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: calc(-1 * var(--nol-space-half));
   display: block;
   visibility: hidden;
-  height: var(--nol-teamrun-waiting-strip);
-  margin-block-start: calc(var(--nol-teamrun-waiting-strip) * -1);
+  height: calc(var(--nol-teamrun-waiting-strip) + var(--nol-space-half));
+  margin-block-start: calc(-1 * (var(--nol-teamrun-waiting-strip) + var(--nol-space-half)));
   background-color: var(--nol-panel);
   content: "";
 }

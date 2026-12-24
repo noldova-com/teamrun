@@ -233,6 +233,10 @@
   min-width: 0;
 }
 
+.nol-teamrun-mcp-row-note > .nol-teamrun-retry-shared {
+  margin-block: calc((var(--nol-line-panel) - var(--nol-button-height)) / 2);
+}
+
 .nol-teamrun-mcp-link {
   vertical-align: baseline;
 }
