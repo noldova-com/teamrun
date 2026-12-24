@@ -47,10 +47,7 @@ export class PartWork {
     this.members.find(t => this.models.formatter.isActive(t) && this.hasRow(t) && !this.joins(t)) ?? null);
   public readonly lastShown: Signal<Message> = computed(() => this.lastVisible(t => !this.isJoinedStart(t) || this.hasVisibleDetails(t)));
   public readonly lastOfOwn: Signal<Message> = computed(() => this.lastVisible(t => !this.isJoinedStart(t)));
-  private readonly startAt: Signal<number> = computed(() => {
-    const start = this.offLine().find(t => this.startsRow(t));
-    return Object.isUndefined(start) ? -1 : this.working().indexOf(start);
-  });
+  private readonly hasStart: Signal<boolean> = computed(() => this.startsRow(this.head()));
 
   public constructor(models: RowModels, part: ReplyPart, members: readonly Message[], workers: readonly Message[], own: Message | null) {
     this.models = models;
@@ -66,11 +63,7 @@ export class PartWork {
 
   public workersFrom(message: Message): readonly Message[] {
     const working = this.working();
-    const start = this.startAt();
-    const place = working.findIndex(t => t.id === message.id);
-    if (start > place)
-      return working.slice(0, start);
-    return start >= 0 && start < place ? working.slice(place) : working;
+    return this.hasStart() ? working.slice(working.findIndex(t => t.id === message.id)) : working;
   }
 
   public startsRow(message: Message): boolean {
