@@ -271,6 +271,14 @@ LICENSE file in the root directory of this source tree.
             @if (offersSignIn(segment)) {
               <button type="button" nol-button class="show-providers" [variant]="secondary" (click)="showProviders()">{{ resources.providersTitle }}</button>
             }
+            @if (offersRestore(segment)) {
+              @if (restoreProblem(); as problem) {
+                <p class="reply-error-text reply-restore-problem" [class.reply-restore-pressed-by-key]="isRestoreByKey()" role="status" tabindex="-1">{{ problem }}</p>
+              }
+              @if (hasBackup()) {
+                <button type="button" nol-button class="restore-backup" [variant]="secondary" (click)="restoreBackup($event)">{{ resources.restoreBackupLabel }}</button>
+              }
+            }
           </div>
         </div>
       }

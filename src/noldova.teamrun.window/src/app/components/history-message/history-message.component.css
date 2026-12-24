@@ -779,6 +779,21 @@
   overflow-wrap: anywhere;
 }
 
+.reply-restore-problem {
+  outline: none;
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+}
+
+.reply-restore-pressed-by-key:focus-visible {
+  border-radius: var(--nol-radius-small);
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * 2);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 .sender-place {
   margin-inline-start: calc(var(--nol-space-1) - var(--nol-space-2));
 }
