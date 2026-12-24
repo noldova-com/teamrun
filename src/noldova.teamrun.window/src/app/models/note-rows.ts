@@ -31,23 +31,21 @@ export class NoteRows {
   public replyBefore(note: Message): Message | null {
     if (!NoteRows.isLine(note) || this.rows.isWork(note))
       return null;
-    this.rows.source.revision();
-    let row = this.rows.source.heldAt(note.sequence - 1);
+    let row = this.rows.source.rowAt(note.sequence - 1);
     while (!Object.isNull(row) && this.isPassed(row))
-      row = this.rows.source.heldAt(row.sequence - 1);
+      row = this.rows.source.rowAt(row.sequence - 1);
     return Object.isNull(row) || !this.isReply(row) ? null : row;
   }
 
   public linesAfter(reply: Message): readonly Message[] {
-    this.rows.source.revision();
     const lines: Message[] = [];
     if (!this.isReply(reply))
       return lines;
-    let row = this.rows.source.heldAt(reply.sequence + 1);
+    let row = this.rows.source.rowAt(reply.sequence + 1);
     while (!Object.isNull(row) && this.isPassed(row)) {
       if (NoteRows.isLine(row) && !this.rows.isWork(row))
         lines.push(row);
-      row = this.rows.source.heldAt(row.sequence + 1);
+      row = this.rows.source.rowAt(row.sequence + 1);
     }
     return lines;
   }

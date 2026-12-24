@@ -275,6 +275,10 @@ export class FileChangeReaderTests {
   @TestData({ source: "workingTree", changes: [{ path: "a", kind: "update", diff: "+one\n" }, { path: "d", kind: { type: "update", move_path: "./d" }, diff: "x" }] })
   @TestData({ tool: "Write", input: { file_path: "a", content: "one\ntwo" } })
   @TestData({ tool: "Read", input: { file_path: "a" } })
+  @TestData({ tool: "MultiEdit", input: { file_path: "a", edits: [{ old_string: "x", new_string: "y" }] } })
+  @TestData({ tool: "NotebookEdit", input: { notebook_path: "a.ipynb", new_source: "x" } })
+  @TestData({ tool: "Edit", toolUseId: "t1", patch: "@@ -1 +1 @@\n-x\n+y", input: { file_path: "a", old_string: "x", new_string: "y" } })
+  @TestData({ tool: "Read", toolUseId: "t1", patch: "@@ -1 +1 @@\n-x\n+y", input: { file_path: "a" } })
   @TestData({ changes: [
     { path: "d", kind: { type: "update", move_path: "d" }, diff: "-x\n+y" },
     { path: "e", kind: { type: "update", move_path: "e" }, diff: null }

@@ -172,6 +172,8 @@ export class MessageTable {
       const result = await StoredValues.bringBackAsync(messageId, record.readString(Resources.jsonColumn), hash, content, t);
       if (result === ValueReturn.Back)
         await this.recordAsync(messageId, ChangeOperation.Update, t);
+      if (result !== ValueReturn.Lost)
+        await t.executeAsync(new SqlQuery(Resources.saveWrittenFolders, [null, messageId]));
       return result;
     });
   }

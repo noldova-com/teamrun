@@ -12815,6 +12815,58 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * Marks the parent's turn as ended, so the sub-agents are idle once none still runs, and drops the events of children no call named.
    */
   public finishTurn(): void;
+
+  /**
+   * What a stop still needs of the sub-agents once they are idle, without their listener, so the finished reply can go.
+   * @returns The children's threads and the stops still running.
+   */
+  public leave(): CodexLeftAgents;
+}
+
+/**
+ * What a finished reply's sub-agents leave behind for the adapter's shutdown: the threads whose background commands may still run, and the stops still running.
+ */
+export declare class CodexLeftAgents {
+  /**
+   * @param terminals Ends the threads' background commands.
+   * @param threadIds The children's threads.
+   * @param stopped Settles once the stops running when the reply was let go have.
+   */
+  public constructor(terminals: CodexTerminals, threadIds: readonly string[], stopped: Promise<void>);
+
+  /**
+   * Settles once the stops running when the reply was let go have.
+   */
+  public readonly stopped: Promise<void>;
+
+  /**
+   * Ends the children's background commands, and waits for the stops still running.
+   * @param settled Settles once the main thread's interrupt has; the commands end only after it.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once both are done.
+   */
+  public stopAll(settled: Promise<unknown>, timeout: number): Promise<void>;
+}
+
+/**
+ * Ends the background commands of an app-server's threads.
+ */
+export declare class CodexTerminals {
+  /**
+   * @param client The app-server client that runs the threads.
+   * @param sweep On Linux, ends what the clean leaves running outside the app-server; `null` where it isn't used.
+   * @param log Where the processes the sweep ended are named, or `null`.
+   */
+  public constructor(client: AppServerClient, sweep: IOrphanSweep | null, log: ILog | null);
+
+  /**
+   * Ends every background command of the threads through `thread/backgroundTerminals/clean`, in one sweep of the
+   * app-server's orphans; a refused clean is passed over.
+   * @param threadIds The threads.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once each clean was answered or ran out of time, and the sweep ended.
+   */
+  public cleanAsync(threadIds: readonly string[], timeout: number): Promise<void>;
 }
 
 /**

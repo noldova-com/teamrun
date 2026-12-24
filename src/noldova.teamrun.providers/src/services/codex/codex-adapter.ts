@@ -113,6 +113,7 @@ import { CodexCommand } from "./codex-command.js";
 import { CodexCompactionReader } from "./codex-compaction.reader.js";
 import { CodexEnvironment } from "./codex-environment.js";
 import { CodexItemReader } from "./codex-item.reader.js";
+import type { CodexLeftAgents } from "./codex-left-agents.js";
 import { CodexLogin } from "./codex-login.js";
 import { CodexMoves } from "./codex-moves.js";
 import { CodexRequestRouter } from "./codex-request-router.js";
@@ -179,6 +180,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly holds: WeakMap<AppServerClient, Map<string, ICodexHold>> = new WeakMap();
   private readonly starting: Set<AppServerClient> = new Set();
   private readonly taskLists: Set<CodexTasks | CodexSubAgents> = new Set();
+  private readonly leftAgents: Set<CodexLeftAgents> = new Set();
   private readonly childThreads: Map<string, Map<string, JsonObject>> = new Map();
   private readonly turnStarts: Map<string, number> = new Map();
   private readonly threadLocks: Map<string, Promise<void>> = new Map();
@@ -730,7 +732,7 @@ export class CodexAdapter implements IProviderAdapter {
       const opened = started.threadId === request.resumeNativeSessionId ? resumed : null;
       if (Object.isNull(opened))
         await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return this.leaveUnsentAsync(client, started.threadId, opened, new ObservedSettings(this.descriptor.id, null, null, null), () => grant.revoke());
+      return this.leaveUnsentAsync(client, started.threadId, opened, new ObservedSettings(this.descriptor.id, null, null, null), grant);
     }
     if (started.threadId === request.resumeNativeSessionId && !Object.isNull(kept) && !Object.isNull(endpoint) && !endpoint.adopt(kept)) {
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.codexToolsAwaitTasks, null, null));
@@ -762,7 +764,7 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isNull(held))
       this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
     const changes = Object.isNull(held) || Object.isNull(input) || !Object.isNull(review) ? null : await this.changesFor(client, held, requested, request.workingDirectory);
-    return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
+    return this.runTurnOnThread(client, turn, listener, input, before, signal, grant, grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
       CodexAdapter.modeOf(requested), requested.model, requested.effort, request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request),
@@ -770,14 +772,14 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async leaveUnsentAsync(client: AppServerClient, threadId: string, held: ICodexHold | null, observed: ObservedSettings,
-    revoke: () => void): Promise<TurnResult> {
+    grant: CodexToolGrant): Promise<TurnResult> {
     if (Object.isNull(held)) {
       this.reaches.delete(threadId);
       await this.release(client, threadId, false);
     }
     else
       await this.unhold(client, threadId, held, false);
-    revoke();
+    grant.revoke();
     return new TurnResult(TurnOutcome.Interrupted, threadId, observed, null, null, null, null, null, false);
   }
 
@@ -961,7 +963,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.closing.clear();
     const lists = [...this.taskLists];
     const tasks = Promise.all(lists.filter(t => t instanceof CodexTasks).map(t => t.stopAll()));
-    await Promise.all([tasks, ...lists.filter(t => t instanceof CodexSubAgents).map(t => t.stopAll(tasks, this.timings.interruptTimeout))]);
+    await Promise.all([tasks, ...[...lists.filter(t => t instanceof CodexSubAgents), ...this.leftAgents].map(t => t.stopAll(tasks, this.timings.interruptTimeout))]);
     await delivering;
     await this.joinStopsAsync(null);
     await Promise.allSettled(this.releasing);
@@ -994,12 +996,12 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async runTurnOnThread(client: AppServerClient, turn: CodexTurn, listener: ITurnListener, input: readonly JsonObject[] | null,
-    before: TokenTotals | null, signal: AbortSignal, revoke: () => void, token: string | null, sender: string | null, tools: readonly string[] | null,
+    before: TokenTotals | null, signal: AbortSignal, grant: CodexToolGrant, token: string | null, sender: string | null, tools: readonly string[] | null,
     resumed: ICodexHold | null, collaboration: JsonObject | null, ownWindow: string | null, mode: string | null, model: string | null,
     effort: string | null, cwd: string | null, params: string | null, changes: JsonObject | null, review: JsonObject | null, roots: readonly string[],
     edits: ReadonlyMap<string, string>): Promise<TurnResult> {
     if (signal.aborted)
-      return this.leaveUnsentAsync(client, turn.threadId, resumed, turn.observed, revoke);
+      return this.leaveUnsentAsync(client, turn.threadId, resumed, turn.observed, grant);
     this.router.register(turn);
     this.silencesOf(turn.threadId).forEach(t => t.stop());
     const usage = new CodexUsage(turn.threadId, listener, before, this.rateLimitsOf(client));
@@ -1017,7 +1019,8 @@ export class CodexAdapter implements IProviderAdapter {
     }
     else if (!Object.isNull(changes))
       Object.assign(held, changes);
-    held.revokes.push(revoke);
+    if (grant.isIssued)
+      held.grants.push(grant);
     if (Object.isNull(resumed)) {
       held.token = token;
       held.sender = sender;
@@ -1101,26 +1104,15 @@ export class CodexAdapter implements IProviderAdapter {
     const reload = turn.outcome === TurnOutcome.Failed || grace.elapsed;
     const closed = this.closing.delete(turn.threadId);
     const keeping = reload || closed ? null : this.keepIdle(turn.threadId, held);
-    const unholdThenFinish = async (): Promise<void> => {
-      await this.unhold(client, turn.threadId, held, reload);
-      const finish = (): void => {
-        this.taskLists.delete(subAgents);
-        lease[Symbol.dispose]();
-      };
-      void subAgents.whenStopped().then(finish);
-    };
-    const releaseAfterTasks = async (): Promise<void> => {
+    const releaseAfterTasks = (): Promise<void> => {
       this.taskLists.delete(tasks);
+      this.taskLists.delete(subAgents);
       this.router.unfollow(subAgents);
       taskExits[Symbol.dispose]();
       taskNotifications[Symbol.dispose]();
       subAgentExits[Symbol.dispose]();
       subAgentNotifications[Symbol.dispose]();
-      await keeping?.ended;
-      if (reload)
-        await unholdThenFinish();
-      else
-        await this.releaseKept(turn.threadId, unholdThenFinish, keeping?.release);
+      return this.letGoAsync(client, turn.threadId, held, lease, subAgents.leave(), keeping, reload);
     };
     client.subscribe(tasks);
     client.subscribe(subAgents);
@@ -1139,6 +1131,23 @@ export class CodexAdapter implements IProviderAdapter {
     if (failures.length > 0)
       throw failure;
     return turn.toResult(signal.aborted);
+  }
+
+  private async letGoAsync(client: AppServerClient, threadId: string, held: ICodexHold, lease: Disposable, left: CodexLeftAgents,
+    keeping: CodexIdleKeeping | null, reload: boolean): Promise<void> {
+    this.leftAgents.add(left);
+    const unholdThenFinish = async (): Promise<void> => {
+      await this.unhold(client, threadId, held, reload);
+      void left.stopped.then(() => {
+        this.leftAgents.delete(left);
+        lease[Symbol.dispose]();
+      });
+    };
+    await keeping?.ended;
+    if (reload)
+      await unholdThenFinish();
+    else
+      await this.releaseKept(threadId, unholdThenFinish, keeping?.release);
   }
 
   private createMoves(client: AppServerClient, turn: CodexTurn, tasks: CodexTasks, listener: ITurnListener, collaboration: JsonObject | null,
@@ -1377,7 +1386,7 @@ export class CodexAdapter implements IProviderAdapter {
         parent.keyLabel, parent.serverAddress, parent.modelProvider);
       target.end(await this.runTurnOnThread(client, turn, target,
         [CodexAdapter.textInputOf(Resources.formatCodexWakePrompt(CoreResources.formatInstruction(InstructionKey.CodexWake, edits), held.results))],
-        this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null,
+        this.totals.get(parent.threadId) ?? null, signal, new CodexToolGrant(), null, null, null, held, null, null,
         target.planFirst ? Resources.codexPlanMode : target.mode ?? this.defaultMode, held.model, held.effort, held.cwd, held.params, null, null, held.roots, edits)
         .catch((error: unknown) => {
           this.logWakeFailure(parent.threadId, error);
@@ -1503,7 +1512,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private hold(client: AppServerClient, threadId: string): ICodexHold {
     const threads = this.holds.get(client) ?? new Map<string, ICodexHold>();
-    const held = threads.get(threadId) ?? { count: 0, reload: false, revokes: [], token: null, sender: null, tools: null, mode: null, model: null,
+    const held = threads.get(threadId) ?? { count: 0, reload: false, grants: [], token: null, sender: null, tools: null, mode: null, model: null,
       effort: null, cwd: null, params: null, roots: [], results: [] };
     held.count += 1;
     threads.set(threadId, held);
@@ -1520,8 +1529,8 @@ export class CodexAdapter implements IProviderAdapter {
     this.turnStarts.delete(threadId);
     this.reaches.delete(threadId);
     await this.release(client, threadId, held.reload);
-    for (const revoke of held.revokes)
-      revoke();
+    for (const grant of held.grants)
+      grant.revoke();
   }
 
   private async release(client: AppServerClient, threadId: string, reload: boolean): Promise<void> {

@@ -95,7 +95,7 @@ export class MessageTableTests {
         await reads.readAsync(name);
       }
 
-      Assert.areEqual("true", marks.join(), name);
+      Assert.areEqual(ReplyReads.SAVED_FACTS.includes(name) ? "" : "true", marks.join(), name);
     }
   }
 
@@ -150,7 +150,7 @@ export class MessageTableTests {
 
       const running = await reads.readAsync(name);
 
-      Assert.areEqual("", await OpenReply.readRowsAsync(host.context), name);
+      Assert.areEqual(ReplyReads.SAVED_FACTS.includes(name) ? "-1,4" : "", await OpenReply.readRowsAsync(host.context), name);
       await MessageTableTests.storeWholeAsync(host, reply);
       Assert.areEqual(await reads.readAsync(name), running, name);
     }

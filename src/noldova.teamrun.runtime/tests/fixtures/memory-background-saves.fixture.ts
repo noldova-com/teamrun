@@ -39,6 +39,10 @@ export class MemoryBackgroundSaves implements IBackgroundSaves {
     return saved;
   }
 
+  public eraseDeletedAsync(): Promise<never> {
+    return Promise.reject(new Error("This double erases nothing."));
+  }
+
   private answerAsync(): Promise<void> {
     if (this.isInTransaction())
       return Promise.reject(new Error("The change's transaction is still open."));

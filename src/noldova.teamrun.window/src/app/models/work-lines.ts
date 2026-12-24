@@ -23,6 +23,8 @@ import { TimeFormatService } from "../services/time-format.service";
 import type { ActivityEntry } from "./activity-entry";
 import type { ConversationHistorySource } from "./conversation-history-source";
 import { FoundRuns } from "./found-runs";
+import type { HeldStretch } from "./held-stretch";
+import { KeyedSignals } from "./keyed-signals";
 import { LiveReplies } from "./live-replies";
 import { MessageControlState } from "./message-control-state";
 import { NoteRows } from "./note-rows";
@@ -48,19 +50,12 @@ export class WorkLines {
   });
   private readonly requests: WeakMap<Approval, Signal<RequestEntry>> = new WeakMap();
   private readonly heads: Set<string> = new Set();
-  private readonly found: Signal<FoundRuns> = computed(() => {
-    this.source.revision();
+  private readonly found: KeyedSignals<HeldStretch, FoundRuns> = new KeyedSignals((stretch: HeldStretch): FoundRuns => {
     const elsewhere = new Map<string, boolean>();
     const groups: Message[][] = [];
     const followed = new Map<Message[], Message>();
     let group: Message[] = [];
-    let next = -1;
-    for (const message of this.source.held) {
-      if (message.sequence !== next) {
-        groups.push(group);
-        group = [];
-      }
-      next = message.sequence + 1;
+    for (const message of stretch.messages()) {
       const isElsewhere = this.isElsewhere(message, elsewhere);
       elsewhere.set(message.id, isElsewhere);
       if (this.isTurnHidden(message))
@@ -78,6 +73,7 @@ export class WorkLines {
     groups.push(group);
     const runs = new Map<string, WorkRun>();
     const followers = new Map<WorkRun, Message>();
+    const linesOver = new Map<string, WorkRun>();
     for (const messages of groups) {
       const first = messages[0];
       if (Object.isUndefined(first) || messages.every(t => WorkLines.isNote(t)))
@@ -90,15 +86,21 @@ export class WorkLines {
         runs.set(id, run);
       this.heads.add(host.id);
       const follower = followed.get(messages);
-      if (!Object.isUndefined(follower))
-        followers.set(run, follower);
+      if (Object.isUndefined(follower))
+        continue;
+      followers.set(run, follower);
+      if (WorkLines.drawsHead(run))
+        linesOver.set(follower.id, run);
     }
-    return new FoundRuns(runs, followers);
-  });
-  private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() => this.found().runs);
+    return new FoundRuns(runs, followers, linesOver);
+  }, new WeakMap());
+  private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() =>
+    new Map(this.source.stretches().flatMap(t => [...this.found.of(t).runs])));
+  private readonly followers: Signal<ReadonlyMap<WorkRun, Message>> = computed(() =>
+    new Map(this.source.stretches().flatMap(t => [...this.found.of(t).followers])));
   private readonly joined: Signal<ReadonlyMap<string, WorkRun>> = computed(() => {
     const joined = new Map<string, WorkRun>();
-    this.found().followers.forEach((follower, run) => {
+    this.followers().forEach((follower, run) => {
       if (!WorkLines.drawsHead(run) || !this.canJoin(follower))
         return;
       const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower)]);
@@ -108,17 +110,13 @@ export class WorkLines {
     return joined;
   });
 
-  private readonly followerIds: Signal<ReadonlySet<string>> = computed(() =>
-    new Set([...this.found().followers].filter(([run]) => WorkLines.drawsHead(run)).map(([, follower]) => follower.id)));
-
-  private readonly directId: Signal<string | null> = computed(() => {
-    this.source.revision();
-    let direct: string | null = null;
-    for (const message of this.source.held)
-      if (message.author === MessageAuthor.Provider && this.formatter.isActive(message) && !this.formatter.isWaitingForTurn(message) && Object.isNull(this.runOf(message)))
-        direct = message.id;
-    return direct;
-  });
+  private readonly directIn: KeyedSignals<HeldStretch, string | null> = new KeyedSignals((stretch: HeldStretch): string | null =>
+    stretch.messages().findLast(t => t.author === MessageAuthor.Provider && this.formatter.isActive(t) && !this.formatter.isWaitingForTurn(t)
+      && Object.isNull(this.runOf(t)))?.id ?? null, new WeakMap());
+  private readonly isWaitingIn: KeyedSignals<HeldStretch, boolean> = new KeyedSignals((stretch: HeldStretch): boolean =>
+    stretch.messages().some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t))), new WeakMap());
+  private readonly directId: Signal<string | null> = computed(() =>
+    this.source.stretches().map(t => this.directIn.of(t)).findLast(t => !Object.isNull(t)) ?? null);
   private readonly lastDirectId: Signal<string | null> = linkedSignal<string | null, string | null>({
     source: () => this.directId(),
     computation: (direct, previous) => direct ?? previous?.value ?? null
@@ -131,10 +129,7 @@ export class WorkLines {
     const direct = this.lastDirect();
     return this.isDirectOpen() && (!Object.isNull(this.direct()) || ![...this.runs().values()].some(t => WorkLines.drawsHead(t) && WorkLines.isAfter(t, direct)));
   });
-  private readonly hasDirectWaiting: Signal<boolean> = computed(() => {
-    this.source.revision();
-    return this.source.held.some(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t) && Object.isNull(this.runOf(t)));
-  });
+  private readonly hasDirectWaiting: Signal<boolean> = computed(() => this.source.stretches().some(t => this.isWaitingIn.of(t)));
   private readonly runsAbove: Signal<ReadonlyMap<number, WorkRun>> = computed(() =>
     new Map([...new Set(this.runs().values())].filter(t => !this.isAway(t)).map(t => [this.shownFrom(WorkLines.lastOf(t) + 1, 1), t])));
   private readonly runsBelow: Signal<ReadonlyMap<number, WorkRun>> = computed(() => {
@@ -168,7 +163,8 @@ export class WorkLines {
   }
 
   public runOf(message: Message): WorkRun | null {
-    return this.runs().get(message.id) ?? null;
+    const stretch = this.source.stretchOf(message);
+    return Object.isNull(stretch) ? null : this.found.of(stretch).runs.get(message.id) ?? null;
   }
 
   public unreadAround(run: WorkRun): string {
@@ -216,7 +212,7 @@ export class WorkLines {
   }
 
   public isUnderLine(message: Message): boolean {
-    return this.followerIds().has(message.id);
+    return !Object.isNull(this.lineOver(message));
   }
 
   public drawsLine(message: Message): boolean {
@@ -259,7 +255,8 @@ export class WorkLines {
   }
 
   public isLineOpenOver(reply: Message): boolean {
-    return [...this.found().followers].some(([run, follower]) => follower.id === reply.id && WorkLines.drawsHead(run) && this.isOpen(run));
+    const line = this.lineOver(reply);
+    return !Object.isNull(line) && this.isOpen(line);
   }
 
   public isWaitingOpen(waiting: readonly WaitingEntry[]): boolean {
@@ -352,8 +349,7 @@ export class WorkLines {
   }
 
   private heldBy(id: string | null): Message | null {
-    this.source.revision();
-    return Object.isNull(id) ? null : this.source.find(id);
+    return this.source.rowOf(id);
   }
 
   private startsOnReplyAbove(run: WorkRun): boolean {
@@ -367,13 +363,13 @@ export class WorkLines {
 
   private shownFrom(sequence: number, step: number): number {
     let shown = sequence;
-    for (let row = this.source.heldAt(shown); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.heldAt(shown))
+    for (let row = this.source.rowAt(shown); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.rowAt(shown))
       shown += step;
     return shown;
   }
 
   private rowAbove(sequence: number): Message | null {
-    const row = this.source.heldAt(sequence);
+    const row = this.source.rowAt(sequence);
     return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
   }
 
@@ -395,10 +391,12 @@ export class WorkLines {
   }
 
   private answersIn(run: WorkRun, workers: readonly Message[]): readonly Message[] {
-    this.source.revision();
-    const ids = new Set(run.messages.map(t => t.id));
-    const asked = this.source.held.filter(t => t.author === MessageAuthor.Provider && !Object.isNull(t.inReplyTo) && ids.has(t.inReplyTo));
+    const asked = run.messages.flatMap(t => this.answersTo(t)).toSorted((a, b) => a.sequence - b.sequence);
     return [...new Set([...run.replies, ...workers, ...asked])];
+  }
+
+  private answersTo(message: Message): readonly Message[] {
+    return this.source.answersTo(message.id).filter(t => t.author === MessageAuthor.Provider);
   }
 
   private workedOf(messages: readonly Message[]): number | null {
@@ -416,8 +414,8 @@ export class WorkLines {
   }
 
   private waitingEntry(reply: Message): WaitingEntry {
-    const asked = this.source.held.find(t => t.id === reply.inReplyTo);
-    const [entry, ...others] = (Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]))
+    const asked = this.source.rowOf(reply.inReplyTo);
+    const [entry, ...others] = (Object.isNull(asked) ? [] : this.fromEntries(asked, [reply]))
       .map((t, index) => WorkLines.waitingOf(t, index === 0 ? `${reply.id}:waiting` : `${reply.id}:waiting:${index}`));
     return Object.isUndefined(entry)
       ? new WaitingEntry(new WorkEntry(`${reply.id}:waiting`, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty), reply)
@@ -429,14 +427,19 @@ export class WorkLines {
       entry.files, entry.runningCall, entry.sourceKey, null, null, entry.wakeKind, entry.isFailedTask);
   }
 
+  private lineOver(reply: Message): WorkRun | null {
+    const stretch = this.source.stretchOf(reply);
+    return Object.isNull(stretch) ? null : this.found.of(stretch).linesOver.get(reply.id) ?? null;
+  }
+
   private unreadBefore(run: WorkRun): number | null {
     const first = run.first.sequence;
-    return first > 0 && WorkLines.lastOf(run) - first < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(first - 1)) ? first : null;
+    return first > 0 && WorkLines.lastOf(run) - first < Resources.joinedRepliesReach && Object.isNull(this.source.rowAt(first - 1)) ? first : null;
   }
 
   private unreadAfter(run: WorkRun): number | null {
     const after = WorkLines.lastOf(run) + 1;
-    return after < this.source.length() && after - run.first.sequence < Resources.joinedRepliesReach && Object.isNull(this.source.heldAt(after)) ? after : null;
+    return this.source.isInside(after) && after - run.first.sequence < Resources.joinedRepliesReach && Object.isNull(this.source.rowAt(after)) ? after : null;
   }
 
   private static drawsHead(run: WorkRun): boolean {
@@ -458,7 +461,12 @@ export class WorkLines {
       return false;
     if (!Object.isNull(FormatterService.wakeReceivedOf(message)) || message.details.some(t => this.formatter.isWakeNote(t)))
       return true;
-    return !Object.isNull(message.inReplyTo) && (known.get(message.inReplyTo) ?? message.isChatStarted);
+    return !Object.isNull(message.inReplyTo) && (known.get(message.inReplyTo) ?? this.isFromElsewhere(message, message.inReplyTo));
+  }
+
+  private isFromElsewhere(reply: Message, askedId: string): boolean {
+    const asked = this.source.rowOf(askedId);
+    return Object.isNull(asked) || asked.sequence >= reply.sequence ? reply.isChatStarted : this.isElsewhere(asked, new Map());
   }
 
   private isPersons(message: Message): boolean {
@@ -466,7 +474,8 @@ export class WorkLines {
   }
 
   private isAskedAfterPersonWrote(note: Message, approvals: readonly Approval[]): boolean {
-    const written = this.source.held.find(t => t.sequence > note.sequence && this.isPersons(t) && !this.isTurnHidden(t));
+    const isWritten = (message: Message): boolean => message.sequence > note.sequence && this.isPersons(message) && !this.isTurnHidden(message);
+    const written = this.source.stretchOf(note)?.messages().find(isWritten) ?? this.source.stretches().flatMap(t => t.messages()).find(isWritten);
     return !Object.isUndefined(written) && approvals.some(t => Date.parse(t.createdAt) > Date.parse(written.createdAt));
   }
 
@@ -485,7 +494,7 @@ export class WorkLines {
   private requestsOf(message: Message): readonly RequestEntry[] {
     const note = WaitingNote.of(message);
     const approvals = Object.isNull(note) || Object.isNull(note.messageId) ? [] : this.store.approvalsOf(note.messageId);
-    if (Object.isNull(note) || approvals.some(t => t.status === ApprovalStatus.Pending || this.store.isAnswerRefused(t.id)) || this.isAskedAfterPersonWrote(message, approvals))
+    if (Object.isNull(note) || approvals.length === 0 || approvals.some(t => t.status === ApprovalStatus.Pending || this.store.isAnswerRefused(t.id)) || this.isAskedAfterPersonWrote(message, approvals))
       return [];
     return approvals.map(t => this.requestOf(message, note, t)());
   }
@@ -516,7 +525,7 @@ export class WorkLines {
     return [...entries, ...steers];
   }
 
-  private fromEntries(message: Message, answers: readonly Message[] = this.source.held.filter(t => t.inReplyTo === message.id && t.author === MessageAuthor.Provider)): readonly WorkEntry[] {
+  private fromEntries(message: Message, answers: readonly Message[] = this.answersTo(message)): readonly WorkEntry[] {
     const wake = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
     const isReplies = !Object.isNull(wake) && wake.replies.length > 0 && Object.isNull(wake.end) && wake.tasks.length === 0;
     const received = Object.isNull(wake) || wake.isChatReply() ? this.receivedOf(message) : isReplies ? wake : null;
