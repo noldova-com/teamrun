@@ -4219,7 +4219,7 @@ export declare class Resources {
   public static readonly titleLabelPattern: RegExp;
   /** Logged when a model's title isn't in the language of the chat's first message, so it isn't used. */
   public static readonly titleNotInLanguage: string;
-  /** Between the words of a title or a message, for finding its language. */
+  /** A character between the words of a title or a message, for finding its language. */
   public static readonly titleWordSeparatorPattern: RegExp;
   /** The scripts a title's letters are counted in; the one with the most letters is its main script. Chinese and Japanese characters count as one. */
   public static readonly titleScriptPatterns: readonly RegExp[];
@@ -5085,7 +5085,7 @@ export declare class Resources {
   public static readonly editedAtColumn: string;
   /** No instruction edits: every instruction's default. */
   public static readonly noInstructionEdits: ReadonlyMap<string, string>;
-  /** A `{name}` token in an instruction's text: braces around a name of no braces or line breaks. */
+  /** A `{name}` token in an instruction's text: braces around a name of at most 4,096 characters, no braces or line breaks among them. */
   public static readonly instructionVariablePattern: RegExp;
   /** The scratch folder's variable: `scratch folder`. */
   public static readonly scratchFolderVariable: string;
@@ -7288,7 +7288,7 @@ export declare class Resources {
    */
   public static readonly compactCommand: string;
   /**
-   * What a message that is only a `/` command starts with: `/`, then a name with no space or `/`, then a space or the end.
+   * What a message that is only a `/` command starts with: `/`, then a name of at most 4,096 characters with no space or `/`, then a space or the end.
    */
   public static readonly slashCommandPattern: RegExp;
   /**

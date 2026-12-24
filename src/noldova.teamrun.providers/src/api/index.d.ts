@@ -5622,7 +5622,10 @@ export declare class Resources {
   public static readonly findPrintOptionPrefix: string;
   public static readonly commandWordBreakPattern: RegExp;
   public static readonly commandPathPrefixPattern: RegExp;
+  /** A run of characters each beside a NUL, as UTF-16 read as another encoding, of at most `longestUtf16Run`; a longer one goes on in the next match. */
   public static readonly utf16RunPattern: RegExp;
+  /** The length of the longest run that one match of `utf16RunPattern` holds. */
+  public static readonly longestUtf16Run: number;
   public static readonly utf16PairPattern: RegExp;
   public static readonly minimumUtf16Run: number;
   public static readonly changesField: string;

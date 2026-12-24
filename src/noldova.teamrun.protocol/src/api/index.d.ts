@@ -2977,13 +2977,25 @@ export declare class Resources {
    */
   public static readonly contentPathEscapedPattern: RegExp;
   /**
-   * A whole content path: `$` and then quoted keys and indexes, such as `$."payload"."output"[2]`, with a quote or a backslash in a key escaped by a backslash.
+   * The quote around a content path's key.
    */
-  public static readonly contentPathPattern: RegExp;
+  public static readonly contentPathQuote: string;
   /**
-   * One key or index of a content path, with the key, still escaped, in the first group and the index in the second.
+   * What a content path's key starts with: a dot and a quote.
    */
-  public static readonly contentPathSegmentPattern: RegExp;
+  public static readonly contentPathKeyOpening: string;
+  /**
+   * What a content path's index starts with.
+   */
+  public static readonly contentPathIndexOpening: string;
+  /**
+   * What a content path's index ends with.
+   */
+  public static readonly contentPathIndexClosing: string;
+  /**
+   * A character that isn't a digit.
+   */
+  public static readonly notDigitPattern: RegExp;
   /**
    * The message for a cut range whose value is neither an array nor an object.
    */
@@ -15350,6 +15362,7 @@ export declare class WrittenImageReader {
   /**
    * Lists the addresses a reply's Markdown draws images from: each `![alt](src)` and each reference definition in its details' texts
    * outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed and its ends trimmed, not decoded.
+   * Of a text longer than 1,000,000 characters, only its whole words within that length are read.
    * @param message The recorded reply.
    * @returns The addresses in their first-seen order, each once, whatever they name: a file, a `data:` URL or a web address.
    */

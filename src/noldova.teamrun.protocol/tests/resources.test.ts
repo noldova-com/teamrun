@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources } from "@noldova/teamrun.protocol";
+import { ContentClip, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ResourcesTests {
@@ -116,12 +116,12 @@ export class ResourcesTests {
   }
 
   @TestMethod
-  public formatsContentPathPartsTheWayThePatternReadsThem(): void {
+  public formatsContentPathPartsTheWayAClipReadsThem(): void {
     const path = `${Resources.contentPathRoot}${Resources.formatContentPathKey("payload")}${Resources.formatContentPathIndex(3)}`;
 
     Assert.areEqual("$.\"payload\"[3]", path);
-    Assert.isTrue(Resources.contentPathPattern.test(path));
-    Assert.isFalse(Resources.contentPathPattern.test("$.payload[3]"));
+    Assert.isTrue(ContentClip.isPath(path));
+    Assert.isFalse(ContentClip.isPath("$.payload[3]"));
   }
 
   @TestMethod
