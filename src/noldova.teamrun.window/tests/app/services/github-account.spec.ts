@@ -36,6 +36,22 @@ describe("GitHubAccount", () => {
     release();
   });
 
+  it("waits for the kept sign-in while the keyring is silent, and takes the account it then holds for the same one", () => {
+    const context = new FakeWindowPartContext();
+    const account = GitHubAccount.of(context);
+    const heard: boolean[] = [];
+    const release = account.onSignIn(t => heard.push(t));
+    account.learn(signedIn("ada"));
+
+    account.learn(HostSignIn.restoring());
+    context.emitModule("git-github.signInChanged", HostSignIn.restoring().toJson());
+    expect(heard).toEqual([]);
+    context.emitModule("git-github.signInChanged", signedIn("ada").toJson());
+
+    expect(heard).toEqual([true]);
+    release();
+  });
+
   it("forgets the account once nobody listens, since it no longer hears of a change", () => {
     const context = new FakeWindowPartContext();
     const account = GitHubAccount.of(context);

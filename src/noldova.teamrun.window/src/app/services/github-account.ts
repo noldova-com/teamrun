@@ -56,7 +56,7 @@ export class GitHubAccount {
   }
 
   public learn(signIn: HostSignIn): void {
-    if (signIn.state === SignInState.Waiting || this.listeners.size === 0)
+    if (GitHubAccount.isOpen(signIn) || this.listeners.size === 0)
       return;
     const isChanged = this.isKnown && !this.isSame(signIn);
     this.keep(signIn);
@@ -65,7 +65,7 @@ export class GitHubAccount {
   }
 
   private onChanged(signIn: HostSignIn): void {
-    if (signIn.state === SignInState.Waiting)
+    if (GitHubAccount.isOpen(signIn))
       return;
     const isSame = this.isKnown && this.isSame(signIn);
     this.keep(signIn);
@@ -94,6 +94,10 @@ export class GitHubAccount {
 
   private isSame(signIn: HostSignIn): boolean {
     return GitHubAccount.loginOf(signIn) === this.login;
+  }
+
+  private static isOpen(signIn: HostSignIn): boolean {
+    return signIn.state === SignInState.Waiting || signIn.state === SignInState.Restoring;
   }
 
   private static loginOf(signIn: HostSignIn): string | null {

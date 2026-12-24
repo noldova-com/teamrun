@@ -79,7 +79,8 @@ export class PullRequestAccess {
     else
       try {
         signIn = HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null));
-        state = signIn.state === SignInState.SignedIn ? TeammateSourceState.Shown : TeammateSourceState.SignedOut;
+        state = signIn.state === SignInState.SignedIn ? TeammateSourceState.Shown
+          : signIn.state === SignInState.Restoring ? TeammateSourceState.Reading : TeammateSourceState.SignedOut;
       }
       catch (error) {
         if (!(error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException))
