@@ -90,6 +90,7 @@ import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { ReplyStepLimitSetting } from "./reply-step-limit-setting.js";
+import { RestorableBackupMethod } from "./restorable-backup-method.js";
 import { CreatedPullRequests } from "./created-pull-requests.js";
 import { PushRemotes } from "./push-remotes.js";
 import { CommandMoveTool } from "./command-move-tool.js";
@@ -174,7 +175,7 @@ export class RuntimePart implements IRuntimePart {
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun]);
   private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
-    MethodName.DailyBackupRead, MethodName.DailyBackupLetGo]);
+    MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
     MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
@@ -462,6 +463,7 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupLetGo),
       new MainProcessMethod(new DailyBackupLetGoMethod(context.dailyBackup)));
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.RestorableBackupRead), new RestorableBackupMethod(context.database));
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
       const handler = this.handlerOf(context, engine, providers, database, method,

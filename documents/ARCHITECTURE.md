@@ -720,6 +720,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply-panel row reads on a cut `MessageDetails` or `MessageDetailsAfter` reply with `MessageDetailsAfter` after its last sequence.
   A reply-panel page, such as `MessageActivityPage`, keeps as many replies as fit `messagePageLength` from the end it reads from, at least one, and says `hasEarlier` or `hasLater`, as a message page does.
   When a part of the database is damaged, core reads the panel's replies in ever smaller runs of messages until only the messages it can't read are left out, and the page says `hasUnreadable`; the window then shows one line for it and keeps it while the panel stays on that chat.
+  A reply that fails with a damaged database carries `ReplyAction.RestoreBackup` in its error detail's payload.
+  The window then asks `RestorableBackupRead`, which passes on Desktop's `findRestorableAsync`, and shows **Restore the backup** under the error only while there is a backup that passed its check.
+  The press asks again and gives that time to Desktop's `desktop.restoreDatabase` command, which asks its own question; when the backup is gone by then, the reply says so instead.
   An unfinished plan stays in Plan when only a later one that may have replaced it can't be read, and the log names each message left out once.
   An approval crosses with every string over 4,096 characters cut to its first 4,096, named in its `clips` the same way, since its card and the command line show only its summary, options and short fields, so a write of a very large file waiting for approval still lists.
   A waiting message's text, alone or in its chat's list, is cut as a detail's strings are; the engine keeps and sends the whole text, and the window offers no Edit for a cut one, whose preview would replace it.

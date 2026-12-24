@@ -114,6 +114,7 @@ import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
+import { RestorableBackup } from "../../services/restorable-backup";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
 import { AloneImageDirective } from "../alone-image.directive";
 import { CutNamesDirective } from "../cut-names.directive";
@@ -176,6 +177,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private readonly stepFrame: WritableSignal<number> = signal(0);
   private readonly stepReveal: TitleReveal = new TitleReveal(() => this.stepFrame.update(t => t + 1));
   private readonly shownSteps: Set<string> = new Set();
+  private readonly backup: RestorableBackup = new RestorableBackup(this.context);
+  private readonly isDamaged: Signal<boolean> = computed(() => this.message().details.some(t => this.formatter.offersRestore(t)));
+  protected readonly hasBackup: WritableSignal<boolean> = signal(false);
+  protected readonly restoreProblem: WritableSignal<string | null> = signal(null);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
@@ -564,6 +569,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     });
     effect(() => this.letGoOfEarlierReplies());
     effect(() => {
+      if (this.isDamaged())
+        void this.backup.existsAsync().catch(() => false).then(t => this.hasBackup.set(t));
+    });
+    effect(() => {
       this.hasStepLine();
       this.isGroupActive();
       untracked(() => this.holdReaderBelowStepLine());
@@ -853,6 +862,24 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected offersSignIn(segment: ReplySegment): boolean {
     const provider = this.store.providers().find(t => t.id === this.message().provenance?.providerId);
     return this.store.loaded() && !Object.isNull(segment.detail) && this.formatter.offersSignIn(segment.detail) && provider?.authStatus !== AuthStatus.LoggedIn;
+  }
+
+  protected offersRestore(segment: ReplySegment): boolean {
+    return !Object.isNull(segment.detail) && this.formatter.offersRestore(segment.detail);
+  }
+
+  protected async restoreBackup(): Promise<void> {
+    this.restoreProblem.set(null);
+    try {
+      if (await this.backup.askAsync())
+        return;
+      this.hasBackup.set(false);
+      this.restoreProblem.set(Resources.backupGoneText);
+    }
+    catch (error) {
+      this.restoreProblem.set(error instanceof Error ? error.message : String(error));
+    }
+    afterNextRender(() => this.host.querySelectorAll<HTMLElement>(Resources.restoreProblemSelector).forEach(t => t.focus()), { injector: this.injector });
   }
 
   protected showProviders(): void {

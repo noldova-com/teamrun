@@ -3794,6 +3794,21 @@ export declare class DailyBackupMethod implements IMethodHandler {
 }
 
 /**
+ * Answers `RestorableBackupRead` with when the backup was made that the damaged database can be restored from.
+ */
+export declare class RestorableBackupMethod implements IMethodHandler {
+  /** @param database The module's database, which knows its checked backups once it met damage. */
+  public constructor(database: IModuleDatabase);
+
+  /**
+   * Finds the backup.
+   * @returns When it was made, as an ISO 8601 date and time, or `null` without one or when Noldova Desktop can't restore.
+   * @throws Whatever the search throws.
+   */
+  public handleAsync(): Promise<JsonValue>;
+}
+
+/**
  * Answers `DailyBackupLetGo` with whether every kept backup it was asked to delete is gone.
  */
 export declare class DailyBackupLetGoMethod implements IMethodHandler {

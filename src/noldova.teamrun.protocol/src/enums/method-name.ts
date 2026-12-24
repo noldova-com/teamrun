@@ -204,5 +204,6 @@ export enum MethodName {
   ChatReplySettingsList = "ChatReplySettingsList",
   RunningSettingsRead = "RunningSettingsRead",
   DailyBackupRead = "DailyBackupRead",
-  DailyBackupLetGo = "DailyBackupLetGo"
+  DailyBackupLetGo = "DailyBackupLetGo",
+  RestorableBackupRead = "RestorableBackupRead"
 }

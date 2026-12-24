@@ -817,6 +817,12 @@ export class Resources {
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
   public static readonly gitAccountsSettingsPage: string = "git.accounts";
+  public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
+  public static readonly restoredModuleArgument: string = "module";
+  public static readonly backupMadeAtArgument: string = "backupMadeAt";
+  public static readonly restoreBackupLabel: string = "Restore the backup";
+  public static readonly backupGoneText: string = "The backup isn't there any more.";
+  public static readonly restoreProblemSelector: string = ".reply-restore-problem";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";

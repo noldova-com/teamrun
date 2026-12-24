@@ -2943,6 +2943,74 @@ describe("HistoryMessageComponent", () => {
       element().querySelector(".nol-message-header .nol-chip")]).toEqual(["Grok doesn't offer the model grok-4.7.", 1, null, null]);
   });
 
+  describe("a reply that failed because TeamRun's database is damaged", () => {
+    const madeAt = "2026-12-23T08:00:00.000Z";
+    const show = (payload: Record<string, unknown> | null = { action: ReplyAction.RestoreBackup }): void =>
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed, [detail(1, DetailKind.Error, "TeamRun's database is damaged.", payload)]));
+    const shownAsync = (): Promise<void> => Wait.until(() => expect(textOf(".restore-backup")).toBe("Restore the backup"));
+
+    it("offers the newest checked backup under the error, and asks to restore it", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync").mockResolvedValue(null);
+      show();
+      await shownAsync();
+      expect(box(".restore-backup").left).toBeCloseTo(box(".reply-error-text").left, 1);
+      expect(box(".restore-backup").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
+
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect(run.mock.calls).toEqual([["desktop.restoreDatabase", { module: "teamrun", backupMadeAt: madeAt }]]));
+      expect([element().querySelector(".reply-restore-problem"), element().querySelector(".restore-backup")]).toEqual([null, expect.any(HTMLElement)]);
+    });
+
+    it("says that the backup is gone when it went away before the press, in the button's place and with the focus", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync");
+      show();
+      await shownAsync();
+      context.answer(MethodName.RestorableBackupRead, () => null);
+
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe("The backup isn't there any more."));
+      await Wait.until(() => expect(document.activeElement).toBe(element().querySelector(".reply-restore-problem")));
+      expect([element().querySelector(".restore-backup"), run.mock.calls]).toEqual([null, []]);
+    });
+
+    it("says why it couldn't ask, keeps the button, and drops that on the next press", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      const run = vi.spyOn(context, "runCommandAsync").mockRejectedValueOnce(new Error("The runtime is gone.")).mockRejectedValueOnce("Closed.").mockResolvedValue(null);
+      show();
+      await shownAsync();
+      for (const problem of ["The runtime is gone.", "Closed."]) {
+        await click(element().querySelector(".restore-backup"));
+        await Wait.until(() => expect(textOf(".reply-restore-problem")).toBe(problem));
+      }
+      await click(element().querySelector(".restore-backup"));
+
+      await Wait.until(() => expect([run.mock.calls.length, element().querySelector(".reply-restore-problem")]).toEqual([3, null]));
+    });
+
+    it("offers nothing without a checked backup, when the search fails, or when the reply failed for another reason", async () => {
+      context.answer(MethodName.RestorableBackupRead, () => null);
+      show();
+      await Wait.until(() => expect(context.count(MethodName.RestorableBackupRead)).toBe(1));
+      await fixture.whenStable();
+      expect(element().querySelector(".restore-backup")).toBeNull();
+
+      context.fail(MethodName.RestorableBackupRead, "The folder can't be read.");
+      show();
+      await Wait.until(() => expect(context.count(MethodName.RestorableBackupRead)).toBe(2));
+      await fixture.whenStable();
+      expect(element().querySelector(".restore-backup")).toBeNull();
+
+      context.answer(MethodName.RestorableBackupRead, () => madeAt);
+      show(null);
+      await fixture.whenStable();
+      expect([element().querySelector(".restore-backup"), context.count(MethodName.RestorableBackupRead)]).toEqual([null, 2]);
+    });
+  });
+
   it("offers Providers under the error of a reply whose provider needs a sign-in, until the provider is signed in", async () => {
     const refused = detail(1, DetailKind.Error, "Codex isn't signed in. Choose Providers to connect one.", { action: ReplyAction.SignIn });
     context.answer(MethodName.ProviderList, () => [SampleData.provider.withCheck(AuthStatus.Expired, null, "1.0", SampleData.timestamp, null).toJson()]);
