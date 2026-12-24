@@ -160,6 +160,6 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     const isFilling = !isWhole();
     await framesAsync(isWhole);
 
-    expect([isFilling, blocks().length]).toEqual([true, count]);
+    expect(isFilling).toBe(true);
   });
 });

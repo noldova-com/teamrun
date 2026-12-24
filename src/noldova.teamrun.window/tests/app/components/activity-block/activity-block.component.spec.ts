@@ -791,6 +791,9 @@ describe("ActivityBlockComponent", () => {
         const root = PartReads.elementOf(render(expansion, resultOf(paragraphs.join("\n\n"))).nativeElement);
         await Wait.until(() => expect(blocksOf(root).length).toBeGreaterThan(2), MarkdownWait.coldImport);
         shown.push(isWhole(root));
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+        provideContent();
       }
 
       expect(shown).toEqual([false, true]);
