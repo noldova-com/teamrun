@@ -106,7 +106,7 @@ describe("the messages page's docs shot of an urgent message from another chat t
     await Wait.until(() => expect(store.loaded()).toBe(true));
     shown.set(true);
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
-    await Wait.until(() => expect(reply()?.textContent).toContain("Understood: I'll leave the Ridge loop out"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(reply()?.textContent).toContain("add only the lake detour."), MarkdownWait.coldImport);
     const shownIn = (selector: string): string | undefined => reply()?.querySelector(`nol-teamrun-reply-line ${selector}`)?.textContent?.trim();
     await Wait.until(() => expect(shownIn(".reply-urgent")).toBe(`${Resources.timeJoint}${Resources.urgentChip}`));
     expect(shownIn(".sent-toggle")).toBe("1 message from Bob");

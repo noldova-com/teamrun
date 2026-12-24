@@ -44,6 +44,7 @@ describe("the providers page's Codex key docs shot", () => {
     fixture = TestBed.createComponent(ProvidersViewComponent);
     element().style.width = "640px";
     element().style.zoom = "2";
+    element().style.backgroundColor = "var(--nol-panel)";
     fixture.autoDetectChanges();
   });
 
