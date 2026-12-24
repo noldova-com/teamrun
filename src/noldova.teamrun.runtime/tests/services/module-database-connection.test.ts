@@ -170,6 +170,26 @@ export class ModuleDatabaseConnectionTests {
   }
 
   @TestMethod
+  public async endsTheFollowingOfASettledTransactionWithoutAnErrorWhenTeamRunClosesWhileTheDiskFails(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const timer = new ManualTimer();
+    const waits = new DiskWaits(timer);
+    await using connection = new ModuleDatabaseConnection(new DataSource("teamrun", "/module"), database, waits);
+    await connection.executeAsync(new SqlQuery("CREATE TABLE notes (id INTEGER PRIMARY KEY)"));
+    const before = database.backgroundSaves.flushes;
+    database.backgroundSaves.failures = Number.POSITIVE_INFINITY;
+
+    const insert = UnflushedTransaction.runFollowedAsync(connection, t => t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (1)")));
+    waits.close();
+    const inserted = await BoundedWait.endAsync(insert);
+    await ModuleDatabaseConnectionTests.giveTurnsAsync();
+
+    Assert.areEqual(1, inserted);
+    Assert.areEqual(2, database.backgroundSaves.flushes - before);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async keepsAskingForAFlushThatFailedUntilTheChangeIsOnTheDiskOrTeamRunCloses(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const timer = new ManualTimer();
