@@ -667,19 +667,27 @@ describe("HistoryComponent with replies joined under one header", () => {
   });
 
   it("takes a page cut short as it comes, and reads nothing more once it reaches the run's start", async () => {
+    const marks: string[] = []; let t = performance.now();
+    const mark = (n: string): void => { marks.push(`${n}:${Math.round(performance.now() - t)}`); t = performance.now(); };
     const earlier = Array.from({ length: 200 }, (_, index) => `Earlier ${index + 1}.`);
     earlier.forEach((text, index) => feed.reply(text, index / 4 + 1));
     feed.own("Check it again.", 60);
     const said = Array.from({ length: 60 }, (_, index) => `Reply ${index + 1}.`);
     said.forEach((text, index) => feed.reply(text, index / 4 + 61));
     await feed.shortenLongReads(20).openAsync();
+    mark("open");
     await feed.readsToAsync(earlier.length + 1);
+    mark("reads");
     const read = feed.longReads().length;
     feed.holdEarlier();
     feed.view.list().reveal(earlier.length + 2, VirtualListAlign.Start);
     await feed.view.settleAsync();
+    mark("settle");
     await showAsync(`m${earlier.length + 2}`);
+    mark("show");
 
+    await copiedAsync(`m${earlier.length + 2}`); mark("copied");
+    expect(marks.join(" ")).toBe("PROBE");
     expect(read).toBe(1);
     expect(await copiedAsync(`m${earlier.length + 2}`)).toEqual([said.join("\n\n")]);
     expect(feed.longReads()).toHaveLength(1);

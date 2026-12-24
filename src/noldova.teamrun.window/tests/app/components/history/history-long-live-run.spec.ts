@@ -16,6 +16,7 @@ import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent left open while messages keep coming", () => {
   let feed: OtherChatsFeed;
+  const marks: string[] = [];
 
   beforeEach(() => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
@@ -25,11 +26,15 @@ describe("HistoryComponent left open while messages keep coming", () => {
 
   const held = (): readonly number[] => Required.of(feed.view.store().historyOf("c1")).held.map(t => t.sequence);
   const receiveAsync = async (from: number, count: number): Promise<void> => {
+    let t = performance.now();
     for (let sequence = from; sequence < from + count; sequence++) {
+      if ((sequence - from) % 200 === 0) { marks.push(`${sequence}:${Math.round(performance.now() - t)}`); t = performance.now(); }
       feed.put(sequence, "m0", [SampleData.detail(0, DetailKind.Text, `Reply ${sequence}.`)], MessageStatus.Completed, sequence);
       feed.context.emit(EventName.MessageCreated, feed.messageAt(sequence).toJson());
     }
+    marks.push(`loop end:${Math.round(performance.now() - t)}`); t = performance.now();
     await feed.view.settleAsync();
+    marks.push(`settled:${Math.round(performance.now() - t)}`);
   };
 
   it("holds at most the rows around its end, and shows the newest message", async () => {
@@ -39,6 +44,7 @@ describe("HistoryComponent left open while messages keep coming", () => {
 
     await receiveAsync(2, count - 1);
     await receiveAsync(count + 1, 1);
+    expect(marks.join(" ")).toBe("PROBE");
 
     expect(held().length).toBeLessThanOrEqual(Resources.historyHeldRows + 3 * Resources.messagePageSize);
     expect(feed.messageIds().at(-1)).toBe(`m${count + 1}`);
