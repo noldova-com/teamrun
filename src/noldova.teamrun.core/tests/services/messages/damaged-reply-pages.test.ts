@@ -55,19 +55,21 @@ export class DamagedReplyPagesTests {
   }
 
   @TestMethod
-  public async keepsAnUnfinishedPlanUnlessALaterPlanItCanReadReplacedIt(): Promise<void> {
+  @TestData("tm-ada,tm-bob,tm-ada,tm-bob", 3, "3,2 false false false", "2,1 false false true")
+  @TestData("tm-ada,tm-bob,tm-ada", 1, "2,1 false false false", "2 false false true")
+  public async keepsAnUnfinishedPlanUnlessALaterPlanItCanReadReplacedIt(names: string, damaged: number, before: string, after: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id: chatId } = await host.createChatAsync();
-    const teammates = ["tm-ada", "tm-bob", "tm-ada", "tm-bob"];
-    await DamagedReplyPagesTests.addAsync(host, chatId, 4, () => DetailKind.Plan, PlanStepStatus.Pending, t => teammates[t] ?? null);
+    const teammates = names.split(",");
+    await DamagedReplyPagesTests.addAsync(host, chatId, teammates.length, () => DetailKind.Plan, PlanStepStatus.Pending, t => teammates[t] ?? null);
     const readAsync = (): Promise<ReplyPage> => host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 10), ReplyPanel.Plan);
     const whole = await readAsync();
-    await DamagedPages.breakAsync(host, "messages", "text 3 ");
+    await DamagedPages.breakAsync(host, "messages", `text ${String(damaged)} `);
 
     const page = await readAsync();
 
-    Assert.areEqual("3,2 false false false", DamagedReplyPagesTests.shownIn(whole));
-    Assert.areEqual("2,1 false false true", DamagedReplyPagesTests.shownIn(page));
+    Assert.areEqual(before, DamagedReplyPagesTests.shownIn(whole));
+    Assert.areEqual(after, DamagedReplyPagesTests.shownIn(page));
   }
 
   @TestMethod
