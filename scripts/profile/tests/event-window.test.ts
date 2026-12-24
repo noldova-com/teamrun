@@ -18,4 +18,10 @@ describe("EventWindow", () => {
 
     assert.deepEqual(EventWindow.startedSince(events, 9225), [{ duration: 56, startTime: 9225 }, { duration: 24, startTime: 9300 }]);
   });
+
+  it("keeps the long frames that started within the scenario, whole, and leaves out the one the profiler's own start held", () => {
+    const frames = [{ duration: 180, startTime: 9040, blocking: 130, scripts: [] }, { duration: 60, startTime: 9225, blocking: 10, scripts: [] }];
+
+    assert.deepEqual(EventWindow.startedSince(frames, 9225), [{ duration: 60, startTime: 9225, blocking: 10, scripts: [] }]);
+  });
 });

@@ -72,6 +72,19 @@ export class StressChatComposerTests {
   }
 
   @TestMethod
+  public savesTheSizesOfThePicturesAReplyWroteAsAFinishedReplyDoes(): void {
+    const replies = [...new StressChatComposer("chat", StressChatComposerTests.ROOT, []).compose(25, StressChatComposerTests.END)]
+      .filter(t => t.author === MessageAuthor.Provider);
+    const images = join(StressChatComposerTests.ROOT, "images");
+    const sizes = `${join(images, "opaque.png")} 1280x720,${join(images, "transparent.png")} 512x512,`
+      + `${join(images, "wide.png")} 3000x600,${join(images, "4k.png")} 3840x2160`;
+
+    Assert.areEqual("14,24", StressChatComposerTests.indexesWhere(replies, t => t.pictureSizes.length > 0));
+    Assert.areEqual(sizes, replies[14]?.pictureSizes.map(t => `${t.path} ${t.size.width}x${t.size.height}`).join(","));
+    Assert.areEqual(sizes, replies[24]?.pictureSizes.map(t => `${t.path} ${t.size.width}x${t.size.height}`).join(","));
+  }
+
+  @TestMethod
   public endsARunThatIsNotAWholeNumberOfRoundsPartWayThroughTheScenarios(): void {
     const messages = [...new StressChatComposer("chat", StressChatComposerTests.ROOT, []).compose(27, StressChatComposerTests.END)];
     const replies = messages.filter(t => t.author === MessageAuthor.Provider);
