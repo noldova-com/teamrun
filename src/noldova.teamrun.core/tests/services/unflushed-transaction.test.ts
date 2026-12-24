@@ -45,6 +45,22 @@ export class UnflushedTransactionTests {
   }
 
   @TestMethod
+  public async marksATransactionToFollowAsUnflushedTooAndNoOtherAsFollowed(): Promise<void> {
+    await using host = await UnflushedTransactionTests.createAsync();
+    const describe = (t: SqlTransaction): string => `${UnflushedTransaction.isMarked(t)} ${UnflushedTransaction.isFollowed(t)}`;
+
+    const followed = await UnflushedTransaction.runFollowedAsync(host.connection, async t => {
+      await UnflushedTransactionTests.addAsync(t, "chat");
+      return describe(t);
+    });
+    const step = await UnflushedTransaction.runAsync(host.connection, async t => describe(t));
+
+    Assert.areEqual("true true", followed);
+    Assert.areEqual("true false", step);
+    Assert.areEqual("chat", await UnflushedTransactionTests.readNamesAsync(host));
+  }
+
+  @TestMethod
   public async keepsNothingOfAStepThatFails(): Promise<void> {
     await using host = await UnflushedTransactionTests.createAsync();
 
