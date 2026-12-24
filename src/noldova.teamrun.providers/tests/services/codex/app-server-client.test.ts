@@ -25,7 +25,7 @@ import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js
 import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
+import { WatchedAnswer } from "../../fixtures/watched-answer.fixture.js";
 import type { IServerAnswer } from "../../interfaces/i-server-answer.js";
 
 @TestClass
@@ -597,7 +597,8 @@ export class AppServerClientTests {
   public async asksWhatItsProcessLeftToStopOnceItExitedAndAStopWaitsForThat(): Promise<void> {
     await using host = new CodexTestHost();
     const answer = Promise.withResolvers<void>();
-    const leftGit = new RecordingLeftGit(answer.promise);
+    const watched = new WatchedAnswer(answer.promise);
+    const leftGit = new RecordingLeftGit(watched);
     const before = Date.now();
     const client = host.keepClient(new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo,
       host.programs.wrap(host.starter), host.timings, null, new NodeTimer(), leftGit));
@@ -607,7 +608,7 @@ export class AppServerClientTests {
 
     const stopping = client.stop().then(() => { stopped = true; });
     await client.waitForExit();
-    await Wait.delay(50);
+    await Promise.race([stopping, watched.waitedFor]);
     const stoppedEarly = stopped;
     answer.resolve();
     await stopping;
@@ -659,7 +660,8 @@ export class AppServerClientTests {
     await using host = new CodexTestHost();
     const started = new StartedProcess();
     const answer = Promise.withResolvers<void>();
-    const leftGit = new RecordingLeftGit(answer.promise);
+    const watched = new WatchedAnswer(answer.promise);
+    const leftGit = new RecordingLeftGit(watched);
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
       leftGit);
     const failed = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
@@ -671,7 +673,7 @@ export class AppServerClientTests {
 
     const stopping = client.stop().then(() => { stopped = true; });
     await Promise.race([stopping, client.waitForExit()]);
-    await Wait.delay(50);
+    await Promise.race([stopping, watched.waitedFor]);
     const stoppedEarly = stopped;
     answer.resolve();
     await stopping;
