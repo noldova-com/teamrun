@@ -5190,7 +5190,7 @@ export declare class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp;
   /**
    * The person's own Claude Code settings a chat turn keeps: the `CLAUDE_*` variables Claude Code's environment variables reference listed on
-   * Dec 21, 2026, that of Claude Code 2.1.354, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
+   * Dec 24, 2026, that of Claude Code 2.1.358, less those Claude Code sets for its own processes, such as `CLAUDECODE`, `CLAUDE_PID` and
    * `CLAUDE_CODE_SESSION_ID`, those whose name holds a key, token, secret, password, credential, authentication or certificate, the routing switches
    * and the other switches that choose who serves Claude, such as `CLAUDE_CODE_USE_MANTLE`, the settings only the Agent SDK's mode reads, such as
    * `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_EFFORT_LEVEL`,
@@ -5622,7 +5622,10 @@ export declare class Resources {
   public static readonly findPrintOptionPrefix: string;
   public static readonly commandWordBreakPattern: RegExp;
   public static readonly commandPathPrefixPattern: RegExp;
+  /** A run of characters each beside a NUL, as UTF-16 read as another encoding, of at most `longestUtf16Run`; a longer one goes on in the next match. */
   public static readonly utf16RunPattern: RegExp;
+  /** The length of the longest run that one match of `utf16RunPattern` holds. */
+  public static readonly longestUtf16Run: number;
   public static readonly utf16PairPattern: RegExp;
   public static readonly minimumUtf16Run: number;
   public static readonly changesField: string;
@@ -5931,6 +5934,13 @@ export declare class Resources {
   public static readonly readOnlyPolicy: string;
   public static readonly workspaceWritePolicy: string;
   public static readonly approvalPolicyField: string;
+  /** Where Codex's app-server takes who answers a thread's approval requests, on a thread's start, resume and fork and on a turn's start. */
+  public static readonly approvalsReviewerField: string;
+  /**
+   * The reviewer that leaves Codex's approval requests to the person: `user`. TeamRun names it with every approval policy, since Codex 0.180.0 and later
+   * let a reviewer of their own answer in the workspace-write sandbox when none is named.
+   */
+  public static readonly personReviewer: string;
   public static readonly sandboxPolicyField: string;
   /** The id of Codex's Read Only preset: the read-only sandbox, asking on request. */
   public static readonly codexReadOnlyMode: string;
@@ -6484,7 +6494,8 @@ export declare class Resources {
   public static readonly imageDataField: string;
   public static readonly mediaTypeField: string;
   public static readonly maximumImageDataLength: number;
-  public static readonly base64Pattern: RegExp;
+  /** Finds a character that base64 doesn't use, or one after its padding, without the stack that a check of the whole text can run out of. */
+  public static readonly notBase64Pattern: RegExp;
   public static readonly imageSignatures: Readonly<Record<string, string>>;
   public static readonly maximumImageBytes: number;
   public static readonly acpRawOutputField: string;
@@ -8685,6 +8696,13 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexTurnEndStepFailed(threadId: string, error: string): string;
+
+  /**
+   * Formats the log line for an error that kept an image a provider saved from being read.
+   * @param failureKind The error's kind and code.
+   * @returns The text.
+   */
+  public static formatSavedImageNotRead(failureKind: string): string;
 
   /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
@@ -12800,6 +12818,58 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
    * Marks the parent's turn as ended, so the sub-agents are idle once none still runs, and drops the events of children no call named.
    */
   public finishTurn(): void;
+
+  /**
+   * What a stop still needs of the sub-agents once they are idle, without their listener, so the finished reply can go.
+   * @returns The children's threads and the stops still running.
+   */
+  public leave(): CodexLeftAgents;
+}
+
+/**
+ * What a finished reply's sub-agents leave behind for the adapter's shutdown: the threads whose background commands may still run, and the stops still running.
+ */
+export declare class CodexLeftAgents {
+  /**
+   * @param terminals Ends the threads' background commands.
+   * @param threadIds The children's threads.
+   * @param stopped Settles once the stops running when the reply was let go have.
+   */
+  public constructor(terminals: CodexTerminals, threadIds: readonly string[], stopped: Promise<void>);
+
+  /**
+   * Settles once the stops running when the reply was let go have.
+   */
+  public readonly stopped: Promise<void>;
+
+  /**
+   * Ends the children's background commands, and waits for the stops still running.
+   * @param settled Settles once the main thread's interrupt has; the commands end only after it.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once both are done.
+   */
+  public stopAll(settled: Promise<unknown>, timeout: number): Promise<void>;
+}
+
+/**
+ * Ends the background commands of an app-server's threads.
+ */
+export declare class CodexTerminals {
+  /**
+   * @param client The app-server client that runs the threads.
+   * @param sweep On Linux, ends what the clean leaves running outside the app-server; `null` where it isn't used.
+   * @param log Where the processes the sweep ended are named, or `null`.
+   */
+  public constructor(client: AppServerClient, sweep: IOrphanSweep | null, log: ILog | null);
+
+  /**
+   * Ends every background command of the threads through `thread/backgroundTerminals/clean`, in one sweep of the
+   * app-server's orphans; a refused clean is passed over.
+   * @param threadIds The threads.
+   * @param timeout How long each clean may take, in milliseconds.
+   * @returns Resolves once each clean was answered or ran out of time, and the sweep ended.
+   */
+  public cleanAsync(threadIds: readonly string[], timeout: number): Promise<void>;
 }
 
 /**
@@ -14420,8 +14490,12 @@ export declare class SavedImageFile {
   /** Whether a value is an absolute path with no `.` or `..` segment. */
   public static isPlain(path: unknown): path is string;
 
-  /** The real path, links resolved, or null when it can't be read. */
-  public static realPathOf(path: string): string | null;
+  /**
+   * The real path, links resolved, or null when it can't be read.
+   * @param path The path.
+   * @param log Gets the kind and code of the error when it can't be read, never the path.
+   */
+  public static realPathOf(path: string, log?: ILog | null): string | null;
 
   /** Whether a path is the folder or inside it, by their text alone. */
   public static isInside(directory: string, path: string): boolean;
@@ -14433,8 +14507,9 @@ export declare class SavedImageFile {
    * @param path The path as the provider named it, kept as the image's path.
    * @param target The path's real path, checked before this call.
    * @param allowed Whether a real path, owned by the given user id (0 on Windows), may be read.
+   * @param log Gets the kind and code of an error that kept the file from being read, never its path.
    */
-  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean): SavedImage | null;
+  public static read(path: string, target: string, allowed: (realPath: string, owner: number) => boolean, log?: ILog | null): SavedImage | null;
 }
 
 /**
@@ -14447,6 +14522,13 @@ export declare class ImageDataReader {
    * @returns The media type, or null when the data is missing, too long, not base64 or not one of those images.
    */
   public static mediaTypeOf(data: string | null): string | null;
+
+  /**
+   * Returns the media type the leading bytes name, for data known to be base64, such as a file's bytes TeamRun encoded itself.
+   * @param data The base64 data.
+   * @returns The media type, or null when the data isn't a PNG, JPEG, GIF or WebP.
+   */
+  public static signedTypeOf(data: string): string | null;
 }
 
 /**
@@ -15222,8 +15304,9 @@ export declare class GrokHome {
 export declare class GrokImageReader implements ISavedImageReader {
   /**
    * @param home Where each provider's Grok home is.
+   * @param log Gets the kind and code of an error that kept an image from being read.
    */
-  public constructor(home: GrokHome);
+  public constructor(home: GrokHome, log?: ILog | null);
 
   public read(tool: JsonReader, sessionId: string, provider: Provider | null): SavedImage | null;
 
@@ -16060,9 +16143,12 @@ export declare class CursorImageReader implements ISavedImageReader {
   /**
    * @param temporaryDirectories The temp folders the reader also takes images from; `temporaryDirectoriesOf` the running platform by default.
    * @param userId The user a file in a temp folder must belong to, or null to take any owner; `userIdOf` the running process by default.
-   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder.
+   * @param realPathOf Resolves a path's links, never called for a notification's path that isn't, as written, inside an allowed folder. For that
+   *   path it also gets `log`, for an error.
+   * @param log Gets the kind and code of an error that kept an image from being read.
    */
-  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string) => string | null);
+  public constructor(temporaryDirectories?: readonly string[], userId?: number | null, realPathOf?: (path: string, log?: ILog | null) => string | null,
+    log?: ILog | null);
 
   /**
    * The user id of a process, or null where it has none, as on Windows.

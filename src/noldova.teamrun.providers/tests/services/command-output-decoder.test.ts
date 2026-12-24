@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CommandOutputDecoder } from "@noldova/teamrun.providers";
+import { CommandOutputDecoder, Resources } from "@noldova/teamrun.providers";
 
 @TestClass
 export class CommandOutputDecoderTests {
@@ -28,5 +28,21 @@ export class CommandOutputDecoderTests {
   @TestData("", "")
   public decodesUtf16RunsAndLeavesTheRestAsItIs(text: string, expected: string): void {
     Assert.areEqual(expected, CommandOutputDecoder.decode(text));
+  }
+
+  @TestMethod
+  public decodesARunLongerThanOneMatchToItsEnd(): void {
+    const longest = Resources.longestUtf16Run / 2;
+
+    Assert.areEqual("a".repeat(longest + 1), CommandOutputDecoder.decode("a\0".repeat(longest + 1)));
+    Assert.areEqual("a".repeat(longest + 1), CommandOutputDecoder.decode("\0a".repeat(longest + 1)));
+  }
+
+  @TestMethod
+  public leavesAShortRunAsItIsAfterALongOneOfTheOtherOrderOrOnePastOtherText(): void {
+    const long = "a\0".repeat(Resources.longestUtf16Run / 2);
+
+    Assert.areEqual(`${"a".repeat(long.length / 2)}\0b`, CommandOutputDecoder.decode(`${long}\0b`));
+    Assert.areEqual(`${"a".repeat(long.length / 2)}okb\0`, CommandOutputDecoder.decode(`${long}okb\0`));
   }
 }

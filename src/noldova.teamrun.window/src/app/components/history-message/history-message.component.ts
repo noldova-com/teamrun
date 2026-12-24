@@ -182,7 +182,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private focusingApprovalId: string | null = null;
   private initialKeys: ReadonlySet<number> = new Set();
   private filePaths: readonly string[] = [];
-  private hasBeenPainted: boolean = false;
+  private hasBeenRendered: boolean = false;
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
   public readonly joinedGroup: InputSignal<ReplyPart | null> = input<ReplyPart | null>(null);
@@ -313,10 +313,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !Object.isUndefined(sequence) && controls.liveStep() === sequence && controls.expansion.activity().has(sequence);
   });
   protected readonly isLiveStepOpen: Signal<boolean> = computed(() => this.liveOpens() && this.isLiveStepChosen());
+  private readonly liveCardId: Signal<string> = computed(() => this.liveCardMessage().id);
   protected readonly liveRunBlocks: Signal<ReadonlyMap<string, ReadonlySet<number>>> = computed(() =>
-    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.blocksOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveRunStates: Signal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = computed(() =>
-    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardMessage().id) ?? new Map());
+    this.terminals?.inlineTerminals?.statesOf(this.terminalOwner(), this.liveCardId()) ?? new Map());
   protected readonly liveMovable: Signal<number | null> = computed(() => {
     const step = this.latestStep();
     const running = this.liveCardMessage();
@@ -358,15 +359,15 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   public get isLaidOut(): boolean {
-    return this.hasBeenPainted && this.host.isConnected;
+    return this.hasBeenRendered && this.host.isConnected;
   }
 
   public constructor() {
     super();
     const leaveLight = inject(LightRowsService, { optional: true })?.offer(this);
-    afterNextRender(() => requestAnimationFrame(() => {
-      this.hasBeenPainted = true;
-    }));
+    afterNextRender(() => {
+      this.hasBeenRendered = true;
+    });
     inject(DestroyRef).onDestroy(() => {
       leaveLight?.();
       this.stepReveal.dispose();
@@ -702,6 +703,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleLiveStep(sequence: number): void {
+    this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
     const run = this.runStoodFor();
     if (!Object.isNull(run)) {
       this.state().chooseRun(run, RunChoice.Opened);
@@ -734,8 +736,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const isOpen = !this.isRunOpen(key);
     const single = this.singleStepIn(key);
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
-    if (!Object.isNull(single))
+    if (!Object.isNull(single)) {
+      this.state().expansion.noteOpening(single.sequence, isOpen);
       this.state().chooseStep(single.sequence, isOpen);
+    }
   }
 
   protected liveHeadlineOf(step: ActivityStep): string | null {

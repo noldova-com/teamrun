@@ -73,7 +73,7 @@ export class Resources {
   public static readonly titleLabelPattern: RegExp =
     /^\s*[#*_`"']*\s*(?:(?:chat|conversation)[\s-]+title|chat-?titel|(?:title|titre|titel|t[íi]tulo|titolo|tytuł|название|заголовок)(?:(?:\s+(?:of\s+the|of|de\s+la|du|de|del|do|da|della|des|der|van\s+de|van))?\s+(?:chats?|conversation|conversaci[óo]n|conversa|conversazione|discussion|unterhaltung|czatu|rozmowy|чата|разговора|gesprek))?|タイトル|标题|標題|제목)\s*[:：]/iu;
   public static readonly titleNotInLanguage: string = "A model's title wasn't in the language of the chat's first message, so the next model or the first characters stay.";
-  public static readonly titleWordSeparatorPattern: RegExp = /[^\p{L}\p{M}]+/u;
+  public static readonly titleWordSeparatorPattern: RegExp = /[^\p{L}\p{M}]/u;
   public static readonly titleScriptPatterns: readonly RegExp[] = [/\p{Script=Latin}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Greek}/gu, /\p{Script=Arabic}/gu,
     /\p{Script=Hebrew}/gu, /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu, /\p{Script=Hangul}/gu, /\p{Script=Devanagari}/gu, /\p{Script=Thai}/gu];
   public static readonly titleLanguageWords: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -311,6 +311,7 @@ export class Resources {
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
   public static readonly planRepliesIndexMigrationId: string = "20261211150000_PlanRepliesIndex";
+  public static readonly selectLaterPlanPlaces: string = "SELECT sequence FROM messageFacts WHERE chatId = ? AND sequence > ? AND hasPlan = 1 ORDER BY sequence";
   public static readonly createPlanRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
@@ -503,7 +504,7 @@ export class Resources {
   public static readonly baseTextColumn: string = "baseText";
   public static readonly editedAtColumn: string = "editedAt";
   public static readonly noInstructionEdits: ReadonlyMap<string, string> = new Map();
-  public static readonly instructionVariablePattern: RegExp = /\{([^{}\r\n]+)\}/g;
+  public static readonly instructionVariablePattern: RegExp = /\{([^{}\r\n]{1,4096})\}/g;
   public static readonly scratchFolderVariable: string = "scratch folder";
   public static readonly foldersVariable: string = "folders";
   public static readonly commandVariable: string = "command";
@@ -792,6 +793,7 @@ export class Resources {
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
   public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  public static readonly endedMessageStatuses: readonly MessageStatus[] = Object.values(MessageStatus).filter(t => !Resources.openMessageStatuses.includes(t));
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,
@@ -987,6 +989,11 @@ export class Resources {
   public static readonly selectMessageJson: string = "SELECT id, json FROM messages";
   public static readonly selectOneMessageJson: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ?";
+  public static readonly selectOneStepJson: string = "SELECT json FROM openReplySteps WHERE messageId = ? AND position = ?";
+  public static readonly repairMessage: string = "UPDATE messages SET json = ? WHERE id = ?";
+  public static readonly stepField: string = "step";
+  public static readonly stepIdentityFields: readonly string[] =
+    [ProtocolResources.sequenceField, ProtocolResources.kindField, ProtocolResources.createdAtField];
   public static readonly selectStoredContentId: string = "SELECT id FROM messageContents WHERE hash = ?";
   public static readonly selectTableNames: string = "SELECT name FROM sqlite_master WHERE type = 'table'";
   public static readonly messageContentsTable: string = "messageContents";
@@ -1635,9 +1642,14 @@ export class Resources {
   public static readonly messageFactsMigrationId: string = "20261221210000_MessageFacts";
   public static readonly messageFactsTable: string = "messageFacts";
   public static readonly saveMessageFacts: string =
-    `INSERT INTO messageFacts (${Resources.formatFactColumns()}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (messageId) DO UPDATE `
-    + `SET (${Resources.formatAnswerColumns(String.empty)}) = (${Resources.formatAnswerColumns("excluded.")})`
-    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}) IS NOT (${Resources.formatAnswerColumns("excluded.")})`;
+    `INSERT INTO messageFacts (${Resources.formatFactColumns()}, writtenFolders) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `
+    + "ON CONFLICT (messageId) DO UPDATE "
+    + `SET (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) = (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`
+    + ` WHERE (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) IS NOT (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`;
+  public static readonly writtenFoldersMigrationId: string = "20261224040000_WrittenFolders";
+  public static readonly addWrittenFolders: string = "ALTER TABLE messageFacts ADD COLUMN writtenFolders TEXT";
+  public static readonly writtenFoldersColumn: string = "writtenFolders";
+  public static readonly saveWrittenFolders: string = "UPDATE messageFacts SET writtenFolders = ? WHERE messageId = ?";
   public static readonly removeMessageText: string = "DELETE FROM messageText WHERE rowid = (SELECT m.rowid FROM messages m WHERE m.id = ?)";
   public static readonly removeChangedMessageText: string = `${Resources.removeMessageText} AND text IS NOT ?`;
   public static readonly addMissingMessageText: string = "INSERT INTO messageText (rowid, text) SELECT m.rowid, ? FROM messages m "
@@ -2062,7 +2074,7 @@ export class Resources {
   public static readonly providerSenderSeparator: string = " · ";
   public static readonly lineSeparator: string = "\n";
   public static readonly compactCommand: string = "/compact";
-  public static readonly slashCommandPattern: RegExp = /^\/[^\s/]+(?:\s|$)/u;
+  public static readonly slashCommandPattern: RegExp = /^\/[^\s/]{1,4096}(?:\s|$)/u;
   public static readonly nothingToCompact: string = "There's no session to compact.";
   public static readonly completedStatus: string = "completed";
   public static readonly workingTreeSource: string = "workingTree";
@@ -2361,6 +2373,10 @@ export class Resources {
   public static readonly resumedWithoutSession: string = "A turn that resumed a native session names that session.";
   public static readonly contextWindowUnavailable: string = "This model doesn't take a chosen context window.";
   public static readonly sustainEntryProviderMissing: string = "That provider no longer exists.";
+  public static readonly selectWrittenFolders: string =
+    "SELECT f.chatId, f.writtenFolders, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messageFacts f CROSS JOIN chats c ON c.id = f.chatId LEFT JOIN projects p ON p.id = c.projectId "
+    + "WHERE f.chatId = ? AND f.hasWrites = 1 AND f.messageId = coalesce(?, f.messageId) ORDER BY f.sequence";
   private static foldTable: ReadonlyMap<string, string> | null = null;
   private static readonly endingSpacePattern: RegExp = /\s+/gu;
   private static readonly endingStopPattern: RegExp = /[.\s]+$/u;
@@ -2388,15 +2404,15 @@ export class Resources {
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = `(${Resources.formatHasPlan("m")}`
-    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
-      `json_extract(${Resources.formatStoredJson("m")}, '$.teammateId')`, `json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId')`)}))`
-    + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
+  private static readonly keptPlanPredicate: string =
+    "NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
-    + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
+    + "AND json_type(d.value, '$.parentSequence') IS NULL))";
+  private static readonly planReplyPredicate: string =
+    `(${Resources.formatHasPlan("m")} AND NOT (${Resources.formatReplacedPlan(String.empty)}) AND ${Resources.keptPlanPredicate})`;
 
   private static readonly writingPaths: readonly string[] = ["$.payload.scratchRoot", "$.payload.input.file_path", "$.payload.input.notebook_path"];
-  private static readonly writingDetails: string = "SELECT m.chatId, m.sequence, json_object('details', json((SELECT json_group_array(json("
+  private static readonly writingDetails: string = "SELECT m.id, m.sequence, json_object('details', json((SELECT json_group_array(json("
     + "iif(json_type(d.value, '$.payload.changes') = 'array' OR "
     + `${Resources.writingPaths.map(t => `json_extract(d.value, '${t}') LIKE '%${Resources.ellipsis}'`).join(" OR ")}, d.value, `
     + "json_object('sequence', json_extract(d.value, '$.sequence'), 'kind', json_extract(d.value, '$.kind'), 'text', '', "
@@ -2404,18 +2420,16 @@ export class Resources {
     + "'scratchRoot', json_extract(d.value, '$.payload.scratchRoot'), 'input', json_object('file_path', json_extract(d.value, '$.payload.input.file_path'), "
     + "'notebook_path', json_extract(d.value, '$.payload.input.notebook_path'))))))) "
     + `FROM ${Resources.formatStoredSteps("m")} d WHERE json_type(d.value, '$.payload.changes') = 'array' `
-    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json, `
-    + `COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder `
+    + `OR json_extract(d.value, '$.payload.tool') IN ('${ProtocolResources.writingTools.join("', '")}')))) AS json `
     + "FROM ";
-  private static readonly writingFolder: string = "CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
   public static readonly selectChatWrittenReplies: string =
-    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId ${Resources.writingFolder}`
-    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 ORDER BY f.sequence LIMIT ?";
-  public static readonly selectChatWrittenReply: string = `${Resources.writingDetails}messages m ${Resources.writingFolder}`
-    + "WHERE m.chatId = ? AND m.id = ?";
+    `${Resources.writingDetails}messageFacts f CROSS JOIN messages m ON m.id = f.messageId `
+    + "WHERE f.chatId = ? AND f.sequence > ? AND f.hasWrites = 1 AND f.writtenFolders IS NULL ORDER BY f.sequence LIMIT ?";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
+  public static readonly selectPlanReplacedAt: string =
+    `SELECT sequence FROM messages m WHERE m.chatId = ? AND m.sequence = ? AND ${Resources.formatReplacedPlan("AND k.sequence = ? ")}`;
   public static readonly selectPlanReplies: string = "SELECT m.id, m.json AS json FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId "
     + `WHERE f.chatId = ? AND f.hasPlan = 1 AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
     + Resources.planReplyPredicate + " ORDER BY f.sequence";
@@ -2916,10 +2930,26 @@ export class Resources {
     return `${kind} damaged in the older backup`;
   }
 
+  public static formatOnlyStep(json: string): string {
+    return `{"${ProtocolResources.detailsField}":[${json}]}`;
+  }
+
+  public static formatUnreadableSteps(id: string, count: number, all: number): string {
+    return `${count} of the ${all} steps of the saved message ${id} couldn't be read whole.`;
+  }
+
+  public static formatDamagedSteps(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("steps that couldn't be read", backCount, lost);
+  }
+
   public static formatMissingValues(backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
+    return Resources.formatRepair("saved values missing", backCount, lost);
+  }
+
+  private static formatRepair(what: string, backCount: number, lost: ReadonlyMap<string, readonly string[]>): string {
     const lostCount = [...lost.values()].reduce((sum, t) => sum + t.length, 0);
     const kinds = [...lost].map(([kind, messageIds]) => ` ${kind}: ${messageIds.length}, first in message ${String(messageIds[0])}.`).join(String.empty);
-    return `The daily backup found ${backCount + lostCount} saved values missing: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
+    return `The daily backup found ${backCount + lostCount} ${what}: ${backCount} brought back from an older backup, ${lostCount} not repairable.${kinds}`;
   }
 
   public static formatMessageNotShortened(reason: string): string {
@@ -4380,11 +4410,23 @@ export class Resources {
       + "WHERE total = size OR total <= ?)";
   }
 
+  public static formatReplyPlacesQuery(ascending: boolean): string {
+    return `SELECT sequence FROM messages WHERE chatId = ? AND sequence < ? AND sequence > ? ORDER BY sequence ${ascending ? "ASC" : "DESC"}`;
+  }
+
   public static formatReplyPageQuery(panel: ReplyPanel, ascending: boolean): string {
+    return Resources.formatReplyQuery(panel, ascending, Resources.replyPredicates[panel]);
+  }
+
+  public static formatPlanReplyQuery(ascending: boolean): string {
+    return Resources.formatReplyQuery(ReplyPanel.Plan, ascending, `(${Resources.formatHasPlan("m")} AND ${Resources.keptPlanPredicate})`);
+  }
+
+  private static formatReplyQuery(panel: ReplyPanel, ascending: boolean, predicate: string): string {
     return `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("m", `(SELECT json_group_array(json(d.stored)) FROM ${Resources.formatStoredSteps("m")} d `
       + `WHERE json_extract(d.value, '$.kind') IS NOT '${DetailKind.Text}')`)} AS json FROM ${Resources.formatReplySource(panel)} `
       + `AND json_extract(${Resources.formatStoredJson("m")}, '$.author') = '${MessageAuthor.Provider}' AND `
-      + Resources.replyPredicates[panel]
+      + predicate
       + ` ORDER BY ${Resources.replyFacts.has(panel) ? "place" : "sequence"} ${ascending ? "ASC" : "DESC"} LIMIT ?`;
   }
 
@@ -4689,8 +4731,13 @@ export class Resources {
       + `${text} ORDER BY json_extract(d.value, '$.sequence') DESC LIMIT 1), 0) = 0 END)`;
   }
 
-  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string): string {
-    return `SELECT 1 FROM messageFacts k CROSS JOIN messages n ON n.id = k.messageId WHERE k.chatId = ${chatId} AND k.sequence > ${sequence} AND k.hasPlan = 1 `
+  private static formatReplacedPlan(place: string): string {
+    return `${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
+      `json_extract(${Resources.formatStoredJson("m")}, '$.teammateId')`, `json_extract(${Resources.formatStoredJson("m")}, '$.provenance.providerId')`, place)})`;
+  }
+
+  private static formatLaterPlanReply(chatId: string, sequence: string, teammateId: string, providerId: string, place: string = String.empty): string {
+    return `SELECT 1 FROM messageFacts k CROSS JOIN messages n ON n.id = k.messageId WHERE k.chatId = ${chatId} AND k.sequence > ${sequence} ${place}AND k.hasPlan = 1 `
       + `AND json_extract(${Resources.formatStoredJson("n")}, '$.author') = '${MessageAuthor.Provider}' `
       + `AND json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS ${teammateId} `
       + `AND (json_extract(${Resources.formatStoredJson("n")}, '$.teammateId') IS NOT NULL OR json_extract(${Resources.formatStoredJson("n")}, '$.provenance.providerId') IS ${providerId}) `

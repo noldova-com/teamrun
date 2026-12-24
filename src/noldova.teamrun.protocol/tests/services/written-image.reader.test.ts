@@ -253,6 +253,17 @@ export class WrittenImageReaderTests {
   }
 
   @TestMethod
+  public readsATextsWholeWordsWithinAMillionCharacters(): void {
+    const ends = ["\n", " "].map(t => WrittenImageReaderTests.drawn(`![a](out/a.png)${t}![b](out/${"b".repeat(1_000_000)}.png) ![c](out/c.png)`));
+    const filled = "x".repeat(1_000_000 - "![a](out/a.png) ".length);
+
+    Assert.areEqual("/work/app/out/a.png|/work/app/out/a.png", ends.join("|"));
+    Assert.areEqual("/work/app/out/a.png", WrittenImageReaderTests.drawn(`${filled} ![a](out/a.png)`));
+    Assert.areEqual("", WrittenImageReaderTests.drawn(`${filled} ![a](out/a.png)x`));
+    Assert.areEqual("", WrittenImageReaderTests.drawn(`![b](out/${"b".repeat(1_000_000)}.png)`));
+  }
+
+  @TestMethod
   public endsACodeSpanAtABlankLine(): void {
     Assert.areEqual("/work/app/out/chart.png", WrittenImageReaderTests.drawn("Use the ` key.\n\n![chart](out/chart.png)\n\nThen press ` again."));
     Assert.areEqual("/work/app/out/chart.png", WrittenImageReaderTests.drawn("Use the ` key.\r\n \r\n![chart](out/chart.png)\r\n\r\nThen press ` again."));

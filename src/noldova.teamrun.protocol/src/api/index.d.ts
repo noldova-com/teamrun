@@ -1285,7 +1285,7 @@ export declare enum MethodName {
   /**
    * Lists the folders of the files a chat's replies changed, each once, in the order the replies changed them, with a relative
    * path resolved against the chat's folder. A file in the chat's scratch folder isn't listed. With a `messageId`, lists only
-   * that reply's folders. Whole chats are read one after another, one the window shows (`isShown`) ahead of the others. Parameters:
+   * that reply's folders. Chats whose folders aren't known yet take turns, one the window shows (`isShown`) ahead of the others. Parameters:
    * `ChatWrittenFoldersParams`. Result: `ChatWrittenFolders`. A chat with no message, or a reply that isn't the chat's, lists none.
    */
   ChatWrittenFolders = "ChatWrittenFolders",
@@ -3004,13 +3004,25 @@ export declare class Resources {
    */
   public static readonly contentPathEscapedPattern: RegExp;
   /**
-   * A whole content path: `$` and then quoted keys and indexes, such as `$."payload"."output"[2]`, with a quote or a backslash in a key escaped by a backslash.
+   * The quote around a content path's key.
    */
-  public static readonly contentPathPattern: RegExp;
+  public static readonly contentPathQuote: string;
   /**
-   * One key or index of a content path, with the key, still escaped, in the first group and the index in the second.
+   * What a content path's key starts with: a dot and a quote.
    */
-  public static readonly contentPathSegmentPattern: RegExp;
+  public static readonly contentPathKeyOpening: string;
+  /**
+   * What a content path's index starts with.
+   */
+  public static readonly contentPathIndexOpening: string;
+  /**
+   * What a content path's index ends with.
+   */
+  public static readonly contentPathIndexClosing: string;
+  /**
+   * A character that isn't a digit.
+   */
+  public static readonly notDigitPattern: RegExp;
   /**
    * The message for a cut range whose value is neither an array nor an object.
    */
@@ -3151,6 +3163,10 @@ export declare class Resources {
    * The ranCommandsField protocol value.
    */
   public static readonly ranCommandsField: string;
+  /**
+   * The hasUnreadableField protocol value.
+   */
+  public static readonly hasUnreadableField: string;
   /**
    * The countField protocol value.
    */
@@ -15514,13 +15530,19 @@ export declare class ReplyPage {
    */
   public readonly ranCommands: boolean;
   /**
+   * Whether the damaged database kept a message in the part of the chat this page covers from being read, so a reply may be missing; false when
+   * the value lacks it.
+   */
+  public readonly hasUnreadable: boolean;
+  /**
    * Creates a page.
    * @param replies Summaries in descending sequence order, copied on construction.
    * @param hasEarlier Whether older matching replies exist.
    * @param hasLater Whether newer matching replies exist.
    * @param ranCommands Whether any reply of the chat ran a command.
+   * @param hasUnreadable Whether a message couldn't be read, so a reply may be missing.
    */
-  public constructor(replies: readonly ReplySummary[], hasEarlier: boolean, hasLater: boolean, ranCommands?: boolean);
+  public constructor(replies: readonly ReplySummary[], hasEarlier: boolean, hasLater: boolean, ranCommands?: boolean, hasUnreadable?: boolean);
   /**
    * Reads a wire value and validates its fields.
    * @param value The untrusted JSON value.
@@ -15682,6 +15704,7 @@ export declare class WrittenImageReader {
   /**
    * Lists the addresses a reply's Markdown draws images from: each `![alt](src)` and each reference definition in its details' texts
    * outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed and its ends trimmed, not decoded.
+   * Of a text longer than 1,000,000 characters, only its whole words within that length are read.
    * @param message The recorded reply.
    * @returns The addresses in their first-seen order, each once, whatever they name: a file, a `data:` URL or a web address.
    */

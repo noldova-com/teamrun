@@ -810,7 +810,7 @@ export class Resources {
   public static readonly opencodeBaselineSuffix: string = "-baseline";
   public static readonly opencodeArguments: readonly string[] = ["acp"];
   public static readonly opencodeLevelArguments: readonly string[] = ["models", "--verbose"];
-  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]+\/[^\s{}"]+\r?$/gm;
+  public static readonly opencodeModelLinePattern: RegExp = /^[^\s{}"]{1,1024}\/[^\s{}"]{1,1024}\r?$/gm;
   public static readonly opencodeVariantsField: string = "variants";
   public static readonly opencodeDefaultVariant: string = "default";
   public static readonly opencodeAuthMethod: string = "opencode-login";
@@ -1548,7 +1548,7 @@ export class Resources {
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
-    "CLAUDE_AUTO_BACKGROUND_TASKS", "CLAUDE_AX_PREPARK_MS", "CLAUDE_AX_SCREEN_READER", "CLAUDE_AX_STARTUP_QUIET_MS",
+    "CLAUDE_AUTO_BACKGROUND_TASKS", "CLAUDE_AX_ANNOUNCEMENT_HOLD_MS", "CLAUDE_AX_PREPARK_MS", "CLAUDE_AX_SCREEN_READER", "CLAUDE_AX_STARTUP_QUIET_MS",
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_CLIENT_PRESENCE_FILE", "CLAUDE_CODE_ACCESSIBILITY",
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT",
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN", "CLAUDE_CODE_ARTIFACT_COMMENTS", "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT", "CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS",
@@ -1757,9 +1757,10 @@ export class Resources {
   public static readonly searchCommandAction: string = "search";
   public static readonly writingCommandWords: readonly string[] = ["tee", "tee-object", "xargs", "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls"];
   public static readonly findPrintOptionPrefix: string = "-fprint";
-  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]+/;
+  public static readonly commandWordBreakPattern: RegExp = /[\s|;&()<>'"`]/;
   public static readonly commandPathPrefixPattern: RegExp = /^.*[\\/]/;
-  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0)+|(?:\0[^\0])+)/g;
+  public static readonly utf16RunPattern: RegExp = /(\uFFFD\uFFFD|\uFEFF|)((?:[^\0]\0){1,1000000}|(?:\0[^\0]){1,1000000})/g;
+  public static readonly longestUtf16Run: number = 2_000_000;
   public static readonly utf16PairPattern: RegExp = /([^\0])\0|\0([^\0])/g;
   public static readonly minimumUtf16Run: number = 4;
   public static readonly changesField: string = "changes";
@@ -1773,7 +1774,7 @@ export class Resources {
   public static readonly imageDataField: string = "imageData";
   public static readonly mediaTypeField: string = "mediaType";
   public static readonly maximumImageDataLength: number = 12_000_000;
-  public static readonly base64Pattern: RegExp = /^[A-Za-z0-9+/]+=*$/;
+  public static readonly notBase64Pattern: RegExp = /[^A-Za-z0-9+/=]|=[^=]/;
   public static readonly imageSignatures: Readonly<Record<string, string>> = {
     iVBORw0KGgo: "image/png", "/9j/": "image/jpeg", R0lGOD: "image/gif", UklGR: "image/webp"
   };
@@ -2243,6 +2244,8 @@ export class Resources {
   public static readonly readOnlyPolicy: string = "readOnly";
   public static readonly workspaceWritePolicy: string = "workspaceWrite";
   public static readonly approvalPolicyField: string = "approvalPolicy";
+  public static readonly approvalsReviewerField: string = "approvalsReviewer";
+  public static readonly personReviewer: string = "user";
   public static readonly sandboxPolicyField: string = "sandboxPolicy";
   public static readonly codexReadOnlyMode: string = "read-only";
   public static readonly codexReadOnlyModeName: string = "Read Only";
@@ -3810,6 +3813,10 @@ export class Resources {
   public static formatCodexOrphansEnded(threadIds: string, processIds: readonly number[]): string {
     return `Ended processes ${processIds.join(", ")}, which Codex's thread/backgroundTerminals/clean on the sub-agent threads ${threadIds} left running outside `
       + "its app-server.";
+  }
+
+  public static formatSavedImageNotRead(failureKind: string): string {
+    return `An image a provider saved couldn't be read: ${failureKind}`;
   }
 
   public static formatSessionNotCarried(kind: string, sessionId: string, error: string): string {

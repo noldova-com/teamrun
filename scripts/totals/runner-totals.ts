@@ -19,6 +19,7 @@ import type { IRunnerFindings } from "./interfaces/i-runner-findings.ts";
 import type { IRunnerScope } from "./interfaces/i-runner-scope.ts";
 import type { ITestSkip } from "./interfaces/i-test-skip.ts";
 import { JsonFields } from "./json-fields.ts";
+import { SummaryCell } from "./summary-cell.ts";
 import { TotalsException } from "./totals.exception.ts";
 
 export class RunnerTotals {
@@ -121,8 +122,8 @@ export class RunnerTotals {
 
   public static formatTable(totals: readonly RunnerTotals[]): string {
     const skips = totals.filter(t => t.skips.length > 0).map(t =>
-      `\n<details><summary>${RunnerTotals.escape(t.title)} skipped (${t.skips.length})</summary>\n\n${t.skips.map(u => `- ${RunnerTotals.escape(u.test)}: ${RunnerTotals.escape(u.reason)}\n`).join("")}\n</details>\n`);
-    return `${RunnerTotals.TABLE_HEADER}${totals.map(t => `| ${RunnerTotals.escape(t.title)} | ${t.discovered} | ${t.executed} | ${t.passed} | ${t.failed}${t.formatRerun()} | ${t.skipped} | ${t.unselected} | ${t.unreached} | ${t.formatCoverage()} |\n`).join("")}${skips.join("")}`;
+      `\n<details><summary>${SummaryCell.escape(t.title)} skipped (${t.skips.length})</summary>\n\n${t.skips.map(u => `- ${SummaryCell.escape(u.test)}: ${SummaryCell.escape(u.reason)}\n`).join("")}\n</details>\n`);
+    return `${RunnerTotals.TABLE_HEADER}${totals.map(t => `| ${SummaryCell.escape(t.title)} | ${t.discovered} | ${t.executed} | ${t.passed} | ${t.failed}${t.formatRerun()} | ${t.skipped} | ${t.unselected} | ${t.unreached} | ${t.formatCoverage()} |\n`).join("")}${skips.join("")}`;
   }
 
   public formatLine(): string {
@@ -201,9 +202,5 @@ export class RunnerTotals {
 
   private static formatList(heading: string, items: readonly string[]): string | null {
     return items.length === 0 ? null : `${heading}${items.map(t => `\n  ${t}`).join("")}`;
-  }
-
-  private static escape(text: string): string {
-    return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;").replaceAll("\n", " ");
   }
 }

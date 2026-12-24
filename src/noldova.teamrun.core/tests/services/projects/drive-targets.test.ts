@@ -119,6 +119,23 @@ export class DriveTargetsTests {
   }
 
   @TestMethod
+  public async endsItsQuestionsOnceItIsStoppedAndStartsNoMore(): Promise<void> {
+    const stop = new AbortController();
+    const asked: string[] = [];
+    const targets = new DriveTargets((file, _, options) => {
+      asked.push(file.slice(file.lastIndexOf("\\") + 1));
+      return DriveTargetsTests.untilEndedAsync(options);
+    }, "C:\\Windows", 30_000, stop.signal);
+
+    const listing = targets.listAsync();
+    stop.abort();
+
+    Assert.areEqual(",,false", DriveTargetsTests.told(await listing));
+    Assert.areEqual(",,false", DriveTargetsTests.told(await targets.listAsync()));
+    Assert.areEqual("mountvol.exe|net.exe|subst.exe", asked.join("|"));
+  }
+
+  @TestMethod
   public async namesADriveWhoseTargetWindowsCannotPrintOrNoLongerKnowsAsUnclear(): Promise<void> {
     const unprinted = await DriveTargetsTests.listing({ "net.exe use Q:": "Remote name       \\\\files\\pr\uFFFDf\r\n", "subst.exe": "R:\\: => C:\\work\\?\r\n" }).listAsync();
     const gone = await DriveTargetsTests.listing({ "net.exe use Q:": "" }).listAsync();

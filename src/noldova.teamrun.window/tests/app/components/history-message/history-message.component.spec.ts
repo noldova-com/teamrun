@@ -154,6 +154,7 @@ import { SamplePages } from "../../../fixtures/sample-pages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeCase } from "../../../fixtures/wake-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
+import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
 import { HistoryMessageComponent } from "../../../../src/app/components/history-message/history-message.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
@@ -205,6 +206,16 @@ describe("HistoryMessageComponent", () => {
     fixture.componentRef.setInput("message", message);
     fixture.componentRef.setInput("labelId", "label-1");
     fixture.detectChanges();
+  };
+  const withTerminals = async (check: () => Promise<void>): Promise<void> => {
+    const terminals = ChatTerminals.provide(context, store(), null, () => new InlineTerminals(new FakeRunStarter(), (sessionId, _injector, rows) => new FakeInlineTerminals().open(sessionId, rows)));
+    try {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      await check();
+    }
+    finally {
+      await terminals.removeAsync();
+    }
   };
   const show = async (message: Message): Promise<void> => {
     fixture.componentRef.setInput("message", message);
@@ -343,6 +354,16 @@ describe("HistoryMessageComponent", () => {
     BackgroundTaskStoreService.release(context);
     TimeFormatService.release(context);
     AppearanceFixture.reset();
+  });
+
+  it("can be copied for a light row as soon as it is on the page, before the next frame, and no more once it left", () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
+    const isLaidOut = fixture.componentInstance.isLaidOut;
+
+    element().remove();
+
+    expect(isLaidOut).toBe(true);
+    expect(fixture.componentInstance.isLaidOut).toBe(false);
   });
 
   it("shows the person's message as markdown in a bubble with no avatar or name, with its attachments, and opens its links through the window", async () => {
@@ -1357,6 +1378,20 @@ describe("HistoryMessageComponent", () => {
         await EmulatedMediaFixture.resetAsync();
       }
     });
+
+    it("gives the open live step the same runs with each new version of the message", () => withTerminals(async () => {
+      render(running(ls));
+      await click(one(".step-live-toggle"));
+      const read = (): readonly unknown[] => {
+        const block: unknown = fixture.debugElement.query(By.css(".live-step-card")).componentInstance;
+        return block instanceof ActivityBlockComponent ? [block.runBlocks(), block.runStates()] : [];
+      };
+      const first = read();
+      await show(running(ls));
+
+      expect(first).toEqual([new Map(), new Map()]);
+      expect(read().map((t, i) => t === first[i])).toEqual([true, true]);
+    }));
 
     it("offers no list while its only step runs, stands the line for the run once a second step joins it, opens the run's list from the line, hides the line while the list is open and shows it again with the latest step when the list closes", async () => {
       const pwd = detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" });
@@ -4573,6 +4608,25 @@ describe("HistoryMessageComponent", () => {
 
     expect(source).not.toBeNull();
     expect(messageView().references()).toBe(source);
+  });
+
+  it("keeps the names its text marks and its runs while the reply is written, so the blocks already drawn aren't checked again, and takes a name once the text gives it", async () => {
+    new TeammateFixture(context);
+    await withTerminals(async () => {
+      await Wait.until(() => expect(store().teammates().length).toBeGreaterThan(1));
+      const written = (text: string): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, text)]);
+      render(written("I hand this to @Bob"));
+      const read = (): readonly unknown[] => [messageView().mentions(), messageView().shellRunStates(), messageView().shellRunOutputs()];
+      const first = read();
+
+      await show(written("I hand this to @Bob and wait."));
+      const next = read();
+      await show(written("I hand this to @Bob and wait. @Alice"));
+
+      expect(messageView().mentions().map(t => t.name).sort()).toEqual(["Alice", "Bob"]);
+      expect(next.map((t, i) => t === first[i])).toEqual([true, true, true]);
+      expect(first[0]).toEqual([expect.objectContaining({ name: "Bob" })]);
+    });
   });
 
   it("takes a new source of its text's links when the chat moves to another project or its folders change, and keeps that one for the next words", async () => {

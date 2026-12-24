@@ -53,6 +53,15 @@ export class MentionResolverTests {
   }
 
   @TestMethod
+  public findsNoTeammateInATextWithoutAMark(): void {
+    const available = [new TeammateMention("a", "Alice")];
+    for (const text of [String.empty, "Alice, look at this.", "[Alice](mention:a)"]) {
+      Assert.areEqual(0, MentionResolver.resolve(text, available).length, text);
+      Assert.areEqual(0, MentionResolver.resolveTeammateText(text, available).length, text);
+    }
+  }
+
+  @TestMethod
   public tellsWhetherTheLineAtAPositionIsQuoted(): void {
     const text = "\n> one\n   > two\n    > code\nso 2 > 1";
     const quoted = [...text].map((_, index) => MentionResolver.isQuoted(text, index) ? "q" : "-").join(String.empty);

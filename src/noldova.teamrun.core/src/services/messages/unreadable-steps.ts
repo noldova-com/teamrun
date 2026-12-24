@@ -11,6 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type Message, type MessageDetail, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
+import { DamagedSteps } from "./damaged-steps.js";
 import { StoredValues } from "./stored-values.js";
 
 export class UnreadableSteps {
@@ -40,9 +41,17 @@ export class UnreadableSteps {
     const marks = this.message[Resources.storedMarksField];
     return JSON.stringify({
       ...message.toJson(),
-      [ProtocolResources.detailsField]: message.details.map((t, index) => this.steps.get(notes[index] ?? String.empty) ?? t.toJson()),
+      [ProtocolResources.detailsField]: message.details.map((t, index) => this.storedOf(notes[index] ?? null, index) ?? t.toJson()),
       ...(Object.isUndefined(marks) ? {} : { [Resources.storedMarksField]: marks })
     });
+  }
+
+  private storedOf(note: string | null, place: number): JsonValue | undefined {
+    if (Object.isNull(note))
+      return undefined;
+    const known = this.steps.get(note);
+    const step = UnreadableSteps.detailsOf(this.message)[place];
+    return !Object.isUndefined(known) || Object.isUndefined(step) || DamagedSteps.isDamaged(step) ? known : step;
   }
 
   private static detailsOf(message: JsonObject): readonly JsonValue[] {

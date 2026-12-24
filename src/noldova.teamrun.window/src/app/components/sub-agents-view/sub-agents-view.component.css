@@ -187,6 +187,7 @@
   align-self: flex-start;
 }
 
+.sub-agents-unreadable,
 .sub-agents-empty,
 .sub-agents-loading {
   margin: 0;

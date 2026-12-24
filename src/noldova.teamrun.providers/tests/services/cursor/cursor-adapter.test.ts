@@ -25,6 +25,7 @@ import { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
+import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -560,6 +561,18 @@ export class CursorAdapterTests {
     const methods = (JSON.parse(resumed.texts.find(t => t.startsWith("{\"methods\""))!) as { readonly methods: readonly string[] }).methods;
     Assert.isTrue(methods.includes("session/load"), methods.join(","));
     Assert.isFalse(methods.includes("session/resume"), methods.join(","));
+  }
+
+  @TestMethod
+  public async logsTheErrorWhenTheImageCursorNamedCannotBeRead(): Promise<void> {
+    await using host = new CursorTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(undefined, undefined, undefined, undefined, undefined, undefined, log);
+
+    const turn = await adapter.runTurn(host.request("cursor-missing-image"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(TurnOutcome.Completed, turn.outcome);
+    Assert.areEqual("An image a provider saved couldn't be read: Error ENOENT", log.lines.filter(t => t.startsWith("An image")).join("|"));
   }
 
   @TestMethod

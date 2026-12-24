@@ -10,6 +10,7 @@ import type { UUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 import type { TurnRequest } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
@@ -21,7 +22,7 @@ export class ClaudePrompt {
   }
 
   public static of(text: string, attachments: readonly MessageAttachment[], uuid: UUID): SDKUserMessage {
-    const images: Exclude<SDKUserMessage["message"]["content"], string> = [];
+    const images: ContentBlockParam[] = [];
     for (const attachment of attachments) {
       const mediaType = attachment.mediaType;
       if (mediaType === Resources.pngMediaType || mediaType === Resources.jpegMediaType || mediaType === Resources.gifMediaType || mediaType === Resources.webpMediaType)
@@ -29,7 +30,7 @@ export class ClaudePrompt {
           type: Resources.base64SourceType, media_type: mediaType, data: readFileSync(attachment.path).toString(Resources.base64SourceType)
         } });
     }
-    const content: SDKUserMessage["message"]["content"] = images.length === 0 ? text : [{ type: Resources.textInputType, text }, ...images];
+    const content: string | ContentBlockParam[] = images.length === 0 ? text : [{ type: Resources.textInputType, text }, ...images];
     return { type: Resources.userMessageType, message: { role: Resources.userMessageType, content }, parent_tool_use_id: null, uuid };
   }
 }

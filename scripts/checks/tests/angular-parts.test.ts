@@ -64,6 +64,41 @@ describe("npm test -- angular in parts", () => {
     assert.equal(existsSync(path.join(root, "_build", "totals", "angular.json")), true);
   });
 
+  it("lists the tests close to their own time limit after a merge, slowest for its limit first, in the log, as a warning and in the job's summary, and still passes", async () => {
+    const root = folders.create(thresholds);
+    const summary = path.join(root, "summary.md");
+
+    const run = await folders.runAsync(root, ["--merge", "parts"], { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summary });
+
+    assert.equal(run.exitCode, 0, run.text);
+    assert.equal(run.text.includes(`\n${AngularPartsFolder.SLOW_LIST}::warning::Window tests close to their time limit: 2. The job's summary lists them.\n`), true, run.text);
+    assert.match(readFileSync(summary, "utf8"),
+      /\n\| works \| app\/c\.spec\.ts \| 7\.5 s \| 15\.0 s \|\n\| a &lt;b&gt; &#124; works \| app\/a\.spec\.ts \| 28\.0 s \| 60\.0 s \|\n/u);
+  });
+
+  it("lists them in the log alone outside a workflow, after a merge and after a run without parts", async () => {
+    const root = folders.create(thresholds);
+
+    const runs = [await folders.runAsync(root, ["--merge", "parts"]), await folders.runAsync(root, [])];
+
+    for (const run of runs) {
+      assert.match(run.text, /\nAngular tests and coverage: passed/u);
+      assert.equal(run.text.includes(`\n${AngularPartsFolder.SLOW_LIST}`), true, run.text);
+      assert.doesNotMatch(run.text, /::warning::/u);
+    }
+  });
+
+  it("leaves the list to the merge in a part", async () => {
+    const root = folders.create(thresholds);
+
+    const runs = [await folders.runAsync(root, ["--shard=1/2"]), await folders.runAsync(root, ["--shard=2/2"])];
+
+    for (const run of runs) {
+      assert.match(run.text, /\nAngular tests and coverage: passed/u);
+      assert.doesNotMatch(run.text, /close to their time limit/u);
+    }
+  });
+
   it("fails a merge of a folder that holds no blob report, before it runs Vitest", async () => {
     const root = folders.create(thresholds);
 

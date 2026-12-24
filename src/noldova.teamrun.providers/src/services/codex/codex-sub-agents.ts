@@ -22,6 +22,8 @@ import { FailureDescriber } from "../failure-describer.js";
 import { UsageValues } from "../usage-values.js";
 import type { AppServerClient } from "./app-server-client.js";
 import type { CodexItemReader } from "./codex-item.reader.js";
+import { CodexLeftAgents } from "./codex-left-agents.js";
+import { CodexTerminals } from "./codex-terminals.js";
 import type { CodexTurn } from "./codex-turn.js";
 
 export class CodexSubAgents implements INotificationHandler, IExitHandler, IServerRequestHandler {
@@ -32,9 +34,8 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private readonly itemReader: CodexItemReader;
   private readonly requestTimeout: number;
   private readonly woken: (wake: TurnWake, result: string) => Promise<void>;
-  private readonly sweep: IOrphanSweep | null;
+  private readonly terminals: CodexTerminals;
   private readonly stops: Set<Promise<void>> = new Set();
-  private readonly log: ILog | null;
   private readonly agents: Map<string, ICodexSubAgent> = new Map();
   private readonly children: Map<string, string> = new Map();
   private readonly threads: Map<string, JsonObject>;
@@ -61,8 +62,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     this.itemReader = itemReader;
     this.requestTimeout = requestTimeout;
     this.woken = woken;
-    this.sweep = platform === Resources.linuxPlatform ? sweep : null;
-    this.log = log;
+    this.terminals = new CodexTerminals(client, platform === Resources.linuxPlatform ? sweep : null, log);
   }
 
   public get isIdle(): boolean {
@@ -169,6 +169,10 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     this.dropWaiting();
     this.closed = true;
     this.idle.resolve();
+  }
+
+  public leave(): CodexLeftAgents {
+    return new CodexLeftAgents(this.terminals, [...this.children.keys()], this.whenStopped());
   }
 
   public async stopAll(settled: Promise<unknown>, timeout: number = this.requestTimeout): Promise<void> {
@@ -370,7 +374,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     if (stopping.length === 0 && idle.length === 0)
       return;
     await Promise.all([...stopping.map(t => this.interrupt(t, timeout).catch(() => undefined)), settled]);
-    await this.clean([...idle, ...stopping.map(t => t.childThreadId!)], timeout);
+    await this.terminals.cleanAsync([...idle, ...stopping.map(t => t.childThreadId!)], timeout);
   }
 
   private stop(itemId: string): Promise<void> {
@@ -388,27 +392,12 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
       await this.interrupt(entry, this.requestTimeout);
     }
     finally {
-      await this.clean([entry.childThreadId!], this.requestTimeout);
+      await this.terminals.cleanAsync([entry.childThreadId!], this.requestTimeout);
     }
   }
 
   private async interrupt(entry: ICodexSubAgent, timeout: number): Promise<void> {
     await this.client.request(Resources.turnInterruptMethod, { threadId: entry.childThreadId, turnId: entry.turnId }, timeout);
-  }
-
-  private async clean(threadIds: readonly string[], timeout: number): Promise<void> {
-    const clean = async (): Promise<void> => {
-      await Promise.all(threadIds.map(t => this.client.request(Resources.backgroundTerminalsCleanMethod, { threadId: t }, timeout)
-        .then(() => undefined, () => undefined)));
-    };
-    const serverId = this.client.processId;
-    if (Object.isNull(this.sweep) || Object.isNull(serverId)) {
-      await clean();
-      return;
-    }
-    const ended = await this.sweep.endOrphaned(serverId, () => this.client.processId === serverId, threadIds, clean).catch(() => []);
-    if (ended.length > 0)
-      this.log?.write(Resources.formatCodexOrphansEnded(threadIds.join(", "), ended));
   }
 
   private stopQuietly(itemId: string): Promise<void> {
