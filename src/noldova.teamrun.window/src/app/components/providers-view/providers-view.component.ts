@@ -188,8 +188,8 @@ export class ProvidersViewComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly plansOpened: Set<string> = new Set();
   private readonly unseenResetNotes: Set<string> = new Set();
+  private readonly resetKinds: Signal<ReadonlySet<string>> = computed(() => new Set(this.store.kinds().filter(t => t.offersUsageResets).map(t => t.id)));
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
-  private plansReadAt: number = this.clock.now();
   private announced: ReadonlyMap<string, string> = new Map();
 
   public constructor() {
@@ -212,13 +212,13 @@ export class ProvidersViewComponent {
       if (!this.isShown())
         return;
       this.plansOpened.clear();
-      this.plansReadAt = this.clock.now();
-      untracked(() => this.dropResetNotes());
+      untracked(() => this.dropResetNotes(() => true));
       this.unseenResetNotes.clear();
     });
     effect(() => {
+      const kinds = this.resetKinds();
       for (const provider of this.isShown() ? this.withPlans() : [])
-        untracked(() => this.readPlan(provider));
+        untracked(() => this.readPlan(provider, kinds.has(provider.kind)));
     });
     effect(() => {
       const live = new Map<string, string>();
@@ -239,32 +239,29 @@ export class ProvidersViewComponent {
     return this.store.providers().filter(t => t.enabled && t.authStatus === AuthStatus.LoggedIn);
   }
 
-  private readPlan(provider: Provider): void {
-    if (this.plansOpened.has(provider.id))
-      void this.store.readPlanUsage(provider.kind, provider.id);
-    else {
+  private readPlan(provider: Provider, offersResets: boolean): void {
+    const now = this.clock.now();
+    if (offersResets && !this.plansOpened.has(provider.id)) {
       this.plansOpened.add(provider.id);
-      void this.store.readPlanUsageAgain(provider.kind, provider.id);
+      if (this.store.plans.readIfOlder(provider, now, Resources.planOpenedReadMilliseconds))
+        return;
     }
-  }
-
-  private readPlansAgain(): void {
-    this.plansReadAt = this.clock.now();
-    this.dropResetNotes();
-    for (const provider of this.withPlans())
-      void this.store.readPlanUsageAgain(provider.kind, provider.id);
+    this.store.plans.readOnce(provider, now);
   }
 
   private tick(): void {
     const now = this.clock.now();
     this.now.set(now);
-    if (this.isShown() && now - this.plansReadAt >= Resources.planReadMilliseconds)
-      this.readPlansAgain();
+    if (!this.isShown())
+      return;
+    const read = new Set(this.withPlans()
+      .filter(t => this.resetKinds().has(t.kind) && this.store.plans.readIfOlder(t, now, Resources.planReadMilliseconds)).map(t => t.id));
+    this.dropResetNotes(t => read.has(t));
   }
 
-  private dropResetNotes(): void {
+  private dropResetNotes(isOver: (providerId: string) => boolean): void {
     const using = this.usingResets();
-    this.resetNotes.update(t => new Map([...t].filter(([id]) => using.has(id) || this.unseenResetNotes.has(id))));
+    this.resetNotes.update(t => new Map([...t].filter(([id]) => !isOver(id) || using.has(id) || this.unseenResetNotes.has(id))));
   }
 
   protected async retryKinds(): Promise<void> {
@@ -301,7 +298,9 @@ export class ProvidersViewComponent {
 
   protected async checkAll(): Promise<void> {
     this.checking.set(true);
-    this.readPlansAgain();
+    this.dropResetNotes(() => true);
+    for (const provider of this.withPlans())
+      this.store.plans.readAgain(provider, this.clock.now());
     const left = [...this.checkable()];
     const checkNext = async (): Promise<void> => {
       for (let id = left.shift(); !Object.isUndefined(id); id = left.shift())
@@ -397,7 +396,7 @@ export class ProvidersViewComponent {
     afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-row-menu"), { injector: this.injector });
     await this.store.useUsageReset(provider.kind, provider.id, resetId, () => this.clock.now(), t => {
       this.noteReset(provider.id, t);
-      this.plansReadAt = this.clock.now();
+      this.store.plans.note(provider.id, this.clock.now());
       if (!this.isShown())
         this.unseenResetNotes.add(provider.id);
       this.announcer.announce(t.text, AnnouncementPoliteness.Polite);

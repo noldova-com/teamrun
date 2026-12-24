@@ -222,6 +222,7 @@ import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
+import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 
 export class ChatStoreService {
@@ -488,6 +489,7 @@ export class ChatStoreService {
   });
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
+  public readonly plans: PlanReads = new PlanReads((t, u) => this.readProviderPlan(t, u));
   public readonly savingCheckpointReplies: Signal<ReadonlySet<string>> = this.savingCheckpointSignal.asReadonly();
   public readonly compactingReplies: Signal<ReadonlySet<string>> = this.compactingSignal.asReadonly();
   public readonly retryingReplies: Signal<ReadonlyMap<string, ReplyRetryingPayload>> = this.retryingSignal.asReadonly();
@@ -1254,9 +1256,10 @@ export class ChatStoreService {
     }
   }
 
-  public async readPlanUsageAgain(kind: string, providerId: string): Promise<void> {
-    this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
-    await this.readPlanUsage(kind, providerId);
+  private async readProviderPlan(provider: Provider, isAgain: boolean): Promise<void> {
+    if (isAgain)
+      this.planReads.delete(ChatStoreService.planReadKey(provider.kind, provider.id));
+    await this.readPlanUsage(provider.kind, provider.id);
   }
 
   public async useUsageReset(kind: string, providerId: string, resetId: string | null, now: () => number,

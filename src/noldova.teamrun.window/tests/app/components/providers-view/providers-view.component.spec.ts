@@ -1851,11 +1851,51 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["2 free resets"], 3]));
 
       available = 3;
+      const reopenAsync = async (): Promise<void> => {
+        fixture.destroy();
+        expect(clock.running).toBe(0);
+        fixture = TestBed.createComponent(ProvidersViewComponent);
+        fixture.autoDetectChanges();
+        await settle();
+      };
+      await reopenAsync();
+      expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["2 free resets"], 3]);
+      clock.advance(Resources.planReadMilliseconds);
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["3 free resets"], 4]));
+
+      available = 4;
+      clock.advance(Resources.minuteMilliseconds);
+      await reopenAsync();
+      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["4 free resets"], 5]));
+    });
+
+    it("reads a plan again when the tab opens and every few minutes only where a provider can give free resets, and every plan when the providers are checked again", async () => {
+      const clock = new FakeClock(Date.parse("2999-12-01T12:00:00.000Z"));
+      TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+      providers.push(new Provider("a9", "claude", "Lounge", "D:\\profiles\\lounge", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp));
+      const kinds: string[] = [];
+      await create(t => t.answer(MethodName.PlanUsageRead, u => {
+        const { kind, providerId } = PlanUsageParams.fromJson(u);
+        kinds.push(kind);
+        return new PlanUsage(kind, providerId, [], SampleData.timestamp).toJson();
+      }).answer(MethodName.ProviderCheck, u => providers.find(v => v.id === ProviderIdParams.fromJson(u).providerId)?.toJson() ?? null));
+      const readsAsync = async (): Promise<string[]> => {
+        await settle();
+        return kinds.splice(0).sort();
+      };
+      expect(await readsAsync()).toEqual(["claude", "codex"]);
+
+      clock.advance(Resources.planReadMilliseconds);
+      expect(await readsAsync()).toEqual(["codex"]);
+
+      clock.advance(Resources.minuteMilliseconds);
       fixture.destroy();
-      expect(clock.running).toBe(0);
       fixture = TestBed.createComponent(ProvidersViewComponent);
       fixture.autoDetectChanges();
-      await Wait.until(() => expect([texts(".nol-teamrun-resets-text"), reads]).toEqual([["3 free resets"], 4]));
+      expect(await readsAsync()).toEqual(["codex"]);
+
+      button(".nol-teamrun-check-all").click();
+      expect(await readsAsync()).toEqual(["claude", "codex"]);
     });
 
     it("takes what came of a reset away at the next read of the plan, but not that one is still being used", async () => {
@@ -1876,6 +1916,13 @@ describe("ProvidersViewComponent", () => {
       expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits are full again."]);
       clock.advance(Resources.planReadMilliseconds);
       await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual([]));
+
+      context.answer(MethodName.ProviderCheck, () => SampleData.provider.toJson());
+      await useIt();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual(["Done. Your limits are full again."]));
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(texts(".nol-teamrun-reset-note")).toEqual([]));
+      expect(texts(".nol-teamrun-use-reset")).toEqual(["Use it"]);
     });
 
     it("takes what came of a reset away and reads the plan again once the person comes back to the tab, but keeps what came of it meanwhile", async () => {
@@ -1902,7 +1949,12 @@ describe("ProvidersViewComponent", () => {
 
       await showAsync(false);
       await showAsync(true);
-      expect([texts(".nol-teamrun-reset-note"), context.count(MethodName.PlanUsageRead)]).toEqual([[], 3]);
+      expect([texts(".nol-teamrun-reset-note"), context.count(MethodName.PlanUsageRead)]).toEqual([[], 2]);
+
+      await showAsync(false);
+      clock.advance(Resources.minuteMilliseconds);
+      await showAsync(true);
+      expect(context.count(MethodName.PlanUsageRead)).toBe(3);
 
       using = new DeferredResponse();
       await useIt();

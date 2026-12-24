@@ -56,6 +56,7 @@ export class ResourcesTests {
     Assert.isTrue(Resources.versionSuffixPattern.test("/lab/v1"));
     Assert.areEqual("choosesServerPath", Resources.choosesServerPathField);
     Assert.areEqual("reportsLimits", Resources.reportsLimitsField);
+    Assert.areEqual("offersUsageResets", Resources.offersUsageResetsField);
     Assert.areEqual("carriesSessions", Resources.carriesSessionsField);
     Assert.areEqual("sessionsChecked", Resources.sessionsCheckedField);
     Assert.areEqual("usageHandOffs", Resources.usageHandOffsField);

@@ -2230,6 +2230,7 @@ export class CodexAdapterTests {
     Assert.isNull(adapter.descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.codexOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("the apps on your Codex account", adapter.descriptor.ownMcpServersShortNote);
+    Assert.isTrue(adapter.descriptor.offersUsageResets);
     Assert.areEqual("true:true:true", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked].join(":"));
     Assert.areEqual(AuthStatus.LoggedIn, signedIn.authStatus);
     Assert.areEqual("dev@example.com", signedIn.identity?.email);

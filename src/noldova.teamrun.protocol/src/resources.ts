@@ -572,6 +572,7 @@ export class Resources {
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
   public static readonly limitPoolsField: string = "limitPools";
+  public static readonly offersUsageResetsField: string = "offersUsageResets";
   public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";

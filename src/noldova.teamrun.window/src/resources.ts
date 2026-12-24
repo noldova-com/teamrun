@@ -966,6 +966,7 @@ export class Resources {
   public static readonly secondMilliseconds: number = 1_000;
   public static readonly minuteMilliseconds: number = 60_000;
   public static readonly planReadMilliseconds: number = 300_000;
+  public static readonly planOpenedReadMilliseconds: number = 60_000;
   public static readonly hourMinutes: number = 60;
   public static readonly dayHours: number = 24;
   public static readonly usageNumberLocale: string = "en-US";
