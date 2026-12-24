@@ -469,6 +469,10 @@
   padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
 }
 
+.work-entry.steerable:has(> .work-remove) > .work-row > .work-said {
+  padding-inline-end: calc(var(--nol-icon-button-target) * 2 + var(--nol-space-1));
+}
+
 .work-move {
   grid-column: 4;
   grid-row: 1;
@@ -478,11 +482,16 @@
   font-size: var(--nol-text-label);
 }
 
-.work-remove {
+.work-remove,
+.work-steer {
   grid-column: 4;
   grid-row: 1;
   align-self: center;
   justify-self: end;
+}
+
+.work-steer {
+  margin-inline-end: var(--nol-icon-button-target);
 }
 
 .work-row.plain {

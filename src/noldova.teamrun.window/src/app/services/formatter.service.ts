@@ -311,6 +311,10 @@ export class FormatterService {
     return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.urgentField] === true);
   }
 
+  public static isSteered(message: Message): boolean {
+    return message.details.some(t => FormatterService.payloadOf(t)?.[ProtocolResources.steeredField] === true);
+  }
+
   public static steeredAtOf(message: Message): number {
     return Date.parse(message.details.find(t => Object.isString(FormatterService.payloadOf(t)?.[Resources.steeredIntoField]))?.createdAt ?? message.createdAt);
   }

@@ -65,7 +65,7 @@ LICENSE file in the root directory of this source tree.
       @let queued = queuedOf(entry);
       @let opens = needsOpening(entry);
       @let opened = opens && isEntryOpen(entry);
-      <li #row class="work-entry" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
+      <li #row class="work-entry" [class.steerable]="queued !== null && canSteer(queued)" [class.work-note]="opened && isNote(entry)" [class.work-notice]="isNotice(entry)" [class.work-entry-flashed]="entry.key === flashedEntry()" [class.work-entry-flashing]="entry.key === flashedEntry() && flashStart() !== null">
         <ng-template #stamp>
           @if (saysTime(entry)) {
             <time class="work-stamp" [attr.datetime]="entry.time" [attr.title]="fullTimeOf(entry)">{{ timeOf(entry) }}</time>
@@ -74,7 +74,7 @@ LICENSE file in the root directory of this source tree.
         <ng-template #words>
           <ng-container [ngTemplateOutlet]="stamp" />
           <span class="work-mark" [class.running]="isRunning(entry)" aria-hidden="true">@if (isRunning(entry)) {<span class="running-dot"></span>}</span>
-          <span class="work-said"><span class="work-text" [class.waits]="waits(entry)" [attr.data-entry]="entry.key" [attr.data-words]="waits(entry) ? wordsOf(entry) : null">@if (waits(entry)) {<span class="work-sender">@let from = fromWordOf(entry);<span class="work-from-word" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ from }}</span><span class="work-named"><span class="work-name" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead.slice(from.length) }}</span><span class="work-waits">{{ resources.workWaits }}</span>@if (urgentOf(entry); as urgent) {<span class="work-urgent">{{ urgent }}</span>}</span></span>} @else {<span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>{{ urgentOf(entry) }}}@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
+          <span class="work-said"><span class="work-text" [class.waits]="waits(entry)" [attr.data-entry]="entry.key" [attr.data-words]="waits(entry) ? wordsOf(entry) : null">@if (waits(entry)) {<span class="work-sender">@let from = fromWordOf(entry);<span class="work-from-word" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ from }}</span><span class="work-named"><span class="work-name" [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead.slice(from.length) }}</span><span class="work-waits">{{ waitWordOf(entry) }}</span>@if (urgentOf(entry); as urgent) {<span class="work-urgent">{{ urgent }}</span>}</span></span>} @else {<span [class.strong]="!isCommand(entry) && !isNotice(entry)">{{ entry.lead }}</span>{{ urgentOf(entry) }}}@if (entry.rest.length > 0) {<span class="work-rest" [class.replaced]="opened && entry.text !== null"> · <span [class.strong]="isCommand(entry)">{{ entry.rest }}</span></span>}@if (entry.isRunning) {<span class="work-state">{{ resources.workRunning }}</span>}</span>
           @if (opens) {<span class="work-arrow material-symbols-rounded" aria-hidden="true">{{ opened ? resources.expandedIcon : resources.collapsedIcon }}</span>}</span>
         </ng-template>
         @if (requestOf(entry); as request) {
@@ -97,6 +97,12 @@ LICENSE file in the root directory of this source tree.
         @if (movable !== null) {
           <button type="button" nol-button class="work-move" [variant]="text" [size]="compact" [attr.aria-disabled]="isMoving(entry, movable) ? 'true' : null"
             (click)="moveCommand(entry, movable)">{{ resources.moveToBackgroundLabel }}</button>
+        }
+        @if (queued !== null && canSteer(queued)) {
+          @let steering = isSteering(entry);
+          <button type="button" nol-icon-button class="work-steer" [icon]="resources.deliveryGlyphs[steer]" [label]="resources.deliveryLabels[steer]"
+            [nolTooltip]="steering ? resources.steeringNote : resources.deliveryLabels[steer]" [attr.aria-description]="describe(queued)" [attr.aria-disabled]="steering || store.isSteering(queued.reply.id) ? 'true' : null"
+            (click)="steerIn(queued)"></button>
         }
         @if (queued !== null) {
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"

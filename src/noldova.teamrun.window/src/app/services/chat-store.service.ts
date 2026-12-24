@@ -338,6 +338,7 @@ export class ChatStoreService {
   private readonly selectedProjectIdSignal: WritableSignal<string | null> = signal(null);
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly steeringSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly slowQueuesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -1933,6 +1934,24 @@ export class ChatStoreService {
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
+    }
+  }
+
+  public isSteering(replyId: string): boolean {
+    return this.steeringSignal().has(replyId);
+  }
+
+  public async steerWaiting(reply: Message): Promise<boolean> {
+    if (this.isSteering(reply.id))
+      return false;
+    this.steeringSignal.update(t => new Set([...t, reply.id]));
+    try {
+      return await this.perform(async () => {
+        await this.request(MethodName.MessageSteer, new MessageIdParams(reply.id).toJson());
+      }, this.actionFailed(ChatAction.SteerMessage, reply.id, reply.chatId));
+    }
+    finally {
+      this.steeringSignal.update(t => new Set([...t].filter(u => u !== reply.id)));
     }
   }
 
