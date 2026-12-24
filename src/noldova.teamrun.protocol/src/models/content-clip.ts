@@ -11,17 +11,22 @@ import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { ContentPathReader } from "../services/content-path.reader.js";
 
 export class ContentClip {
+  private readonly keys: readonly (string | number)[];
+
   public readonly path: string;
   public readonly length: number;
 
   public constructor(path: string, length: number) {
-    if (!ContentClip.isPath(path))
+    const keys = ContentPathReader.read(path);
+    if (Object.isNull(keys))
       throw new ArgumentException(Resources.invalidContentPath, Resources.pathField);
     if (!Number.isInteger(length) || length < 0)
       throw new ArgumentOutOfRangeException(Resources.lengthField, length);
 
+    this.keys = keys;
     this.path = path;
     this.length = length;
   }
@@ -39,12 +44,11 @@ export class ContentClip {
   }
 
   public static isPath(path: string): boolean {
-    return Resources.contentPathPattern.test(path);
+    return !Object.isNull(ContentPathReader.read(path));
   }
 
   public segments(): readonly (string | number)[] {
-    return [...this.path.matchAll(Resources.contentPathSegmentPattern)].map(t => Object.isUndefined(t[1]) ? Number(t[2])
-      : t[1].replace(Resources.contentPathEscapedPattern, "$1"));
+    return this.keys;
   }
 
   public valueIn(item: JsonValue): JsonValue | undefined {

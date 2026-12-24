@@ -9,7 +9,7 @@
 import type { IEventTiming } from "./interfaces/i-event-timing.ts";
 
 export class EventWindow {
-  public static startedSince(events: readonly IEventTiming[], start: number): readonly IEventTiming[] {
+  public static startedSince<T extends IEventTiming>(events: readonly T[], start: number): readonly T[] {
     return events.filter(t => t.startTime >= start);
   }
 }

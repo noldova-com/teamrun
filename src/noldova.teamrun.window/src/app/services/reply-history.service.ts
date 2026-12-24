@@ -50,6 +50,7 @@ export class ReplyHistoryService {
   private readonly loadingSignal: WritableSignal<boolean> = signal(false);
   private readonly errorSignal: WritableSignal<string | null> = signal(null);
   private readonly ranCommandsSignal: WritableSignal<boolean> = signal(false);
+  private readonly hasUnreadableSignal: WritableSignal<boolean> = signal(false);
   private readonly hasMoreSignal: WritableSignal<boolean> = signal(false);
   private readonly clearingSignal: WritableSignal<boolean> = signal(false);
   private readonly clearErrorSignal: WritableSignal<string | null> = signal(null);
@@ -68,6 +69,7 @@ export class ReplyHistoryService {
   public readonly loading: Signal<boolean> = this.loadingSignal.asReadonly();
   public readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   public readonly ranCommands: Signal<boolean> = this.ranCommandsSignal.asReadonly();
+  public readonly hasUnreadable: Signal<boolean> = this.hasUnreadableSignal.asReadonly();
   public readonly hasMore: Signal<boolean> = this.hasMoreSignal.asReadonly();
   public readonly clearing: Signal<boolean> = this.clearingSignal.asReadonly();
   public readonly clearError: Signal<string | null> = this.clearErrorSignal.asReadonly();
@@ -134,6 +136,8 @@ export class ReplyHistoryService {
     if (Object.isNull(page))
       return;
     this.hasMoreSignal.set(page.hasEarlier);
+    if (page.hasUnreadable)
+      this.hasUnreadableSignal.set(true);
     source.addOlder(page.replies);
     this.refreshDirty();
   }
@@ -237,6 +241,7 @@ export class ReplyHistoryService {
       return;
     this.hasMoreSignal.set(page.hasEarlier);
     this.ranCommandsSignal.set(page.ranCommands);
+    this.hasUnreadableSignal.set(page.hasUnreadable);
     this.sourceSignal.set(new ReplyHistorySource(page.replies));
     this.refreshDirty();
   }
@@ -364,6 +369,7 @@ export class ReplyHistoryService {
     this.clearingSignal.set(false);
     this.clearErrorSignal.set(null);
     this.ranCommandsSignal.set(false);
+    this.hasUnreadableSignal.set(false);
     this.loadingSignal.set(false);
     this.errorSignal.set(null);
   }

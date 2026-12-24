@@ -45,8 +45,8 @@ export class FxTestHost implements AsyncDisposable {
   }
 
   public request(prompt: string, mode: string | null = null, resume: string | null = null, attachments: readonly MessageAttachment[] = [],
-    model: string | null = null, effort: string | null = null, speed: string | null = null): TurnRequest {
-    return new TurnRequest(this.provider, this.directory.resolve("chat"), prompt, new RequestedSettings("fx", model, effort, speed, mode), resume, attachments);
+    model: string | null = null, effort: string | null = null, speed: string | null = null, provider: Provider = this.provider): TurnRequest {
+    return new TurnRequest(provider, this.directory.resolve("chat"), prompt, new RequestedSettings("fx", model, effort, speed, mode), resume, attachments);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

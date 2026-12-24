@@ -6,9 +6,9 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-dialog [title]="resources.scratchFolderTitle" [size]="medium" (dismissed)="closed.emit()">
+<nol-dialog [title]="contents().title" [size]="medium" (dismissed)="closed.emit()">
   <div class="nol-teamrun-scratch">
-    <span class="nol-teamrun-scratch-muted" nolDialogDescription>{{ resources.scratchExplanation }}</span>
+    <span class="nol-teamrun-scratch-muted" nolDialogDescription>{{ contents().explanation }}</span>
     @if (scratch(); as folder) {
       <div class="nol-teamrun-scratch-place">
         <span class="nol-teamrun-scratch-path" [nolTooltip]="folder.path" [nolTooltipTruncated]="true">{{ folder.path }}</span>
@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
       @if (rows().length === 0) {
         <p class="nol-teamrun-scratch-empty">{{ resources.scratchEmpty }}</p>
       } @else {
-        <div class="nol-teamrun-scratch-list" role="group" [attr.aria-label]="resources.scratchFolderTitle">
+        <div class="nol-teamrun-scratch-list" role="group" [attr.aria-label]="contents().title">
           <div class="nol-teamrun-scratch-row nol-teamrun-scratch-head">
             <nol-checkbox class="nol-teamrun-scratch-all" [checked]="chosen().length === rows().length" [disabled]="isBusy()" [label]="resources.scratchChooseAllLabel"
               (checkedChange)="pickAll($event)" />

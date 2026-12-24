@@ -63,6 +63,8 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   type TeammatePlacement,
+  UnusedFiles,
+  UnusedFilesParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 
@@ -200,6 +202,8 @@ export class SampleData {
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
+      .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
+      .answer(MethodName.UnusedCheckpointsList, () => [])
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)

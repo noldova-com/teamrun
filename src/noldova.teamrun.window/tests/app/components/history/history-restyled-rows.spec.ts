@@ -13,7 +13,15 @@ import { RestyledElements } from "../../../fixtures/restyled-elements.fixture";
 describe("HistoryComponent restyling the rows it draws", () => {
   let feed: OtherChatsFeed;
 
-  beforeEach(() => {
+  beforeAll(() => RestyledElements.prepareAsync());
+
+  afterAll(() => {
+    if (!RestyledElements.isPrepared)
+      console.error(`Preparing to count the restyled elements: ${RestyledElements.progress}.`);
+  });
+
+  beforeEach(({ onTestFailed }) => {
+    onTestFailed(() => console.error(`Counting the restyled elements: ${RestyledElements.progress}.`));
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["ok"]);
     feed.view.element().style.height = "2000px";
   });

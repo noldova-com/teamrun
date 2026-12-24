@@ -155,8 +155,8 @@ export class FxAgent implements IAcpAgent {
     return null;
   }
 
-  public sessionMeta(): JsonObject | null {
-    return null;
+  public sessionMeta(_requested: RequestedSettings, usesOwnServers: boolean): JsonObject | null {
+    return usesOwnServers ? { [Resources.fxMetaField]: { [Resources.fxOwnServersField]: true } } : null;
   }
 
   public formatUnsupported(_version: string | null): string | null {

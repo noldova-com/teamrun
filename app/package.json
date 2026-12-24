@@ -100,7 +100,7 @@
     "packaging": {
       "description": "People chat with agents from several AI providers, give them teammates' roles, organize them into units with leaders, and follow and approve their work in one place.",
       "acceptedLicenses": {
-        "@anthropic-ai/claude-agent-sdk@0.3.354": {
+        "@anthropic-ai/claude-agent-sdk@0.3.358": {
           "license": "SEE LICENSE IN README.md",
           "reason": "The Agent SDK that TeamRun's Claude provider runs on; its terms are Anthropic's, accepted for TeamRun."
         },
@@ -146,7 +146,7 @@
         }
       },
       "omittedOptionals": {
-        "@anthropic-ai/claude-agent-sdk@0.3.354": {
+        "@anthropic-ai/claude-agent-sdk@0.3.358": {
           "dependencies": [
             "@anthropic-ai/claude-agent-sdk-darwin-arm64",
             "@anthropic-ai/claude-agent-sdk-darwin-x64",
@@ -161,7 +161,7 @@
         }
       },
       "typeOnlyPeers": {
-        "@anthropic-ai/claude-agent-sdk@0.3.354": {
+        "@anthropic-ai/claude-agent-sdk@0.3.358": {
           "peers": [
             "@anthropic-ai/sdk"
           ],

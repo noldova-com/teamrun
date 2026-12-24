@@ -239,7 +239,20 @@ The page counts one folder at a time, and shows a total under the table.
 
 ![Settings › Scratch folders: five chats with their project, size and last use, the total under them and the cleanup rules](/screenshots/settings-scratch-folders.png)
 
-**Cleanup rules** under the table move whole scratch folders' contents to the system's trash, and are off until you choose them:
+### Files without a chat
+
+Under the chats, the page lists what is in TeamRun's folder but belongs to no chat: message files, work folders, scratch folders, pages and checkpoints.
+They may be all that is left of a chat, for example after TeamRun's database was replaced, so look before you move them.
+**Show contents…** opens them, where you can move them to the system's trash; TeamRun asks first, and says how many files go and how much room they take.
+TeamRun never removes them by itself, and the cleanup rules never touch them.
+Files written since TeamRun started aren't listed until its next start.
+When nothing is left over, this part of the page isn't there.
+
+![Settings › Scratch folders › Files without a chat: message files, work folders, scratch folders, pages and a project's checkpoints with their sizes and last changes](/screenshots/settings-unused-files.png)
+
+### Cleanup rules
+
+**Cleanup rules** under the tables move whole scratch folders' contents to the system's trash, and are off until you choose them:
 
 - **Unused chats** cleans the folder of a chat nobody has used for the days you set.
 - **Total size** keeps all scratch folders together under the size you set, cleaning the chats used longest ago first.

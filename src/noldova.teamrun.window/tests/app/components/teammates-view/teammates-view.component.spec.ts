@@ -506,7 +506,7 @@ describe("TeammatesViewComponent", () => {
     expect(texts(".nol-teamrun-item-name")).toContain("Carol");
   });
 
-  it("edits a teammate in its dialog, and closes it from Close without saving", async () => {
+  it("edits a teammate in its dialog, and closes it from Cancel without saving", async () => {
     await create();
 
     button(".nol-teamrun-edit", row("Alice")).click();

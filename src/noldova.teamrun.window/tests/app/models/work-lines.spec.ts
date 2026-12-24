@@ -76,6 +76,24 @@ describe("WorkLines", () => {
     work.show(wake);
 
     expect([work.runOf(plain), ...read, work.isEntryOpen(entry), work.isOpen(run)]).toEqual([null, false, true, false, true, true]);
+    expect([work.isUnderLine(plain), work.isLineOpenOver(plain)]).toEqual([false, false]);
+  });
+
+  it("puts a reply on a line by the message it answers, also across messages it doesn't hold, and keeps a line as it is while other messages change", () => {
+    const wake = HistorySamples.chatWake("m0", 0, null);
+    const answerAt = (sequence: number, inReplyTo: string): Message => new Message(`m${sequence}`, "c3", sequence, MessageAuthor.Provider, inReplyTo,
+      MessageStatus.Completed, SendSteps.sent(0, "Dan"), SampleData.provenance, at, at, at, [], "lead", "Lead", [], null);
+    const source = new ConversationHistorySource(new MessagePage([wake, answerAt(9, "m0"), answerAt(12, "m13"), answerAt(15, "m99")], false, false, 20),
+      () => Promise.resolve([]));
+    const { work } = new SourceRows(source, new SourceChoices(), store, TestBed.inject(FormatterService), new SourceLabels(store, OrganizationCatalog.of(context)),
+      () => false, t => FormatterService.wakeReceivedOf(t), () => [], () => true, () => false);
+    const lines = [0, 9, 12, 15].map(t => work.runOf(Required.of(source.heldAt(t))));
+    source.upsert(new Message("m13", "c3", 13, MessageAuthor.User, null, MessageStatus.Completed, [], null, at, null, at));
+
+    expect(lines.map(t => Object.isNull(t))).toEqual([false, false, true, true]);
+    expect([work.runOf(answerAt(9, "m0")) === lines[1], work.runOf(answerAt(12, "m13"))]).toEqual([true, null]);
+    expect(work.isUnderLine(answerAt(18, "m0"))).toBe(false);
+    expect(work.runOf(new Message("gone", "c3", 18, MessageAuthor.User, null, MessageStatus.Completed, [], null, at, null, at))).toBeNull();
   });
 
   it("keeps a step's open state with its reply once the reader opens or closes it, and has none before", () => {
