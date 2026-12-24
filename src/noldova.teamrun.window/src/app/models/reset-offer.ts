@@ -5,20 +5,19 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import type { Provider } from "@noldova/teamrun.protocol";
+
+import type { ResetChoice } from "./reset-choice";
 
 export class ResetOffer {
-  public readonly provider: Provider;
-  public readonly resetId: string | null;
   public readonly text: string;
-  public readonly question: string;
-  public readonly dates: readonly string[];
+  public readonly next: ResetChoice | null;
+  public readonly choices: readonly ResetChoice[];
+  public readonly more: string | null;
 
-  public constructor(provider: Provider, resetId: string | null, text: string, question: string, dates: readonly string[]) {
-    this.provider = provider;
-    this.resetId = resetId;
+  public constructor(text: string, next: ResetChoice | null, choices: readonly ResetChoice[] = [], more: string | null = null) {
     this.text = text;
-    this.question = question;
-    this.dates = dates;
+    this.next = next;
+    this.choices = choices;
+    this.more = more;
   }
 }

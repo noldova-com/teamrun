@@ -29,6 +29,10 @@ export class UsageResets {
     return this.known[0] ?? null;
   }
 
+  public get differ(): boolean {
+    return new Set(this.known.map(t => t.kind)).size > 1;
+  }
+
   public static fromJson(value: unknown, path?: string): UsageResets {
     const reader = JsonReader.fromValue(value, path);
     return new UsageResets(reader.readNumber(Resources.availableField), reader.readObjectArray(Resources.knownField).map(t => UsageReset.fromReader(t)));

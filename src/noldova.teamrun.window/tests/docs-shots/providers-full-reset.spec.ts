@@ -8,7 +8,7 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { AuthStatus, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderIdentity, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
+import { AuthStatus, EventName, MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderIdentity, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
@@ -66,5 +66,19 @@ describe("the providers page's full reset docs shots", () => {
     element().querySelector<HTMLButtonElement>(".nol-teamrun-use-reset")?.click();
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-confirm-reset")).toHaveLength(1));
     await DocsShot.takeAsync("providers-full-reset-asked", part);
+  });
+
+  it("shows a Codex row with two kinds of resets to choose from, in light and dark", async () => {
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-use-reset")).toHaveLength(1));
+    context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "p1", usage.windows, new Date(at + 1).toISOString(), null, true, usage.usedUpUntil, null,
+      new UsageResets(2, [new UsageReset("r1", new Date(at + 72 * hour).toISOString(), "5-hour reset", "Resets your 5-hour limit."),
+        new UsageReset("r2", new Date(at + 240 * hour).toISOString(), "Full reset", "Resets your 5-hour and weekly limits.")])).toJson());
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-resets-toggle")).toHaveLength(1));
+    element().querySelector<HTMLButtonElement>(".nol-teamrun-resets-toggle")?.click();
+    await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-use-reset")).toHaveLength(2));
+    const part = element().querySelector<HTMLElement>(".nol-teamrun-your-providers");
+    expect(part).not.toBeNull();
+    if (!Object.isNull(part))
+      await DocsShot.takeAsync("providers-two-resets", part);
   });
 });

@@ -84,12 +84,13 @@ export class ProvidersCommandTests {
       return context.runAsync("teamrun.listProviders");
     };
 
-    const dated = await read(new UsageResets(2, [new UsageReset("r1", next)]));
+    const dated = await read(new UsageResets(3, [new UsageReset("r1", next, "5-hour reset"), new UsageReset("r2", null)]));
     const counted = await read(new UsageResets(1));
     const expired = await read(new UsageResets(1, [new UsageReset("r1", "2020-01-01T00:00:00.000Z")]));
 
-    Assert.isTrue(dated.text.includes(`  free resets: 2, use one by ${next}\n`), dated.text);
-    Assert.areEqual(JSON.stringify({ available: 2, known: [{ id: "r1", expiresAt: next }] }), JSON.stringify((dated.value as readonly JsonObject[])[0]?.["usageResets"]));
+    Assert.isTrue(dated.text.includes(`  free resets: 3 (5-hour reset, ends ${next}; Full reset)\n`), dated.text);
+    Assert.areEqual(JSON.stringify({ available: 3, known: [{ id: "r1", expiresAt: next, title: "5-hour reset", description: null },
+      { id: "r2", expiresAt: null, title: null, description: null }] }), JSON.stringify((dated.value as readonly JsonObject[])[0]?.["usageResets"]));
     Assert.isTrue(counted.text.includes("  free resets: 1\n"), counted.text);
     Assert.isFalse(expired.text.includes("free resets"), expired.text);
   }

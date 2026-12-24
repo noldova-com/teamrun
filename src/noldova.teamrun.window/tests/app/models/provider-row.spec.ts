@@ -24,7 +24,7 @@ describe("ProviderRow", () => {
   });
 
   it("offers no reset unless it is given one", () => {
-    const reset = new ResetOffer(SampleData.provider, "r1", "1 free reset", "Use your free reset now?", ["Dec 25"]);
+    const reset = new ResetOffer("1 free reset", null);
     const row = (given?: ResetOffer): ProviderRow =>
       new ProviderRow(SampleData.provider, "", "", "", "", false, false, false, null, null, "", [], null, null, null, null, given);
 

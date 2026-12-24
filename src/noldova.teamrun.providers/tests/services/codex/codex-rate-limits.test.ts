@@ -97,6 +97,18 @@ export class CodexRateLimitsTests {
   }
 
   @TestMethod
+  public readsWhatCodexCallsAResetAndWhatItSaysItGivesBack(): void {
+    const read = (title: JsonValue, description: JsonValue): string => {
+      const reset = CodexRateLimits.resetsOf({ availableCount: 1, credits: [{ id: "a", status: "available", expiresAt: null, title, description }] })?.next;
+      return `${reset?.title}|${reset?.description}`;
+    };
+
+    Assert.areEqual("5-hour reset|Resets your 5-hour limit.", read(" 5-hour reset ", "Resets your 5-hour limit."));
+    Assert.areEqual("null|null", read(null, null));
+    Assert.areEqual("null|null", read(" ", 5));
+  }
+
+  @TestMethod
   public hidesCreditsWhoseBalanceItCannotRead(): void {
     for (const balance of [null, "", " ", "plenty", "-3", 12]) {
       const limits = new CodexRateLimits();

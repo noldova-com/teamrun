@@ -16,13 +16,15 @@ import {
   ProviderIdentity,
   type ProviderKindInstallation,
   ProviderKindInstallState,
-  Resources as ProtocolResources
+  Resources as ProtocolResources,
+  type UsageResets
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ProviderFoundRow } from "../models/provider-found-row";
 import { ProviderGroup } from "../models/provider-group";
 import { ProviderRow } from "../models/provider-row";
+import { ResetChoice } from "../models/reset-choice";
 import { ResetOffer } from "../models/reset-offer";
 import type { ChatStoreService } from "./chat-store.service";
 import type { UsageFormatterService } from "./usage-formatter.service";
@@ -168,10 +170,19 @@ export class ProviderRows {
     for (const plan of plans) {
       const resets = plan.resets?.leftAt(now) ?? null;
       if (!Object.isNull(resets))
-        return new ResetOffer(provider, resets.next?.id ?? null, this.usage.resetsLine(resets, now), this.usage.resetQuestion(plan, resets.available),
-          this.usage.resetDates(resets, now));
+        return this.offerOf(provider, plan, resets, now);
     }
     return null;
+  }
+
+  private offerOf(provider: Provider, plan: PlanUsage, resets: UsageResets, now: number): ResetOffer {
+    const text = this.usage.resetsLine(resets, now);
+    const known = resets.known.map(t => new ResetChoice(provider, t.id, this.usage.resetName(t, now), this.usage.resetQuestion(plan, t, now)));
+    const next = known[0] ?? new ResetChoice(provider, null, text, this.usage.unnamedResetQuestion(plan, resets.available));
+    if (resets.available === 1 || known.length === 0)
+      return new ResetOffer(text, next);
+    const more = resets.available - known.length;
+    return new ResetOffer(text, resets.differ ? null : next, known, more === 0 ? null : Resources.formatMoreResets(more));
   }
 
   private usesKeyHelper(provider: Provider): boolean {

@@ -63,22 +63,33 @@ LICENSE file in the root directory of this source tree.
                     </span>
                   }
                   @if (row.reset; as reset) {
+                    @let isOpen = reset.choices.length > 0 && openResets().has(row.provider.id);
                     <span class="nol-teamrun-item-line nol-teamrun-resets">
-                      @if (reset.dates.length > 0) {
-                        <span class="nol-teamrun-resets-text" role="button" tabindex="0" [nolPopoverTrigger]="dates" [nolPopoverOpenOn]="hover"
-                          [nolPopoverSide]="below" [nolPopoverAlignment]="start">{{ reset.text }}</span>
-                        <ng-template #dates>
-                          <div class="nol-teamrun-reset-dates" nolPopover [label]="resources.resetDatesLabel">
-                            @for (date of reset.dates; track $index) {
-                              <span>{{ date }}</span>
-                            }
-                          </div>
-                        </ng-template>
+                      @if (reset.choices.length > 0) {
+                        <button type="button" class="nol-teamrun-resets-toggle" [attr.aria-expanded]="isOpen" (click)="toggleResets(row.provider.id)">
+                          <span class="nol-teamrun-resets-text">{{ reset.text }}</span>
+                          <span class="nol-teamrun-resets-chevron material-symbols-rounded" aria-hidden="true">{{ isOpen ? resources.expandedIcon : resources.collapsedIcon }}</span>
+                        </button>
                       } @else {
                         <span class="nol-teamrun-resets-text">{{ reset.text }}</span>
                       }
-                      <ng-container [ngTemplateOutlet]="resetAction()" [ngTemplateOutletContext]="{ $implicit: reset }" />
+                      @if (isOpen ? null : reset.next; as next) {
+                        <ng-container [ngTemplateOutlet]="resetAction()" [ngTemplateOutletContext]="{ $implicit: next }" />
+                      }
                     </span>
+                    @if (isOpen) {
+                      <ul class="nol-teamrun-reset-choices" [attr.aria-label]="resources.resetChoicesLabel">
+                        @for (choice of reset.choices; track choice.resetId) {
+                          <li class="nol-teamrun-reset-choice">
+                            <span class="nol-teamrun-resets-text">{{ choice.name }}</span>
+                            <ng-container [ngTemplateOutlet]="resetAction()" [ngTemplateOutletContext]="{ $implicit: choice }" />
+                          </li>
+                        }
+                        @if (reset.more; as more) {
+                          <li class="nol-teamrun-reset-choice"><span class="nol-teamrun-resets-text">{{ more }}</span></li>
+                        }
+                      </ul>
+                    }
                   }
                 }
               </span>

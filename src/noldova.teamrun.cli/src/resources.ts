@@ -572,8 +572,8 @@ export class Resources {
   }
 
   public static formatUsageResets(resets: UsageResets): string {
-    const expiresAt = resets.next?.expiresAt ?? null;
-    return `${Resources.detailIndent}free resets: ${resets.available}${Object.isNull(expiresAt) ? "" : `, use one by ${expiresAt}`}`;
+    const known = resets.known.map(t => Object.isNull(t.expiresAt) ? t.kind : `${t.kind}, ends ${t.expiresAt}`);
+    return `${Resources.detailIndent}free resets: ${resets.available}${known.length === 0 ? "" : ` (${known.join("; ")})`}`;
   }
 
   public static planStopsOf(plans: readonly PlanUsage[]): readonly JsonObject[] {

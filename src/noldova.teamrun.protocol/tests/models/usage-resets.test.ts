@@ -46,7 +46,8 @@ export class UsageResetsTests {
     const { resets: written, ...older } = usage.toJson();
     const params = { kind: "codex", providerId: "a1", resetId: "early" };
 
-    Assert.areEqual(JSON.stringify({ available: 2, known: [{ id: "early", expiresAt: "2026-12-25T00:00:00.000Z" }, { id: "endless", expiresAt: null }] }),
+    Assert.areEqual(JSON.stringify({ available: 2, known: [
+      { id: "early", expiresAt: "2026-12-25T00:00:00.000Z", title: null, description: null }, { id: "endless", expiresAt: null, title: null, description: null }] }),
       JSON.stringify(UsageResets.fromJson(resets.toJson()).toJson()));
     Assert.areEqual(JSON.stringify(resets.toJson()), JSON.stringify(written));
     Assert.areEqual(JSON.stringify(usage.toJson()), JSON.stringify(PlanUsage.fromJson(usage.toJson()).toJson()));
@@ -56,12 +57,27 @@ export class UsageResetsTests {
   }
 
   @TestMethod
+  public keepsWhatTheProviderCallsOneAndCallsItAFullResetOtherwise(): void {
+    const short = new UsageReset("short", null, "5-hour reset", "Resets your 5-hour limit.");
+    const full = new UsageReset("full", null, "Full reset");
+    const read = UsageResets.fromJson(new UsageResets(1, [short]).toJson()).next;
+
+    Assert.areEqual("5-hour reset|5-hour reset|Resets your 5-hour limit.", [read?.kind, read?.title, read?.description].join("|"));
+    Assert.areEqual("Full reset", UsageResetsTests.early.kind);
+    Assert.isTrue(new UsageResets(2, [short, UsageResetsTests.early]).differ);
+    Assert.isFalse(new UsageResets(3, [full, UsageResetsTests.early]).differ);
+    Assert.isFalse(new UsageResets(2).differ);
+  }
+
+  @TestMethod
   public refusesACountItCannotHoldAndBlankNames(): void {
     for (const available of [0, -1, 1.5, Number.NaN])
       Assert.throws(() => new UsageResets(available), ArgumentException);
     Assert.throws(() => new UsageResets(1, [UsageResetsTests.early, UsageResetsTests.late]), ArgumentException);
     Assert.throws(() => new UsageReset(" ", null), ArgumentException);
     Assert.throws(() => new UsageReset("a", " "), ArgumentException);
+    Assert.throws(() => new UsageReset("a", null, " "), ArgumentException);
+    Assert.throws(() => new UsageReset("a", null, null, " "), ArgumentException);
     Assert.throws(() => new UsageResetParams(" ", "a1", null), ArgumentException);
     Assert.throws(() => new UsageResetParams("codex", " ", null), ArgumentException);
     Assert.throws(() => new UsageResetParams("codex", "a1", " "), ArgumentException);

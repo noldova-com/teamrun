@@ -2695,16 +2695,17 @@ export class Resources {
   public static readonly removeLabel: string = "Remove";
   public static readonly keepLabel: string = "Keep";
   public static readonly useResetLabel: string = "Use it";
-  public static readonly resetDatesLabel: string = "When each free reset ends";
+  public static readonly resetChoicesLabel: string = "Free resets";
+  public static readonly andSeparator: string = " and ";
   public static readonly noEndDateText: string = "no end date";
   public static readonly usingResetText: string = "Using your free reset…";
   public static readonly resetFailedText: string = "The reset didn't work. Try again. You won't lose a second reset.";
   public static readonly resetGoneText: string = "That reset was already used or has ended. Look at your limits first.";
   public static readonly usageResetAnswers: ReadonlyMap<string, string> = new Map([
-    [UsageResetAnswer.Used, "Done. Your limits are full again."],
-    [UsageResetAnswer.NothingToReset, "There's nothing to reset now. You still have your free reset."],
+    [UsageResetAnswer.Used, "Done. Your limits show what you have now."],
+    [UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."],
     [UsageResetAnswer.NoneLeft, "That reset was already used or has ended."],
-    [UsageResetAnswer.AlreadyUsed, "You already used this free reset."]
+    [UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."]
   ]);
   public static readonly removeQuestion: string = "Remove it? Its folder and sign-in stay on this computer.";
   public static readonly providerNameLabel: string = "Name";
@@ -4996,8 +4997,8 @@ export class Resources {
       "reply running now may fail.";
   }
 
-  public static formatUsageResets(available: number, expires: string | null): string {
-    const count = available === 1 ? "1 free reset" : `${available} free resets`;
+  public static formatUsageResets(available: number, expires: string | null, title: string | null = null): string {
+    const count = title ?? (available === 1 ? "1 free reset" : `${available} free resets`);
     return Object.isNull(expires) ? count : `${count}, use ${available === 1 ? "it" : "one"} by ${expires}`;
   }
 
@@ -5021,6 +5022,19 @@ export class Resources {
     const several = available > 1;
     const rest = !Object.isNull(left) ? ` You still have ${left} left.` : several ? ` You'll have ${available - 1} left.` : "";
     return `Use ${several ? "one" : "your"} free reset now?${rest} You can't undo this.`;
+  }
+
+  public static formatResetName(kind: string, expires: string | null): string {
+    return `${kind}, ${Object.isNull(expires) ? Resources.noEndDateText : `ends ${expires}`}`;
+  }
+
+  public static formatNamedResetQuestion(name: string, description: string | null, left: string | null): string {
+    const gives = Object.isNull(description) ? "" : ` ${description}${/[.!?]$/u.test(description) ? "" : "."}`;
+    return `Use this reset now? ${name}.${gives}${Object.isNull(left) ? "" : ` You still have ${left} left.`} You can't undo this.`;
+  }
+
+  public static formatUseReset(name: string, provider: string): string {
+    return `${Resources.useResetLabel}: ${name}, ${provider}`;
   }
 
   public static formatMoreResets(count: number): string {

@@ -6,11 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 export class UsageResetAttempt {
   public readonly key: string = crypto.randomUUID();
   public readonly resetId: string | null;
 
   public constructor(resetId: string | null) {
     this.resetId = resetId;
+  }
+
+  public isOtherThan(resetId: string | null): boolean {
+    return !Object.isNull(this.resetId) && !Object.isNull(resetId) && this.resetId !== resetId;
   }
 }

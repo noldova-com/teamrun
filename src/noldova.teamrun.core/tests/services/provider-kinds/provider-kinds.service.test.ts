@@ -380,7 +380,7 @@ export class ProviderKindsServiceTests {
     const use = (id: string | null): Promise<UsageResetAnswer> => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, id));
 
     const lost = await Assert.throwsAsync(() => use("r1"), ServiceException);
-    const given = [await use("r2"), await use("r2"), await use(null)];
+    const given = [await use(null), await use("r2"), await use(null)];
 
     Assert.areEqual(ErrorCode.ProviderError, lost.info.name);
     Assert.areEqual("The connection closed.", lost.info.message);
@@ -389,6 +389,29 @@ export class ProviderKindsServiceTests {
     Assert.areEqual("r1,r1,r1,r2,null", ids.join(","));
     Assert.areEqual(1, new Set(keys.slice(0, 3)).size);
     Assert.areEqual(3, new Set(keys).size);
+  }
+
+  @TestMethod
+  public async usesAnotherResetAfterALostAnswerOnlyWhileTheFirstOneIsStillThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const first = new UsageReset("r1", null, "5-hour reset");
+    const second = new UsageReset("r2", null);
+    const givenAsync = async (left: UsageResets | null): Promise<string> => {
+      const asks: string[] = [];
+      host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([], null, left));
+      host.adapter.useUsageResetAsync = (_given, id) => {
+        asks.push(String(id));
+        return asks.length <= 2 ? Promise.reject(new Error("The connection closed.")) : Promise.resolve(UsageResetAnswer.Used);
+      };
+      const use = (id: string): Promise<UsageResetAnswer> => host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, id));
+      await Assert.throwsAsync(() => use("r1"), ServiceException);
+      return `${await use("r2")} ${asks.join(",")} ${await use("r2")} ${asks.join(",")}`;
+    };
+
+    Assert.areEqual("Used r1,r1,r2 Used r1,r1,r2,r2", await givenAsync(new UsageResets(2, [first, second])));
+    Assert.areEqual("AlreadyUsed r1,r1 Used r1,r1,r2", await givenAsync(new UsageResets(1, [second])));
+    Assert.areEqual("AlreadyUsed r1,r1 Used r1,r1,r2", await givenAsync(null));
   }
 
   @TestMethod

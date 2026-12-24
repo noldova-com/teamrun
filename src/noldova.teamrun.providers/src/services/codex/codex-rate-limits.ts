@@ -62,7 +62,8 @@ export class CodexRateLimits {
     if (credit?.[Resources.statusField] !== Resources.availableCreditStatus || !Object.isString(id) || String.isNullOrWhitespace(id))
       return [];
     const expiresAt = UsageValues.count(credit[Resources.expiresAtField]);
-    return [new UsageReset(id, Object.isNull(expiresAt) ? null : new Date(expiresAt * Resources.millisecondsPerSecond).toISOString())];
+    return [new UsageReset(id, Object.isNull(expiresAt) ? null : new Date(expiresAt * Resources.millisecondsPerSecond).toISOString(),
+      UsageValues.text(credit[Resources.titleField]), UsageValues.text(credit[Resources.descriptionField]))];
   }
 
   private static creditsOf(credits: JsonObject): PlanWindow | null {

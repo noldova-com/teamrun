@@ -138,8 +138,8 @@ LICENSE file in the root directory of this source tree.
 
 <ng-template #resetAction let-reset>
   @if (!usingResets().has(reset.provider.id)) {
-    <button type="button" nol-button class="nol-teamrun-use-reset" [variant]="secondary" [size]="compact"
-      [attr.aria-label]="resources.formatRowAction(resources.useResetLabel, reset.provider.label)" (click)="askReset(reset)">{{ resources.useResetLabel }}</button>
+    <button type="button" nol-button class="nol-teamrun-use-reset" [variant]="secondary" [size]="compact" [attr.data-reset]="reset.resetId ?? ''"
+      [attr.aria-label]="resources.formatUseReset(reset.name, reset.provider.label)" (click)="askReset(reset)">{{ resources.useResetLabel }}</button>
   }
 </ng-template>
 
@@ -148,10 +148,10 @@ LICENSE file in the root directory of this source tree.
   @let reset = resetAsked();
   @if (reset !== null && reset.provider.id === provider.id) {
     <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.notNowLabel, provider.label)"
-      [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keepReset(provider)" (click)="keepReset(provider)">{{ resources.notNowLabel }}</button>
+      [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keepReset(reset)" (click)="keepReset(reset)">{{ resources.notNowLabel }}</button>
     <button type="button" nol-button class="nol-teamrun-confirm-reset"
       [attr.aria-label]="resources.formatRowAction(resources.useResetLabel, provider.label)" [attr.aria-describedby]="questionIdOf(provider.id)"
-      (keydown.escape)="keepReset(provider)" (click)="useReset(reset)">{{ resources.useResetLabel }}</button>
+      (keydown.escape)="keepReset(reset)" (click)="useReset(reset)">{{ resources.useResetLabel }}</button>
   } @else if (provider.id === asking()) {
     <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.keepLabel, provider.label)"
       [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keep(provider)" (click)="keep(provider)">{{ resources.keepLabel }}</button>

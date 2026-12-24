@@ -912,6 +912,7 @@ export class Resources {
   public static readonly planCountInvalid: string = "A plan window's used count and allowance are both non-negative numbers, or both unknown.";
   public static readonly balanceInvalid: string = "A plan window's balance is a non-negative number, or unknown.";
   public static readonly planWindowValueMismatch: string = "A plan window is unlimited, or reports a used percentage, a count or a balance.";
+  public static readonly fullResetTitle: string = "Full reset";
   public static readonly usageResetsInvalid: string = "A provider's usage resets are at least one, and no more are known than available.";
   public static readonly availableField: string = "available";
   public static readonly knownField: string = "known";

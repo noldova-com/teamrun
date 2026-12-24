@@ -20583,14 +20583,24 @@ export declare class UsageReset {
    * ISO 8601 time the reset expires unused, or `null` when it doesn't expire.
    */
   public readonly expiresAt: string | null;
+  /**
+   * What the provider calls the reset, such as "5-hour reset", or `null` when it doesn't say.
+   */
+  public readonly title: string | null;
+  /**
+   * What the provider says the reset gives back, or `null` when it doesn't say.
+   */
+  public readonly description: string | null;
 
   /**
    * Initializes the reset.
    * @param id The provider's id of the reset.
    * @param expiresAt When it expires, or `null`.
+   * @param title What the provider calls it, or `null`.
+   * @param description What the provider says it gives back, or `null`.
    * @throws ArgumentException when a value is blank.
    */
-  public constructor(id: string, expiresAt: string | null);
+  public constructor(id: string, expiresAt: string | null, title?: string | null, description?: string | null);
 
   /**
    * When the reset expires, in milliseconds since the epoch; infinite when it doesn't.
@@ -20598,8 +20608,13 @@ export declare class UsageReset {
   public get expiry(): number;
 
   /**
+   * The reset's kind as a person reads it: its title, or "Full reset" without one.
+   */
+  public get kind(): string;
+
+  /**
    * Reads the reset from a reader of untrusted JSON.
-   * @param reader The reader, with `id` and the nullable `expiresAt`.
+   * @param reader The reader, with `id` and the nullable `expiresAt`, `title` and `description`.
    * @returns The reset.
    * @throws JsonException when a field is missing or invalid.
    */
@@ -20637,6 +20652,11 @@ export declare class UsageResets {
    * The known reset that expires first, or `null` when none is known.
    */
   public get next(): UsageReset | null;
+
+  /**
+   * Whether those the provider described are of more than one kind.
+   */
+  public get differ(): boolean;
 
   /**
    * Reads the resets from untrusted JSON.

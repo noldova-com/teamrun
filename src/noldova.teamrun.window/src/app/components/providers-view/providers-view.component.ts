@@ -49,8 +49,8 @@ import { ProviderInstallLine } from "../../models/provider-install-line";
 import { ProviderListGroup } from "../../models/provider-list-group";
 import { ProviderTerminalLine } from "../../models/provider-terminal-line";
 import type { ProviderRow } from "../../models/provider-row";
+import type { ResetChoice } from "../../models/reset-choice";
 import { ResetNote } from "../../models/reset-note";
-import type { ResetOffer } from "../../models/reset-offer";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
@@ -150,7 +150,7 @@ export class ProvidersViewComponent {
   protected readonly addKind: WritableSignal<string | null> = signal(null);
   protected readonly chooseFolder: () => Promise<string | null> = () => this.context.chooseFolderAsync();
   protected readonly asking: WritableSignal<string | null> = signal(null);
-  protected readonly resetAsked: WritableSignal<ResetOffer | null> = signal(null);
+  protected readonly resetAsked: WritableSignal<ResetChoice | null> = signal(null);
   protected readonly asked: Signal<string | null> = computed(() => this.resetAsked()?.provider.id ?? this.asking());
   protected readonly usingResets: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly resetNotes: WritableSignal<ReadonlyMap<string, ResetNote>> = signal(new Map());
@@ -377,19 +377,19 @@ export class ProvidersViewComponent {
     afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-row-menu"), { injector: this.injector });
   }
 
-  protected askReset(reset: ResetOffer): void {
+  protected askReset(reset: ResetChoice): void {
     this.asking.set(null);
     this.resetAsked.set(reset);
     this.noteReset(reset.provider.id, null);
     afterNextRender(() => this.focusIn(reset.provider.id, ".nol-teamrun-keep"), { injector: this.injector });
   }
 
-  protected keepReset(provider: Provider): void {
+  protected keepReset({ provider, resetId }: ResetChoice): void {
     this.resetAsked.set(null);
-    afterNextRender(() => this.focusIn(provider.id, ".nol-teamrun-use-reset"), { injector: this.injector });
+    afterNextRender(() => this.focusIn(provider.id, `.nol-teamrun-use-reset[data-reset="${CSS.escape(resetId ?? "")}"]`), { injector: this.injector });
   }
 
-  protected async useReset({ provider, resetId }: ResetOffer): Promise<void> {
+  protected async useReset({ provider, resetId }: ResetChoice): Promise<void> {
     this.resetAsked.set(null);
     this.usingResets.update(t => new Set(t).add(provider.id));
     this.noteReset(provider.id, new ResetNote(Resources.usingResetText));

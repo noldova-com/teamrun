@@ -226,17 +226,21 @@ export class ProviderKindsService implements IProviderKindsService {
     const running = this.resetUses.get(provider.id);
     if (!Object.isUndefined(running))
       return running;
-    const attempt = this.resetAttempts.get(provider.id) ?? new UsageResetAttempt(params.resetId);
-    const done = this.useResetAsync(params, provider, attempt, t => this.registry.usingAsync(adapter, () => use(provider, t.resetId, t.key)))
+    const done = this.useResetAsync(params, provider, t => this.registry.usingAsync(adapter, () => use(provider, t.resetId, t.key)))
       .finally(() => this.resetUses.delete(provider.id));
     this.resetUses.set(provider.id, done);
     return done;
   }
 
-  private async useResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,
+  private async useResetAsync(params: UsageResetParams, provider: Provider,
     ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
-    this.resetAttempts.set(provider.id, attempt);
-    const answer = await this.askResetAsync(params, provider, attempt, ask);
+    const lost = this.resetAttempts.get(provider.id);
+    const isOther = lost?.isOtherThan(params.resetId) ?? false;
+    const wasUsed = isOther && !(await this.readPlanUsageAsync(params))?.resets?.known.some(t => t.id === lost?.resetId);
+    const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId) : lost;
+    if (!wasUsed)
+      this.resetAttempts.set(provider.id, attempt);
+    const answer = wasUsed ? UsageResetAnswer.AlreadyUsed : await this.askResetAsync(params, provider, attempt, ask);
     this.resetAttempts.delete(provider.id);
     if (answer === UsageResetAnswer.Used || answer === UsageResetAnswer.AlreadyUsed)
       await this.planUsage.forgetLimitAsync(provider.id)
