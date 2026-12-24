@@ -17,7 +17,7 @@ export class LoggedSaveTests {
   @TestData("SELECT count(*) AS count FROM owedReclaims WHERE work = 'x'", "SELECT owedReclaims")
   @TestData("DELETE FROM drafts", "DELETE drafts")
   @TestData("VACUUM INTO '/Users/ann/copy'", "VACUUM")
-  @TestData("COMMIT", "COMMIT")
+  @TestData("COMMIT", "a change")
   public namesOnlyTheVerbAndTheTableOfTheStatementItRanLast(statement: string, expected: string): void {
     const save = new LoggedSave(0);
     const unnamed = save.name;
@@ -25,6 +25,20 @@ export class LoggedSaveTests {
     save.run(statement);
 
     Assert.areEqual(["a change", expected].join(), [unnamed, save.name].join());
+  }
+
+  @TestMethod
+  public keepsTheNameOfItsLastChangeThroughLaterReadsAndTheEndOfItsTransaction(): void {
+    const save = new LoggedSave(0);
+    const names: string[] = [];
+
+    for (const statement of ["BEGIN IMMEDIATE", "SELECT id FROM chats", "INSERT INTO teammates (id) VALUES (?)", "UPDATE chats SET title = ?",
+      "SELECT id FROM messages", "COMMIT"]) {
+      save.run(statement);
+      names.push(save.name);
+    }
+
+    Assert.areEqual(["a change", "SELECT chats", "INSERT teammates", "UPDATE chats", "UPDATE chats", "UPDATE chats"].join(), names.join());
   }
 
   @TestMethod

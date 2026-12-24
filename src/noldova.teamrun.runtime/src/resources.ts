@@ -180,6 +180,8 @@ export class Resources {
   public static readonly diskRetryPause: number = 1_000;
   public static readonly longSaveDelay: number = 1_000;
   public static readonly unnamedSave: string = "a change";
+  public static readonly changePattern: RegExp = /^\s*(?:ALTER|CREATE|DELETE|DROP|INSERT|REPLACE|UPDATE)\b/i;
+  public static readonly transactionPattern: RegExp = /^\s*(?:BEGIN|COMMIT|END|RELEASE|ROLLBACK|SAVEPOINT)\b/i;
   public static readonly statementNamePattern: RegExp = /^\s*(?=(\w+))(?:[\s\S]*?\b(?:INTO|FROM|UPDATE|TABLE)\s+(\w+))?[\s\S]*$/;
   public static readonly statementNameReplacement: string = "$1 $2";
   public static readonly saveSteps: Readonly<Record<SaveStep, string>> = {

@@ -17,6 +17,7 @@ export class LoggedSave {
   private longestValue: SaveStep = SaveStep.Turn;
   private longestTime: number = 0;
   private statement: string | null;
+  private hasChanged: boolean = false;
 
   public readonly begun: number;
 
@@ -54,7 +55,11 @@ export class LoggedSave {
   }
 
   public run(statement: string): void {
+    const isChange = Resources.changePattern.test(statement);
+    if (!isChange && (this.hasChanged || Resources.transactionPattern.test(statement)))
+      return;
     this.statement = statement;
+    this.hasChanged = isChange;
   }
 
   public measure(now: number): number {

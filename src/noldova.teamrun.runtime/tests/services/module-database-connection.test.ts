@@ -211,16 +211,28 @@ export class ModuleDatabaseConnectionTests {
     await passAsync(Resources.diskRetryPause);
     await passAsync(Resources.diskRetryPause);
     await refused;
+    database.backgroundSaves.failures = 3;
+    const transaction = connection.runInTransactionAsync(async t => {
+      await t.executeAsync(new SqlQuery("INSERT INTO notes (id) VALUES (3)"));
+      await t.executeAsync(new SqlQuery("UPDATE notes SET id = 4 WHERE id = 3"));
+      await t.queryAsync(new SqlQuery("SELECT id FROM notes"));
+    });
+    await passAsync(Resources.diskRetryPause);
+    await passAsync(Resources.diskRetryPause);
+    await transaction;
 
     Assert.areEqual([
       "A save takes long: INSERT notes, waiting for the database's log to start anew for 1000 ms, 1000 ms in all; the turn is with no other; "
         + "last error: none; other saves waiting: 0.",
       "The long save is done: INSERT notes, 1000 ms in all; its longest step was waiting for the database's log to start anew, 1000 ms.",
       "A save takes long: SELECT notes, writing for 1000 ms, 1000 ms in all; the turn is with no other; last error: none; other saves waiting: 1.",
-      "The long save is done: COMMIT, 1000 ms in all; its longest step was writing, 1000 ms.",
+      "The long save is done: SELECT notes, 1000 ms in all; its longest step was writing, 1000 ms.",
       "A save takes long: DELETE notes, waiting for the disk to flush it for 1000 ms, 1000 ms in all; the turn is with no other; "
         + "last error: Error; other saves waiting: 0.",
-      "The long save is done: DELETE notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms."
+      "The long save is done: DELETE notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms.",
+      "A save takes long: UPDATE notes, waiting for the disk to flush it for 1000 ms, 1000 ms in all; the turn is with no other; "
+        + "last error: Error; other saves waiting: 0.",
+      "The long save is done: UPDATE notes, 2000 ms in all; its longest step was waiting for the disk to flush it, 2000 ms."
     ].join("\n"), log.lines.join("\n"));
   }
 

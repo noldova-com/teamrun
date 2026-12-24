@@ -4300,7 +4300,7 @@ export declare class LoggedSave {
   public get longestMilliseconds(): number;
 
   /**
-   * The verb and the table of the statement it ran last, such as `UPDATE messages`; never a value.
+   * The verb and the table of its last change, such as `UPDATE messages`, or of its last read while it has changed nothing; never a value.
    */
   public get name(): string;
 
@@ -4312,7 +4312,7 @@ export declare class LoggedSave {
   public enter(step: SaveStep, now: number): void;
 
   /**
-   * Notes the statement it runs.
+   * Notes the statement it runs. One that only begins or ends a transaction doesn't name the save, nor does a read after a change.
    * @param statement The statement's text.
    */
   public run(statement: string): void;
