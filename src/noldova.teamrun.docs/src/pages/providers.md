@@ -77,8 +77,7 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 ### Using a free reset
 
 Sometimes Codex gives you a free reset.
-A full reset gives you back all your Codex limits, and a 5-hour reset only the 5-hour limit.
-TeamRun shows each reset with the name Codex gives it.
+TeamRun shows each reset with the name Codex gives it, or as "Full reset" when Codex gives none.
 TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check every provider again**.
 
 ![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
@@ -88,12 +87,12 @@ TeamRun asks first, because you can't undo it.
 The question says which reset it is, when it ends and what Codex says it gives back.
 If none of your limits is used up, it also tells you how much you still have.
 
-![The row asking whether to use the free reset now, with Not now and Use it](/screenshots/providers-full-reset-asked.png)
+![The row asking whether to use the free reset now, with Cancel and Use it](/screenshots/providers-full-reset-asked.png)
 
 With several free resets, press their text to see each one, and press **Use it** next to the one you want.
 If they're all of the same kind, you can also press **Use it** without opening the list; TeamRun then uses the one that ends first.
 
-![A Codex row with a 5-hour reset and a full reset, each with its own Use it button](/screenshots/providers-two-resets.png)
+![A Codex row with two free resets, each with its own Use it button](/screenshots/providers-two-resets.png)
 
 If the reset didn't work, try again.
 You won't lose a second reset.

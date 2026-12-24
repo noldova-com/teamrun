@@ -68,11 +68,11 @@ describe("the providers page's full reset docs shots", () => {
     await DocsShot.takeAsync("providers-full-reset-asked", part);
   });
 
-  it("shows a Codex row with two kinds of resets to choose from, in light and dark", async () => {
+  it("shows a Codex row with two resets to choose from, in light and dark", async () => {
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-use-reset")).toHaveLength(1));
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "p1", usage.windows, new Date(at + 1).toISOString(), null, true, usage.usedUpUntil, null,
-      new UsageResets(2, [new UsageReset("r1", new Date(at + 72 * hour).toISOString(), "5-hour reset", "Resets your 5-hour limit."),
-        new UsageReset("r2", new Date(at + 240 * hour).toISOString(), "Full reset", "Resets your 5-hour and weekly limits.")])).toJson());
+      new UsageResets(2, [new UsageReset("r1", new Date(at + 72 * hour).toISOString()),
+        new UsageReset("r2", new Date(at + 240 * hour).toISOString())])).toJson());
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-resets-toggle")).toHaveLength(1));
     element().querySelector<HTMLButtonElement>(".nol-teamrun-resets-toggle")?.click();
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-use-reset")).toHaveLength(2));

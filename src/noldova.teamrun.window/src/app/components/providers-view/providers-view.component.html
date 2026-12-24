@@ -147,8 +147,8 @@ LICENSE file in the root directory of this source tree.
   @let provider = row.provider;
   @let reset = resetAsked();
   @if (reset !== null && reset.provider.id === provider.id) {
-    <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.notNowLabel, provider.label)"
-      [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keepReset(reset)" (click)="keepReset(reset)">{{ resources.notNowLabel }}</button>
+    <button type="button" nol-button class="nol-teamrun-keep" [variant]="text" [attr.aria-label]="resources.formatRowAction(resources.cancelLabel, provider.label)"
+      [attr.aria-describedby]="questionIdOf(provider.id)" (keydown.escape)="keepReset(reset)" (click)="keepReset(reset)">{{ resources.cancelLabel }}</button>
     <button type="button" nol-button class="nol-teamrun-confirm-reset"
       [attr.aria-label]="resources.formatRowAction(resources.useResetLabel, provider.label)" [attr.aria-describedby]="questionIdOf(provider.id)"
       (keydown.escape)="keepReset(reset)" (click)="useReset(reset)">{{ resources.useResetLabel }}</button>

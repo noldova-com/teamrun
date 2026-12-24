@@ -1698,7 +1698,7 @@ describe("ProvidersViewComponent", () => {
       await settle();
     };
 
-    it("asks before it uses one, in the provider's row, without the look of a removal, and uses none on Not now", async () => {
+    it("asks before it uses one, in the provider's row, without the look of a removal, and uses none on Cancel", async () => {
       await withReset(() => UsageResetAnswer.Used);
       expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), button(".nol-teamrun-use-reset", row("Work")).getAttribute("aria-label")])
         .toEqual([["1 free reset, use it by Dec 25"], ["Use it"], "Use it: Full reset, ends Dec 25, Work"]);
@@ -1708,7 +1708,7 @@ describe("ProvidersViewComponent", () => {
 
       expect(texts(".nol-teamrun-question", row("Work")))
         .toEqual(["Use this reset now? Full reset, ends Dec 25. You can't undo this."]);
-      expect([row("Work").classList.contains("nol-teamrun-asking"), texts(".nol-teamrun-menu-cell button", row("Work"))]).toEqual([false, ["Not now", "Use it"]]);
+      expect([row("Work").classList.contains("nol-teamrun-asking"), texts(".nol-teamrun-menu-cell button", row("Work"))]).toEqual([false, ["Cancel", "Use it"]]);
       expect(button(".nol-teamrun-confirm-reset", row("Work")).getAttribute("aria-describedby")).toBe(row("Work").querySelector(".nol-teamrun-question")?.id);
       expect(document.activeElement).toBe(button(".nol-teamrun-keep", row("Work")));
 
