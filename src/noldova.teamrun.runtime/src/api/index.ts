@@ -7,6 +7,7 @@
  */
 
 export { ChangeGuard } from "../enums/change-guard.js";
+export { SaveStep } from "../enums/save-step.js";
 export { RuntimeException } from "../exceptions/runtime.exception.js";
 export { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 export { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
@@ -40,6 +41,7 @@ export type { IWorkContext } from "../interfaces/i-work-context.js";
 export { Resources } from "../resources.js";
 export { ChangeView } from "../models/change-view.js";
 export { GitHubRepositoryQuery } from "../models/github-repository-query.js";
+export { LoggedSave } from "../models/logged-save.js";
 export { PermissionTitle } from "../models/permission-title.js";
 export { SharedMcpSavedSignIn } from "../models/shared-mcp-saved-sign-in.js";
 export { TeamRunChange } from "../models/teamrun-change.js";
@@ -81,6 +83,7 @@ export { ProviderCreateMethod } from "../services/provider-create-method.js";
 export { ProviderUpdateMethod } from "../services/provider-update-method.js";
 export { DiskWaitNotice } from "../services/disk-wait-notice.js";
 export { DiskWaits } from "../services/disk-waits.js";
+export { SaveLog } from "../services/save-log.js";
 export { ModuleDatabaseConnection } from "../services/module-database-connection.js";
 export { ModuleDatabaseSession } from "../services/module-database-session.js";
 export { ModuleDatabaseTransaction } from "../services/module-database-transaction.js";

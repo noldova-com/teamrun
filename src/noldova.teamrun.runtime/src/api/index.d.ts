@@ -65,6 +65,7 @@ import type {
   IEventListener,
   IEventSink,
   ILastingWorkSource,
+  IClock,
   ILog,
   IOpenedFile,
   IOrganizationService,
@@ -1719,6 +1720,8 @@ export declare class Resources {
   public static readonly diskWaitNoticeDelay: number;
   /** How long TeamRun waits before it asks the disk again after a failure, in milliseconds. */
   public static readonly diskRetryPause: number;
+  /** How long a save may take before the log names it, in milliseconds. */
+  public static readonly longSaveDelay: number;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -4241,6 +4244,159 @@ export declare class DiskWaits {
 }
 
 /**
+ * What a save is doing.
+ */
+export declare enum SaveStep {
+  /**
+   * It waits for its turn, since another piece of work has the database.
+   */
+  Turn = "Turn",
+
+  /**
+   * It has its turn and waits until the database's log has started anew.
+   */
+  LogRestart = "LogRestart",
+
+  /**
+   * It has its turn and runs its statements.
+   */
+  Write = "Write",
+
+  /**
+   * Its change is in the database, and it waits for the disk.
+   */
+  Flush = "Flush"
+}
+
+/**
+ * A piece of work with the database, with the step it is in, for the log.
+ */
+export declare class LoggedSave {
+  /**
+   * When it was asked for.
+   */
+  public readonly begun: number;
+
+  /**
+   * Initializes a save that waits for its turn.
+   * @param now The time.
+   * @param statement Its statement, if it has only one.
+   */
+  public constructor(now: number, statement?: string | null);
+
+  /**
+   * The step it is in.
+   */
+  public get step(): SaveStep;
+
+  /**
+   * The step that took longest of those it has left.
+   */
+  public get longestStep(): SaveStep;
+
+  /**
+   * How long that step took.
+   */
+  public get longestMilliseconds(): number;
+
+  /**
+   * The statement that names it, or null before it ran one.
+   */
+  public get statement(): string | null;
+
+  /**
+   * The verb and the table of its last change, such as `UPDATE messages`, or of its last read while it has changed nothing; never a value.
+   */
+  public get name(): string;
+
+  /**
+   * Leaves the step it is in for another one.
+   * @param step The next step.
+   * @param now The time.
+   */
+  public enter(step: SaveStep, now: number): void;
+
+  /**
+   * Notes the statement it runs. One that only begins or ends a transaction doesn't name the save, nor does a read after a change.
+   * @param statement The statement's text.
+   */
+  public run(statement: string): void;
+
+  /**
+   * Measures it from its start.
+   * @param now The time.
+   * @returns How long it has taken so far.
+   */
+  public measure(now: number): number;
+
+  /**
+   * Measures the step it is in.
+   * @param now The time.
+   * @returns How long the step has taken so far.
+   */
+  public measureStep(now: number): number;
+}
+
+/**
+ * Writes into the log what a save that takes longer than `Resources.longSaveDelay` waits for, and once more when it is done. While one is named,
+ * the saves behind it are only counted.
+ */
+export declare class SaveLog {
+  /**
+   * Initializes the log of the saves.
+   * @param log Takes the lines; by default none are written.
+   * @param timer Times when a save has become long.
+   * @param clock Times the saves and their steps.
+   */
+  public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock);
+
+  /**
+   * The statement that names the work that has the database, or null while none has it or it ran none yet.
+   */
+  public get statement(): string | null;
+
+  /**
+   * Follows a save until it has ended.
+   * @param statement The save's statement, if it has only one.
+   * @param work Does the save.
+   * @returns The save's own result.
+   */
+  public followAsync<T>(statement: string | null, work: (save: LoggedSave) => Promise<T>): Promise<T>;
+
+  /**
+   * Notes who has the database while a piece of work has its turn.
+   * @param save The save that has it, or null for any other work, such as a read.
+   * @param work The work.
+   * @returns The work's own result.
+   */
+  public holdAsync<T>(save: LoggedSave | null, work: () => Promise<T>): Promise<T>;
+
+  /**
+   * Notes the step a save has come to.
+   * @param step The step.
+   * @param save The save; by default the work that has the database.
+   */
+  public enter(step: SaveStep, save?: LoggedSave | null): void;
+
+  /**
+   * Notes the statement that runs now.
+   * @param statement The statement's text, of which the log shows only the verb and the table.
+   */
+  public noteStatement(statement: string): void;
+
+  /**
+   * Keeps the kind of a failed flush, until a flush succeeds.
+   * @param error The failure.
+   */
+  public noteFailure(error: unknown): void;
+
+  /**
+   * Forgets the last failure, since the disk took a flush.
+   */
+  public noteFlushed(): void;
+}
+
+/**
  * The chat engine's SQL connection over the module's database.
  * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
@@ -4255,8 +4411,9 @@ export declare class ModuleDatabaseConnection extends SqlConnection {
    * @param dataSource The data source it names.
    * @param database The module's database.
    * @param waits Follows the changes that wait for the disk, and asks it again when it fails; by default without a notice.
+   * @param log Follows each save for the log; by default without lines.
    */
-  public constructor(dataSource: DataSource, database: IModuleDatabase, waits?: DiskWaits);
+  public constructor(dataSource: DataSource, database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog);
 
   /**
    * The SQLite dialect.
@@ -4308,8 +4465,9 @@ export declare class ModuleDatabaseSession extends SqlSession {
   /**
    * Initializes the session.
    * @param database The module's database.
+   * @param log Told of each statement; by default none.
    */
-  public constructor(database: IModuleDatabase);
+  public constructor(database: IModuleDatabase, log?: SaveLog | null);
 
   /**
    * How many rows the database's connection has changed since it opened, to tell whether a piece of work changed any.
@@ -4357,8 +4515,9 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
    * Initializes the provider.
    * @param database The module's database.
    * @param waits What its connections follow their waits for the disk with; by default without a notice.
+   * @param log What its connections follow their saves with for the log; by default without lines.
    */
-  public constructor(database: IModuleDatabase, waits?: DiskWaits);
+  public constructor(database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog);
 
   /**
    * Opens a connection over the module's database.
