@@ -77,6 +77,27 @@ export class DamagedStepsTests {
   }
 
   @TestMethod
+  @TestData("Running", "UPDATE messages SET json = json_set(json, '$.details[1].text', 'The sec')")
+  @TestData("AwaitingApproval", "UPDATE messages SET json = json_set(json, '$.details[1].text', 'The sec')")
+  @TestData("Damaged", "UPDATE messages SET json = json_set(json, '$.details[1].text', 'The sec')")
+  @TestData("Running", "INSERT INTO openReplySteps (messageId, position, json, updatedAt) "
+    + "SELECT id, 1, json_set(json, '$.text', 'The sec'), 't' FROM (SELECT id, json_extract(json, '$.details[1]') AS json FROM messages)")
+  public async bringsNoStepBackFromAReplyThatHadNotEndedInTheOlderBackup(status: string, write: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await DamagedStepsTests.addAsync(host);
+    const older = await DamagedStepsTests.copyAsync(host);
+    DamagedStepsTests.change(older, write);
+    DamagedStepsTests.change(older, "UPDATE messages SET json = json_set(json, '$.status', ?1)", status);
+    await DamagedStepsTests.runAsync(host, DamagedStepsTests.damageText);
+
+    const missing = DamagedStepsTests.listMissing(host, older);
+    await DamagedStepsTests.repairAsync(host, older);
+
+    Assert.areEqual(0, missing.length);
+    Assert.areEqual(Resources.storedStepUnreadable, (await host.messages.findAsync("reply-1"))?.details[1]?.text);
+  }
+
+  @TestMethod
   public async readsTheStepFromABackupFromBeforeTheMigration(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const reply = await DamagedStepsTests.addAsync(host);

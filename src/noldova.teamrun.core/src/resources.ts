@@ -792,6 +792,7 @@ export class Resources {
   public static readonly isOpenReply: string =
     `status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}')`;
   public static readonly openMessageStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
+  public static readonly endedMessageStatuses: readonly MessageStatus[] = Object.values(MessageStatus).filter(t => !Resources.openMessageStatuses.includes(t));
   public static readonly isUnsentAnswer: string = `status = '${ApprovalStatus.Approved}' AND json_extract(json, '$.payload.answerUnsent') = 1`;
   public static readonly createHistoryIndexes: readonly string[] = [
     `CREATE INDEX IX_messages_chatId_sequence_open ON messages (chatId, sequence) WHERE ${Resources.isOpenReply}`,

@@ -10,6 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { IStoredContentSource } from "../../interfaces/i-stored-content-source.js";
 import type { PreparedContent } from "../../models/prepared-content.js";
@@ -46,9 +47,12 @@ export class BackupContents implements IStoredContentSource {
   }
 
   public readStep(messageId: string, place: number): JsonValue | null {
-    const row = this.database.prepare(Resources.selectOneMessageJson).get(messageId);
+    const json = String(this.database.prepare(Resources.selectOneMessageJson).get(messageId)?.[Resources.jsonColumn]);
+    const status = StoredValues.fieldOf(StoredValues.messageOf(json), ProtocolResources.statusField);
+    if (!Resources.endedMessageStatuses.some(t => t === status))
+      return null;
     const open = this.tables.has(Resources.openReplyStepsTable) ? this.database.prepare(Resources.selectOneStepJson).get(messageId, place) : undefined;
-    const [step] = Object.isUndefined(open) ? StoredValues.stepsOf(String(row?.[Resources.jsonColumn])).slice(place)
+    const [step] = Object.isUndefined(open) ? StoredValues.stepsOf(json).slice(place)
       : StoredValues.stepsOf(Resources.formatOnlyStep(String(open[Resources.jsonColumn])));
     if (Object.isUndefined(step))
       return null;

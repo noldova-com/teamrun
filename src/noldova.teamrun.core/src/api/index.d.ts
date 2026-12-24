@@ -5289,6 +5289,8 @@ export declare class Resources {
   public static readonly isOpenReply: string;
   /** The statuses of a reply still under way, whose stored values stay in its message until it settles. */
   public static readonly openMessageStatuses: readonly MessageStatus[];
+  /** The statuses of a message that has ended, so its steps don't change any more. */
+  public static readonly endedMessageStatuses: readonly MessageStatus[];
   /** Whether an approval is an approved question whose answer hasn't reached its provider. */
   public static readonly isUnsentAnswer: string;
   /**
@@ -11731,7 +11733,8 @@ export interface IStoredContentSource {
    * Reads a step.
    * @param messageId The id of its message.
    * @param place Its place among the message's steps, from 0.
-   * @returns The step as JSON with its stored values put back, or `null` when the source doesn't hold it or can't read all of it.
+   * @returns The step as JSON with its stored values put back, or `null` when the source doesn't hold it, can't read all of it, or holds the message
+   * from before it ended, when the step may have been half written.
    * @throws Whatever the read throws; an error SQLite gives for a damaged database counts as a step that can't be read.
    */
   readStep(messageId: string, place: number): JsonValue | null;
