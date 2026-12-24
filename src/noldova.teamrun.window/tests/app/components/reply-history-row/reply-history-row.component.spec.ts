@@ -42,6 +42,7 @@ import { PlanFold } from "../../../fixtures/plan-fold.fixture";
 import { PlanHeader } from "../../../fixtures/plan-header.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
+import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
 import { TooLargeNoteCase } from "../../../fixtures/too-large-note-case.fixture";
@@ -176,7 +177,7 @@ describe("ReplyHistoryRowComponent", () => {
     expect(open).not.toBe(panel);
   });
 
-  it("gives a reply's steps in the Activity panel the kit's height and gap of a row", async () => {
+  it("gives a reply's steps in the Activity panel the kit's height and gap of a row, and the gap to a row, so no click there is lost", async () => {
     const reply = running(3);
     AppearanceFixture.apply();
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
@@ -184,12 +185,15 @@ describe("ReplyHistoryRowComponent", () => {
     element().style.setProperty("--nol-row-height", "30px");
     element().style.setProperty("--nol-row-gap", "5px");
     await Wait.until(() => expect(element().querySelectorAll("button.call-row")).toHaveLength(3));
-    const rows = [...element().querySelectorAll("button.call-row")].map(t => t.getBoundingClientRect());
+    const buttons = [...element().querySelectorAll("button.call-row")];
+    const rows = buttons.map(t => t.getBoundingClientRect());
 
     rows.forEach((t, index) => {
       AppearanceFixture.expectPixels(t.height, 30);
       AppearanceFixture.expectPixels(t.top - Required.of(rows[0]).top, index * 35);
     });
+    for (const [index, button] of buttons.slice(1).entries())
+      RowSize.expectGapAnswers(Required.of(buttons[index]), button);
   });
 
   it.each([
