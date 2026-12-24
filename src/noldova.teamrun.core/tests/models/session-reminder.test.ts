@@ -21,6 +21,24 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  public staysCancelledThroughReportsAndRunsAndReadsOneStoredBeforeItCouldBeCancelled(): void {
+    const cancelled = SessionReminderTests.reminder(true).cancelled();
+    const { cancelled: _, ...earlier } = SessionReminderTests.reminder().toJson();
+    const stored = SessionReminder.fromJson(JSON.parse(JSON.stringify(cancelled.toJson())));
+
+    Assert.areEqual("true,true,true,true,false", [stored, cancelled.missed(), cancelled.replacedBy(SessionReminderTests.reminder(true, true, 900), 0),
+      cancelled.nextRun(0), SessionReminder.fromJson(earlier)].map(t => t?.isCancelled).join(","));
+  }
+
+  @TestMethod
+  public knowsItsPromptAlsoWhenOnlyItsStartIsKnown(): void {
+    const start = "x".repeat(1_000);
+
+    Assert.areEqual("true,false,true", [SessionReminderTests.reminder().asks(" Check the runs\n"), SessionReminderTests.reminder().asks("Check the runs now"),
+      SessionReminderTests.reminder(false, true, 500, start).asks(`${start} and more`)].join(","));
+  }
+
+  @TestMethod
   @TestData("one-time, due after the session opened", false, true, 500, 100, "s-1", true)
   @TestData("one-time, due before the session opened", false, true, 500, 600, "s-1", false)
   @TestData("not restored, set in the open session", false, false, 500, 100, "s-1", true)

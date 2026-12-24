@@ -264,6 +264,19 @@ To hide finished tasks and keep them, turn off **Show finished tasks** in Settin
 
 ![The Background tasks panel: under Running a task named Run the browser tests by what it's for, then npm run dev, named by its command, and below them npm run build under Finished, with a green check](/screenshots/approving-background-tasks.png)
 
+### Reminders that wait
+
+A Claude teammate can set itself a [reminder](messages.md#reminders).
+Until it's due, it shows under **Reminders** in the same panel, with the teammate, the time and whether it repeats, the next one first.
+Choose a reminder to read all of it and how often it repeats.
+
+**Cancel**, the cross at its end, removes a reminder at once, without a question, and it never starts a reply, also after a restart.
+The teammate isn't told, so tell it when it should know.
+
+![The Background tasks panel: under Reminders three that wait, the first one open with its whole text and Repeats every 30 minutes, each with the teammate, the time and a cross](/screenshots/approving-reminders.png)
+
+### The count in a reply's header
+
 A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
 TeamRun's own sub-agents still running after the reply count there too.
 The count stands at the end of the row while the reply works and stays there once the reply ends, until the last of that work ends.

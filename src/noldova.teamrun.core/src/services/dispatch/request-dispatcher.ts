@@ -464,6 +464,7 @@ export class RequestDispatcher {
         await this.chats.removeMemberAsync(params);
         this.tasks?.stopTeammate(params.teammateId, params.chatId);
         this.engine.forgetTeammate(params.teammateId, params.chatId);
+        this.publish(new Event(EventName.RemindersChanged, (await this.engine.listRemindersAsync(new ChatIdParams(params.chatId))).toJson()));
         this.engine.cancelCommandLaunches(params.chatId);
         return null;
       }

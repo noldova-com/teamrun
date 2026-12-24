@@ -9,7 +9,7 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { BackgroundTask, BackgroundTaskStatus, MethodName } from "@noldova/teamrun.protocol";
+import { BackgroundTask, BackgroundTaskStatus, ChatReminder, ChatRemindersPayload, Harness, MethodName, Teammate } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
@@ -18,6 +18,7 @@ import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ReminderStoreService } from "../../src/app/services/reminder-store.service";
 
 describe("the approving page's Background tasks docs shot", () => {
   const now = Date.parse(SampleData.timestamp);
@@ -49,6 +50,7 @@ describe("the approving page's Background tasks docs shot", () => {
 
   afterEach(() => {
     ChatStoreService.release(context);
+    ReminderStoreService.release(context);
     AppearanceFixture.reset();
     vi.useRealTimers();
   });
@@ -70,6 +72,27 @@ describe("the approving page's Background tasks docs shot", () => {
     await Wait.until(() => expect(host.textContent).toContain("Listening on http://localhost:5173"));
     expect(host.querySelectorAll(".nol-tool-call-cancel")).toHaveLength(1);
     await DocsShot.takeAsync("approving-left-program", host);
+  });
+
+  it("shows the reminders that wait between the running and the finished tasks, one of them open, in light and dark", async () => {
+    const due = (days: number, hour: number, minute: number): string => new Date(2026, 6, 7 + days, hour, minute).toISOString();
+    vi.setSystemTime(new Date(2026, 6, 7, 8, 5));
+    const teammates = [new Teammate("a1", "Reviewer", null, "a1", Harness.Provider, null, null, "t", "t"), new Teammate("a2", "Developer", null, "a1", Harness.Provider, null, null, "t", "t")];
+    context.answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()));
+    context.answer(MethodName.ReminderList, () => new ChatRemindersPayload(SampleData.conversation.id, [
+      new ChatReminder("r1", SampleData.conversation.id, "a1", "claude",
+        "Look at the checks of the pull request again and tell me when they pass or fail. If one fails, read its log first and say in one line what broke.",
+        due(0, 8, 30), "*/30 * * * *", true),
+      new ChatReminder("r2", SampleData.conversation.id, "a2", "claude", "Check that the new version is out", due(1, 9, 15), "15 9 8 7 *", false),
+      new ChatReminder("r3", SampleData.conversation.id, "a2", "claude", "Write the summary of the week", due(3, 17, 0), "0 17 10 7 *", false)]).toJson());
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(host.querySelectorAll(".reminder-title")).toHaveLength(3));
+    await Wait.until(() => expect(host.querySelectorAll(".tasks-running .nol-tool-call-title")).toHaveLength(2));
+    host.querySelector<HTMLButtonElement>(".reminder-toggle")!.click();
+    await Wait.until(() => expect(host.textContent).toContain("Repeats every 30 minutes"));
+    await DocsShot.takeAsync("approving-reminders", host);
   });
 
   it("shows a running task named by what it's for beside one named by its command, above a finished one, in light and dark", async () => {
