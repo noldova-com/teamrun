@@ -24,6 +24,7 @@ import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 import { Wait } from "./wait.fixture.js";
 
 export class UrgentChats implements AsyncDisposable {
+  private static readonly SENDER_TEXT: string = "hold the release";
   private readonly codex: CodexTestHost;
   private readonly data: TemporaryDirectory;
   private readonly context: DatabaseContext;
@@ -55,14 +56,19 @@ export class UrgentChats implements AsyncDisposable {
       new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
   }
 
-  public static async createAsync(reader: IProviderAdapter | null): Promise<UrgentChats> {
+  public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false): Promise<UrgentChats> {
     const codex = new CodexTestHost();
     const adapter = codex.createAdapter();
     const requests: TurnRequest[] = [];
     const runTurn = adapter.runTurn.bind(adapter);
-    adapter.runTurn = (request, listener, signal) => {
+    const readerBegun = Promise.withResolvers<void>();
+    adapter.runTurn = async (request, listener, signal) => {
+      if (UrgentChats.isSender(request) && readerBeginsFirst)
+        await readerBegun.promise;
       requests.push(request);
-      return runTurn(request, listener, signal);
+      if (!UrgentChats.isSender(request))
+        readerBegun.resolve();
+      return await runTurn(request, listener, signal);
     };
     const registry = new ProviderKindRegistry();
     registry.register(adapter);
@@ -75,16 +81,18 @@ export class UrgentChats implements AsyncDisposable {
   }
 
   public async startAsync(): Promise<void> {
-    await this.stepAsync("sending the first message to Other", () => this.writeAsync("Other", "hold the release"));
+    await this.stepAsync("sending the first message to Other", () => this.writeAsync("Other", UrgentChats.SENDER_TEXT));
     await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", "hold the build"));
     await this.untilAsync("both replies", async () => (await this.repliesAsync("Other")).concat(await this.repliesAsync("Home")).filter(t => t.details.length > 0).length === 2);
   }
 
   public async sendUrgentAsync(text: string): Promise<MessageSendResult> {
-    const [sender] = this.requests;
     const { chatId, requested, providerId } = await this.stepAsync("reading the settings for the urgent message", () => this.paramsOfAsync("Home", text));
+    const sender = this.requests.find(t => UrgentChats.isSender(t));
+    if (Object.isUndefined(sender))
+      throw new Error("The turn of Other hasn't begun.");
     return await this.stepAsync("sending the urgent message", () => this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null,
-      SenderEnvironment.read(sender?.environment ?? {}), true, [], true)));
+      SenderEnvironment.read(sender.environment), true, [], true)));
   }
 
   public async steerAsync(title: string, text: string): Promise<void> {
@@ -128,6 +136,10 @@ export class UrgentChats implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await CleanUp.runAsync(() => this.stepAsync("stopping Codex", () => this.codex[Symbol.asyncDispose]()),
       () => this.stepAsync("closing the database", () => this.context[Symbol.asyncDispose]()), () => this.data[Symbol.dispose]());
+  }
+
+  private static isSender(request: TurnRequest): boolean {
+    return request.prompt.includes(UrgentChats.SENDER_TEXT);
   }
 
   private stepAsync<T>(step: string, work: () => Promise<T>): Promise<T> {
