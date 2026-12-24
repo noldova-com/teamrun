@@ -112,6 +112,30 @@ class SharedRowComponent {
   public readonly hasSecond: WritableSignal<boolean> = signal(true);
 }
 
+@Component({
+  imports: [CutNamesDirective],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: `
+    <nol-teamrun-work-line [style.font-size.px]="textSize()">
+      <div class="work-head"><span class="names" [nolTeamrunCutNames]="line"></span><span class="beside" [style.height.px]="beside()"></span></div>
+      <div [style.height.px]="body()"></div>
+    </nol-teamrun-work-line>
+    <nol-teamrun-history-message [style.font-size.px]="textSize()">
+      <span class="names" [nolTeamrunCutNames]="line"></span>
+      <div [style.height.px]="body()"></div>
+    </nol-teamrun-history-message>
+  `,
+  styles: `nol-teamrun-work-line, nol-teamrun-history-message { display: block; width: 200px; font: 16px monospace; }
+    .names { display: block; white-space: nowrap; overflow: hidden; }
+    .beside { display: block; }`
+})
+class GrowingRowsComponent {
+  public readonly line: readonly string[] = ["Alice, Bob, Carol", "Alice, Bob…", "Alice…"];
+  public readonly body: WritableSignal<number> = signal(100);
+  public readonly beside: WritableSignal<number> = signal(0);
+  public readonly textSize: WritableSignal<number> = signal(16);
+}
+
 describe("CutNamesDirective", () => {
   let fixture: ComponentFixture<LinesHostComponent>;
 
@@ -158,7 +182,7 @@ describe("CutNamesDirective", () => {
     expect([...new Set(seen)]).toEqual(["row: Alice, Bob | Alice, Bob, Carol | Alice", "words: Alice, Bob | Alice, Bob, Carol | Alice"]);
   });
 
-  it("writes a line again only once its row's size changes, and cuts its names to the room it has then", async () => {
+  it("writes a line again only once its row's width changes, and cuts its names to the room it has then", async () => {
     await fixture.whenStable();
     let writes = 0;
     const watcher = new MutationObserver(t => writes += t.length);
@@ -223,6 +247,28 @@ describe("CutNamesDirective", () => {
     await HistoryView.renderedFrameAsync();
 
     expect([seen.find(t => t.startsWith("words: ")), writes.mock.calls.length]).toEqual([`words: ${whole.join(" | ")}`, 3]);
+  });
+
+  it("leaves a line as it is while its row grows downwards, and cuts it again when its text or what is beside it changes in size", async () => {
+    const rows = TestBed.createComponent(GrowingRowsComponent);
+    await rows.whenStable();
+    await HistoryView.renderedFrameAsync();
+    await HistoryView.renderedFrameAsync();
+    const writes = vi.spyOn(CutNamesDirective.prototype, "writeWhole");
+    onTestFinished(() => writes.mockRestore());
+    for (const height of [200, 300, 50]) {
+      rows.componentInstance.body.set(height);
+      await rows.whenStable();
+      await HistoryView.renderedFrameAsync();
+      await HistoryView.renderedFrameAsync();
+    }
+    const whileGrowing = writes.mock.calls.length;
+    rows.componentInstance.beside.set(20);
+    await Wait.until(() => expect(writes.mock.calls.length).toBe(1));
+    rows.componentInstance.textSize.set(24);
+    await Wait.until(() => expect(shownIn(rows)).toEqual(["Alice, Bob…", "Alice, Bob…"]));
+
+    expect(whileGrowing).toBe(0);
   });
 
   it("still cuts a line once another line of its row is gone", async () => {

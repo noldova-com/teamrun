@@ -143,7 +143,8 @@ export class WorkLineComponent {
   protected readonly working: Signal<readonly Message[]> = computed(() => this.lines().workingIn(this.run(), this.workers(), this.part()?.joinedStart));
   protected readonly waiting: Signal<readonly WaitingEntry[]> = computed(() => this.lines().waitingIn(this.run(), this.workers()));
   protected readonly counted: Signal<readonly Message[]> = computed(() => this.working().filter(t => this.headerGroups()?.isCounted(t) !== true));
-  protected readonly runningKinds: Signal<number> = computed(() => this.headers.runningWorkOf(this.counted()).length);
+  private readonly runningWork: Signal<readonly string[]> = computed(() => this.headers.runningWorkOf(this.counted()).map(t => t.label));
+  protected readonly runningKinds: Signal<number> = computed(() => this.runningWork().length);
   protected readonly showsWork: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
     || this.working().some(t => this.formatter.canStop(t)));
   protected readonly isCrowded: Signal<boolean> = computed(() => this.runningKinds() > 1
@@ -242,7 +243,7 @@ export class WorkLineComponent {
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
   protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.requests(), this.time(), this.working().length,
-    this.waiting().length, this.checked().length, Object.isNull(this.part())].join());
+    this.waiting().length, this.checked().length, Object.isNull(this.part()), ...this.runningWork(), this.needsWorkRow()].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
 

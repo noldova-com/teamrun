@@ -35,6 +35,6 @@ test("the approving page's Plan first shot: a cancelled Codex reply whose step s
   await page.keyboard.press("Escape");
   await reply.locator(".activity-toggle").click();
   await expect(reply.locator(".run-text").and(reply.getByText(ApprovingPlanFirst.NOTE, { exact: true }))).toBeVisible();
-  await DocsShot.takeAsync(page, "approving-plan-first-stop", reply);
+  await DocsShot.takeRowAsync(page, "approving-plan-first-stop", reply);
   expect(app.unexpectedFailures).toEqual([]);
 });
