@@ -38,16 +38,16 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     return feed.rows().at(0);
   };
 
-  it("says how long one reply works while it runs, and how long it worked, with its check, once it ends", async () => {
+  it("says how long one reply works while it runs, and how long it worked once it ends", async () => {
     feed.from("Ada", "First.", 9).put(1, "m0", at(LineSteps.ran, 9), MessageStatus.Running, 9);
     const running = await lineAsync();
     await feed.putAsync(1, "m0", at(LineSteps.ran, 9), MessageStatus.Completed, 9, 10);
 
     expect(running).toBe("1 message from Ada · working for 1m 30s | 12:09–12:10 PM");
-    await Wait.until(() => expect(feed.rows().at(0)).toBe("1 message from Ada · worked for 1m 1s | 12:09–12:10 PM | check"), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.rows().at(0)).toBe("1 message from Ada · worked for 1m 1s | 12:09–12:10 PM"), MarkdownWait.coldImport);
   });
 
-  it("says the line works while a reply after an ended one runs, and that it worked, with the check, once both end", async () => {
+  it("says the line works while a reply after an ended one runs, and that it worked once both end", async () => {
     feed.from("Ada", "First.", 9).put(1, "m0", at(LineSteps.all, 9), MessageStatus.Completed, 9).from("Bob", "Second.", 10)
       .put(3, "m2", at(LineSteps.ran, 10), MessageStatus.Running, 10);
     const running = await lineAsync();
@@ -55,7 +55,7 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     await feed.putAsync(3, "m2", at(LineSteps.ran, 10), MessageStatus.Completed, 10);
 
     expect([running, live]).toEqual(["2 messages from Ada, Bob · 1 sent · working for 1m 30s | 12:09–12:10 PM", 1]);
-    await Wait.until(() => expect(feed.rows().at(0)).toBe("2 messages from Ada, Bob · 1 sent · worked for 2s | 12:09–12:10 PM | check"),
+    await Wait.until(() => expect(feed.rows().at(0)).toBe("2 messages from Ada, Bob · 1 sent · worked for 2s | 12:09–12:10 PM"),
       MarkdownWait.coldImport);
   });
 
@@ -66,11 +66,11 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     expect(await lineAsync()).toMatch(working);
   });
 
-  it("says how long the line worked, with its check, while an ended reply's background command runs, and the same once the command ends", async () => {
+  it("says how long the line worked while an ended reply's background command runs, and the same once the command ends", async () => {
     feed.from("Ada", "First.", 9).put(1, "m0", at(LineSteps.ran, 9), MessageStatus.Completed, 9);
     feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task]));
     await lineAsync();
-    const ended = "1 message from Ada · worked for 1s | 12:09 PM | check";
+    const ended = "1 message from Ada · worked for 1s | 12:09 PM";
     await Wait.until(() => expect(feed.rows().at(0)).toBe(ended), MarkdownWait.coldImport);
     expect(feed.all(".work-dot")).toHaveLength(0);
     feed.context.emit(EventName.BackgroundTaskUpdated, task.withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(10)).toJson());
@@ -114,7 +114,7 @@ describe.each([false, true])("HistoryComponent with a line whose replies end one
     await feed.passAsync(2 * Resources.minuteMilliseconds);
     const later = feed.rows().at(0);
     await feed.putAsync(3, "m2", at([LineSteps.command], 10), MessageStatus.Completed, 10, 12);
-    const worked = `${line} · worked for 1s | 12:09–12:10 PM | check`;
+    const worked = `${line} · worked for 1s | 12:09–12:10 PM`;
     await Wait.until(() => expect(feed.rows().at(0)).toBe(worked), MarkdownWait.coldImport);
     feed.context.emit(EventName.BackgroundTaskUpdated, asked.withEnd(BackgroundTaskStatus.Completed, 0, OtherChatsFeed.at(13)).toJson());
     await feed.passAsync(0);

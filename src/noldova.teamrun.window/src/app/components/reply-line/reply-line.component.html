@@ -26,9 +26,6 @@ LICENSE file in the root directory of this source tree.
   <span class="reply-when">{{ resources.timeJoint }}<time class="reply-time" [attr.datetime]="message().createdAt" [attr.title]="fullTime()">{{ time() }}</time></span>
   <button type="button" class="sent-chevron material-symbols-rounded" tabindex="-1" aria-hidden="true" data-nol-resizes-row
     (click)="toggle()">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
-  @if (emptyReplies().length > 0) {
-    <nol-teamrun-empty-reply-check [replies]="emptyReplies()" [isOpen]="rows().areRepliesOpen(message())" (toggled)="rows().toggleReplies(message())" />
-  }
 </p>
 @if (isOpen()) {
   <div class="sent-text" role="region" [attr.aria-label]="label()">

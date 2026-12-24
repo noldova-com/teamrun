@@ -16,6 +16,7 @@ import { Resources } from "../../../../src/resources";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SecondReplyCase } from "../../../fixtures/second-reply-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with a drawn reply that changes", () => {
@@ -60,9 +61,9 @@ describe("HistoryComponent with a drawn reply that changes", () => {
   });
 
   it.each([
-    { name: "while the second one runs", status: MessageStatus.Running, lastTextOnly: false },
-    { name: "while the second one runs, with only its last text shown", status: MessageStatus.Running, lastTextOnly: true },
-    { name: "after the second one ended", status: MessageStatus.Completed, lastTextOnly: true }
+    new SecondReplyCase("while the second one runs", MessageStatus.Running, false),
+    new SecondReplyCase("while the second one runs, with only its last text shown", MessageStatus.Running, true),
+    new SecondReplyCase("after the second one ended", MessageStatus.Completed, true)
   ])("lets go of an ended reply once it's replaced below which a second one shows under its name, $name", async ({ status, lastTextOnly }) => {
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, lastTextOnly).own("Go on.", 0);
     await feed.put(1, "m0", [step(0), SampleData.detail(1, DetailKind.Text, "It's done.")], MessageStatus.Completed, 1).openAsync();

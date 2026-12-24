@@ -72,9 +72,9 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   With **Show only a reply's last text** on, every finished reply shows only its last text that isn't one of them, and no text when all of its texts are, whichever message it answers.
   When it ran steps but wrote nothing else, only its steps and its name row show.
   With that setting off, a reply to your own message always keeps its text.
-  When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
+  When nothing but thinking came before it, a reply to a message from another chat stays in [that message's line](messages.md#several-messages-from-other-chats) without a row, as a reply with no text always does.
   On a line of several messages, or of a finished sub-agent or background task, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
-  The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
+  The opened line has no row for them.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Questions from other chats**, 3 by default, from 1 to 100, sets how many [flags](messages.md#flags-for-you) that a chat's teammates raised in other chats show above its message box before **Show more**.

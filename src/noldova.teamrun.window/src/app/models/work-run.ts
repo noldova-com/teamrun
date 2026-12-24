@@ -22,7 +22,6 @@ export class WorkRun {
   public readonly sent: number;
   public readonly commands: number;
   public readonly failedTasks: number;
-  public readonly emptyReplies: readonly Message[];
   public readonly requests: readonly RequestEntry[];
   public readonly listed: readonly WorkEntry[];
 
@@ -37,7 +36,6 @@ export class WorkRun {
     this.sent = entries.filter(t => t.kind === WorkEntryKind.To).length;
     this.commands = new Set(entries.filter(t => t.kind === WorkEntryKind.Command).map(t => t.sourceKey)).size;
     this.failedTasks = new Set(entries.filter(t => t.isFailedTask).map(t => t.sourceKey)).size;
-    this.emptyReplies = entries.filter(t => t.kind === WorkEntryKind.Empty).map(t => t.message);
     this.requests = entries.filter(t => t instanceof RequestEntry);
     const others = entries.filter(t => t.kind !== WorkEntryKind.Empty);
     this.listed = others.length > 0 ? others : entries;
