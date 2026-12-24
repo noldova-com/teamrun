@@ -31,6 +31,11 @@ export class FileChangeReader {
     return FileChangeReader.read(details, true).filter(t => !t.isBackInPlace);
   }
 
+  public pathsIn(details: readonly MessageDetail[]): readonly string[] {
+    const edits = FileChangeReader.trailsIn(details, true, null, false).map(t => new FileEdit(t.path, t.kind, [], t.earlierPaths, t.past));
+    return (edits.some(t => t.isBackInPlace) ? this.editsIn(details) : edits).flatMap(t => [...t.earlierPaths, t.path]);
+  }
+
   public editedFilesOf(message: Message): readonly FileEdit[] {
     return this.followedFilesOf(message).filter(t => !t.isBackInPlace);
   }
@@ -104,7 +109,7 @@ export class FileChangeReader {
   }
 
   private static trailsIn(details: readonly MessageDetail[], withOutputs: boolean,
-    steps: Map<FileEdit, MessageDetail> | null = null): readonly FileTrail<FileEdit>[] {
+    steps: Map<FileEdit, MessageDetail> | null = null, withLines: boolean = true): readonly FileTrail<FileEdit>[] {
     const files = new FileFollower<FileEdit>();
     const patches = FileChangeReader.patchesOf(details);
     for (const detail of details) {
@@ -114,7 +119,7 @@ export class FileChangeReader {
       const changes = FileChangeReader.arrayOf(detail.payload[Resources.changesField]);
       const found = detail.kind === DetailKind.FileChange && !Object.isNull(changes)
         ? FileChangeReader.readCodexChanges(changes.filter(t => withOutputs || !FileChangeReader.isCommandOutput(t)), FileChangeReader.sendsContent(detail.payload),
-          detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null)
+          detail.payload[Resources.sourceField] === Resources.workingTreeSource ? compared : null, withLines)
         : FileChangeReader.readClaudeTool(detail.payload, patches);
       const scratch = FileChangeReader.scratchKeyOf(detail.payload);
       const edits = found.filter(t => ![t.startPath, t.path].every(u => FileChangeReader.isInScratch(scratch, u)));
@@ -126,7 +131,8 @@ export class FileChangeReader {
     return files.trails;
   }
 
-  private static readCodexChanges(changes: readonly JsonValue[], sendsContent: boolean, compared: Map<FileEdit, TreeComparison> | null): FileEdit[] {
+  private static readCodexChanges(changes: readonly JsonValue[], sendsContent: boolean, compared: Map<FileEdit, TreeComparison> | null,
+    withLines: boolean): FileEdit[] {
     const edits: FileEdit[] = [];
     for (const change of changes) {
       if (!FileChangeReader.isJsonObject(change))
@@ -137,7 +143,7 @@ export class FileChangeReader {
       const kind = FileChangeReader.kindOf(change[Resources.kindField]);
       const diff = change[Resources.diffField];
       const movePath = FileChangeReader.movePathOf(change[Resources.kindField]);
-      const edit = new FileEdit(movePath ?? path, kind, Object.isString(diff) ? FileChangeReader.changeLines(kind, diff, sendsContent) : [],
+      const edit = new FileEdit(movePath ?? path, kind, withLines && Object.isString(diff) ? FileChangeReader.changeLines(kind, diff, sendsContent) : [],
         Object.isNull(movePath) ? [] : [path]);
       compared?.set(edit, Object.isString(diff) && FileChangeReader.isWhole(diff) ? TreeComparison.Whole : TreeComparison.Cut);
       edits.push(edit);

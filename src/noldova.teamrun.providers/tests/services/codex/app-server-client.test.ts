@@ -11,15 +11,18 @@ import { PassThrough, Writable } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { NodeTimer } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, ObservedSettings } from "@noldova/teamrun.protocol";
-import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler, ProcessCommand,
-  type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
+import { AppServerClient, AppServerException, AppServerUnavailableException, CodexItemReader, CodexTurn, DeltaStream, type INotificationHandler,
+  ProcessCommand, type ProcessExit, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { FailingDetailTurnListener } from "../../fixtures/failing-detail-turn-listener.fixture.js";
 import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { HeldProcessStarter } from "../../fixtures/held-process-starter.fixture.js";
 import type { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -107,12 +110,12 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
-    await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     subscription[Symbol.dispose]();
     const later: string[] = [];
     client.subscribe(AppServerClientTests.createHandler(method => { later.push(method); }));
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "fail" }] }, 5000);
-    await Wait.until(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
+    await host.programs.untilFromOneAsync(() => later.includes("turn/completed"), "The client did not get the later turn/completed.");
     await client.stop();
 
     const decoded = JSON.parse(String(answers)) as IServerAnswer[];
@@ -140,7 +143,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
-    await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -169,7 +172,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "complete" }] }, 5000);
-    await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -203,7 +206,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "withdraw" }] }, 5000);
-    await Wait.until(() => !Object.isNull(report), "The client did not report the withdrawn question.");
+    await host.programs.untilFromOneAsync(() => !Object.isNull(report), "The client did not report the withdrawn question.");
     await client.stop();
 
     Assert.areEqual(JSON.stringify({ isAnswered: false, next: { result: { answers: {} }, error: null } }), String(report));
@@ -237,7 +240,7 @@ export class AppServerClientTests {
       { id: 2, result: {} }
     ].map(t => `${JSON.stringify(t)}\n`).join(""));
     await probe;
-    await Wait.until(() => listener.details.length > 0, "The turn did not report the first message.");
+    await host.programs.untilFromOneAsync(() => listener.details.length > 0, "The turn did not report the first message.");
     const whileHeld = [listener.details.map(t => t.text), listener.finishedDetails.map(t => t.text), turn.isComplete];
     hold.resolve();
     await turn.waitForCompletion();
@@ -392,7 +395,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "approve" }] }, 5000);
-    await Wait.until(() => !Object.isNull(answers), "The client did not answer the question.");
+    await host.programs.untilFromOneAsync(() => !Object.isNull(answers), "The client did not answer the question.");
     await client.stop();
 
     const decoded = JSON.parse(String(answers)) as IServerAnswer[];
@@ -410,7 +413,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "deep" }] }, 1000);
-    await Wait.until(() => items.some(t => t.startsWith("turn/completed")), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => items.some(t => t.startsWith("turn/completed")), "The client did not get turn/completed.");
     await client.stop();
 
     Assert.areEqual(0, client.droppedLineCount);
@@ -427,7 +430,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "garbage" }] }, 5000);
-    await Wait.until(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
+    await host.programs.untilFromOneAsync(() => methods.includes("turn/completed"), "The client did not get turn/completed.");
     await client.settledAsync();
     await client.stop();
 
@@ -450,7 +453,7 @@ export class AppServerClientTests {
 
     const threadId = await AppServerClientTests.startThread(client);
     await client.request("turn/start", { threadId, input: [{ type: "text", text: "long" }] }, 5000);
-    await Wait.until(() => texts.length > 0, "The client got no text.");
+    await host.programs.untilFromOneAsync(() => texts.length > 0, "The client got no text.");
     await client.stop();
 
     Assert.areEqual("x".repeat(256 * 1024), texts[0]);
@@ -501,7 +504,7 @@ export class AppServerClientTests {
     output.write("x".repeat(16 * 1024 * 1024 + 1));
     const failure = await starting;
     output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
-    await Wait.until(() => stops.length === 1, "The app-server was not stopped.");
+    await host.programs.untilFromOneAsync(() => stops.length === 1, "The app-server was not stopped.");
     const survived = client.hasExited;
     await client.stop();
     const isAlive = client.isAlive;
@@ -588,6 +591,112 @@ export class AppServerClientTests {
 
     Assert.areEqual("The test failed early.", failure.message);
     Assert.areEqual("true true", recorders.map(t => `${t.started.length > 1} ${t.started.length === t.closed.length}`).join(","));
+  }
+
+  @TestMethod
+  public async asksWhatItsProcessLeftToStopOnceItExitedAndAStopWaitsForThat(): Promise<void> {
+    await using host = new CodexTestHost();
+    const answer = Promise.withResolvers<void>();
+    const leftGit = new RecordingLeftGit(answer.promise);
+    const before = Date.now();
+    const client = host.keepClient(new AppServerClient(host.command.withArguments("app-server"), host.environment, host.clientInfo,
+      host.programs.wrap(host.starter), host.timings, null, new NodeTimer(), leftGit));
+    await client.start();
+    const askedWhileRunning = leftGit.asked.length;
+    let stopped = false;
+
+    const stopping = client.stop().then(() => { stopped = true; });
+    await client.waitForExit();
+    await Wait.delay(50);
+    const stoppedEarly = stopped;
+    answer.resolve();
+    await stopping;
+
+    const left = leftGit.asked[0]!;
+    Assert.areEqual(0, askedWhileRunning);
+    Assert.areEqual(1, leftGit.asked.length);
+    Assert.isFalse(stoppedEarly);
+    Assert.isTrue(left.processId > 0 && before <= left.launched && left.launched <= left.exited && left.exited <= Date.now());
+  }
+
+  @TestMethod
+  public async asksWhatItsProcessLeftByTheTimeTheProcessItselfEnded(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const timer = new ManualTimer();
+    const leftGit = new RecordingLeftGit();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, timer, leftGit);
+    const starting = client.start();
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    started.end(1, null);
+    timer.advance(60_000);
+    await Assert.throwsAsync(() => starting, AppServerUnavailableException);
+    await client.stop();
+
+    Assert.areNotEqual(timer.now(), started.endedAt);
+    Assert.areEqual(JSON.stringify([[7, started.endedAt]]), JSON.stringify(leftGit.asked.map(t => [t.processId, t.exited])));
+  }
+
+  @TestMethod
+  public async asksNothingOfAProcessThatNeverStarted(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const leftGit = new RecordingLeftGit();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      leftGit);
+    const starting = client.start();
+    started.end(1, null);
+
+    await Assert.throwsAsync(() => starting, AppServerUnavailableException);
+    await client.stop();
+
+    Assert.areEqual(0, leftGit.asked.length);
+  }
+
+  @TestMethod
+  public async waitsForTheAskingWhenItsProcessHadToBeStoppedByForce(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const answer = Promise.withResolvers<void>();
+    const leftGit = new RecordingLeftGit(answer.promise);
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      leftGit);
+    const failed = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      started.end(null, "SIGKILL");
+      return Promise.resolve();
+    });
+    let stopped = false;
+
+    const stopping = client.stop().then(() => { stopped = true; });
+    await Promise.race([stopping, client.waitForExit()]);
+    await Wait.delay(50);
+    const stoppedEarly = stopped;
+    answer.resolve();
+    await stopping;
+    await failed;
+
+    Assert.isFalse(stoppedEarly);
+    Assert.areEqual("7", leftGit.asked.map(t => t.processId).join(","));
+  }
+
+  @TestMethod
+  public async endsAStopByForceWhoseExitIsntSeenWithinTheGrace(): Promise<void> {
+    await using host = new CodexTestHost();
+    const started = new StartedProcess();
+    const leftGit = new RecordingLeftGit();
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, new GivenProcessStarter(started), host.timings, null, host.timer,
+      leftGit);
+    const failed = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    await client.stop();
+    const askedAtTheStop = leftGit.asked.length;
+    started.end(null, "SIGKILL");
+    await failed;
+
+    Assert.areEqual("0 1", `${askedAtTheStop} ${leftGit.asked.length}`);
   }
 
   private static createLoggingClient(host: CodexTestHost, log: RecordingLog): AppServerClient {

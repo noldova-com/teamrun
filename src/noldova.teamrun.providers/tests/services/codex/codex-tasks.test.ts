@@ -16,7 +16,6 @@ import { AppServerException, type CodexAdapter, CodexTasks, Resources } from "@n
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 
 @TestClass
@@ -30,7 +29,7 @@ export class CodexTasksTests {
       const result = await adapter.runTurn(host.createRequest("backgroundEnds"), listener, new AbortController().signal);
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
 
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
       host.idleTimer.advance(host.timings.idleLimit);
       const next = new RecordingTurnListener();
       await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId), next,
@@ -51,7 +50,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("backgroundEnds"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
 
       Assert.areEqual(JSON.stringify([["server", "npm run dev"]]), JSON.stringify(listener.taskStarts.map(start => [start.taskId, start.command])));
       Assert.areEqual(JSON.stringify([{ taskId: "server", text: "starting\ndone\n" }]), JSON.stringify(listener.taskOutputs));
@@ -69,7 +68,7 @@ export class CodexTasksTests {
     try {
       const result = await adapter.runTurn(host.createRequest("backgroundEnds", host.createProvider()), listener, new AbortController().signal);
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed), "The task output was not unsubscribed.");
+      await host.programs.untilAsync(() => existsSync(unsubscribed), "The task output was not unsubscribed.");
 
       Assert.areEqual(result.nativeSessionId, readFileSync(unsubscribed, "utf8"));
       Assert.areEqual(0, listener.taskStarts.length);
@@ -89,7 +88,7 @@ export class CodexTasksTests {
     try {
       const result = await adapter.runTurn(host.createRequest("backgroundEnds", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => existsSync(unsubscribed) && !existsSync(lock), "The thread was not unsubscribed past the dead server's lock.");
+      await host.programs.untilAsync(() => existsSync(unsubscribed) && !existsSync(lock), "The thread was not unsubscribed past the dead server's lock.");
 
       Assert.areEqual(result.nativeSessionId, readFileSync(unsubscribed, "utf8"));
     }
@@ -106,7 +105,7 @@ export class CodexTasksTests {
     try {
       await adapter.runTurn(host.createRequest("backgroundEnds", host.createProvider()), new RecordingTurnListener(), new AbortController().signal);
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => host.programs.closed.length === 1, "The app server did not end while the lock was held.");
+      await host.programs.reachAsync(() => host.programs.closed.length === 1, "The app server did not end while the lock was held.");
 
       const closed = host.programs.closed[0];
       Assert.areEqual(`6|true|true`, `${closed?.code}|${(closed?.stderr ?? "").includes(`The fake Codex app server waited 100 ms for ${lock}`)}|${existsSync(lock)}`, JSON.stringify(host.programs.closed));
@@ -122,7 +121,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundRound"), listener, controller.signal);
-      await Wait.until(() => listener.taskOutputs.length === 2, "The listener did not see 2 task outputs.");
+      await host.programs.untilAsync(() => listener.taskOutputs.length === 2, "The listener did not see 2 task outputs.");
       const during = JSON.stringify(listener.taskStarts.map(start => [start.taskId, start.command]));
       controller.abort();
       await running;
@@ -141,7 +140,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundRound"), listener, controller.signal);
-      await Wait.until(() => listener.taskStarts.length > 0, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length > 0, "The listener did not see a task start.");
       controller.abort();
       await running;
 
@@ -159,7 +158,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundRound"), listener, controller.signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await listener.taskStarts[0]?.stop();
       controller.abort();
       const result = await running;
@@ -181,7 +180,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundRoundEnds"), listener, controller.signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
       controller.abort();
       await running;
 
@@ -199,11 +198,11 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundRound"), listener, controller.signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       controller.abort();
       await running;
       await adapter.runTurn(host.createRequest("exit"), new RecordingTurnListener(), new AbortController().signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
 
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
     }
@@ -218,7 +217,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundStoppedWait"), listener, controller.signal);
-      await Wait.until(() => listener.details.length > 0, "The listener did not see a detail.");
+      await host.programs.untilAsync(() => listener.details.length > 0, "The listener did not see a detail.");
       controller.abort();
       await running;
 
@@ -235,7 +234,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const result = await CodexTasksTests.stopAsync(host, adapter, "firstWaitStopped", listener);
-      await Wait.untilAsync(async () => await host.readTerminatesAsync(adapter, result) === JSON.stringify(["p-1"]), "The command was not ended.");
+      await host.programs.untilAsync(async () => await host.readTerminatesAsync(adapter, result) === JSON.stringify(["p-1"]), "The command was not ended.");
 
       Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify([listener.taskStarts.length, listener.wakes.length, listener.owedTasks.length]));
     }
@@ -252,7 +251,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await CodexTasksTests.stopAsync(host, adapter, prompt, listener);
-      await Wait.until(() => listener.taskEnds.length === 1, "The command did not end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The command did not end.");
       await adapter.shutdown();
 
       Assert.areEqual(JSON.stringify([1, BackgroundTaskStatus.Completed]), JSON.stringify([listener.taskStarts.length, listener.taskEnds[0]?.status]));
@@ -269,9 +268,9 @@ export class CodexTasksTests {
     const stopped = new RecordingTurnListener();
     try {
       const first = await adapter.runTurn(host.createRequest("background"), earlier, new AbortController().signal);
-      await Wait.until(() => earlier.taskStarts.length === 1, "The first reply's command did not start.");
+      await host.programs.untilAsync(() => earlier.taskStarts.length === 1, "The first reply's command did not start.");
       const result = await CodexTasksTests.stopAsync(host, adapter, "earlierPollStopped", stopped, first.nativeSessionId);
-      await Wait.until(() => earlier.taskEnds.length === 1 && stopped.taskEnds.length === 1, "The commands did not end.");
+      await host.programs.untilAsync(() => earlier.taskEnds.length === 1 && stopped.taskEnds.length === 1, "The commands did not end.");
       await adapter.shutdown();
 
       Assert.areEqual(JSON.stringify([first.nativeSessionId, TurnOutcome.Interrupted]), JSON.stringify([result.nativeSessionId, result.outcome]));
@@ -294,10 +293,10 @@ export class CodexTasksTests {
     const result = await running;
     if (isPolled) {
       codex.endCommand();
-      await Wait.until(() => codex.listener.taskEnds.length === 1, "The command did not end.", 30_000);
+      await codex.host.programs.untilAsync(() => codex.listener.taskEnds.length === 1, "The command did not end.");
     }
     else
-      await Wait.until(() => !codex.isCommandRunning, "The command still runs.", 30_000);
+      await codex.host.programs.untilAsync(() => !codex.isCommandRunning, "The command still runs.");
 
     Assert.areEqual(JSON.stringify([true, TurnOutcome.Interrupted]), JSON.stringify([before, result.outcome]), String(result.error));
     Assert.areEqual(JSON.stringify([isPolled ? 1 : 0, 0, 0]),
@@ -312,7 +311,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundPolled"), listener, controller.signal);
-      await Wait.until(() => listener.taskOutputs.length === 2, "The listener did not see 2 task outputs.");
+      await host.programs.untilAsync(() => listener.taskOutputs.length === 2, "The listener did not see 2 task outputs.");
       const during = JSON.stringify(listener.taskStarts.map(start => [start.taskId, start.command]));
       controller.abort();
 
@@ -331,7 +330,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundPolled"), listener, controller.signal);
-      await Wait.until(() => listener.taskStarts.length > 0, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length > 0, "The listener did not see a task start.");
       controller.abort();
       await running;
 
@@ -349,7 +348,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundPolled"), listener, controller.signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await listener.taskStarts[0]?.stop();
       controller.abort();
       const result = await running;
@@ -371,7 +370,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const running = adapter.runTurn(host.createRequest("backgroundPolledEnds"), listener, controller.signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
       controller.abort();
       await running;
 
@@ -394,10 +393,10 @@ export class CodexTasksTests {
     };
     try {
       const result = await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await payload(result.nativeSessionId);
       await listener.taskStarts[0]?.stop();
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit, host.timings.idleLimit]), "The thread was not kept for the idle limit after its turns and task.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit, host.timings.idleLimit]), "The thread was not kept for the idle limit after its turns and task.");
       host.idleTimer.advance(host.timings.idleLimit);
 
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status, end.exitCode])));
@@ -413,16 +412,16 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       const result = await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The held thread did not start its silence and idle limits.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The held thread did not start its silence and idle limits.");
       host.idleTimer.advance(host.timings.silenceLimit - 1);
       const held = [listener.taskEnds.length, adapter.clientCount];
       host.idleTimer.advance(1);
-      await Wait.until(() => listener.taskEnds.length === 1, "The silent terminal was not stopped.");
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The app-server with no thread left did not start its idle limit.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The silent terminal was not stopped.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The app-server with no thread left did not start its idle limit.");
       host.idleTimer.advance(host.timings.idleLimit - 1);
       const kept = adapter.clientCount;
       host.idleTimer.advance(1);
-      await Wait.until(() => adapter.clientCount === 0, "The idle app-server was not stopped.");
+      await host.programs.untilAsync(() => adapter.clientCount === 0, "The idle app-server was not stopped.");
       const next = new RecordingTurnListener();
       const resumed = await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null),
         result.nativeSessionId), next, new AbortController().signal);
@@ -450,12 +449,12 @@ export class CodexTasksTests {
     };
     try {
       const first = await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The thread was not kept for the idle limit after its turn.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The thread was not kept for the idle limit after its turn.");
       host.idleTimer.advance(host.timings.idleLimit - 1);
       const kept = await payload(first.nativeSessionId);
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [1, host.timings.idleLimit]), "The thread was not kept for the idle limit after its second turn.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [1, host.timings.idleLimit]), "The thread was not kept for the idle limit after its second turn.");
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The released thread did not leave the app-server idle.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The released thread did not leave the app-server idle.");
       const resumed = await payload(first.nativeSessionId);
 
       Assert.areEqual(JSON.stringify([null, []]), JSON.stringify([kept.thread.threadId ?? null, kept.unsubscribes]));
@@ -472,18 +471,18 @@ export class CodexTasksTests {
     const controller = new AbortController();
     try {
       const result = await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The held thread did not start its silence and idle limits.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1 && LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The held thread did not start its silence and idle limits.");
       const running = adapter.runTurn(host.createRequest("hold", null, result.nativeSessionId), new RecordingTurnListener(), controller.signal);
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The new turn did not pause the silence limit.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The new turn did not pause the silence limit.");
       host.idleTimer.advance(host.timings.silenceLimit);
       const during = listener.taskEnds.length;
       controller.abort();
       await running;
-      await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The end of the turn did not restart the silence limit beside the turn's idle limit.");
+      await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit, host.timings.idleLimit]), "The end of the turn did not restart the silence limit beside the turn's idle limit.");
       host.idleTimer.advance(host.timings.silenceLimit - 1);
       const before = listener.taskEnds.length;
       host.idleTimer.advance(1);
-      await Wait.until(() => listener.taskEnds.length === 1, "The silent terminal was not stopped after the turn.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The silent terminal was not stopped after the turn.");
 
       Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([during, before]));
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
@@ -501,9 +500,9 @@ export class CodexTasksTests {
         host.idleTimer.advance(host.timings.idleLimit);
         return adapter.clientCount === 0;
       };
-      await Wait.until(idle, "The idle app-server was not stopped.");
+      await host.programs.untilAsync(idle, "The idle app-server was not stopped.");
       const result = await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
-      await Wait.until(() => host.programs.ended.length === 1, "The idle app-server did not end.");
+      await host.programs.untilAsync(() => host.programs.ended.length === 1, "The idle app-server did not end.");
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(JSON.stringify([2, host.programs.started[0]?.processId]), JSON.stringify([host.programs.started.length, host.programs.ended[0]]));
@@ -521,7 +520,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       let refusal: unknown = null;
       await listener.taskStarts[0]?.stop().catch((error: unknown) => { refusal = error; });
 
@@ -543,7 +542,7 @@ export class CodexTasksTests {
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     try {
       await adapter.runTurn(host.createRequest("backgroundEnds"), listener, new AbortController().signal);
-      const reply = await Wait.within(woken, 10_000, () => "The command's end started no turn.");
+      const reply = await host.programs.resultAsync(woken, "The command's end started no turn.");
 
       Assert.areEqual(TurnOutcome.Completed, reply.outcome);
       Assert.areEqual(JSON.stringify([["server", "npm run dev", ["server"]]]), JSON.stringify(listener.wakes.map(t => [t.taskId, t.command, t.endedTaskIds])));
@@ -576,7 +575,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await listener.taskStarts[0]?.stop();
 
       Assert.areEqual(1, listener.taskEnds.length);
@@ -592,7 +591,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("backgroundEnds"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+      await host.programs.untilAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
 
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Failed, 2]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status, end.exitCode])));
     }
@@ -606,7 +605,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await listener.taskStarts[0]?.stop();
 
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped, null]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status, end.exitCode])));
@@ -621,7 +620,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       await listener.taskStarts[0]?.stop();
 
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped, 143]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status, end.exitCode])));
@@ -662,12 +661,12 @@ export class CodexTasksTests {
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
       host.idleTimer.advance(host.timings.idleLimit);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       host.installCodex(versionFile, "1.1.0");
       await adapter.runTurn(host.createRequest("complete"), new RecordingTurnListener(), new AbortController().signal);
       const during = adapter.clientCount;
       await listener.taskStarts[0]?.stop();
-      await Wait.until(() => host.programs.ended.length === 1, "The task's program did not end.");
+      await host.programs.untilAsync(() => host.programs.ended.length === 1, "The task's program did not end.");
 
       Assert.areEqual(2, during);
       Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
@@ -690,13 +689,13 @@ export class CodexTasksTests {
     };
     try {
       await adapter.runTurn(host.createRequest("background", null, "kept"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       host.installCodex(versionFile, "1.1.0");
       await payload();
       host.idleTimer.advance(host.timings.idleLimit);
       const released = (await payload()).unsubscribes;
       await listener.taskStarts[0]?.stop();
-      await Wait.until(() => host.programs.ended.length === 1, "The task's program did not end.");
+      await host.programs.untilAsync(() => host.programs.ended.length === 1, "The task's program did not end.");
 
       Assert.areEqual(JSON.stringify(["kept"]), JSON.stringify(released));
       Assert.areEqual(1, adapter.clientCount);
@@ -711,7 +710,7 @@ export class CodexTasksTests {
     const listener = new RecordingTurnListener();
     try {
       await adapter.runTurn(host.createRequest("background"), listener, new AbortController().signal);
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     }
     finally { await adapter.shutdown(); }
 

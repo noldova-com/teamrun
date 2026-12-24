@@ -12,7 +12,7 @@ import { Wait } from "./wait.fixture.js";
 
 export class IdleLimit {
   public static async elapseAsync(timer: ManualTimer, limit: number, failure: string, waits: number = 1): Promise<void> {
-    await Wait.until(() => timer.pendingWithin(limit) >= waits, failure);
+    await Wait.reachAsync(() => timer.pendingWithin(limit) >= waits, failure);
     timer.advance(limit);
   }
 }

@@ -7,12 +7,15 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { ProcessCommand } from "@noldova/teamrun.providers";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { request } from "node:http";
 
 import { RealCodex } from "./real-codex.fixture.js";
+import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 @TestClass
 export class RealCodexTests {
@@ -28,34 +31,55 @@ export class RealCodexTests {
   }
 
   @TestMethod
-  public async namesARefusedAddressAndTheStepsWhenATurnFailsOrDoesNotEndInTime(): Promise<void> {
+  public async namesARefusedAddressAndTheStepsWhenATurnFails(): Promise<void> {
     await using codex = await RealCodex.start();
     const asked = request({ host: "127.0.0.1", port: codex.port, method: "CONNECT", path: "github.com:443" });
     const refused = once(asked, "connect");
     asked.end();
     await refused;
 
-    const failed = await codex.stepAsync("the first turn", Promise.reject(new Error("Codex is offline.")), 20_000, 25_000).then(() => null, (t: unknown) => String(t));
-    const late = await codex.stepAsync("the wake", new Promise<void>(() => undefined), 1, 25_000).then(() => null, (t: unknown) => String(t));
+    const failed = await codex.stepAsync("the first turn", Promise.reject(new Error("Codex is offline."))).then(() => null, (t: unknown) => String(t));
     await codex.closeAsync(true);
 
     Assert.areEqual("github.com:443", codex.asked.join());
     Assert.isTrue(failed?.startsWith("Error: the first turn failed: Error: Codex is offline. {\"asked\":[\"github.com:443\"]") ?? false, String(failed));
-    Assert.isTrue(late?.startsWith("Error: the wake had not ended after 1 ms: ") ?? false, String(late));
-    for (const step of ["refused github.com:443", "the first turn", "the wake"])
-      Assert.isTrue(late?.includes(` ms ${step}"`) ?? false, String(late));
+    for (const step of ["refused github.com:443", "the first turn"])
+      Assert.isTrue(failed?.includes(` ms ${step}"`) ?? false, String(failed));
+    Assert.isTrue(codex.seen.includes(" ms the first turn failed: Error: Codex is offline.\""), codex.seen);
   }
 
   @TestMethod
-  @TestData(1, 25_000)
-  @TestData(20_000, 1)
-  public async endsAStepAtItsOwnLimitOrAtTheTestsWhicheverComesFirst(limit: number, by: number): Promise<void> {
+  public async namesAStepThatTheEndOfAFailedRunCutsOffAndTheStepsBeforeIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const url = new URL("./real-codex.fixture.js", import.meta.url).href;
+    const script = `import { RealCodex } from ${JSON.stringify(url)};
+      const codex = await RealCodex.start();
+      await codex.stepAsync("the first turn", Promise.resolve());
+      void codex.stepAsync("the wake", new Promise(() => undefined), () => " heard nothing");
+      process.exit(1);`;
+    const run = spawn(process.execPath, ["--input-type=module", "-e", script], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, TMPDIR: directory.path, TEMP: directory.path, TMP: directory.path } });
+    let errors = String.empty;
+    run.stderr.setEncoding("utf8").on("data", (text: string) => errors += text);
+
+    const [code] = await once(run, "close");
+
+    Assert.areEqual(1, code);
+    Assert.areEqual("A test still waited: the wake had not ended: {\"asked\":[],\"marks\":[\"the first turn\",\"the first turn ended\",\"the wake\"]} heard nothing\n",
+      errors.replaceAll(/\d+ ms /g, String.empty));
+  }
+
+  @TestMethod
+  public async endsAStepAtOnceWhenCodexFailsBeforeIt(): Promise<void> {
     await using codex = await RealCodex.start();
+    const { host } = codex;
+    host.programs.wrap(host.starter).start(new ProcessCommand(process.execPath, ["-e", "console.error('no room'); process.exitCode = 3"]), process.env, null);
 
-    const late = await codex.stepAsync("the wake", new Promise<void>(() => undefined), limit, by).then(() => null, (t: unknown) => String(t));
-    await codex.closeAsync(true);
+    const failed = await Assert.throwsAsync(() => codex.stepAsync("the wake", new Promise<void>(() => undefined)), Error);
 
-    Assert.isTrue(late?.startsWith("Error: the wake had not ended after 1 ms: ") ?? false, String(late));
+    Assert.isTrue(failed.message.startsWith("the wake had not ended: "), failed.message);
+    Assert.isTrue(failed.message.endsWith("The program ended first, with exit code 3. Its errors: no room"), failed.message);
+    Assert.isTrue(codex.seen.endsWith("The program ended first, with exit code 3. Its errors: no room\"]}"), codex.seen);
   }
 
   @TestMethod

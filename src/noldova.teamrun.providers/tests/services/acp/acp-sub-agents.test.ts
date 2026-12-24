@@ -601,7 +601,7 @@ export class AcpSubAgentsTests {
       [], null, null, {}, false, served), listener, new AbortController().signal);
     Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "");
     AcpSubAgentsTests.end(host, { types: true });
-    await Wait.until(() => reply.details.filter(t => t.text === "browser_type").length === 2, "The wake's calls were not shown.");
+    await host.programs.untilAsync(() => reply.details.filter(t => t.text === "browser_type").length === 2, "The wake's calls were not shown.");
     const before = JSON.stringify(reply.details.map(t => [t.text, t.payload]));
     const own = tools("wake");
     await listener.wakeTurn.useToolsAsync(own);
@@ -679,7 +679,7 @@ export class AcpSubAgentsTests {
     const timer = host.holding(timings.interruptGrace, timings.stopGrace, timings.killWait);
     const adapter = host.createAdapter(host.environment, host.command, host.terminator, timings, undefined, undefined, timer);
     const running = adapter.runTurn(host.request("background-sub-agent-held"), listener, stop.signal);
-    await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+    await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     stop.abort();
     await running;
     await host.programs.endedAt(1);
@@ -719,7 +719,7 @@ export class AcpSubAgentsTests {
 
     await host.createAdapter().runTurn(host.request("background-sub-agent"), listener, new AbortController().signal);
     writeFileSync(AcpSubAgentsTests.pathOf(host, "sub-agent-end.txt"), "");
-    await Wait.until(() => existsSync(AcpSubAgentsTests.pathOf(host, "sub-agent-end.txt-seen")), "The fake did not see the sub-agent's end.");
+    await host.programs.untilAsync(() => existsSync(AcpSubAgentsTests.pathOf(host, "sub-agent-end.txt-seen")), "The fake did not see the sub-agent's end.");
     Assert.isFalse(existsSync(AcpSubAgentsTests.pathOf(host, "sub-agent-end.txt")));
     AcpSubAgentsTests.end(host, { willWake: false });
     await host.programs.endedAt(1);
@@ -778,7 +778,7 @@ export class AcpSubAgentsTests {
       await adapter.signOut(provider);
     else
       AcpSubAgentsTests.end(host, { exit: true });
-    await Wait.until(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
+    await host.programs.reachAsync(() => listener.taskEnds.length === 1, "The listener did not see a task end.");
     await host.programs.endedAt(how === "signOut" ? 2 : 1);
 
     Assert.areEqual(JSON.stringify([["grok-child", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
@@ -808,8 +808,8 @@ export class AcpSubAgentsTests {
     const running = adapter.runTurn(new TurnRequest(provider, host.directory.path, how === "stopDuringTurn" ? "background-sub-agent-held" : "background-sub-agent",
       new RequestedSettings("grok", null, null), null), listener, stop.signal);
     try {
-      await Wait.until(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
-      await Wait.until(() => FakeTaskTree.read(tree).length === 1, "The task tree did not get its process.");
+      await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      await host.programs.untilAsync(() => FakeTaskTree.read(tree).length === 1, "The task tree did not get its process.");
       const children = FakeTaskTree.read(tree);
       if (how === "stopDuringTurn")
         stop.abort();
@@ -829,8 +829,8 @@ export class AcpSubAgentsTests {
       else if (how === "exit")
         AcpSubAgentsTests.end(host, { exit: true });
       await host.programs.endedAt(how === "signOut" ? 2 : 1);
-      await Wait.until(() => listener.taskEnds.length === 1, `On ${how}, the sub-agent's task did not end.`, Resources.processListTimeout + host.timings.killWait);
-      await Wait.until(() => !children.some(t => FakeTaskTree.runs(t)), `On ${how}, the sub-agent's child ${children.join(", ")} still ran.`, Resources.processListTimeout + host.timings.killWait);
+      await host.programs.reachAsync(() => listener.taskEnds.length === 1, `On ${how}, the sub-agent's task did not end.`);
+      await host.programs.reachAsync(() => !children.some(t => FakeTaskTree.runs(t)), `On ${how}, the sub-agent's child ${children.join(", ")} still ran.`);
 
       Assert.areEqual(JSON.stringify([["grok-child", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
       Assert.areEqual(SubAgentStatus.Stopped, AcpSubAgentsTests.agentOf(listener).status);

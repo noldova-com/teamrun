@@ -155,7 +155,7 @@ export class ChatGitRoots {
     await this.store.historyReadAsync(chatId);
     try {
       return ChatWrittenFolders.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatWrittenFolders),
-        new ChatWrittenFoldersParams(chatId, messageId).toJson())).folders;
+        new ChatWrittenFoldersParams(chatId, messageId, true).toJson())).folders;
     }
     catch {
       return null;

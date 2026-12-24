@@ -685,7 +685,7 @@ export class RequestDispatcher {
         return (await this.chats.findChatsAsync(ChatFindParams.fromJson(payload), signal)).toJson();
       case MethodName.ChatWrittenFolders: {
         const params = ChatWrittenFoldersParams.fromJson(payload);
-        return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId)).toJson();
+        return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId, params.isShown)).toJson();
       }
       case MethodName.CreatedPullRequestList:
         return (await this.chats.listPullRequestsAsync()).toJson();

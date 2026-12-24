@@ -29,7 +29,7 @@ const SEAM = 1;
 const REST_FRAMES = 3;
 const MOST_FRAMES = 1_800;
 const KEPT_WRITES = 20;
-const NAMED_RISES = 3;
+const NAMED_LOSSES = 3;
 
 class Load {
   public readonly name: string;
@@ -109,7 +109,7 @@ for (const load of LOADS)
     await expect(list.getByText(`Answer ${String(MESSAGES - 1)}.`)).toBeVisible({ timeout: 120_000 });
 
     const scroll = await list.evaluate(async (view, limits): Promise<IScrollPasses> => {
-      const [mostSteps, fastStep, slowRows, overlap, parts, seam, restFrames, mostFrames, keptWrites, namedRises] = limits;
+      const [mostSteps, fastStep, slowRows, overlap, parts, seam, restFrames, mostFrames, keptWrites, namedLosses] = limits;
       const frame = (): Promise<number> => new Promise(resolve => requestAnimationFrame(resolve));
       const painted = (): Promise<void> => new Promise(resolve => {
         const channel = new MessageChannel();
@@ -173,11 +173,13 @@ for (const load of LOADS)
         view.scrollTop = top;
         writer = "list";
       };
-      const step = async (size: number): Promise<void> => {
+      const step = async (size: number): Promise<number> => {
         await painted();
         await frame();
+        const from = view.scrollTop;
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
-        write("test's step", view.scrollTop - size);
+        write("test's step", from - size);
+        return from;
       };
       const end = async (): Promise<IListView> => {
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 }));
@@ -194,21 +196,24 @@ for (const load of LOADS)
       const rowCount = Number(view.querySelector(".nol-virtual-list-row[aria-setsize]")?.getAttribute("aria-setsize"));
 
       let seen = await end();
-      const fast: IFastPass = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, rises: 0,
+      const fast: IFastPass = { start: seen.last, end: Number.NaN, top: Number.NaN, steps: 0, back: 0, lost: 0,
         halfEmpty: Number.NaN, endEmpty: seen.empty, parts: 0, writes: [] };
       const reached = new Set<number>();
       let row = seen.first;
+      let aim = Number.NaN;
+      let moved = Number.NaN;
       while (fast.steps < mostSteps && seen.empty <= seam && !(view.scrollTop === 0 && row === 0)) {
-        const from = view.scrollTop;
-        await step(fastStep);
+        const from = await step(fastStep);
+        if (from - aim > moved / 2) {
+          fast.lost++;
+          if (fast.lost <= namedLosses)
+            fast.writes.push(...writes, `aimed at ${aim.toFixed(0)}, found at ${from.toFixed(0)}`);
+        }
+        moved = Math.min(fastStep, from);
+        aim = from - moved;
         await painted();
         const { first } = look();
         fast.steps++;
-        if (from > fastStep && view.scrollTop > from) {
-          fast.rises++;
-          if (fast.rises <= namedRises)
-            fast.writes.push(...writes, `rose from ${from.toFixed(0)}`);
-        }
         if (Number.isNaN(first))
           continue;
         reached.add(Math.floor(first * parts / rowCount));
@@ -246,13 +251,13 @@ for (const load of LOADS)
       slow.end = seen.first;
       slow.missed = Array.from({ length: slowRows }, (_, index) => lowest + index).filter(t => !drawn.has(t));
       return { rowCount, fast, slow };
-    }, [MOST_STEPS, FAST_STEP, SLOW_ROWS, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES, KEPT_WRITES, NAMED_RISES] as const);
+    }, [MOST_STEPS, FAST_STEP, SLOW_ROWS, OVERLAP, PARTS, SEAM, REST_FRAMES, MOST_FRAMES, KEPT_WRITES, NAMED_LOSSES] as const);
 
     const said = JSON.stringify({ ...scroll, slow: { ...scroll.slow, jumps: scroll.slow.jumps.slice(0, 5), missed: scroll.slow.missed.slice(0, 5) } });
     expect(scroll.rowCount, said).toBe(MESSAGES);
     expect([scroll.fast.start, scroll.fast.end, scroll.fast.top, scroll.fast.parts], said).toEqual([MESSAGES - 1, 0, 0, PARTS]);
     expect(scroll.fast.back, said).toBeLessThanOrEqual(0);
-    expect(scroll.fast.rises, said).toBe(0);
+    expect(scroll.fast.lost, said).toBe(0);
     expect(Math.max(scroll.fast.halfEmpty, scroll.fast.endEmpty), said).toBeLessThanOrEqual(SEAM);
     expect(scroll.slow.start, said).toBe(MESSAGES - 1);
     expect(scroll.slow.unfilled, said).toBe(-1);
