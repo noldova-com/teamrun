@@ -79,6 +79,8 @@ Under **From your providers' own settings**, each provider shows the servers it'
 
 - **Claude Code's** switch also covers the connectors on your Claude account, and **Codex's** the apps connected to your Codex account, so their rows show how many servers, such as `2 servers and your Claude account's connectors`.
 - **fx's** switch covers the servers in your `~/.fx/mcp.json`; a project's `.mcp.json` you approved in fx loads either way.
+  An fx provider you added before TeamRun 0.0.39 starts with the switch off; one you add now starts with it on.
+  A change counts from the chat's next message.
 - **OpenCode** can't list its servers, so its row says **Can't list them**.
 - **Grok** and **Cursor** always use their own servers in TeamRun.
 - **Pi** uses its servers as it's set up.
