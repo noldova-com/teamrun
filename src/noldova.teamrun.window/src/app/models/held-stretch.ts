@@ -25,14 +25,6 @@ export class HeldStretch {
     return this.messages[sequence - this.start] ?? null;
   }
 
-  public isIn(block: number): boolean {
-    return this.start < (block + 1) * Resources.stretchLength && this.end > block * Resources.stretchLength;
-  }
-
-  public static blockOf(sequence: number): number {
-    return Math.floor(sequence / Resources.stretchLength);
-  }
-
   public static split(held: readonly Message[], known: readonly HeldStretch[]): readonly HeldStretch[] {
     const before = new Map(known.map((t): [number, HeldStretch] => [t.start, t]));
     const stretches: HeldStretch[] = [];
@@ -58,6 +50,10 @@ export class HeldStretch {
     }
     close();
     return stretches;
+  }
+
+  private static blockOf(sequence: number): number {
+    return Math.floor(sequence / Resources.stretchLength);
   }
 
   private static isPersonsOwn(message: Message): boolean {

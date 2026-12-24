@@ -45,11 +45,9 @@ describe("HeldStretch", () => {
     expect(placesOf(later)).toEqual(["0-3", "10-12", "20-21"]);
   });
 
-  it("finds its messages by their place, and tells which blocks it reaches", () => {
+  it("finds its messages by their place", () => {
     const [stretch] = HeldStretch.split(rows(block - 1, block + 1), []);
 
     expect([stretch?.at(block)?.id, stretch?.at(block + 1), stretch?.at(0)]).toEqual([`m${block}`, null, null]);
-    expect([0, 1, 2].map(t => stretch?.isIn(t))).toEqual([true, true, false]);
-    expect([0, block - 1, block].map(t => HeldStretch.blockOf(t))).toEqual([0, 0, 1]);
   });
 });

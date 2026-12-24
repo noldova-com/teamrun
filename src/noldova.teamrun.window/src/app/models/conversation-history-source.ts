@@ -19,6 +19,7 @@ import { HeldMessages } from "./held-messages";
 import { HeldStretch } from "./held-stretch";
 import { HistoryView } from "./history-view";
 import { KeyedSignals } from "./keyed-signals";
+import { PlaceSignals } from "./place-signals";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: HeldMessages = new HeldMessages();
@@ -37,7 +38,9 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
 
   public readonly revision: Signal<number> = this.revisionSignal.asReadonly();
   private readonly stretchesSignal: WritableSignal<readonly HeldStretch[]> = signal([], { equal: KeyedSignals.areSame });
-  private readonly blocks: Map<number, WritableSignal<readonly HeldStretch[]>> = new Map();
+  private readonly stretchesHeld: Map<number, HeldStretch> = new Map();
+  private readonly rowPlaces: PlaceSignals<Message> = new PlaceSignals((sequence: number): Message | null => this.rows.at(sequence));
+  private readonly stretchPlaces: PlaceSignals<HeldStretch> = new PlaceSignals((sequence: number): HeldStretch | null => this.stretchesHeld.get(sequence) ?? null);
   private readonly sequences: KeyedSignals<string, number | null> = new KeyedSignals((id: string): number | null => {
     this.revision();
     return this.find(id)?.sequence ?? null;
@@ -77,7 +80,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public stretchAt(sequence: number): HeldStretch | null {
-    return this.blockAt(HeldStretch.blockOf(sequence)).find(t => !Object.isNull(t.at(sequence))) ?? null;
+    return this.stretchPlaces.at(sequence);
   }
 
   public stretchOf(message: Message): HeldStretch | null {
@@ -89,7 +92,7 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   public rowAt(sequence: number): Message | null {
-    return this.stretchAt(sequence)?.at(sequence) ?? null;
+    return this.rowPlaces.at(sequence);
   }
 
   public rowOf(messageId: string): Message | null {
@@ -274,19 +277,19 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private cutStretches(): void {
-    const stretches = HeldStretch.split(this.rows.all, untracked(this.stretchesSignal));
+    const before = untracked(this.stretchesSignal);
+    const stretches = HeldStretch.split(this.rows.all, before);
+    const [known, now] = [new Set(before), new Set(stretches)];
+    const gone = before.filter(t => !now.has(t)).flatMap(t => t.messages);
+    const come = stretches.filter(t => !known.has(t));
+    gone.forEach(t => this.stretchesHeld.delete(t.sequence));
+    for (const stretch of come)
+      stretch.messages.forEach(t => this.stretchesHeld.set(t.sequence, stretch));
     this.stretchesSignal.set(stretches);
-    for (const [block, held] of this.blocks)
-      held.set(stretches.filter(t => t.isIn(block)));
-  }
-
-  private blockAt(block: number): readonly HeldStretch[] {
-    const known = this.blocks.get(block);
-    if (!Object.isUndefined(known))
-      return known();
-    const held = signal(untracked(this.stretchesSignal).filter(t => t.isIn(block)), { equal: KeyedSignals.areSame });
-    this.blocks.set(block, held);
-    return held();
+    for (const { sequence } of [...gone, ...come.flatMap(t => t.messages)]) {
+      this.rowPlaces.tell(sequence);
+      this.stretchPlaces.tell(sequence);
+    }
   }
 
   private firstMissing(start: number, before: number): number {
