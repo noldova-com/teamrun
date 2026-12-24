@@ -39,6 +39,11 @@ export class CompareDocsShots {
       this.output.write(CompareDocsShots.USAGE);
       return CompareDocsShots.USAGE_EXIT_CODE;
     }
+    await this.compareAsync(folder);
+    return 0;
+  }
+
+  public async compareAsync(folder?: string): Promise<readonly string[]> {
     const before = Object.isUndefined(folder) ? this.committed() : await CompareDocsShots.readAsync(folder);
     const after = await CompareDocsShots.readAsync(path.join(this.root, DocsShotCheck.SCREENSHOTS));
     const names = [...new Set([...before.keys(), ...after.keys()])].sort();
@@ -50,7 +55,7 @@ export class CompareDocsShots {
     for (const name of changed)
       this.output.write(`${name}${!before.has(name) ? " (new)" : !after.has(name) ? " (gone)" : String.empty}\n`);
     this.output.write(`${changed.length} of ${names.length} pictures differ. Old and new side by side: ${path.relative(this.root, page)}\n`);
-    return 0;
+    return changed;
   }
 
   private committed(): ReadonlyMap<string, Buffer> {

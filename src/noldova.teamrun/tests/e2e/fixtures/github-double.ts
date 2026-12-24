@@ -21,8 +21,10 @@ const accessTokenUrl = "https://github.com/login/oauth/access_token";
 const verificationUri = process.env["TEAMRUN_GITHUB_DOUBLE_VERIFICATION"] ?? "https://github.com/login/device";
 const userUrl = "https://api.github.com/user";
 const login = "octo-e2e";
-const hour = 3_600_000;
-const daysAgo = (days: number, later: number = 0): string => new Date(Date.now() - (days * 24 + 6) * hour + later).toISOString();
+const daysAgo = (days: number, later: number = 0): string => {
+  const now = new Date();
+  return new Date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).getTime() + later).toISOString();
+};
 const author = { login, avatar_url: null, html_url: "https://github.com/octo-e2e" };
 const items: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ["https://api.github.com/repos/octocat/hello-world/issues/7", {

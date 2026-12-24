@@ -15,9 +15,9 @@ import { JsonException, type JsonObject, JsonReader } from "@noldova/context.jso
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
-  ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
+  ProviderKindVersions, RememberedAppGrant, ReminderReport, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail, TurnReminder
 } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
+import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
@@ -1647,6 +1647,37 @@ export class RequestDispatcherTests {
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
     Assert.areEqual(`${chat.id}:1`, [cleared.chatId, cleared.count].join(":"));
     Assert.areEqual("0:0:0:0", [afterClear.tasks.length, afterClear.count, afterDelete.tasks.length, afterDelete.count].join(":"));
+  }
+
+  @TestMethod
+  public async listsAndCancelsAChatsRemindersAndTellsTheWindowsWhenTheirTeammateLeaves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice set two reminders", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    const session = (await host.messages.findAsync(reply.id))?.provenance?.nativeSessionId;
+    const due = host.timer.now() + 3_600_000;
+    await RequestDispatcherTests.listenerOf(host).onRemindersAsync?.(new ReminderReport(session ?? "none", 0, host.timer.now(),
+      [new TurnReminder("late", "0 7 * * *", false, "Write the summary", true, due + 60_000), new TurnReminder("soon", "0 * * * *", true, "Check the runs", true, due)]));
+    const texts = (payload: ChatRemindersPayload): string => payload.reminders.map(t => t.text).join(",");
+    const told = (): string => host.listener.events.filter(t => t.name === EventName.RemindersChanged).map(t => texts(ChatRemindersPayload.fromJson(t.payload))).at(-1) ?? "none";
+
+    const listed = ChatRemindersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ReminderList, new ChatIdParams(chat.id).toJson()));
+    const [first] = listed.reminders;
+    Assert.isDefined(first);
+    const left = ChatRemindersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ReminderCancel,
+      new ReminderCancelParams(chat.id, first.id).toJson()));
+    const afterCancel = told();
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ChatMemberParams(chat.id, alice.id).toJson());
+
+    Assert.areEqual("Check the runs,Write the summary", texts(listed));
+    Assert.areEqual([chat.id, alice.id, new Date(due).toISOString(), true].join("|"), [listed.chatId, first.teammateId, first.dueAt, first.repeats].join("|"));
+    Assert.areEqual("Write the summary|Write the summary|", [texts(left), afterCancel, told()].join("|"));
+    await host.engine.shutdown();
   }
 
   @TestMethod

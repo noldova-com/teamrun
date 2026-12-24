@@ -2772,6 +2772,8 @@ export class Resources {
   public static readonly claudeCronRecurringKey: string = "recurring";
   public static readonly claudeCronScheduleKey: string = "cron";
   public static readonly claudeCutPrompt: RegExp = /^(.*)… \[\+\d+ chars\]$/su;
+  public static readonly claudeLoopTick: RegExp = /^# (?:Autonomous loop (?:check|tick)|\/loop tick)\b/u;
+  public static readonly claudeLoopMarks: readonly string[] = ["<<autonomous-loop>>", "<<autonomous-loop-dynamic>>", "<<loop.md>>", "<<loop.md-dynamic>>"];
   public static readonly claudeLongRemindersVersion: string = "2.1.330";
   public static readonly reminderLifetime: number = 30 * 86_400_000;
   public static readonly earlierReminderLifetime: number = 7 * 86_400_000;
@@ -3067,6 +3069,9 @@ export class Resources {
   public static readonly preToolUseHookEvent: "PreToolUse" = "PreToolUse";
   public static readonly postToolUseHookEvent: "PostToolUse" = "PostToolUse";
   public static readonly stopHookEvent: "Stop" = "Stop";
+  public static readonly userPromptSubmitHookEvent: "UserPromptSubmit" = "UserPromptSubmit";
+  public static readonly blockDecision: "block" = "block";
+  public static readonly claudeReminderCancelled: string = "The person cancelled this reminder in TeamRun.";
   public static readonly presetSystemPromptType: "preset" = "preset";
   public static readonly claudeCodePreset: "claude_code" = "claude_code";
   public static readonly claudeChatSettingSources: readonly ("user" | "project" | "local")[] = ["user", "project", "local"];
@@ -3749,6 +3754,10 @@ export class Resources {
 
   public static formatClaudeRemindersNotKept(sessionId: string, reason: string): string {
     return `The waiting reminders of Claude session ${sessionId} weren't kept: ${reason}`;
+  }
+
+  public static formatClaudeReminderNotChecked(sessionId: string, reason: string): string {
+    return `Whether a reminder of Claude session ${sessionId} was cancelled couldn't be read, so it ran: ${reason}`;
   }
 
   public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string {

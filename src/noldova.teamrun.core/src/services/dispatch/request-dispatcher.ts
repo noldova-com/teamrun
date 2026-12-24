@@ -84,6 +84,7 @@ import {
   ChatCancelParams,
   ChatIdParams,
   ChatListParams,
+  ReminderCancelParams,
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
@@ -95,6 +96,7 @@ import {
   ChatSearchParams,
   ScratchRules,
   ScratchRulesRunParams,
+  UnusedCheckpointsDeleteParams,
   UnusedFilesCleanParams,
   UnusedFilesParams,
   DataFolder,
@@ -470,6 +472,7 @@ export class RequestDispatcher {
         await this.chats.removeMemberAsync(params);
         this.tasks?.stopTeammate(params.teammateId, params.chatId);
         this.engine.forgetTeammate(params.teammateId, params.chatId);
+        this.publish(new Event(EventName.RemindersChanged, (await this.engine.listRemindersAsync(new ChatIdParams(params.chatId))).toJson()));
         this.engine.cancelCommandLaunches(params.chatId);
         return null;
       }
@@ -692,6 +695,8 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.unusedFiles, method).cleanAsync(UnusedFilesCleanParams.fromJson(payload))).toJson();
       case MethodName.UnusedCheckpointsList:
         return (await RequestDispatcher.require(this.unusedFiles, method).listCheckpointsAsync(signal)).map(t => t.toJson());
+      case MethodName.UnusedCheckpointsDelete:
+        return (await RequestDispatcher.require(this.unusedFiles, method).deleteCheckpointsAsync(UnusedCheckpointsDeleteParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:
         return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
@@ -809,6 +814,10 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
         return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(BackgroundTaskClearParams.fromJson(payload))).toJson();
+      case MethodName.ReminderList:
+        return (await this.engine.listRemindersAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ReminderCancel:
+        return (await this.engine.cancelReminderAsync(ReminderCancelParams.fromJson(payload))).toJson();
       case MethodName.PlanClearFinished: {
         const chatId = ChatIdParams.fromJson(payload).chatId;
         const chat = await this.chats.findAsync(chatId);

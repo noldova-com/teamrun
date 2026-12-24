@@ -393,6 +393,18 @@ export class ClaudeHiddenListenerTests {
     Assert.isTrue(bareWake instanceof ClaudeHiddenWake);
   }
 
+  @TestMethod
+  public async letsAReminderRunInAReplyAndAWakeWhenTheListenerDoesntCheckIt(): Promise<void> {
+    const unchecked = new RecordingTurnListener();
+    Object.assign(unchecked, { refusesReminderAsync: undefined });
+    const hidden = new ClaudeHiddenListener(unchecked, ClaudeHiddenListenerTests.diagnostics());
+    const wake = new ClaudeHiddenWake(new WakeTurn({}), unchecked, ClaudeHiddenListenerTests.diagnostics());
+
+    const refused = [await hidden.refusesReminderAsync(["Check the runs"]), await wake.refusesReminderAsync(["Check the runs"])];
+
+    Assert.areEqual("false,false", refused.join(","));
+  }
+
   private static showsPieceOf(text: string, key: string): boolean {
     for (let at = 0; at + 12 <= key.length; at++)
       if (text.includes(key.slice(at, at + 12)))

@@ -132,7 +132,7 @@ Commands you type in the composer starting with `/`.
 - No read-only mode: every fx mode keeps every tool.
 - It can't ask you questions: fx runs a TeamRun turn as not interactive.
 - No plan checklist and no generated images: fx sends only text and tool calls.
-- One account per computer, and no account shown: fx keeps everything in one folder in your home folder, and doesn't name the account.
+- One account per computer so far, and no account shown: TeamRun runs fx with its one folder in your home folder, and fx doesn't name the account.
 - TeamRun's approved tools still ask: fx names a tool in a way another server's tool could also take.
 - Extra folders aren't checked yet: TeamRun gives them only to an agent that says it takes them, and fx hasn't said so.
 

@@ -74,7 +74,7 @@ The folder button at the end of the chat's members row says how much its scratch
 ![The folder menu of a chat: its project's folder, its scratch folder with 22.3 GB in 7 items, and Add a folder…](/screenshots/projects-scratch-menu.png)
 
 Choose **Scratch folder** there, or **Show contents…** at its end, to list what is in it, biggest first; **Show in Finder** (**Show in File Explorer** on Windows, **Open containing folder** on Linux) opens its place.
-Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…**; TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
+Choose items, with a click anywhere in their rows, and then **Move to Trash…**, or **Move all to Trash…** (**Recycle Bin** on Windows); TeamRun asks first and never deletes them for good, so their space comes free once you empty the system's trash.
 A link moves alone, and what it points to stays where it is.
 
 ![A chat's scratch folder: seven items with their size and last change, two of them chosen, and the buttons Move all to Trash… and Move 2 items to Trash…](/screenshots/projects-scratch-contents.png)
@@ -83,6 +83,7 @@ While a reply, a helper or a background task may still use the folder, nothing c
 The sizes keep counting while teammates work, and a folder TeamRun can't count shows "Unknown".
 The chat and its messages stay, but a picture a reply shows from a moved file no longer appears.
 To see the scratch folders of all chats, open [Settings › Scratch folders](settings.md#scratch-folders).
+That page also lists [files without a chat](settings.md#files-without-a-chat).
 
 ## Extra folders
 
@@ -113,6 +114,10 @@ TeamRun asks before it replaces, detaches or removes a folder, and deletes nothi
 A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
 A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.
 
+A teammate can also ask to attach or add a folder to a chat, or to open one as a project.
+On Windows, when that folder is on a network share that holds none of the folders of the chat the teammate asks from, TeamRun looks at it only after you allow the request.
+The same goes for a folder that a link or a mapped drive leads to there.
+
 ## Checkpoints
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder.
@@ -127,6 +132,9 @@ The **Edited files** panel shows them for the whole chat.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Edited files panel.
 - A command that ran in a folder outside the chat's folder gets a note that changes made there aren't listed.
+- On Windows, TeamRun doesn't look at a file that a tool names on a network share, unless the share also holds one of the chat's folders.
+  That also holds for a file that a link or a mapped drive leads to there.
+  When a command names such a file, the reply says the list is incomplete.
 
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.

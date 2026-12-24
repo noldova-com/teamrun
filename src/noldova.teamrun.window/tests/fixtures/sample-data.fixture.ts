@@ -22,6 +22,7 @@ import {
   AttachmentInput,
   AuthStatus,
   ChatIdParams,
+  ChatRemindersPayload,
   ChatResponderParams,
   ComposerDefaultSaveParams,
   Chat,
@@ -63,6 +64,8 @@ import {
   RequestedSettings,
   Resources as ProtocolResources,
   type TeammatePlacement,
+  UnusedCheckpointsDeleteResult,
+  UnusedCheckpointsOutcome,
   UnusedFiles,
   UnusedFilesParams,
   WaitingMessagesPayload
@@ -199,6 +202,7 @@ export class SampleData {
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.DefaultTeammateRead, () => null)
       .answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]))
+      .answer(MethodName.ReminderList, t => new ChatRemindersPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatListMembers, () => [])
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
@@ -206,6 +210,7 @@ export class SampleData {
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
       .answer(MethodName.UnusedCheckpointsList, () => [])
+      .answer(MethodName.UnusedCheckpointsDelete, () => new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept).toJson())
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)])
       .answer(MethodName.AttachedFolderList, () => [])
       .answer(MethodName.ProjectsLayoutRead, () => null)

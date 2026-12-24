@@ -499,6 +499,12 @@ export class Resources {
   public static readonly clearedField: string = "cleared";
   public static readonly droppedField: string = "dropped";
   public static readonly textField: string = "text";
+  public static readonly dueAtField: string = "dueAt";
+  public static readonly scheduleField: string = "schedule";
+  public static readonly repeatsField: string = "repeats";
+  public static readonly reminderIdField: string = "reminderId";
+  public static readonly remindersField: string = "reminders";
+  public static readonly reminderOfAnotherChat: string = "A reminder belongs to another chat.";
   public static readonly activeTextField: string = "activeText";
   public static readonly stepsField: string = "steps";
   public static readonly explanationField: string = "explanation";

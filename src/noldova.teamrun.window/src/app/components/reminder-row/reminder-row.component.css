@@ -1,0 +1,133 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reminder {
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+}
+
+.reminder::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--nol-row-gap) / 2) 0;
+  border-radius: var(--nol-row-radius);
+  content: "";
+}
+
+.reminder-open::before,
+.reminder:has(> .reminder-header:hover, > .reminder-header :focus-visible)::before {
+  background-color: var(--nol-hover);
+}
+
+.reminder-header {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nol-space-1);
+  min-width: 0;
+  padding: calc(var(--nol-row-gap) / 2) var(--nol-space-1);
+}
+
+.reminder-toggle {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-start;
+  gap: var(--nol-space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--nol-row-height);
+  margin: 0;
+  margin-inline-end: calc(var(--nol-space-1) * -1);
+  padding: 0 var(--nol-space-1);
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.reminder-toggle:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.reminder-title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  line-height: var(--nol-row-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-due {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--nol-row-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-cancel {
+  flex: none;
+  color: var(--nol-text-muted);
+}
+
+.reminder-cancel:hover {
+  color: var(--nol-text-strong);
+}
+
+.reminder-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-1);
+  padding: 0 var(--nol-space-2) var(--nol-space-3);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.reminder-body[hidden] {
+  display: none;
+}
+
+.reminder-text,
+.reminder-repeat,
+.reminder-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reminder-text {
+  white-space: pre-wrap;
+}
+
+.reminder-repeat {
+  color: var(--nol-text-muted);
+}
+
+.reminder-error {
+  padding-inline: var(--nol-space-2);
+  color: var(--nol-error);
+}

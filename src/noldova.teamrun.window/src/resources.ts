@@ -63,6 +63,7 @@ export class Resources {
   public static readonly nameActiveRowClass: string = "name-active";
   public static readonly waitsForTurnRowClass: string = "waits-for-turn";
   public static readonly foldsLineRowClass: string = "folds-line";
+  public static readonly yieldsButtonsRowClass: string = "yields-buttons";
   public static readonly yieldsTimeRowClass: string = "yields-time";
   public static readonly lastRowRowClass: string = "last-row";
   public static readonly afterLineRowClass: string = "after-line";
@@ -88,7 +89,8 @@ export class Resources {
   public static readonly lightToggleSelector: string = ".name-work .activity-toggle";
   public static readonly lightWorkedSelector: string = ".name-fit";
   public static readonly lightMinimumSelector: string = ".name-minimum > span";
-  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby"];
+  public static readonly lightLeftAttributes: readonly string[] = ["id", "aria-labelledby", "aria-controls", "aria-describedby", "data-nol-fills-above"];
+  public static readonly lightLeftClass: string = "nol-markdown-gradual";
   public static readonly dateTimeAttribute: string = "datetime";
   public static readonly labelAttribute: string = "aria-label";
   public static readonly workedAttribute: string = "data-worked";
@@ -404,6 +406,8 @@ export class Resources {
   public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
+  public static readonly otherRowId: string = "other-row";
+  public static readonly focusVisibleSelector: string = ":focus-visible";
   public static readonly toolsPlaceSelector: string = ":is(.nol-message-footer, .name-work)";
   public static readonly statsButtonSelector: string = ".stats-button";
   public static readonly footerButtonSelectors: readonly string[] = [".cancel", ".nol-message-copy", Resources.statsButtonSelector];
@@ -413,6 +417,7 @@ export class Resources {
   public static readonly lineField: string = "line";
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
+  public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";
@@ -1385,7 +1390,7 @@ export class Resources {
   public static readonly planAsWrittenNote: string = "Shown as written, since formatting would hide part of this plan.";
   public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
-  public static readonly gradualTextLength: number = 65_536;
+  public static readonly gradualTextLength: number = 12_288;
   public static readonly paragraphSeparator: string = ProtocolResources.paragraphSeparator;
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
@@ -1403,6 +1408,7 @@ export class Resources {
   public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
+  public static readonly markdownHeldCodePattern: RegExp = /\ue080(\d+)\ue081/g;
   public static readonly markdownEscapeMark: string = "\\";
   public static readonly markdownCodeSpanPattern: RegExp = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
   public static readonly markdownCodeFencePattern: RegExp = /^`+|`+$/g;
@@ -1691,7 +1697,7 @@ export class Resources {
   public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
   public static readonly scratchNamedLimit: number = 3;
   public static readonly unusedFilesTitle: string = "Files without a chat";
-  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you move them. "
+  public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you remove them. "
     + "TeamRun never removes them by itself.";
   public static readonly unusedFilesColumn: string = "Files";
   public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
@@ -1700,8 +1706,12 @@ export class Resources {
     [UnusedFilesKind.Scratch]: "Scratch folders",
     [UnusedFilesKind.Pages]: "Pages"
   };
+  public static readonly unusedRowButtonSelector: string = ".nol-teamrun-scratch-chat-action button";
   public static readonly unusedCheckpointsLabel: string = "Checkpoints";
   public static readonly unusedCheckpointsNoFolder: string = "Folder not known";
+  public static readonly unusedCheckpointsDeleteLabel: string = "Delete…";
+  public static readonly unusedCheckpointsDeleteTitle: string = "Delete these checkpoints?";
+  public static readonly unusedCheckpointsDeleted: string = "Checkpoints deleted.";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -1826,8 +1836,28 @@ export class Resources {
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;
   public static readonly runningTasksTitle: string = "Running";
+  public static readonly remindersTitle: string = "Reminders";
+  public static readonly reminderRowIdPrefix: string = "nol-teamrun-reminder-";
+  public static readonly reminderTextLabel: string = "Reminder";
+  public static readonly reminderRepeats: string = "Repeats";
+  public static readonly reminderRefreshMilliseconds: number = 60_000;
+  public static readonly anyScheduleValue: string = "*";
+  public static readonly workdaySchedule: string = "1-5";
+  public static readonly scheduleNumber: RegExp = /^\d+$/u;
+  public static readonly schedulePart: RegExp = /^(?:\*|(\d+)-(\d+))(?:\/(\d+))?$/u;
+  public static readonly minutesPerHour: number = 60;
+  public static readonly hoursPerDay: number = 24;
+  public static readonly daysPerWeek: number = 7;
+  public static readonly minuteUnit: string = "minute";
+  public static readonly hourUnit: string = "hour";
+  public static readonly dayUnit: string = "day";
+  public static readonly workdayUnit: string = "weekday";
+  public static readonly weekUnit: string = "week";
+  public static readonly monthUnit: string = "month";
   public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
+  public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
+  public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
@@ -1843,11 +1873,11 @@ export class Resources {
   public static readonly taskOutputLines: number = 16;
   public static readonly taskRoomProperty: string = "--nol-teamrun-tasks-room";
   public static readonly taskPartSelector: string = "[data-nol-teamrun-task], .tasks-header, .tasks-more";
-  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] .nol-tool-call-quiet-toggle, .tasks-empty";
+  public static readonly taskFocusSelector: string = "[data-nol-teamrun-task] :is(.nol-tool-call-quiet-toggle, .reminder-toggle), .tasks-toggle[aria-expanded=false], .tasks-empty";
   public static readonly clearFinishedPlansIcon: IconName = "clear_all";
   public static readonly clearFinishedPlansLabel: string = "Clear finished plans";
   public static readonly plansHeadingLevel: number = 3;
-  public static readonly taskToggleSelector: string = ".nol-tool-call-quiet-toggle";
+  public static readonly taskToggleSelector: string = ".nol-tool-call-quiet-toggle, .reminder-toggle";
   public static readonly subAgentsViewName: string = "teamrun.subAgents";
   public static readonly subAgentsTitle: string = "Sub-agents";
   public static readonly subAgentsViewIcon: IconName = "device_hub";
@@ -3797,6 +3827,22 @@ export class Resources {
     return checkpoints === 0 ? inFiles : files === 0 ? inCheckpoints : `${inFiles}, ${inCheckpoints}`;
   }
 
+  public static formatUnusedCheckpoints(folder: string | null): string {
+    return Object.isNull(folder) ? "these checkpoints" : `the checkpoints of the folder “${folder}”`;
+  }
+
+  public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
+    return `This deletes ${size} of checkpoints${Object.isNull(folder) ? String.empty : ` of the folder “${folder}”`} for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.`;
+  }
+
+  public static formatUnusedCheckpointsHeldUp(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
+  }
+
+  public static formatUnusedCheckpointsKept(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. A project or a chat may use them now.`;
+  }
+
   public static formatUnusedMoveTitle(files: number): string {
     return `Move ${Resources.formatUnusedFiles(files)} to the ${Resources.trashName}?`;
   }
@@ -4374,6 +4420,26 @@ export class Resources {
     return `${balance} left`;
   }
 
+  public static formatTomorrow(time: string): string {
+    return `Tomorrow, ${time}`;
+  }
+
+  public static formatDayAndTime(day: string, time: string): string {
+    return `${day}, ${time}`;
+  }
+
+  public static formatReminderDue(name: string, time: string, repeats: boolean): string {
+    return `${name} · ${time}${repeats ? ", repeats" : ""}`;
+  }
+
+  public static formatRepeat(count: number, unit: string): string {
+    return `${Resources.reminderRepeats} every ${count === 1 ? unit : `${count} ${unit}s`}`;
+  }
+
+  public static formatCancelReminder(text: string): string {
+    return `${Resources.cancelLabel}: ${text.slice(0, Resources.taskTitleLength)}`;
+  }
+
   public static formatWeekdayTimePattern(time: string): string {
     return `${Resources.shortWeekdayToken} ${time}`;
   }
@@ -4522,6 +4588,10 @@ export class Resources {
 
   public static formatGroupButtonSelector(sequence: number): string {
     return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
+  }
+
+  public static formatListedStepSelector(step: number): string {
+    return `nol-teamrun-activity-block:not(${Resources.liveStepCardSelector}) .call[data-step="${step}"]`;
   }
 
   public static formatRunNoteSelector(step: number): string {
@@ -4736,6 +4806,10 @@ export class Resources {
 
   public static formatShortcut(...keys: readonly string[]): string {
     return keys.join("+");
+  }
+
+  public static formatHeldCode(index: number): string {
+    return `\ue080${index}\ue081`;
   }
 
   public static formatWaitingMenu(text: string): string {

@@ -33,6 +33,10 @@ export class ScriptedResponsesServer implements AsyncDisposable {
     return host;
   }
 
+  public get isListening(): boolean {
+    return this.server.listening;
+  }
+
   public get address(): string {
     const { port } = this.server.address() as AddressInfo;
     return `http://127.0.0.1:${String(port)}`;

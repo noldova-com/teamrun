@@ -24,6 +24,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
+import { DrawnRow } from "../../models/drawn-row";
 import { RequestEntry } from "../../models/request-entry";
 import type { ReplyExpansion } from "../../models/reply-expansion";
 import type { HeaderGroups } from "../../models/header-groups";
@@ -238,7 +239,7 @@ export class WorkLineComponent {
   protected readonly statsLabel: Signal<string | null> = computed(() => ReplyTools.labelOf(this.stats()));
   protected readonly needsWorkRow: Signal<boolean> = computed(() => this.runningKinds() > 0 || this.waiting().length > 0
     || this.showsWork() && (this.isNamed() || !Object.isNull(this.statsLabel())));
-  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages()) === true);
+  protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages(), this.part()?.joinedStart) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.run().names));
@@ -355,24 +356,7 @@ export class WorkLineComponent {
     const places = this.stepPlaces.filter(t => joined.has(t.key));
     if (places.length === 0)
       return;
-    const moves = this.drawnMoves;
-    afterNextRender({
-      write: () => {
-        const scrolled = viewport.scrollTop;
-        const left = new AbortController();
-        const drawn = new ResizeObserver(() => {
-          left.abort();
-          if (rows.moves() === moves && !rows.isReaderAtEnd())
-            this.keepWords(rows, viewport.getBoundingClientRect(), places);
-        });
-        left.signal.addEventListener("abort", () => drawn.disconnect(), { once: true });
-        viewport.addEventListener("scroll", () => {
-          if (viewport.scrollTop !== scrolled)
-            left.abort();
-        }, { signal: left.signal });
-        drawn.observe(this.host);
-      }
-    }, { injector: this.injector });
+    new DrawnRow(this.host, viewport, rows, this.injector).placeNext(this.drawnMoves, () => this.keepWords(rows, viewport.getBoundingClientRect(), places));
   }
 
   private keepWords(rows: IRowReveal, view: DOMRect, places: readonly StepPlace[]): void {

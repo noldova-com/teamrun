@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
-import type { HookInput, SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
+import type { HookInput, HookJSONOutput, SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ReminderReport, TurnReminder, TurnRequest, TurnWake, WakeTurn } from "@noldova/teamrun.core";
-import { SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { MessageAttachment, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { ClaudeChat, ClaudeDiagnostics, ClaudeHiddenListener, ClaudeLaunch, ClaudeReminders, Resources, SecretMask } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
@@ -362,6 +362,128 @@ export class ClaudeRemindersTests {
   }
 
   @TestMethod
+  public async dropsACancelledReminderWithoutAReplyAndStillAnswersTheNextMessage(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    listener.cancelledReminders.push("Check the runs.");
+    const fires = new GateStep();
+    host.factory.next = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-cron", "none", null, []),
+      new StampedStep(SdkMessages.success("s-cron", "I'll check later.")),
+      fires,
+      SdkMessages.init("s-cron", "none", null, []),
+      SdkMessages.success("s-cron", String.empty),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333332021", [SdkMessages.text("Here I am")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-cron", "Here I am")),
+      new WaitForCloseStep()
+    ]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Remind yourself"), listener, new AbortController().signal);
+      const others = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "Check something else." });
+      const refused = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "Check the runs." });
+      fires.open();
+      const next = await adapter.runTurn(host.createRequest("Are you there?", null, "s-cron"), listener, new AbortController().signal);
+
+      Assert.areEqual("{}", JSON.stringify(others));
+      Assert.areEqual(JSON.stringify({ decision: "block", reason: "The person cancelled this reminder in TeamRun.",
+        hookSpecificOutput: { hookEventName: "UserPromptSubmit", suppressOriginalPrompt: true } }), JSON.stringify(refused));
+      Assert.areEqual(JSON.stringify(["Check something else.", "Check the runs."]), JSON.stringify(listener.askedReminders));
+      Assert.areEqual(0, listener.wakes.length);
+      Assert.isNull(next.error);
+      Assert.isTrue(listener.texts.includes("Here I am"));
+      Assert.areEqual(1, host.factory.queries.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData("# Autonomous loop check\n\nYou're being invoked on a timer", true)
+  @TestData("# Autonomous loop tick (dynamic pacing)\n\nRun the autonomous check", true)
+  @TestData("# /loop tick \u2014 tasks from /work/.claude/loop.md\n\nLook at the build", true)
+  @TestData("# Autonomous loops in my notes", false)
+  @TestData("/loop Check the build", false)
+  public knowsTheTextClaudeCodeMakesFromAMarkOfALoopWithoutAText(asked: string, isMade: boolean): void {
+    const marks = ["<<autonomous-loop>>", "<<autonomous-loop-dynamic>>", "<<loop.md>>", "<<loop.md-dynamic>>"];
+
+    Assert.areEqual(JSON.stringify([asked, ...isMade ? marks : []]), JSON.stringify(ClaudeReminders.promptsOf(asked)));
+  }
+
+  @TestMethod
+  public async dropsACancelledLoopsReminderWhosePromptClaudeCodeKeepsAsAMark(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.cancelledReminders.push("<<autonomous-loop-dynamic>>");
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cron", "none", null, []),
+      new StampedStep(SdkMessages.success("s-cron", "Done")), new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Remind yourself"), listener, new AbortController().signal);
+      const refused = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "# Autonomous loop check\n\nYou're being invoked on a timer." });
+
+      Assert.isTrue(JSON.stringify(refused).includes("block"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async neverDropsAMessageOfThePersonWithTheWordsOfACancelledReminder(hasPicture: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.cancelledReminders.push("Check the runs.");
+    const answers = new GateStep();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cron", "none", null, []), answers,
+      new StampedStep(SdkMessages.success("s-cron", "They passed")), new WaitForCloseStep()]);
+    const path = host.directory.resolve("runs.png");
+    writeFileSync(path, "png");
+    const request = new TurnRequest(null, host.directory.path, "Check the runs.", new RequestedSettings("claude", null, null, null, null, false, null), null,
+      hasPicture ? [new MessageAttachment("runs.png", "image/png", 3, path)] : []);
+
+    try {
+      const turn = adapter.runTurn(request, listener, new AbortController().signal);
+      await answers.reached;
+      const own = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "Check the runs." });
+      answers.open();
+      const result = await turn;
+      const later = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "Check the runs." });
+
+      Assert.areEqual("{}", JSON.stringify(own));
+      Assert.isNull(result.error);
+      Assert.areEqual(JSON.stringify(["Check the runs."]), JSON.stringify(listener.askedReminders));
+      Assert.isTrue(JSON.stringify(later).includes("block"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async runsAReminderAndSaysSoInTheLogWhenItsCancellationCannotBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, undefined, log);
+    const listener = new RecordingTurnListener();
+    listener.reminderFailure = new Error("The disk is full");
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cron", "none", null, []),
+      new StampedStep(SdkMessages.success("s-cron", "Done")), new WaitForCloseStep()]);
+
+    try {
+      await adapter.runTurn(host.createRequest("Remind yourself"), listener, new AbortController().signal);
+      const answer = await ClaudeRemindersTests.hookAsync(host, "UserPromptSubmit", { prompt: "Check the runs." });
+
+      Assert.areEqual("{}", JSON.stringify(answer));
+      Assert.areEqual(1, log.lines.filter(t => t.startsWith("Whether a reminder of Claude session s-cron was cancelled couldn't be read")).length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async writesRemindersThatCouldNotBeKeptToTheLog(): Promise<void> {
     using host = new ClaudeTestHost();
     const log = new RecordingLog();
@@ -395,7 +517,11 @@ export class ClaudeRemindersTests {
     await hidden.onRemindersAsync(report);
     const wake = await hidden.onWakeAsync(new TurnWake(null, null));
     await wake?.onRemindersAsync(report);
+    const shown = inner.reminders.flatMap(t => t.reminders.map(u => u.prompt)).join();
+    inner.cancelledReminders.push(shown);
+    const refused = [await hidden.refusesReminderAsync([`Use ${key}`]), await wake?.refusesReminderAsync([`Use ${key}`])];
 
+    Assert.areEqual(JSON.stringify([[true, false], [shown], [shown]]), JSON.stringify([refused, inner.askedReminders, woken.askedReminders]));
     Assert.areEqual(1, inner.reminders.length);
     Assert.areEqual(1, woken.reminders.length);
     Assert.areEqual(JSON.stringify([4, false, ["two"], 9]),
@@ -408,8 +534,8 @@ export class ClaudeRemindersTests {
     return { id, schedule, recurring, prompt };
   }
 
-  private static async hookAsync(host: ClaudeTestHost, name: "PostToolUse" | "Stop", fields: object): Promise<void> {
+  private static async hookAsync(host: ClaudeTestHost, name: "PostToolUse" | "Stop" | "UserPromptSubmit", fields: object): Promise<HookJSONOutput | undefined> {
     const input = { hook_event_name: name, session_id: "s-cron", transcript_path: String.empty, cwd: host.directory.path, ...fields } as HookInput;
-    await host.factory.queries.at(0)?.options?.hooks?.[name]?.[0]?.hooks[0]?.(input, undefined, { signal: new AbortController().signal });
+    return await host.factory.queries.at(0)?.options?.hooks?.[name]?.[0]?.hooks[0]?.(input, undefined, { signal: new AbortController().signal });
   }
 }

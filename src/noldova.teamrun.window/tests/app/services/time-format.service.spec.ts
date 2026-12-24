@@ -106,6 +106,14 @@ describe("TimeFormatService", () => {
       .toEqual(["A resets at 1:05 PM, B on Oct 24, 9:00 AM.", "A resets at 13:05, B on 24 Oct, 09:00.", text]);
   });
 
+  it("writes a time to come alone today, with Tomorrow or the weekday in the next days, and with its date from a week ahead or when its day has passed", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const day = (days: number): number => new Date(2026, 9, 22 + days, 9, 15).getTime();
+
+    expect([0, 1, 2, 6, 7, -1].map(t => times.upcoming(day(t), at)))
+      .toEqual(["9:15 AM", "Tomorrow, 9:15 AM", "Sat, 9:15 AM", "Wed, 9:15 AM", "Oct 29, 9:15 AM", "Oct 21, 9:15 AM"]);
+  });
+
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {
     const times = TestBed.inject(TimeFormatService);
     context.changeSetting("desktop.timeFormat", " ");

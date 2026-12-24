@@ -61,6 +61,7 @@ import { OrganizationLayout } from "../../src/app/models/organization-layout";
 import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import { OrganizationLayoutState } from "../../src/app/services/organization-layout-state";
 import { ProjectsLayoutService } from "../../src/app/services/projects-layout.service";
+import { ReminderStoreService } from "../../src/app/services/reminder-store.service";
 import { SubAgentsBadge } from "../../src/app/services/sub-agents-badge";
 import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../src/app/services/usage-formatter.service";
@@ -859,6 +860,7 @@ describe("TeamRun's window part", () => {
     await part.activateAsync(context);
     const store = ChatStoreService.of(context);
     const tasks = BackgroundTaskStoreService.of(context);
+    const reminders = ReminderStoreService.of(context);
     const layout = ProjectsLayoutService.of(context);
     const organizationLayout = OrganizationLayoutState.of(context, "my-organization");
     const organizations = OrganizationCatalog.of(context);
@@ -872,6 +874,7 @@ describe("TeamRun's window part", () => {
     expect(context.settingOptions.size).toBe(0);
     expect(ChatStoreService.of(context)).not.toBe(store);
     expect(BackgroundTaskStoreService.of(context)).not.toBe(tasks);
+    expect(ReminderStoreService.of(context)).not.toBe(reminders);
     expect(ProjectsLayoutService.of(context)).not.toBe(layout);
     expect(OrganizationLayoutState.of(context, "my-organization")).not.toBe(organizationLayout);
     expect(OrganizationCatalog.of(context)).not.toBe(organizations);
@@ -879,6 +882,7 @@ describe("TeamRun's window part", () => {
     expect(ChatPages.of(context)).not.toBe(pages);
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
+    ReminderStoreService.release(context);
     ProjectsLayoutService.release(context);
     OrganizationLayoutState.release(context);
     OrganizationCatalog.release(context);

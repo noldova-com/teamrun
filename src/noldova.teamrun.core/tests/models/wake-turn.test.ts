@@ -65,6 +65,7 @@ export class WakeTurnTests {
       onWakeOwed: t => { calls.push(`owed ${t}`); },
       onWakeDropped: t => { calls.push(`dropped ${t}`); },
       onWakeAsync: t => { calls.push(`wake ${t.taskId}`); return Promise.resolve(next); },
+      refusesReminderAsync: t => { calls.push(`refuses ${t.join()}`); return Promise.resolve(true); },
       onSharedServerFailedAsync: t => { calls.push(`failed ${t.server} ${t.kind}`); return Promise.resolve(); }
     };
 
@@ -79,6 +80,7 @@ export class WakeTurnTests {
     wake.onSteerable(null, SteerHold.Tool);
     const answer = wake.onApprovalRequested(WakeTurnTests.ask);
     const answered = wake.onQuestionsAsked(WakeTurnTests.questions);
+    const refused = wake.refusesReminderAsync(["Check the runs"]);
     await wake.onQuestionsPostedAsync(WakeTurnTests.questions);
     await wake.onObservedAsync(new ObservedSettings("fake", null, null, null));
     await wake.onUsageAsync(new ReplyUsage(10, 20, null, null));
@@ -97,9 +99,10 @@ export class WakeTurnTests {
 
     Assert.areEqual("allow", await answer);
     Assert.areEqual(WakeTurnTests.answers, await answered);
+    Assert.isTrue(await refused);
     Assert.areEqual(["started native-1", "detail Restarted", "thinking", "compacting true", "retrying 2", "retrying ended", "movable tool-1", "settled tool-1",
       "steer Tool",
-      "ask Run npm test", "questions Which platform?", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z",
+      "ask Run npm test", "questions Which platform?", "refuses Check the runs", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z",
       "left acceptEdits", "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
       calls.join("|"));
 
@@ -113,7 +116,7 @@ export class WakeTurnTests {
     wake.end(WakeTurnTests.result);
 
     Assert.isTrue(await followed === WakeTurnTests.result);
-    Assert.areEqual(["detail Done", "steer offered", "owed t1", "dropped t1", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(20).join("|"));
+    Assert.areEqual(["detail Done", "steer offered", "owed t1", "dropped t1", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(21).join("|"));
   }
 
   @TestMethod
@@ -137,6 +140,7 @@ export class WakeTurnTests {
     const late = new WakeTurn({});
     late.onInterrupt(() => { interrupts += 1; });
     void late.follow(listener, running.signal);
+    Assert.isFalse(await late.refusesReminderAsync(["Check the runs"]));
 
     Assert.areEqual(1, interrupts);
     running.abort();

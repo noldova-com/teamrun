@@ -35,7 +35,7 @@ test("the git page's shots: a reply's pull request chip, then a run's, a commit'
   const log = path.join(app.work, "github.log");
   const scene = new DocsScene().reply(Git.ASK, `I opened [the greeting fix](${Git.PULL}) for review.`).reply(Git.CHECK, Git.CHECKED).reply(Git.WHERE, Git.THERE);
   const variables = { ...scene.variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
-  const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SCALE_SWITCHES);
+  const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SHOT_SWITCHES);
   await app.electronApp.evaluate(({ shell }) => {
     shell.openExternal = (): Promise<void> => Promise.resolve();
   });

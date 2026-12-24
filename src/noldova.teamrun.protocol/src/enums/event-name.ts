@@ -44,6 +44,7 @@ export enum EventName {
   AttachedFolderChanged = "AttachedFolderChanged",
   ComposerDefaultUpdated = "ComposerDefaultUpdated",
   BackgroundTasksCleared = "BackgroundTasksCleared",
+  RemindersChanged = "RemindersChanged",
   PlansCleared = "PlansCleared",
   PanelRequested = "PanelRequested",
   WindowReloadRequested = "WindowReloadRequested",

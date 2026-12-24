@@ -16,7 +16,8 @@ import { DocsShot } from "./docs-shot.ts";
 import type { DocsTool } from "./docs-tool.ts";
 
 export class DocsScene {
-  public static readonly SCALE_SWITCHES: readonly string[] = Object.isNull(DocsShot.folder) ? [] : ["--force-device-scale-factor=2"];
+  public static readonly SHOT_SWITCHES: readonly string[] = Object.isNull(DocsShot.folder) ? []
+    : ["--force-device-scale-factor=2", "--disable-partial-raster"];
   public static readonly ACCOUNT: string = "you@example.com";
   public static readonly MODEL: string = "gpt-5.5-codex";
   private static readonly FILE: string = "codex-scene.json";

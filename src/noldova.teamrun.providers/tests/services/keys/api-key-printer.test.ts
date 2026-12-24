@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyPrinter, ApiKeyCommand } from "@noldova/teamrun.providers";
 
+import { ClosedPort } from "../../fixtures/closed-port.fixture.js";
 import { RecordingKeyPrinterHost } from "../../fixtures/recording-key-printer-host.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -40,14 +41,11 @@ export class ApiKeyPrinterTests {
     using folder = new TemporaryDirectory();
     const refusing = await ApiKeyPrinterTests.serveAsync(404, "");
     const empty = await ApiKeyPrinterTests.serveAsync(200, "");
-    const closed = await ApiKeyPrinterTests.serveAsync(200, ApiKeyPrinterTests.KEY);
-    const closedPort = ApiKeyPrinterTests.portOf(closed);
-    await new Promise<void>(resolve => closed.close(() => resolve()));
     const tokenFile = folder.resolve("token");
     writeFileSync(tokenFile, ApiKeyPrinterTests.TOKEN);
     const cases: readonly (readonly string[])[] = [[], [String(ApiKeyPrinterTests.portOf(empty))],
       [String(ApiKeyPrinterTests.portOf(empty)), folder.resolve("missing")], [String(ApiKeyPrinterTests.portOf(refusing)), tokenFile],
-      [String(ApiKeyPrinterTests.portOf(empty)), tokenFile], [String(closedPort), tokenFile]];
+      [String(ApiKeyPrinterTests.portOf(empty)), tokenFile], [String(ClosedPort.number), tokenFile]];
     const host = new RecordingKeyPrinterHost();
 
     for (const args of cases)

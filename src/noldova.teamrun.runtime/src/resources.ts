@@ -204,6 +204,7 @@ export class Resources {
   public static readonly moveWork: string = "A chat is moving to a project.";
   public static readonly scratchCleanWork: string = `Scratch files are moving to the ${ProtocolResources.trashNameOf(process.platform)}.`;
   public static readonly unusedCleanWork: string = "Files that no chat uses are being moved.";
+  public static readonly unusedCheckpointsWork: string = "Checkpoints that no project uses are being deleted.";
   public static readonly installWork: string = "A provider is installing.";
   public static readonly signInWork: string = "A sign-in is running.";
   public static readonly discoverWork: string = "A search for providers is running.";

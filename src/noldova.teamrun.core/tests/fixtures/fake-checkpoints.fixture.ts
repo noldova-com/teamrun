@@ -26,6 +26,7 @@ import {
   DeleteFolderOutcome,
   type DeleteFolderRequest,
   DeleteFolderResult,
+  type DeleteStorageRequest,
   type FolderUsage,
   type ListRequest,
   PathKind,
@@ -63,6 +64,7 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
   public readonly previews: PreviewRequest[] = [];
   public readonly restores: RestoreRequest[] = [];
   public readonly deletes: DeleteFolderRequest[] = [];
+  public readonly storageDeletes: DeleteStorageRequest[] = [];
   public readonly lists: ListRequest[] = [];
   public readonly releases: ReleaseFolderRequest[] = [];
   public releaseError: Error | null = null;
@@ -235,6 +237,11 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
   public async storageAsync(): Promise<StorageList> {
     await this.onStorage?.();
     return new StorageList(this.stored);
+  }
+
+  public deleteStorageAsync(request: DeleteStorageRequest): Promise<DeleteFolderResult> {
+    this.storageDeletes.push(request);
+    return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
   }
 
   public deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> {

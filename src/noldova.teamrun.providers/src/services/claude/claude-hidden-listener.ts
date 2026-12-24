@@ -154,6 +154,10 @@ export class ClaudeHiddenListener implements ITurnListener {
       report.readyAt, report.isWhole, report.removedIds));
   }
 
+  public refusesReminderAsync(prompts: readonly string[]): Promise<boolean> {
+    return this.#listener.refusesReminderAsync?.(prompts.map(t => this.#diagnostics.hide(t))) ?? Promise.resolve(false);
+  }
+
   public onWorkingMode(mode: string): void {
     this.#listener.onWorkingMode?.(mode);
   }

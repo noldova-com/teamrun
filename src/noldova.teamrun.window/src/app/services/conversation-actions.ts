@@ -51,7 +51,7 @@ export class ConversationActions {
     if (Object.isNull(conversation))
       return;
     ConversationActions.open(context, store, conversation, preview);
-    await store.selectConversation(conversation.id);
+    await store.selectForMessage(conversation.id);
     if (conversation.id === store.selectedConversationId())
       store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
   }

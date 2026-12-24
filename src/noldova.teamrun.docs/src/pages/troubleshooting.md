@@ -89,6 +89,7 @@ When TeamRun can't read its database, the message in its place offers **Restore 
 The question says when that backup was made: everything after it is gone from TeamRun, and the damaged database is kept in a folder beside it.
 After the restore, nothing starts by itself.
 Replies that were running show as stopped, waiting messages show as not sent and wait for you to send them, and reminders whose time passed show as not started; later reminders stay on.
+The files of chats that the backup doesn't know stay on your disk; Settings lists them under [Files without a chat](settings.md#files-without-a-chat).
 [Daily backup](settings.md#data) keeps that backup no older than a day or so.
 
 ![The message in TeamRun's place after its database was damaged, with Restore the backup and when that backup was made](/screenshots/troubleshooting-restore-backup.png)

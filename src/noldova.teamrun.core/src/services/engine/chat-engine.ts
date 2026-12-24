@@ -33,6 +33,8 @@ import {
   type ChatReplySettings,
   type RunningSettings,
   type RunningSettingsParams,
+  type ChatRemindersPayload,
+  type ReminderCancelParams,
   type ChatRewindParams,
   ChatRewindResult,
   type ChatRewindScope,
@@ -248,6 +250,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly lastRuns: WeakMap<ReplyWork, ReplyRun> = new WeakMap();
   private readonly stoppedCommands: StoppedCommands = new StoppedCommands();
   private readonly reminders: SessionReminders;
+  private readonly timer: ITimer;
   private readonly reminderClock: ReminderClock;
   private readonly restoreSettlement: RestoreSettlement;
   private readonly replyHops: Map<string, Map<string, ReplyStep>> = new Map();
@@ -482,7 +485,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, this.places, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
-    this.reminders = new SessionReminders(context, messages, log, () => this.reminderClock.start());
+    this.timer = timer;
+    this.reminders = new SessionReminders(context, messages, log, () => this.reminderClock.start(), events);
     this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
       showAsync: async (wake, text) => {
@@ -635,6 +639,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.waitingSends.addWaitingAsync(params, fromOutside, signal);
   }
 
+  public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload> {
+    return this.reminders.readAsync(params.chatId);
+  }
+
+  public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload> {
+    return this.reminders.cancelAsync(params);
+  }
+
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {
     return this.waitingSends.listWaitingAsync(params);
   }
@@ -728,6 +740,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         null, now, null, now), transaction);
     });
     this.places.tellInserted(divider);
+    await this.reminders.tellAsync(params.chatId);
     return divider.message;
   }
 
@@ -1871,7 +1884,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider, requested.model), item.chain, this.owedWakes,
       ModeCeiling.of(this.registry.all(), handed), (reply, provenance, session) => this.releaseSessionAsync(reply, provenance, session),
       this.limitPoolOf(item.provider, requested.model), (source, report) => this.reminders.keepAsync(source, requested.kind,
-        item.hop, item.turns, report));
+        item.hop, item.turns, report), (source, prompts) => this.reminders.refusesAsync(source, prompts, this.timer.now(),
+        t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
     run.countUses(this.registry.uses);

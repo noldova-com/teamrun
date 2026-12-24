@@ -54,29 +54,27 @@ export class CleanUpTests {
   @TestMethod
   public async closesASharedChatsServerAndFoldersWhenItsProgramsDoNotClose(): Promise<void> {
     const chat = await SharedChat.startAsync();
-    const { address } = chat.server;
-    const wasListening = (await fetch(`${address}/v1/models`)).ok;
+    const wasListening = chat.server.isListening;
     chat.starter.closedAsync = CleanUpTests.neverClosed();
 
     const thrown = await Assert.throwsAsync(() => chat[Symbol.asyncDispose](), Error);
 
     Assert.areEqual(CleanUpTests.UNCLOSED, thrown.message);
-    Assert.isTrue(wasListening);
-    await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
+    Assert.areEqual("true,false", [wasListening, chat.server.isListening].join());
     Assert.areEqual("false,false", [chat.directory.path, chat.models.path].map(t => String(existsSync(t))).join());
   }
 
   @TestMethod
   public async reportsStopsAndProgramsThatDoNotEndTogetherAndClosesTheServer(): Promise<void> {
     const chat = await SharedChat.startAsync();
-    const { address } = chat.server;
+    const wasListening = chat.server.isListening;
     chat.starter.stoppedAsync = () => Promise.reject(new Error("The stops didn't end."));
     chat.starter.closedAsync = CleanUpTests.neverClosed();
 
     const thrown = await Assert.throwsAsync(() => chat[Symbol.asyncDispose](), AggregateError);
 
     Assert.areEqual(`Error: The stops didn't end.\nError: ${CleanUpTests.UNCLOSED}`, thrown.message);
-    await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
+    Assert.areEqual("true,false", [wasListening, chat.server.isListening].join());
   }
 
   @TestMethod
@@ -154,7 +152,7 @@ export class CleanUpTests {
   @TestMethod
   public async closesAWaitingCodexsServerAndFolderWhenItsReleaseFailsAndItsStopDoesNotEnd(): Promise<void> {
     const codex = await WaitingCodex.startAsync(false);
-    const { address } = codex.model;
+    const wasListening = codex.model.isListening;
     const open = new OpenPrograms(20);
     codex.endCommand = () => {
       throw new Error("The release failed.");
@@ -165,7 +163,7 @@ export class CleanUpTests {
     const thrown = await Assert.throwsAsync(() => codex[Symbol.asyncDispose](), AggregateError);
 
     Assert.areEqual("Error: The release failed.\nError: The stop of adapter 1 didn't end within 20 ms; open programs: none", thrown.message);
-    await Assert.throwsAsync(() => fetch(`${address}/v1/models`), TypeError);
+    Assert.areEqual("true,false", [wasListening, codex.model.isListening].join());
     Assert.isFalse(existsSync(codex.host.directory.path));
   }
 

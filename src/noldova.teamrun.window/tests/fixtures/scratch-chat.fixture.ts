@@ -9,7 +9,8 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchItem,
-  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, type UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
+  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, type UnusedCheckpoints, UnusedCheckpointsDeleteParams,
+  UnusedCheckpointsDeleteResult, UnusedCheckpointsOutcome, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -29,6 +30,7 @@ export class ScratchChat {
   public kept: number = 0;
   public unused: ReadonlyMap<UnusedFilesKind, readonly UnusedItem[]> = new Map();
   public checkpoints: readonly UnusedCheckpoints[] = [];
+  public deleteOutcome: UnusedCheckpointsOutcome = UnusedCheckpointsOutcome.Deleted;
   public readonly unusedReads: UnusedFilesKind[] = [];
   public readonly ran: (readonly string[])[] = [];
   public uses: ReadonlyMap<string, string> = new Map();
@@ -64,6 +66,13 @@ export class ScratchChat {
       })
       .answer(MethodName.UnusedFilesClean, t => this.cleanUnused(UnusedFilesCleanParams.fromJson(t)))
       .answer(MethodName.UnusedCheckpointsList, () => this.checkpoints.map(t => t.toJson()))
+      .answer(MethodName.UnusedCheckpointsDelete, async t => {
+        const { id } = UnusedCheckpointsDeleteParams.fromJson(t);
+        await this.holdAsync(id);
+        if (this.deleteOutcome === UnusedCheckpointsOutcome.Deleted)
+          this.checkpoints = this.checkpoints.filter(u => u.id !== id);
+        return new UnusedCheckpointsDeleteResult(this.deleteOutcome).toJson();
+      })
       .answer(MethodName.ScratchRulesRead, () => this.rules.toJson())
       .answer(MethodName.ScratchRulesSave, t => {
         this.rules = ScratchRules.fromJson(t);

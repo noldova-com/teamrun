@@ -9,7 +9,8 @@
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, MethodName, ScratchRules, ScratchRulesResult,
-  ScratchRulesRunParams, UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, type UnusedFilesKind, UnusedFilesParams } from "@noldova/teamrun.protocol";
+  ScratchRulesRunParams, UnusedCheckpoints, UnusedCheckpointsDeleteParams, UnusedCheckpointsDeleteResult, type UnusedCheckpointsOutcome, UnusedFiles,
+  UnusedFilesCleanParams, type UnusedFilesKind, UnusedFilesParams } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ListNotArrayException } from "../exceptions/list-not-array.exception";
@@ -63,6 +64,10 @@ export class ScratchFolders {
 
   public async listUnusedCheckpointsAsync(signal: AbortSignal): Promise<readonly UnusedCheckpoints[]> {
     return ScratchFolders.listOf(await this.request(MethodName.UnusedCheckpointsList, null, signal)).map(t => UnusedCheckpoints.fromJson(t));
+  }
+
+  public async deleteUnusedCheckpointsAsync(id: string): Promise<UnusedCheckpointsOutcome> {
+    return UnusedCheckpointsDeleteResult.fromJson(await this.request(MethodName.UnusedCheckpointsDelete, new UnusedCheckpointsDeleteParams(id).toJson())).outcome;
   }
 
   private static sizesOf(listed: JsonValue): readonly ChatScratchSize[] {
