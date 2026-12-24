@@ -55,6 +55,7 @@ import {
   ChatEngine,
   DatabaseContext,
   DraftsService,
+  DriveList,
   type ForkRequest,
   type IAcpAgentCatalog,
   type ILog,
@@ -63,6 +64,7 @@ import {
   type IProviderKindInstallation,
   type ISignInListener,
   type ITurnListener,
+  KnownDrives,
   type LimitedAccount,
   MessagesService,
   PlanUsageService,
@@ -345,6 +347,32 @@ export class RuntimePartTests {
     Assert.isTrue(refused.message.includes(Resources.searchNotReady), refused.message);
     Assert.isTrue(found.includes("\"messageId\":\"m199\""), found);
     Assert.areEqual(0, database.readAll(Resources.selectOwedReclaims).length);
+  }
+
+  @TestMethod
+  public async letsTheDrivesAskWindowsOnlyWhileItRuns(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const reads: AbortSignal[] = [];
+    let time = 0;
+    const drives = new KnownDrives(stopped => {
+      reads.push(stopped);
+      return Promise.resolve(new DriveList());
+    }, "win32", "C:\\Windows", () => time);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3", undefined, undefined, undefined, drives);
+
+    await drives.refreshAsync();
+    Assert.areEqual(0, reads.length);
+    await part.activateAsync(context);
+    await drives.refreshAsync();
+    Assert.areEqual("false", reads.map(t => t.aborted).join("|"));
+    await part.deactivateAsync();
+    time = 10_000;
+    await drives.refreshAsync();
+
+    Assert.areEqual("true", reads.map(t => t.aborted).join("|"));
   }
 
   @TestMethod

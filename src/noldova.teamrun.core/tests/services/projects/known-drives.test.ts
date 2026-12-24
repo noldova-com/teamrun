@@ -20,6 +20,7 @@ export class KnownDrivesTests {
   public async knowsADriveOnceItIsReadAndOnlyWindowsOwnBeforeThat(): Promise<void> {
     const drives = new KnownDrives(() => Promise.resolve(KnownDrivesTests.list({ D: null, Z: "\\\\files\\plans" })), "win32", "c:\\Windows", () => 0,
       KnownDrivesTests.untyped);
+    drives.start();
 
     Assert.areEqual("null|unknown|unknown", KnownDrivesTests.told(drives, "CDZ"));
     await drives.refreshAsync();
@@ -32,6 +33,7 @@ export class KnownDrivesTests {
     let [reads, time] = [0, 0];
     const drives = new KnownDrives(() => Promise.resolve(lists[reads++] ?? new DriveList()), "win32", "C:\\Windows", () => time,
       KnownDrivesTests.untyped);
+    drives.start();
 
     await drives.refreshAsync();
     time = 9_999;
@@ -54,6 +56,7 @@ export class KnownDrivesTests {
       reads.push(read);
       return read.promise;
     }, "win32", "C:\\Windows", () => time, KnownDrivesTests.untyped);
+    drives.start();
 
     const first = drives.refreshAsync();
     time = 60_000;
@@ -83,6 +86,7 @@ export class KnownDrivesTests {
     });
     try {
       const drives = new KnownDrives(undefined, "win32", "C:\\Windows");
+      drives.start();
       await drives.learnAsync("D");
       await drives.learnAsync("G");
 
@@ -106,6 +110,7 @@ export class KnownDrivesTests {
       asked.push(t);
       return Object.isNull(isLocal) ? Promise.reject(new Error("refused")) : Promise.resolve(isLocal);
     });
+    drives.start();
 
     Assert.areEqual("unknown", KnownDrivesTests.told(drives, "G"));
     await Promise.all([drives.learnAsync("G"), drives.learnAsync("G"), drives.learnAsync("D")]);
@@ -125,6 +130,7 @@ export class KnownDrivesTests {
     let time = 0;
     const drives = new KnownDrives(() => Promise.resolve(lists.shift() ?? new DriveList()), "win32", "C:\\Windows", () => time,
       () => Promise.resolve(types.shift() ?? null));
+    drives.start();
     const told: string[] = [];
 
     for (const at of [0, 20_000, 40_000]) {
@@ -148,6 +154,7 @@ export class KnownDrivesTests {
       asked.push(t);
       return Promise.resolve(true);
     });
+    drives.start();
     const told: string[] = [];
 
     for (const at of [0, 20_000, 40_000]) {
@@ -169,6 +176,7 @@ export class KnownDrivesTests {
       asked.resolve();
       return type.promise;
     });
+    drives.start();
 
     const learning = drives.learnAsync("G");
     await asked.promise;
@@ -177,6 +185,62 @@ export class KnownDrivesTests {
     type.resolve(true);
     await learning;
 
+    Assert.areEqual("unknown", KnownDrivesTests.told(drives, "G"));
+  }
+
+  @TestMethod
+  public async asksNothingUntilItIsStartedAndOnceStoppedEndsTheReadThatRunsAndForgetsTheDrives(): Promise<void> {
+    const reads: PromiseWithResolvers<DriveList>[] = [];
+    const signals: AbortSignal[] = [];
+    const drives = new KnownDrives(stopped => {
+      signals.push(stopped);
+      const read = Promise.withResolvers<DriveList>();
+      reads.push(read);
+      return read.promise;
+    }, "win32", "C:\\Windows", () => 0, KnownDrivesTests.untyped);
+
+    await drives.learnAsync("D");
+    drives.stop();
+    Assert.areEqual(0, reads.length);
+
+    drives.start();
+    const ended = drives.learnAsync("D");
+    drives.start();
+    drives.stop();
+    Assert.areEqual("true", signals.map(t => t.aborted).join("|"));
+    reads[0]?.resolve(KnownDrivesTests.list({ D: null }));
+    await ended;
+    Assert.areEqual("unknown", KnownDrivesTests.told(drives, "D"));
+    Assert.areEqual(1, reads.length);
+
+    drives.start();
+    const read = drives.refreshAsync();
+    reads[1]?.resolve(KnownDrivesTests.list({ D: null }));
+    await read;
+    Assert.areEqual("null", KnownDrivesTests.told(drives, "D"));
+    drives.stop();
+
+    Assert.areEqual("unknown", KnownDrivesTests.told(drives, "D"));
+    Assert.areEqual("true|true", signals.map(t => t.aborted).join("|"));
+  }
+
+  @TestMethod
+  public async endsTheQuestionForATypeAsItStopsAndDropsItsAnswer(): Promise<void> {
+    const asked = Promise.withResolvers<AbortSignal>();
+    const type = Promise.withResolvers<boolean>();
+    const drives = new KnownDrives(() => Promise.resolve(KnownDrivesTests.list({})), "win32", "C:\\Windows", () => 0, (_, stopped) => {
+      asked.resolve(stopped);
+      return type.promise;
+    });
+    drives.start();
+
+    const learning = drives.learnAsync("G");
+    const signal = await asked.promise;
+    drives.stop();
+    type.resolve(true);
+    await learning;
+
+    Assert.isTrue(signal.aborted);
     Assert.areEqual("unknown", KnownDrivesTests.told(drives, "G"));
   }
 
@@ -192,6 +256,7 @@ export class KnownDrivesTests {
       reads++;
       return Promise.resolve(true);
     });
+    drives.start();
 
     await drives.learnAsync("D");
 
