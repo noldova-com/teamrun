@@ -36,6 +36,8 @@
 
 nol-teamrun-activity-block {
   --nol-code: var(--nol-hover);
+  --nol-teamrun-step-height: var(--nol-row-height);
+  --nol-teamrun-step-gap: var(--nol-row-gap);
 
   padding-block: var(--nol-space-2);
 }
