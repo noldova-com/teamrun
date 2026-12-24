@@ -53,7 +53,8 @@ export default defineConfig({
         noldovaTestEnded: runningTests.ended,
         teamrunDocsShots: () => process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1"
           ? fileURLToPath(new URL("./noldova.teamrun.docs/public/screenshots", import.meta.url)) : null,
-        teamrunPointerAway: ({ page }) => page.mouse.move(-1, -1)
+        teamrunPointerAway: ({ page }) => page.mouse.move(-1, -1),
+        teamrunWindowSize: ({ page }, width: number, height: number) => page.setViewportSize({ width, height })
       }
     },
     coverage: {

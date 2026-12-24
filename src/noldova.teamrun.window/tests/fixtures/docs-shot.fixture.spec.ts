@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page, userEvent } from "vitest/browser";
 
 import { DocsShot } from "./docs-shot.fixture";
+import { HistoryView } from "./history-view.fixture";
+import { PaintedPixels } from "./painted-pixels.fixture";
 
 class AwaitedAnimation {
   public static readAsync(animation: Animation): Promise<void> {
@@ -30,6 +33,25 @@ class FramedPictures {
       this.sizes.push(`${Math.round(box.width)}x${Math.round(box.height)}`);
       return Promise.resolve("picture");
     });
+  }
+}
+
+class EarlyFrame {
+  public static drawBeforeTheWindowGrows(): void {
+    const resizeAsync = page.viewport.bind(page);
+    vi.spyOn(page, "viewport").mockImplementation(async (width, height) => {
+      window.parent.document.body.style.setProperty("--viewport-width", `${width}px`);
+      window.parent.document.body.style.setProperty("--viewport-height", `${height}px`);
+      await HistoryView.renderedFrameAsync();
+      await HistoryView.renderedFrameAsync();
+      expect([window.innerWidth, window.innerHeight], "the test frame's size before the window's").toEqual([width, height]);
+      await resizeAsync(width, height);
+    });
+  }
+}
+
+class FixedPlaceCase {
+  public constructor(public readonly end: string, public readonly shot: string, public readonly windowWidth: number, public readonly place: string) {
   }
 }
 
@@ -112,6 +134,44 @@ describe("DocsShot", () => {
 
       expect(checked).toEqual(failing === "light" ? ["light"] : ["light", "dark"]);
       expect(pictures).toHaveBeenCalledTimes(failing === "light" ? 0 : 1);
+    });
+  });
+
+  describe("takeAsync's window", () => {
+    const { innerWidth: viewportWidth, innerHeight: viewportHeight } = window;
+    let view: HTMLElement;
+
+    beforeEach(() => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      view = document.createElement("div");
+      const mark = document.createElement("div");
+      mark.style.cssText = "width: 20px; height: 20px; background: rgb(200, 30, 30)";
+      view.append(mark);
+      document.body.append(view);
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      view.remove();
+      AppearanceFixture.reset();
+      await page.viewport(viewportWidth, viewportHeight);
+    });
+
+    it.each([
+      new FixedPlaceCase("in the doubled window", "permissions-menu", 1280, "left: 420px; top: 200px; width: 440px; height: 400px"),
+      new FixedPlaceCase("further down than that window", "permissions-menu", 1280, "left: 20px; top: 20px; width: 200px; height: 1500px"),
+      new FixedPlaceCase("further right than that window", "wide-view", 400, "left: 100px; top: 20px; width: 736px; height: 100px")
+    ])("paints all of what has a fixed place and ends $end, also when a frame is drawn before the window grows", async ({ shot, windowWidth, place }) => {
+      await page.viewport(windowWidth, 800);
+      view.style.cssText = `position: fixed; display: flex; align-items: end; justify-content: end; ${place}`;
+      await HistoryView.renderedFrameAsync();
+      EarlyFrame.drawBeforeTheWindowGrows();
+      const pictures = vi.spyOn(page, "screenshot");
+
+      await DocsShot.takeAsync(shot, view);
+
+      const taken = await Promise.all(pictures.mock.results.map(t => t.value));
+      expect(await Promise.all(taken.map(t => PaintedPixels.nearEndAsync(String(t))))).toEqual([[200, 30, 30], [200, 30, 30]]);
     });
   });
 

@@ -18,6 +18,7 @@ import { Resources } from "../../src/resources";
 declare module "vitest/browser" {
   interface BrowserCommands {
     teamrunDocsShots: () => Promise<string | null>;
+    teamrunWindowSize: (width: number, height: number) => Promise<void>;
   }
 }
 
@@ -79,7 +80,7 @@ export class DocsShot {
     try {
       if (element.currentCSSZoom !== DocsShot.SCALE) {
         document.body.style.zoom = String(DocsShot.SCALE);
-        await page.viewport(innerWidth * DocsShot.SCALE, innerHeight * DocsShot.SCALE);
+        await DocsShot.growAsync(innerWidth * DocsShot.SCALE, innerHeight * DocsShot.SCALE);
       }
       expect(element.currentCSSZoom, `${name}'s scale, at which the docs show it`).toBe(DocsShot.SCALE);
       if (!Object.isNull(element.closest(DocsShot.CHAT) ?? element.querySelector(DocsShot.CHAT)))
@@ -94,7 +95,7 @@ export class DocsShot {
       expect(DocsShot.touches(element), `${name}'s text within ${DocsShot.LEAST_TEXT_SPACE} px of its edges`).toBe(false);
       const bottom = Math.ceil(element.getBoundingClientRect().bottom);
       if (bottom > window.innerHeight)
-        await page.viewport(window.innerWidth, bottom);
+        await DocsShot.growAsync(window.innerWidth, bottom);
       for (const look of DocsShot.LOOKS) {
         AppearanceFixture.apply(DefaultTheme.theme, look.mode);
         await DocsShot.drawnAsync(look, isAtEnd);
@@ -119,9 +120,14 @@ export class DocsShot {
     }
   }
 
+  private static async growAsync(width: number, height: number): Promise<void> {
+    await commands.teamrunWindowSize(width, height);
+    await page.viewport(width, height);
+  }
+
   private static async widenAsync(name: string, element: HTMLElement, frame: HTMLElement): Promise<void> {
     if (window.innerWidth < DocsShot.WINDOW_WIDTH)
-      await page.viewport(DocsShot.WINDOW_WIDTH, window.innerHeight);
+      await DocsShot.growAsync(DocsShot.WINDOW_WIDTH, window.innerHeight);
     await expect.poll(async () => {
       await HistoryView.renderedFrameAsync();
       const { width } = element.getBoundingClientRect();
