@@ -9,6 +9,7 @@
 import { tmpdir } from "node:os";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
+import { ToolPaths } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import type { ISavedImageReader } from "../../interfaces/i-saved-image.reader.js";
@@ -44,7 +45,8 @@ export class CursorImageReader implements ISavedImageReader {
       const real = this.realPathOf(t);
       return Object.isNull(real) ? [] : [{ written: t, real, shared: index > 0 }];
     });
-    if (!folders.some(t => SavedImageFile.isInside(t.written, path) || SavedImageFile.isInside(t.real, path)))
+    const holder = folders.flatMap(t => [t.written, t.real]).find(t => SavedImageFile.isInside(t, path));
+    if (Object.isUndefined(holder) || Object.isNull(new ToolPaths([holder]).reach(path)))
       return null;
     const allowed = (realPath: string, owner: number): boolean => folders.some(t => SavedImageFile.isInside(t.real, realPath)
       && (!t.shared || Object.isNull(this.userId) || owner === this.userId));
