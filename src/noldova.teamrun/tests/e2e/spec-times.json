@@ -56,6 +56,7 @@
   "kept-backups.spec.ts": { "darwin": 30, "linux": 14, "win32": 66 },
   "link-cards.spec.ts": { "darwin": 35, "linux": 23, "win32": 42 },
   "note-line-place.spec.ts": { "darwin": 157, "linux": 135, "win32": 191 },
+  "open-chat-repair.spec.ts": { "darwin": 10, "linux": 14, "win32": 30 },
   "outside-sessions.spec.ts": { "darwin": 17, "linux": 10, "win32": 22 },
   "page-switch-frames.spec.ts": { "darwin": 24, "linux": 19, "win32": 28 },
   "pages-document.spec.ts": { "darwin": 56, "linux": 43, "win32": 65 },

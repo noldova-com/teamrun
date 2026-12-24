@@ -485,7 +485,7 @@ export class RuntimePart implements IRuntimePart {
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
     this.subscriptions.push(events.subscribe(waiting));
-    context.dailyBackup.repairWith(new DailyBackupRepair(database));
+    context.dailyBackup.repairWith(new DailyBackupRepair(database, events));
     this.stoppedBackup = new StoppedBackupNotice(context, context.dailyBackup, new StoppedBackupStore(database), new WrittenTimes(context.settings));
     this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);
     void lasting.refresh();
