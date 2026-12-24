@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import type { JsonObject } from "@noldova/context.json";
 import { BackgroundTask, BackgroundTaskStatus, CommandMoveParams, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, ProviderKind } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
@@ -23,6 +24,8 @@ import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent's line of a group of replies", () => {
   const { Completed: ended, Pending: waiting, Running: running } = MessageStatus;

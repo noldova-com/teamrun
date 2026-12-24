@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
@@ -21,6 +22,8 @@ import { WaitingPlace } from "../../../fixtures/waiting-place.fixture";
 import { WaitingShapesCase } from "../../../fixtures/waiting-shapes-case.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent with the words of messages that wait for their turn", () => {
   const button = ":is(.work-waiting, .line-waiting)";

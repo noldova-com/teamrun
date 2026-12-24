@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, ChatSearchHit, DetailKind, MessageDetail, MessageStatus, MethodName
@@ -22,6 +23,8 @@ import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent with messages from other chats", () => {
   let feed: OtherChatsFeed;

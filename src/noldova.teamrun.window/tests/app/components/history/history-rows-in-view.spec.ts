@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { TestBed } from "@angular/core/testing";
 import { MessageStatus } from "@noldova/teamrun.protocol";
 
@@ -13,6 +14,8 @@ import { Listed } from "../../../fixtures/listed.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { WorkingGroup } from "../../../fixtures/working-group.fixture";
+
+zzRegister();
 
 describe("HistoryComponent's rows in view, in a chat with many messages from other chats", () => {
   let feed: OtherChatsFeed;

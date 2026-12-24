@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { afterNextRender, Injector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { DetailKind, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
@@ -18,6 +19,8 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
+
+zzRegister();
 
 describe("HistoryComponent with the focus on a line's button", () => {
   let feed: OtherChatsFeed;

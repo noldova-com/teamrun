@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { DetailKind, FileChangeSummary, MessageDetail } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -17,6 +18,8 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent's light rows", () => {
   afterEach(() => vi.useRealTimers());

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import "@noldova/context.core";
 import { ChatSearchHit, DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import type {} from "@vitest/browser-playwright";
@@ -17,6 +18,8 @@ import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
+
+zzRegister();
 
 describe("HistoryComponent as a second step joins the row of an opened one", () => {
   const command = [

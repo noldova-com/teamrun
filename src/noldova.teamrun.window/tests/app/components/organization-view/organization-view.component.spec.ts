@@ -5,6 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
@@ -53,6 +54,8 @@ import { UpdatedDocument } from "../../../fixtures/updated-document.fixture";
 import { UsageFillCase } from "../../../fixtures/usage-fill-case.fixture";
 import { ViewSizeCase } from "../../../fixtures/view-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+
+zzRegister();
 
 describe("OrganizationViewComponent", () => {
   let context: FakeWindowPartContext;

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { DetailKind, EventName, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -13,6 +14,8 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent left open while messages keep coming", () => {
   let feed: OtherChatsFeed;

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonObject } from "@noldova/context.json";
@@ -103,6 +104,8 @@ import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent", () => {
   const all = Array.from({ length: 5_000 }, (_, index) => new Message(`m${index}`, "c1", index, MessageAuthor.User, null, MessageStatus.Completed,

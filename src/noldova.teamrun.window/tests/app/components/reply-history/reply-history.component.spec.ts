@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { type Type } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
@@ -61,6 +62,8 @@ import { PlansHeader } from "../../../fixtures/plans-header.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+
+zzRegister();
 
 describe("ReplyHistoryComponent", () => {
   const current = "nol-teamrun-reply-history-row nol-message.nol-message-selected";

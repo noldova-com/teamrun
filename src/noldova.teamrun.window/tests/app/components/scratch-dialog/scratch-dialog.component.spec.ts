@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { TestBed } from "@angular/core/testing";
 import { page, userEvent } from "vitest/browser";
 
@@ -28,6 +29,8 @@ import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+
+zzRegister();
 
 describe("ScratchDialogComponent", () => {
   let context: FakeWindowPartContext;

@@ -13,6 +13,7 @@ export class ZzEach {
     return new Map(metrics.map(t => [t.name, t.value]));
   }
 }
+export const zzRegister = () => {
 beforeEach(async () => {
   ZzEach.last = await ZzEach.metricsAsync();
   ZzEach.frames = 0;
@@ -26,3 +27,4 @@ afterEach(async context => {
   if (spent > 400)
     console.info(`EACH ${spent.toFixed(0)}ms script ${(d("ScriptDuration") * 1000).toFixed(0)} layout ${d("LayoutCount")}x${(d("LayoutDuration") * 1000).toFixed(0)} style ${d("RecalcStyleCount")}x${(d("RecalcStyleDuration") * 1000).toFixed(0)} frames ${ZzEach.frames}x${ZzEach.frameTime.toFixed(0)} | ${context.task.name.slice(0, 110)}`);
 });
+};

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { zzRegister } from "../../../fixtures/zz-each.fixture";
 import { TestBed } from "@angular/core/testing";
 import {
   Approval, ApprovalKind, ApprovalStatus, AttachmentContent, BackgroundTask, BackgroundTaskStatus, ContentClip, ContentRange, DetailKind, EventName, MessageAuthor,
@@ -35,6 +36,8 @@ import type { ConversationHistorySource } from "../../../../src/app/models/conve
 import { SourceRows } from "../../../../src/app/models/source-rows";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
 import { Resources } from "../../../../src/resources";
+
+zzRegister();
 
 describe("HistoryComponent with replies joined under one header", () => {
   const texts = ["The build passed.", "Bob fixed the link.", "Nothing is left."] as const;
