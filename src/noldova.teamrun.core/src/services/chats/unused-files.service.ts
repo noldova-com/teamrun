@@ -115,8 +115,11 @@ export class UnusedFilesService implements IUnusedFilesService {
     const known = new Set([...await this.idsAsync(Resources.selectChatIds), ...await this.idsAsync(Resources.selectProjectIds),
       ...used.paths.map(t => WorkFolder.attached(t).id), ...await this.context.owedRemovals.listAsync(OwedRemovalKind.ChatFolder)]);
     const left = identities.filter(t => Resources.checkpointIdentityPattern.test(t) && !known.has(t));
-    const ofReplies = left.length === 0 ? known : await this.idsAsync(Resources.selectRepliesCheckpointFolders, [JSON.stringify(left)]);
-    return new Set(left.filter(t => !ofReplies.has(t)));
+    if (left.length === 0)
+      return new Set();
+    const ofReplies = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectRepliesCheckpointFolders, [JSON.stringify(left)], MessageReach.none));
+    const kept = new Set(ofReplies.map(t => t.readString(Resources.idColumn)));
+    return new Set(left.filter(t => !kept.has(t)));
   }
 
   private async moveAsync(trash: IScratchTrash, path: string, kind: UnusedFilesKind): Promise<ScratchTrashOutcome> {
@@ -188,8 +191,8 @@ export class UnusedFilesService implements IUnusedFilesService {
     }
   }
 
-  private async idsAsync(statement: string, parameters: readonly string[] = []): Promise<ReadonlySet<string>> {
-    return new Set((await this.context.database.connection.queryAsync(new SqlQuery(statement, parameters))).map(t => t.readString(Resources.idColumn)));
+  private async idsAsync(statement: string): Promise<ReadonlySet<string>> {
+    return new Set((await this.context.database.connection.queryAsync(new SqlQuery(statement))).map(t => t.readString(Resources.idColumn)));
   }
 
   private static isAttachment(name: string): boolean {
