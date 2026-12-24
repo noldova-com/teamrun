@@ -18,7 +18,7 @@ Type words instead of an address and press Enter: TeamRun searches for them with
 As you type, a list under the field shows what Enter does, then the open pages, your [bookmarks](#keep-a-page-as-a-bookmark) and the [pages you visited](#find-a-page-you-visited) that match.
 Choose an open page to go to its tab, or a bookmark or a visited page to open it.
 
-![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, and two open tabs, Trail news and Trail closures](/screenshots/browser-address-list.png)
+![The word trail typed in the address field, and the list under it: a search for it with DuckDuckGo, two open tabs, Trail closures and Trail news, and the visited page Trail maps](/screenshots/browser-address-list.png)
 
 A search from the chat's Browser page, or from a tab a teammate is using, opens in a new tab of your own.
 Teammates can't see that tab unless you share it, and a search adds no site to those they may open.
@@ -62,6 +62,8 @@ In a narrow tab without room for the star, **More** has **Add to bookmarks** ins
 There you can search them, sort them into folders, drag them into order and edit them, and **Open all in new tabs** opens the pages of a folder.
 A bookmark opens in a new tab of your own.
 
+![The Bookmarks page: a search, New folder, the folder Weekend trip with three pages in it, and two pages below it](/screenshots/browser-bookmarks.png)
+
 Only you add or change bookmarks, and TeamRun gives teammates no tool that reads them.
 
 ### Find a page you visited
@@ -69,6 +71,8 @@ Only you add or change bookmarks, and TeamRun gives teammates no tool that reads
 TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only.
 **History**, in the tab's **More** menu, or **Show history** in the command search, lists them by day, with a search over their titles and addresses.
 Choose one to open it in a new tab of your own.
+
+![The History page: a search, Clear history, and today's pages, each with its site and time](/screenshots/browser-history.png)
 
 Pages in a chat's Browser page and pages a teammate opened aren't kept, and TeamRun gives teammates no tool that reads the history.
 

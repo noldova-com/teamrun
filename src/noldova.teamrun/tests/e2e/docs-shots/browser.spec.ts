@@ -94,15 +94,15 @@ class Trails {
     return server;
   }
 
-  public static async openAsync(page: Page, name: string, title: string): Promise<void> {
+  public static async openAsync(page: Page, url: string, title: string): Promise<void> {
     await DocsTeam.runCommandAsync(page, "Open browser");
     const field = page.locator(`${LinkedSite.FIELD}:visible`);
     await expect(field).toHaveValue("", { timeout: 30_000 });
     await field.click();
-    await field.pressSequentially(`${Trails.ORIGIN}/${name}`);
+    await field.pressSequentially(url);
     await field.press("Enter");
     await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible({ timeout: 60_000 });
-    await expect(field).toHaveValue(`${Trails.ORIGIN}/${name}`, { timeout: 30_000 });
+    await expect(field).toHaveValue(url, { timeout: 30_000 });
   }
 
   public static async pressAsync(app: TeamRunApp, page: Page, link: number): Promise<void> {
@@ -127,6 +127,94 @@ class Trails {
   private static pageOf(title: string): string {
     return `<!doctype html><title>${title}</title><style>body { margin: ${Trails.EDGE}px; font: 16px system-ui, sans-serif; background: #fff; color: #1f1f1f; } a { display: block; height: ${Trails.LINK}px; }</style>`
       + `<a href="/${Trails.MAP}">Ridge Loop map</a><a href="/${Trails.PHOTOS}">Lake Path photos</a>`;
+  }
+}
+
+class Place {
+  public readonly title: string;
+  public readonly folder: string | null;
+  public readonly url: string;
+  private readonly host: string;
+  private readonly color: string;
+  private readonly letter: string;
+
+  public constructor(host: string, path: string, title: string, color: string, folder: string | null) {
+    this.host = `${host}.localhost:${Browser.PORT}`;
+    this.url = `http://${this.host}/${path}`;
+    this.title = title;
+    this.color = color;
+    this.folder = folder;
+    this.letter = title.slice(0, 1);
+  }
+
+  public get origin(): string {
+    return `http://${this.host}`;
+  }
+
+  public answers(host: string | undefined, url: string | undefined): boolean {
+    return host === this.host && this.url === `${this.origin}${url}`;
+  }
+
+  public hasHost(host: string | undefined): boolean {
+    return host === this.host;
+  }
+
+  public get icon(): string {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${this.color}"/>`
+      + `<text x="8" y="12" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${this.letter}</text></svg>`;
+  }
+
+  public get page(): string {
+    return `<!doctype html><title>${this.title}</title><link rel="icon" type="image/svg+xml" href="/icon.svg"><style>body { background: #fff; color: #1f1f1f; }</style><h1>${this.title}</h1>`;
+  }
+}
+
+class Kept {
+  public static readonly FOLDER: string = "Weekend trip";
+  public static readonly PLACES: readonly Place[] = [
+    new Place("trails", "closures", "Trail closures", "#2e7d32", Kept.FOLDER),
+    new Place("weather", "ridge", "Ridge weather for the weekend", "#1565c0", Kept.FOLDER),
+    new Place("huts", "lake", "Lake Hut bookings", "#ad4e00", Kept.FOLDER),
+    new Place("buses", "timetable", "Bus timetable", "#6a1b9a", null),
+    new Place("trails", "news", "Trail news", "#2e7d32", null)
+  ];
+  private static readonly ICON_PATH: string = "/icon.svg";
+  private static readonly BOX: string = "nol-browser-bookmark-box";
+
+  public static async serveAsync(): Promise<Server> {
+    const server = createServer((request, response) => {
+      const { host } = request.headers;
+      const isIcon = request.url === Kept.ICON_PATH;
+      const place = Kept.PLACES.find(t => isIcon ? t.hasHost(host) : t.answers(host, request.url));
+      response.writeHead(Object.isUndefined(place) ? 404 : 200, { "content-type": isIcon ? "image/svg+xml" : "text/html; charset=utf-8" });
+      response.end(isIcon ? place?.icon : place?.page);
+    });
+    await new Promise<void>(resolve => server.listen(Browser.PORT, "127.0.0.1", resolve));
+    return server;
+  }
+
+  public static async addFolderAsync(page: Page): Promise<void> {
+    await DocsTeam.runCommandAsync(page, "Show bookmarks");
+    await page.locator("nol-browser-bookmarks").getByRole("button", { name: "New folder…", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("input.nol-browser-bookmark-name").fill(Kept.FOLDER);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("treeitem", { name: Kept.FOLDER, exact: true })).toBeVisible();
+  }
+
+  public static async keepAsync(page: Page, place: Place): Promise<void> {
+    await Trails.openAsync(page, place.url, place.title);
+    await page.getByRole("button", { name: "Add to bookmarks", exact: true }).filter({ visible: true }).click();
+    const box = page.locator(Kept.BOX);
+    await expect(box.getByRole("textbox")).toHaveValue(place.title);
+    if (!Object.isNull(place.folder)) {
+      await box.locator(".nol-select-button").click();
+      await page.getByRole("option", { name: place.folder }).click();
+      await expect(box.locator(".nol-select-button")).toContainText(place.folder);
+    }
+    await box.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(box).toHaveCount(0);
   }
 }
 
@@ -232,9 +320,9 @@ test("the browser page's shots of the person's own tab: the list under the addre
     await app.nameLocalSitesAsync(Trails.ORIGIN);
     await ChatDocks.collapseDockAsync(page, "Left");
     await ChatDocks.collapseDockAsync(page, "Right");
-    await Trails.openAsync(page, "news", Trails.NEWS);
-    await Trails.openAsync(page, "closures", Trails.CLOSURES);
-    await Trails.openAsync(page, "maps", Trails.MAPS);
+    await Trails.openAsync(page, `${Trails.ORIGIN}/news`, Trails.NEWS);
+    await Trails.openAsync(page, `${Trails.ORIGIN}/closures`, Trails.CLOSURES);
+    await Trails.openAsync(page, `${Trails.ORIGIN}/maps`, Trails.MAPS);
     const pane = page.locator("nol-browser-page:visible");
     await DocsWindow.fitColumnAsync(app, pane);
 
@@ -275,6 +363,44 @@ test("the browser page's shots of the person's own tab: the list under the addre
       await cancel.click();
       await expect(cancel).toHaveCount(0);
     }
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await LocalServer.closeAsync(server);
+  }
+});
+
+test("the browser page's shots of what the person keeps: the bookmarks, in a folder and beside it, and the history", async ({ app }) => {
+  const server = await Kept.serveAsync();
+  try {
+    await StoredFilters.writeAsync(app.dataFolder, News.RULES);
+    const page = await app.openChatAsync({}, [], DocsScene.SCALE_SWITCHES);
+    await app.nameLocalSitesAsync([...new Set(Kept.PLACES.map(t => t.origin))].join(","));
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await Kept.addFolderAsync(page);
+    for (const place of Kept.PLACES)
+      await Kept.keepAsync(page, place);
+
+    await DocsTeam.runCommandAsync(page, "Show bookmarks");
+    const bookmarks = page.locator("nol-browser-bookmarks");
+    const folder = bookmarks.getByRole("treeitem", { name: Kept.FOLDER, exact: true });
+    await expect(folder).toBeVisible();
+    if (await folder.getAttribute("aria-expanded") === "false")
+      await folder.click();
+    await expect(bookmarks.getByRole("treeitem")).toHaveCount(Kept.PLACES.length + 1);
+    await expect(bookmarks.locator("img.image")).toHaveCount(Kept.PLACES.length, { timeout: 30_000 });
+    await DocsWindow.fitColumnAsync(app, bookmarks);
+    await page.mouse.move(0, 0);
+    await folder.blur();
+    await expect(bookmarks.locator(".row:hover, .row:focus-within")).toHaveCount(0);
+    await DocsShot.takeAsync(page, "browser-bookmarks", bookmarks);
+
+    await DocsTeam.runCommandAsync(page, "Show history");
+    const history = page.locator("nol-browser-history");
+    await expect(history.locator(".row .title")).toHaveText(Kept.PLACES.map(t => t.title).reverse(), { timeout: 30_000 });
+    await expect(history.locator("img.image")).toHaveCount(Kept.PLACES.length, { timeout: 30_000 });
+    await DocsShot.takeAsync(page, "browser-history", history);
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {
