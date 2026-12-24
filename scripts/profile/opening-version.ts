@@ -27,7 +27,6 @@ export class OpeningVersion {
   private static readonly FOLDER: readonly string[] = ["scripts", "profile"];
   private static readonly SEED: string = "opening-seed.ts";
   private static readonly SEED_FILES: readonly string[] = [OpeningVersion.SEED, "opening-chat.ts", "opening-messages.ts"];
-
   private static readonly SHOWN_LINES: number = 20;
 
   public readonly isReleased: boolean;

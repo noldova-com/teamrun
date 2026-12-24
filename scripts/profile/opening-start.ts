@@ -23,11 +23,11 @@ export class OpeningStart {
   private static readonly VIEWPORT: string = "nol-teamrun-history .nol-virtual-list-viewport:visible";
   private static readonly OTHER_TITLE: string = "40 messages";
   private static readonly CLICK: string = "click";
-  private static readonly AFTER_START: number = 4000;
-  private static readonly SETTLE: number = 2500;
+  private static readonly AFTER_START: number = 1000;
+  private static readonly SETTLE: number = 1500;
   private static readonly SHORT_SETTLE: number = 300;
   private static readonly OPEN_LIMIT: number = 60_000;
-  private static readonly JUMP_LIMIT: number = 5000;
+  private static readonly JUMP_LIMIT: number = 2000;
   private static readonly END_STEPS: number = 40;
   private static readonly END_PAUSE: number = 50;
   private static readonly TAB_LIMIT: number = 12;

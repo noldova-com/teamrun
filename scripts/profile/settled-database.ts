@@ -19,9 +19,9 @@ export class SettledDatabase {
   private static readonly TABLE: string = "owedReclaims";
   private static readonly QUERY: string = "SELECT work FROM owedReclaims ORDER BY work";
   private static readonly VACUUM: string = "vacuum";
-  private static readonly POLL: number = 5000;
-  private static readonly CALM_POLLS: number = 4;
-  private static readonly STILL_POLLS: number = 18;
+  private static readonly POLL: number = 2000;
+  private static readonly CALM_POLLS: number = 5;
+  private static readonly STILL_POLLS: number = 45;
   private static readonly LIMIT: number = 1_500_000;
 
   private readonly file: string;
