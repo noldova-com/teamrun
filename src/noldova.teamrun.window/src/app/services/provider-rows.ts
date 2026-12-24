@@ -177,12 +177,12 @@ export class ProviderRows {
 
   private offerOf(provider: Provider, plan: PlanUsage, resets: UsageResets, now: number): ResetOffer {
     const text = this.usage.resetsLine(resets, now);
-    const known = resets.known.map(t => new ResetChoice(provider, t.id, this.usage.resetName(t, now), this.usage.resetQuestion(plan, t, now)));
+    const known = resets.known.map(t => new ResetChoice(provider, t.id, this.usage.resetName(t, now), this.usage.resetQuestion(plan, t, now), t.description));
     const next = known[0] ?? new ResetChoice(provider, null, text, this.usage.unnamedResetQuestion(plan, resets.available));
     if (resets.available === 1 || known.length === 0)
       return new ResetOffer(text, next);
     const more = resets.available - known.length;
-    return new ResetOffer(text, resets.differ ? null : next, known, more === 0 ? null : Resources.formatMoreResets(more));
+    return new ResetOffer(text, resets.differ ? null : next, known, more === 0 ? null : Resources.formatMoreResets(more, this.kindNameOf(provider.kind)));
   }
 
   private usesKeyHelper(provider: Provider): boolean {

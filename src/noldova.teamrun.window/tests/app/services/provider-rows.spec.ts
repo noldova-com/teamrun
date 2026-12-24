@@ -34,6 +34,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import type { ResetOffer } from "../../../src/app/models/reset-offer";
 import { ProviderRows } from "../../../src/app/services/provider-rows";
 import { UsageFormatterService } from "../../../src/app/services/usage-formatter.service";
 import { Resources } from "../../../src/resources";
@@ -96,6 +97,27 @@ describe("ProviderRows", () => {
       await said(new UsageResets(1)), await said(new UsageResets(3)), await said(new UsageResets(1, [early]), Date.parse("2026-12-26T00:00:00.000Z")), await said(null),
       await said(new UsageResets(1, [early]), at, desk)])
       .toEqual(["1 free reset, use it by Dec 25", "2 free resets, use one by Dec 25", "1 free reset, use it by Dec 30", "1 free reset", "3 free resets", null, null, null]);
+  });
+
+  it("offers the reset that ends first when all are of one kind, none when they differ, and says how many more there are", async () => {
+    const at = Date.parse("2026-12-24T12:00:00.000Z");
+    const early = new UsageReset("early", "2026-12-26T12:00:00.000Z", "5-hour reset", "Resets your 5-hour limit.");
+    const open = new UsageReset("open", null);
+    let sequence = 0;
+    const offer = async (resets: UsageResets): Promise<ResetOffer | null> => {
+      const usage = new PlanUsage(lounge.kind, lounge.id, [], new Date(at + ++sequence).toISOString(), null, false, null, null, resets);
+      context.emit(EventName.PlanUsageUpdated, usage.toJson());
+      await Wait.until(() => expect(store.planUsagesOf(lounge.kind, lounge.id).map(t => t.readAt)).toEqual([usage.readAt]));
+      return new ProviderRows(store, TestBed.inject(UsageFormatterService), "Win32", () => at).groupOf(lounge.kind, [lounge]).rows[0]?.reset ?? null;
+    };
+
+    const mixed = await offer(new UsageResets(4, [open, early]));
+    expect([mixed?.next, mixed?.choices.map(t => [t.resetId, t.name, t.description]), mixed?.more])
+      .toEqual([null, [["early", "5-hour reset, ends Dec 26", "Resets your 5-hour limit."], ["open", "Full reset, no end date", null]], `2 more, ${rows.kindNameOf(lounge.kind)} doesn't say when they end`]);
+    const alike = await offer(new UsageResets(2, [open]));
+    expect([alike?.next?.resetId, alike?.choices.length, alike?.more]).toEqual(["open", 1, `1 more, ${rows.kindNameOf(lounge.kind)} doesn't say when it ends`]);
+    const counted = await offer(new UsageResets(2));
+    expect([counted?.next?.resetId, counted?.next?.question, counted?.choices, counted?.more]).toEqual([null, "Use one free reset now? You'll have 1 left. You can't undo this.", [], null]);
   });
 
   it("orders kinds by the fixed order, then as the store lists them, then by name, each once, and names a kind it doesn't know by its id", () => {

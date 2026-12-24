@@ -13,11 +13,13 @@ export class ResetChoice {
   public readonly resetId: string | null;
   public readonly name: string;
   public readonly question: string;
+  public readonly description: string | null;
 
-  public constructor(provider: Provider, resetId: string | null, name: string, question: string) {
+  public constructor(provider: Provider, resetId: string | null, name: string, question: string, description: string | null = null) {
     this.provider = provider;
     this.resetId = resetId;
     this.name = name;
     this.question = question;
+    this.description = description;
   }
 }

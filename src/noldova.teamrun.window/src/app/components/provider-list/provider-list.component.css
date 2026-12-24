@@ -192,19 +192,23 @@
 .nol-teamrun-reset-choices {
   display: grid;
   grid-template-columns: minmax(0, max-content) max-content;
-  align-items: baseline;
-  gap: var(--nol-space-1) var(--nol-space-2);
+  gap: var(--nol-row-gap) var(--nol-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .nol-teamrun-reset-choice {
-  display: contents;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-content: center;
+  align-items: baseline;
+  min-height: var(--nol-row-height);
 }
 
-.nol-teamrun-reset-choice > .nol-teamrun-resets-text {
-  grid-column: 1;
+.nol-teamrun-more-resets > .nol-teamrun-resets-text {
+  grid-column: 1 / -1;
 }
 
 .nol-teamrun-question,

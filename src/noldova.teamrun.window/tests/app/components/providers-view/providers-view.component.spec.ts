@@ -1813,7 +1813,7 @@ describe("ProvidersViewComponent", () => {
       toggle().click();
       await settle();
       expect([texts(".nol-teamrun-reset-choice .nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), toggle().getAttribute("aria-expanded")])
-        .toEqual([["Full reset, ends Dec 25", "Full reset, ends Dec 30", "and 1 more"], ["Use it", "Use it"], "true"]);
+        .toEqual([["Full reset, ends Dec 25", "Full reset, ends Dec 30", "1 more, Codex doesn't say when it ends"], ["Use it", "Use it"], "true"]);
       expect(texts(".nol-teamrun-resets .nol-teamrun-use-reset")).toEqual([]);
 
       toggle().click();
@@ -1843,6 +1843,13 @@ describe("ProvidersViewComponent", () => {
       const uses = [...row("Work").querySelectorAll<HTMLButtonElement>(".nol-teamrun-use-reset")];
       expect(uses.map(t => t.getAttribute("aria-label"))).toEqual(["Use it: 5-hour reset, ends Dec 25, Work", "Use it: Full reset, ends Dec 30, Work"]);
       expect(new Set(uses.map(t => Math.round(t.getBoundingClientRect().left))).size).toBe(1);
+      const boxes = [...row("Work").querySelectorAll(".nol-teamrun-reset-choice")].map(t => t.getBoundingClientRect());
+      boxes.forEach(t => AppearanceFixture.expectPixels(t.height, 24));
+      AppearanceFixture.expectPixels(Required.of(boxes[1]).top - Required.of(boxes[0]).bottom, 2);
+      const named = Required.of(row("Work").querySelector(".nol-teamrun-reset-choice .nol-teamrun-resets-text"));
+      await userEvent.hover(named);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent).toContain("Resets your 5-hour limit."));
+      await userEvent.unhover(named);
 
       const full = Required.of(uses[1]);
       full.click();

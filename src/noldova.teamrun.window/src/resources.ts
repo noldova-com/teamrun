@@ -5037,8 +5037,8 @@ export class Resources {
     return `${Resources.useResetLabel}: ${name}, ${provider}`;
   }
 
-  public static formatMoreResets(count: number): string {
-    return `and ${count} more`;
+  public static formatMoreResets(count: number, provider: string): string {
+    return `${count} more, ${provider} doesn't say when ${count === 1 ? "it ends" : "they end"}`;
   }
 
   public static formatRemoveQuestion(teammates: readonly string[]): string {

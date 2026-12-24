@@ -81,12 +81,12 @@ LICENSE file in the root directory of this source tree.
                       <ul class="nol-teamrun-reset-choices" [attr.aria-label]="resources.resetChoicesLabel">
                         @for (choice of reset.choices; track choice.resetId) {
                           <li class="nol-teamrun-reset-choice">
-                            <span class="nol-teamrun-resets-text">{{ choice.name }}</span>
+                            <span class="nol-teamrun-resets-text" [nolTooltip]="choice.description ?? ''" [nolTooltipDisabled]="choice.description === null">{{ choice.name }}</span>
                             <ng-container [ngTemplateOutlet]="resetAction()" [ngTemplateOutletContext]="{ $implicit: choice }" />
                           </li>
                         }
                         @if (reset.more; as more) {
-                          <li class="nol-teamrun-reset-choice"><span class="nol-teamrun-resets-text">{{ more }}</span></li>
+                          <li class="nol-teamrun-reset-choice nol-teamrun-more-resets"><span class="nol-teamrun-resets-text">{{ more }}</span></li>
                         }
                       </ul>
                     }
