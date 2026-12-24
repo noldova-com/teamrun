@@ -71,7 +71,7 @@ describe("ScratchFoldersPageComponent", () => {
 
   it("moves the focus to the chats once the last file without a chat is gone", async () => {
     await createAsync([], () => {
-      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 1024)];
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/trail-notes", 1024)];
     });
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-unused-row button")).not.toBeNull());
 

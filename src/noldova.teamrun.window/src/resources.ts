@@ -3802,11 +3802,11 @@ export class Resources {
   }
 
   public static formatUnusedCheckpoints(folder: string | null): string {
-    return Object.isNull(folder) ? "these checkpoints" : `the checkpoints of ${folder}`;
+    return Object.isNull(folder) ? "these checkpoints" : `the checkpoints of the folder “${folder}”`;
   }
 
   public static formatUnusedCheckpointsQuestion(folder: string | null, size: string): string {
-    return `This deletes ${size} of checkpoints${Object.isNull(folder) ? String.empty : ` of ${folder}`} for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.`;
+    return `This deletes ${size} of checkpoints${Object.isNull(folder) ? String.empty : ` of the folder “${folder}”`} for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.`;
   }
 
   public static formatUnusedCheckpointsHeldUp(folder: string | null): string {

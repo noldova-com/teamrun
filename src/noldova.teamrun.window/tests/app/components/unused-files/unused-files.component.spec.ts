@@ -78,11 +78,11 @@ describe("UnusedFilesComponent", () => {
         [UnusedFilesKind.Attachments, [ScratchChat.unusedOf("a.png", 3 * ScratchChat.megabyte, 1, "2026-02-12T10:05:00"),
           ScratchChat.unusedOf("b.png", ScratchChat.megabyte, 1, "2026-03-02T09:12:00"), ScratchChat.unusedOf("c.png", ScratchChat.megabyte, 1, "2026-01-02T09:12:00")]]
       ]);
-      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300 * ScratchChat.megabyte), new UnusedCheckpoints("p2", null, ScratchChat.megabyte)];
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/trail-notes", 300 * ScratchChat.megabyte), new UnusedCheckpoints("p2", null, ScratchChat.megabyte)];
     });
     await Wait.until(() => expect(rows().length).toBe(4));
 
-    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/shop | 300 MB | ", "Checkpoints | Folder not known | 1 MB | "]);
+    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/trail-notes | 300 MB | ", "Checkpoints | Folder not known | 1 MB | "]);
     expect(read("h2")).toBe("Files without a chat");
     expect(element().textContent).toContain(Resources.unusedFilesExplanation);
     expect(read(".nol-teamrun-scratch-total")).toBe("5 MB in 5 files, 301 MB in checkpoints");
@@ -137,7 +137,7 @@ describe("UnusedFilesComponent", () => {
     const held = new HeldCall();
     create(() => {
       chat.holdAsync = name => name === "p1" ? held.promise : Promise.resolve();
-      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300 * ScratchChat.megabyte), new UnusedCheckpoints("p2", null, ScratchChat.megabyte)];
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/trail-notes", 300 * ScratchChat.megabyte), new UnusedCheckpoints("p2", null, ScratchChat.megabyte)];
     });
     await Wait.until(() => expect(rows().length).toBe(2));
 
@@ -154,7 +154,7 @@ describe("UnusedFilesComponent", () => {
     await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
 
     expect(question.title).toBe("Delete these checkpoints?");
-    expect(question.text).toContain("This deletes 300 MB of checkpoints of shop for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
+    expect(question.text).toContain("This deletes 300 MB of checkpoints of the folder “trail-notes” for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
     expect(question.confirmLabel).toBe("Delete");
     expect(question.isOpenedOnCancel).toBe(true);
     expect(asked).toBe(0);
@@ -166,7 +166,7 @@ describe("UnusedFilesComponent", () => {
 
   it("says why checkpoints stay, and nothing about it once a later delete worked", async () => {
     create(() => {
-      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/shop", 300), new UnusedCheckpoints("p2", null, 200)];
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/trail-notes", 300), new UnusedCheckpoints("p2", null, 200)];
     });
     await Wait.until(() => expect(rows().length).toBe(2));
     const deleteAsync = async (index: number, notice: string | undefined, count: number): Promise<ConfirmDialogPart> => {
@@ -180,7 +180,7 @@ describe("UnusedFilesComponent", () => {
     };
 
     chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
-    await deleteAsync(0, "TeamRun didn't delete the checkpoints of shop. It stopped while putting files back, and some of those files may be only in these checkpoints.", 2);
+    await deleteAsync(0, "TeamRun didn't delete the checkpoints of the folder “trail-notes”. It stopped while putting files back, and some of those files may be only in these checkpoints.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Kept;
     const unknown = await deleteAsync(1, "TeamRun didn't delete these checkpoints. A project or a chat may use them now.", 2);
     chat.deleteOutcome = UnusedCheckpointsOutcome.Deleted;
@@ -189,7 +189,7 @@ describe("UnusedFilesComponent", () => {
     await deleteAsync(0, "The disk didn't answer.", 1);
 
     expect(unknown.text).toContain("This deletes 200 B of checkpoints for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
-    expect(rows()).toEqual(["Checkpoints | /work/shop | 300 B | "]);
+    expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | "]);
   });
 
   it("keeps the focus on a row's button while its checkpoints are deleted, then moves it to the next row's, and says when none is left", async () => {
