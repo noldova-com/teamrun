@@ -43,6 +43,8 @@ export class DocsSiteCheck implements ICheck {
   private static readonly SHOWN: string = "JSON.stringify({ titles: [...document.querySelectorAll('h1')].map(t => (t.textContent ?? '').trim()) })";
   private static readonly BROKEN_WORDS: string =
     "JSON.stringify({ words: [...document.querySelectorAll('.nol-markdown-table th, .nol-markdown-table td')].flatMap(cell => { const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT); const words = []; for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) for (const word of (node.textContent ?? '').matchAll(/[\\p{L}\\p{N}_]+/gu)) { const range = document.createRange(); range.setStart(node, word.index); range.setEnd(node, word.index + word[0].length); if (new Set([...range.getClientRects()].filter(t => t.width > 0).map(t => Math.round(t.top))).size > 1) words.push(word[0]); } return words; }), names: [...document.querySelectorAll('.nol-docs-page .nol-markdown-table code')].filter(t => t.getClientRects().length > 1).map(t => t.textContent ?? '') })";
+  private static readonly LINK_SOURCES: string =
+    "JSON.stringify({ links: [...document.querySelectorAll('.nol-docs-page')].flatMap(t => { const page = t.cloneNode(true); page.querySelectorAll('pre, code').forEach(u => u.replaceWith('`')); return [...(page.textContent ?? '').matchAll(/[^\\n]{0,40}\\]\\([^\\n]{0,40}/gu)].map(u => u[0]); }) })";
   private static readonly SITE_STYLES: string = "getComputedStyle(document.documentElement).getPropertyValue('--nol-site-shell-gutter').trim()";
   private static readonly NEXT_FRAME: string = "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(0))))";
   private static readonly SHARE_TAGS: string =
@@ -143,6 +145,9 @@ export class DocsSiteCheck implements ICheck {
         findings.push(DocsSiteCheck.unsettled(link));
       }
       const shown = JsonFields.parse(String(await page.evaluate(DocsSiteCheck.SHOWN)), link);
+      const sources = JsonFields.parse(String(await page.evaluate(DocsSiteCheck.LINK_SOURCES)), link).texts("links");
+      if (sources.length > 0)
+        findings.push(DocsSiteCheck.linksAsText(link, sources));
       const drawn = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.drawnGlyphs), link);
       const fonts = DocsSiteCheck.namesOf(await page.evaluate(MaterialSymbols.loadedFonts), link);
       findings.push(...await this.symbols.findPageProblemsAsync(link, drawn, fonts));
@@ -259,6 +264,10 @@ export class DocsSiteCheck implements ICheck {
 
   private static wrongTitle(link: string, title: string, titles: readonly string[]): string {
     return `${link} should have one h1, "${title}", as its menu link names it, and has ${titles.length === 0 ? "none" : titles.map(t => `"${t}"`).join(", ")}.`;
+  }
+
+  private static linksAsText(link: string, sources: readonly string[]): string {
+    return `${link} shows ${sources.length} ${sources.length === 1 ? "link" : "links"} as text, not as a link: ${sources.map(t => `"${t}"`).join(", ")}.`;
   }
 
   private static wordsBroken(link: string, width: number, words: readonly string[]): string {
