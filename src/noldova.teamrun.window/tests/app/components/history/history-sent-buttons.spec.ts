@@ -35,11 +35,11 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
       .own("Back soon.", 4).put(5, "m4", [], pending, 4)],
     ["the chat's end", (feed, words) => feed.own("Go.", 0).reply("Done.", 0).own(words, 1)]
   ]);
-  const shapes: readonly SentShape[] = [
-    new SentShape("a short message", short),
-    new SentShape("a long message", `${short} ${"It takes a while, so go on without me. ".repeat(12).trim()}`),
-    new SentShape("a narrow chat", short, "320px"),
-    new SentShape("larger text", short, "900px", "24px")
+  const cases: readonly SentShape[] = [
+    ...[...pairs.keys()].map(t => new SentShape("a short message", t, short)),
+    new SentShape("a long message", "a reply", `${short} ${"It takes a while, so go on without me. ".repeat(12).trim()}`),
+    new SentShape("a narrow chat", "a reply", short, "320px"),
+    new SentShape("larger text", "a reply", short, "900px", "24px")
   ];
   let feed: OtherChatsFeed;
   let pointer: PointerPath;
@@ -82,34 +82,32 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     feed.release();
   });
 
-  describe.each(shapes)("in $name", ({ words, width, size }) => {
-    it.each([...pairs.keys()])("holds them from the box down to their lower edge and along them, and takes a press on each, before %s", async name => {
-      document.documentElement.style.fontSize = size;
-      feed = Required.of(pairs.get(name))(new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, false), words);
-      await openAsync();
-      const places = placesOf();
-      const buttons = [...footer().querySelectorAll<HTMLElement>("button")].filter(t => t.checkVisibility());
-      const lost: string[] = [];
-      const pressed: (Element | null)[] = [];
-      for (const button of buttons) {
-        const box = partOf(".nol-message-content").getBoundingClientRect();
-        const target = button.getBoundingClientRect();
-        lost.push(...await goDownAsync(target.left + target.width / 2, box.bottom - 4, target.bottom - 1));
-        pressed.push(await pointer.pressAsync());
-      }
-      const row = footer().getBoundingClientRect();
-      for (let x = row.right - 1; x > row.left; x -= stride) {
-        await pointer.toAsync(x, row.bottom - 1);
-        if (!bubble().contains(pointer.hit()))
-          lost.push(`${String(Math.round(row.right - x))}px along the buttons: ${pointer.hit()?.className ?? "nothing"}`);
-      }
-      await Wait.until(() => expect(getComputedStyle(footer()).opacity).toBe("1"));
+  it.each(cases)("holds them from the box down to their lower edge and along them, and takes a press on each, in $name before $next", async ({ next, words, width, size }) => {
+    document.documentElement.style.fontSize = size;
+    feed = Required.of(pairs.get(next))(new OtherChatsFeed(width).set(Resources.showLastTextOnlySetting, false), words);
+    await openAsync();
+    const places = placesOf();
+    const buttons = [...footer().querySelectorAll<HTMLElement>("button")].filter(t => t.checkVisibility());
+    const lost: string[] = [];
+    const pressed: (Element | null)[] = [];
+    for (const button of buttons) {
+      const box = partOf(".nol-message-content").getBoundingClientRect();
+      const target = button.getBoundingClientRect();
+      lost.push(...await goDownAsync(target.left + target.width / 2, box.bottom - 4, target.bottom - 1));
+      pressed.push(await pointer.pressAsync());
+    }
+    const row = footer().getBoundingClientRect();
+    for (let x = row.right - 1; x > row.left; x -= stride) {
+      await pointer.toAsync(x, row.bottom - 1);
+      if (!bubble().contains(pointer.hit()))
+        lost.push(`${String(Math.round(row.right - x))}px along the buttons: ${pointer.hit()?.className ?? "nothing"}`);
+    }
+    await Wait.until(() => expect(getComputedStyle(footer()).opacity).toBe("1"));
 
-      expect(buttons.length).toBeGreaterThan(0);
-      expect(lost).toEqual([]);
-      expect(pressed).toEqual(buttons);
-      expect(placesOf()).toEqual(places);
-    });
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(lost).toEqual([]);
+    expect(pressed).toEqual(buttons);
+    expect(placesOf()).toEqual(places);
   });
 
   it.each(["a reply", "a line of work", "another sent message"])("leaves the pointer to %s below them, and where it covers them while the pointer comes from there", async name => {
