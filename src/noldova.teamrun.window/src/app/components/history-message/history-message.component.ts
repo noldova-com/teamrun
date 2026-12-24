@@ -181,6 +181,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private readonly isDamaged: Signal<boolean> = computed(() => this.message().details.some(t => this.formatter.offersRestore(t)));
   protected readonly hasBackup: WritableSignal<boolean> = signal(false);
   protected readonly restoreProblem: WritableSignal<string | null> = signal(null);
+  protected readonly isRestoreByKey: WritableSignal<boolean> = signal(false);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
@@ -868,8 +869,9 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !Object.isNull(segment.detail) && this.formatter.offersRestore(segment.detail);
   }
 
-  protected async restoreBackup(): Promise<void> {
+  protected async restoreBackup(press: MouseEvent): Promise<void> {
     this.restoreProblem.set(null);
+    this.isRestoreByKey.set(press.detail === 0);
     try {
       if (await this.backup.askAsync())
         return;

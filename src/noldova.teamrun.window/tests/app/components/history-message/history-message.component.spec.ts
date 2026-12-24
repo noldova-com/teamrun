@@ -2987,6 +2987,34 @@ describe("HistoryMessageComponent", () => {
       expect([element().querySelector(".restore-backup"), run.mock.calls]).toEqual([null, []]);
     });
 
+    it("rings that line only after a press by keyboard, in the kit's focus colour, and leaves the red to the error above it", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      const pressAsync = async (press: (button: HTMLElement) => Promise<void>): Promise<CSSStyleDeclaration> => {
+        context.answer(MethodName.RestorableBackupRead, () => madeAt);
+        show();
+        await shownAsync();
+        context.answer(MethodName.RestorableBackupRead, () => null);
+        await press(Required.of(element().querySelector<HTMLElement>(".restore-backup")));
+        await Wait.until(() => expect(document.activeElement).toBe(Required.of(element().querySelector(".reply-restore-problem"))));
+        return getComputedStyle(Required.of(element().querySelector(".reply-restore-problem")));
+      };
+
+      const clicked = await pressAsync(t => userEvent.click(t));
+      expect(clicked.outlineStyle).toBe("none");
+      expect(clicked.color).not.toBe(getComputedStyle(Required.of(element().querySelector(".reply-error"))).color);
+      fixture.destroy();
+
+      const pressed = await pressAsync(async t => {
+        t.focus();
+        await userEvent.keyboard("{Enter}");
+      });
+      const probe = document.createElement("span");
+      probe.style.color = "var(--nol-accent)";
+      element().append(probe);
+      expect([pressed.outlineStyle, pressed.outlineColor, pressed.outlineOffset]).toEqual(["solid", getComputedStyle(probe).color, "2px"]);
+      probe.remove();
+    });
+
     it("says why it couldn't ask, keeps the button, and drops that on the next press", async () => {
       context.answer(MethodName.RestorableBackupRead, () => madeAt);
       const run = vi.spyOn(context, "runCommandAsync").mockRejectedValueOnce(new Error("The runtime is gone.")).mockRejectedValueOnce("Closed.").mockResolvedValue(null);
