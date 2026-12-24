@@ -493,40 +493,40 @@
   --nol-teamrun-alone-picture-end: trim-end;
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote):has(.markdown-image) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote):where(.nol-markdown-pictured):has(.markdown-image) {
   --nol-teamrun-pictured-end: var(--nol-teamrun-picture-end, none);
   --nol-teamrun-alone-pictured-end: var(--nol-teamrun-alone-picture-end, var(--nol-teamrun-picture-end, none));
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list:has(.markdown-image) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list:where(.nol-markdown-pictured):has(.markdown-image) {
   --nol-teamrun-pictured-list-end: var(--nol-teamrun-pictured-end);
   --nol-teamrun-alone-pictured-list-end: var(--nol-teamrun-alone-pictured-end);
 }
 
 :host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote) .nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *) {
-  text-box-trim: var(--nol-teamrun-pictured-end, none);
+  text-box-trim: var(--nol-teamrun-alone-pictured-end, none);
   text-box-edge: cap alphabetic;
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote) .nol-markdown-paragraph:last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
-  text-box-trim: var(--nol-teamrun-alone-pictured-end, none);
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-list, .nol-markdown-quote) .nol-markdown-paragraph:where(.nol-markdown-pictured):last-child:not(.nol-markdown-blocks :not(:last-child) *):has(.markdown-image:not(.markdown-image-alone)) {
+  text-box-trim: var(--nol-teamrun-pictured-end, none);
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:where(.nol-markdown-pictured *):not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
   text-box-trim: var(--nol-teamrun-pictured-list-end, none);
   text-box-edge: cap alphabetic;
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-list .nol-markdown-item:where(.nol-markdown-pictured *):not(:has(> .nol-markdown-paragraph, > .nol-markdown-list, > .nol-markdown-quote, > .nol-markdown-heading, > .nol-markdown-code, > .nol-markdown-table)):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
   text-box-trim: var(--nol-teamrun-alone-pictured-list-end, none);
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:where(.nol-markdown-pictured):has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *) {
   text-box-trim: var(--nol-teamrun-picture-end, none);
   text-box-edge: cap alphabetic;
 }
 
-:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
+:host ::ng-deep .nol-message-run-content > nol-markdown-view .nol-markdown-blocks .nol-markdown-paragraph:where(.nol-markdown-pictured):has(.markdown-image):last-child:not(.nol-markdown-blocks :not(:last-child) *):not(:has(.markdown-image:not(.markdown-image-alone))) {
   text-box-trim: var(--nol-teamrun-alone-picture-end, var(--nol-teamrun-picture-end, none));
 }
 
@@ -1106,7 +1106,7 @@ span.sender-place {
   font-size: var(--nol-text-panel);
 }
 
-:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-bubble .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph, .nol-markdown-heading, .nol-markdown-list, .nol-markdown-quote, .nol-markdown-plain):not(:has(.markdown-image)) {
+:host(.nol-teamrun-column) ::ng-deep .steered-message nol-message.nol-message-bubble .nol-message-run-content > nol-markdown-view .nol-markdown-blocks :is(.nol-markdown-paragraph, .nol-markdown-heading, .nol-markdown-list, .nol-markdown-quote, .nol-markdown-plain):not(:where(.nol-markdown-pictured):has(.markdown-image)) {
   text-box: normal;
 }
 
@@ -1330,7 +1330,7 @@ span.sender-place {
   margin-block-start: var(--nol-teamrun-text-step);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) .nol-markdown-block-run:has(> :is(.nol-markdown-paragraph, .nol-markdown-list, .nol-markdown-quote):last-child) + .nol-markdown-block-run {
+:host(.nol-teamrun-column) ::ng-deep nol-message .nol-markdown-view:not(.sent-markdown) .nol-markdown-block-run.nol-markdown-ends-in-text + .nol-markdown-block-run {
   --nol-teamrun-run-step: var(--nol-teamrun-text-step);
 }
 
