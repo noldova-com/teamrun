@@ -18,6 +18,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { BoxAboveWatch } from "../../models/box-above-watch";
+import { ChatFileActions } from "../../models/chat-file-actions";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
@@ -85,8 +86,9 @@ export class ConversationComponent {
     });
     effect(onCleanup => {
       const instance = this.instance();
-      onCleanup(CommandTargetsService.of(this.context).provideFiles(instance, (path, messageId) => this.openFile(instance, path, messageId),
-        path => this.links.showInFolder(path, instance)));
+      onCleanup(CommandTargetsService.of(this.context).provideFiles(instance, new ChatFileActions(
+        (path, messageId, sourceChatId) => this.openFile(instance, path, messageId, sourceChatId),
+        (path, sourceChatId) => this.links.showInFolder(path, sourceChatId))));
     });
     effect(() => {
       const instance = this.instance();
@@ -141,12 +143,12 @@ export class ConversationComponent {
     void this.store.activateConversation(this.instance());
   }
 
-  private openFile(chatId: string, path: string, messageId: string | null): void {
+  private openFile(chatId: string, path: string, messageId: string | null, sourceChatId: string): void {
     const message = Object.isNull(messageId) ? null : this.store.historyOf(chatId)?.find(messageId) ?? null;
     if (Object.isNull(message))
-      this.links.openChatFile(path, chatId, this.store.folderOf(chatId));
+      this.links.openChatFile(path, sourceChatId, this.store.folderOf(sourceChatId));
     else
-      this.links.openFile(path, message, this.store.folderOf(chatId));
+      this.links.openFile(path, message, this.store.folderOf(sourceChatId));
   }
 
   private show(instance: string): void {

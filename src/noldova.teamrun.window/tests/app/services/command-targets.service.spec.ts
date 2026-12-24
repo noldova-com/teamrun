@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ChatFileActions } from "../../../src/app/models/chat-file-actions";
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
 import { Resources } from "../../../src/resources";
 import { RecordingWindowPartContext } from "../../fixtures/recording-window-part-context.fixture";
@@ -94,20 +95,21 @@ describe("CommandTargetsService", () => {
   it("passes a file to the chat's latest conversation, and to none once it is withdrawn", () => {
     const targets = CommandTargetsService.of(new RecordingWindowPartContext());
     const asked: string[] = [];
-    const provide = (name: string): () => void => targets.provideFiles("c1", (path, messageId) => asked.push(`${name} opens ${path} of ${messageId}`),
-      path => asked.push(`${name} shows ${path}`));
+    const provide = (name: string): () => void => targets.provideFiles("c1", new ChatFileActions(
+      (path, messageId, sourceChatId) => asked.push(`${name} opens ${path} of ${messageId} from ${sourceChatId}`),
+      (path, sourceChatId) => asked.push(`${name} shows ${path} from ${sourceChatId}`)));
     const withdrawFirst = provide("first");
     const withdrawSecond = provide("second");
     withdrawFirst();
 
     const offered = targets.canOpenFiles("c1");
-    targets.openFile("c1", "a.md", "m1");
-    targets.showFile("c1", "a.md");
+    targets.openFile("c1", "a.md", "m1", "c9");
+    targets.showFile("c1", "a.md", "c9");
     withdrawSecond();
-    targets.openFile("c1", "b.md", null);
-    targets.showFile("c1", "b.md");
+    targets.openFile("c1", "b.md", null, "c1");
+    targets.showFile("c1", "b.md", "c1");
 
-    expect([offered, targets.canOpenFiles("c1"), asked]).toEqual([true, false, ["second opens a.md of m1", "second shows a.md"]]);
+    expect([offered, targets.canOpenFiles("c1"), asked]).toEqual([true, false, ["second opens a.md of m1 from c9", "second shows a.md from c9"]]);
   });
 
   it("leaves a chat with no composer to the runtime's answer, and counts one with a composer as fresh as its composer says", () => {

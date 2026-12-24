@@ -36,6 +36,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../../src/app/enums/chat-action";
+import { ChatFileActions } from "../../src/app/models/chat-file-actions";
 import { ComposerSettings } from "../../src/app/models/composer-settings";
 import { BrowserAvailability } from "../../src/app/services/browser-availability";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -93,6 +94,13 @@ describe("TeamRun's commands", () => {
       vi.restoreAllMocks();
     });
 
+    const filesOf = (id: string): unknown[] => {
+      const asked: unknown[] = [];
+      CommandTargetsService.of(context).provideFiles(id, new ChatFileActions(
+        (path, messageId, sourceChatId) => asked.push(["open", path, messageId, sourceChatId]),
+        (path, sourceChatId) => asked.push(["show", path, sourceChatId])));
+      return asked;
+    };
     const quotesOf = (id: string): string[] => {
       const quoted: string[] = [];
       CommandTargetsService.of(context).provideComposer(id, () => undefined, () => false, () => undefined, () => false, t => quoted.push(t));
@@ -155,7 +163,6 @@ describe("TeamRun's commands", () => {
     it("opens and shows the file of a link in the selection, from the message it's in, and offers neither for a web address or without a chat's folder", async () => {
       await load(withConversations);
       const [open, show] = [command(Resources.openSelectedFileCommand), command(Resources.showSelectedFileCommand)];
-      const asked: unknown[] = [];
       const on = (url: string): { length: number; url: string } => ({ length: 4, url });
       Required.of(place.querySelector("#in-chat")).setAttribute(Resources.messageIdAttribute, "m1");
       select("#in-chat");
@@ -163,7 +170,7 @@ describe("TeamRun's commands", () => {
 
       const closed = offers("docs/guide.md");
       await open.runAsync(on("docs/guide.md"));
-      CommandTargetsService.of(context).provideFiles("c2", (path, messageId) => asked.push(["open", path, messageId]), path => asked.push(["show", path]));
+      const asked = filesOf("c2");
       const path = SelectedFiles.pathOf(context, store, "docs/guide.md");
       await open.runAsync(on("docs/guide.md"));
       await show.runAsync(on("docs/guide.md"));
@@ -172,7 +179,23 @@ describe("TeamRun's commands", () => {
       expect([closed, offers("docs/guide.md"), offers("https://example.com/guide.md"), open.isApplicable({ url: "docs/guide.md" })])
         .toEqual([[false, false], [true, true], [false, false], false]);
       expect(path).toMatch(/guide\.md$/);
-      expect(asked).toEqual([["open", path, "m1"], ["show", path]]);
+      expect(asked).toEqual([["open", path, "m1", "c2"], ["show", path, "c2"]]);
+    });
+
+    it("finds the file of a link in a reply from another chat in that chat's folder, while Quote still goes to the chat it's read in", async () => {
+      await load(withConversations);
+      place.innerHTML = '<div data-nol-teamrun-conversation="c2"><div data-nol-teamrun-source-chat="c9"><p id="in-reply">Ship it.</p></div></div>';
+      const folderOf = vi.spyOn(store, "folderOf").mockImplementation(t => t === "c9" ? "/other" : "/shown");
+      const [asked, quoted] = [filesOf("c2"), quotesOf("c2")];
+      select("#in-reply");
+
+      await command(Resources.openSelectedFileCommand).runAsync({ length: 4, url: "guide.md" });
+      await command(Resources.showSelectedFileCommand).runAsync({ length: 4, url: "guide.md" });
+      await command(Resources.quoteCommand).runAsync(pressed);
+      folderOf.mockReturnValue(null);
+
+      expect([asked, quoted]).toEqual([[["open", "/other/guide.md", null, "c9"], ["show", "/other/guide.md", "c9"]], ["**Ship**"]]);
+      expect(command(Resources.openSelectedFileCommand).isApplicable({ length: 4, url: "guide.md" })).toBe(false);
     });
 
     it("searches the web for the selected text in the Browser, says when that fails, and offers it only while the Browser is on and up to 500 characters", async () => {
@@ -188,7 +211,8 @@ describe("TeamRun's commands", () => {
         await search.runAsync(selection);
         await search.runAsync(pressed);
 
-        expect([without, off, offers(500), offers(501), search.isApplicable({}), search.isApplicable(null)]).toEqual([false, [false, 0], true, false, false, false]);
+        expect([without, off, offers(500), offers(501), search.isApplicable({}), search.isApplicable({ length: null }), search.isApplicable(null)])
+          .toEqual([false, [false, 0], true, false, false, false, false]);
         expect(context.ranCommands).toEqual([{ name: "browser.search", commandArguments: { text: "Ship" } }]);
 
         vi.spyOn(context, "runCommandAsync").mockRejectedValueOnce(new Error("The Browser stopped."));

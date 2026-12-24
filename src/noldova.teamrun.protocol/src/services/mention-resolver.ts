@@ -111,7 +111,8 @@ export class MentionResolver {
         while (text[end] === character)
           end++;
         if (character === Resources.mentionBacktick || end - index >= Resources.mentionFenceLength) {
-          index = MentionResolver.afterCode(text, index, end);
+          const code = MentionResolver.afterCode(text, index, end);
+          index = skipsQuotedLines && end - index < Resources.mentionFenceLength ? MentionResolver.beforeQuotedLine(text, end, code, quotedLine) : code;
           continue;
         }
       }
@@ -207,5 +208,14 @@ export class MentionResolver {
       next = text.indexOf(delimiter, close);
     }
     return text.length;
+  }
+
+  private static beforeQuotedLine(text: string, start: number, end: number, quotedLine: RegExp): number {
+    for (let line = text.indexOf(Resources.lineSeparator, start) + 1; line > 0 && line < end; line = text.indexOf(Resources.lineSeparator, line) + 1) {
+      quotedLine.lastIndex = line;
+      if (quotedLine.test(text))
+        return line;
+    }
+    return end;
   }
 }

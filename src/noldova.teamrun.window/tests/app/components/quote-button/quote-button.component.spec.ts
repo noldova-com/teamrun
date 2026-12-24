@@ -15,6 +15,7 @@ import { CommandTargetsService } from "../../../../src/app/services/command-targ
 import { Resources } from "../../../../src/resources";
 import { RecordingWindowPartContext } from "../../../fixtures/recording-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SelectionOutsideCase } from "../../../fixtures/selection-outside-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("QuoteButtonComponent", () => {
@@ -86,13 +87,13 @@ describe("QuoteButtonComponent", () => {
   });
 
   it.each([
-    ["outside the messages", "#outside", "#outside"],
-    ["on a line between two messages", "#time", "#time"],
-    ["from a message into another panel", "#second", "#outside"]
-  ])("stays away for text selected %s", async (_name, from, to) => {
+    new SelectionOutsideCase("outside the messages", "#outside", "#outside"),
+    new SelectionOutsideCase("on a line between two messages", "#time", "#time"),
+    new SelectionOutsideCase("from a message into another panel", "#second", "#outside")
+  ])("stays away for text selected $place", async ({ start, end }) => {
     select("#first", 0, "#first", 4);
     await appears();
-    select(from, 0, to, 3);
+    select(start, 0, end, 3);
 
     await leaves();
   });

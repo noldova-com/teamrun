@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { CommandContribution, type IWindowPartContext, LinkPlace } from "@noldova/desktop.window";
 
 import { Resources } from "../resources";
@@ -90,12 +90,17 @@ export class TeamRunCommands {
   }
 
   private static isOnSelection(commandArguments: JsonValue): boolean {
-    return Object.isObject(commandArguments) && Resources.selectionLengthArgument in commandArguments;
+    return !Object.isNull(TeamRunCommands.selectionLengthOf(commandArguments));
   }
 
   private static canSearchWeb(context: IWindowPartContext, commandArguments: JsonValue): boolean {
-    return BrowserAvailability.isActive(context) && Object.isObject(commandArguments)
-      && Number(Reflect.get(commandArguments, Resources.selectionLengthArgument)) <= Resources.searchSelectionMaximumLength;
+    const length = TeamRunCommands.selectionLengthOf(commandArguments);
+    return BrowserAvailability.isActive(context) && !Object.isNull(length) && length <= Resources.searchSelectionMaximumLength;
+  }
+
+  private static selectionLengthOf(commandArguments: JsonValue): number | null {
+    const length = TeamRunCommands.isJsonObject(commandArguments) ? commandArguments[Resources.selectionLengthArgument] : null;
+    return Object.isNumber(length) ? length : null;
   }
 
   private static async searchWeb(context: IWindowPartContext, store: ChatStoreService, text: string | null): Promise<void> {
@@ -151,8 +156,12 @@ export class TeamRunCommands {
   }
 
   private static textOf(commandArguments: JsonValue, name: string): string | null {
-    const value: unknown = Object.isObject(commandArguments) && !Array.isArray(commandArguments) ? Reflect.get(commandArguments, name) : null;
+    const value = TeamRunCommands.isJsonObject(commandArguments) ? commandArguments[name] : null;
     return Object.isString(value) && !String.isNullOrWhitespace(value) ? value : null;
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 
   private static showChatPage(store: ChatStoreService): void {

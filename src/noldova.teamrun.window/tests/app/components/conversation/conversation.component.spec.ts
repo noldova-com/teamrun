@@ -155,20 +155,28 @@ describe("ConversationComponent", () => {
     await Wait.until(() => expect(store().isHistoryLoaded("c1")).toBe(true));
     await settle();
     const opened: unknown[] = [];
-    vi.spyOn(ReplyLinksService.prototype, "openFile").mockImplementation((path, message) => opened.push(["message", path, message.id]));
-    vi.spyOn(ReplyLinksService.prototype, "openChatFile").mockImplementation((path, chatId) => opened.push(["chat", path, chatId]));
-    vi.spyOn(ReplyLinksService.prototype, "showInFolder").mockImplementation((path, chatId) => opened.push(["show", path, chatId]));
+    const folderOf = vi.spyOn(store(), "folderOf").mockImplementation(t => `/${t}`);
+    const spies = [folderOf,
+      vi.spyOn(ReplyLinksService.prototype, "openFile").mockImplementation((path, message, folder) => opened.push(["message", path, message.id, folder])),
+      vi.spyOn(ReplyLinksService.prototype, "openChatFile").mockImplementation((path, chatId, folder) => opened.push(["chat", path, chatId, folder])),
+      vi.spyOn(ReplyLinksService.prototype, "showInFolder").mockImplementation((path, chatId) => opened.push(["show", path, chatId]))];
     const targets = CommandTargetsService.of(context);
 
-    targets.openFile("c1", "a.md", "m2");
-    targets.openFile("c1", "a.md", "gone");
-    targets.openFile("c1", "a.md", null);
-    targets.showFile("c1", "a.md");
-    vi.restoreAllMocks();
+    try {
+      targets.openFile("c1", "a.md", "m2", "c1");
+      targets.openFile("c1", "a.md", "m2", "c9");
+      targets.openFile("c1", "a.md", "gone", "c1");
+      targets.openFile("c1", "a.md", null, "c9");
+      targets.showFile("c1", "a.md", "c9");
+    }
+    finally {
+      spies.forEach(t => t.mockRestore());
+    }
     fixture.componentRef.setInput("instance", "c2");
     await settle();
 
-    expect(opened).toEqual([["message", "a.md", "m2"], ["chat", "a.md", "c1"], ["chat", "a.md", "c1"], ["show", "a.md", "c1"]]);
+    expect(opened).toEqual([["message", "a.md", "m2", "/c1"], ["message", "a.md", "m2", "/c9"], ["chat", "a.md", "c1", "/c1"], ["chat", "a.md", "c9", "/c9"],
+      ["show", "a.md", "c9"]]);
     expect([targets.canOpenFiles("c1"), targets.canOpenFiles("c2")]).toEqual([false, true]);
   });
 

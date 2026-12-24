@@ -1976,6 +1976,8 @@ export class Resources {
   public static readonly selectionTextArgument: string = "text";
   public static readonly conversationAttribute: string = "data-nol-teamrun-conversation";
   public static readonly conversationSelector: string = "[data-nol-teamrun-conversation]";
+  public static readonly sourceChatAttribute: string = "data-nol-teamrun-source-chat";
+  public static readonly sourceChatSelector: string = "[data-nol-teamrun-source-chat]";
   public static readonly messageTextSelector: string = ".nol-message-content";
   public static readonly selectionChangeEvent: string = "selectionchange";
   public static readonly pointerDownEvent: string = "pointerdown";

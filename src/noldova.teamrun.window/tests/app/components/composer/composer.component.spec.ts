@@ -139,6 +139,7 @@ import { PermissionsCase } from "../../../fixtures/permissions-case.fixture";
 import { Pixel } from "../../../fixtures/pixel.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanModeCase } from "../../../fixtures/plan-mode-case.fixture";
+import { QuoteWayCase } from "../../../fixtures/quote-way-case.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { ResizeStep } from "../../../fixtures/resize-step.fixture";
@@ -3577,16 +3578,16 @@ describe("ComposerComponent", () => {
     });
 
     it.each([
-      ["Quote put in", async (): Promise<void> => quoteIn("Ask @Alice first.")],
-      ["the person typed", async (): Promise<void> => type("> Ask @Alice first.\n\n")]
-    ])("marks and starts no one for a teammate named in a quote %s, and marks one named under it", async (_name, quote) => {
+      new QuoteWayCase("Quote put in", async () => quoteIn("Ask @Alice first.")),
+      new QuoteWayCase("the person typed", async () => type("> Ask @Alice first.\n\n"))
+    ])("marks and starts no one for a teammate named in a quote $way, and marks one named under it", async ({ quoteAsync }) => {
       new TeammateFixture(context);
       await prepare();
       await render();
       await ready();
       const marks = (): (string | null)[] => [...root().querySelectorAll(".nol-mention-chip")].map(t => t.textContent?.replaceAll("\u200b", "").trim() ?? null);
 
-      await quote();
+      await quoteAsync();
       box().focus();
       document.execCommand("insertText", false, "@Ali");
       await Wait.until(() => expect(names()).toContain("Alice"));

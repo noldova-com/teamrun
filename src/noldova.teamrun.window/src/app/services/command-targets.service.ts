@@ -10,22 +10,15 @@ import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources";
+import { ChatFileActions } from "../models/chat-file-actions";
+import { ComposerActions } from "../models/composer-actions";
 
 export class CommandTargetsService {
   private static readonly targets: WeakMap<IWindowPartContext, CommandTargetsService> = new WeakMap();
 
-  private readonly composers: Map<string, {
-    readonly focus: () => void;
-    readonly isFresh: () => boolean;
-    readonly openSettings: () => void;
-    readonly isTyping: () => boolean;
-    readonly quote: (markdown: string) => void;
-  }> = new Map();
+  private readonly composers: Map<string, ComposerActions> = new Map();
   private readonly pendingQuotes: Map<string, string> = new Map();
-  private readonly files: Map<string, {
-    readonly open: (path: string, messageId: string | null) => void;
-    readonly show: (path: string) => void;
-  }> = new Map();
+  private readonly files: Map<string, ChatFileActions> = new Map();
   private rowMover: { readonly canMove: () => boolean; readonly move: (step: number) => void } | null = null;
   private pendingFocus: string | null = null;
   private typedAt: number = Number.NEGATIVE_INFINITY;
@@ -42,7 +35,7 @@ export class CommandTargetsService {
 
   public provideComposer(conversationId: string, focus: () => void, isFresh: () => boolean = () => false, openSettings: () => void = () => undefined,
     isTyping: () => boolean = () => false, quote: (markdown: string) => void = () => undefined): () => void {
-    const composer = { focus, isFresh, openSettings, isTyping, quote };
+    const composer = new ComposerActions(focus, isFresh, openSettings, isTyping, quote);
     this.composers.set(conversationId, composer);
     if (this.pendingFocus === conversationId) {
       this.pendingFocus = null;
@@ -105,8 +98,7 @@ export class CommandTargetsService {
       composer.quote(markdown);
   }
 
-  public provideFiles(conversationId: string, open: (path: string, messageId: string | null) => void, show: (path: string) => void): () => void {
-    const files = { open, show };
+  public provideFiles(conversationId: string, files: ChatFileActions): () => void {
     this.files.set(conversationId, files);
     return () => {
       if (this.files.get(conversationId) === files)
@@ -118,12 +110,12 @@ export class CommandTargetsService {
     return this.files.has(conversationId);
   }
 
-  public openFile(conversationId: string, path: string, messageId: string | null): void {
-    this.files.get(conversationId)?.open(path, messageId);
+  public openFile(conversationId: string, path: string, messageId: string | null, sourceChatId: string): void {
+    this.files.get(conversationId)?.open(path, messageId, sourceChatId);
   }
 
-  public showFile(conversationId: string, path: string): void {
-    this.files.get(conversationId)?.show(path);
+  public showFile(conversationId: string, path: string, sourceChatId: string): void {
+    this.files.get(conversationId)?.show(path, sourceChatId);
   }
 
   public openComposerSettings(conversationId: string): void {

@@ -9,6 +9,8 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MentionResolver, MentionToken, TeammateMention } from "@noldova/teamrun.protocol";
 
+import { QuotedNameCase } from "../fixtures/quoted-name-case.fixture.js";
+
 @TestClass
 export class MentionResolverTests {
   @TestMethod
@@ -35,15 +37,16 @@ export class MentionResolverTests {
   @TestMethod
   public namesNoOneInAQuotedLineAndKeepsTheNamesAroundIt(): void {
     const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
-    const cases: readonly (readonly [string, string])[] = [
-      ["> @Alice", String.empty], [">@Alice", String.empty], ["   > ask @Alice", String.empty], ["> > @Alice", String.empty], ["> [@Alice](mention:a)", String.empty],
-      ["> one\n> @Alice\n>\n> @Bob", String.empty], ["> one\r\n> @Alice\r\n", String.empty], ["> ```\n> @Alice\n> ```", String.empty], ["Hi\n> @Alice", String.empty],
-      ["> @Alice\n\n@Bob look", "b"], ["> @Alice\n@Bob", "b"], ["@Bob\n> @Alice", "b"], ["> a lone ` here\n@Bob", "b"], ["> ```\n> code\n@Bob", "b"],
-      ["so 2 > 1, @Bob", "b"], ["\\> @Bob", "b"]
+    const cases = [
+      ...["> @Alice", ">@Alice", "   > ask @Alice", "> > @Alice", "> [@Alice](mention:a)", "> one\n> @Alice\n>\n> @Bob", "> one\r\n> @Alice\r\n",
+        "> ```\n> @Alice\n> ```", "Hi\n> @Alice", "Is ` right?\n> Use the ` key, @Alice said", "Is `` right?\nReally?\n> Use the `` key, @Alice said",
+        "`@Bob\n@Bob` said", "```\n> code\n@Bob\n```"].map(t => new QuotedNameCase(t, String.empty)),
+      ...["> @Alice\n\n@Bob look", "> @Alice\n@Bob", "@Bob\n> @Alice", "> a lone ` here\n@Bob", "> ```\n> code\n@Bob", "so 2 > 1, @Bob", "\\> @Bob",
+        "Is ` right?\n> Use the ` key, @Alice said\n\n@Bob look", "Is ` right?\n> @Alice said so\n\n@Bob look"].map(t => new QuotedNameCase(t, "b"))
     ];
-    for (const [text, expected] of cases) {
-      Assert.areEqual(expected, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
-      Assert.areEqual(expected, MentionResolver.resolveTeammateText(text, available).map(t => t.teammateId).join(","), text);
+    for (const { text, teammateIds } of cases) {
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+      Assert.areEqual(teammateIds, MentionResolver.resolveTeammateText(text, available).map(t => t.teammateId).join(","), text);
     }
   }
 
