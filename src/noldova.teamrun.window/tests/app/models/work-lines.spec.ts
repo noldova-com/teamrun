@@ -9,6 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   ChatMember, DetailKind, Message, MessageAttachment, MessageAuthor, MessageDetail, MessagePage, MessageStatus, Resources as ProtocolResources
@@ -37,6 +38,7 @@ describe("WorkLines", () => {
   const plain = new Message("m1", "c3", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Add a retry.")], null, at, null, at);
   const answer = (details: readonly MessageDetail[], status: MessageStatus = MessageStatus.Completed): Message => new Message("m1", "c3", 1, MessageAuthor.Provider, "m0", status, details,
     SampleData.provenance, at, at, status === MessageStatus.Completed ? at : null, [], "lead", "Lead", [], null);
+  const unreached: JsonObject = { wakeTask: { kind: ProtocolResources.wakeUnreachedTask, name: "Alice", ending: null, text: null, teammateName: "Bob" } };
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -155,14 +157,18 @@ describe("WorkLines", () => {
     expect(work.runOf(wake)?.entries[0]?.lead).toBe("Reminder for 13:03 · Not started: its provider is turned off");
   });
 
-  it.each([
-    { started: true, line: "Told Bob that its message didn't reach Alice" },
-    { started: false, line: "A message from Bob didn't reach Alice" }
-  ])("lists a message that reached no one with both names and nothing to open, and says $line when its turn started is $started", ({ started, line }) => {
-    const wake = HistorySamples.sentWake("m0", 0, "Told.", { wakeTask: { kind: ProtocolResources.wakeUnreachedTask, name: "Alice", ending: null, text: null,
-      teammateName: "Bob" }, ...started ? { [ProtocolResources.wakeReplyField]: "r1" } : {} }, []);
+  it("lists a message that reached no one with both names and nothing to open", () => {
+    const wake = HistorySamples.sentWake("m0", 0, "Told.", { ...unreached, [ProtocolResources.wakeReplyField]: "r1" }, []);
 
-    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text])).toEqual([[WorkEntryKind.Notice, line, "", null]]);
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
+      .toEqual([[WorkEntryKind.Notice, "Told Bob that its message didn't reach Alice", "", null]]);
+  });
+
+  it("says a message didn't arrive, and not that its teammate was told, when no turn started", () => {
+    const wake = HistorySamples.sentWake("m0", 0, "Told.", unreached, []);
+
+    expect(rowsOf([wake]).work.runOf(wake)?.entries.map(t => [t.kind, t.lead, t.rest, t.text]))
+      .toEqual([[WorkEntryKind.Notice, "A message from Bob didn't reach Alice", "", null]]);
   });
 
   it("names who a message from another chat went to in a chat with a team, and only who it is from in a chat without one", () => {
