@@ -311,6 +311,7 @@ export class Resources {
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
   public static readonly planRepliesIndexMigrationId: string = "20261211150000_PlanRepliesIndex";
+  public static readonly selectLaterPlanPlaces: string = "SELECT sequence FROM messageFacts WHERE chatId = ? AND sequence > ? AND hasPlan = 1 ORDER BY sequence";
   public static readonly createPlanRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
@@ -2401,7 +2402,6 @@ export class Resources {
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
-  public static readonly selectLaterPlanPlaces: string = "SELECT sequence FROM messageFacts WHERE chatId = ? AND sequence > ? AND hasPlan = 1 ORDER BY sequence";
   public static readonly selectPlanReplacedAt: string =
     `SELECT sequence FROM messages m WHERE m.chatId = ? AND m.sequence = ? AND ${Resources.formatReplacedPlan("AND k.sequence = ? ")}`;
   public static readonly selectPlanReplies: string = "SELECT m.id, m.json AS json FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId "
