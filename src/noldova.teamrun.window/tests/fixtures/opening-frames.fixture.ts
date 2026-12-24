@@ -7,6 +7,7 @@
  */
 
 import { By } from "@angular/platform-browser";
+import { MessageComponent } from "@noldova/ui.components.angular";
 
 import { HistoryMessageComponent } from "../../src/app/components/history-message/history-message.component";
 import { HistoryView } from "./history-view.fixture";
@@ -36,7 +37,8 @@ export class OpeningFrames {
 
   public beginsAtEnd(): boolean {
     return this.view.fixture().debugElement.queryAll(By.directive(HistoryMessageComponent))
-      .map(t => t.injector.get(HistoryMessageComponent)).some(t => t.message().id === this.messageId && t["beginsAtEnd"]());
+      .filter(t => t.injector.get(HistoryMessageComponent).message().id === this.messageId)
+      .some(t => t.query(By.directive(MessageComponent)).injector.get(MessageComponent).fromEnd());
   }
 
   public frame(): readonly OpeningFrame[] {
