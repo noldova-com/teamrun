@@ -190,15 +190,20 @@ describe("OrganizationDetailsComponent", () => {
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([["Reports to you"], "You"]);
   });
 
-  it("shows a long name and a long place whole, on as many lines as they need", async () => {
+  it("shows a long name and a long place whole, on as many lines as they need, with the avatar still beside their first lines", async () => {
     await create();
     const details = await focus("Alice");
     const shown = [one(".head .name", details), one(".head .place", details)];
+    const avatar = one(".head nol-avatar", details);
     const short = shown.map(t => t.getBoundingClientRect().height);
+    const offset = avatar.getBoundingClientRect().top - Required.of(shown[0]).getBoundingClientRect().top;
+    const lines = Required.of(shown[0]?.parentElement).getBoundingClientRect();
+    AppearanceFixture.expectPixels(avatar.getBoundingClientRect().top + avatar.getBoundingClientRect().height / 2, lines.top + lines.height / 2);
     shown.forEach(t => t.textContent = "Interface-words-and-pictures ".repeat(6) + "x".repeat(80));
 
     expect(shown.map((t, index) => [t.getBoundingClientRect().height > 2 * Required.of(short[index]), t.scrollWidth <= t.clientWidth]))
       .toEqual([[true, true], [true, true]]);
+    AppearanceFixture.expectPixels(avatar.getBoundingClientRect().top - Required.of(shown[0]).getBoundingClientRect().top, offset);
   });
 
   it("names the teammate a card under another teammate outside any department reports to, without saying it reports to you", async () => {
