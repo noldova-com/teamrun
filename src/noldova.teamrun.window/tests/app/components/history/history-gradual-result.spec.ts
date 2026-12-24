@@ -181,12 +181,15 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
 
   const next = new MessageDetail(9, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tb", title: "Run the tests" }, SampleData.timestamp);
   const earlier = new MessageDetail(0, DetailKind.Command, "> npm ci", { itemType: "commandExecution", status: "completed" }, SampleData.timestamp);
-  const openLiveAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
+  const openRunningAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
     for (let round = 0; round < above; round++)
       askBefore();
     feed.put(before * above, `m${before * above - 1}`, steps, MessageStatus.Running, 1);
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".step-live-toggle")).toHaveLength(1), MarkdownWait.coldImport);
+  };
+  const openLiveAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
+    await openRunningAsync(above, steps);
     await pressAsync(".step-live-toggle");
   };
   const startNextAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
@@ -216,6 +219,27 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
 
     expect([isFilling, read.isConnected, sizes.filter(t => t > 0 && t < count)]).toEqual([true, !isRedrawn, []]);
     expect(Math.abs(feed.view.insideOf(blocks()[count / 2]) - 100)).toBeLessThan(1);
+  });
+
+  it("keeps the pressed line in its place when the person opens the steps with the live one's result in view", async () => {
+    count = shortCount;
+    feed.set(Resources.showLastTextOnlySetting, true);
+    await openRunningAsync(1, [earlier, ...explored(1)]);
+    for (const opener of [".activity-toggle", ".step-live-toggle", ".activity-toggle"])
+      await feed.clickAsync(opener);
+    await pressAsync(".step-live-toggle");
+    await framesAsync(isWhole);
+    await feed.view.settleAsync();
+    const toggle = (): HTMLElement => Required.of(feed.all(".activity-toggle").at(-1));
+    scrollTo(viewport().scrollTop + feed.view.insideOf(toggle()) - 100);
+    await feed.view.settleAsync();
+    const place = feed.view.insideOf(toggle());
+    toggle().click();
+    await framesAsync(() => feed.all(".live-step-card").length === 0 && isWhole());
+    await feed.view.settleAsync();
+
+    expect([toggle().getAttribute("aria-expanded"), Math.round(place)]).toEqual(["true", 100]);
+    expect(Math.abs(feed.view.insideOf(toggle()) - place)).toBeLessThan(1);
   });
 
   it("keeps the view at the chat's end when the next step starts after an opened live one", async () => {

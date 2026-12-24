@@ -542,9 +542,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
         return;
       const runs = this.activitySegments().filter(t => t.entries.some(u => u.detail.sequence === step)).map(t => t.key);
       untracked(() => {
-        this.keepListedStep(step);
-        if (!isOnLine)
+        if (!isOnLine) {
+          this.keepListedStep(step);
           state.liveStep.set(null);
+        }
         if (state.expansion.activity().has(step))
           runs.forEach(t => state.chooseRun(t, RunChoice.Opened));
       });
