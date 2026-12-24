@@ -12,6 +12,7 @@ import { commands, page } from "vitest/browser";
 
 import ownSizeShots from "../../../noldova.teamrun.docs/src/own-size-shots.json";
 import { DocsLook } from "./docs-look.fixture.js";
+import { HistoryView } from "./history-view.fixture";
 import { Resources } from "../../src/resources";
 
 declare module "vitest/browser" {
@@ -121,7 +122,8 @@ export class DocsShot {
   private static async widenAsync(name: string, element: HTMLElement, frame: HTMLElement): Promise<void> {
     if (window.innerWidth < DocsShot.WINDOW_WIDTH)
       await page.viewport(DocsShot.WINDOW_WIDTH, window.innerHeight);
-    await expect.poll(() => {
+    await expect.poll(async () => {
+      await HistoryView.renderedFrameAsync();
       const { width } = element.getBoundingClientRect();
       if (Math.round(width) !== DocsShot.FULL_WIDTH)
         frame.style.width = `${Number.parseFloat(getComputedStyle(frame).width) + (DocsShot.FULL_WIDTH - width) / frame.currentCSSZoom}px`;
