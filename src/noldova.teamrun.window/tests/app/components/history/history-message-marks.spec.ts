@@ -9,6 +9,7 @@
 import { BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { MessageMark } from "../../../fixtures/message-mark.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -20,20 +21,20 @@ describe("HistoryComponent saying on a message what stands in it", () => {
   const footer = "> .nol-message-main > .nol-message-footer";
   const header = "> .nol-message-main > .nol-message-header";
   const part = "> .nol-message-main > .nol-message-content > .nol-message-part";
-  const onMessage: readonly (readonly [string, string])[] = [
-    ["holds-name-work", `${header} > .name-work`],
-    ["holds-copy", `${footer} > .nol-message-actions > .nol-message-copy`],
-    ["holds-stats", `${footer} > .nol-message-footer-end > .stats-button`],
-    ["is-urgent", `${header} > .urgent-chip`],
-    ["shows-live-step", `${part} > .activity-step > .step-live-end`],
-    ["opens-live-step", `${part} > .live-step-card`],
-    ["holds-live-line", `${part} > p.activity-step[aria-hidden]`],
-    ["ends-in-closed-call", `${part}-last-shown > nol-teamrun-activity-block:not(.live-step-card) > .calls > .call:last-child > .call-row:not([aria-expanded="true"])`]
+  const onMessage: readonly MessageMark[] = [
+    new MessageMark("holds-name-work", `${header} > .name-work`),
+    new MessageMark("holds-copy", `${footer} > .nol-message-actions > .nol-message-copy`),
+    new MessageMark("holds-stats", `${footer} > .nol-message-footer-end > .stats-button`),
+    new MessageMark("is-urgent", `${header} > .urgent-chip`),
+    new MessageMark("shows-live-step", `${part} > .activity-step > .step-live-end`),
+    new MessageMark("opens-live-step", `${part} > .live-step-card`),
+    new MessageMark("holds-live-line", `${part} > p.activity-step[aria-hidden]`),
+    new MessageMark("ends-in-closed-call", `${part}-last-shown > nol-teamrun-activity-block:not(.live-step-card) > .calls > .call:last-child > .call-row:not([aria-expanded="true"])`)
   ];
-  const onNameLine: readonly (readonly [string, string])[] = [
-    ["beside-tasks", "~ .nol-teamrun-running-tasks"],
-    ["holds-stop", "> .cancel-on-line"],
-    ["holds-waiting", "> .line-waiting"]
+  const onNameLine: readonly MessageMark[] = [
+    new MessageMark("beside-tasks", "~ .nol-teamrun-running-tasks"),
+    new MessageMark("holds-stop", "> .cancel-on-line"),
+    new MessageMark("holds-waiting", "> .line-waiting")
   ];
   const text = (sequence: number, body: string): MessageDetail => SampleData.detail(sequence, DetailKind.Text, body);
   const thought = (body: string): MessageDetail => SampleData.detail(4, DetailKind.Reasoning, body);
@@ -43,11 +44,8 @@ describe("HistoryComponent saying on a message what stands in it", () => {
   let feed: OtherChatsFeed;
 
   const said = (): readonly string[] => {
-    const read = (selector: string, marks: readonly (readonly [string, string])[]): readonly string[] =>
-      feed.all(selector).flatMap(t => marks.flatMap(([name, place]) => {
-        const stands = t.matches(`:has(${place})`);
-        return t.classList.contains(name) === stands ? stands ? [name] : [] : [`${name} is ${stands ? "missing" : "wrong"}`];
-      }));
+    const read = (selector: string, marks: readonly MessageMark[]): readonly string[] =>
+      feed.all(selector).flatMap(t => marks.flatMap(u => u.saidOf(t)));
     return [...new Set([...read("nol-teamrun-history-message > nol-message", onMessage), ...read(".name-work", onNameLine)])].sort((a, b) => a.localeCompare(b));
   };
   const saysAsync = async (...names: readonly string[]): Promise<void> => {
@@ -103,6 +101,22 @@ describe("HistoryComponent saying on a message what stands in it", () => {
     await feed.putAsync(1, "m0", [thought(long), text(9, "Done.")], ended, 0);
     await Wait.until(() => expect(said()).not.toContain("shows-live-step"));
     await saysAsync("holds-copy");
+  });
+
+  it("names the empty line a running reply without a step holds, until its first step comes", async () => {
+    await feed.own("Go.", 0).put(1, "m0", [], running, 0).openAsync();
+    await saysAsync("holds-live-line");
+
+    await feed.putAsync(1, "m0", [thought(long)], running, 0);
+    await Wait.until(() => expect(said()).not.toContain("holds-live-line"));
+    await saysAsync("shows-live-step");
+  });
+
+  it("names the urgent chip of a message that stands inside a reply", async () => {
+    await feed.own("Go.", 0).replyWith([text(0, "I start."), text(1, "Done.")], 1).urgent("Bob", "Stop the build.", 1, "m1", "c1").openAsync();
+
+    await saysAsync("is-urgent");
+    expect(feed.all(".steered-message .is-urgent .urgent-chip")).toHaveLength(1);
   });
 
   it("names a run's closed last call only while it's closed", async () => {
