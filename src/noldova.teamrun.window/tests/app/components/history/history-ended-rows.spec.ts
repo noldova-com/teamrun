@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
+import { EndedRowCase } from "../../../fixtures/ended-row-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -19,8 +21,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("HistoryComponent with the rows a restart leaves at a chat's end", () => {
   const place = "Coordination of the release notes and every page they name";
   const note = "This chat wasn't woken: the provider that asked for it is turned off or signed out.";
-  const looks = [{ width: "640px", size: 13 }, { width: "300px", size: 13 }, { width: "640px", size: 18 }, { width: "300px", size: 18 }]
-    .flatMap(t => [true, false].map(isAnswered => ({ ...t, isAnswered })));
+  const looks = ["640px", "300px"].flatMap(width => [13, 18].flatMap(size => [true, false].map(t => new EndedRowCase(width, size, t))));
   let feed: OtherChatsFeed;
   const box = (selector: string, index: number = 0): DOMRect => Required.of(feed.all(selector)[index]).getBoundingClientRect();
   const middle = (t: DOMRect): number => (t.top + t.bottom) / 2;
@@ -72,8 +73,12 @@ describe("HistoryComponent with the rows a restart leaves at a chat's end", () =
     feed = new OtherChatsFeed("992px", place).own("Check the release.", 0).reply("The checks run.", 1);
     failed(17, "Two checks failed.");
     failed(18, null);
+    for (const [index, text] of ["Two checks failed.", null].entries())
+      feed.woken(["Ada"], 19 + index, [note], { wakeChatId: "deleted", wakeReplies: [{ name: "Ada", status: MessageStatus.Failed, text }] });
+    feed.woken(["The teammate who writes the release notes"], 21, [note], { wakeReplies: [] });
     await feed.openAsync();
-    await Wait.until(() => expect(feed.all(".reply-line, .wake-line")).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.all(".reply-line, .wake-line")).toHaveLength(5), MarkdownWait.coldImport);
+    expect(feed.all(".wake-label")).toHaveLength(1);
     const { style } = feed.view.element();
     const lines = feed.all(".reply-line, .wake-line");
     const row = AppearanceFixture.measureLook("row-height");
@@ -87,6 +92,33 @@ describe("HistoryComponent with the rows a restart leaves at a chat's end", () =
     }
 
     expect(higher).toEqual([]);
+  });
+
+  it.each([true, false])("stands a failed reply a row's gap under tasks that ended before it, folded and opened, with a text of its own %s", async isAnswered => {
+    feed = new OtherChatsFeed().own("Check the release.", 0).reply("The checks run.", 1);
+    stopped(17, "Watch the build", "Check the links");
+    failed(18, isAnswered ? "Two checks failed." : null);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".work-open")).toHaveLength(1), MarkdownWait.coldImport);
+    const line = isAnswered ? ".reply-line" : ".wake-line";
+    const step = AppearanceFixture.measureLook("row-height") + AppearanceFixture.measureLook("row-gap");
+    const folded = middle(box(line)) - middle(box(".work-head"));
+    await feed.clickAsync(".work-open");
+
+    AppearanceFixture.expectPixels(folded, step);
+    AppearanceFixture.expectPixels(middle(box(line)) - middle(box(".work-row", 1)), step);
+  });
+
+  it.each([true, false])("stands a failed reply a message's gap under an answer sent back to another chat, with a text of its own %s", async isAnswered => {
+    feed = new OtherChatsFeed().own("Check the release.", 0)
+      .replyWith([new MessageDetail(0, DetailKind.Text, "The checks run.", { replyTo: new MessageSender("c2", null, "Alice").toJson() }, SampleData.timestamp)], 1);
+    failed(18, isAnswered ? "Two checks failed." : null);
+    await feed.openAsync();
+    const line = isAnswered ? ".reply-line" : ".wake-line";
+    await Wait.until(() => expect(feed.all(`${line}, nol-teamrun-history-message .sent-line`)).toHaveLength(2), MarkdownWait.coldImport);
+
+    AppearanceFixture.expectPixels(box(line).top - Required.of(feed.all("nol-teamrun-history-message").at(-1)).getBoundingClientRect().bottom,
+      AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("message-sender-gap"));
   });
 
   it("stands the opened rows of tasks that ended a row's gap apart, at one edge, with no time that their line says", async () => {

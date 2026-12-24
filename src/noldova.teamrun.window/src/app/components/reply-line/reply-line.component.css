@@ -44,8 +44,9 @@
 }
 
 .sender-label > :is(.sent-chat, .sent-chat-gone) {
-  flex-shrink: 1000;
+  flex: 1 1 3ch;
   min-width: 3ch;
+  max-width: max-content;
 }
 
 @container (width < 18em) {

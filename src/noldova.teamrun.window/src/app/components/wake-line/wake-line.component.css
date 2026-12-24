@@ -14,26 +14,28 @@
   padding-block-start: var(--nol-message-block-gap);
 }
 
-:host(.nol-teamrun-wake-line-alone.after-line) {
-  padding-block-start: var(--nol-row-gap);
-}
-
 :host(.nol-teamrun-wake-line-alone) > .wake-line {
   flex-wrap: nowrap;
   min-height: var(--nol-row-height);
 }
 
-:host(.nol-teamrun-wake-line-alone) > .wake-line > .wake-chat {
-  flex-shrink: 1000;
+:host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-chat, .wake-chat-gone) {
+  flex: 1 1 3ch;
   min-width: 3ch;
+  max-width: max-content;
 }
 
 @container (width < 18em) {
-  :host(.nol-teamrun-wake-line-alone) > .wake-line > .wake-chat {
+  :host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-chat, .wake-chat-gone) {
     display: none;
   }
 }
 
+:host(.nol-teamrun-wake-line-alone) > .wake-line > .wake-label {
+  display: block;
+}
+
+:host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-label, .wake-chat-gone),
 :host(.nol-teamrun-wake-line-alone) > .wake-line > :is(.wake-toggle, .wake-chat) > .fold-text {
   min-width: 0;
   overflow: hidden;

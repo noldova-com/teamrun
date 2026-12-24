@@ -33,6 +33,7 @@ import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TaskWakeCase } from "../../../fixtures/task-wake-case.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
+import { WakeAloneCase } from "../../../fixtures/wake-alone-case.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
@@ -544,9 +545,9 @@ describe("WakeLineComponent", () => {
   });
 
   it.each([
-    { kind: "its sender and the chat", chatId: "c1", end: null, words: ["From Alice", "in First"] },
-    { kind: "its sender when the chat is deleted", chatId: "c-gone", end: null, words: ["From Alice", "in a deleted chat"] },
-    { kind: "no sender when no reply came", chatId: "c1", end: ProtocolResources.wakeLostEnd, words: ["No reply", "from First"] }
+    new WakeAloneCase("its sender and the chat", "c1", null, ["From Alice", "in First"]),
+    new WakeAloneCase("its sender when the chat is deleted", "c-gone", null, ["From Alice", "in a deleted chat"]),
+    new WakeAloneCase("no sender when no reply came", "c1", ProtocolResources.wakeLostEnd, ["No reply", "from First"])
   ])("names $kind as the other lines of a chat do when it stands alone", async ({ chatId, end, words }) => {
     part = await WakeLinePart.createAsync(new WakeReceived(chatId, Object.isNull(end) ? [reply] : [], end, null), SampleData.userMessage, true);
 
