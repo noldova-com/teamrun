@@ -8,11 +8,13 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { QuoteButtonComponent } from "../../../../src/app/components/quote-button/quote-button.component";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { RecordingWindowPartContext } from "../../../fixtures/recording-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SelectionOutsideCase } from "../../../fixtures/selection-outside-case.fixture";
@@ -71,6 +73,30 @@ describe("QuoteButtonComponent", () => {
     expect([place.left >= bounds.left, place.right <= bounds.right, place.top >= line.bottom - 1, place.bottom <= bounds.bottom]).toEqual([true, true, true, true]);
     document.getSelection()?.collapseToStart();
     await leaves();
+  });
+
+  describe.each([
+    { look: "light", mode: ThemeMode.Light, forcedColors: "none" },
+    { look: "dark", mode: ThemeMode.Dark, forcedColors: "none" },
+    { look: "forced colors", mode: ThemeMode.Dark, forcedColors: "active" }
+  ])("in $look", ({ mode, forcedColors }) => {
+    beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
+
+    beforeEach(() => AppearanceFixture.apply(DefaultTheme.theme, mode));
+
+    afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it.each(["Rest", "Hover", "Focus"])("lets no text show through its label, state %s", async state => {
+      select("#first", 0, "#first", 4);
+      await appears();
+      const pressed = Required.of(button());
+      const surface = Required.of(pressed.parentElement);
+      pressed.dataset["nolState"] = state;
+      const [front, back] = [pressed, surface].map(t => t.getBoundingClientRect());
+
+      expect(getComputedStyle(surface).backgroundColor).toMatch(/^rgb\(/);
+      expect(back).toEqual(front);
+    });
   });
 
   it.each([Resources.pointerUpEvent, Resources.pointerCancelEvent])("waits for the pointer's %s while text is being selected", async released => {
