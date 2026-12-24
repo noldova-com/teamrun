@@ -359,7 +359,8 @@ export class KeptSessions {
 
   private async forkRequestAsync(workingDirectory: string, kept: Message | null, going: readonly Message[]): Promise<ForkRequest | null> {
     const provenance = kept?.provenance;
-    if (Object.isNullOrUndefined(provenance) || String.isNullOrWhitespace(provenance.nativeSessionId) || String.isNullOrWhitespace(provenance.nativeTurnId))
+    if (Object.isNullOrUndefined(provenance) || Object.isNull(provenance.nativeSessionId) || Object.isNull(provenance.nativeTurnId)
+      || String.isNullOrWhitespace(provenance.nativeSessionId) || String.isNullOrWhitespace(provenance.nativeTurnId))
       return null;
     if (!this.registry.has(provenance.requested.kind) || !this.registry.get(provenance.requested.kind).descriptor.supportsFork)
       return null;
