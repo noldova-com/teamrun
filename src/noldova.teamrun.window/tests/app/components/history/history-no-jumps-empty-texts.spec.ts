@@ -16,7 +16,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 import { Resources } from "../../../../src/resources";
 
-describe("HistoryComponent with texts and checks that change while a person reads", () => {
+describe("HistoryComponent with texts that change while a person reads", () => {
   const woke = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
   const thought = new MessageDetail(0, DetailKind.Reasoning, "Nothing to answer here.", null, SampleData.timestamp);
   let feed: OtherChatsFeed;
@@ -81,18 +81,20 @@ describe("HistoryComponent with texts and checks that change while a person read
       expect(feed.messageIds().at(-1)).toBe("m17");
     });
 
-  it("moves nothing as a person points at the check on the last line, opens it and closes it", async () => {
+  it("moves nothing as a person points at the last line, opens it and closes it", async () => {
     await feed.from("Bob", "Any news?", 9).reply("", 9).openAsync();
     await feed.scrollToEndAsync();
-    const parts = [new WatchedPart("check", () => feed.all(".empty-reply")[0]),
+    const line = Required.of(feed.all(".work-open")[0]);
+    line.dataset["testid"] = "last-line";
+    const parts = [new WatchedPart("line", () => line),
       new WatchedPart("read", () => feed.all("[data-message-id=m15] .nol-markdown-view")[0])];
     const moments = [
-      await PartShifts.duringAsync(feed.view, parts, () => userEvent.hover(feed.all(".empty-reply")[0] ?? document.body)),
-      await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync(".empty-reply")),
-      await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync(".empty-reply"))
+      await PartShifts.duringAsync(feed.view, parts, () => userEvent.hover(line)),
+      await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync(".work-open")),
+      await PartShifts.duringAsync(feed.view, parts, () => feed.clickAsync(".work-open"))
     ];
 
-    expect(moments).toEqual([1, 2, 3].map(() => ["check 0 px", "read 0 px"]));
+    expect(moments).toEqual([1, 2, 3].map(() => ["line 0 px", "read 0 px"]));
   });
 
   it.each([["at the end", false], ["scrolled up", true]])("moves nothing but to make room as a row comes after the last line, %s", async (_, isUp) => {

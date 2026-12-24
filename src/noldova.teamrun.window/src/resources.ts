@@ -346,7 +346,6 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
-  public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
@@ -3565,14 +3564,6 @@ export class Resources {
 
   public static formatGroupedTimes(times: string): string {
     return `${Resources.timeJoint}${times}`;
-  }
-
-  public static formatEmptyReply(name: string, time: string, duration: string): string {
-    return `${name} · ${time} · ${duration}`;
-  }
-
-  public static formatEmptyReplies(count: number): string {
-    return count === 1 ? "1 empty reply" : `${count} empty replies`;
   }
 
   public static formatSentChat(title: string): string {
