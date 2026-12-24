@@ -575,7 +575,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       onCleanup(() => render.destroy());
     });
     effect(onCleanup => {
-      if (!this.isWorkActive() && Object.isNull(this.nameWorking()) || !this.isShown())
+      if (!this.isWorkActive() || !this.isShown())
         return;
       this.now.set(this.clock.now());
       onCleanup(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
