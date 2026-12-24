@@ -17,6 +17,8 @@ A collapsed dock stays collapsed, and a terminal tab you close stays closed.
 
 On macOS and Linux, the shell menu offers the installed shells TeamRun integrates with, including Bash, Zsh, fish and PowerShell (`pwsh`).
 On Windows, Ctrl+V pastes in every shell, including Git Bash and Command Prompt.
+As you type, a terminal shows the rest of an earlier command in gray, colors the command and offers a list when you press Tab.
+Command Prompt does so with its default prompt; if you set a `PROMPT` of your own, it stays as it is, without suggestions.
 Press Esc in the terminal to restore a maximized dock when no full-screen program is running.
 
 **New terminals**, in [Settings](settings.md#terminals), chooses what the terminal panel's **+** opens: a **General** terminal, the default, or one for **This chat**.
