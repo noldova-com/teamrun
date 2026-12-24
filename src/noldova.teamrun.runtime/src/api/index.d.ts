@@ -2040,6 +2040,14 @@ export declare class Resources {
   public static formatFolderUnreachable(folder: string): string;
 
   /**
+   * The refusal of opening, attaching or adding a folder whose real place, looked up once the person allowed it, isn't the one the card showed.
+   * @param folder The folder the card showed.
+   * @param real The folder's real path.
+   * @returns The refusal.
+   */
+  public static formatFolderElsewhere(folder: string, real: string): string;
+
+  /**
    * The refusal of attaching a main folder to a chat in a project, whose folder is the chat's.
    * @param title The chat's title.
    * @returns The refusal.
@@ -2455,7 +2463,7 @@ export declare class ChangeView {
   public readonly files: number | null;
   /**
    * The folder a chat folder change attaches or adds: the given path resolved, `..` worked out and links followed, which the card shows and the
-   * change sends in place of the given path; `null` when the change names none to send.
+   * change sends in place of the given path; `null` when the change names none to send. With `locateAsync`, links aren't followed yet.
    */
   public readonly folder: string | null;
   /**
@@ -2463,6 +2471,11 @@ export declare class ChangeView {
    * `null` for the tool's default.
    */
   public readonly risk: ToolRisk | null;
+  /**
+   * Looks at `folder` once the person allowed the change and gives its real path, for a folder on another network share than the chat's, which nothing
+   * looks at before; it refuses one that is missing, can't be read or is really elsewhere. `null` when the folder was looked at already.
+   */
+  public readonly locateAsync: (() => Promise<string>) | null;
 
   /**
    * Initializes the view.
@@ -2473,9 +2486,10 @@ export declare class ChangeView {
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
    * @param risk The risk to ask at in place of the tool's default; `null`, the default, for the tool's default.
+   * @param locateAsync Looks at the folder once allowed; `null`, the default, when it was looked at already.
    */
   public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null,
-    risk?: ToolRisk | null);
+    risk?: ToolRisk | null, locateAsync?: (() => Promise<string>) | null);
 }
 
 /**
@@ -2588,9 +2602,12 @@ export declare class ChangeSubjects {
    * @param providers The providers.
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
+   * @param platform The platform, as `process.platform` names it, which it is by default; on Windows a folder on another network share than the
+   * caller's chat's folders, also one a link or a mapped drive leads to, is shown before anything looks at it.
+   * @param realPathOfAsync Gives a folder's real path, with its links followed; `realpath` by default.
    */
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
-    organization: IOrganizationService);
+    organization: IOrganizationService, platform?: string, realPathOfAsync?: (path: string) => Promise<string>);
 
   /**
    * Turns a new chat's place fields into its `place`, or drops them when the call names none.
@@ -2630,11 +2647,12 @@ export declare class ChangeSubjects {
    * What a change that asks first shows the person.
    * @param change The change.
    * @param payload The method's payload.
+   * @param chatId The caller's chat, whose folders tell which network share may be looked at before the person allows it; `null`, the default, for none.
    * @returns The view, or `null` when what it acts on isn't found, which the method then refuses.
    * @throws {ToolFailureException} `Refused` when it can't count the files of a deleted chat without a project, or when a chat folder change's
    * folder isn't a full path, is missing or can't be reached, isn't one of the chat's extra folders for a remove, or is attached to a chat in a project.
    */
-  public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null>;
+  public viewOfAsync(change: TeamRunChange, payload: Readonly<Record<string, JsonValue>>, chatId?: string | null): Promise<ChangeView | null>;
 
   /**
    * Counts the files in a chat's own folder, without holding up Core's other requests.

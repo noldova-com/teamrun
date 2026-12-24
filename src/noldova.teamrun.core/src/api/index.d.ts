@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { ExecFileOptionsWithStringEncoding } from "node:child_process";
 import type { Stats } from "node:fs";
 import type { FileHandle, FileReadResult } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
@@ -1832,6 +1833,13 @@ export interface IProjectsService {
    * @returns Each attached folder once, with whether it is missing or unreachable.
    */
   listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+  /**
+   * Follows a path's links and drive on Windows, without a look at any network share the folders don't name, within the probe's deadline.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads, or `null` when it didn't answer in time.
+   */
+  followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
   /**
    * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
    * one, and publishes `AttachedFolderChanged` when it changes.
@@ -4037,6 +4045,13 @@ export declare class Resources {
   public static readonly saveProviderUpdate: string;
   /** The line for a failure while looking after the providers' updates. */
   public static formatProviderUpdateFailed(kind: string): string;
+
+  /**
+   * Formats the error for a drive whose target Windows couldn't print.
+   * @param letter The drive's letter.
+   * @returns The text.
+   */
+  public static formatDriveTargetUnreadable(letter: string): string;
   /** The note of a reply that waits for its provider's update. */
   public static formatWaitsForUpdate(name: string): string;
   /** How long a version has to be the newest before TeamRun acts on it, in milliseconds: a day. */
@@ -6424,6 +6439,63 @@ export declare class Resources {
    * counts as no file.
    */
   public static readonly maximumLinkHops: number;
+  /**
+   * A drive's root on Windows, also as a device path, with its letter: `Z:\` or `\\?\Z:\`.
+   */
+  public static readonly driveRootPattern: RegExp;
+  /**
+   * A line `subst` prints for a drive that stands for a folder, with the drive's letter and the folder.
+   */
+  public static readonly substitutedDrivePattern: RegExp;
+  /**
+   * What `subst` prints instead of the two backslashes of a network path.
+   */
+  public static readonly substitutedSharePrefixPattern: RegExp;
+  /**
+   * The start of a network path: two backslashes.
+   */
+  public static readonly sharePrefix: string;
+  /**
+   * The share `net use` names for a mapped drive, whatever language Windows speaks.
+   */
+  public static readonly mappedDrivePattern: RegExp;
+  /**
+   * A character Windows printed for one its code page lacks, so the path isn't the real one.
+   */
+  public static readonly unprintedPathPattern: RegExp;
+  /**
+   * The environment variable with Windows' own folder.
+   */
+  public static readonly systemRootVariable: string;
+  /**
+   * Windows' own folder when the variable isn't set.
+   */
+  public static readonly windowsSystemRoot: string;
+  /**
+   * The folder of Windows' own programs, inside `windowsSystemRoot`.
+   */
+  public static readonly windowsSystemFolderName: string;
+  /**
+   * Windows' program that lists the drives that stand for a folder.
+   */
+  public static readonly substitutedDrivesFileName: string;
+  /**
+   * Windows' program that names a mapped drive's share.
+   */
+  public static readonly mappedDrivesFileName: string;
+  /**
+   * The argument of `mappedDrivesFileName` before a drive.
+   */
+  public static readonly mappedDriveArgument: string;
+  /**
+   * How long Windows may take to say where a drive leads, in milliseconds: 1000, less than the folder check's limit, so a drive that
+   * can't be told in time gets its card.
+   */
+  public static readonly driveQuestionLimit: number;
+  /**
+   * The exit code of `net use` for a drive that leads to no share: 2.
+   */
+  public static readonly driveNotMappedExitCode: number;
   /**
    * Lines at the start of a linked file that its card shows: 6.
    */
@@ -13229,7 +13301,7 @@ export declare class ChatScratchFolders {
  */
 export declare class FolderProbe {
   /**
-   * Initializes the probe.
+   * Initializes the probe. `walk` follows a path's links and drive on Windows; one that reads the disk by default.
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
@@ -13238,7 +13310,16 @@ export declare class FolderProbe {
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
     readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
-    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>);
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk);
+
+  /**
+   * Follows a path's links and drive on Windows with `ShareWalk`, for no longer than the timings' deadline. While a walk of the same path and
+   * folders is past its deadline unanswered, another waits on that one and starts none.
+   * @param path The absolute path.
+   * @param folders The folders the path may lie in or share a network share with.
+   * @returns Where the path leads, or `null` once the deadline passes.
+   */
+  public followAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
 
   /**
    * Checks a path.
@@ -13324,6 +13405,96 @@ export declare class ReadProgress {
    * @throws Error what the step throws, as it is and uncounted.
    */
   public afterAsync<T>(step: Promise<T>): Promise<T>;
+}
+
+/**
+ * Where a path on Windows leads.
+ */
+export declare class ReachedFolder {
+  /**
+   * The path with its links and drives followed, up to the first one that leads to another network share.
+   */
+  public readonly path: string;
+  /**
+   * Whether the path stays on this computer or on a share the chat's folders name, so TeamRun may look at it.
+   */
+  public readonly isNear: boolean;
+  /**
+   * Initializes the answer.
+   * @param path The path.
+   * @param isNear Whether TeamRun may look at it.
+   */
+  public constructor(path: string, isNear: boolean);
+}
+
+/**
+ * Asks Windows where a drive leads. Windows answers from its own tables, also for a drive whose server is gone, so nothing looks at the drive.
+ */
+export declare class DriveTargets {
+  /**
+   * Initializes the reader.
+   * @param executeAsync Runs a program and gives what it printed; `DriveTargets.runAsync` by default.
+   * @param systemRoot Windows' own folder; `DriveTargets.systemRootOf` this process's environment by default.
+   * @param limit How long one drive's question may take, in milliseconds; `Resources.driveQuestionLimit` by default.
+   */
+  public constructor(executeAsync?: (file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding) => Promise<string>, systemRoot?: string,
+    limit?: number);
+
+  /**
+   * Runs a program without a shell.
+   * @param file The program.
+   * @param args Its arguments.
+   * @param options The options, whose signal ends the program.
+   * @returns What it printed.
+   * @throws Error When it can't start, fails or is ended.
+   */
+  public static runAsync(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding): Promise<string>;
+
+  /**
+   * Gives Windows' own folder.
+   * @param environment The environment variables.
+   * @returns The folder `%SystemRoot%` names, or `C:\Windows` without that variable.
+   */
+  public static systemRootOf(environment: NodeJS.ProcessEnv): string;
+
+  /**
+   * Asks for one drive.
+   * @param letter The drive's letter.
+   * @returns The network share of a mapped drive, the folder a `subst` drive stands for, or `null` for any other drive.
+   * @throws Error When Windows can't be asked, doesn't answer within the limit, which ends the program that asks, or gives the target with characters
+   * it can't print.
+   */
+  public findAsync(letter: string): Promise<string | null>;
+}
+
+/**
+ * Follows a path on Windows link by link and drive by drive, and stops before anything looks at a network share that isn't one of the chat's.
+ */
+export declare class ShareWalk {
+  /**
+   * Initializes the walk.
+   * @param linkOfAsync Reads a link's target without following it, or `null` for anything but a link; from the disk by default.
+   * @param driveTargetOfAsync Gives the folder or share a drive stands for, or `null` for any other drive; `DriveTargets` by default.
+   */
+  public constructor(linkOfAsync?: (path: string) => Promise<string | null>, driveTargetOfAsync?: (letter: string) => Promise<string | null>);
+
+  /**
+   * Reads a link's target from the disk, without following it.
+   * @param path The path.
+   * @returns The target as the link names it, or `null` for anything but a link, also a path that doesn't exist.
+   * @throws Error When the path can't be read.
+   */
+  public static readLinkAsync(path: string): Promise<string | null>;
+
+  /**
+   * Follows a path from the folder that holds it, which is trusted with the folders above it, or else from its drive. A drive one of the folders
+   * is on is trusted too.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads. A link or drive that can't be read, and a path with more than `Resources.maximumLinkHops` of them, isn't near;
+   * a path with a null character is, since no look at it leaves this computer.
+   */
+  public followAsync(path: string, folders: readonly string[]): Promise<ReachedFolder>;
 }
 
 /**
@@ -13572,6 +13743,14 @@ export declare class ProjectsService implements IProjectsService {
    * @returns Each attached folder once, with whether it is missing or unreachable.
    */
   public listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
+
+  /**
+   * Follows a path's links and drive on Windows, without a look at any network share the folders don't name, within the probe's deadline.
+   * @param path The absolute path.
+   * @param folders The chat's folders.
+   * @returns Where the path leads, or `null` when it didn't answer in time.
+   */
+  public followFolderAsync(path: string, folders: readonly string[]): Promise<ReachedFolder | null>;
 
   /**
    * Checks a chat's attached folder within the probe's deadline, keeps the state found unless a check that began later already kept
@@ -16243,6 +16422,21 @@ export declare class ToolPaths {
    * than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
+
+  /**
+   * Tells whether a path is on this computer or on the network share one of the folders names, by their text alone; nothing looks at the path or
+   * at the folders. A mapped drive counts as on this computer, so a path on the share it leads to isn't near a folder on it.
+   * @param path The absolute path.
+   * @returns Whether it is; always true elsewhere than on Windows.
+   */
+  public isNear(path: string): boolean;
+
+  /**
+   * Gives the folder a path's links are read from: the first of the folders that holds it, or else the root of its drive or share.
+   * @param path The absolute path, on Windows.
+   * @returns The folder.
+   */
+  public startOf(path: string): string;
 }
 
 /**

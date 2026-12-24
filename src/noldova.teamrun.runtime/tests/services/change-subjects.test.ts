@@ -42,6 +42,22 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
+  public async showsAFolderOnAnyShareOnWindowsWithoutLookingAtItWhenTheCallersChatIsUnnamedOrGone(): Promise<void> {
+    const services = new ChangeServices();
+    services.platform = "win32";
+    const add = ChangeSubjectsTests.changeOf(MethodName.ChatFolderAdd);
+    const payload = { [Resources.chatIdField]: "c5", [Resources.folderField]: "\\\\far\\share\\plans" };
+
+    const unnamed = await services.createSubjects().viewOfAsync(add, payload);
+    const gone = await services.createSubjects().viewOfAsync(add, payload, "c99");
+
+    for (const view of [unnamed, gone])
+      Assert.areEqual(JSON.stringify([[Resources.chatLabel, "Scratch"], [Resources.folderLabel, "\\\\far\\share\\plans"]]),
+        JSON.stringify(ChangeSubjectsTests.pairsOf(view)));
+    Assert.areEqual(0, services.checkedFolders.length);
+  }
+
+  @TestMethod
   public async showsANewTeammateWithTheContextWindowOnlyWhenOneIsGivenAndNothingForAnUnknownProvider(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
     const create = ChangeSubjectsTests.changeOf(MethodName.TeammateCreate);
