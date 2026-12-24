@@ -100,6 +100,7 @@ describe("HeaderGroups", () => {
     const gone = reply(7);
 
     expect(groups.partOf(gone).members).toEqual([gone]);
+    expect(folds.foldsWhole(gone)).toBe(true);
   });
 
   it("folds each reply that says something kept by the last text of its stretch the same while a page lands elsewhere", async () => {
