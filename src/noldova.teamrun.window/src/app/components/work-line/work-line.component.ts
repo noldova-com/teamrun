@@ -499,6 +499,10 @@ export class WorkLineComponent {
     return entry.kind === WorkEntryKind.Command;
   }
 
+  protected isUrgent(entry: WorkEntry): boolean {
+    return entry.kind === WorkEntryKind.From && FormatterService.isUrgent(entry.message);
+  }
+
   protected isNotice(entry: WorkEntry): boolean {
     return entry.kind === WorkEntryKind.Notice;
   }

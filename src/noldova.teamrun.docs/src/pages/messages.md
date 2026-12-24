@@ -187,16 +187,21 @@ Messages to other chats count toward **Teammate hand-offs** too.
 
 An urgent message goes into the reply that runs there, as one you steer does, so the teammate reads it before it goes on.
 It's only for stopping or correcting work that runs; new work and answers go as ordinary messages.
-It then shows inside that reply, where the teammate read it, with the sender's name and **Urgent**.
+It then shows inside that reply as one small line, where the teammate read it, such as **1 message from Bob · Urgent · 12:09 PM ›**.
+Click **›** to read all of it, and again to fold it.
 
-![Bob's message with Urgent beside the sender's name, inside Builder's running reply, between what Builder wrote before and after reading it](/screenshots/messages-urgent.png)
+![The line "1 message from Bob · Urgent" inside Builder's running reply, between what Builder wrote before and after reading the message](/screenshots/messages-urgent.png)
+
+With **Show only a reply's last text** on, the message is behind the reply's arrow, and the reply's name row counts it with the other messages from teammates.
+Open the arrow to see it as a row, such as **From Bob · Urgent**.
+**Messages from other chats** set to **Open** shows its text right away.
 
 Codex, Claude Code, Grok and Pi can take one in.
 On Claude Code, a command or sub-agent that runs then moves to the background, as with a message you steer.
 While another tool runs, such as a web search, the message waits until that tool ends.
 Your own waiting messages always go first, so an urgent message waits while one of them does.
 Urgent messages keep their order too.
-When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates.
+When no reply runs, or the reply can't take the message, it waits as the next one after yours, before the other messages from teammates, and its row says **Urgent** too.
 The sending teammate is told which of the two happened.
 If TeamRun can't tell whether the teammate read an urgent message, it doesn't send it again: the message's reply fails with a note, and the sender hears of it.
 Urgent messages count toward the **Teammate hand-offs** limit, so two teammates can't keep each other busy without end.

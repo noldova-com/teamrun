@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, untracked } from "@angular/core";
+import {
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal, untracked
+} from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, ContentClip, DetailKind, type Message, type MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -17,9 +19,11 @@ import {
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { EmptyReplyCheckComponent } from "../empty-reply-check/empty-reply-check.component";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
+import { ScrollReveal } from "../../models/scroll-reveal";
 import type { SourceRows } from "../../models/source-rows";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
@@ -53,6 +57,9 @@ export class ReplyLineComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly injector: Injector = inject(Injector);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   private readonly shown: Signal<Message> = computed(() => this.clipped.withLoaded(this.message()));
 
@@ -61,6 +68,8 @@ export class ReplyLineComponent {
   public readonly reply: InputSignal<WakeReply> = input.required<WakeReply>();
   public readonly replyIndex: InputSignal<number> = input.required<number>();
   public readonly rows: InputSignal<SourceRows> = input.required<SourceRows>();
+  public readonly counted: InputSignal<boolean> = input<boolean>(false);
+  public readonly replyRow: InputSignal<number | null> = input<number | null>(null);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
   public readonly flashStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly awaitsFlash: InputSignal<boolean> = input<boolean>(false);
@@ -73,7 +82,9 @@ export class ReplyLineComponent {
   protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
-  protected readonly label: Signal<string> = computed(() => Resources.formatReplyFrom(this.reply().name));
+  protected readonly label: Signal<string> = computed(() => this.counted()
+    ? `${Resources.formatGroupedCount(1)}${Resources.groupedFrom}${this.reply().name}` : Resources.formatReplyFrom(this.reply().name));
+  protected readonly isUrgent: Signal<boolean> = computed(() => FormatterService.isUrgent(this.message()));
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
@@ -134,6 +145,13 @@ export class ReplyLineComponent {
         if (!this.isOpen())
           this.toggle();
       });
+    });
+    effect(onCleanup => {
+      const row = this.replyRow();
+      if (Object.isNull(row) || Object.isNull(this.flashStart()))
+        return;
+      const render = untracked(() => afterNextRender(() => this.rowReveal?.revealPart(row, this.host), { injector: this.injector }));
+      onCleanup(() => render.destroy());
     });
   }
 
