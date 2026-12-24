@@ -8,13 +8,15 @@
 
 import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { FolderUsage } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FolderState, OwedRemovalKind, RequestDispatcher, Resources, UnusedFilesService, WorkFolder } from "@noldova/teamrun.core";
+import { FolderState, OwedRemovalKind, RealPlaces, RequestDispatcher, Resources, ScratchMeter, UnusedFilesService, WorkFolder } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AttachmentInput, ChatCreateParams, ChatFolderAttachParams, ChatScratchCleanResult, DraftSaveParams, MessageSendParams, MethodName,
   OrganizationCreateParams, ProjectOpenParams, Request, RequestedSettings, UnusedCheckpoints, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams } from "@noldova/teamrun.protocol";
@@ -39,7 +41,7 @@ export class UnusedFilesServiceTests {
     const sent = await UnusedFilesServiceTests.sendAsync(host, chat.id, "a.txt");
     const draft = await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Later", [UnusedFilesServiceTests.upload("b.txt")]));
     const root = dirname(sent);
-    UnusedFilesServiceTests.write(join(root, "stray.txt"), "left by a crash");
+    UnusedFilesServiceTests.write(join(root, UnusedFilesServiceTests.fileOf("f")), "left by a crash");
     UnusedFilesServiceTests.write(join(root, "draft-files", "gone", "c.txt"), "123");
     UnusedFilesServiceTests.write(join(root, "waiting-files", "gone", "w1", "d.txt"), "1234");
     UnusedFilesServiceTests.write(join(root, "waiting-files", chat.id, "w2", "e.txt"), "1");
@@ -50,7 +52,7 @@ export class UnusedFilesServiceTests {
 
     Assert.areEqual(1, draft.attachments.length);
     Assert.areEqual(join(host.context.dataDirectory, "attachments"), read.path);
-    Assert.areEqual("draft-files/gone:Folder:3:1,stray.txt:File:15:1,waiting-files/gone:Folder:4:1",
+    Assert.areEqual(`${UnusedFilesServiceTests.fileOf("f")}:File:15:1,draft-files/gone:Folder:3:1,waiting-files/gone:Folder:4:1`,
       read.items.map(t => `${t.name}:${t.kind}:${t.size}:${t.files}`).sort().join());
     Assert.isTrue(read.items.every(t => !Number.isNaN(Date.parse(t.changedAt))));
   }
@@ -65,14 +67,14 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const root = dirname(await UnusedFilesServiceTests.sendAsync(host, chat.id, "a.txt"));
-    UnusedFilesServiceTests.write(join(root, "stray.txt"), "1");
+    UnusedFilesServiceTests.write(join(root, UnusedFilesServiceTests.fileOf("f")), "1");
     UnusedFilesServiceTests.write(join(root, "draft-files", "gone", "c.txt"), "1");
     const before = await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments);
     await host.context.database.connection.executeAsync(new SqlQuery(`UPDATE messages SET json = ${change} WHERE chatId = ?`, [chat.id]));
 
-    const cleaned = await host.unusedFiles.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.Attachments, ["stray.txt"]));
+    const cleaned = await host.unusedFiles.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.Attachments, [UnusedFilesServiceTests.fileOf("f")]));
 
-    Assert.areEqual("draft-files/gone,stray.txt", before);
+    Assert.areEqual(`${UnusedFilesServiceTests.fileOf("f")},draft-files/gone`, before);
     Assert.areEqual("draft-files/gone", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments));
     Assert.areEqual(0, cleaned.moved.length + cleaned.refused.length + host.trash.asked.length);
   }
@@ -82,7 +84,7 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const root = dirname(await UnusedFilesServiceTests.sendAsync(host, chat.id, "a.txt"));
-    UnusedFilesServiceTests.write(join(root, "stray.txt"), "1");
+    UnusedFilesServiceTests.write(join(root, UnusedFilesServiceTests.fileOf("f")), "1");
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messageFacts WHERE chatId = ?", [chat.id]));
 
     Assert.areEqual("", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments));
@@ -166,22 +168,26 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const root = join(host.context.dataDirectory, "attachments");
-    for (const name of ["a.txt", "b.txt", "c.txt", "d.txt"])
+    const a = UnusedFilesServiceTests.fileOf("a");
+    const b = UnusedFilesServiceTests.fileOf("b");
+    const c = UnusedFilesServiceTests.fileOf("c");
+    const d = UnusedFilesServiceTests.fileOf("d");
+    for (const name of [a, b, c, d])
       UnusedFilesServiceTests.write(join(root, name), "1");
     UnusedFilesServiceTests.write(join(root, "draft-files", "gone", "e.txt"), "1");
     UnusedFilesServiceTests.write(join(root, "draft-files", chat.id, "f.txt"), "1");
     UnusedFilesServiceTests.write(join(host.context.dataDirectory, "outside.txt"), "1");
-    host.trash.refused.add("b.txt");
-    host.trash.onMove = (name: string): Promise<void> => name === "c.txt" ? Promise.reject(new Error("The disk is gone.")) : Promise.resolve();
+    host.trash.refused.add(b);
+    host.trash.onMove = (name: string): Promise<void> => name === c ? Promise.reject(new Error("The disk is gone.")) : Promise.resolve();
 
     const result = ChatScratchCleanResult.fromJson(await UnusedFilesServiceTests.answerAsync(host, MethodName.UnusedFilesClean,
       new UnusedFilesCleanParams(UnusedFilesKind.Attachments,
-        ["a.txt", "a.txt", "b.txt", "c.txt", "draft-files/gone", `draft-files/${chat.id}`, "../outside.txt", "never.txt"]).toJson()));
+        [a, a, b, c, "draft-files/gone", `draft-files/${chat.id}`, "../outside.txt", UnusedFilesServiceTests.fileOf("e")]).toJson()));
 
-    Assert.areEqual("a.txt,draft-files/gone", result.moved.join());
-    Assert.areEqual("b.txt,c.txt", result.refused.join());
-    Assert.areEqual("a.txt,b.txt,c.txt,gone", host.trash.asked.join());
-    Assert.isTrue(existsSync(join(root, "d.txt")));
+    Assert.areEqual(`${a},draft-files/gone`, result.moved.join());
+    Assert.areEqual(`${b},${c}`, result.refused.join());
+    Assert.areEqual(`${a},${b},${c},gone`, host.trash.asked.join());
+    Assert.isTrue(existsSync(join(root, d)));
     Assert.areEqual(Resources.formatUnusedItemNotMoved("attachments", "Error"), host.log.lines.join());
   }
 
@@ -205,27 +211,29 @@ export class UnusedFilesServiceTests {
     await using host = await CoreHost.createAsync();
     const root = join(host.context.dataDirectory, "attachments");
     const outside = join(host.directory.path, "outside");
-    UnusedFilesServiceTests.write(join(root, "a.txt"), "1");
+    UnusedFilesServiceTests.write(join(root, UnusedFilesServiceTests.fileOf("a")), "1");
     UnusedFilesServiceTests.write(join(outside, "gone", "b.txt"), "1");
     symlinkSync(outside, join(root, "draft-files"), "junction");
 
-    Assert.areEqual("a.txt", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments));
+    Assert.areEqual(UnusedFilesServiceTests.fileOf("a"), await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments));
   }
 
   @TestMethod
   public async leavesAFileThatGoesBeforeItsTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const root = join(host.context.dataDirectory, "attachments");
-    UnusedFilesServiceTests.write(join(root, "a.txt"), "1");
-    UnusedFilesServiceTests.write(join(root, "b.txt"), "1");
+    const a = UnusedFilesServiceTests.fileOf("a");
+    const b = UnusedFilesServiceTests.fileOf("b");
+    UnusedFilesServiceTests.write(join(root, a), "1");
+    UnusedFilesServiceTests.write(join(root, b), "1");
     host.trash.onMove = (): Promise<void> => {
-      rmSync(join(root, "b.txt"));
+      rmSync(join(root, b));
       return Promise.resolve();
     };
 
-    const { moved, refused } = await host.unusedFiles.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.Attachments, ["a.txt", "b.txt"]));
+    const { moved, refused } = await host.unusedFiles.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.Attachments, [a, b]));
 
-    Assert.areEqual("a.txt:0:a.txt", `${moved.join()}:${refused.length}:${host.trash.asked.join()}`);
+    Assert.areEqual(`${a}:0:${a}`, `${moved.join()}:${refused.length}:${host.trash.asked.join()}`);
   }
 
   @TestMethod
@@ -245,6 +253,43 @@ export class UnusedFilesServiceTests {
 
     Assert.areEqual(JSON.stringify([new UnusedCheckpoints("p-gone", "/work/shop", 300).toJson(), new UnusedCheckpoints("old", null, 70).toJson()]),
       JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async leavesAFolderAProjectOpensInWhileItsFilesAreCounted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = join(host.context.dataDirectory, "chats", "gone");
+    UnusedFilesServiceTests.write(join(folder, "a.txt"), "1");
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", async (path: string) => {
+      if (path === folder)
+        await host.projects.openAsync(new ProjectOpenParams(folder));
+      return await statAsync(path);
+    });
+
+    try {
+      const { moved, refused } = await host.unusedFiles.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["gone"]));
+
+      Assert.areEqual(1, (await host.projects.listProjectsAsync()).length);
+      Assert.areEqual(0, moved.length + refused.length + host.trash.asked.length);
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async leavesOutTheCheckpointsOfAFolderAttachedWhileTheirStorageIsRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const folder = join(host.directory.path, "attached");
+    mkdirSync(folder);
+    host.checkpoints.stored.push(new FolderUsage("gone", null, 2), new FolderUsage(WorkFolder.attached(folder).id, folder, 1));
+    host.checkpoints.onStorage = async (): Promise<void> => {
+      await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, folder), () => Promise.resolve(FolderState.Present));
+    };
+
+    Assert.areEqual("gone", (await host.unusedFiles.listCheckpointsAsync()).map(t => t.id).join());
   }
 
   @TestMethod
@@ -276,6 +321,77 @@ export class UnusedFilesServiceTests {
 
     for (const method of [MethodName.UnusedFilesRead, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsList])
       Assert.areEqual("UnknownMethod", (await without.dispatch(new Request("r", method, null))).info?.name);
+  }
+
+  @TestMethod
+  public async listsOnlyMessageFilesUnderANameTeamRunGave(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const root = join(host.context.dataDirectory, "attachments");
+    const id = UnusedFilesServiceTests.fileOf("a").slice(0, -4);
+    for (const name of [".DS_Store", "Thumbs.db", "desktop.ini", "notes.txt", `${id}.a-b`, `${id}.txt`, id])
+      UnusedFilesServiceTests.write(join(root, name), "1");
+
+    Assert.areEqual(`${id},${id}.txt`, await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Attachments));
+  }
+
+  @TestMethod
+  public async listsNoFolderWhileAChatWorksInTheFolderThatHoldsThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const root = join(host.context.dataDirectory, "chats");
+    UnusedFilesServiceTests.write(join(root, "gone", "a.txt"), "1");
+
+    await host.chats.addFolderAsync(new ChatFolderAttachParams(chat.id, root), () => Promise.resolve(FolderState.Present));
+
+    Assert.areEqual("", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.ChatFolders));
+  }
+
+  @TestMethod
+  public async leavesOutAFolderWithSomethingInItThatCannotBeRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const root = join(host.context.dataDirectory, "pages");
+    UnusedFilesServiceTests.write(join(root, "gone", "a.html"), "1");
+    UnusedFilesServiceTests.write(join(root, "closed", "a.html"), "1");
+    UnusedFilesServiceTests.write(join(root, "closed", "b.html"), "1");
+    const statAsync = ScratchMeter.statAsync.bind(ScratchMeter);
+    const stats = mock.method(ScratchMeter, "statAsync", (path: string) => path === join(root, "closed", "b.html") ? Promise.resolve(null) : statAsync(path));
+
+    try {
+      Assert.areEqual("gone", await UnusedFilesServiceTests.namesAsync(host, UnusedFilesKind.Pages));
+    }
+    finally {
+      stats.mock.restore();
+    }
+  }
+
+  @TestMethod
+  public async asksAFolderThatNeverAnswersOnlyOnceForAWholeMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const root = join(host.context.dataDirectory, "chats");
+    for (const name of ["one", "two"])
+      UnusedFilesServiceTests.write(join(root, name, "a.txt"), "1");
+    const timer = new ManualTimer();
+    const held = Promise.withResolvers<string>();
+    const asked: string[] = [];
+    const followAsync = (path: string): Promise<string> => {
+      asked.push(path);
+      return path === project.rootPath ? held.promise : Promise.resolve(path);
+    };
+    const files = new UnusedFilesService(host.context, host.trash, null, Number.POSITIVE_INFINITY, null, new RealPlaces(followAsync, timer));
+
+    const cleaning = files.cleanAsync(new UnusedFilesCleanParams(UnusedFilesKind.ChatFolders, ["one", "two"]));
+    while (!asked.includes(project.rootPath))
+      await new Promise<void>(resolve => setImmediate(resolve));
+    timer.advance(Resources.folderCheckDeadline);
+    const { moved } = await cleaning;
+
+    Assert.areEqual("one,two", moved.join());
+    Assert.areEqual(1, asked.filter(t => t === project.rootPath).length);
+  }
+
+  private static fileOf(digit: string): string {
+    return `0192f5c0-0000-7000-8000-00000000000${digit}.txt`;
   }
 
   private static write(path: string, text: string): void {

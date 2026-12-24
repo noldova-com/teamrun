@@ -56,6 +56,7 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
   private static readonly CONTENT_LIMIT: number = 1024 * 1024 * 1024;
 
   public readonly stored: FolderUsage[] = [];
+  public onStorage: (() => Promise<void>) | null = null;
   public readonly captures: CaptureRequest[] = [];
   public readonly compares: CompareRequest[] = [];
   public readonly reads: ReadRequest[] = [];
@@ -231,8 +232,9 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
     return Promise.resolve(new CheckpointList(this.folders.get(request.folder.identity) ?? []));
   }
 
-  public storageAsync(): Promise<StorageList> {
-    return Promise.resolve(new StorageList(this.stored));
+  public async storageAsync(): Promise<StorageList> {
+    await this.onStorage?.();
+    return new StorageList(this.stored);
   }
 
   public deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> {

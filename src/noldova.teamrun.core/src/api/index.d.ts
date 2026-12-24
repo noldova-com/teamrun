@@ -21219,7 +21219,9 @@ export declare class CountedFiles {
   public readonly changedAt: number;
   /** When anything in it was last written, moved there or renamed, in milliseconds since the Unix epoch. */
   public readonly touchedAt: number;
-  public constructor(size: number, files: number, changedAt: number, touchedAt: number);
+  /** Whether everything in it was counted; not when something can't be read or lies on another disk. */
+  public readonly isWhole: boolean;
+  public constructor(size: number, files: number, changedAt: number, touchedAt: number, isWhole: boolean);
 }
 
 /** The space checkpoints take, as the checkpoints module's service tells it. */
@@ -21238,6 +21240,20 @@ export interface IUnusedFilesService {
   listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
 }
 
+/**
+ * Reads where paths really lead, one path at a time, each within `Resources.folderCheckDeadline`. A path that doesn't answer in time, such as one
+ * on a disconnected drive, counts as it is written, and until its read ends no other path is read, so a dead drive holds one read at most.
+ */
+export declare class RealPlaces {
+  /**
+   * @param followAsync Follows a path's links; the system's own unless another is given.
+   * @param timer The timer the deadline runs on, Node's own unless another is given.
+   */
+  public constructor(followAsync?: (path: string) => Promise<string>, timer?: ITimer);
+  /** Reads where a path really leads, or gives the path as it is written when that can't be read in time. */
+  public readAsync(path: string): Promise<string>;
+}
+
 /** Answers from the data folder and the database at each call, and keeps nothing. */
 export declare class UnusedFilesService implements IUnusedFilesService {
   /**
@@ -21245,8 +21261,10 @@ export declare class UnusedFilesService implements IUnusedFilesService {
    * @param checkpoints The checkpoints' storage; without it none are listed.
    * @param startedAt When TeamRun started, in milliseconds since the Unix epoch: what was written since then is left out.
    * @param log Where an item the trash failed on is noted, without its name.
+   * @param places Reads where the used folders really are; a move reads each one once.
    */
-  public constructor(context: DatabaseContext, trash: IScratchTrash | null, checkpoints: ICheckpointStorage | null, startedAt: number, log?: ILog | null);
+  public constructor(context: DatabaseContext, trash: IScratchTrash | null, checkpoints: ICheckpointStorage | null, startedAt: number, log?: ILog | null,
+    places?: RealPlaces);
   public readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
@@ -21267,8 +21285,8 @@ export declare class ScratchMeter {
   public static statAsync(path: string): Promise<Stats | null>;
   /** Whether a folder can be read and holds something. */
   public static holdsAsync(folder: string): Promise<boolean>;
-  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then. */
-  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void>;
+  /** Hands over a folder's names a few at a time; a folder that can't be read ends the reading, with the names read until then, and gives `false`. */
+  public static readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<boolean>;
 }
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */

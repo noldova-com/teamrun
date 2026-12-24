@@ -70,8 +70,9 @@ export class ScratchMeter {
     }
   }
 
-  public static async readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<void> {
+  public static async readNamesAsync(folder: string, takeAsync: (names: readonly string[]) => Promise<void>): Promise<boolean> {
     let names: string[] = [];
+    let isWhole = true;
     try {
       for await (const entry of await opendir(folder)) {
         names.push(entry.name);
@@ -85,9 +86,11 @@ export class ScratchMeter {
     catch (error) {
       if (!ScratchMeter.isSystemError(error))
         throw error;
+      isWhole = false;
     }
     if (names.length > 0)
       await takeAsync(names);
+    return isWhole;
   }
 
   private async failOnceStuckAsync(signal: AbortSignal): Promise<never> {
@@ -102,24 +105,27 @@ export class ScratchMeter {
   private async countAsync(path: string, signal: AbortSignal): Promise<CountedFiles> {
     const root = await ScratchMeter.statAsync(path);
     if (Object.isNull(root))
-      return new CountedFiles(0, 0, 0, 0);
+      return new CountedFiles(0, 0, 0, 0, false);
     if (!root.isDirectory())
-      return new CountedFiles(root.size, 1, root.mtimeMs, ScratchMeter.touchOf(root));
+      return new CountedFiles(root.size, 1, root.mtimeMs, ScratchMeter.touchOf(root), true);
     let size = 0;
     let files = 0;
     let changedAt = 0;
     let touchedAt = ScratchMeter.touchOf(root);
+    let isWhole = true;
     const folders = [path];
     for (let folder = folders.pop(); !Object.isUndefined(folder); folder = folders.pop()) {
       const current = folder;
-      await ScratchMeter.readNamesAsync(current, async names => {
+      const isRead = await ScratchMeter.readNamesAsync(current, async names => {
         signal.throwIfAborted();
         this.reads++;
         await Promise.all(names.map(async name => {
           const item = join(current, name);
           const stats = await ScratchMeter.statAsync(item);
-          if (Object.isNull(stats))
+          if (Object.isNull(stats)) {
+            isWhole = false;
             return;
+          }
           touchedAt = Math.max(touchedAt, ScratchMeter.touchOf(stats));
           if (!stats.isDirectory()) {
             size += stats.size;
@@ -128,10 +134,13 @@ export class ScratchMeter {
           }
           else if (stats.dev === root.dev)
             folders.push(item);
+          else
+            isWhole = false;
         }));
       });
+      isWhole &&= isRead;
     }
-    return new CountedFiles(size, files, changedAt, touchedAt);
+    return new CountedFiles(size, files, changedAt, touchedAt, isWhole);
   }
 
   private static touchOf(stats: Stats): number {

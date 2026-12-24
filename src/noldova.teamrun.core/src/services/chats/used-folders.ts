@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, sep } from "node:path";
 
 import "@noldova/context.core";
@@ -14,6 +13,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { RealPlaces } from "./real-places.js";
 
 export class UsedFolders {
   public readonly paths: readonly string[];
@@ -29,11 +29,11 @@ export class UsedFolders {
     return new UsedFolders((await connection.queryAsync(new SqlQuery(Resources.selectUsedFolders))).map(t => t.readString(Resources.pathColumn)));
   }
 
-  public async namesInAsync(root: string): Promise<ReadonlySet<string>> {
+  public async namesInAsync(root: string, places: RealPlaces, known: Map<string, string>): Promise<ReadonlySet<string>> {
     const names = new Set<string>();
-    for (const base of new Set([root, await UsedFolders.realOfAsync(root)]))
+    for (const base of new Set([root, await UsedFolders.realOfAsync(root, places, known)]))
       for (const path of this.paths)
-        for (const place of new Set([path, await UsedFolders.realOfAsync(path)])) {
+        for (const place of new Set([path, await UsedFolders.realOfAsync(path, places, known)])) {
           const inside = relative(base, place);
           if (!isAbsolute(inside))
             names.add(inside.split(sep, 1).join(String.empty).toLowerCase());
@@ -41,7 +41,9 @@ export class UsedFolders {
     return names;
   }
 
-  private static async realOfAsync(path: string): Promise<string> {
-    return await realpath(path).catch(() => path);
+  private static async realOfAsync(path: string, places: RealPlaces, known: Map<string, string>): Promise<string> {
+    const place = known.get(path) ?? await places.readAsync(path);
+    known.set(path, place);
+    return place;
   }
 }

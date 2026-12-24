@@ -58,7 +58,7 @@ test("a chat's scratch folder shows its size in the folder menu and in Settings'
 
 test("Settings lists the files in the data folder that no chat uses, shows them, asks before they move and leaves them when the answer is no", async ({ app }) => {
   const data = path.join(app.dataFolder, "modules", "teamrun");
-  const picture = path.join(data, "attachments", "harbour.png");
+  const picture = path.join(data, "attachments", "0d7c5c1e-5f0a-4c53-9d0e-0a6a4c1f7b12.png");
   const left = path.join(data, "chats", "0d7c5c1e-5f0a-4c53-9d0e-0a6a4c1f7b11");
   mkdirSync(path.dirname(picture), { recursive: true });
   mkdirSync(left, { recursive: true });
