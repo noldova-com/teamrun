@@ -366,17 +366,6 @@ describe("HistoryComponent's line of a group of replies", () => {
         expect(/(?: · \d+ failed)?(?= · 12:01 PM$)/u.exec(feed.lines()[0] ?? "")?.[0]).toBe(failed);
       });
 
-    it.each([["has no check when one of its tasks failed", 1, 0], ["has its check when none failed", 0, 1]])("%s, closed and opened", async (_, code, checks) => {
-      const tasks = [0, code].map((exit, index) => ({ kind: "command", name: `Step ${index}`, ending: `exited with code ${exit}`, text: "It ended." }));
-      await feed.tasksEnded(tasks, 1, "m0", []).openAsync();
-      const shown = (): readonly number[] => [feed.all("nol-teamrun-work-line .empty-reply").length, feed.all(".work-head.has-check").length];
-      const closed = shown();
-      await feed.clickAsync(".work-open");
-
-      expect([closed, shown()]).toEqual([[checks, checks], [checks, checks]]);
-      expect(feed.shownTexts(".work-text")).toEqual(["Step 0", code === 0 ? "Step 1" : "Step 1 · Failed (exit code 1)"]);
-    });
-
     it.each([
       ["commands", ["command 0", "command 0"], ["Step 0", "Step 1"], "2 tasks finished"],
       ["sub-agents", ["subAgent", "subAgent"], ["Step 0", "Step 1"], "2 sub-agents"],
@@ -468,52 +457,23 @@ describe("HistoryComponent's line of a group of replies", () => {
     });
   });
 
-  it("keeps the check after a line's time for a message's empty reply, closed or opened, and shows no row under the line", async () => {
-    await feed.from("Bob", "Any news?", 9).reply(".", 9).openAsync();
-    const before = feed.messageIds();
-    const check = (): HTMLElement => Required.of(feed.all(".empty-reply")[0]);
-    const seen = (): readonly (string | number | null)[] => [feed.all("nol-teamrun-work-line").length, feed.all(".work-head .empty-reply").length,
-      check().getAttribute("aria-expanded"), feed.messageIds().length - before.length];
-
-    const closed = seen();
-    await feed.clickAsync(".empty-reply");
-    await Wait.until(() => expect(check().getAttribute("aria-expanded")).toBe("true"));
-    const shown = seen();
-    await feed.clickAsync(".empty-reply");
-    await feed.clickAsync(".work-open");
-    await Wait.until(() => expect(feed.all(".work-open")[0]?.getAttribute("aria-expanded")).toBe("true"));
-
-    expect([closed, shown, seen()]).toEqual([[1, 1, "false", 0], [1, 1, "true", 0], [1, 1, "true", 0]]);
-  });
-
-  it("keeps the check of twenty empty replies inside the line at 26rem, closed and opened, and opens and closes the group by keyboard", async () => {
+  it("keeps the line of twenty empty replies inside the chat at 26rem, closed and opened, and opens and closes it by keyboard", async () => {
     feed.view.element().style.width = "26rem";
     for (let index = 0; index < 20; index++)
       feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
     await feed.openAsync();
     const line = Required.of(feed.all("nol-teamrun-work-line")[0]);
     const inside = (): boolean => [...line.querySelectorAll("*")].every(t => t.getBoundingClientRect().right <= feed.view.element().getBoundingClientRect().right + 0.5);
-    const check = (): HTMLElement => Required.of(feed.all(".work-head .empty-reply")[0]);
-    const closed = [feed.all(".empty-reply").length, inside()];
-    check().focus();
+    const opener = (): HTMLElement => Required.of(feed.all(".work-open")[0]);
+    const closed = inside();
+    opener().focus();
     await userEvent.keyboard("{Enter}");
     await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(20));
-    const opened = [check().getAttribute("aria-expanded"), feed.all(".empty-reply").length, inside(), document.activeElement === check()];
+    const opened = [opener().getAttribute("aria-expanded"), inside(), document.activeElement === opener()];
     await userEvent.keyboard("{Enter}");
     await Wait.until(() => expect(feed.all(".work-entry")).toHaveLength(0));
 
-    expect([closed, opened, check().getAttribute("aria-expanded")]).toEqual([[1, true], ["true", 1, true, true], "false"]);
+    expect([closed, opened, opener().getAttribute("aria-expanded")]).toEqual([true, ["true", true, true], "false"]);
   });
 
-  it("shows no check while a reply waits for its turn, and only Remove on that reply's row, with both lists open", async () => {
-    for (let index = 0; index < 5; index++)
-      feed.from("Bob", `Ping ${String(index)}?`, index).reply(".", index);
-    feed.put(11, "m9", [], MessageStatus.Pending, 5);
-    await feed.openAsync();
-    await feed.clickAsync(".work-open");
-    await Wait.until(() => expect(feed.all(".work-remove")).toHaveLength(1));
-    const queued = Required.of(feed.all(".work-remove")[0]?.closest(".work-entry"));
-
-    expect([feed.all(".empty-reply").length, feed.all(".work-head .empty-reply").length, queued.querySelectorAll(".empty-reply").length]).toEqual([0, 0, 0]);
-  });
 });

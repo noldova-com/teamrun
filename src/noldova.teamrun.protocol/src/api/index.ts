@@ -98,6 +98,8 @@ export { ChatScratchSize } from "../models/methods/chat-scratch-size.js";
 export { ScratchRulesResult } from "../models/methods/scratch-rules-result.js";
 export { ScratchRulesRunParams } from "../models/methods/scratch-rules-run-params.js";
 export { ScratchRules } from "../models/scratch-rules.js";
+export { LinkTarget } from "../models/link-target.js";
+export { LinkTargetKind } from "../enums/link-target-kind.js";
 export { ScratchItem } from "../models/scratch-item.js";
 export { ScratchItemKind } from "../enums/scratch-item-kind.js";
 export { UnusedCheckpoints } from "../models/methods/unused-checkpoints.js";

@@ -219,7 +219,7 @@ export class FormatterService {
     }
     const task = payload[ProtocolResources.wakeTaskField];
     if (!Object.isUndefined(task) && FormatterService.isJsonObject(task)) {
-      const ending = FormatterService.wakeTaskOf(task);
+      const ending = FormatterService.wakeTaskOf(task, message.author === MessageAuthor.User && !Object.isString(payload[ProtocolResources.wakeReplyField]));
       return Object.isNull(ending) ? null : new WakeReceived(null, [], ended, ending);
     }
     const chats = payload[ProtocolResources.wakeChatsField];
@@ -261,12 +261,15 @@ export class FormatterService {
       Object.isString(asked) ? [new AskedMessage(asked, reply[ProtocolResources.unreadField] === true)] : []);
   }
 
-  private static wakeTaskOf(task: JsonObject): WakeTask | null {
+  private static wakeTaskOf(task: JsonObject, isUnstarted: boolean = false): WakeTask | null {
     const kind = task[ProtocolResources.kindField];
     const name = task[ProtocolResources.nameField];
-    const ending = task[ProtocolResources.endingField];
+    const ended = task[ProtocolResources.endingField];
+    const ending = isUnstarted && kind === ProtocolResources.wakeUnreachedTask && !Object.isString(ended) ? ProtocolResources.wakeNotStartedEnd : ended;
     const text = task[ProtocolResources.textField];
-    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null) : null;
+    const teammateName = task[ProtocolResources.teammateNameField];
+    return Object.isString(kind) && Object.isString(name) ? new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null,
+      Object.isString(teammateName) ? teammateName : null) : null;
   }
 
   public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
@@ -390,6 +393,10 @@ export class FormatterService {
 
   public offersSignIn(detail: MessageDetail): boolean {
     return FormatterService.offers(detail, ReplyAction.SignIn);
+  }
+
+  public offersRestore(detail: MessageDetail): boolean {
+    return FormatterService.offers(detail, ReplyAction.RestoreBackup);
   }
 
   public failedSessionOf(detail: MessageDetail): string | null {

@@ -13,6 +13,7 @@ describe("WakeTask", () => {
     const made = new WakeTask("review", "PR 12", "merged", "Ready");
 
     expect([made.kind, made.name, made.ending, made.text]).toEqual(["review", "PR 12", "merged", "Ready"]);
+    expect([made, new WakeTask("unreached", "Alice", null, null, "Bob")].map(t => t.teammateName)).toEqual([null, "Bob"]);
   });
 
   it("failed when it exited with an error, couldn't run or ended as failed, and not when it completed, was stopped or has no ending", () => {

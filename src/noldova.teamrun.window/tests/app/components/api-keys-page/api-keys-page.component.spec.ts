@@ -10,10 +10,12 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName } from "@noldova/teamrun.protocol";
-import { SelectOption } from "@noldova/ui.components.angular";
+import { DefaultTheme, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -28,7 +30,10 @@ describe("ApiKeysPageComponent", () => {
     page = new ApiKeysPage([work, home], [SampleData.provider.withApiKey("k1")]);
   });
 
-  afterEach(() => ChatStoreService.release(page.context));
+  afterEach(() => {
+    ChatStoreService.release(page.context);
+    AppearanceFixture.reset();
+  });
 
   it("lists each key by name with its vendor, a masked value and the providers that use it, and never a value", async () => {
     await page.openAsync();
@@ -187,4 +192,18 @@ describe("ApiKeysPageComponent", () => {
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Work"]));
   });
+
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+    it(`stands a key's buttons on its first line, with the same space above its first line as below its last (${mode})`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await page.openAsync();
+
+      for (const id of ["k1", "k2"]) {
+        const row = page.row(id);
+        const [box, text] = [row.getBoundingClientRect(), page.one(".nol-teamrun-api-key-text", row).getBoundingClientRect()];
+        FirstLine.expectButtonOn(row, ".nol-teamrun-api-key-name", ".nol-teamrun-api-key-rename-start");
+        FirstLine.expectButtonOn(row, ".nol-teamrun-api-key-name", ".nol-teamrun-api-key-remove");
+        expect(Math.abs(text.top - box.top - (box.bottom - text.bottom))).toBeLessThanOrEqual(1);
+      }
+    });
 });

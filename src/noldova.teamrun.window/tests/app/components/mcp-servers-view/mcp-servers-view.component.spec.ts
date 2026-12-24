@@ -52,6 +52,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -1203,7 +1204,7 @@ describe("McpServersViewComponent", () => {
         AppearanceFixture.expectPixels(ownList.top - ownHead.bottom, space(2));
       });
 
-      it("starts every shared row's dot, name, chips and chevron in one column each, centred on the row, and ends the chevron inside it", async () => {
+      it("starts every shared row's dot, name, chips and chevron in one column each, all on its first line, and ends the chevron inside it", async () => {
         await shown();
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-shared-mcp-row")];
         const starts = (selector: string): number[] => rows.map(t => rect(part(t, selector)).left);
@@ -1215,7 +1216,7 @@ describe("McpServersViewComponent", () => {
           const dot = rect(part(shared, ".nol-teamrun-status-dot"));
           AppearanceFixture.expectPixels(dot.left - box.left, space(3));
           AppearanceFixture.expectPixels(box.right - rect(part(shared, ".nol-teamrun-mcp-chevron")).right, space(3));
-          expect(Math.abs(dot.top + dot.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(1);
+          FirstLine.expectShared(shared, ".nol-teamrun-item-name", [".nol-teamrun-status-dot", ".nol-teamrun-shared-mcp-on", ".nol-teamrun-mcp-chevron"]);
           expect(box.height).toBeGreaterThanOrEqual(rem(3.25) - 0.5);
         }
       });
@@ -1231,6 +1232,19 @@ describe("McpServersViewComponent", () => {
         for (const own of rows)
           AppearanceFixture.expectPixels(rect(part(own, ".nol-teamrun-own-mcp-name")).left - list.left, space(3));
         expect(new Set(rows.map(t => Math.round(rect(part(t, ".nol-teamrun-own-mcp-servers")).left))).size).toBe(1);
+      });
+
+      it("stands an own row's servers and switch on its first line, which stays where a row of one line has it when the servers take more lines", async () => {
+        servers.set("a1", own("the-first-server-with-a-long-name", "the-second-server-with-a-long-name", "the-third-server-with-a-long-name"));
+        await shown();
+        const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-own-mcp-row:not(.nol-teamrun-own-mcp-held)")];
+        const spaces = rows.map(t => rect(part(t, ".nol-teamrun-own-mcp-name")).top - rect(t).top - t.clientTop);
+
+        expect(rows.length).toBe(2);
+        expect(Math.max(...rows.map(t => rect(t).height))).toBeGreaterThan(rem(3.25) + 16);
+        for (const row of rows)
+          FirstLine.expectShared(row, ".nol-teamrun-own-mcp-name", [".nol-teamrun-mcp-server, .nol-teamrun-own-mcp-summary", "nol-switch"]);
+        AppearanceFixture.expectPixels(Math.max(...spaces), Math.min(...spaces));
       });
 
       it("starts a held provider's listed row's name and servers in the own rows' columns, a space-3 inside the list, with no switch", async () => {

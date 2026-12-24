@@ -20,7 +20,7 @@ import { SampleData } from "../fixtures/sample-data.fixture";
 import { SendSteps } from "../fixtures/send-steps.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
-describe("the messages page's docs shot of messages from and to other chats in groups and a check", () => {
+describe("the messages page's docs shot of messages from and to other chats in groups", () => {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   let feed: OtherChatsFeed;
@@ -33,7 +33,7 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await page.viewport(viewportWidth, viewportHeight);
   });
 
-  it("shows three messages, the answered one too, and what a reply to one sent folded into one line above the answer, and an empty reply's line with its check, in light and dark", async () => {
+  it("shows three messages, the answered one too, and what a reply to one sent folded into one line above the answer, and a line whose reply was empty, in light and dark", async () => {
     feed = new OtherChatsFeed("480px", "Trail notes").from("Bob", "The Ridge loop is closed until Friday.", 2)
       .replyWith(SendSteps.sent(0, "Dan", OtherChatsFeed.at(2)), 2)
       .from("Carol", "Car park B opens at seven.", 3).from("Alice", "Is the lake detour marked?", 3)
@@ -44,8 +44,8 @@ describe("the messages page's docs shot of messages from and to other chats in g
     await feed.openAsync();
     await feed.clickAsync(".activity-toggle");
 
-    await Wait.until(() => expect(feed.rows()).toEqual(["3 messages from Bob, Carol, Alice · 1 sent · worked for 1s | 12:02–12:03 PM | check",
-      "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "1 message from Bob | 12:05 PM | check"]), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.rows()).toEqual(["3 messages from Bob, Carol, Alice · 1 sent · worked for 1s | 12:02–12:03 PM",
+      "Lead | 12:03 PM | Yes, the lake detour is marked from the north car park.", "1 message from Bob | 12:05 PM"]), MarkdownWait.coldImport);
     await DocsShot.takeAsync("messages-grouped", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
@@ -61,20 +61,6 @@ describe("the messages page's docs shot of messages from and to other chats in g
       MarkdownWait.coldImport);
     expect(feed.shownTexts(".work-live .work-words")).toEqual(["Running a command…"]);
     await DocsShot.takeAsync("messages-grouped-working", Required.of(feed.all(".nol-virtual-list-rows")[0]));
-  });
-
-  it("shows the one check of an open line whose replies were empty, with no row for them, in light and dark", async () => {
-    feed = new OtherChatsFeed("480px", "Trail notes").set(Resources.emptyRepliesSetting, ["."]).from("Bob", "The Ridge loop is open again.", 2).reply(".", 2)
-      .from("Carol", "Car park B is full.", 3).reply("", 3)
-      .from("Alice", "The lake path is dry.", 4);
-    Object.assign(feed.view.element().style, { zoom: "2", background: "var(--nol-panel)" });
-    await feed.openAsync();
-    await feed.clickAsync(".empty-reply");
-
-    await Wait.until(() => expect(feed.lines()).toEqual(["3 messages from Bob, Carol, Alice · 12:02–12:04 PM", "12:02 PM | From Bob · The Ridge loop is open again.",
-      "12:03 PM | From Carol · Car park B is full.", "12:04 PM | From Alice · The lake path is dry."]), MarkdownWait.coldImport);
-    expect(feed.all(".empty-reply").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);
-    await DocsShot.takeAsync("messages-grouped-check", Required.of(feed.all(".nol-virtual-list-rows")[0]));
   });
 
   it("shows a working reply's line with Stop and then its running task at the end, in light and dark", async () => {

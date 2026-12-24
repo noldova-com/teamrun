@@ -10,5 +10,6 @@ export enum ChatWakeKind {
   Reply = "Reply",
   SubAgent = "SubAgent",
   Command = "Command",
-  Reminder = "Reminder"
+  Reminder = "Reminder",
+  Unreached = "Unreached"
 }

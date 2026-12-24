@@ -29,7 +29,7 @@
     "@noldova/git.github.window": "0.0.68",
     "@noldova/git.window": "0.0.68",
     "@noldova/terminal.window": "0.0.29",
-    "@noldova/ui.components.angular": "0.0.118",
+    "@noldova/ui.components.angular": "0.0.119",
     "rxjs": "7.8.2",
     "tslib": "2.8.1"
   },

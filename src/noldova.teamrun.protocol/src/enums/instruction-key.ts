@@ -68,6 +68,8 @@ export enum InstructionKey {
   WakesLost = "WakesLost",
   WakeCommandLost = "WakeCommandLost",
   WakeSubAgentLost = "WakeSubAgentLost",
+  WakeUnreached = "WakeUnreached",
+  WakeUnstarted = "WakeUnstarted",
   HandoverSummary = "HandoverSummary",
   HandoverLeftOut = "HandoverLeftOut",
   HandoverCut = "HandoverCut",

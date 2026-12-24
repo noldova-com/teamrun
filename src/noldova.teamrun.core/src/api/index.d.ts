@@ -251,7 +251,8 @@ import type {
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
   OrganizationUpdateParams,
-  WrittenTime
+  WrittenTime,
+  LinkTarget
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -5223,6 +5224,8 @@ export declare class Resources {
   public static readonly countVariable: string;
   /** The chats whose work was lost, one per line: `chats`. */
   public static readonly chatsVariable: string;
+  /** Why each teammate that work was handed to didn't start, a sentence each: `reasons`. */
+  public static readonly reasonsVariable: string;
   /** The teammate's open flags, one per line with its id: `flags`. */
   public static readonly flagsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
@@ -5681,6 +5684,10 @@ export declare class Resources {
   public static readonly reminderRunWait: number;
   public static readonly reminderChatWait: number;
   public static readonly reminderNote: string;
+  /**
+   * The note on the reply of a teammate TeamRun told that a line in its last reply reached no one.
+   */
+  public static readonly unreachedNote: string;
   public static readonly reminderReplyStopped: string;
   public static readonly reminderProviderOff: string;
   /**
@@ -7406,6 +7413,10 @@ export declare class Resources {
    * Why a move note says Sustain left an account whose provider kind TeamRun doesn't have: "is of a kind TeamRun doesn't have".
    */
   public static readonly sustainKindMissing: string;
+  /**
+   * Why a teammate that work was handed to didn't start when its provider was deleted: `was deleted`.
+   */
+  public static readonly providerWasDeleted: string;
   /**
    * The payload field that marks a reply's error as stopped at a usage limit, so the window shows its one stopped line; an earlier reply's Sustain
    * note with no entry left carries it too.
@@ -18050,6 +18061,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * the work to them: the reply keeps its resolved mentions, and each other teammate it names joins the conversation and replies after
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
+ * A line for a teammate that wrote to the reply's teammate from another chat starts no one either. Unless the reply goes back to that chat by itself, or its
+ * turn sent that teammate a message, a stored wake tells the reply's teammate so in a turn of its own, with the chat to write to; that turn gets no such wake.
+ * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
+ * wake tells the reply's teammate.
  */
 export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {
@@ -21518,9 +21533,10 @@ export declare class ChatScratchService implements IChatScratchService {
   /**
    * @param trash The system's trash; without it `cleanAsync` fails with `Unavailable`.
    * @param log Where an item the trash failed on is noted, without its name.
+   * @param createLinks Creates the reader of the links' targets for each reading of a folder.
    */
   public constructor(context: DatabaseContext, chats: IChatsService, messages: IMessagesService, engine: IChatEngine, trash: IScratchTrash | null,
-    log?: ILog | null, timer?: ITimer);
+    log?: ILog | null, timer?: ITimer, createLinks?: () => LinkTargets);
   public listAsync(signal?: AbortSignal): Promise<readonly ChatScratchSize[]>;
   public findLastUseAsync(chatId: string): Promise<string | null>;
   public isInUseAsync(chatId: string): Promise<boolean>;
@@ -21642,6 +21658,39 @@ export declare class UnusedFilesService implements IUnusedFilesService {
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
   public deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
+}
+
+/** The folders of this computer where a network drive is mounted, on Linux and macOS, from the system's own table, so no drive is asked. */
+export declare class NetworkMounts {
+  /**
+   * @param platform The platform whose table it reads; this process's by default.
+   * @param readTableAsync Gives the system's table of mounts; `NetworkMounts.tableOfAsync` by default.
+   */
+  public constructor(platform?: string, readTableAsync?: () => Promise<string>);
+  /** Reads the system's table of mounts: `/proc/self/mountinfo` on Linux, and what `/sbin/mount` prints on macOS. */
+  public static tableOfAsync(platform: string): Promise<string>;
+  /** Gives the folders, or `null` when the table can't be read. The table is read once. */
+  public readAsync(): Promise<readonly string[] | null>;
+}
+
+/** Reads where the links in one folder lead, for one reading of that folder: what it learns about drives is kept until then. */
+export declare class LinkTargets {
+  /**
+   * @param platform The platform whose rules decide what is on the network; this process's by default.
+   * @param mounts The folders where a network drive is mounted, for Linux and macOS.
+   * @param walk Follows a path on Windows up to a network share.
+   */
+  public constructor(platform?: string, mounts?: NetworkMounts, walk?: ShareWalk);
+  /** Wraps a question about a drive letter so that each letter is asked about once. */
+  public static askingOnce(askAsync?: (letter: string) => Promise<string | null>): (letter: string) => Promise<string | null>;
+  /**
+   * Reads where a link leads and what is there. A target on a network drive, or behind a link to one, isn't looked at and is `Unknown`, as is one
+   * that can't be read; a network drive the folder itself is on is asked.
+   * @param folder The folder that holds the link.
+   * @param name The link's name in it.
+   * @returns The target, or `null` when the link itself can't be read.
+   */
+  public findAsync(folder: string, name: string): Promise<LinkTarget | null>;
 }
 
 /** Counts what folders hold, one count at a time and a few items at once, without following links. */
