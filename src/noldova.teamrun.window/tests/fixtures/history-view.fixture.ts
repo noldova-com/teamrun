@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ChangeDetectorRef } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -271,6 +272,10 @@ export class HistoryView {
 
   public list(): VirtualListComponent<Message> {
     return this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get<VirtualListComponent<Message>>(VirtualListComponent);
+  }
+
+  public drawListFirst(): void {
+    this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get(ChangeDetectorRef).detectChanges();
   }
 
   public rowRevealedAsync(): Promise<void> {

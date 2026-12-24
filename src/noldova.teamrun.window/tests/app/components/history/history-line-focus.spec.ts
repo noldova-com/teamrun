@@ -8,7 +8,7 @@
 
 import { afterNextRender, Injector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { DetailKind, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, EventName, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import { VirtualListAlign } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../../src/resources";
@@ -82,6 +82,21 @@ describe("HistoryComponent with the focus on a line's button", () => {
     await feed.putAsync(13, "m12", saying("It starts"), MessageStatus.Running, 9);
 
     expect([focusedWords(), document.activeElement?.matches(".work-open")]).toEqual([expect.stringContaining("2 messages from Bob, Cy"), true]);
+  });
+
+  it("moves the focus to that line also when the list draws its rows before the window looks for the focus", async () => {
+    feed.set(Resources.showLastTextOnlySetting, false);
+    await chat(MessageStatus.Completed).reply("Noted, Cy.", 9).openAsync();
+    await feed.scrollToEndAsync();
+    const button = focusLine();
+
+    feed.put(13, "m12", saying("It starts"), MessageStatus.Running, 9);
+    feed.context.emit(EventName.MessageUpdated, feed.messageAt(13).toJson());
+    feed.view.drawListFirst();
+    const isDrawn = button.isConnected;
+    await feed.view.settleAsync();
+
+    expect([isDrawn, focusedWords(), document.activeElement?.matches(".work-open")]).toEqual([false, expect.stringContaining("2 messages from Bob, Cy"), true]);
   });
 
   it("moves the focus to the button of a line that an earlier page made longer, once that line takes the focused one in", async () => {
