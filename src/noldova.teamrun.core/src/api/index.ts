@@ -224,6 +224,7 @@ export { PreparedContent } from "../models/prepared-content.js";
 export { PreparedMessage } from "../models/prepared-message.js";
 export { SearchedText } from "../models/searched-text.js";
 export { StepPace } from "../services/step-pace.js";
+export { StepSize } from "../services/step-size.js";
 export { OutsideReply } from "../models/outside-reply.js";
 export { OutsideReplyState } from "../enums/outside-reply-state.js";
 export { EventSubscription } from "../models/event-subscription.js";

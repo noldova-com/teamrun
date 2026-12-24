@@ -6603,11 +6603,16 @@ export declare class Resources {
   /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
   public static readonly beginStatement: string;
   /**
-   * The time one step of a reclaim may hold the runtime's thread, as `StepPace.next` sizes the next one by it: a vacuum step in pages, at
+   * The time one step of a reclaim may hold the runtime's thread, as `StepSize` sizes the next one by it: a vacuum step in pages, at
    * most `vacuumStepPages`, and a step of `SearchIndexRebuild` in bytes, at most `indexStepBytes`. A step that must move live pages down past a long free
    * list took 3.5 s for 1,024 pages on a 9.2 GB file.
    */
   public static readonly reclaimStepMilliseconds: number;
+  /**
+   * How many times as long as its smallest step a reclaim's step may take where that one alone takes longer than half of
+   * `reclaimStepMilliseconds`, as on a disk whose commit is slow.
+   */
+  public static readonly reclaimStepGrowth: number;
   /**
    * How many times its own time a reclaim rests after each step, as `StepPace.restAsync` does: at 4, the reclaim takes at most a fifth of
    * the runtime's thread, so replies, checkpoints and the window's reads keep their pace while it runs.
@@ -11807,9 +11812,10 @@ export declare class StepPace {
    * @param smallest The least a step may be, so a disk whose commit alone takes longer than that doesn't shrink the steps to nothing.
    * @param largest The most a step may be.
    * @param milliseconds How long the last step took.
+   * @param aim How long the next one should take, `Resources.reclaimStepMilliseconds` by default.
    * @returns At least the smallest, at most twice the last size and at most the largest.
    */
-  public static next(size: number, smallest: number, largest: number, milliseconds: number): number;
+  public static next(size: number, smallest: number, largest: number, milliseconds: number, aim?: number): number;
 
   /**
    * Lets the event loop turn, so waiting requests run before the next step.
@@ -11841,6 +11847,29 @@ export declare class StepPace {
    * @returns A promise that resolves once that time is over.
    */
   public shareAsync(milliseconds: number): Promise<void>;
+}
+
+/**
+ * The size of a reclaim's next step. A step holds the thread for about `Resources.reclaimStepMilliseconds`, or for up to
+ * `Resources.reclaimStepGrowth` times what the smallest step takes when that is longer: on a disk whose commit alone takes longer, a smaller
+ * step ends no sooner, so the steps grow until their own work costs as much as the commit.
+ */
+export declare class StepSize {
+  /**
+   * @param smallest The first step's size, and the least a step may be.
+   * @param largest The most a step may be.
+   */
+  public constructor(smallest: number, largest: number);
+
+  /** The next step's size. */
+  public get value(): number;
+
+  /**
+   * Sizes the next step by the last one's time. What the smallest step takes is measured again each time one runs, as once a disk got slower
+   * and the steps shrank to it, and a larger step that took less counts in its place.
+   * @param milliseconds How long the step of the current size took.
+   */
+  public update(milliseconds: number): void;
 }
 
 /**

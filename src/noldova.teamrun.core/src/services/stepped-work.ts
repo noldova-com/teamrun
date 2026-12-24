@@ -11,6 +11,7 @@ import type { SqlConnection, SqlTransaction } from "@noldova/context.data.sql";
 
 import { Resources } from "../resources.js";
 import { StepPace } from "./step-pace.js";
+import { StepSize } from "./step-size.js";
 
 export abstract class SteppedWork {
   protected readonly connection: SqlConnection;
@@ -22,14 +23,13 @@ export abstract class SteppedWork {
   }
 
   public async runAsync(signal: AbortSignal): Promise<boolean> {
-    let bytes = Resources.firstIndexStepBytes;
+    const bytes = new StepSize(Resources.firstIndexStepBytes, Resources.indexStepBytes);
     while (!signal.aborted) {
-      const budget = bytes;
       const started = performance.now();
-      if (!await this.takeStepAsync(budget))
+      if (!await this.takeStepAsync(bytes.value))
         return true;
       const elapsed = performance.now() - started;
-      bytes = StepPace.next(bytes, Resources.firstIndexStepBytes, Resources.indexStepBytes, elapsed);
+      bytes.update(elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return false;

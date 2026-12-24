@@ -41,6 +41,7 @@ import { StoredValues } from "./messages/stored-values.js";
 import { SearchIndexRebuild } from "./search-index-rebuild.js";
 import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
+import { StepSize } from "./step-size.js";
 import { UnflushedTransaction } from "./unflushed-transaction.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
@@ -261,15 +262,16 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       return false;
     if (isCompacted && await this.vacuumWholeAsync(signal))
       return true;
-    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
+    const pages = new StepSize(Resources.firstVacuumStepPages, Resources.vacuumStepPages);
+    while (!signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0) {
       const started = performance.now();
-      const step = new SqlQuery(Resources.formatVacuumStep(pages));
+      const step = new SqlQuery(Resources.formatVacuumStep(pages.value));
       await UnflushedTransaction.runAsync(this.database.connection, async transaction => {
         await transaction.queryAsync(step);
         await transaction.executeAsync(new SqlQuery(Resources.restartLog, [Resources.vacuumWork]));
       });
       const elapsed = performance.now() - started;
-      pages = StepPace.next(pages, Resources.firstVacuumStepPages, Resources.vacuumStepPages, elapsed);
+      pages.update(elapsed);
       await this.pace.restAsync(elapsed, signal);
     }
     return !signal.aborted;
