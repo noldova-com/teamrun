@@ -17,11 +17,16 @@ import {
   SubAgent,
   SubAgentStatus
 } from "@noldova/teamrun.protocol";
+import { onTestFinished, vi } from "vitest";
 
+import { CutNamesDirective } from "../../../../src/app/components/cut-names.directive";
 import { Resources } from "../../../../src/resources";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
 
 describe.each([false, true])("HistoryComponent with a name row whose reply's background work runs, last text only: %s", isLastTextOnly => {
   const at = (details: readonly MessageDetail[], minute: number): readonly MessageDetail[] => LineSteps.timed(details, minute);
@@ -180,5 +185,34 @@ describe.each([false, true])("HistoryComponent with a name row whose reply's bac
     expect([running, chips()]).toEqual([[null, null, null], ["1 task running"]]);
     await endCommandAsync();
     expect([name(), chips()]).toEqual([null, []]);
+  });
+});
+
+describe("HistoryComponent with a running reply under its name row", () => {
+  let feed: OtherChatsFeed;
+
+  beforeEach(() => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false);
+    feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([]));
+  });
+
+  afterEach(() => feed.release());
+
+  it("doesn't measure the name row again while the running reply under it grows", async () => {
+    const text = (paragraphs: number): MessageDetail => new MessageDetail(3, DetailKind.Text, Array.from({ length: paragraphs }, () => "The links work.").join("\n\n"), null, OtherChatsFeed.at(1));
+    const height = (): number => feed.all("[data-message-id=m1]").reduce((sum, t) => sum + t.getBoundingClientRect().height, 0);
+    feed.own("Check the links.", 0).put(1, "m0", [...LineSteps.timed(LineSteps.ran, 1), text(1)], MessageStatus.Running, 1);
+    await feed.openAsync();
+    const checks = vi.spyOn(CutNamesDirective.prototype, "isCutFor");
+    onTestFinished(() => checks.mockRestore());
+    for (const paragraphs of [10, 20, 30]) {
+      const before = height();
+      await feed.appendAsync(1, text(paragraphs));
+      await Wait.until(() => expect(height()).toBeGreaterThan(before + 100));
+      await HistoryView.renderedFrameAsync();
+    }
+
+    const name = Required.of(feed.all("[data-message-id=m1] .name-work .name-text")[0]).textContent.trim();
+    expect([name.startsWith("Working for"), checks.mock.results.length > 0, checks.mock.results.every(t => t.value === true)]).toEqual([true, true, true]);
   });
 });
