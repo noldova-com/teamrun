@@ -191,7 +191,7 @@
 
 .nol-teamrun-reset-choices {
   display: grid;
-  grid-template-columns: minmax(0, max-content) max-content;
+  grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
   gap: var(--nol-row-gap) var(--nol-space-2);
   margin: 0;
   padding: 0;

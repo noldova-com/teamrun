@@ -1804,17 +1804,22 @@ describe("ProvidersViewComponent", () => {
     });
 
     it("offers the one that ends first of several resets of one kind, and each of them once opened, and then shows the rest", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
       const late = new UsageReset("r2", "2999-12-30T12:00:00.000Z");
       await withReset(() => UsageResetAnswer.Used, new UsageResets(3, [late, new UsageReset("r1", "2999-12-25T12:00:00.000Z")]));
       const toggle = (): HTMLButtonElement => button(".nol-teamrun-resets-toggle", row("Work"));
       expect([texts(".nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), toggle().getAttribute("aria-expanded")])
         .toEqual([["3 free resets, use one by Dec 25"], ["Use it"], "false"]);
+      const width = button(".nol-teamrun-use-reset", row("Work")).getBoundingClientRect().width;
 
       toggle().click();
       await settle();
       expect([texts(".nol-teamrun-reset-choice .nol-teamrun-resets-text"), texts(".nol-teamrun-use-reset"), toggle().getAttribute("aria-expanded")])
         .toEqual([["Full reset, ends Dec 25", "Full reset, ends Dec 30", "1 more, Codex doesn't say when it ends"], ["Use it", "Use it"], "true"]);
       expect(texts(".nol-teamrun-resets .nol-teamrun-use-reset")).toEqual([]);
+      row("Work").querySelectorAll(".nol-teamrun-reset-choice").forEach(t => AppearanceFixture.expectPixels(t.getBoundingClientRect().height, 24));
+      row("Work").querySelectorAll(".nol-teamrun-use-reset").forEach(t => AppearanceFixture.expectPixels(t.getBoundingClientRect().width, width));
 
       toggle().click();
       await settle();
