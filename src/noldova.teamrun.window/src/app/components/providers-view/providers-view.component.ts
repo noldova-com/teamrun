@@ -386,7 +386,8 @@ export class ProvidersViewComponent {
 
   protected keepReset({ provider, resetId }: ResetChoice): void {
     this.resetAsked.set(null);
-    afterNextRender(() => this.focusIn(provider.id, `.nol-teamrun-use-reset[data-reset="${CSS.escape(resetId ?? "")}"]`), { injector: this.injector });
+    afterNextRender(() => this.focusIn(provider.id, `.nol-teamrun-use-reset[data-reset="${CSS.escape(resetId ?? "")}"]`, ".nol-teamrun-resets-toggle",
+      ".nol-teamrun-row-menu"), { injector: this.injector });
   }
 
   protected async useReset({ provider, resetId }: ResetChoice): Promise<void> {
@@ -421,8 +422,8 @@ export class ProvidersViewComponent {
       () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-add"));
   }
 
-  private focusIn(providerId: string, selector: string): void {
-    this.rowPart(providerId, selector)?.focus();
+  private focusIn(providerId: string, ...selectors: readonly string[]): void {
+    selectors.map(t => this.rowPart(providerId, t)).find(t => !Object.isNull(t))?.focus();
   }
 
   private rowPart(providerId: string, selector: string): HTMLElement | null {

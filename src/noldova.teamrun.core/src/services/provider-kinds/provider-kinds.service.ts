@@ -235,8 +235,13 @@ export class ProviderKindsService implements IProviderKindsService {
   private async useResetAsync(params: UsageResetParams, provider: Provider,
     ask: (attempt: UsageResetAttempt) => Promise<UsageResetAnswer>): Promise<UsageResetAnswer> {
     const lost = this.resetAttempts.get(provider.id);
+    if (lost?.isUnnamedFor(params.resetId) === true) {
+      this.resetAttempts.delete(provider.id);
+      await this.readPlanUsageAsync(params).catch(() => null);
+      return UsageResetAnswer.Unclear;
+    }
     const isOther = lost?.isOtherThan(params.resetId) ?? false;
-    const wasUsed = isOther && !(await this.readPlanUsageAsync(params))?.resets?.known.some(t => t.id === lost?.resetId);
+    const wasUsed = isOther && await this.isResetGoneAsync(params, provider, lost?.resetId ?? null);
     const attempt = Object.isUndefined(lost) || isOther ? new UsageResetAttempt(params.resetId) : lost;
     if (!wasUsed)
       this.resetAttempts.set(provider.id, attempt);
@@ -247,6 +252,16 @@ export class ProviderKindsService implements IProviderKindsService {
         .catch((error: unknown) => this.log?.write(Resources.formatLimitNotForgotten(provider.label, Resources.messageOf(error))));
     await this.readPlanUsageAsync(params).catch(() => null);
     return answer;
+  }
+
+  private async isResetGoneAsync(params: PlanUsageParams, provider: Provider, resetId: string | null): Promise<boolean> {
+    const usage = await this.readPlanUsageAsync(params);
+    const known = usage?.resets?.known ?? [];
+    if (known.some(t => t.id === resetId))
+      return false;
+    if (Object.isNull(usage) || known.length < (usage.resets?.available ?? 0))
+      throw new ServiceException(ErrorCode.ProviderError, Resources.lostResetUnclear, [provider.id]);
+    return true;
   }
 
   private async askResetAsync(params: UsageResetParams, provider: Provider, attempt: UsageResetAttempt,

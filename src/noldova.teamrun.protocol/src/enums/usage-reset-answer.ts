@@ -10,5 +10,6 @@ export enum UsageResetAnswer {
   Used = "Used",
   NothingToReset = "NothingToReset",
   NoneLeft = "NoneLeft",
-  AlreadyUsed = "AlreadyUsed"
+  AlreadyUsed = "AlreadyUsed",
+  Unclear = "Unclear"
 }

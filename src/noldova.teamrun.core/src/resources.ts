@@ -1396,6 +1396,7 @@ export class Resources {
   public static readonly lifetimeField: string = "lifetime";
   public static readonly missedField: string = "missed";
   public static readonly heldField: string = "held";
+  public static readonly lostResetUnclear: string = "TeamRun can't tell yet whether your last try used a free reset, so it used no other one.";
   public static readonly reminderCheckInterval: number = 30_000;
   public static readonly reminderLead: number = 180_000;
   public static readonly reminderEarliness: number = 120_000;

@@ -16,6 +16,10 @@ export class UsageResetAttempt {
     this.resetId = resetId;
   }
 
+  public isUnnamedFor(resetId: string | null): boolean {
+    return Object.isNull(this.resetId) && !Object.isNull(resetId);
+  }
+
   public isOtherThan(resetId: string | null): boolean {
     return !Object.isNull(this.resetId) && !Object.isNull(resetId) && this.resetId !== resetId;
   }

@@ -20700,7 +20700,11 @@ export declare enum UsageResetAnswer {
   /**
    * This reset was used before, such as by the same attempt whose answer was lost; no other was used.
    */
-  AlreadyUsed = "AlreadyUsed"
+  AlreadyUsed = "AlreadyUsed",
+  /**
+   * An earlier use without an id got no answer, so nobody can tell which reset it took; the chosen one wasn't used, and the next use asks for it.
+   */
+  Unclear = "Unclear"
 }
 
 /**

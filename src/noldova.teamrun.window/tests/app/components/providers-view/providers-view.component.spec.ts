@@ -1754,6 +1754,7 @@ describe("ProvidersViewComponent", () => {
     it.each([new ResetAnswerCase(UsageResetAnswer.NothingToReset, "This reset can't give anything back now. You still have it."),
       new ResetAnswerCase(UsageResetAnswer.NoneLeft, "That reset was already used or has ended. Look at your limits first."),
       new ResetAnswerCase(UsageResetAnswer.AlreadyUsed, "You already used a free reset. Look at your limits first."),
+      new ResetAnswerCase(UsageResetAnswer.Unclear, "Your last try may have used a free reset. Look at your limits first."),
       new ResetAnswerCase("Later", "The reset didn't work. Try again. You won't lose a second reset.")
     ])("says what the answer $answer means and offers the reset the account still has", async ({ answer, said }) => {
       await withReset(() => answer);
@@ -1778,6 +1779,25 @@ describe("ProvidersViewComponent", () => {
       await settle();
 
       expect(texts(".nol-teamrun-reset-note")).toEqual([]);
+    });
+
+    it("moves the focus to the resets' line, or else to the row's menu, from Cancel once the asked reset is gone", async () => {
+      const [first, second, third] = ["r1", "r2", "r3"].map(t => new UsageReset(t, "2999-12-25T12:00:00.000Z"));
+      const all = [Required.of(first), Required.of(second), Required.of(third)];
+      await withReset(() => UsageResetAnswer.Used, new UsageResets(3, all));
+      button(".nol-teamrun-resets-toggle", row("Work")).click();
+      await settle();
+
+      for (const [index, left] of [all.slice(1), all.slice(2)].entries()) {
+        button(`.nol-teamrun-use-reset[data-reset=r${index + 1}]`, row("Work")).click();
+        await settle();
+        context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+          new Date(Date.parse(SampleData.timestamp) + index + 1).toISOString(), null, false, null, null, new UsageResets(left.length, left)).toJson());
+        await settle();
+        button(".nol-teamrun-keep", row("Work")).click();
+        await settle();
+        expect(document.activeElement).toBe(button(index === 0 ? ".nol-teamrun-resets-toggle" : ".nol-teamrun-row-menu", row("Work")));
+      }
     });
 
     it("gives the question the room up to the buttons, and the answer the room up to the row's menu", async () => {

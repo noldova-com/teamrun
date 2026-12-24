@@ -9627,6 +9627,9 @@ export declare class Resources {
    */
   public static formatProviderDisabled(label: string): string;
 
+  /** The message refusing to use another reset while no reading of the plan tells whether a try whose answer was lost used its own. */
+  public static readonly lostResetUnclear: string;
+
   /**
    * Composes the message refusing to use a reset of a provider that has none TeamRun can use.
    * @param name The provider kind's name.
