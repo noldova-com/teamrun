@@ -23,8 +23,7 @@ LICENSE file in the root directory of this source tree.
     <div class="work-body">
       @for (item of pullRequests(); track item.pullRequest.url) {
         <div class="work-pull-request">
-          <span class="work-title"
-            [nolTooltip]="item.pullRequest.title" [nolTooltipTruncated]="true"
+          <span class="work-title" [nolTooltip]="numberOf(item) + ' ' + item.pullRequest.title" [nolTooltipTruncated]="true"
             ><span class="work-strong">{{ numberOf(item) }}</span> {{ item.pullRequest.title }}</span>
           <span class="work-pull-request-meta">
             @if (ciOf(item); as ci) {

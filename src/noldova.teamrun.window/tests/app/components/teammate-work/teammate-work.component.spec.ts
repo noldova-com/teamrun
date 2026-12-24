@@ -379,7 +379,7 @@ describe("TeammateWorkComponent", () => {
     one(element, "button.work-files").click();
     fixture.detectChanges();
 
-    expect([".work-branch", ".work-title", ".work-files-list li"].map(t => CutTooltip.of(one(element, t)))).toEqual([branch, "Change 7", "a.md"]);
+    expect([".work-branch", ".work-title", ".work-files-list li"].map(t => CutTooltip.of(one(element, t)))).toEqual([branch, "#7 Change 7", "a.md"]);
     expect(await HoverTooltip.readAsync(one(element, ".work-branch"))).toBe(branch);
   });
 });
