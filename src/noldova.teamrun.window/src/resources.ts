@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
-  MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
+  LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -348,7 +348,6 @@ export class Resources {
   public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly emptyRepliesSetting: string = "teamrun.emptyReplies";
   public static readonly minimumGroupedMessages: number = 2;
-  public static readonly emptyReplyGlyph: IconName = "check";
   public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
   public static readonly defaultGroupMinutes: number = 10;
   public static readonly otherChatFlagsSetting: string = "teamrun.otherChatFlags";
@@ -830,6 +829,12 @@ export class Resources {
   public static readonly followIgnoreFilesSetting: string = "checkpoints.followIgnoreFiles";
   public static readonly checkpointsSettingsPage: string = "Checkpoints";
   public static readonly gitAccountsSettingsPage: string = "git.accounts";
+  public static readonly restoreDatabaseCommand: string = "desktop.restoreDatabase";
+  public static readonly restoredModuleArgument: string = "module";
+  public static readonly backupMadeAtArgument: string = "backupMadeAt";
+  public static readonly restoreBackupLabel: string = "Restore the backup";
+  public static readonly backupGoneText: string = "The backup isn't there any more.";
+  public static readonly restoreProblemSelector: string = ".reply-restore-problem";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly checkpointWarningIcon: IconName = "warning";
@@ -1690,8 +1695,14 @@ export class Resources {
   public static readonly scratchChooseAllLabel: string = "Choose all";
   public static readonly scratchCountingLabel: string = "Counting…";
   public static readonly scratchUnknownSize: string = "Unknown";
-  public static readonly scratchLinkLabel: string = "Link";
-  public static readonly scratchLinkNote: string = "Only the link moves, not its target";
+  public static readonly scratchShortcutLabel: string = "Shortcut";
+  public static readonly scratchShortcutKinds: Readonly<Record<Exclude<LinkTargetKind, LinkTargetKind.Gone>, string>> = {
+    [LinkTargetKind.File]: "file",
+    [LinkTargetKind.Folder]: "folder",
+    [LinkTargetKind.Unknown]: "place"
+  };
+  public static readonly shortPathStart: string = "…";
+  public static readonly shortPathNames: number = 2;
   public static readonly scratchItemRefused: string = `The ${Resources.trashName} didn't take it.`;
   public static readonly scratchDefaultTeammate: string = "The default teammate";
   public static readonly scratchMoveAllLabel: string = `Move all to ${Resources.trashName}…`;
@@ -3410,7 +3421,12 @@ export class Resources {
     return JSON.stringify({ mcpServers: { teamrun: { type: "http", url, headers: { Authorization: "Bearer ${TEAMRUN_TOKEN}" } } } }, null, 2);
   }
 
-  public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null): string {
+  public static formatTaskWakeLabel(kind: string, name: string | null, ending: string | null, teammateName: string | null = null): string {
+    if (kind === ProtocolResources.wakeUnreachedTask) {
+      const writer = teammateName ?? "a teammate";
+      const missed = name ?? "its teammate";
+      return Object.isNull(ending) ? `Told ${writer} that its message didn't reach ${missed}` : `A message from ${writer} didn't reach ${missed}`;
+    }
     if (kind === ProtocolResources.wakeReminderTask)
       return `Reminder for ${name ?? "an earlier time"}${Object.isNull(ending) ? String.empty : `${Resources.workSeparator}Not started: ${ending}`}`;
     const command = kind === ProtocolResources.wakeCommandTask;
@@ -3423,16 +3439,19 @@ export class Resources {
     const { kind, name } = notice;
     if (kind === WaitingNoticeKind.Chat)
       return Object.isNull(name) ? "The work in another chat ended" : `The work in "${name}" ended`;
+    if (kind === WaitingNoticeKind.Unreached)
+      return Object.isNull(name) ? "A message reached no one" : `A message didn't reach ${name}`;
     const work = kind === WaitingNoticeKind.Command ? "Background task" : "Sub-agent";
     return Object.isNull(name) ? `${work} ended` : `${work} "${name}" ended`;
   }
 
-  public static formatTasksWakeLabel(count: number, failed: number, agents: number = 0, reminders: number = 0): string {
-    const finished = count - agents - reminders;
+  public static formatTasksWakeLabel(count: number, failed: number, agents: number = 0, reminders: number = 0, unreached: number = 0): string {
+    const finished = count - agents - reminders - unreached;
     return [
       ...finished === 0 ? [] : [Resources.formatBackgroundTasks(finished)],
       ...agents === 0 ? [] : [Resources.formatWorkSubAgents(agents)],
       ...reminders === 0 ? [] : [Resources.formatWorkReminders(reminders)],
+      ...unreached === 0 ? [] : [Resources.formatWorkTeamRunNotes(unreached)],
       ...failed === 0 ? [] : [Resources.formatWorkFailed(failed)]
     ].join(Resources.workSeparator);
   }
@@ -3556,14 +3575,6 @@ export class Resources {
 
   public static formatGroupedTimes(times: string): string {
     return `${Resources.timeJoint}${times}`;
-  }
-
-  public static formatEmptyReply(name: string, time: string, duration: string): string {
-    return `${name} · ${time} · ${duration}`;
-  }
-
-  public static formatEmptyReplies(count: number): string {
-    return count === 1 ? "1 empty reply" : `${count} empty replies`;
   }
 
   public static formatSentChat(title: string): string {
@@ -3888,6 +3899,18 @@ export class Resources {
 
   public static formatScratchRunning(teammate: string): string {
     return `${teammate} is replying in this chat and may be using these files. You can clean the folder once the reply ends.`;
+  }
+
+  public static formatShortPath(path: string): string {
+    const separator = path.startsWith(Resources.slash) ? Resources.slash : Resources.backslash;
+    const end = [Resources.shortPathStart, ...path.split(separator).slice(-Resources.shortPathNames)].join(separator);
+    return end.length < path.length ? end : path;
+  }
+
+  public static formatScratchShortcut(path: string, kind: LinkTargetKind): string {
+    const shortcut = `Shortcut to ${Resources.formatShortPath(path)}`;
+    return kind === LinkTargetKind.Gone ? `${shortcut}, which isn't there any more.`
+      : `${shortcut}. Moving it leaves that ${Resources.scratchShortcutKinds[kind]} alone.`;
   }
 
   public static formatScratchMove(count: number): string {
@@ -5398,6 +5421,10 @@ export class Resources {
 
   public static formatWorkReminders(count: number): string {
     return `${count} ${count === 1 ? "reminder" : "reminders"}`;
+  }
+
+  public static formatWorkTeamRunNotes(count: number): string {
+    return `${count} ${count === 1 ? "note" : "notes"} from TeamRun`;
   }
 
   public static formatWorkSubAgents(count: number): string {

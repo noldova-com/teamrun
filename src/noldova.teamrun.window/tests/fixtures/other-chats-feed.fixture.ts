@@ -481,7 +481,7 @@ export class OtherChatsFeed {
 
   public crowded(): string[] {
     const edge = Required.of(this.view.viewport()).getBoundingClientRect().right;
-    return this.all(".reply-time, .group-time, .empty-reply, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
+    return this.all(".reply-time, .group-time, nol-teamrun-work-line .work-time, nol-teamrun-work-line .work-stamp").flatMap(t => {
       const box = t.getBoundingClientRect();
       const line = Required.of(t.closest<HTMLElement>(".sent-line, .work-row, .work-head"));
       if (t.matches(".group-time") && (box.height === 0 || box.bottom <= line.getBoundingClientRect().top))
@@ -543,7 +543,7 @@ export class OtherChatsFeed {
     return this.all("nol-teamrun-reply-line, nol-teamrun-history-message").map(t => {
       const time = t.querySelector(".reply-time, .nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
       if (t.matches("nol-teamrun-reply-line"))
-        return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t), ...t.querySelector(".empty-reply") ? ["check"] : []].join(" | ");
+        return [t.querySelector(".sent-toggle")?.textContent, time, ...this.textsOf(t)].join(" | ");
       return [t.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(t)].join(" | ");
     });
   }
@@ -617,8 +617,7 @@ export class OtherChatsFeed {
   private outlineOf(row: HTMLElement): string {
     if (row.matches("nol-teamrun-work-line"))
       return [row.querySelector(".work-open .sent-toggle")?.textContent?.trim(),
-        row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim(),
-        ...row.querySelector(".work-head .empty-reply") ? ["check"] : []].join(" | ");
+        row.querySelector(".work-head .work-time")?.textContent?.replace("·", "").trim()].join(" | ");
     const time = row.querySelector(".nol-message-header .nol-message-time")?.textContent?.trim() ?? "no time";
     return [row.querySelector(".nol-message-author")?.textContent ?? "no name", time, ...this.textsOf(row)].join(" | ");
   }

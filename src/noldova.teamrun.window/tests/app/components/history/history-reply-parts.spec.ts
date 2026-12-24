@@ -247,9 +247,7 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
           expect(stats.right).toBeLessThanOrEqual(Required.of(feed.all(".work-stop")[0]).getBoundingClientRect().left);
         else {
           const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]).getBoundingClientRect();
-          const check = Required.of(feed.all(".work-checks")[0]).getBoundingClientRect();
-          expect(check.left).toBeCloseTo(arrow.right, 1);
-          expect(copy.left).toBeCloseTo(check.right, 1);
+          expect(copy.left).toBeCloseTo(arrow.right, 1);
           expect(copy.top + copy.height / 2).toBeCloseTo(arrow.top + arrow.height / 2, 1);
         }
       };

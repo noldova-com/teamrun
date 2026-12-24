@@ -97,7 +97,9 @@ The files of chats that the backup doesn't know stay on your disk; Settings list
 When only a part of the database is damaged, TeamRun opens and shows what it can still read.
 **Activity**, **Changes**, **Plan** and **Sub-agents** then list those replies and say "TeamRun can't read some messages of this chat."
 The replies they leave out come back only with a backup from before the damage.
-Noldova Desktop's notice about the damage offers **Restore the backup** when there is one that passed its check.
+When there is one that passed its check, Noldova Desktop's notice about the damage offers **Restore the backup**, and so does a reply that failed because of the damage.
+
+![A reply that failed because TeamRun's database is damaged, with Restore the backup under its error](/screenshots/troubleshooting-restore-reply.png)
 
 **TeamRun didn't start: there wasn't enough disk space.**
 Before an update changes the database, Noldova Desktop makes a copy of it, which needs about 1.1 times the database's size in free space.

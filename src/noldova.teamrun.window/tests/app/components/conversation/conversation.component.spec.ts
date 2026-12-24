@@ -627,6 +627,7 @@ describe("ConversationComponent", () => {
         ]).toJson());
         await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-waiting-row")).toHaveLength(3));
         await settle();
+        await Wait.until(() => expect(element().querySelector(".history .nol-message-bubble .nol-message-content")).not.toBeNull());
         const end = WaitingListEdges.replyColumnEndOf(element());
         const start = WaitingListEdges.startsOf(element(), ".nol-teamrun-composer-card");
         const ends = [...WaitingListEdges.endsOf(element(), ".nol-teamrun-waiting-bubble .nol-message-content"),

@@ -308,6 +308,8 @@ export { ScratchActivity } from "../services/chats/scratch-activity.js";
 export { ScratchRulesService } from "../services/chats/scratch-rules.service.js";
 export { CountedFiles } from "../models/counted-files.js";
 export { RealPlaces } from "../services/chats/real-places.js";
+export { LinkTargets } from "../services/chats/link-targets.js";
+export { NetworkMounts } from "../services/chats/network-mounts.js";
 export { ScratchMeter } from "../services/chats/scratch-meter.js";
 export { UnusedFilesService } from "../services/chats/unused-files.service.js";
 export { ChatsService } from "../services/chats/chats.service.js";

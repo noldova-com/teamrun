@@ -19,6 +19,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { Resources } from "../../../../src/resources";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -67,6 +68,11 @@ describe("ScratchFoldersPageComponent", () => {
 
     expect(rows()).toEqual(["Booking form | - | 2 GB | Today", `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]);
     expect(chat.counted).toEqual(["c1", "c2", "c3", "gone"]);
+    const row = PartReads.elementOf(element().querySelectorAll(".nol-teamrun-scratch-chat")[1]);
+    FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size", ".nol-teamrun-scratch-chat-used"]);
+    FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
+    const oneLine = PartReads.one(element(), ".nol-teamrun-scratch-chat");
+    FirstLine.expectSameSpace(row, oneLine, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-place", 1);
   });
 
   it("moves the focus to the chats once the last file without a chat is gone", async () => {

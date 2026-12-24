@@ -31,7 +31,7 @@
 
 .work-words {
   overflow: hidden;
-  max-width: min(50cqw, var(--nol-teamrun-words-room, 50cqw));
+  max-width: 50cqw;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

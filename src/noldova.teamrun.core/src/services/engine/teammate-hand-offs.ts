@@ -20,6 +20,7 @@ import type { DatabaseContext } from "../database-context.js";
 import type { EngineServices } from "./engine-services.js";
 import type { TeammateReplies } from "./teammate-replies.js";
 import type { TurnState } from "./turn-state.js";
+import { UnreachedLines } from "./unreached-lines.js";
 
 export class TeammateHandOffs {
   private readonly context: DatabaseContext;
@@ -29,12 +30,13 @@ export class TeammateHandOffs {
   private readonly events: IEventSink;
   private readonly state: TurnState;
   private readonly teammateReplies: TeammateReplies;
+  private readonly unreachedLines: UnreachedLines;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
   private readonly isOnItsWay: (item: ReplyWork) => boolean;
 
-  public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, readHopLimit: () => number, readTurnLimit: () => number,
-    isOnItsWay: (item: ReplyWork) => boolean) {
+  public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, unreachedLines: UnreachedLines, readHopLimit: () => number,
+    readTurnLimit: () => number, isOnItsWay: (item: ReplyWork) => boolean) {
     this.context = services.context;
     this.messages = services.messages;
     this.chats = services.chats;
@@ -42,6 +44,7 @@ export class TeammateHandOffs {
     this.events = services.events;
     this.state = state;
     this.teammateReplies = teammateReplies;
+    this.unreachedLines = unreachedLines;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
     this.isOnItsWay = isOnItsWay;
@@ -94,8 +97,6 @@ export class TeammateHandOffs {
 
   private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], waiting: ReplyWork[], finished: Message, transaction: SqlTransaction)
     : Promise<HandOffResult | null> {
-    if (Object.isNull(finished.teammateId))
-      return null;
     const halted = item.run.isStoppedByPerson;
     if (finished.status !== MessageStatus.Completed && !halted)
       return null;
@@ -105,8 +106,15 @@ export class TeammateHandOffs {
     const mentions = MentionResolver.resolveTeammateText(text, available);
     if (mentions.length === 0)
       return null;
-    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo]);
-    const others = MentionResolver.resolveAddressed(text, available).filter(t => !skipped.has(t.teammateId))
+    const addressed = MentionResolver.resolveAddressed(text, available);
+    if (Object.isNull(finished.teammateId)) {
+      if (!halted)
+        await this.unreachedLines.tellAsync(item, finished, addressed, transaction);
+      return null;
+    }
+    const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo,
+      ...UnreachedLines.toldOf(item.trigger)]);
+    const others = addressed.filter(t => !skipped.has(t.teammateId))
       .flatMap(t => teammates.filter(u => u.id === t.teammateId));
     const limit = this.readHopLimit();
     const turnLimit = this.readTurnLimit();
@@ -143,6 +151,8 @@ export class TeammateHandOffs {
     await this.messages.updateAsync(stored, transaction);
     for (const next of pending)
       await this.messages.insertAsync(next.message, transaction);
+    if (!halted)
+      await this.unreachedLines.tellAsync(item, stored, addressed, transaction);
     return new HandOffResult(stored, pending, joined);
   }
 }

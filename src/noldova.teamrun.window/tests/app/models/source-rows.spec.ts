@@ -95,21 +95,21 @@ describe("SourceRows", () => {
     expect(replies.map(t => rows.leavesLine(t))).toEqual([true, false]);
   });
 
-  it("folds an empty reply in an open run until the message that asked for it from outside the run shows its replies", () => {
+  it("folds an empty reply in an open run until the message that asked for it from outside the run is open", () => {
     const wake = notedWake("m0", 0);
     const empty = reply("m1", 1, "m0", []);
     const rows = rowsOf([wake, empty]);
     const run = Required.of(rows.work.runOf(empty));
-    const looks = (): readonly boolean[] => [rows.isFolded(empty), rows.hides(empty), rows.areRepliesOpen(wake), Object.isNull(rows.workLineOf(empty))];
+    const looks = (): readonly boolean[] => [rows.isFolded(empty), rows.hides(empty), Object.isNull(rows.workLineOf(empty))];
 
     expect([rows.isWork(wake), rows.isFolded(wake), rows.hides(wake)]).toEqual([false, false, false]);
-    expect(looks()).toEqual([true, true, false, false]);
+    expect(looks()).toEqual([true, true, false]);
     rows.work.setOpen(run, true);
-    expect(looks()).toEqual([true, true, false, false]);
-    rows.toggleReplies(wake);
-    expect(looks()).toEqual([false, false, true, true]);
-    rows.toggleReplies(wake);
-    expect(looks()).toEqual([true, true, false, false]);
+    expect(looks()).toEqual([true, true, false]);
+    rows.toggleLine(wake, 0);
+    expect(looks()).toEqual([false, false, true]);
+    rows.toggleLine(wake, 0);
+    expect(looks()).toEqual([true, true, false]);
   });
 
   it("doesn't fold a reply in an open run that no message outside the run asked for", () => {
@@ -135,7 +135,7 @@ describe("SourceRows", () => {
     cases.forEach(({ rows, message }) => rows.show(message));
 
     expect(cases.map(({ rows, message }) => rows.isFolded(message))).toEqual([false, false, false]);
-    expect(cases.map(({ rows }) => [...rows.work.choices.replies()])).toEqual([["m1"], [], []]);
+    expect(cases.map(({ rows }) => [...rows.work.choices.lines()])).toEqual([[["m0:0", true]], [], []]);
   });
 
   it("counts the ended empty replies to the messages it's given and their own, without those a message outside asked for", () => {
@@ -166,6 +166,7 @@ describe("SourceRows", () => {
     const rows = rowsOf(messages, ["m4"]);
 
     expect([rows.lastShownWhere(() => false), rows.lastShownWhere(t => t === "m2"), rows.lastShownWhere(() => true)]).toEqual(["m2", "m1", undefined]);
+    expect([rows.lastShownWhere(() => false, 2), rows.lastShownWhere(() => false, 0)]).toEqual(["m1", undefined]);
   });
 
   it("opens a line as the setting says until the person opens or closes it", () => {

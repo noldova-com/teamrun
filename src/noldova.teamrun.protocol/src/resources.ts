@@ -237,6 +237,7 @@ export class Resources {
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly wakeReminderTask: string = "reminder";
+  public static readonly wakeUnreachedTask: string = "unreached";
   public static readonly endingField: string = "ending";
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
@@ -391,6 +392,7 @@ export class Resources {
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;
 
   public static readonly kindField: string = "kind";
+  public static readonly targetField: string = "target";
   public static readonly idField: string = "id";
   public static readonly versionField: string = "version";
   public static readonly foundField: string = "found";

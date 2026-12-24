@@ -107,6 +107,7 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ConversationActions } from "../../services/conversation-actions";
+import { EngineResync } from "../../services/engine-resync";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { LightRowsService } from "../../services/light-rows.service";
@@ -116,6 +117,7 @@ import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
+import { RestorableBackup } from "../../services/restorable-backup";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
 import { AloneImageDirective } from "../alone-image.directive";
 import { CutNamesDirective } from "../cut-names.directive";
@@ -177,7 +179,13 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private readonly stepFrame: WritableSignal<number> = signal(0);
   private readonly stepReveal: TitleReveal = new TitleReveal(() => this.stepFrame.update(t => t + 1));
   private readonly shownSteps: Set<string> = new Set();
+  private readonly backup: RestorableBackup = new RestorableBackup(this.context);
+  private readonly isDamaged: Signal<boolean> = computed(() => this.message().details.some(t => this.formatter.offersRestore(t)));
+  protected readonly hasBackup: WritableSignal<boolean> = signal(false);
+  protected readonly restoreProblem: WritableSignal<string | null> = signal(null);
+  protected readonly isRestoreByKey: WritableSignal<boolean> = signal(false);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private backupSearches: number = 0;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
   private focusingApprovalId: string | null = null;
@@ -333,8 +341,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const movable = FormatterService.isMovable(detail);
     return movable ? step.sequence : null;
   });
-  protected readonly activityLabel: Signal<string> = computed(() =>
-    this.labelOf(this.lineHead(), this.lineFollowers(), this.formatter.liveOf(this.lineHead(), this.lineFollowers())));
+  protected readonly activityLabel: Signal<string> = computed(() => this.labelOf(this.lineHead(), this.lineFollowers(), this.groupLive()));
   protected readonly endNotes: Signal<readonly string[]> = computed(() =>
     this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
@@ -571,6 +578,12 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       this.stepFrame.update(t => t + 1);
     });
     effect(() => this.letGoOfEarlierReplies());
+    effect(onCleanup => {
+      if (!this.isDamaged())
+        return;
+      onCleanup(EngineResync.on(this.context, () => void this.findBackupAsync()));
+      void this.findBackupAsync();
+    });
     effect(() => {
       this.hasStepLine();
       this.isGroupActive();
@@ -863,6 +876,25 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return this.store.loaded() && !Object.isNull(segment.detail) && this.formatter.offersSignIn(segment.detail) && provider?.authStatus !== AuthStatus.LoggedIn;
   }
 
+  protected offersRestore(segment: ReplySegment): boolean {
+    return !Object.isNull(segment.detail) && this.formatter.offersRestore(segment.detail);
+  }
+
+  protected async restoreBackup(press: MouseEvent): Promise<void> {
+    this.restoreProblem.set(null);
+    this.isRestoreByKey.set(press.detail === 0);
+    try {
+      if (await this.backup.askAsync())
+        return;
+      this.hasBackup.set(false);
+      this.restoreProblem.set(Resources.backupGoneText);
+    }
+    catch (error) {
+      this.restoreProblem.set(error instanceof Error ? error.message : String(error));
+    }
+    afterNextRender(() => this.host.querySelectorAll<HTMLElement>(Resources.restoreProblemSelector).forEach(t => t.focus()), { injector: this.injector });
+  }
+
   protected showProviders(): void {
     this.store.openProviders();
   }
@@ -903,6 +935,16 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private movesCommandsOf(message: Message): boolean {
     const kind = this.store.kinds().find(t => t.id === message.provenance?.requested.kind);
     return kind?.abilities?.cellOf(ProviderAbility.MoveCommand).answer === AbilityAnswer.Works;
+  }
+
+  private async findBackupAsync(): Promise<void> {
+    const search = ++this.backupSearches;
+    const isFound = await this.backup.existsAsync().catch(() => false);
+    if (search !== this.backupSearches)
+      return;
+    this.hasBackup.set(isFound);
+    if (isFound)
+      this.restoreProblem.set(null);
   }
 
   private async showInFolderAsync(path: string, name: string = ReplyLinksService.nameOf(path), isAttachment: boolean = false): Promise<void> {
@@ -975,13 +1017,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       const card = Object.isUndefined(nextId) ? null : this.host.querySelector<HTMLElement>(`[${Resources.approvalIdAttribute}="${nextId}"]`);
       (card?.querySelector<HTMLElement>(Resources.questionControlSelector) ?? card ?? this.host.closest<HTMLElement>(Resources.replyArticleSelector))?.focus();
     }, { injector: this.injector });
-  }
-
-  private letGoOfEarlierReplies(): void {
-    this.lineCarrier();
-    this.lineRow();
-    this.groupLive();
-    this.liveCall();
   }
 
   private loadNewChanges(): void {

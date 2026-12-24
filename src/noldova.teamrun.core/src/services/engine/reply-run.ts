@@ -101,6 +101,7 @@ import type { ReplyEvidence } from "../../models/reply-evidence.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
+import { DatabaseDamage } from "../messages/database-damage.js";
 import { KnownDrives } from "../projects/known-drives.js";
 import { ProviderUseGate } from "../provider-kinds/provider-use-gate.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -366,7 +367,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         if (this.run.isCancelled)
           await this.completeAsync(new TurnResult(TurnOutcome.Interrupted, null, this.provenance.observed, null));
         else if (!await this.yieldToUpdateAsync(Resources.formatFailureKind(error)))
-          await this.failAsync(Resources.formatTurnFailed(ReplyRun.describe(error)), Resources.formatFailureKind(error));
+          await this.failOnErrorAsync(error);
       }
     }
     finally {
@@ -417,7 +418,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         if (this.run.isCancelled)
           await this.completeAsync(new TurnResult(TurnOutcome.Interrupted, null, this.provenance.observed, null));
         else if (!await this.yieldToUpdateAsync(Resources.formatFailureKind(error)))
-          await this.failAsync(Resources.formatTurnFailed(ReplyRun.describe(error)), Resources.formatFailureKind(error));
+          await this.failOnErrorAsync(error);
       }
     }
     finally {
@@ -1634,6 +1635,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const plan = new ReplyPlan([], null, answer?.text ?? null);
     if (!Object.isNull(plan.title))
       await this.appendDetailAsync(DetailKind.Plan, plan.title, plan.toJson());
+  }
+
+  private failOnErrorAsync(error: unknown): Promise<void> {
+    const text = ReplyRun.describe(error);
+    return this.failAsync(DatabaseDamage.isDamage(error) ? text : Resources.formatTurnFailed(text), Resources.formatFailureKind(error), DatabaseDamage.payloadOf(error));
   }
 
   private async failAsync(text: string, kind: string, payload: JsonValue = null): Promise<void> {

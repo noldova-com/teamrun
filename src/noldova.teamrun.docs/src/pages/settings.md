@@ -72,9 +72,9 @@ Each switch changes how replies show, in every chat at once, a running reply inc
   With **Show only a reply's last text** on, every finished reply shows only its last text that isn't one of them, and no text when all of its texts are, whichever message it answers.
   When it ran steps but wrote nothing else, only its steps and its name row show.
   With that setting off, a reply to your own message always keeps its text.
-  When nothing but thinking came before it, a reply to a message from another chat becomes a [check on that message's line](messages.md#several-messages-from-other-chats), as a reply with no text always does.
+  When nothing but thinking came before it, a reply to a message from another chat stays in [that message's line](messages.md#several-messages-from-other-chats) without a row, as a reply with no text always does.
   On a line of several messages, or of a finished sub-agent or background task, every finished reply with no last text, or with one of these, counts as empty, whether or not it ran steps or thought.
-  The line has one check for all of them, and selecting it opens the line with each in its place, after its steps.
+  The opened line has no row for them.
 - **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
   At 0, every message shows its own.
 - **Questions from other chats**, 3 by default, from 1 to 100, sets how many [flags](messages.md#flags-for-you) that a chat's teammates raised in other chats show above its message box before **Show more**.
@@ -294,6 +294,8 @@ See [What each provider can do](provider-features.md).
   See [Search from the address field](browser.md#search-from-the-address-field).
 - **Ask where to save each file**, off by default, asks for a place each time you download a file in the browser, instead of using your system's downloads folder.
   See [Download a file](browser.md#download-a-file).
+- **Save history**, on by default, keeps the pages you visit in the browser's tabs of your own, for 90 days and on this computer only; turning it off keeps what is already saved.
+  See [Find a page you visited](browser.md#find-a-page-you-visited).
 - **Block ads and trackers**, on by default, blocks them on the sites you and your teammates open in the app's browser.
   **Run scriptlets on pages** and **Don't block on these sites** go with it, and the **Filter lists** page shows and updates the lists it uses.
   See [Ads and trackers](browser.md#ads-and-trackers).

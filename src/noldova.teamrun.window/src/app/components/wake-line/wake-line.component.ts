@@ -78,7 +78,7 @@ export class WakeLineComponent {
   });
   protected readonly replyReferences: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.replyFolder, this.replyFileReferences);
   protected readonly taskRows: Signal<readonly WakeTaskRow[]> = computed(() => this.received().tasks.map((t, index) => {
-    const label = Resources.formatTaskWakeLabel(t.kind, this.times.wakeTaskName(t, this.message().createdAt), t.ending);
+    const label = Resources.formatTaskWakeLabel(t.kind, this.times.wakeTaskName(t, this.message().createdAt), t.ending, t.teammateName);
     const call = t.kind !== ProtocolResources.wakeCommandTask || Object.isNull(t.text) ? null
       : new ToolCall(`${this.message().id}:${index}`, label, ToolCallKind.RunCommand, ToolCallStatus.Succeeded, { output: t.text });
     return new WakeTaskRow(t, label, call);
