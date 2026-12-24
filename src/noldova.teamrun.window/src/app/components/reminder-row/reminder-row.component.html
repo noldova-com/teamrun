@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
       <span class="reminder-due">{{ due() }}</span>
     </button>
     <button type="button" nol-icon-button class="reminder-cancel" [icon]="resources.closeIcon" [label]="resources.formatCancelReminder(reminder().text)"
-      [nolTooltip]="resources.cancelLabel" [disabled]="isCancelling()" (click)="cancelled.emit()"></button>
+      [nolTooltip]="resources.cancelLabel" [attr.aria-disabled]="isCancelling() ? 'true' : null" (click)="cancel()"></button>
   </div>
   <div class="reminder-body" role="region" [id]="id" [attr.aria-label]="resources.reminderTextLabel" [hidden]="!isOpen()">
     <p class="reminder-text">{{ reminder().text }}</p>

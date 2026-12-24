@@ -20,6 +20,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { ReminderStoreService } from "../../../../src/app/services/reminder-store.service";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -40,6 +41,7 @@ describe("BackgroundTasksViewComponent's reminders", () => {
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const texts = (selector: string): string[] => [...element().querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
   const button = (selector: string): HTMLButtonElement => Required.of(element().querySelector<HTMLButtonElement>(selector));
+  const crosses = (): boolean[] => [...element().querySelectorAll(".reminder-cancel")].map(t => t.getAttribute("aria-disabled") === "true");
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -125,7 +127,6 @@ describe("BackgroundTasksViewComponent's reminders", () => {
     await Wait.until(() => expect(texts(".reminder-title")).toHaveLength(2));
     const names = texts(".reminder-title");
     const count = (): string[] => texts(".tasks-reminders .tasks-count");
-    const crosses = (): boolean[] => [...element().querySelectorAll<HTMLButtonElement>(".reminder-cancel")].map(t => t.disabled);
     element().dispatchEvent(new PointerEvent("pointerenter"));
 
     button(".reminder-cancel").click();
@@ -144,6 +145,45 @@ describe("BackgroundTasksViewComponent's reminders", () => {
     await Wait.until(() => expect([texts(".reminder-title"), texts(".tasks-empty")]).toEqual([[], ["No background tasks in this chat."]]));
   });
 
+  it("keeps the focus on a pressed cross until its row goes, also when the pointer rests over the panel or the answer takes a while", async () => {
+    const answer = new DeferredResponse();
+    context.answer(MethodName.ReminderCancel, () => answer.promise);
+    await createAsync();
+    await Wait.until(() => expect(texts(".reminder-title")).toHaveLength(2));
+    const cancel = button(".reminder-cancel");
+    element().dispatchEvent(new PointerEvent("pointerenter"));
+
+    cancel.focus();
+    cancel.click();
+    await settle();
+    expect([crosses(), document.activeElement === cancel]).toEqual([[true, false], true]);
+    answer.resolve(new ChatRemindersPayload(chatId, reminders.slice(1)).toJson());
+    await Wait.until(() => expect(texts(".tasks-reminders .tasks-count")).toEqual(["1"]));
+    await settle();
+    expect([crosses(), document.activeElement === cancel]).toEqual([[true, false], true]);
+
+    element().dispatchEvent(new PointerEvent("pointerleave"));
+    await Wait.until(() => expect(texts(".reminder-title")).toEqual(["Check the new version"]));
+    await settle();
+    expect(document.activeElement).toBe(button(".reminder-toggle"));
+  });
+
+  it("moves the focus to the next reminder once a late answer takes the cancelled one away", async () => {
+    const answer = new DeferredResponse();
+    context.answer(MethodName.ReminderCancel, () => answer.promise);
+    await createAsync();
+    await Wait.until(() => expect(texts(".reminder-title")).toHaveLength(2));
+
+    button(".reminder-cancel").focus();
+    button(".reminder-cancel").click();
+    await settle();
+    answer.resolve(new ChatRemindersPayload(chatId, reminders.slice(1)).toJson());
+
+    await Wait.until(() => expect(texts(".reminder-title")).toEqual(["Check the new version"]));
+    await settle();
+    expect(document.activeElement).toBe(button(".reminder-toggle"));
+  });
+
   it("keeps a reminder it couldn't cancel and says why under it", async () => {
     context.fail(MethodName.ReminderCancel, "The disk is full.");
     await createAsync();
@@ -152,7 +192,7 @@ describe("BackgroundTasksViewComponent's reminders", () => {
     button(".reminder-cancel").click();
 
     await Wait.until(() => expect(texts(".reminder-error")).toEqual(["The disk is full."]));
-    expect([texts(".reminder-title"), button(".reminder-cancel").disabled]).toEqual([["Look at the checks again.\nTell me when they pass.", "Check the new version"], false]);
+    expect([texts(".reminder-title"), crosses()]).toEqual([["Look at the checks again.\nTell me when they pass.", "Check the new version"], [false, false]]);
   });
 
   it("names a teammate's reminder by its name and leaves out one whose teammate is gone", async () => {

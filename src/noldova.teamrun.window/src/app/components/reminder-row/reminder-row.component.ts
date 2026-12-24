@@ -46,4 +46,9 @@ export class ReminderRowComponent {
     this.toggled.emit();
     this.isOpen.update(t => !t);
   }
+
+  protected cancel(): void {
+    if (!this.isCancelling())
+      this.cancelled.emit();
+  }
 }

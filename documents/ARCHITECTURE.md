@@ -636,7 +636,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The view lists the background tasks of the chat shown in the middle area, and says No chat open while no chat is shown there, even while one stays selected; the tasks are the commands a provider runs on in the background, in two groups: Running, first started first, which shows only while tasks run, then Finished, newest ended first, which starts folded, shows ten and has Show more at its end.
   Between them, Reminders lists the chat's reminders that wait, the next one first, while there are any: `ReminderStoreService` reads them with `ReminderList` and follows `RemindersChanged`.
   A row shows the start of the text, the teammate, or the provider for the chat's default, and the time, with its day when it isn't today; it opens to the whole text and how often it repeats, in words when its schedule is even.
-  Its Cancel sends `ReminderCancel` without a question, and the focus goes to the next row.
+  Its Cancel sends `ReminderCancel` without a question.
+  The cross is off with `aria-disabled`, so it keeps the focus until its row goes, and then the focus goes to the next row.
   The three groups share one heading, `TaskGroupHeaderComponent`, which folds its group and always shows its count.
   `TaskGroupFoldsService` keeps which of Running and Reminders is folded, in the window's local storage, so it's the same in every chat and window and after a restart; Finished starts folded each time.
   A folded group is one row of the list: the next group's heading stands as close below it as rows do, and farther only below an open group.
