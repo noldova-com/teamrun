@@ -148,7 +148,7 @@ No command answers a permission request: only you do, in the window.
 |---|---|
 | `list-projects` | Lists projects, with their id, name and folder. |
 | `open-folder` | Opens a folder as a project, or gives the project it already is. `~` is your home folder. |
-| `forget-project` | Forgets a project and deletes its chats and messages. The files stay. |
+| `forget-project` | Forgets a project and deletes its chats, messages and checkpoints. The files in the folder stay. |
 
 ```sh
 teamrun teamrun open-folder ~/work/site

@@ -91,6 +91,7 @@ Under the pull requests, each of the shown chat's repositories shows its uncommi
 Changes without counted lines, such as only pictures, show no line numbers.
 Without the Git or GitHub module, or signed out of GitHub, the view says so.
 When a read fails, it says which, beside the pull requests it could read, with **Try again**, which reads only that again.
+When GitHub doesn't show a repository to your sign-in, such as a private one your account can't open, the view says so.
 A folded group shows its counts once all of its pull requests are read.
 The view reads nothing while it is hidden, and after you sign in with another account it shows only what that account can read.
 
@@ -124,6 +125,7 @@ The card names the module and the tool, the teammate and its chat, such as `Git 
 A link to a GitHub issue or pull request in a message, yours or a teammate's, shows as a chip with GitHub's mark.
 The same chip appears in a message from another chat, a sub-agent's result or a thought in the **Activity** panel.
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.
+A message that is only a link to an issue or a pull request shows that card under it, once TeamRun has read the item.
 A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip too: a run's card shows its workflow, conclusion, duration, branch and commit, and a commit's its message, author and lines changed.
 
 - `owner/repository#123` counts too.
