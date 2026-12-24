@@ -26,6 +26,7 @@ import {
   DeleteFolderOutcome,
   type DeleteFolderRequest,
   DeleteFolderResult,
+  type FolderUsage,
   type ListRequest,
   PathKind,
   PreviewOutcome,
@@ -41,18 +42,20 @@ import {
   type RestoreRequest,
   RestoreResult,
   RestoreStep,
+  StorageList,
   UnreadReason
 } from "@noldova/checkpoints.protocol";
 import { Assert } from "@noldova/context.testing";
-import type { ICheckpointsService } from "@noldova/teamrun.core";
+import type { ICheckpointStorage, ICheckpointsService } from "@noldova/teamrun.core";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 
-export class FakeCheckpoints implements ICheckpointsService {
+export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage {
   private static readonly REPOSITORY_FOLDER: string = ".git";
   private static readonly STATE: string = "0".repeat(64);
   private static readonly CONTENT_LIMIT: number = 1024 * 1024 * 1024;
 
+  public readonly stored: FolderUsage[] = [];
   public readonly captures: CaptureRequest[] = [];
   public readonly compares: CompareRequest[] = [];
   public readonly reads: ReadRequest[] = [];
@@ -226,6 +229,10 @@ export class FakeCheckpoints implements ICheckpointsService {
     if (!Object.isNull(this.listError))
       return Promise.reject(this.listError);
     return Promise.resolve(new CheckpointList(this.folders.get(request.folder.identity) ?? []));
+  }
+
+  public storageAsync(): Promise<StorageList> {
+    return Promise.resolve(new StorageList(this.stored));
   }
 
   public deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> {

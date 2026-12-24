@@ -1,0 +1,47 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+
+export class UsedFolders {
+  public readonly paths: readonly string[];
+
+  private constructor(paths: readonly string[]) {
+    this.paths = paths;
+  }
+
+  public static async readAsync(context: DatabaseContext): Promise<UsedFolders | null> {
+    const connection = context.database.connection;
+    if ((await connection.queryAsync(new SqlQuery(Resources.selectUnreadableFolders))).length > 0)
+      return null;
+    return new UsedFolders((await connection.queryAsync(new SqlQuery(Resources.selectUsedFolders))).map(t => t.readString(Resources.pathColumn)));
+  }
+
+  public async namesInAsync(root: string): Promise<ReadonlySet<string>> {
+    const names = new Set<string>();
+    for (const base of new Set([root, await UsedFolders.realOfAsync(root)]))
+      for (const path of this.paths)
+        for (const place of new Set([path, await UsedFolders.realOfAsync(path)])) {
+          const inside = relative(base, place);
+          if (!isAbsolute(inside))
+            names.add(inside.split(sep, 1).join(String.empty).toLowerCase());
+        }
+    return names;
+  }
+
+  private static async realOfAsync(path: string): Promise<string> {
+    return await realpath(path).catch(() => path);
+  }
+}

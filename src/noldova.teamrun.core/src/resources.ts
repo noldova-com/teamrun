@@ -11,7 +11,7 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
-  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+  type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -1110,6 +1110,7 @@ export class Resources {
   public static readonly attachmentLinkRootPattern: RegExp = /^(?:[A-Za-z]:)?[/\\]$/u;
   public static readonly maximumAttachmentLinks: number = 40;
   public static readonly attachmentPathSeparatorsPattern: RegExp = /[/\\]/u;
+  public static readonly attachmentFolderPattern: RegExp = /^.*[/\\]/su;
   public static readonly linkedNetworkPathPattern: RegExp = /^[/\\]{2}/u;
   public static readonly localDevicePathPattern: RegExp = /^\\\\[?.]\\(?:[a-z]:|Volume\{[^\\]*\})(?:\\|$)/iu;
   public static readonly deviceSharePrefixPattern: RegExp = /^\\\\[?.]\\UNC\\/iu;
@@ -1166,6 +1167,10 @@ export class Resources {
   public static readonly selectWaitingPaths: string =
     `SELECT w.chatId AS chatId, w.id AS id, ${Resources.formatStoredPath("a")} AS path FROM json_each(?) c CROSS JOIN waitingMessages w ON w.chatId = c.value `
     + `CROSS JOIN json_each(${Resources.formatStoredJson("w")}, '$.message.attachments') a WHERE typeof(${Resources.formatStoredPath("a")}) = 'text'`;
+  public static readonly selectUnreadableAttachments: string =
+    "SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM messageFacts f CROSS JOIN messages m ON m.id = f.messageId WHERE f.hasAttachments = 1 "
+    + `AND iif(json_valid(m.json), EXISTS (SELECT 1 FROM ${Resources.formatStoredAttachments("m")} a WHERE typeof(${Resources.formatStoredPath("a")}) <> 'text'), 1)) `
+    + "OR EXISTS (SELECT 1 FROM messages m WHERE NOT EXISTS (SELECT 1 FROM messageFacts f WHERE f.messageId = m.id))";
   public static readonly selectMessageAttachment: string =
     `SELECT a.value AS json FROM messages m, ${Resources.formatStoredAttachments("m")} a `
     + `WHERE m.chatId = ? AND ${Resources.formatStoredPath("a")} = ? LIMIT 1`;
@@ -2190,11 +2195,26 @@ export class Resources {
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";
   public static readonly chatDetachChange: string = "detach its folder";
-  public static readonly chatScratchCleanChange: string = "move its scratch files to the Trash";
+  public static readonly chatScratchCleanChange: string = `move its scratch files to the ${ProtocolResources.trashNameOf(process.platform)}`;
   public static readonly scratchInUse: string = "A reply is using this chat's scratch folder. Wait for it to end or stop it, then try again.";
-  public static readonly scratchTrashUnavailable: string = "This app can't move files to the Trash.";
+  public static readonly scratchTrashUnavailable: string = `This app can't move files to the ${ProtocolResources.trashNameOf(process.platform)}.`;
   public static readonly scratchNameInvalid: string = "The name isn't that of a file or folder in the chat's scratch folder.";
   public static readonly scratchReadsAtOnce: number = 256;
+  public static readonly pagesDirectoryName: string = "pages";
+  public static readonly unusedFilesFolders: Readonly<Record<UnusedFilesKind, string>> = {
+    [UnusedFilesKind.Attachments]: Resources.attachmentsDirectoryName,
+    [UnusedFilesKind.ChatFolders]: Resources.chatsDirectoryName,
+    [UnusedFilesKind.Scratch]: Resources.scratchDirectoryName,
+    [UnusedFilesKind.Pages]: Resources.pagesDirectoryName
+  };
+  public static readonly selectChatIds: string = "SELECT id FROM chats";
+  public static readonly selectProjectIds: string = "SELECT id FROM projects";
+  public static readonly selectUnreadableFolders: string = "SELECT 1 AS found FROM chats WHERE NOT json_valid(json) "
+    + "UNION ALL SELECT 1 AS found FROM organizations WHERE NOT json_valid(json) LIMIT 1";
+  public static readonly selectUsedFolders: string = "SELECT path FROM (SELECT rootPath AS path FROM projects "
+    + `UNION SELECT json_extract(${Resources.formatStoredJson("c")}, '$.attachedFolder') FROM chats c `
+    + `UNION SELECT f.value FROM chats c CROSS JOIN json_each(${Resources.formatStoredJson("c")}, '$.extraFolders') f `
+    + `UNION SELECT json_extract(${Resources.formatStoredJson("o")}, '$.folder') FROM organizations o) WHERE typeof(path) = 'text' AND path <> ''`;
   public static readonly scratchSizeKeptTime: number = 60_000;
   public static readonly scratchStuckTime: number = 30_000;
   public static readonly scratchCountStuck: string = "Counting a folder stopped, since its disk didn't answer for 30 seconds.";
@@ -3339,6 +3359,10 @@ export class Resources {
 
   public static formatLateRestoreEnded(chatId: string, outcome: string): string {
     return `The restore of the chat ${chatId} that outlived its deadline ended: ${outcome}.`;
+  }
+
+  public static formatUnusedItemNotMoved(folder: string, reason: string): string {
+    return `An item without a chat in the folder "${folder}" wasn't moved to the Trash: ${reason}.`;
   }
 
   public static formatScratchItemNotMoved(chatId: string, reason: string): string {

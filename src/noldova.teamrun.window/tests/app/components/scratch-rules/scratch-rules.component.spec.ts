@@ -141,7 +141,7 @@ describe("ScratchRulesComponent", () => {
     expect(chat.ran).toEqual([["c1", "c2"]]);
     expect(context.parametersOf(MethodName.ScratchRulesRun)).toEqual(new ScratchRulesRunParams([...chat.planned]
       .map(t => new ChatScratchSize(t[0], t[1], ScratchChat.usedAt))).toJson());
-    expect(announce).toHaveBeenCalledWith("Moved 9 GB from 2 chats to the Trash.", AnnouncementPoliteness.Polite);
+    expect(announce).toHaveBeenCalledWith(`Moved 9 GB from 2 chats to the ${Resources.trashName}.`, AnnouncementPoliteness.Polite);
     expect(errorText()).toBeUndefined();
   });
 

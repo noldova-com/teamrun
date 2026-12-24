@@ -70,6 +70,8 @@ export type { IBranchPushesService } from "../interfaces/i-branch-pushes.service
 export type { IChatScratchService } from "../interfaces/i-chat-scratch.service.js";
 export type { IScratchRulesService } from "../interfaces/i-scratch-rules.service.js";
 export type { IScratchTrash } from "../interfaces/i-scratch-trash.js";
+export type { ICheckpointStorage } from "../interfaces/i-checkpoint-storage.js";
+export type { IUnusedFilesService } from "../interfaces/i-unused-files.service.js";
 export { OwedRemovalKind } from "../enums/owed-removal-kind.js";
 export { ScratchTrashOutcome } from "../enums/scratch-trash-outcome.js";
 export type { IPushRemotes } from "../interfaces/i-push-remotes.js";
@@ -301,7 +303,9 @@ export { ChatScratchFolders } from "../services/chats/chat-scratch-folders.js";
 export { ChatScratchService } from "../services/chats/chat-scratch.service.js";
 export { ScratchActivity } from "../services/chats/scratch-activity.js";
 export { ScratchRulesService } from "../services/chats/scratch-rules.service.js";
+export { CountedFiles } from "../models/counted-files.js";
 export { ScratchMeter } from "../services/chats/scratch-meter.js";
+export { UnusedFilesService } from "../services/chats/unused-files.service.js";
 export { ChatsService } from "../services/chats/chats.service.js";
 export { DatabaseContext } from "../services/database-context.js";
 export { RequestDispatcher } from "../services/dispatch/request-dispatcher.js";

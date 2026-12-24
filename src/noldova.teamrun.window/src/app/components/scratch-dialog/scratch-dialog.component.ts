@@ -11,18 +11,19 @@ import { Component, DestroyRef, type InputSignal, type OutputEmitterRef, type Si
 
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import type { ChatScratch } from "@noldova/teamrun.protocol";
+import type { ChatScratch, UnusedFilesKind } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, DialogService, DialogSize,
   FieldMessageComponent, FieldMessageKind, FileBadgeComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { ConfirmRequest } from "../../models/confirm-request";
+import type { IScratchContents } from "../../interfaces/i-scratch-contents";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import { ScratchRow } from "../../models/scratch-row";
+import { ChatScratchContents } from "../../services/chat-scratch-contents";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
-import { ScratchFolders } from "../../services/scratch-folders";
 import { TimeFormatService } from "../../services/time-format.service";
+import { UnusedFilesContents } from "../../services/unused-files-contents";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 
 @Component({
@@ -41,9 +42,14 @@ export class ScratchDialogComponent {
 
   public readonly context: InputSignal<IWindowPartContext> = input.required<IWindowPartContext>();
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
-  public readonly conversationId: InputSignal<string> = input.required<string>();
+  public readonly conversationId: InputSignal<string> = input(String.empty);
+  public readonly unusedKind: InputSignal<UnusedFilesKind | null> = input<UnusedFilesKind | null>(null);
   public readonly closed: OutputEmitterRef<void> = output<void>();
 
+  protected readonly contents: Signal<IScratchContents> = computed(() => {
+    const kind = this.unusedKind();
+    return Object.isNull(kind) ? new ChatScratchContents(this.context(), this.conversationId()) : new UnusedFilesContents(this.context(), kind);
+  });
   protected readonly scratch: WritableSignal<ChatScratch | null> = signal(null);
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly isMoving: WritableSignal<boolean> = signal(false);
@@ -85,7 +91,7 @@ export class ScratchDialogComponent {
       this.reading.abort();
     });
     effect(() => {
-      this.context();
+      this.contents();
       if (this.isReplying() && !Object.isNull(untracked(this.scratch)))
         return;
       untracked(() => {
@@ -153,12 +159,8 @@ export class ScratchDialogComponent {
   }
 
   protected move(rows: readonly ScratchRow[]): void {
-    const isAll = rows.length === this.rows().length;
-    const size = rows.some(t => Object.isNull(t.size)) ? null : Resources.formatFileSize(ScratchRow.sizeOf(rows));
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-confirm");
-    dialog.componentRef?.setInput("request", new ConfirmRequest(isAll ? Resources.scratchMoveAllTitle : Resources.formatScratchMoveTitle(rows.length),
-      isAll ? Resources.formatScratchMoveAllText(rows.length, size) : Resources.formatScratchMoveText(rows.map(t => t.label), size),
-      Resources.scratchMoveConfirmLabel));
+    dialog.componentRef?.setInput("request", this.contents().questionOf(rows, rows.length === this.rows().length));
     dialog.componentInstance?.answered.subscribe(confirmed => {
       dialog.close();
       if (confirmed)
@@ -171,7 +173,7 @@ export class ScratchDialogComponent {
     this.error.set(null);
     this.refused.set(new Set());
     try {
-      const result = await new ScratchFolders(this.context()).cleanAsync(this.conversationId(), names);
+      const result = await this.contents().cleanAsync(names);
       this.refused.set(new Set(result.refused));
       this.picked.set(new Set(result.refused));
       if (result.refused.length > 0)
@@ -202,7 +204,7 @@ export class ScratchDialogComponent {
     const reading = new AbortController();
     this.reading = reading;
     try {
-      const scratch = await new ScratchFolders(this.context()).readAsync(this.conversationId(), reading.signal);
+      const scratch = await this.contents().readAsync(reading.signal);
       reading.signal.throwIfAborted();
       const names = new Set(scratch.items.map(t => t.name));
       this.counted.update(t => new Map([...t].filter(u => names.has(u[0]))));
@@ -223,12 +225,11 @@ export class ScratchDialogComponent {
     if (this.isCountRunning)
       return;
     this.isCountRunning = true;
-    const folders = new ScratchFolders(this.context());
     for (let name = this.nextToCount(); !Object.isNull(name); name = this.nextToCount()) {
       const counting = name;
       this.outdated.delete(counting);
       try {
-        const size = await folders.measureAsync(this.conversationId(), counting, this.leaving.signal);
+        const size = await this.contents().measureAsync(counting, this.leaving.signal);
         this.counted.update(t => new Map(t).set(counting, size));
       }
       catch (error) {

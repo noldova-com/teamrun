@@ -66,6 +66,9 @@ export class MethodNameTests {
     Assert.areEqual("ScratchRulesSave", MethodName.ScratchRulesSave);
     Assert.areEqual("ScratchRulesPlan", MethodName.ScratchRulesPlan);
     Assert.areEqual("ScratchRulesRun", MethodName.ScratchRulesRun);
+    Assert.areEqual("UnusedFilesRead", MethodName.UnusedFilesRead);
+    Assert.areEqual("UnusedFilesClean", MethodName.UnusedFilesClean);
+    Assert.areEqual("UnusedCheckpointsList", MethodName.UnusedCheckpointsList);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);

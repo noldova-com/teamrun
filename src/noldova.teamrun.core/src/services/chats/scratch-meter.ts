@@ -15,6 +15,7 @@ import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { CountedFiles } from "../../models/counted-files.js";
 import { Resources } from "../../resources.js";
 import { NodeTimer } from "../node-timer.js";
 
@@ -28,6 +29,10 @@ export class ScratchMeter {
   }
 
   public async measureAsync(path: string, signal?: AbortSignal): Promise<number> {
+    return (await this.countFilesAsync(path, signal)).size;
+  }
+
+  public async countFilesAsync(path: string, signal?: AbortSignal): Promise<CountedFiles> {
     const { promise, resolve } = Promise.withResolvers<void>();
     const before = this.last;
     this.last = promise;
@@ -94,13 +99,16 @@ export class ScratchMeter {
     throw new ServiceException(ErrorCode.Unavailable, Resources.scratchCountStuck, []);
   }
 
-  private async countAsync(path: string, signal: AbortSignal): Promise<number> {
+  private async countAsync(path: string, signal: AbortSignal): Promise<CountedFiles> {
     const root = await ScratchMeter.statAsync(path);
     if (Object.isNull(root))
-      return 0;
+      return new CountedFiles(0, 0, 0, 0);
     if (!root.isDirectory())
-      return root.size;
+      return new CountedFiles(root.size, 1, root.mtimeMs, ScratchMeter.touchOf(root));
     let size = 0;
+    let files = 0;
+    let changedAt = 0;
+    let touchedAt = ScratchMeter.touchOf(root);
     const folders = [path];
     for (let folder = folders.pop(); !Object.isUndefined(folder); folder = folders.pop()) {
       const current = folder;
@@ -112,14 +120,22 @@ export class ScratchMeter {
           const stats = await ScratchMeter.statAsync(item);
           if (Object.isNull(stats))
             return;
-          if (!stats.isDirectory())
+          touchedAt = Math.max(touchedAt, ScratchMeter.touchOf(stats));
+          if (!stats.isDirectory()) {
             size += stats.size;
+            files++;
+            changedAt = Math.max(changedAt, stats.mtimeMs);
+          }
           else if (stats.dev === root.dev)
             folders.push(item);
         }));
       });
     }
-    return size;
+    return new CountedFiles(size, files, changedAt, touchedAt);
+  }
+
+  private static touchOf(stats: Stats): number {
+    return Math.max(stats.mtimeMs, stats.ctimeMs);
   }
 
   private static isSystemError(error: unknown): boolean {

@@ -25,6 +25,12 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheTrashAsTheSystemDoes(): void {
+    Assert.areEqual("Recycle Bin,Recycle Bin,Trash,Trash,Trash,Trash",
+      ["win32", "Win32", "darwin", "MacIntel", "linux", "Linux x86_64"].map(t => Resources.trashNameOf(t)).join());
+  }
+
+  @TestMethod
   public namesTheWireFields(): void {
     Assert.areEqual("version", Resources.versionField);
     Assert.areEqual("token", Resources.tokenField);
