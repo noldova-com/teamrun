@@ -416,8 +416,8 @@ export class WorkLines {
   }
 
   private waitingEntry(reply: Message): WaitingEntry {
-    const asked = this.source.held.find(t => t.id === reply.inReplyTo);
-    const [entry, ...others] = (Object.isUndefined(asked) ? [] : this.fromEntries(asked, [reply]))
+    const asked = Object.isNull(reply.inReplyTo) ? null : this.source.find(reply.inReplyTo);
+    const [entry, ...others] = (Object.isNull(asked) ? [] : this.fromEntries(asked, [reply]))
       .map((t, index) => WorkLines.waitingOf(t, index === 0 ? `${reply.id}:waiting` : `${reply.id}:waiting:${index}`));
     return Object.isUndefined(entry)
       ? new WaitingEntry(new WorkEntry(`${reply.id}:waiting`, WorkEntryKind.Note, reply, reply.createdAt, Resources.waitingForTurnLabel, String.empty), reply)
