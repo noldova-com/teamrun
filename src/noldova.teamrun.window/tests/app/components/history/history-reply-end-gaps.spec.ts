@@ -31,6 +31,7 @@ import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { VisibleText } from "../../../fixtures/visible-text.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { ZzProbe } from "../../../fixtures/zz-probe.fixture";
 
 describe("HistoryComponent's gap after a reply's end", () => {
   const url = "https://github.com/octocat/hello-world/pull/42";
@@ -106,8 +107,10 @@ describe("HistoryComponent's gap after a reply's end", () => {
   afterEach(() => {
     SizedChat.paint(TextSizeCase.default);
     withdraw();
+    const at = performance.now();
     feed.release();
     TestBed.resetTestingModule();
+    console.info(`PROBE teardown | ${(performance.now() - at).toFixed(0)}ms`);
   });
 
   const partGap = (size: number): number => 20 * size / 13;
@@ -161,6 +164,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   it.each([...followers.keys()].flatMap(t => GapCase.all.map(u => u.before(t))))(
     "is the same after every card, picture and error as after a text, before $follower, at $width and $size px, with only the last text shown: $isLastTextOnly",
     async ({ follower, width, size, isLastTextOnly }) => {
+      const probe = await ZzProbe.start(`follower ${follower} ${width} ${size} ${isLastTextOnly}`);
       chat(width, size, isLastTextOnly);
       const ends = new Map<string, ReplyEnd>();
       const joins = follower === "a reply to a command that ended" || isLastTextOnly && follower === "the line of work with a reply under it";
@@ -168,24 +172,33 @@ describe("HistoryComponent's gap after a reply's end", () => {
         ends.set(add(end, ends.size + 1), end);
         Required.of(followers.get(follower))(feed, ends.size);
       }
+      await probe.phase("build");
       await feed.own("Go.", 20).openAsync();
+      await probe.phase("open");
       await readyAsync(ends);
+      await probe.phase("ready");
 
       const gap = gapAfter("m1", text);
       ends.delete("m1");
       expectEven(new Map([...ends].filter(([, end]) => textsAfterPictures.includes(end))), gap);
       expectEven(new Map([...ends].filter(([, end]) => !textsAfterPictures.includes(end))), follower === "a note" ? partGap(size) : gap);
+      await probe.phase("measure");
+      probe.end();
     });
 
   for (const end of [text, ...cards, ...others])
     it.each(GapCase.all)(
       `is the same after ${end.name} before the line of a reply that waits, starts and works, and doesn't move as the line opens, at $width and $size px, with only the last text shown: $isLastTextOnly`,
       async ({ width, size, isLastTextOnly }) => {
+        const probe = await ZzProbe.start(`single ${end.name} ${width} ${size} ${isLastTextOnly}`);
         chat(width, size, isLastTextOnly);
         const id = add(end, 1);
         feed.from("Bob", "Hello.", 2);
+        await probe.phase("build");
         await feed.openAsync();
+        await probe.phase("open");
         await readyAsync(new Map([[id, end]]));
+        await probe.phase("ready");
         const gaps = [gapAfter(id, end)];
         for (const moment of running(`m${feed.count() - 1}`)) {
           await feed.putAsync(moment.sequence, moment.origin, moment.details, moment.status, 2);
@@ -193,6 +206,8 @@ describe("HistoryComponent's gap after a reply's end", () => {
         }
         await feed.clickAsync("nol-teamrun-work-line .work-open[aria-expanded=false]");
         gaps.push(gapAfter(id, end));
+        await probe.phase("moments");
+        probe.end();
 
         expect(gaps.filter(t => !(Math.abs(t - partGap(size)) <= rounding))).toEqual([]);
       });
@@ -200,6 +215,7 @@ describe("HistoryComponent's gap after a reply's end", () => {
   it.each(GapCase.all)(
     "is the same before a message sent into the reply as before an ordinary one, at $width and $size px, with only the last text shown: $isLastTextOnly",
     async ({ width, size, isLastTextOnly }) => {
+      const probe = await ZzProbe.start(`steer ${width} ${size} ${isLastTextOnly}`);
       chat(width, size, isLastTextOnly);
       const [plain, ends] = [add(text, 1), new Map<string, ReplyEnd>()];
       for (const end of [text, ...cards, ...others]) {
@@ -207,10 +223,25 @@ describe("HistoryComponent's gap after a reply's end", () => {
         ends.set(id, end);
         feed.steer("Thanks.", ends.size + 1, id);
       }
-      await feed.own("Go.", 40).openAsync();
-      await readyAsync(new Map(ends).set(plain, text));
+      await probe.phase("build");
+      const open = async () => {
+        await feed.own("Go.", 40).openAsync();
+        await probe.phase("open");
+        await readyAsync(new Map(ends).set(plain, text));
+        await probe.phase("ready");
+      };
+      if (size === 13)
+        await ZzProbe.profile(`steer-open-${width}-${isLastTextOnly}`, open);
+      else
+        await open();
 
-      expectEven(ends, gapAfter(plain, text));
+      const measure = async () => expectEven(ends, gapAfter(plain, text));
+      if (width === "360px")
+        await ZzProbe.profile(`steer-measure-${isLastTextOnly}`, measure);
+      else
+        await measure();
+      await probe.phase("measure");
+      probe.end();
     });
 
   for (const end of [text, ...cards])
