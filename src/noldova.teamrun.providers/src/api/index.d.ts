@@ -6124,7 +6124,6 @@ export declare class Resources {
   public static readonly cursorWindowsNodeName: string;
   public static readonly cursorScriptName: string;
   public static readonly cursorVersionsDirectoryName: string;
-  public static readonly cursorVersionPattern: RegExp;
   public static readonly cursorVersion: string;
   public static readonly cursorDownloadBase: string;
   public static readonly cursorArchiveName: string;

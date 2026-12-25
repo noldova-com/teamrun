@@ -11,7 +11,7 @@ import { randomUUID, type UUID } from "node:crypto";
 import type { SDKAssistantMessage, SDKPartialAssistantMessage, SDKUserMessage, SDKUserMessageReplay } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ITimer, type ITurnListener, Resources as CoreResources, SemanticVersion, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
+import { type ITimer, type ITurnListener, Resources as CoreResources, SteerOutcome, type TurnSteer } from "@noldova/teamrun.core";
 import { SteerHold } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -19,6 +19,7 @@ import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { ClaudeMainTool } from "../../models/claude-main-tool.js";
 import type { ClaudeMessageState } from "../../models/claude-message-state.js";
 import { ClaudeSteerFlight } from "../../models/claude-steer-flight.js";
+import { ClaudeVersion } from "../../models/claude-version.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { ClaudePrompt } from "./claude-prompt.js";
@@ -68,7 +69,7 @@ export class ClaudeSteering {
   }
 
   public noteVersion(version: string): void {
-    this.isSupported = SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeSteeringVersion)) >= 0;
+    this.isSupported = ClaudeVersion.isAtLeast(version, Resources.claudeSteeringVersion);
     this.update();
   }
 

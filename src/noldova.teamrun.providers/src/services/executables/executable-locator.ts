@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, extname, join } from "node:path";
 
 import "@noldova/context.core";
-import { ProviderKindVersions } from "@noldova/teamrun.core";
+import { DatedVersion, ProviderKindVersions } from "@noldova/teamrun.core";
 
 import { ExecutableSource } from "../../enums/executable-source.js";
 import { AntigravityRelease } from "../../models/antigravity-release.js";
@@ -289,11 +289,8 @@ export class ExecutableLocator {
       return null;
     const directory = dirname(launcher.path);
     const versions = join(directory, Resources.cursorVersionsDirectoryName);
-    const dated = (t: string): string => t.replace(Resources.cursorVersionPattern,
-      (_, year: string, month: string, day: string, hour: string | undefined, minute: string | undefined, second: string | undefined) =>
-        `${year}${month.padStart(2, "0")}${day.padStart(2, "0")}${hour ?? "00"}${minute ?? "00"}${second ?? "00"}`);
-    const newest = existsSync(versions) ? readdirSync(versions).filter(t => Resources.cursorVersionPattern.test(t))
-      .sort((t, u) => dated(t).localeCompare(dated(u)) || t.localeCompare(u)).at(-1) : undefined;
+    const newest = existsSync(versions) ? readdirSync(versions).map(t => DatedVersion.tryParse(t)).filter(t => !Object.isNull(t))
+      .sort((t, u) => t.compareTo(u)).at(-1)?.text : undefined;
     const folder = existsSync(join(directory, Resources.cursorWindowsNodeName)) || Object.isUndefined(newest) ? directory : join(versions, newest);
     const node = join(folder, Resources.cursorWindowsNodeName);
     const script = join(folder, Resources.cursorScriptName);

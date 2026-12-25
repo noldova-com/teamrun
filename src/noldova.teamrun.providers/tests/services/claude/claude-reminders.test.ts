@@ -61,6 +61,7 @@ export class ClaudeRemindersTests {
 
   @TestMethod
   @TestData("2.1.329", 7)
+  @TestData("no version", 7)
   @TestData("2.1.330", 30)
   public keepsARepeatingReminderForAsLongAsTheVersionThatSetItDoes(version: string, days: number): void {
     const reminders = new ClaudeReminders();
