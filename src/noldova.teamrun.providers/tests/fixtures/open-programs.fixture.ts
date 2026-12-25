@@ -17,6 +17,7 @@ import { Wait } from "./wait.fixture.js";
 
 export class OpenPrograms {
   private static readonly LIMIT: number = 15_000;
+  private static readonly OUTPUT_LIMIT: number = 200;
   private static readonly LIMIT_AFTER_STOPS_TIMED_OUT: number = 1_000;
 
   private readonly closings: Map<Promise<void>, () => string> = new Map();
@@ -28,13 +29,14 @@ export class OpenPrograms {
     this.closingLimit = limit;
   }
 
-  public add(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[]): () => boolean {
+  public add(program: ChildProcess | StartedProcess, executable: string, programArguments: readonly string[], tellsOutput: boolean = false): () => boolean {
     const emitter: EventEmitter = program;
     const closing = new Promise<void>(resolve => {
       emitter.once("close", () => resolve());
     });
     const wasAskedToStop = OpenPrograms.watchStops(program);
-    this.closings.set(closing, () => `${[executable, ...programArguments].join(" ")} (${OpenPrograms.stateOf(program, wasAskedToStop())})`);
+    const written = tellsOutput ? OpenPrograms.watchOutput(program) : (): string => String.empty;
+    this.closings.set(closing, () => `${[executable, ...programArguments].join(" ")} (${OpenPrograms.stateOf(program, wasAskedToStop())}${written()})`);
     void closing.then(() => this.closings.delete(closing));
     return wasAskedToStop;
   }
@@ -69,6 +71,15 @@ export class OpenPrograms {
 
   private describeAll(): string {
     return this.closings.size === 0 ? "none" : [...this.closings.values()].map(t => t()).join("; ");
+  }
+
+  private static watchOutput(program: ChildProcess | StartedProcess): () => string {
+    const added = performance.now();
+    let output = String.empty;
+    program.stdout?.on("data", (chunk: Buffer | string) => {
+      output = `${output}${String(chunk)}`.slice(0, OpenPrograms.OUTPUT_LIMIT);
+    });
+    return () => `, open for ${Math.round(performance.now() - added)} ms, wrote ${output.length === 0 ? "nothing" : JSON.stringify(output)}`;
   }
 
   private static watchStops(program: ChildProcess | StartedProcess): () => boolean {
