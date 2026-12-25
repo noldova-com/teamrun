@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -107,6 +108,13 @@ test.describe("what a hanging start of the app waits for", () => {
     await MachineReporter.writeAsync(file);
 
     expect(readFileSync(file, "utf8").match(/^\d{4}-\d\d-\d\dT[\d:.]+Z\nload averages: /gmu)).toHaveLength(2);
+  });
+
+  test("PROBE stops the real programs at a limit of 2 s", async ({}, testInfo) => {
+    const folder = testInfo.outputPath("hanging-start");
+    await new HangingStart(folder, "ps", "sudo", 2).recordAsync();
+    const left = spawnSync("ps", ["-A", "-o", "pid=,user=,etime=,ucomm="], { encoding: "utf8" }).stdout.split("\n").filter(t => / (log|spindump|perl|sudo)$/u.test(t.trim()));
+    process.stdout.write(`PROBE left after the limit: ${JSON.stringify(left)}\n`);
   });
 
   test("reads the stacks and the system log of a hosted Mac", async ({}, testInfo) => {

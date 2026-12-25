@@ -20,7 +20,7 @@ export class HangingStart {
   public static readonly LOG: string = "system-log.txt";
   public static readonly PROCESSES_HEADER: string = "pid, parent, state, age, processor time, name";
   private static readonly FOLDER: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "_build", "e2e", "hanging-start");
-  private static readonly AFTER: number = 60_000;
+  private static readonly AFTER: number = 300;
   private static readonly LIMIT: number = 85;
   private static readonly MARGIN: number = 5;
   private static readonly SECOND: number = 1_000;
@@ -98,6 +98,7 @@ export class HangingStart {
 
   private async writeAsync(name: string, command: string, args: readonly string[], cut: (text: string) => string): Promise<void> {
     let text: string;
+    const from = Date.now();
     try {
       text = cut(await MachineState.outputAsync(command, args, (this.limit + HangingStart.MARGIN) * HangingStart.SECOND)).slice(-HangingStart.MOST);
     }
@@ -108,5 +109,8 @@ export class HangingStart {
         text = `${text}\nwhat came before:\n${cut(error.output).slice(-HangingStart.MOST)}`;
     }
     writeFileSync(path.join(this.folder, name), `${text}\n`);
+    const lines = text.split("\n");
+    const heads = lines.filter(t => t.startsWith("Process: "));
+    process.stdout.write([`PROBE ${name} ${Date.now() - from} ms, ${text.length} characters, ${lines.length} lines`, ...heads, ...lines.slice(0, 260), "...", ...lines.slice(-60), "PROBE END"].map(t => t.slice(0, 260)).join("\n") + "\n");
   }
 }
