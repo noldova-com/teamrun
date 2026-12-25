@@ -58,6 +58,7 @@ If a group message reached some teammates and failed for others, sending the sam
 ## Talk to one teammate
 
 Choose a teammate under **To**, or click its name on its card: the panel shows that teammate's Organization chat, with its history and its composer, and only that teammate answers.
+That chat's own tab works the same way.
 
 An `@name` you type there is plain text: it calls no one else.
 To bring another teammate in, message it, or a unit, from **To**.

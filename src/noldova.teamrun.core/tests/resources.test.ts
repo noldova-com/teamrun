@@ -285,7 +285,8 @@ export class ResourcesTests {
       + "a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.\n"));
     Assert.isTrue(note.includes("\n`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
       + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-      + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.\n"
+      + "answers it, and when it addresses none, that chat's chosen teammate does, or in an Organization chat the teammate it belongs to; "
+      + "a name inside a sentence only mentions the teammate and starts no one.\n"
       + "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.\n"));
     Assert.isTrue(note.includes("\n`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes "
       + "you with a new turn and its last lines once it ends, so end your turn instead of waiting for it.\n"));

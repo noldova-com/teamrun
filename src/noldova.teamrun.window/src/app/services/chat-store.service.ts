@@ -4579,7 +4579,8 @@ export class ChatStoreService {
         new CommandRun(QualifiedName.parse(Resources.enableProviderCommand), { [Resources.providerIdArgument]: providerId }))] : [],
       new NotificationAction(Resources.showProvidersTitle, new CommandRun(QualifiedName.parse(Resources.showProvidersCommand), null))
     ];
-    this.notices.post(Resources.messageNotSentNotice, conversationId, Resources.messageNotSentTitle, message, ChatStoreService.openChatOf(conversationId), actions);
+    this.notices.post(Resources.messageNotSentNotice, conversationId, Resources.messageNotSentTitle,
+      Resources.namedParameter.test(message) ? Resources.messageRefusedByTeamRun : message, ChatStoreService.openChatOf(conversationId), actions);
   }
 
   private dismissUnsent(isDismissed: (conversationId: string, providerId: string | null, teammateId: string | null) => boolean): void {

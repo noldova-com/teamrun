@@ -35,10 +35,14 @@ import {
   MessageListParams,
   MessageSendParams,
   MessageStatus,
+  OrganizationChat,
+  OrganizationParent,
   ProviderIdParams,
+  RequestedSettings,
   SenderEnvironment,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -392,6 +396,30 @@ export class OutsideMessagesTests {
     Assert.areEqual(`${OutsideReplyState.Answered} Outside answer|${OutsideReplyState.Answered} Bob's answer`,
       [await host.engine.readOutsideAsync(toAlice), await host.engine.readOutsideAsync(toBob)].map(t => `${t.state} ${t.text}`).join("|"));
     Assert.areEqual(0, Object.keys(await OutsideMessagesTests.chatsAsync(host)).length);
+  }
+
+  @TestMethod
+  public async postsIntoAnOrganizationChatToItsTeammateWhoeverElseIsInItOrChosenThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, alice.id, OrganizationParent.person, 0));
+    const chat = await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, alice.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    const chosen = [new ChatResponder(bob.id), new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)];
+
+    const listed: string[] = [];
+    for (const responder of chosen) {
+      await host.chats.setResponderAsync(new ChatResponderParams(chat.id, responder, true));
+      await host.engine.sendOutsideAsync(null, "What is left?", "Codex", chat.id);
+      await host.engine.waitForIdle();
+      for (const shown of await host.engine.listOutsideChatsAsync())
+        listed.push(JsonReader.fromValue(shown).readObject(Resources.outsideTeammateField).readString(Resources.outsideIdField));
+    }
+    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual(`${alice.id},${alice.id}`, replies.map(t => t.teammateId ?? "default").join());
+    Assert.areEqual(`${alice.id},${alice.id}`, listed.join());
   }
 
   @TestMethod

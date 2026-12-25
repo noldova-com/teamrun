@@ -210,6 +210,9 @@ export class ChatsService implements IChatsService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.setResponderAsync(params, t));
     const chat = await this.requireAsync(params.chatId, transaction);
+    const owner = chat.organizationChat?.teammateId ?? null;
+    if (!Object.isNull(owner))
+      return chat.responder?.teammateId === owner ? chat : this.storeResponderAsync(chat.withResponder(new ChatResponder(owner)), transaction);
     if (params.start && !Object.isNull(chat.responder))
       return chat;
     const held = chat.responder?.teammateId ?? null;
@@ -232,7 +235,10 @@ export class ChatsService implements IChatsService {
       if (Provider.fromJson(ChatsService.parse(record)).kind !== kind)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, kind), [providerId, kind]);
     }
-    const chosen = params.chosen ? chat.withResponder(params.responder).asEdited() : chat.withResponder(params.responder);
+    return this.storeResponderAsync(params.chosen ? chat.withResponder(params.responder).asEdited() : chat.withResponder(params.responder), transaction);
+  }
+
+  private async storeResponderAsync(chosen: Chat, transaction: SqlTransaction): Promise<Chat> {
     const json = JSON.stringify(chosen.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
     await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);

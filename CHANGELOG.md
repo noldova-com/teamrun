@@ -7,6 +7,21 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.42
+
+### Changed
+
+- **Chats:** A chat with many work steps opens with less delay (#2456).
+- **Replies that run many commands:** a finished command with Codex, Grok or a local model updates the window once instead of twice (#2654).
+  This saves work while a long reply runs.
+- **A line of many commands opens without a pause:** when you open a line with hundreds of commands, the ones in view are there at once, and the rest follows below them within a moment (#2655).
+
+### Fixed
+
+- **Stopping a command ends only its own programs:** right before TeamRun ends a program, it checks again that it is the one it means, and not another program that got the same number since (#2658).
+- **A typed commit message stays:** opening a file in the Git view no longer deletes the commit message you typed, nor folds the opened list of changes (#2658).
+  The message is kept for each repository until you commit it or remove it, also when you switch to another chat or start TeamRun again.
+
 ## 0.0.41
 
 ### Added

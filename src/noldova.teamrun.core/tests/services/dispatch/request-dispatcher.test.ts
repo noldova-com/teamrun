@@ -394,8 +394,9 @@ export class RequestDispatcherTests {
     const kept = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
 
     Assert.isNotNull(opened.organizationChat);
-    Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} ${ada.id} null`, [opened.organizationChat.teammateId, again.id, opened.responder?.teammateId,
-      again.responder?.teammateId, defaulted.responder?.teammateId, kept.responder].map(t => String(t)).join(" "));
+    Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} ${ada.id} ${ada.id}`,
+      [opened.organizationChat.teammateId, again.id, opened.responder?.teammateId, again.responder?.teammateId, defaulted.responder?.teammateId,
+        kept.responder?.teammateId].map(t => String(t)).join(" "));
   }
 
   @TestMethod

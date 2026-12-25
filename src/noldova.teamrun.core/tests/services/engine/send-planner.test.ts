@@ -12,12 +12,13 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, type ChatStoppedReply, DefaultTeammate,
+import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, type ChatStoppedReply, CommandStartParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
   MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
   ProviderEnabledParams, ProviderIdParams,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -306,6 +307,102 @@ export class SendPlannerTests {
     Assert.isNotNull(fallback);
     Assert.areEqual(`fake m2 high ${spare.id}`, `${fallback.requested.kind} ${fallback.requested.model} ${fallback.requested.effort} ${fallback.providerId}`);
     Assert.areEqual(MessageStatus.Completed, defaultReply.status);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsAnOrganizationChatsTeammateForATeammatesMessageThatNamesNobodyWhoeverIsChosenThere(asksForSettings: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await SendPlannerTests.placedTeammateAsync(host, "Alice");
+    const report = await SendPlannerTests.placedTeammateAsync(host, "Bob");
+    const first = await host.createChatAsync(await host.openProjectAsync());
+    const target = await SendPlannerTests.organizationChatAsync(host, report);
+    const settings = new RequestedSettings("fake", null, null);
+    const providerId = (await host.providerOfAsync()).id;
+    const responders = [new ChatResponder(null, settings, providerId), new ChatResponder(lead.id), null];
+    const asked: string[] = [];
+    const answered: string[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length !== 1)
+        return;
+      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
+      for (const responder of responders) {
+        await host.chats.setResponderAsync(new ChatResponderParams(target.id, responder, true));
+        const params = asksForSettings ? new MessageSendParams(target.id, "Is it done?", settings, providerId, [], [], null, token)
+          : new MessageSendParams(target.id, "Is it done?", null, null, [], [], null, token);
+        asked.push(String((await host.engine.describeSendAsync(params))?.starts));
+        answered.push((await host.engine.sendAsync(params)).replies.map(t => t.teammateId ?? "default").join("+"));
+        ChangeSignal.notify();
+      }
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [lead.id]));
+    await host.until("Alice's messages", () => answered.length === responders.length);
+    const replies = (await SendPlannerTests.chatAsync(host, target.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual("Bob,Bob,Bob", asked.join(","));
+    Assert.areEqual([report.id, report.id, report.id].join(","), answered.join(","));
+    Assert.areEqual([report.id, report.id, report.id].join(","), replies.map(t => t.teammateId).join(","));
+  }
+
+  @TestMethod
+  public async startsNobodyInAnOrganizationChatForItsOwnTeammatesMessageOrOnceItsTeammateLeftIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await SendPlannerTests.placedTeammateAsync(host, "Alice");
+    const report = await SendPlannerTests.placedTeammateAsync(host, "Bob");
+    const first = await host.createChatAsync(await host.openProjectAsync());
+    const own = await SendPlannerTests.organizationChatAsync(host, lead);
+    const left = await SendPlannerTests.organizationChatAsync(host, report);
+    const chosen = new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    for (const chat of [own, left])
+      await host.chats.setResponderAsync(new ChatResponderParams(chat.id, chosen, true));
+    await host.chats.removeMemberAsync(new ChatMemberParams(left.id, report.id));
+    const started: number[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length !== 1)
+        return;
+      for (const chat of [own, left])
+        started.push((await host.engine.sendAsync(SendPlannerTests.from(host, chat.id, "Is it done?", []))).replies.length);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [lead.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("0,0", started.join(","));
+    Assert.areEqual("1,1", [await SendPlannerTests.chatAsync(host, own.id), await SendPlannerTests.chatAsync(host, left.id)].map(t => t.length).join(","));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async wakesAnOrganizationChatsTeammateOnceItsBackgroundCommandEndsWhileTheDefaultTeammateIsChosenThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await SendPlannerTests.placedTeammateAsync(host, "Alice");
+    const report = await SendPlannerTests.placedTeammateAsync(host, "Bob");
+    const first = await host.createChatAsync(await host.openProjectAsync());
+    const target = await SendPlannerTests.organizationChatAsync(host, report);
+    await host.chats.setResponderAsync(new ChatResponderParams(target.id,
+      new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id), true));
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.engine.sendAsync(SendPlannerTests.from(host, target.id, "Run the tests", []));
+      else if (host.adapter.requests.length === 2)
+        await host.engine.startCommandAsync(new CommandStartParams(SenderEnvironment.read(Listed.at(host.adapter.requests, 1).environment) ?? String.empty,
+          "npm test", "Run the tests"));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [lead.id]));
+    host.events.subscribe({ onEvent: () => ChangeSignal.notify() });
+    await host.until("the report's first reply", async () => (await SendPlannerTests.chatAsync(host, target.id))
+      .some(t => t.author === MessageAuthor.Provider && t.status === MessageStatus.Completed));
+    Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const replies = (await SendPlannerTests.chatAsync(host, target.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual([report.id, report.id].join(","), replies.map(t => t.teammateId ?? "default").join(","));
   }
 
   @TestMethod
