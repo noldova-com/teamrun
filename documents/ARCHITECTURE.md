@@ -34,7 +34,8 @@ A save is either undone or on the disk: a change SQLite refuses is rolled back a
 When a save takes longer than 1 second, `SaveLog` writes one line into the log: the step it is in (waiting for its turn, waiting for the database's log to start anew, writing, or waiting for the disk to flush it) and for how long, who has the turn, the kind of the last failure, and how many saves wait besides it.
 One more line says when it is done, how long it took and which step took longest.
 Both name a save only by the verb and the table of its last change, such as `UPDATE messages`, never by a value.
-Every request waits while something keeps the runtime's thread to itself, so `HeldRuntime` looks each 20 ms whether the thread was held, and writes one line when it was for 200 ms or longer, given at most 20 ms too long: for how long, how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered.
+Every request waits while something keeps the runtime's thread to itself, so `HeldRuntime` looks each 100 ms whether the thread was held, and writes one line when that may have been for 200 ms or longer: for how long, how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered.
+It can't see where between two looks a hold began, so it gives the time as a range, from how late the look came to the whole time since the look before, such as 210 to 310 ms, and other work so too.
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.

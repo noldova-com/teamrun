@@ -44,23 +44,24 @@ export class HeldRuntimeTests {
     await HeldRuntimeTests.turnAsync();
 
     Assert.areEqual("answer", answer);
-    Assert.areEqual("The runtime was held for 620 ms, 540 ms of them on the processor: MessagePage SELECT messages 400 ms, MessagePage 150 ms, "
-      + "DELETE drafts 20 ms, other work 50 ms; requests meanwhile: ApprovalList, MessagePage.", this.log.lines.join("\n"));
+    Assert.areEqual("The runtime was held for 520 to 620 ms, 540 ms of them on the processor: MessagePage SELECT messages 400 ms, MessagePage 150 ms, "
+      + "DELETE drafts 20 ms, other work 0 to 50 ms; requests meanwhile: ApprovalList, MessagePage.", this.log.lines.join("\n"));
     Assert.areEqual(0, this.timer.pending);
   }
 
   @TestMethod
   public async writesALineForAHoldWhereverItBeginsBetweenTwoLooks(): Promise<void> {
     this.held.start();
-    this.held.measure("StateChanged", () => this.clock.time += 250);
+    this.held.measure("StateChanged", () => this.clock.time += Resources.heldRuntimeLimit);
     await this.lookAsync();
     this.clock.time += Resources.heldCheckPause - 1;
     this.held.measure("StateChanged", () => this.clock.time += Resources.heldRuntimeLimit);
     await this.lookAsync();
     this.held[Symbol.dispose]();
 
-    Assert.areEqual("The runtime was held for 250 ms, 0 ms of them on the processor: StateChanged 250 ms, other work 0 ms; requests meanwhile: none.\n"
-      + "The runtime was held for 219 ms, 0 ms of them on the processor: StateChanged 200 ms, other work 19 ms; requests meanwhile: none.",
+    Assert.areEqual("The runtime was held for 100 to 200 ms, 0 ms of them on the processor: "
+      + "StateChanged 200 ms, other work 0 to 0 ms; requests meanwhile: none.\n"
+      + "The runtime was held for 199 to 299 ms, 0 ms of them on the processor: StateChanged 200 ms, other work 0 to 99 ms; requests meanwhile: none.",
       this.log.lines.join("\n"));
   }
 
@@ -79,7 +80,8 @@ export class HeldRuntimeTests {
     await this.lookAsync();
     this.held[Symbol.dispose]();
 
-    Assert.areEqual("The runtime was held for 400 ms, 0 ms of them on the processor: UPDATE messages 400 ms, other work 0 ms; requests meanwhile: none.",
+    Assert.areEqual("The runtime was held for 300 to 400 ms, 0 ms of them on the processor: "
+      + "UPDATE messages 400 ms, other work 0 to 0 ms; requests meanwhile: none.",
       this.log.lines.join("\n"));
   }
 
@@ -94,7 +96,7 @@ export class HeldRuntimeTests {
     this.held[Symbol.dispose]();
 
     Assert.areEqual(0, early);
-    Assert.areEqual("The runtime was held for 200 ms, 0 ms of them on the processor: other work 200 ms; requests meanwhile: none.",
+    Assert.areEqual("The runtime was held for 100 to 200 ms, 0 ms of them on the processor: other work 100 to 200 ms; requests meanwhile: none.",
       this.log.lines.join("\n"));
   }
 
@@ -109,7 +111,8 @@ export class HeldRuntimeTests {
     this.held[Symbol.dispose]();
 
     Assert.areEqual(0, slept);
-    Assert.areEqual("The runtime was held for 60000 ms, 0 ms of them on the processor: VACUUM 60000 ms, other work 0 ms; requests meanwhile: none.",
+    Assert.areEqual("The runtime was held for 59900 to 60000 ms, 0 ms of them on the processor: "
+      + "VACUUM 60000 ms, other work 0 to 0 ms; requests meanwhile: none.",
       this.log.lines.join("\n"));
   }
 
@@ -121,8 +124,8 @@ export class HeldRuntimeTests {
     await this.lookAsync();
     this.held[Symbol.dispose]();
 
-    Assert.areEqual("The runtime was held for 615 ms, 0 ms of them on the processor: Six 105 ms, Five 104 ms, Four 103 ms, Three 102 ms, Two 101 ms, "
-      + "other work 100 ms; requests meanwhile: none.", this.log.lines.join("\n"));
+    Assert.areEqual("The runtime was held for 515 to 615 ms, 0 ms of them on the processor: Six 105 ms, Five 104 ms, Four 103 ms, Three 102 ms, Two 101 ms, "
+      + "other work 0 to 100 ms; requests meanwhile: none.", this.log.lines.join("\n"));
   }
 
   @TestMethod
@@ -152,7 +155,7 @@ export class HeldRuntimeTests {
     await this.lookAsync();
     held[Symbol.dispose]();
 
-    Assert.isTrue(/^The runtime was held for 200 ms, \d+ ms of them on the processor: other work 200 ms; requests meanwhile: none\.$/u
+    Assert.isTrue(/^The runtime was held for 100 to 200 ms, \d+ ms of them on the processor: other work 100 to 200 ms; requests meanwhile: none\.$/u
       .test(this.log.lines.join("\n")), this.log.lines.join("\n"));
   }
 

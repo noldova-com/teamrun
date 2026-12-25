@@ -1723,9 +1723,9 @@ export declare class Resources {
   public static readonly diskRetryPause: number;
   /** How long a save may take before the log names it, in milliseconds. */
   public static readonly longSaveDelay: number;
-  /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds; a hold is given at most this much too long. */
+  /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds; the line gives a hold as a range this wide. */
   public static readonly heldCheckPause: number;
-  /** For how long the runtime must be held to get a line in the log, in milliseconds. */
+  /** For how long the runtime may have been held, at most, to get a line in the log, in milliseconds. */
   public static readonly heldRuntimeLimit: number;
   /** From how long on a hold without any measured work counts as the computer's sleep, in milliseconds. */
   public static readonly sleepLimit: number;

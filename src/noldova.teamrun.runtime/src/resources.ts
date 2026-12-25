@@ -180,7 +180,7 @@ export class Resources {
   public static readonly diskRetryPause: number = 1_000;
   public static readonly longSaveDelay: number = 1_000;
   public static readonly unnamedSave: string = "a change";
-  public static readonly heldCheckPause: number = 20;
+  public static readonly heldCheckPause: number = 100;
   public static readonly heldRuntimeLimit: number = 200;
   public static readonly sleepLimit: number = 60_000;
   public static readonly heldNameCount: number = 5;
@@ -1164,8 +1164,10 @@ export class Resources {
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string {
     const known = [...times.values()].reduce((sum, t) => sum + t, 0);
     const parts = [...times].map(([name, time]) => `${name} ${Math.round(time)} ms`);
-    return `The runtime was held for ${Math.round(held)} ms, ${Math.round(processor)} ms of them on the processor: `
-      + `${[...parts, `other work ${Math.round(Math.max(0, held - known))} ms`].join(", ")}; `
+    const least = held - Resources.heldCheckPause;
+    const other = [least, held].map(t => Math.round(Math.max(0, t - known))).join(" to ");
+    return `The runtime was held for ${Math.round(least)} to ${Math.round(held)} ms, ${Math.round(processor)} ms of them on the processor: `
+      + `${[...parts, `other work ${other} ms`].join(", ")}; `
       + `requests meanwhile: ${requests.length === 0 ? "none" : requests.join(", ")}.`;
   }
 
