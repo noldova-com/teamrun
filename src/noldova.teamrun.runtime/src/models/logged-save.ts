@@ -44,8 +44,7 @@ export class LoggedSave {
   }
 
   public get name(): string {
-    return Object.isNull(this.statementValue) ? Resources.unnamedSave
-      : this.statementValue.replace(Resources.statementNamePattern, Resources.statementNameReplacement).trim();
+    return Object.isNull(this.statementValue) ? Resources.unnamedSave : Resources.nameStatement(this.statementValue);
   }
 
   public enter(step: SaveStep, now: number): void {
