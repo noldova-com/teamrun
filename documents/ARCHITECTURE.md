@@ -1589,6 +1589,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The organizations, whose folder a chat of theirs works in, are read from activation too, so all of it is asked for before any chat's messages, and the lines normally stand in the chat's first frame.
   Opening a chat never waits for these reads: when one is answered late, the messages show and the line comes in after them.
   A click on the folder's name shows it on the computer.
+  The files' names are in the tooltip of the words before it, which are a Tab stop of their own while there are names, so the keyboard reaches them too.
 - A flag is one line a teammate puts in front of the person, for something to decide or look at that can wait while it works on.
   The engine keeps each open flag as a row of `personFlags`, with its chat, teammate, reply and line; it goes with its chat, its message or its teammate, and nothing keeps an ended one.
   Only a running turn raises or removes one, named by its sender token (`PersonFlagAdd`, `PersonFlagRemove`), and only its own; the person ends any with `PersonFlagDone`.
