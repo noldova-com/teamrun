@@ -638,6 +638,8 @@ So `src/noldova.teamrun.window/tests/pointer-away.setup.ts` moves the pointer of
 
 They share its focus too: a test that walks out of its page by Tab, or removes a frame that had the focus, leaves the browser without a focused document, and the next test's first Tab can then go past the specs' frame instead of into it (#1990).
 So `src/noldova.teamrun.window/tests/page-focus.setup.ts` gives the frame the focus before every test, and `page-focus.setup.spec.ts` beside it fails when a test's first Tab doesn't reach its button.
+After a mouse click the browser no longer counts a focus set by a script as the keyboard's, and draws no `:focus-visible` for it, also in the tests and spec files after that one (#2531).
+So the same setup presses Shift before every test, and the same spec fails when a script's focus isn't counted as the keyboard's at a test's start.
 
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
 `DailyPathsTests` starts TeamRun on a small database, opens, scrolls, searches, sends, streams and deletes, records each SQL statement those steps run, and asks SQLite for its plan with `EXPLAIN QUERY PLAN`.
