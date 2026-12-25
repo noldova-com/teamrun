@@ -7,6 +7,27 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.43
+
+### Changed
+
+- **Changed files open in color:** the first file of each language you open from the Git view has its colors sooner, since TeamRun gets the languages of the changed files ready while the window is idle (#2631).
+- **Going from one changed file to the next hardly flickers:** the last file's changes stay in view while the next ones are being drawn, and both sides get their colors together (#2631).
+- **Long replies:** a long reply with its steps open takes less work to draw while it's being written (#2682).
+
+### Fixed
+
+- **A new note in a long reply takes less work:** while a note was the newest part of a running reply, the window looked through all of the reply's steps again for each step, which took longer the more steps it had (#2660).
+- **A teammate's marks agree while a permission waits:** a teammate's row in the left menu, its card and its folded department turn amber too when a permission or a question of another teammate's reply waits in its Organization chat, as the chat's tab does (#2670).
+  Until now they stayed green or grey.
+- **Naming the teammate in its own Organization chat while it replies:** a message such as "@Alice hi" is sent with Steer, Queue, and Stop and send, where it was refused with "Provider settings are required" before (#2671).
+  An Organization chat that was left with the default teammate goes back to its own teammate, and its message box offers no one else.
+- **An Organization chat answers with its own teammate:** a message another teammate sends there without naming anyone goes to the teammate the chat belongs to (#2671).
+  Before, the default teammate could answer it and do the same work a second time in the same folder.
+- **Chats by their title:** messages that refuse something in a chat name it by its title, no longer by its id (#2681).
+- **A message sent just as a reply starts:** it waits in the queue and goes once that reply ends, instead of being refused with "already has a reply in progress" (#2681).
+  A waiting message, an answer to a question and an approved plan's go-ahead that meet such a reply wait for it too, and `teamrun send` prints the id of the message that waits.
+
 ## 0.0.42
 
 ### Changed
