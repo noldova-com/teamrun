@@ -11,9 +11,10 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskStart, TurnReminder, TurnWake } from "@noldova/teamrun.core";
-import { CommandStartParams, type Message, SubAgentStartParams } from "@noldova/teamrun.protocol";
+import { CommandStartParams, type Message, MessageSendParams, MessageStatus, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
 
 import { AskedAcross } from "../../fixtures/asked-across.fixture.js";
+import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { WokenAcross } from "../../fixtures/woken-across.fixture.js";
@@ -218,6 +219,39 @@ export class ReplySendersTests {
     await across.endedAsync(before + 1);
 
     await ReplySendersTests.assertToldAsync(across, 1, "Carol");
+  }
+
+  @TestMethod
+  public async knowsTheSenderOfAnUrgentMessageThatWaitedBehindThePersonsAndWasTakenInByTheReplyToIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    host.adapter.turnTexts = [["Working."], ["Hello."], ["Looking."], ["@Bob it is in."], ["Nothing needs to arrive."]];
+    const [releaseBob, release, releasePerson] = [chat.hold("s"), chat.hold("a"), chat.hold("p")];
+    await host.engine.sendAsync(new MessageSendParams(chat.other.id, "@Bob #s", null, null, [], [chat.bob.id]));
+    await chat.startedAsync("s");
+    await chat.startAsync("a");
+    await chat.sendUrgentAsync("u", [chat.ada], false, "s");
+    await chat.writeAsync("p");
+    chat.steer = () => Promise.resolve(true);
+    release();
+    await chat.startedAsync("p");
+    await host.until("the urgent message", async () => (await chat.replyToAsync("u")).status === MessageStatus.Completed);
+    const reader = await chat.replyToAsync("p");
+    await host.engine.startCommandAsync(new CommandStartParams(SenderEnvironment.read(chat.requestOf("p").environment) ?? "none", "npm test", "Test"));
+    releasePerson();
+    releaseBob();
+    await host.until("the reply's end", async () => (await chat.replyToAsync("p")).status === MessageStatus.Completed);
+
+    Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    const messages = await chat.messagesAsync();
+    const urgent = messages.find(t => t.details[0]?.text.endsWith("#u"));
+    Assert.areEqual(JSON.stringify({ urgent: true, steeredInto: reader.id }), JSON.stringify(urgent?.details[0]?.payload));
+    Assert.areEqual(0, messages.filter(t => t.teammateId === chat.bob.id).length);
+    Assert.areEqual(1, messages.filter(t => t.details[0]?.text.startsWith("Your last reply had a line for Bob, and") === true).length);
+    Assert.areEqual("a,a>,p,p>,u,u>", (await chat.rowsAsync()).split(",").slice(0, 6).join());
   }
 
   @TestMethod
