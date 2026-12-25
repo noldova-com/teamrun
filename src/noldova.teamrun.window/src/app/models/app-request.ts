@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type Approval, ApprovalKind, type PermissionDetail, PermissionPayload } from "@noldova/teamrun.protocol";
+import { type Approval, ApprovalKind, PermissionPayload } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { AppRequestRow } from "./app-request-row";
@@ -26,20 +26,24 @@ export class AppRequest {
     if (approval.kind !== ApprovalKind.Permission || approval.nativeKind !== Resources.controlAppAction)
       return null;
     const { details } = PermissionPayload.fromJson(approval.payload);
-    if (details.some(t => Object.isNull(t.value)) || !Resources.appRequestNeededLabels.every(t => details.some(u => u.label === t)))
+    if (!Resources.appRequestNeededLabels.every(t => details.some(u => u.label === t)))
       return null;
-    const isWarning = (detail: PermissionDetail): boolean => detail.label === Resources.appRequestWarningLabel;
-    return new AppRequest(details.filter(t => !isWarning(t)).map(t => AppRequest.rowOf(t)), details.filter(t => isWarning(t)).map(t => AppRequest.valueOf(t)));
+    const rows: AppRequestRow[] = [];
+    const warnings: string[] = [];
+    for (const { label, value } of details) {
+      if (Object.isNull(value))
+        return null;
+      if (label === Resources.appRequestWarningLabel)
+        warnings.push(AppRequest.shownValue(label, value));
+      else
+        rows.push(new AppRequestRow(Resources.appRequestLabels.get(label) ?? UnseenCharacters.escapeName(label), AppRequest.shownValue(label, value),
+          label === Resources.appRequestIdentityLabel));
+    }
+    return new AppRequest(rows, warnings);
   }
 
-  private static rowOf(detail: PermissionDetail): AppRequestRow {
-    const label = Resources.appRequestLabels.get(detail.label) ?? UnseenCharacters.escapeName(detail.label);
-    return new AppRequestRow(label, AppRequest.valueOf(detail), detail.label === Resources.appRequestIdentityLabel);
-  }
-
-  private static valueOf(detail: PermissionDetail): string {
-    const value = detail.value ?? String.empty;
-    const words = Resources.appRequestValues.get(detail.label)?.get(value);
-    return words ?? (detail.label === Resources.appRequestReasonLabel ? UnseenCharacters.escape(value) : UnseenCharacters.escapeName(value));
+  private static shownValue(label: string, value: string): string {
+    const words = Resources.appRequestValues.get(label)?.get(value);
+    return words ?? (label === Resources.appRequestReasonLabel ? UnseenCharacters.escape(value) : UnseenCharacters.escapeName(value));
   }
 }
