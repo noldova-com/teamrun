@@ -13,10 +13,10 @@ import { describe, it } from "node:test";
 import { ToolReading } from "../tool-reading.ts";
 import { WindowsShellListing } from "../windows-shell-listing.ts";
 
-const listingOf = (script: string, limit?: number): WindowsShellListing =>
-  new WindowsShellListing(spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }), limit);
-
 describe("WindowsShellListing", () => {
+  const listingOf = (script: string, limit?: number): WindowsShellListing =>
+    new WindowsShellListing(spawn(process.execPath, ["-e", script], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }), limit);
+
   it("reads each listing up to its end, also when it comes in pieces, and nothing of the one before", async () => {
     const listing = listingOf("let n = 0; process.stdin.on('data', () => { n++; process.stdout.write(`${n} 20000 1 command pwsh.exe\\r\\ne`, () => process.stdout.write('nd\\r\\n')); })");
     try {
