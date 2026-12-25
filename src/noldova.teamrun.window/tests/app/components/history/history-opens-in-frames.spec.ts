@@ -156,20 +156,26 @@ describe("HistoryComponent opening a long reply", () => {
     expect(selected).toEqual(counts.map(() => last));
   });
 
-  it("keeps what is read in place when the reader goes to the chat's end and a little up again while the rest is missing", async () => {
+  it("keeps what is read in place when the reader goes on to the middle of a long last text while the rest above it is missing", async () => {
+    const at = feed.count() - 1;
+    const long = Array.from({ length: 80 }, (_, index) => `Finding ${index} of the check.`);
+    await feed.putAsync(at, `m${at - 1}`, [...steps(runs), SampleData.detail(runs * 2, DetailKind.Text, long.join("\n\n"))], MessageStatus.Completed, 1);
+    const read = (): HTMLElement => Required.of(feed.all(".nol-markdown-paragraph").find(t => t.textContent.trim() === long[40]));
+    await feed.scrollByAsync(feed.view.insideOf(button()) - 100);
     await pressAsync();
+    const first = parts().length;
     await feed.scrollToEndAsync();
-    await feed.scrollByAsync(-20);
-    const place = feed.view.insideOf(lastText());
-    const counts = [parts().length];
+    await feed.scrollByAsync(feed.view.insideOf(read()) - 200);
+    const place = feed.view.insideOf(read());
     const places: number[] = [];
     while (paints.held.length > 0) {
       await paintAsync();
-      counts.push(parts().length);
-      places.push(Math.round(feed.view.insideOf(lastText()) - place));
+      places.push(Math.round(feed.view.insideOf(read()) - place));
     }
 
-    expect(Required.of(counts.at(-1)) - Required.of(counts[0])).toBe(90);
+    expect(Math.round(place)).toBe(200);
+    expect(feed.view.fromEnd()).toBeGreaterThan(200);
+    expect(parts().length - first).toBe(90);
     expect(places).toEqual([0, 0, 0, 0, 0]);
   });
 
