@@ -2659,6 +2659,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the person opens the list themselves, the pressed line stays in its place instead.
 - **The line a person presses stays where it is, whatever comes above it.**
   It holds from the first painted frame after the press, at the chat's end and above it alike; only what stands below the line moves.
+  A chat too short to scroll that far is the one limit: there the line moves down, by only as much as the chat can't scroll, and no empty space is added to hide it.
   The kit's list keeps the pressed reply's top in place, so what opens above the line inside the reply would push the line down.
   When a press on the live step's line opens the steps listed before it, `PressedLine` places the reply higher by as much as the line moved, within the same render, before the list measures its rows and the browser paints.
   A style that applies only while a step is open keeps the line's distance from what is above it.
