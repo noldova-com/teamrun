@@ -416,7 +416,7 @@ export class Resources {
   public static readonly sentTextSelector: string = ".sent-text";
   public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > .work-heading";
   public static readonly lineField: string = "line";
-  public static readonly innermostElementSelector: string = ":not(:has(*))";
+  public static readonly innermostElementSelector: string = ":not(:has(*), .nol-message-run-limit *)";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly liveToggleSelector: string = ".step-live-toggle";
@@ -3548,7 +3548,11 @@ export class Resources {
   }
 
   public static formatSentCount(count: number): string {
-    return `${count === 1 ? "1 message" : `${count} messages`} to `;
+    return `${Resources.formatSentTotal(count)} to `;
+  }
+
+  public static formatSentTotal(count: number): string {
+    return count === 1 ? "1 message" : `${count} messages`;
   }
 
   public static formatSentPart(count: number, names: readonly string[]): string {
@@ -4622,6 +4626,10 @@ export class Resources {
     return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
   }
 
+  public static formatRequestButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] nol-teamrun-request-line .nol-teamrun-answer-toggle`;
+  }
+
   public static formatListedStepSelector(step: number): string {
     return `nol-teamrun-activity-block:not(${Resources.liveStepCardSelector}) .call[data-step="${step}"]`;
   }
@@ -4722,6 +4730,10 @@ export class Resources {
 
   public static formatSteerSlot(messageId: string): string {
     return `steer-${messageId}`;
+  }
+
+  public static formatRequestSlot(key: string): string {
+    return `request-${key}`;
   }
 
   public static formatNoteSlot(messageId: string): string {

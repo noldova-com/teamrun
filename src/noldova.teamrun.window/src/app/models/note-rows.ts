@@ -43,7 +43,7 @@ export class NoteRows {
       return lines;
     let row = this.rows.source.rowAt(reply.sequence + 1);
     while (!Object.isNull(row) && this.isPassed(row)) {
-      if (NoteRows.isLine(row) && !this.rows.isWork(row))
+      if (NoteRows.isLine(row) && !this.rows.isWork(row) && !this.rows.hides(row))
         lines.push(row);
       row = this.rows.source.rowAt(row.sequence + 1);
     }

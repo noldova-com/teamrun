@@ -854,6 +854,18 @@ span.sender-place {
   translate: 0 -50%;
 }
 
+.reply-request {
+  --nol-teamrun-answer-height: 0;
+
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+}
+
+.reply-request-body {
+  margin-block-start: var(--nol-space-2);
+}
+
 .reply-note-line.nol-teamrun-column {
   max-width: none;
   margin-inline: 0;
@@ -1198,7 +1210,7 @@ span.sender-place {
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
   > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, [data-nol-part="steered"]):not(.nol-message-part:not(:empty, [data-nol-part="steered"]) ~ *) :is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
-  nol-teamrun-wake-line > .wake-line, :is(nol-teamrun-sent-message, nol-teamrun-reply-line) > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
+  nol-teamrun-wake-line > .wake-line, nol-teamrun-request-line > .request-row, :is(nol-teamrun-sent-message, nol-teamrun-reply-line) > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
   anchor-name: --nol-teamrun-first-line, --nol-teamrun-first-row;
 }
 

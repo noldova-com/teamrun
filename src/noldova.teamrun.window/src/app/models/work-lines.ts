@@ -32,6 +32,7 @@ import type { ReplyExpansion } from "./reply-expansion";
 import type { ReplyReasons } from "./reply-reasons";
 import type { ReplySection } from "./reply-section";
 import { RequestEntry } from "./request-entry";
+import { RunningRequests } from "./running-requests";
 import { SentMessage } from "./sent-message";
 import type { SourceChoices } from "./source-choices";
 import { WaitingEntry } from "./waiting-entry";
@@ -54,6 +55,7 @@ export class WorkLines {
     const elsewhere = new Map<string, boolean>();
     const groups: Message[][] = [];
     const followed = new Map<Message[], Message>();
+    const running = new RunningRequests();
     let group: Message[] = [];
     for (const message of stretch.messages()) {
       const isElsewhere = this.isElsewhere(message, elsewhere);
@@ -61,12 +63,18 @@ export class WorkLines {
       if (this.isTurnHidden(message))
         continue;
       const isFrom = isElsewhere && message.author === MessageAuthor.User;
-      if (WorkLines.isNote(message) || this.requestsOf(message).length > 0 || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
+      const asked = this.requestsOf(message);
+      if (running.take(message, asked, t => this.isAskedAfterPersonWrote(message, t)))
+        continue;
+      const requests = asked.filter(t => !running.holds(t));
+      if (WorkLines.isNote(message) || requests.length > 0 && !this.isAskedAfterPersonWrote(message, requests) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
         group.push(message);
         continue;
       }
-      if (message.author === MessageAuthor.Provider)
+      if (message.author === MessageAuthor.Provider) {
         followed.set(group, message);
+        running.add(message);
+      }
       groups.push(group);
       group = [];
     }
@@ -80,7 +88,7 @@ export class WorkLines {
         continue;
       const pending = messages.filter(t => t.author === MessageAuthor.Provider && this.formatter.isWaitingForTurn(t));
       const host = messages.find(t => this.heads.has(t.id)) ?? first;
-      const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending))),
+      const run = new WorkRun(first, messages, this.entriesOf(messages.filter(t => !pending.includes(t) && !WorkLines.isOnlyAwaited(t, messages, pending)), running),
         pending.map(t => this.waitingEntry(t)), null, host);
       for (const { id } of messages)
         runs.set(id, run);
@@ -92,7 +100,7 @@ export class WorkLines {
       if (WorkLines.drawsHead(run))
         linesOver.set(follower.id, run);
     }
-    return new FoundRuns(runs, followers, linesOver);
+    return new FoundRuns(runs, followers, linesOver, running.held, running.holders);
   }, new WeakMap());
   private readonly runs: Signal<ReadonlyMap<string, WorkRun>> = computed(() =>
     new Map(this.source.stretches().flatMap(t => [...this.found.of(t).runs])));
@@ -103,7 +111,7 @@ export class WorkLines {
     this.followers().forEach((follower, run) => {
       if (!WorkLines.drawsHead(run) || !this.canJoin(follower))
         return;
-      const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower)]);
+      const entries = WorkLines.sorted([...run.entries, ...this.entriesOfFollower(follower), ...this.requestsIn(follower)]);
       const line = new WorkRun(run.first, run.messages, entries, run.waiting, follower, run.host);
       joined.set(run.id, line).set(follower.id, line);
     });
@@ -152,7 +160,8 @@ export class WorkLines {
 
   private readonly live: LiveReplies;
   public readonly shape: Signal<string> = computed(() =>
-    [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`).join());
+    [...new Set(this.runs().values())].map(t => `${t.id}:${t.messages.length}:${this.isAway(t)}:${this.joined().get(t.id)?.follower?.id ?? String.empty}`)
+      .concat(this.source.stretches().flatMap(t => [...this.found.of(t).requests]).map(([id, requests]) => `${id}:${requests.length}`)).join());
 
   public constructor(private readonly source: ConversationHistorySource, public readonly choices: SourceChoices, private readonly store: ChatStoreService,
     private readonly formatter: FormatterService, private readonly reasons: ReplyReasons, private readonly isTurnHidden: (message: Message) => boolean,
@@ -165,6 +174,16 @@ export class WorkLines {
   public runOf(message: Message): WorkRun | null {
     const stretch = this.source.stretchOf(message);
     return Object.isNull(stretch) ? null : this.found.of(stretch).runs.get(message.id) ?? null;
+  }
+
+  public requestsIn(reply: Message): readonly RequestEntry[] {
+    const stretch = this.source.stretchOf(reply);
+    return Object.isNull(stretch) ? [] : this.found.of(stretch).requests.get(reply.id) ?? [];
+  }
+
+  public holderOf(note: Message): Message | null {
+    const stretch = this.source.stretchOf(note);
+    return Object.isNull(stretch) ? null : this.found.of(stretch).holders.get(note.id) ?? null;
   }
 
   public unreadAround(run: WorkRun): string {
@@ -363,7 +382,7 @@ export class WorkLines {
 
   private shownFrom(sequence: number, step: number): number {
     let shown = sequence;
-    for (let row = this.source.rowAt(shown); !Object.isNull(row) && this.isTurnHidden(row); row = this.source.rowAt(shown))
+    for (let row = this.source.rowAt(shown); !Object.isNull(row) && (this.isTurnHidden(row) || !Object.isNull(this.holderOf(row))); row = this.source.rowAt(shown))
       shown += step;
     return shown;
   }
@@ -473,18 +492,18 @@ export class WorkLines {
     return message.author === MessageAuthor.User && Object.isNull(this.receivedOf(message)) && Object.isNull(FormatterService.wakeReceivedOf(message));
   }
 
-  private isAskedAfterPersonWrote(note: Message, approvals: readonly Approval[]): boolean {
+  private isAskedAfterPersonWrote(note: Message, requests: readonly RequestEntry[]): boolean {
     const isWritten = (message: Message): boolean => message.sequence > note.sequence && this.isPersons(message) && !this.isTurnHidden(message);
     const written = this.source.stretchOf(note)?.messages().find(isWritten) ?? this.source.stretches().flatMap(t => t.messages()).find(isWritten);
-    return !Object.isUndefined(written) && approvals.some(t => Date.parse(t.createdAt) > Date.parse(written.createdAt));
+    return !Object.isUndefined(written) && requests.some(t => Date.parse(t.time) > Date.parse(written.createdAt));
   }
 
-  private entriesOf(messages: readonly Message[]): readonly WorkEntry[] {
+  private entriesOf(messages: readonly Message[], inReplies: RunningRequests): readonly WorkEntry[] {
     const chatId = messages[0]?.chatId ?? String.empty;
     const running = this.runningOf(chatId).flatMap(t => messages.filter(u => u.id === t.messageId).map(started => new WorkEntry(`${t.messageId}:task:${t.id}`,
       WorkEntryKind.Command, started, t.startedAt, t.description ?? t.command, String.empty, null, t.output, [], [], true, false, [], null, undefined, null, null,
       ProtocolResources.wakeCommandTask)));
-    const requests = new Map(messages.flatMap(t => this.requestsOf(t)).map((t): [string, RequestEntry] => [t.row.approval.id, t]));
+    const requests = new Map(messages.flatMap(t => this.requestsOf(t)).filter(t => !inReplies.holds(t)).map((t): [string, RequestEntry] => [t.row.approval.id, t]));
     const entries = [...messages.filter(t => Object.isNull(WaitingNote.of(t))).flatMap(t => this.entriesIn(t)), ...requests.values(), ...running];
     const empty = entries.length === 0 ? [] : this.emptyRepliesOn(messages).flatMap(t => [t.endedAt].filter(u => !Object.isNull(u))
       .map(u => new WorkEntry(`${t.id}:empty`, WorkEntryKind.Empty, t, u, this.nameOf(t), Resources.workEmptyReply)));
@@ -494,7 +513,7 @@ export class WorkLines {
   private requestsOf(message: Message): readonly RequestEntry[] {
     const note = WaitingNote.of(message);
     const approvals = Object.isNull(note) || Object.isNull(note.messageId) ? [] : this.store.approvalsOf(note.messageId);
-    if (Object.isNull(note) || approvals.length === 0 || approvals.some(t => t.status === ApprovalStatus.Pending || this.store.isAnswerRefused(t.id)) || this.isAskedAfterPersonWrote(message, approvals))
+    if (Object.isNull(note) || approvals.length === 0 || approvals.some(t => t.status === ApprovalStatus.Pending || this.store.isAnswerRefused(t.id)))
       return [];
     return approvals.map(t => this.requestOf(message, note, t)());
   }

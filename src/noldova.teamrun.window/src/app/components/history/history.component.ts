@@ -412,7 +412,7 @@ export class HistoryComponent implements IRowReveal {
   private reveal(focus: MessageFocus): void {
     const source = this.source();
     const shown = source?.find(this.store.steeredIntoOf(focus.messageId) ?? focus.messageId) ?? null;
-    const row = Object.isNull(shown) ? null : this.replyBefore(shown) ?? shown;
+    const row = Object.isNull(shown) ? null : this.rows()?.work.holderOf(shown) ?? this.replyBefore(shown) ?? shown;
     const run = Object.isNull(row) ? null : this.rows()?.work.runOf(row) ?? null;
     const sequence = run?.first.sequence ?? row?.sequence ?? focus.sequence;
     source?.ask(sequence);
@@ -496,12 +496,17 @@ export class HistoryComponent implements IRowReveal {
       return null;
     return () => {
       const run = rows.work.runOf(note);
-      if (Object.isNull(run) || !this.isFocusLost())
+      const holder = rows.work.holderOf(note);
+      const requests = run?.requests ?? (Object.isNull(holder) ? [] : rows.work.requestsIn(holder));
+      if (requests.length === 0 || !this.isFocusLost())
         return;
-      const isAnsweredHere = run.requests.some(t => t.message.id === note.id && this.store.isAnsweredHere(t.row.approval.id));
+      const isAnsweredHere = requests.some(t => t.message.id === note.id && this.store.isAnsweredHere(t.row.approval.id));
       if (isAnsweredHere && RequestFocus.moveOn(this.context, this.chatId(), [this.host]))
         return;
-      this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(run.host.sequence))?.focus({ preventScroll: true });
+      const lines = [run?.host, ...Object.isNull(holder) ? [] : [rows.work.lineWith(holder)?.host, this.headerGroups()?.partOf(holder).first]]
+        .filter(t => !Object.isNullOrUndefined(t)).map(t => Resources.formatGroupButtonSelector(t.sequence));
+      const own = Object.isNull(holder) ? [] : [Resources.formatRequestButtonSelector(holder.sequence)];
+      [...lines, ...own].map(t => this.host.querySelector<HTMLElement>(t)).find(t => !Object.isNull(t))?.focus({ preventScroll: true });
     };
   }
 
@@ -535,7 +540,7 @@ export class HistoryComponent implements IRowReveal {
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
-    const groups = new ReplyGroups(t => source.rowAt(t), t => HistoryComponent.isTurnHidden(t) || rows.isWork(t)
+    const groups = new ReplyGroups(t => source.rowAt(t), t => HistoryComponent.isTurnHidden(t) || rows.isWork(t) || !Object.isNull(rows.work.holderOf(t))
       || !Object.isNull(this.replyBefore(t)),
       (before, t, beforeSteer) => rows.leavesLine(t) || headers.keepsName(before, t, beforeSteer), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);

@@ -98,6 +98,7 @@ import type { ReplySection } from "../../models/reply-section";
 import type { ReplySegment } from "../../models/reply-segment";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
+import type { RequestEntry } from "../../models/request-entry";
 import { SentMessage } from "../../models/sent-message";
 import type { SourceRows } from "../../models/source-rows";
 import { TitleReveal } from "../../models/title-reveal";
@@ -132,6 +133,8 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.component";
 import { ReplyLineComponent } from "../reply-line/reply-line.component";
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
+import { RequestCardComponent } from "../request-card/request-card.component";
+import { RequestLineComponent } from "../request-line/request-line.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { RowStartDirective } from "../row-start.directive";
 import { RunningWorkComponent } from "../running-work/running-work.component";
@@ -152,7 +155,7 @@ import { MessageRowRules } from "./message-row-rules";
     ActivityBlockComponent, AloneImageDirective, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, CutNamesDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, KeepsTabDirective, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
-    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyLineComponent, ReplyStatsComponent, RunningWorkComponent, SentMessageComponent,
+    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyLineComponent, ReplyStatsComponent, RequestCardComponent, RequestLineComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
     WakeLineComponent
   ],
@@ -762,6 +765,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
 
   protected toggleHandover(sequence: number): void {
     this.state().expansion.handovers.update(t => t.has(sequence) ? new Set([...t].filter(s => s !== sequence)) : new Set([...t, sequence]));
+  }
+
+  protected toggleRequest(request: RequestEntry): void {
+    this.steerRows()?.work.toggleEntry(request, []);
   }
 
   protected toggleActivity(): void {

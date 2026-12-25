@@ -99,10 +99,19 @@ The card says if the reply stopped or the teammate took the request back.
 For a module request, the card says “This request was withdrawn before it was answered.”
 Stopping agents or switching off a module can also withdraw its requests.
 Several answered permissions in a row fold into one line, such as **3 commands allowed once**, which opens to list them.
-Once no request of that reply waits, they all move into the [line of messages from other chats](messages.md#several-messages-from-other-chats) around them, which counts them by their answers, such as **11 messages from Ann, Bob, Cleo · 5 sent · 2 requests allowed, 1 denied · 11:11–11:17 AM ›**.
+Once no request of that reply waits, they all leave the bottom of the chat.
+
+A request you answered while the manager's reply was running goes into that reply's top line, after the messages it sent, such as **Working for 3m 39s · 2 messages to Bob, Cleo · 1 request allowed ›**.
+It stays there when the reply ends.
+Open the reply to see each request at its place in time, with the teammate's name.
+With [**Show only a reply's last text**](messages.md#only-the-last-text) off, the reply shows them there without being opened.
+
+![Ann’s opened reply, whose top line counts one message to Bob, one request allowed and one denied, with both of Bob’s requests between the reply’s texts](/screenshots/organization-request-in-reply.png)
+
+The other requests move into the [line of messages from other chats](messages.md#several-messages-from-other-chats) around them, which counts them by their answers, such as **11 messages from Ann, Bob, Cleo · 5 sent · 2 requests allowed, 1 denied · 11:11–11:17 AM ›**.
 With no messages around them, they get such a line of their own, such as **1 request allowed**.
 Your own messages never go into the line: each stands by itself, and a request goes into the line on its side of your message.
-When a reply asked you again after you wrote a message, its requests stay under the teammate's line.
+When a teammate's reply asked you again after you wrote a message, its requests stay under the teammate's line.
 Open the line to see each request at its place in time, with the teammate's name.
 Choose an answered request to open its card, with the whole request and when you answered.
 A request to send keys to a terminal then says **Keys hidden** with the terminal's name, since TeamRun no longer keeps the keys.

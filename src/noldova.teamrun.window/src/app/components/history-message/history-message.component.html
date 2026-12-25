@@ -421,6 +421,15 @@ LICENSE file in the root directory of this source tree.
       }
     </ng-template>
   }
+  @for (request of requests(); track request.key) {
+    @let isShown = isRequestOpen(request);
+    <ng-template [nolMessageSlot]="resources.formatRequestSlot(request.key)" [nolMessageSlotLine]="true">
+      <nol-teamrun-request-line class="reply-request" [entry]="request" [isOpen]="isShown" (toggled)="toggleRequest(request)" />
+      @if (isShown) {
+        <div class="reply-request-body" role="region" [attr.aria-label]="request.rest"><nol-teamrun-request-card [row]="request.row" [source]="request.source" [chatId]="request.chatId" /></div>
+      }
+    </ng-template>
+  }
   @for (steer of steers(); track steer.id) {
     @let received = steerReceivedOf(steer);
     <ng-template [nolMessageSlot]="resources.formatSteerSlot(steer.id)" [nolMessageSlotAttached]="attachedSlots().has(resources.formatSteerSlot(steer.id))"
