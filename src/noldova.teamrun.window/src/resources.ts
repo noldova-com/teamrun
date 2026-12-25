@@ -402,6 +402,7 @@ export class Resources {
   public static readonly rowRevealToken: string = "teamrun.rowReveal";
   public static readonly listViewportSelector: string = ".nol-virtual-list-viewport";
   public static readonly listRowAttribute: string = "data-nol-row";
+  public static readonly listRowsSelector: string = ".nol-virtual-list-rows";
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
   public static readonly lineButtonSelector: string = "nol-teamrun-work-line .work-open";
@@ -1572,6 +1573,11 @@ export class Resources {
   public static readonly waitingChatGone: string = "a deleted chat";
   public static readonly waitingLineWaits: string = " is waiting for your answer, ";
   public static readonly waitingLineWaited: string = " waited for your answer, ";
+  public static readonly requestOutOfSightLabel: string = "Waiting for your answer";
+  public static readonly requestSightMargin: string = "-24px 0px";
+  public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
+  public static readonly requestFarRows: number = 20;
+  public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
   public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
   public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
     [ApprovalKind.Command]: "Run a command",
@@ -3202,6 +3208,10 @@ export class Resources {
 
   public static formatOtherChatFlag(title: string, line: string): string {
     return `${title}: ${line}`;
+  }
+
+  public static formatOtherRequests(count: number): string {
+    return count === 1 ? "1 more waits" : `${count} more wait`;
   }
 
   public static formatMoreFlags(count: number): string {

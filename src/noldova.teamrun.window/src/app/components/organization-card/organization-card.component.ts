@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, type InputSignal, input, output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, type Department, MessageStatus, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, type Department, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
   MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
@@ -82,16 +82,17 @@ export class OrganizationCardComponent {
 
   protected readonly now: Signal<OrganizationCardNow> = computed(() => {
     const teammateId = this.teammate().id;
-    const [first, ...others] = this.statuses.activitiesOf(teammateId)();
-    if (Object.isUndefined(first))
+    const activities = this.statuses.activitiesOf(teammateId)();
+    const waitsIn = this.store.waitingChatOf(teammateId);
+    const shown = Object.isNull(waitsIn) ? activities[0] : activities.find(t => t.chatId === waitsIn);
+    const chatId = waitsIn ?? shown?.chatId;
+    if (Object.isUndefined(chatId))
       return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.stopTextOf(teammateId) ?? Resources.organizationNothingRunning,
         null);
-    const status = first.status === MessageStatus.AwaitingApproval || this.statuses.statusOf(teammateId)() === TeammateStatus.WaitingForYou
-      ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
-    return new OrganizationCardNow(null, status, this.store.conversation(first.chatId)?.title ?? Resources.organizationNowReplying,
-      Resources.formatOrganizationNowFor(this.time() - Date.parse(first.startedAt), others.length));
+    return new OrganizationCardNow(null, Object.isNull(waitsIn) ? TeammateStatus.Working : TeammateStatus.WaitingForYou,
+      this.store.conversation(chatId)?.title ?? Resources.organizationNowReplying,
+      Object.isUndefined(shown) ? null : Resources.formatOrganizationNowFor(this.time() - Date.parse(shown.startedAt), activities.length - 1));
   });
-
 
   protected readonly last: Signal<string | null> = computed(() => {
     const reply = this.statuses.lastReplyOf(this.teammate().id)();

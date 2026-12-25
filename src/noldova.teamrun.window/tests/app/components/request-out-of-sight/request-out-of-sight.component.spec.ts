@@ -1,0 +1,288 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { TestBed } from "@angular/core/testing";
+
+import { OldRequests } from "../../../fixtures/old-requests.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { Resources } from "../../../../src/resources";
+
+describe("RequestOutOfSightComponent", () => {
+  let requests: OldRequests;
+
+  const open = async (): Promise<void> => {
+    await requests.feed.openWithComposerAsync();
+    await requests.waitingAsync(1);
+  };
+  const lastRow = (): Element | null => requests.feed.all("nol-teamrun-history-message").at(-1) ?? null;
+  const bottomOf = (element: Element): number => element.getBoundingClientRect().bottom;
+
+  beforeEach(() => {
+    requests = new OldRequests();
+  });
+
+  afterEach(() => requests.feed.release());
+
+  it("shows a request far above the chat's end right above the message box, with its time and Allow and Deny", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+
+    expect(requests.words()).toContain("Lead is waiting for your answer, 12:20 PM");
+    expect(requests.words()).toContain("npm test");
+    expect(requests.button("Allow").getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(requests.button("Deny").getBoundingClientRect().height).toBeGreaterThan(0);
+    const box = Required.of(requests.feed.all(".nol-teamrun-composer-card")[0]);
+    expect(bottomOf(Required.of(requests.row()))).toBeLessThanOrEqual(box.getBoundingClientRect().top);
+    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
+  });
+
+  it("names the chat's default teammate by its provider", async () => {
+    requests.talk(4, 0).ask("npm test", 20, true);
+    requests.talk(30, 21);
+    await open();
+
+    expect(requests.words()).toMatch(/^pan_tool ?Codex/u);
+  });
+
+  it("says the day too when the request is from an earlier day", async () => {
+    requests.talk(4, 0).ask("npm test", -1_440);
+    requests.talk(30, 21);
+    await open();
+
+    expect(requests.words()).toContain("Dec 12");
+  });
+
+  it("moves nothing in the chat while it opens at its end", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await requests.feed.openWithComposerAsync();
+    const { places } = await requests.feed.view.paintedAsync(() => requests.waitingAsync(1), lastRow);
+
+    expect(requests.row()).not.toBeNull();
+    expect(places).toHaveLength(1);
+  });
+
+  it("stays away while the request is in view, and moves nothing as the reader scrolls to it and away again", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+    await requests.goToAsync(9);
+    await requests.shownAsync(false);
+    expect(requests.room()).toBe(0);
+
+    const row = requests.feed.all("nol-teamrun-history-message[data-message-id=m12]")[0] ?? null;
+    const { places } = await requests.feed.view.paintedAsync(async () => {
+      await requests.feed.scrollByAsync(600);
+      await requests.shownAsync(true);
+    }, () => row);
+    expect(requests.room()).toBeGreaterThan(0);
+    expect(places.length).toBeLessThanOrEqual(2);
+  });
+
+  it("shows no row for a request the reader sees as it comes", async () => {
+    requests.talk(20, 0);
+    const index = requests.work(40);
+    await requests.feed.openWithComposerAsync();
+    const added: Node[] = [];
+    const watch = new MutationObserver(entries => added.push(...entries.flatMap(t => [...t.addedNodes])));
+    watch.observe(Required.of(requests.feed.all("nol-teamrun-request-out-of-sight")[0]), { childList: true });
+    await requests.askLaterAsync(index, "npm run build", 41);
+    await requests.waitingAsync(1);
+    watch.disconnect();
+
+    expect(requests.row()).toBeNull();
+    expect(added.filter(t => t instanceof HTMLElement)).toEqual([]);
+  });
+
+  it("comes over the chat's end without moving it, and gives the end its place once the reader scrolls on", async () => {
+    requests.talk(4, 0);
+    const index = requests.work(20);
+    requests.talk(30, 21);
+    await requests.feed.openWithComposerAsync();
+    const { places } = await requests.feed.view.paintedAsync(async () => {
+      await requests.askLaterAsync(index, "npm test", 60);
+      await requests.shownAsync(true);
+    }, lastRow);
+    expect(places).toHaveLength(1);
+    expect(requests.room()).toBe(0);
+
+    const viewport = Required.of(requests.feed.view.viewport());
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -10 }));
+    expect(requests.room()).toBe(0);
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    await requests.feed.view.settleAsync();
+    expect(requests.room()).toBeGreaterThan(0);
+    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
+    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
+  });
+
+  it("gives the chat's end its place by the keys that scroll down, and by no other", async () => {
+    requests.talk(4, 0);
+    const index = requests.work(20);
+    requests.talk(30, 21);
+    await requests.feed.openWithComposerAsync();
+    await requests.askLaterAsync(index, "npm test", 60);
+    await requests.shownAsync(true);
+    const viewport = Required.of(requests.feed.view.viewport());
+
+    viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(requests.room()).toBe(0);
+    viewport.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(requests.room()).toBeGreaterThan(0);
+  });
+
+  it("gives the chat's end its place with the next new text", async () => {
+    requests.talk(4, 0);
+    const index = requests.work(20);
+    requests.talk(30, 21);
+    const last = requests.work(60);
+    requests.feed.set(Resources.showLastTextOnlySetting, false);
+    await requests.feed.openWithComposerAsync();
+    await requests.askLaterAsync(index, "npm test", 61);
+    await requests.shownAsync(true);
+    expect(requests.room()).toBe(0);
+
+    await requests.growAsync(last, 3);
+    expect(requests.room()).toBeGreaterThan(0);
+    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
+  });
+
+  it("goes without moving the chat's end, whose next texts fill the place it leaves", async () => {
+    requests.talk(4, 0);
+    const id = requests.ask("npm test", 20);
+    requests.talk(30, 21);
+    const last = requests.work(60);
+    requests.feed.set(Resources.showLastTextOnlySetting, false);
+    await open();
+    const room = requests.room();
+    expect(room).toBeGreaterThan(0);
+
+    const { places } = await requests.feed.view.paintedAsync(async () => {
+      await requests.answerElsewhereAsync(id);
+      await requests.shownAsync(false);
+    }, lastRow);
+    expect(places).toHaveLength(1);
+    expect(requests.room()).toBe(room);
+
+    const grown = await requests.feed.view.paintedAsync(() => requests.growAsync(last, 3), lastRow);
+    expect(Math.max(...grown.places) - Math.min(...grown.places)).toBeLessThanOrEqual(1);
+    expect(requests.room()).toBeLessThan(room);
+    for (let i = 4; i < 10; i++)
+      await requests.growAsync(last, i);
+    expect(requests.room()).toBe(0);
+    expect(requests.feed.view.fromEnd()).toBeLessThan(1);
+  });
+
+  it("takes no press in the first half second, then answers with one", async () => {
+    requests.talk(4, 0);
+    const id = requests.ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+    requests.button("Allow").click();
+    requests.button("Deny").click();
+    await requests.feed.view.settleAsync();
+    expect(requests.decided()).toEqual([]);
+
+    await requests.passGuardAsync();
+    requests.button("Allow").click();
+    await requests.shownAsync(false);
+    expect(requests.decided()).toEqual([`${id} yes`]);
+  });
+
+  it("shows the oldest of several requests and how many more wait, and then the next one, which takes no press at first either", async () => {
+    requests.talk(4, 0);
+    const newer = requests.ask("npm run lint", 30);
+    const oldest = requests.ask("npm test", 20);
+    requests.ask("npm run build", 40);
+    requests.talk(30, 41);
+    await requests.feed.openWithComposerAsync();
+    await requests.waitingAsync(3);
+    expect(requests.words()).toContain("npm test");
+    expect(requests.words()).toContain("12:20 PM · 2 more wait");
+
+    await requests.passGuardAsync();
+    requests.button("Deny").focus();
+    requests.button("Deny").click();
+    await requests.waitingAsync(2);
+    expect(requests.words()).toContain("npm run lint");
+    expect(requests.words()).toContain("12:30 PM · 1 more waits");
+    expect(document.activeElement).toBe(requests.toggle());
+    requests.button("Allow").click();
+    await requests.feed.view.settleAsync();
+    expect(requests.decided()).toEqual([`${oldest} no`]);
+
+    await requests.passGuardAsync();
+    requests.button("Allow").click();
+    await requests.waitingAsync(1);
+    expect(requests.decided()).toEqual([`${oldest} no`, `${newer} yes`]);
+    expect(requests.words()).toContain("npm run build");
+    expect(requests.words()).not.toContain("more wait");
+  });
+
+  it("gives the focus to the message box once the last request is answered in it", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+    await requests.passGuardAsync();
+    requests.button("Allow").focus();
+    requests.button("Allow").click();
+    await requests.shownAsync(false);
+
+    expect(Required.of(requests.feed.all("nol-teamrun-composer")[0]).contains(document.activeElement)).toBe(true);
+  });
+
+  it("opens the whole request above the pressed line, which stays where it is, and moves nothing in the chat", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+    const place = requests.toggle().getBoundingClientRect().top;
+    const { places } = await requests.feed.view.paintedAsync(async () => {
+      requests.toggle().click();
+      await requests.feed.view.settleAsync();
+    }, lastRow);
+    const card = Required.of(Required.of(requests.row()).querySelector("nol-permission-card"));
+    expect(card.textContent).toContain("npm test");
+    expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
+    expect(bottomOf(card)).toBeLessThanOrEqual(place);
+    expect(places).toHaveLength(1);
+
+    requests.toggle().click();
+    await requests.feed.view.settleAsync();
+    expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
+  });
+
+  it.each([220, 420, 960])("keeps clear of the button to the latest message in a chat %i px wide, also when opened, where the pressed line stays, and leaves the chat its place", async width => {
+    requests.feed.release();
+    TestBed.resetTestingModule();
+    requests = new OldRequests(`${width}px`);
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talk(30, 21);
+    await open();
+    await requests.feed.scrollToAsync("m40");
+    const space = (): number => Required.of(requests.row()).getBoundingClientRect().top - bottomOf(Required.of(requests.feed.all(".nol-virtual-list-jump-shown")[0]));
+    const spaces = [space()];
+    const place = requests.toggle().getBoundingClientRect().top;
+    requests.toggle().click();
+    await requests.feed.view.settleAsync();
+    spaces.push(space());
+    expect(requests.toggle().getBoundingClientRect().top).toBeCloseTo(place, 0);
+    expect(bottomOf(requests.toggle())).toBeLessThanOrEqual(bottomOf(Required.of(requests.row())));
+
+    expect(Math.min(...spaces)).toBeGreaterThanOrEqual(4);
+    const history = Required.of(requests.feed.all("nol-teamrun-history")[0]).getBoundingClientRect();
+    expect(Required.of(requests.row()).getBoundingClientRect().height).toBeLessThanOrEqual(0.6 * history.height + 1);
+  });
+
+  it("isn't there in a chat with no open request", async () => {
+    requests.talk(5, 0);
+    await requests.feed.openWithComposerAsync();
+
+    expect(requests.row()).toBeNull();
+  });
+});

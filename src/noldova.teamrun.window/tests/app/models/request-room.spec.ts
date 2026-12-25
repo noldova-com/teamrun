@@ -1,0 +1,113 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { RequestRoom } from "../../../src/app/models/request-room";
+import { RequestList } from "../../fixtures/request-list.fixture";
+
+describe("RequestRoom", () => {
+  let list: RequestList;
+  let room: RequestRoom;
+
+  const start = (rows: number = 10, isDrawn: boolean = true): void => {
+    list = new RequestList(rows, isDrawn);
+    room = new RequestRoom(list.host, list.viewport, () => list.isAtEnd);
+  };
+  const changedAsync = (): Promise<void> => Promise.resolve();
+
+  afterEach(() => {
+    room.stop();
+    list.release();
+  });
+
+  it("gives the room at once while the chat opens and while the reader isn't at its end", () => {
+    start();
+    room.want(60.2, true);
+    const opening = list.room;
+    room.want(0, true);
+    const left = list.room;
+    list.isAtEnd = false;
+    room.want(60, false);
+
+    expect([opening, left, list.room]).toEqual(["61px", "0px", "60px"]);
+  });
+
+  it("waits at the chat's end until the reader scrolls down by the wheel or a key", () => {
+    start();
+    room.want(60, false);
+    list.wheel(-10);
+    list.press("ArrowUp");
+    const before = list.room;
+    list.wheel(10);
+    const wheeled = list.room;
+    room.want(80, false);
+    list.press("End");
+
+    expect([before, wheeled, list.room]).toEqual(["", "60px", "80px"]);
+  });
+
+  it("gives the room with the next growth of a whole pixel, and with none of what stands above the first row in view", async () => {
+    start();
+    room.want(60, false);
+    list.list.firstElementChild?.setAttribute("style", "height: 90px");
+    await changedAsync();
+    list.add(0.5);
+    await changedAsync();
+    const before = list.room;
+    list.add(0.6);
+    await changedAsync();
+
+    expect([before, list.room]).toEqual(["", "60px"]);
+  });
+
+  it("takes the room of a row that left by the whole pixels of each growth, and keeps the rest of a pixel for the next", async () => {
+    start();
+    room.want(60, true);
+    room.want(0, false);
+    const rooms = [list.room];
+    for (const height of [20.5, 20.5, 40]) {
+      list.add(height);
+      await changedAsync();
+      rooms.push(list.room);
+    }
+
+    expect(rooms).toEqual(["60px", "40px", "19px", "0px"]);
+  });
+
+  it("takes the room of a row that left while the reader is away from the end, as far as nothing in view moves", async () => {
+    start();
+    room.want(60, true);
+    list.isAtEnd = false;
+    list.viewport.scrollTop = list.viewport.scrollHeight - list.viewport.clientHeight - 25;
+    room.want(0, false);
+    const near = list.room;
+    list.viewport.scrollTop = 0;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+    expect([near, list.room]).toEqual(["35px", "0px"]);
+  });
+
+  it("starts anew when the row it measured from leaves the list, and in a list that draws no row yet", async () => {
+    start();
+    room.want(60, false);
+    list.list.replaceChildren();
+    list.add(300);
+    await changedAsync();
+    const replaced = list.room;
+    list.add(20);
+    await changedAsync();
+    const grown = list.room;
+    room.stop();
+    list.release();
+    start(0, false);
+    room.want(60, false);
+    list.viewport.append(document.createElement("p"));
+    await changedAsync();
+
+    expect([replaced, grown, list.room]).toEqual(["", "60px", ""]);
+  });
+});

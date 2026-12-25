@@ -23,7 +23,8 @@ export class RequestSource {
   public constructor(note: WaitingNote, store: ChatStoreService) {
     this.chat = store.conversation(note.chatId);
     const owner = store.teammates().find(t => t.id === this.chat?.organizationChat?.teammateId);
-    const kind = store.providers().find(t => t.id === owner?.providerId)?.kind;
+    const provenance = store.workingReplies().find(t => t.id === note.messageId)?.provenance;
+    const kind = provenance?.requested.kind ?? store.providers().find(t => t.id === owner?.providerId)?.kind;
     this.name = note.teammateName ?? owner?.name ?? Resources.wakeTeammateName;
     this.providerName = store.kinds().find(t => t.id === kind)?.displayName ?? null;
     this.isNamesOwnChat = !Object.isNull(this.chat) && !Object.isUndefined(owner) && owner.name === this.name && OrganizationPlace.isOwnChat(this.chat, [owner.id]);

@@ -10,6 +10,23 @@
   display: block;
 }
 
+:host(.nol-teamrun-answer-above) {
+  display: flex;
+  flex-direction: column;
+}
+
+:host(.nol-teamrun-answer-above) .nol-teamrun-answer-card {
+  order: 1;
+}
+
+:host(.nol-teamrun-answer-above) .nol-teamrun-answer-row {
+  order: 2;
+}
+
+.nol-teamrun-answer-kept {
+  visibility: hidden;
+}
+
 .nol-teamrun-waiting-line {
   color: var(--nol-text-muted);
 }

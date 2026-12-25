@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (item.request; as request) {
     <nol-permission-card [request]="request" [detailLines]="resources.permissionDetailLines" [detailsExpanded]="controls().areDetailsShown(request.id)"
-      (detailsExpandedChange)="controls().showDetails(request.id, $event)" [attr.data-nol-teamrun-approval]="request.id" (decide)="decide(request.id, $event)" (focusin)="focused.emit(request.id)">
+      (detailsExpandedChange)="controls().showDetails(request.id, $event)" [attr.data-nol-teamrun-approval]="request.id" [nolTeamrunRequestSight]="request.id" (decide)="decide(request.id, $event)" (focusin)="focused.emit(request.id)">
       @if (item.plan; as plan) {
         <ng-template nolPermissionDetails>
           <nol-teamrun-plan-approval [plan]="plan.text" [steps]="plan.steps" [further]="request.details" [mentions]="mentions()" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
       }
     </nol-permission-card>
   } @else {
-    <nol-teamrun-question-card [approval]="item.approval" [attr.data-nol-teamrun-approval]="item.approval.id" [requester]="requester()"
+    <nol-teamrun-question-card [approval]="item.approval" [attr.data-nol-teamrun-approval]="item.approval.id" [nolTeamrunRequestSight]="item.approval.id" [requester]="requester()"
       [answer]="item.answer" [controls]="controls()" (answered)="answer(item.approval.id, $event)" (skipped)="skip(item.approval.id)" (focusin)="focused.emit(item.approval.id)"
       [mentions]="mentions()" [chatTitleOf]="chatTitleOf" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
   }

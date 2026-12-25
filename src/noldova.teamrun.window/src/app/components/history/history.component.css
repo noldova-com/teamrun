@@ -7,6 +7,7 @@
  */
 
 :host {
+  position: relative;
   display: block;
   height: 100%;
   min-height: 0;
@@ -27,7 +28,7 @@ nol-virtual-list {
   --nol-virtual-list-slot-gap: 0px;
   --nol-virtual-list-jump-gap: calc(var(--nol-message-block-gap) - var(--nol-teamrun-box-room) - var(--nol-teamrun-above-message-box));
 
-  height: round(down, 100%, 1px);
+  height: round(down, 100% - var(--nol-teamrun-request-room, 0px), 1px);
   isolation: isolate;
 }
 
@@ -64,7 +65,11 @@ nol-virtual-list:has(> .nol-virtual-list-viewport > .nol-virtual-list-rows > .no
   --nol-teamrun-list-over: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-4) - var(--nol-space-1) - (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2));
   --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)) - var(--nol-teamrun-list-over));
 
-  height: round(down, 100% + var(--nol-teamrun-list-over), 1px);
+  height: round(down, 100% - var(--nol-teamrun-request-room, 0px) + var(--nol-teamrun-list-over), 1px);
+}
+
+nol-virtual-list:has(+ nol-teamrun-request-out-of-sight > .card) {
+  --nol-virtual-list-jump-gap: 0px;
 }
 
 .empty {

@@ -512,7 +512,7 @@ describe("OrganizationViewComponent", () => {
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
   });
 
-  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second, after a dot that waits while any of its replies waits", async () => {
+  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second, and names the reply that waits, after a dot that waits, while one does", async () => {
     const clock = new FakeClock(Date.parse("2026-09-10T08:05:00.000Z"));
     TestBed.overrideProvider(ClockService, { useValue: clock });
     const reply = (id: string, chatId: string, started: string, status: MessageStatus): Message =>
@@ -529,7 +529,7 @@ describe("OrganizationViewComponent", () => {
     clock.advance(Resources.clockIntervalMilliseconds);
     await Wait.until(() => expect([now("Alice"), clock.intervals]).toEqual([["Working", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]));
     context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.AwaitingApproval).toJson());
-    await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "First", "41 s +1"]));
+    await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "Replying", "31 s +1"]));
     context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
     await Wait.until(() => expect(now("Alice")).toEqual(["Working", "First", "41 s +1"]));
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.AwaitingApproval).toJson());
@@ -552,11 +552,13 @@ describe("OrganizationViewComponent", () => {
     const reply = (status: MessageStatus): Message => new Message("r1", OrganizationChats.alice.id, 1, MessageAuthor.Provider, null, status, [], SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, null);
     const summary = (): string[] => texts(":scope > .department .department-summary", department("Design"));
+    const now = (): string[] => [...texts(".now-text", card("Alice")), ...texts(".now-for", card("Alice"))];
     await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [OrganizationChats.alice.toJson()] : []));
     const before = [shows("Alice").at(0), ...summary()];
 
     context.emit(EventName.MessageCreated, reply(MessageStatus.AwaitingApproval).toJson());
     await Wait.until(() => expect([shows("Alice").at(0), ...summary()]).toEqual(["Waiting for you", "1 waiting for you · 1 idle"]));
+    expect(now()).toEqual(["Organization · Alice"]);
     one(":scope > .department .department-toggle", department("Design")).click();
     await Wait.until(() => expect(own(department("Design"), ".hidden")).toHaveLength(1));
     const folded = summary();
