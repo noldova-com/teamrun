@@ -87,6 +87,10 @@ export class MessagesService implements IMessagesService {
       MessageReach.ofChat(chatId)), transaction));
   }
 
+  public async listTakenInAsync(chatId: string, replyIds: readonly string[], since: string, transaction?: SqlTransaction): Promise<readonly Message[]> {
+    return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectMessagesTakenIn, [chatId, since, JSON.stringify(replyIds)], MessageReach.none), transaction));
+  }
+
   public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal: AbortSignal = new AbortController().signal): Promise<MessagePage> {
     if (Object.isUndefined(transaction)) {
       await StepPace.hearStopAsync(signal);
