@@ -12,6 +12,7 @@ import { Resources } from "../../../../src/resources";
 import { ClippedCase } from "../../../fixtures/clipped-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
+import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { PartShifts } from "../../../fixtures/part-shifts.fixture";
@@ -105,6 +106,17 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     expect(failed).toEqual([Resources.formatOutputShown(Required.of(cutText).text.length, whole.length), false]);
     expect(looks).toEqual([true, true]);
     expect(feed.all(".work-body .clipped-note, .work-body .clipped-retry")).toEqual([]);
+  });
+
+  it("shows the rest of a step opened on a line once it has loaded", async () => {
+    feed.context.answer(MethodName.MessageContentRead, () => new ContentRange("3 passed\nlast.txt", 17, true).toJson());
+    await feed.from("Bob", "Look.", 9).replyWith([...LineSteps.timed(LineSteps.longRan, 9)], 9).cut(2, "text").own("Then?", 12).openAsync();
+    await feed.clickAsync(".work-open");
+    feed.all("button.work-row").at(-1)?.click();
+    await Wait.until(() => expect(feed.all("button.call-row")).toHaveLength(2));
+    feed.all("button.call-row").at(-1)?.click();
+
+    await Wait.until(() => expect(shownText(".work-body")).toContain("last.txt"));
   });
 
   it("shows a cut picture whole once its data has loaded, and no broken picture before", async () => {

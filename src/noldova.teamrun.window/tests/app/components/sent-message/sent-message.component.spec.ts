@@ -9,7 +9,7 @@
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, ContentClip, DetailKind, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
@@ -158,6 +158,16 @@ describe("SentMessageComponent", () => {
     expect(closed[0]).toEqual(closed[1]);
     await Wait.until(() => expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture)), MarkdownWait.coldImport);
     expect(CopiedLine.copied(part.fixture)).not.toEqual(closed[0]);
+  });
+
+  it("marks an opened message whose text is held only in part, and a closed one not", async () => {
+    part = await SentMessagePart.createAsync(toFirst);
+    part.fixture.componentRef.setInput("message", SampleData.reply.withDetails([new MessageDetail(toFirst.sequence, DetailKind.Note, "Sent.", null, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["text"]), 300_000)])]));
+    const closed = CopiedLine.isCut(part.fixture);
+    await part.toggleAsync();
+
+    expect([closed, CopiedLine.isCut(part.fixture)]).toEqual([false, true]);
   });
 
   it("says a deleted chat in place of the link", async () => {

@@ -18,6 +18,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   ChatIdParams,
   ChatRewoundPayload,
+  ContentClip,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -226,6 +227,63 @@ describe("ReplyHistoryComponent", () => {
     expect(toggles.length).toBeGreaterThan(0);
     expect(opened[0]).toEqual(opened[1]);
     expect(opened[0]).not.toEqual(closed[0]);
+  });
+
+  it.each([
+    ["Activity", ActivityViewComponent, (index: number): MessageDetail => new MessageDetail(0, DetailKind.Command, `> ls\nout-${index}.`, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ".call-row", "out-1."],
+    ["Edited files", ChangesViewComponent, (index: number): MessageDetail => edit(0, `D:\\repo\\f${index}.ts`), "nol-teamrun-edited-files button.name", "+b"]
+  ] as const)("copies the words of a reply opened in %s once its row is gone", async (_, view, detail, toggle, words) => {
+    replies = Array.from({ length: 40 }, (_unused, index) => reply(`r${index}`, index * 2, [detail(index)]));
+    await create(view);
+    element().style.display = "block";
+    element().style.height = "300px";
+    await settle();
+    const viewport = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-viewport"));
+    const slot = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${row}']`);
+    await scrollAsReader(viewport, 0);
+    await Wait.until(() => expect(slot(1)?.querySelector(toggle)).toBeTruthy());
+    Required.of(slot(1)?.querySelector<HTMLElement>(toggle)).click();
+    await Wait.until(() => expect(slot(1)?.textContent).toContain(words));
+    const selection = Required.of(getSelection());
+    const first = Required.of(slot(0));
+    const isFollowed = new Promise<void>(resolve => document.addEventListener("selectionchange", () => resolve(), { once: true }));
+    selection.setBaseAndExtent(first, 0, first, first.childNodes.length);
+    await isFollowed;
+    await settle();
+    await scrollAsReader(viewport, viewport.scrollHeight);
+    await Wait.until(() => expect(slot(39)).toBeTruthy());
+    const last = Required.of(slot(39));
+    selection.setBaseAndExtent(Required.of(selection.anchorNode), selection.anchorOffset, last, last.childNodes.length);
+    await settle();
+    await Wait.until(() => expect(slot(1)).toBeNull());
+
+    let text = "";
+    await Wait.until(() => {
+      const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+      viewport.dispatchEvent(event);
+      text = event.clipboardData?.getData("text/plain") ?? "";
+      expect(text).not.toBe("");
+    });
+    selection.removeAllRanges();
+
+    expect(text.split(words)).toHaveLength(2);
+  });
+
+  it("copies nothing of a reply whose opened step is held only in part, and its words once the step is closed", async () => {
+    const long = new MessageDetail(0, DetailKind.Command, "> ls\nout", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    replies = [reply("r1", 1, [long])];
+    await create(ActivityViewComponent);
+    await Wait.until(() => expect(element().querySelector(".call-row")).toBeTruthy());
+    const toggle = (): void => Required.of(element().querySelector<HTMLElement>("button.call-row")).click();
+    toggle();
+    await Wait.until(() => expect(element().querySelector("button.call-row")?.getAttribute("aria-expanded")).toBe("true"));
+    await settle();
+    const opened = (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text === "missing");
+    toggle();
+    await settle();
+
+    expect([opened, (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text === "missing")]).toEqual([[true], [false]]);
   });
 
   it("copies nothing of an undrawn reply whose opened step isn't read yet, and of a finished plan its header alone", async () => {

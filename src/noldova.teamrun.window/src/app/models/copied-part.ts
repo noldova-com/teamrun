@@ -7,12 +7,14 @@
  */
 
 import "@noldova/context.core";
-import type { ToolCall } from "@noldova/ui.components.angular";
+import { type ToolCall, ToolCallOutputState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { FormatterService } from "../services/formatter.service";
 
 export class CopiedPart {
+  public static readonly missing: CopiedPart = new CopiedPart(String.empty, String.empty, false);
+
   public readonly text: string;
   public readonly markdown: string;
   public readonly isBlock: boolean;
@@ -44,6 +46,7 @@ export class CopiedPart {
     const input = Object.isNull(call.input) || String.isNullOrWhitespace(call.input.text) ? []
       : [CopiedPart.words(Resources.copiedInputLabel), CopiedPart.block(call.input.text)];
     const output = Object.isNull(call.output) || String.isNullOrWhitespace(call.output) ? [] : [CopiedPart.words(Resources.copiedOutputLabel), CopiedPart.block(call.output)];
-    return [...input, ...output];
+    const isCut = Object.isNull(call.output) && call.outputState !== ToolCallOutputState.None;
+    return [...input, ...output, ...isCut ? [CopiedPart.missing] : []];
   }
 }

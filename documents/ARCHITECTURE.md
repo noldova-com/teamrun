@@ -827,8 +827,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Every component a row is made of says them itself, in `ICopiedLine.copiedParts`, from the same values its template draws, and `CopiedMessageRow` does it for a message row on top of `MessageRowRules`, so a drawn and an undrawn row can't say different things.
   The page card gives its words as plain strings, since Pages takes nothing of TeamRun's.
   `CopiedLinesService` makes one instance of each kind of line without drawing it, gives it the row's inputs, reads its words and destroys it in the same turn, so no effect of it runs: nothing is loaded, marked as read or moved by a copy.
-  The words are worked out only when the copy is made, not while the list looks which rows a selection holds.
-  A message the window holds only in part gives none, and the list then says that a message couldn't be loaded and copies nothing.
+  The words are worked out only when the copy is made, not while the list looks which rows a selection holds, except for a row that holds something only in part.
+  A row gives none while something it shows is held only in part, such as an opened step whose rest isn't loaded, and the list then says that a message couldn't be loaded and copies nothing.
+  Each component adds `CopiedPart.missing` to its words where that is so; a part nobody opened doesn't count, since the copy doesn't hold its words.
+  An opened reply of the Activity or Changes panel lets go of its details once its row is no longer drawn, so `ReplyHistoryService` reads them again for the copy and keeps them until the reply changes or the panel shows something else.
   `ConversationHistorySource` keeps every row between the first and the last one drawn while the chat has a selection, past its limit of held rows.
   Quote asks the list the same way when it is pressed, with a `copy` event of its own, so it quotes what a copy would copy.
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.

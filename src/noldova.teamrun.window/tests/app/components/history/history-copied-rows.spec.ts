@@ -8,7 +8,7 @@
 
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
-  ContentClip, DetailKind, MessageAttachment, MessageDetail, MessageSender, MessageStatus,
+  ContentClip, DetailKind, FileChangeSummary, MessageAttachment, MessageDetail, MessageSender, MessageStatus,
   MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan
 } from "@noldova/teamrun.protocol";
 
@@ -330,6 +330,85 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await Wait.until(() => expect(feed.all("nol-teamrun-reply-approvals").length).toBeGreaterThan(0));
 
     expect(await copyOfAsync(1)).toContain("npmpublishWhichtrail?Icheckedit.");
+  });
+
+  const openAllAsync = async (): Promise<void> => {
+    for (const toggle of toggles) {
+      feed.all(`${toggle}[aria-expanded=false]`).forEach(t => t.click());
+      await feed.view.settleAsync();
+    }
+  };
+  const isMissingAsync = async (): Promise<boolean> => (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).some(t => t.text === "missing");
+  const steps = LineSteps.timed(LineSteps.longRan, 1);
+  const cutCases: readonly (readonly [string, boolean, () => OtherChatsFeed])[] = [
+    ["the output of a reply's step", false, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")],
+    ["a reply's thought", false, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")],
+    ["a text among a reply's steps", true, () => readsPages().own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")],
+    ["a message a reply sent", false, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")],
+    ["what another chat answered", false, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5)],
+    ["what woke a reply", false, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)],
+    ["another chat's message on a line", false, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5)],
+    ["a thought on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps, said(3)], 1).cut(0, "text").own("Then?", 5)],
+    ["a step's output on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps, said(3)], 1).cut(2, "text").own("Then?", 5)],
+    ["a message sent on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text").own("Then?", 5)],
+    ["a file's change on a line", false, () => readsPages().from("Bob", "Hello.", 1).shortened([changed(1), said(1)], 1, [new FileChangeSummary("D:\\repo\\file0.ts", "update", 1, 1, true)]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
+    ["a thought alone on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps.slice(0, 1), said(1)], 1).cut(0, "text").own("Then?", 5)],
+    ["a reply's text on a line", true, () => readsPages().from("Bob", "Hello.", 1).replyWith([said(0, LineSteps.long), said(1)], 1).cut(0, "text").own("Then?", 5)]
+  ];
+  it.each(cutCases)("gives nothing while %s is opened and held only in part, and the row's words while it is closed", async (_, lastOnly, fill) => {
+    feed = fill().set(Resources.showLastTextOnlySetting, lastOnly);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const closed = await isMissingAsync();
+    await openAllAsync();
+
+    expect([closed, await isMissingAsync()]).toEqual([false, true]);
+  });
+
+  it("gives nothing for a reply whose earlier steps can't be read", async () => {
+    feed = readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).leaveOutSteps().own("Then?", 5);
+    await feed.openAsync();
+    await openAllAsync();
+
+    expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(0);
+    expect(await isMissingAsync()).toBe(true);
+  });
+
+  it("gives an opened entry's words beside a long step of the same reply that nobody opened, and nothing once that step is opened too", async () => {
+    feed = readsPages().own("Go.", 0).from("Bob", "Hello.", 1).replyWith(steps, 1).cut(2, "text").own("Then?", 5);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    feed.all("button.work-row[aria-expanded=false]").forEach(t => t.click());
+    await Wait.until(() => expect(feed.all(".work-body button[aria-expanded]").map(t => t.className)).toEqual(["call-row", "call-row"]));
+    const [thought, step] = feed.all(".call-row");
+    Required.of(thought).click();
+    await feed.view.settleAsync();
+    const beside = await copyOfAsync(1);
+    Required.of(step).click();
+    await feed.view.settleAsync();
+
+    expect(beside).toContain(LineSteps.long.replaceAll(" ", String.empty));
+    expect(await isMissingAsync()).toBe(true);
+  });
+
+  it("gives the exact text and Markdown of a reply with an edited file and of an opened line, with their spaces and line breaks", async () => {
+    feed = readsPages().own("Run **this**:\n\n- first\n- second", 0).replyWith([changed(1), said(1, "It **runs** now.\n\nSee `npm test`.")], 1).own("Next.", 2)
+      .from("Bob", "Hello **there**.\n\nBye.", 3).replyWith(LineSteps.timed(LineSteps.ran, 3), 3).own("Then?", 5);
+    await feed.openAsync();
+    await openAllAsync();
+    const copies = new CopiedRows(feed.view.fixture().debugElement);
+    const rows = await Promise.all([0, 1, 3].map(t => copies.copyOfAsync(t)));
+
+    expect(rows.map(t => t?.text)).toEqual([
+      "Run this:\n\nfirst\nsecond\n12:00 PM",
+      "Lead\n· Worked for 1s\n12:01 PM\nEdited files\nIt runs now.\n\nSee npm test.\nEdited 1 file +1 -1\nfile0.ts Edited +1 -1\n@@ -1 +1 @@\n-Old\n+New",
+      "1 message from Bob · worked for 1s\n· 12:03 PM\nFrom Bob\nHello there.\n\nBye.\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n> npm test\nOutput\n3 passed"
+    ]);
+    expect(rows.map(t => t?.markdown)).toEqual([
+      "Run **this**:\n\n- first\n- second\n\n12:00 PM",
+      "Lead\n· Worked for 1s\n12:01 PM\nEdited files\n\nIt **runs** now.\n\nSee `npm test`.\n\nEdited 1 file +1 -1\nfile0.ts Edited +1 -1\n\n@@ -1 +1 @@\n-Old\n+New",
+      "1 message from Bob · worked for 1s\n· 12:03 PM\nFrom Bob\n\nHello **there**.\n\nBye.\n\nRan 1 command, thought once\nI'll compare each link with the release files.\nRan a command\nInput\n\n> npm test\n\nOutput\n\n3 passed"
+    ]);
   });
 
   it("gives a cut picture's name, and nothing for a message whose words are cut", async () => {

@@ -259,6 +259,102 @@ describe("ReplyHistoryService", () => {
     expect([first.planFinished(), second.planFinished(), first.planChoice(), history.expansionOf("r1")]).toEqual([null, null, true, first]);
   });
 
+  describe("reading an opened reply for a copy", () => {
+    const readingAsync = async (): Promise<readonly DeferredResponse[]> => {
+      const reads = [new DeferredResponse(), new DeferredResponse()];
+      const answers = [...reads];
+      host.context.answer(MethodName.MessageDetails, () => (answers.shift() ?? new DeferredResponse()).promise);
+      history.select("c1", ReplyPanel.Activity);
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]));
+      return reads;
+    };
+    const shown = (): string | undefined => history.shownDetailsOf("r1")?.details[0]?.text;
+
+    it("asks once while the read runs, ends the rows' read after it, and keeps the details until the reply changes", async () => {
+      const reads = await readingAsync();
+      history.readOpened("r1");
+      history.readOpened("r1");
+      const ended: string[] = [];
+      const rows = history.source()?.readAsync(0, 2).then(t => ended.push(...t.map(u => u.preview.id)));
+      await ReplyHistoryHost.settleAsync();
+      const before = [...ended];
+
+      reads[0]?.resolve(ReplyHistoryHost.reply("r1", 1).toJson());
+      await rows;
+      const kept = shown();
+      host.context.emit(EventName.MessageUpdated, ReplyHistoryHost.reply("r1", 1).toJson());
+
+      expect([before, ended]).toEqual([[], ["r1", "r2"]]);
+      expect(host.context.count(MethodName.MessageDetails)).toBe(1);
+      expect([kept, shown()]).toEqual(["> ls\nout", undefined]);
+    });
+
+    it("fails the rows' read with the reply's, and asks again the next time", async () => {
+      const reads = await readingAsync();
+      history.readOpened("r1");
+      const rows = expect(history.source()?.readAsync(0, 1)).rejects.toThrow("Gone.");
+      reads[0]?.reject(new Error("Gone."));
+      await rows;
+      await ReplyHistoryHost.settleAsync();
+      const failed = shown();
+
+      history.readOpened("r1");
+      reads[1]?.resolve(ReplyHistoryHost.reply("r1", 1).toJson());
+      await history.source()?.readAsync(0, 1);
+
+      expect([failed, shown()]).toEqual([undefined, "> ls\nout"]);
+    });
+
+    it("keeps nothing of a reply that changed while it was read, or that is gone", async () => {
+      const reads = await readingAsync();
+      history.readOpened("r1");
+      host.context.emit(EventName.MessageUpdated, ReplyHistoryHost.reply("r1", 1).toJson());
+      reads[0]?.resolve(ReplyHistoryHost.reply("r1", 1).toJson());
+      await history.source()?.readAsync(0, 1);
+      const changed = shown();
+      await ReplyHistoryHost.settleAsync();
+
+      history.readOpened("r1");
+      reads[1]?.resolve(null);
+      await history.source()?.readAsync(0, 1);
+
+      expect([changed, shown()]).toEqual([undefined, undefined]);
+      expect(host.context.count(MethodName.MessageDetails)).toBe(2);
+    });
+
+    it("keeps nothing of a read that ends after the panel was opened again, and leaves the newer read alone", async () => {
+      const reads = await readingAsync();
+      history.readOpened("r1");
+      history.retry();
+      await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]));
+      history.readOpened("r1");
+      reads[0]?.resolve(ReplyHistoryHost.reply("r1", 1, "> old").toJson());
+      await ReplyHistoryHost.settleAsync();
+      const early = shown();
+      history.readOpened("r1");
+
+      reads[1]?.resolve(ReplyHistoryHost.reply("r1", 1, "> new").toJson());
+      await history.source()?.readAsync(0, 1);
+
+      expect([early, shown()]).toEqual([undefined, "> new"]);
+      expect(host.context.count(MethodName.MessageDetails)).toBe(2);
+    });
+
+    it("gives way to the details a drawn row reads", async () => {
+      const reads = await readingAsync();
+      history.readOpened("r1");
+      reads[0]?.resolve(ReplyHistoryHost.reply("r1", 1, "> copied").toJson());
+      await history.source()?.readAsync(0, 1);
+      const drawn = ReplyHistoryHost.reply("r1", 1, "> drawn");
+
+      history.keepShownDetails(drawn);
+      const kept = shown();
+      history.dropShownDetails(drawn);
+
+      expect([kept, shown()]).toEqual(["> drawn", undefined]);
+    });
+  });
+
   it("finds no reply before a panel is chosen", async () => {
     expect(await history.indexOf("r1")).toBeNull();
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(0);

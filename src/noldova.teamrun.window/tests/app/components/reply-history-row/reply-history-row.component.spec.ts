@@ -614,10 +614,12 @@ describe("ReplyHistoryRowComponent", () => {
     await click("nol-teamrun-edited-files button.name");
     await Wait.until(() => expect(element().querySelector(".clipped-note")?.textContent?.trim()).toBe(Resources.loadingRestLabel));
     const whileLoading = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture)];
+    const cut = [CopiedLine.isCut(fixture)];
 
     content.reject(new Error("Gone."));
     await Wait.until(() => expect(element().querySelector(".clipped-note .nol-teamrun-note-line-text")?.textContent?.trim()).toBe(Resources.clippedDiffsNote));
     const whenFailed = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture, ".clipped-retry")];
+    cut.push(CopiedLine.isCut(fixture));
     const retry = within(element(), ".clipped-retry");
     const look = [retry.textContent?.trim(), retry.classList.contains("nol-button-text")];
     await click(".clipped-retry");
@@ -625,6 +627,7 @@ describe("ReplyHistoryRowComponent", () => {
     await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
     expect(look).toEqual([Resources.retryLabel, true]);
     expect([whileLoading[0], whenFailed[0]]).toEqual([whileLoading[1], whenFailed[1]]);
+    expect([...cut, CopiedLine.isCut(fixture)]).toEqual([true, true, false]);
     expect(element().querySelector(".clipped-note")).toBeNull();
   });
 

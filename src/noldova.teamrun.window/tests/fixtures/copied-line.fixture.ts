@@ -26,6 +26,10 @@ export class CopiedLine {
     return new CopiedRowPair(CopiedLine.name, row.text, row.markdown);
   }
 
+  public static isCut(line: ComponentFixture<ICopiedLine>): boolean {
+    return new CopiedRow(() => line.componentInstance.copiedParts().map(t => CopiedPart.of(t))).isCut;
+  }
+
   public static drawn(line: ComponentFixture<ICopiedLine>, leftOut: string | null = null): CopiedRowPair {
     const root = PartReads.elementOf(line.nativeElement);
     const hidden = Object.isNull(leftOut) ? []

@@ -37,7 +37,7 @@ describe("ReplyHistorySource", () => {
   const ids = (source: ReplyHistorySource): string[] => source.items.map(t => t.preview.id);
 
   it("reads its replies oldest first by range from a newest-first page, keys each by its message's id, and names its oldest", async () => {
-    const source = new ReplyHistorySource(replies(5, 3, 1));
+    const source = new ReplyHistorySource(replies(5, 3, 1), () => null);
 
     expect(source.length()).toBe(3);
     expect(source.estimate).toBe(Resources.replyEstimate);
@@ -45,11 +45,11 @@ describe("ReplyHistorySource", () => {
     expect(source.oldest?.preview.id).toBe("r1");
     expect(source.has("r3")).toBe(true);
     expect(source.has("r4")).toBe(false);
-    expect(new ReplyHistorySource([]).oldest).toBeNull();
+    expect(new ReplyHistorySource([], () => null).oldest).toBeNull();
   });
 
   it("puts an older page at its start, oldest first, skipping replies it holds", () => {
-    const source = new ReplyHistorySource(replies(5, 3));
+    const source = new ReplyHistorySource(replies(5, 3), () => null);
     const log = new ChangeLog();
     source.observe(log);
 
@@ -61,7 +61,7 @@ describe("ReplyHistorySource", () => {
   });
 
   it("puts a new reply at its place by sequence, and replaces one it holds where it is", () => {
-    const source = new ReplyHistorySource(replies(5, 1));
+    const source = new ReplyHistorySource(replies(5, 1), () => null);
     const log = new ChangeLog();
     source.observe(log);
 
@@ -76,7 +76,7 @@ describe("ReplyHistorySource", () => {
   });
 
   it("removes a reply it holds, and ignores one it doesn't", () => {
-    const source = new ReplyHistorySource(replies(5, 3, 1));
+    const source = new ReplyHistorySource(replies(5, 3, 1), () => null);
     const log = new ChangeLog();
     source.observe(log);
 

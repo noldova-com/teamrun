@@ -62,11 +62,13 @@ export class SentMessageComponent implements ICopiedLine {
   protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  private readonly isCut: Signal<boolean> = computed(() => this.message().details.some(t => t.sequence === this.sent().sequence && t.isPartial));
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
     const chat = this.chat();
     const place = !Object.isNull(chat) ? [CopiedPart.words(this.chatLabelOf(chat))]
       : Object.isNull(this.sent().chatId) ? [] : [CopiedPart.words(Resources.sentChatGone)];
-    return [CopiedPart.words(this.label()), ...place, ...this.isOpen() ? [CopiedPart.markdown(this.linked(this.sent().text))] : []];
+    const words = [CopiedPart.markdown(this.linked(this.sent().text)), ...this.isCut() ? [CopiedPart.missing] : []];
+    return [CopiedPart.words(this.label()), ...place, ...this.isOpen() ? words : []];
   });
 
   protected toggle(): void {

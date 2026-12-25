@@ -20,6 +20,7 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
 import { WorkEntryKind } from "../../enums/work-entry-kind";
+import { ActivityEntry } from "../../models/activity-entry";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
@@ -156,6 +157,12 @@ export class WorkLineComponent implements ICopiedLine {
     || this.runningKinds() > 0 && this.waiting().length > 0);
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().listed : [],
     ...this.lines().isWaitingShown(this.run()) ? this.run().waiting.flatMap(t => t.entries) : []]);
+  private readonly loadedSteps: Signal<ReadonlyMap<string, readonly ActivityEntry[]>> = computed(() => new Map(this.shown()
+    .filter(t => t.steps.length > 0 && this.loadedOf(t) !== t.message).map(t => {
+      const { details } = this.loadedOf(t);
+      return [t.key, t.steps.flatMap(u => details.filter(v => v.sequence === u.detail.sequence)
+        .map(v => new ActivityEntry(v, details.find(w => w.sequence === u.result?.sequence) ?? null)))] as const;
+    })));
   private readonly waitingKeys: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.run().waiting.filter(t => t.waitsByName).flatMap(t => t.entries).map(t => t.key)));
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
@@ -348,9 +355,25 @@ export class WorkLineComponent implements ICopiedLine {
     const files = entry.files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", entry.files],
       ["fullEdits", this.lines().editsOf(entry.message)], ["rootPath", this.folder()], ["expansion", this.expansionOf(entry)], ["hasHeader", false]]));
     const steps = entry.steps.length === 0 || entry.isThought ? [] : this.copiedLines.of(ActivityBlockComponent, new Map<string, unknown>([
-      ["message", entry.message], ["entries", entry.steps], ["hasSummary", false], ["bodyOnly", entry.steps.length === 1], ["partial", false], ["rootPath", this.folder()],
+      ["message", this.loadedOf(entry)], ["entries", this.stepsOf(entry)], ["hasSummary", false], ["bodyOnly", entry.steps.length === 1], ["partial", false], ["rootPath", this.folder()],
       ["teammates", this.store.teammates()], ["expansion", this.expansionOf(entry)], ["references", this.references()], ["chatTitleOf", this.chatTitleOf]]));
-    return [...text, ...output, ...files, ...steps];
+    const isCut = !Object.isNull(entry.text ?? entry.output) && this.isTextCut(entry) || this.hasCutFile(entry);
+    return [...text, ...output, ...files, ...steps, ...isCut ? [CopiedPart.missing] : []];
+  }
+
+  private isTextCut(entry: WorkEntry): boolean {
+    const { message, step, text } = entry;
+    if (entry.kind === WorkEntryKind.From) {
+      const loaded = this.clipped.withLoaded(message);
+      return FormatterService.isWakeCut(loaded) || loaded.details.some(t => t.kind === DetailKind.Text && t.isPartial);
+    }
+    return !Object.isNull(entry.wakeKind) && FormatterService.isWakeCut(message)
+      || message.details.some(t => t.isPartial && (t.sequence === step || t.text === text));
+  }
+
+  private hasCutFile(entry: WorkEntry): boolean {
+    const { message } = entry;
+    return this.expansionOf(entry).openOf(entry.files).some(t => message.hasEarlierDetails || this.clipped.changesLeftOf(message, t.path).length > 0);
   }
 
   private revealFlashed(): void {
@@ -420,6 +443,14 @@ export class WorkLineComponent implements ICopiedLine {
     this.lines().toggleEntry(entry, this.run().entries);
     if (entry.steps.length === 1)
       entry.steps.forEach(t => this.expansionOf(entry).noteOpening(t.detail.sequence, this.isEntryOpen(entry)));
+  }
+
+  protected loadedOf(entry: WorkEntry): Message {
+    return this.clipped.withLoaded(entry.message);
+  }
+
+  protected stepsOf(entry: WorkEntry): readonly ActivityEntry[] {
+    return this.loadedSteps().get(entry.key) ?? entry.steps;
   }
 
   protected bodyOf(entry: WorkEntry, text: string): string {

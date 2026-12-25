@@ -41,12 +41,6 @@ export class CopiedMessageRow extends PlacedMessageRow {
     this.injector = injector;
   }
 
-  public get isWhole(): boolean {
-    const cut = new Set([Resources.readingRestSlot, Resources.clippedFilesSlot, ...this.clippedNotes()
-      .filter(t => Object.isNull(this.clippedImageAt(t.sequence))).map(t => this.clippedSlotOf(t.sequence))]);
-    return !this.blocks().some(t => t instanceof MessageSlot && cut.has(t.id)) && this.earlierRows().every(t => t.isWhole);
-  }
-
   public parts(): readonly CopiedPart[] {
     const slots = this.slots();
     const body = this.blocks().flatMap(t => this.partsOf(t, slots));
@@ -89,6 +83,8 @@ export class CopiedMessageRow extends PlacedMessageRow {
       [Resources.attachedImagesSlot, () => this.isPerson() ? [] : this.attachedImages().map(t => CopiedPart.block(t.name))],
       [Resources.attachedFilesSlot, () => this.attachedFiles().map(t => CopiedPart.words(t.name, Resources.copiedWordGap, Resources.formatFileSize(t.size)))],
       [Resources.pagesSlot, () => this.pageCards().flatMap(t => this.line(PageCardComponent, [["chatId", this.message().chatId], ["pageId", t.pageId], ["page", t.page], ["byline", this.author().name]]))],
+      [Resources.readingRestSlot, () => [CopiedPart.missing]],
+      [Resources.clippedFilesSlot, () => [CopiedPart.missing]],
       [Resources.filesSlot, () => this.line(EditedFilesComponent, [["edits", this.edits()], ["fullEdits", this.openEdits()], ["rootPath", this.rootPath()],
         ["expansion", this.filesExpansion()], ["foldable", true]])],
       [Resources.writtenImagesSlot, () => this.writtenImages().filter(t => !this.isNamedAbove(t)).map(t => CopiedPart.block(t.name))],
@@ -110,7 +106,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
         [CopiedPart.block(t.missing.text), ...CopiedMessageRow.wordsOf(t.missing.reason)]] as const),
       ...Object.isUndefined(plan) ? [] : [[this.planSlotOf(plan.key), () => this.line(PlanCardComponent, [["plan", this.plan()], ["open", this.isPlanOpen()]])] as const],
       ...this.clippedNotes().map(t => [this.clippedSlotOf(t.sequence), () =>
-        [this.clippedImageAt(t.sequence)].filter(u => !Object.isNull(u)).map(u => CopiedPart.block(u.name))] as const),
+        [this.clippedImageAt(t.sequence)].map(u => Object.isNull(u) ? CopiedPart.missing : CopiedPart.block(u.name))] as const),
       ...this.approvalGroups().map(t => [this.approvalsSlotOf(t.key), () => this.askedFor(t.ids)] as const),
       ...this.steers().map(t => [Resources.formatSteerSlot(t.id), () => this.steeredBy(t)] as const)
     ];

@@ -355,15 +355,20 @@ export class HistoryComponent implements IRowReveal {
 
   private copyRow(item: Message): VirtualRowCopy | null {
     const rows = this.rows();
-    return Object.isNull(rows) || this.isRowCut(item, rows) ? null : new CopiedRow(() => this.copiedPartsOf(item, rows));
+    if (Object.isNull(rows))
+      return null;
+    const row = new CopiedRow(() => this.copiedPartsOf(item, rows));
+    return this.messagesIn(item, rows).some(t => HistoryComponent.isHeldInPart(this.shownOf(t))) && row.isCut ? null : row;
   }
 
-  private isRowCut(item: Message, rows: SourceRows): boolean {
+  private messagesIn(item: Message, rows: SourceRows): readonly Message[] {
     const run = rows.workLineOf(item);
     if (!Object.isNull(run))
-      return this.isCut(run, rows);
-    const shown = this.shownOf(item);
-    return this.isMessageRow(item, rows) && HistoryComponent.isHeldInPart(shown) && !this.copiedMessage(shown).isWhole;
+      return [...run.listed, ...run.waiting.flatMap(t => t.entries)].filter(t => rows.work.isEntryOpen(t)).map(t => t.message);
+    const groups = [this.headerGroups()].filter(t => !Object.isNull(t));
+    const parts = groups.flatMap(t => [t.partOf(item), t.partBeforeSteer(item)]).filter(t => !Object.isNull(t));
+    const folded = [this.nameFolds()].filter(t => !Object.isNull(t)).flatMap(folds => parts.flatMap(t => folds.repliesFoldedWith(t.first)));
+    return [item, ...this.store.steersOf(item.id), ...parts.flatMap(t => t.members), ...folded];
   }
 
   private copiedPartsOf(item: Message, rows: SourceRows): readonly CopiedPart[] {
@@ -402,12 +407,8 @@ export class HistoryComponent implements IRowReveal {
     return runInInjectionContext(this.injector, () => new CopiedMessageRow(message, this.place, this.copiedLines, this.injector));
   }
 
-  private isCut(run: WorkRun, rows: SourceRows): boolean {
-    return rows.work.isOpen(run) && run.listed.some(t => rows.work.isEntryOpen(t) && HistoryComponent.isHeldInPart(this.shownOf(t.message)));
-  }
-
   private static isHeldInPart(message: Message): boolean {
-    return message.hasEarlierDetails || message.details.some(t => t.clips.length > 0);
+    return message.hasEarlierDetails || message.details.some(t => t.isPartial);
   }
 
   private createSamples(): readonly ComponentRef<unknown>[] {

@@ -16,13 +16,15 @@ import { Resources } from "../../resources";
 
 export class ReplyHistorySource extends VirtualListSource<ReplySummary> {
   private readonly changesSignal: WritableSignal<number> = signal(0);
+  private readonly readOf: (id: string) => Promise<void> | null;
   private replies: ReplySummary[];
 
   public readonly changes: Signal<number> = this.changesSignal.asReadonly();
 
-  public constructor(replies: readonly ReplySummary[]) {
+  public constructor(replies: readonly ReplySummary[], readOf: (id: string) => Promise<void> | null) {
     super(replies.length, Resources.replyEstimate);
     this.replies = replies.toReversed();
+    this.readOf = readOf;
   }
 
   public get items(): readonly ReplySummary[] {
@@ -33,8 +35,12 @@ export class ReplyHistorySource extends VirtualListSource<ReplySummary> {
     return this.replies.at(0) ?? null;
   }
 
-  public override readAsync(start: number, end: number): Promise<readonly ReplySummary[]> {
-    return Promise.resolve(this.replies.slice(start, end));
+  public override async readAsync(start: number, end: number): Promise<readonly ReplySummary[]> {
+    const replies = this.replies.slice(start, end);
+    const reads = replies.map(t => this.readOf(t.preview.id)).filter(t => !Object.isNull(t));
+    if (reads.length > 0)
+      await Promise.all(reads);
+    return replies;
   }
 
   public override keyOf(item: ReplySummary): string {

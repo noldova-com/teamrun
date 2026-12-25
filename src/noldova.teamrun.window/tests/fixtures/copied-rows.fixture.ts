@@ -53,7 +53,7 @@ export class CopiedRows {
     }));
   }
 
-  private async copyOfAsync(row: number): Promise<VirtualRowCopy | null> {
+  public async copyOfAsync(row: number): Promise<VirtualRowCopy | null> {
     const source = this.host.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent).source();
     const rows = Required.of(this.host.query(By.css(".nol-virtual-list-row > *"))).injector.get(VirtualRowDirective);
     const item: unknown = source.knownAt(row) ?? (await source.readAsync(row, row + 1, new AbortController().signal))[0];

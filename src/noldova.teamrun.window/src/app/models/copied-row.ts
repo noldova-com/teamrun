@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { VirtualRowCopy } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
-import type { CopiedPart } from "./copied-part";
+import { CopiedPart } from "./copied-part";
 
 export class CopiedRow implements VirtualRowCopy {
   private readonly read: () => readonly CopiedPart[];
@@ -18,6 +18,10 @@ export class CopiedRow implements VirtualRowCopy {
 
   public constructor(read: () => readonly CopiedPart[]) {
     this.read = read;
+  }
+
+  public get isCut(): boolean {
+    return this.taken.includes(CopiedPart.missing);
   }
 
   public get text(): string {
@@ -34,7 +38,11 @@ export class CopiedRow implements VirtualRowCopy {
   }
 
   private get parts(): readonly CopiedPart[] {
-    this.known ??= this.read().filter(t => t.markdown.length > 0);
+    return this.taken.filter(t => t.markdown.length > 0);
+  }
+
+  private get taken(): readonly CopiedPart[] {
+    this.known ??= this.read();
     return this.known;
   }
 }

@@ -107,6 +107,8 @@ export class ReplyLineComponent implements ICopiedLine {
     const clip = t.kind === DetailKind.Text ? t.clips.find(u => u.path === ContentClip.pathOf([ProtocolResources.textField])) : undefined;
     return Object.isUndefined(clip) ? [] : [new ClippedNote(t.sequence, Resources.formatOutputShown(t.text.length, clip.length))];
   }));
+  private readonly isCut: Signal<boolean> = computed(() => FormatterService.isWakeCut(this.message())
+    || this.shown().details.some(t => t.kind === DetailKind.Text && t.isPartial));
   protected readonly notes: Signal<readonly string[]> = computed(() => this.replyIndex() === this.received().replies.length - 1
     ? this.message().details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : []);
   protected readonly time: Signal<string> = computed(() => this.times.time(this.message().createdAt));
@@ -123,7 +125,8 @@ export class ReplyLineComponent implements ICopiedLine {
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
     const place = this.counted() ? null : this.chatLabel();
     const outcome = this.outcome();
-    const opened = [...Object.isNull(outcome) ? [] : [CopiedPart.block(outcome)], ...this.texts().map(t => CopiedPart.markdown(this.linked(t.text)))];
+    const opened = [...Object.isNull(outcome) ? [] : [CopiedPart.block(outcome)], ...this.texts().map(t => CopiedPart.markdown(this.linked(t.text))),
+      ...this.isCut() ? [CopiedPart.missing] : []];
     return [CopiedPart.words(this.label()), ...Object.isNull(place) ? [] : [CopiedPart.words(place)],
       ...this.isUrgent() ? [CopiedPart.words(Resources.timeJoint, Resources.urgentChip)] : [], CopiedPart.words(Resources.timeJoint, this.time()),
       ...this.isOpen() ? opened : [], ...this.notes().map(t => CopiedPart.block(t))];

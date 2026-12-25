@@ -336,7 +336,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   private copiedStep(row: ActivityRow): readonly CopiedPart[] {
     const { call } = row;
     if (Object.isNull(call))
-      return [row.isUnreadable ? CopiedPart.block(row.text) : CopiedPart.markdown(row.text)];
+      return [row.isUnreadable ? CopiedPart.block(row.text) : CopiedPart.markdown(row.text), ...this.missingIn(row)];
     const sent = this.sentRows().get(row.key);
     const isShown = this.bodyOnly() || !this.partial() && this.opensBody(call, row) && row.views.isExpanded(call);
     const words = Object.isUndefined(sent)
@@ -348,8 +348,12 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
 
   private copiedBody(row: ActivityRow, call: ToolCall, sent: SentRow | undefined): readonly CopiedPart[] {
     if (!Object.isUndefined(sent))
-      return [CopiedPart.markdown(this.linked(sent.text))];
-    return this.isThought(row) ? [CopiedPart.markdown(this.linked(this.thoughtOf(row, call)))] : CopiedPart.call(call);
+      return [CopiedPart.markdown(this.linked(sent.text)), ...this.missingIn(row)];
+    return this.isThought(row) ? [CopiedPart.markdown(this.linked(this.thoughtOf(row, call))), ...this.missingIn(row)] : CopiedPart.call(call);
+  }
+
+  private missingIn(row: ActivityRow): readonly CopiedPart[] {
+    return this.entries().some(t => String(t.detail.sequence) === row.key && t.detail.isPartial) ? [CopiedPart.missing] : [];
   }
 
   private rowOf(key: string): HTMLElement | null {

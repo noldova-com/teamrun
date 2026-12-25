@@ -35,6 +35,7 @@ import type { WakeReply } from "../../models/wake-reply";
 import { WakeTaskRow } from "../../models/wake-task-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ReplyLinksService } from "../../services/reply-links.service";
@@ -242,7 +243,8 @@ export class WakeLineComponent implements ICopiedLine {
       : rows.flatMap((t, index) => [CopiedPart.words(t.label), ...t.isOpenable && this.controls().wakeTasks().has(index) ? this.copiedTask(t) : []]);
     return [...Object.isNull(text) ? [] : [CopiedPart.block(text)],
       ...this.received().chats.map(t => CopiedPart.words(this.chatOf(t.chatId)?.title ?? Resources.wakeChatGone, Resources.copiedWordGap, this.noteOf(t))),
-      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)), ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))]])];
+      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)), ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))]]),
+      ...FormatterService.isWakeCut(this.message()) ? [CopiedPart.missing] : []];
   }
 
   private copiedTask(row: WakeTaskRow): readonly CopiedPart[] {

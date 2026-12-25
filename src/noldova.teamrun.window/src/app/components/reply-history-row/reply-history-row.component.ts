@@ -260,7 +260,9 @@ export class ReplyHistoryRowComponent implements ICopiedLine {
     const edited = files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", files], ["fullEdits", this.edits()],
       ["rootPath", this.rootPath()], ["expansion", this.expansion()]]));
     const cut = this.clippedChanges().length === 0 ? [] : [this.isClippedFailed() ? Resources.clippedDiffsNote : Resources.loadingRestLabel];
-    return [...tooLarge, ...this.changesNotes().map(t => CopiedPart.block(t)), ...edited, ...cut.map(t => CopiedPart.block(t))];
+    const isCut = !this.isPartial() && this.expansion().openOf(files).some(t => this.clipped.changesLeftOf(this.message(), t.path).length > 0);
+    return [...tooLarge, ...this.changesNotes().map(t => CopiedPart.block(t)), ...edited, ...cut.map(t => CopiedPart.block(t)),
+      ...isCut ? [CopiedPart.missing] : []];
   }
 
   private drop(): void {

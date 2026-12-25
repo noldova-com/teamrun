@@ -63,8 +63,7 @@ export class ReplyHistoryComponent {
   protected readonly newestLast: VirtualListEdge = VirtualListEdge.End;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly copyMessages: VirtualCopyMessages = new VirtualCopyMessages(Resources.copyMessagesLoading, Resources.copyMessagesFailed, Resources.copyMessagesTooMany);
-  protected readonly copiedRowOf: (item: ReplySummary) => VirtualRowCopy | null = (item: ReplySummary) => untracked(() => this.isWhole(item)
-    ? new CopiedRow(() => this.copiedLines.of(ReplyHistoryRowComponent, new Map<string, unknown>([["summary", item], ["panel", this.panel()]]))) : null);
+  protected readonly copiedRowOf: (item: ReplySummary) => VirtualRowCopy | null = (item: ReplySummary) => untracked(() => this.copyOf(item));
   protected readonly label: Signal<string> = computed(() => Resources.replyPanelTitles[this.panel()]);
   protected readonly emptyText: Signal<string> = computed(() => {
     if (Object.isNull(this.store.shownConversationId()))
@@ -169,9 +168,16 @@ export class ReplyHistoryComponent {
       list.reveal(index, VirtualListAlign.Start);
   }
 
-  private isWhole({ preview: { id } }: ReplySummary): boolean {
-    const expansion = this.history.expansionOf(id);
-    return this.panel() === ReplyPanel.Plan || expansion.activity().size + expansion.files().size === 0 || !Object.isNull(this.history.shownDetailsOf(id));
+  private copyOf(item: ReplySummary): VirtualRowCopy | null {
+    const { id } = item.preview;
+    const { activity, files } = this.history.expansionOf(id);
+    const isOpened = this.panel() !== ReplyPanel.Plan && activity().size + files().size > 0;
+    if (isOpened && Object.isNull(this.history.shownDetailsOf(id))) {
+      this.history.readOpened(id);
+      return null;
+    }
+    const row = new CopiedRow(() => this.copiedLines.of(ReplyHistoryRowComponent, new Map<string, unknown>([["summary", item], ["panel", this.panel()]])));
+    return isOpened && row.isCut ? null : row;
   }
 
   private clearSelection(): void {
