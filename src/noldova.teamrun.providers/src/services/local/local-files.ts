@@ -8,11 +8,11 @@
 
 import { isUtf8 } from "node:buffer";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
+import { AttachmentFile } from "../attachment-file.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalFiles {
@@ -32,7 +32,7 @@ export class LocalFiles {
   private static textOf(file: MessageAttachment, characters: number): string | null {
     if (file.size > characters * LocalResources.mostBytesPerCharacter)
       return null;
-    const bytes = readFileSync(file.path);
+    const bytes = AttachmentFile.read(file);
     if (!isUtf8(bytes))
       return null;
     const text = new TextDecoder().decode(bytes);

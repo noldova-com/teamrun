@@ -22,6 +22,7 @@ import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import { Guid } from "../../models/guid.js";
 import { LocatedAttachment } from "../../models/located-attachment.js";
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { OwnFiles } from "../removals/own-files.js";
 import { ImageSizeReader } from "./image-size.reader.js";
@@ -218,6 +219,8 @@ export class AttachmentStore {
     const stat = statSync(path);
     if (!stat.isFile() || stat.size > AttachmentStore.maximumOf(mediaType))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
+    if (HeldDatabases.includes(path))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentUnreadable, [name]);
     return new LocatedAttachment(path, stat.size);
   }
 
@@ -254,7 +257,8 @@ export class AttachmentStore {
 
   private resolveSaved(attachmentPath: string): string {
     const path = isAbsolute(attachmentPath) ? AttachmentStore.orNotFound(attachmentPath, () => realpathSync(attachmentPath)) : null;
-    if (Object.isNull(path) || AttachmentStore.isOutside(AttachmentStore.orNotFound(attachmentPath, () => realpathSync(this.directory)), path))
+    if (Object.isNull(path) || AttachmentStore.isOutside(AttachmentStore.orNotFound(attachmentPath, () => realpathSync(this.directory)), path)
+      || HeldDatabases.includes(path))
       throw new ServiceException(ErrorCode.NotFound, Resources.attachmentChanged, [attachmentPath]);
     return path;
   }

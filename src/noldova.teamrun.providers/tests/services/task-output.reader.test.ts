@@ -9,6 +9,7 @@
 import { writeFileSync } from "node:fs";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { TaskOutputReader } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -39,5 +40,18 @@ export class TaskOutputReaderTests {
     using directory = new TemporaryDirectory();
 
     Assert.areEqual("", TaskOutputReader.readTail(directory.resolve("missing.output")));
+  }
+
+  @TestMethod
+  public readsNothingFromADatabaseTheAppHoldsOpen(): void {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("task.output");
+    writeFileSync(path, "line 1\n");
+    const held = new HeldDatabases(() => [path]);
+
+    const during = TaskOutputReader.readTail(path);
+    held[Symbol.dispose]();
+
+    Assert.areEqual(",line 1\n", [during, TaskOutputReader.readTail(path)].join());
   }
 }

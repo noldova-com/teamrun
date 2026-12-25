@@ -13,6 +13,7 @@ import { ToolFailureCode } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
+import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import { LocatedFile } from "../../models/pages/located-file.js";
 import type { PageFile } from "../../models/pages/page-file.js";
 import type { PageFolders } from "../../models/pages/page-folders.js";
@@ -32,13 +33,13 @@ export class PageImages {
 
   private bytes: number = 0;
 
-  private constructor(file: string, folders: PageFolders) {
+  private constructor(file: string, folders: PageFolders, host: IPagesHost) {
     this.directory = dirname(file);
-    this.files = new FolderFiles(folders.all);
+    this.files = new FolderFiles(folders.all, host);
   }
 
-  public static embed(file: PageFile, folders: PageFolders): string {
-    const images = new PageImages(file.path, folders);
+  public static embed(file: PageFile, folders: PageFolders, host: IPagesHost): string {
+    const images = new PageImages(file.path, folders, host);
     const embedded = PageMarkup.embed(file.html, t => KeptPictures.refuseMark(t),
       t => images.dataOf(t.trim()), t => images.refuseMerged(t.trim()), t => images.refuseFile(t.trim()));
     if (images.refusals.size > 0 || images.refusedFiles.size > 0)
@@ -81,7 +82,7 @@ export class PageImages {
     const name = PagesResources.formatPictureName(basename(PageImages.decoded(path)));
     this.sizes.push(new PictureSize(name, located.bytes));
     this.requireSize(this.bytes + PagesResources.imageDataBytesOf(type, name, located.bytes));
-    const content = FolderFiles.read(located.path, located);
+    const content = this.files.read(located.path, located);
     if (Object.isNull(content))
       return this.refuse(PagesResources.formatImageChanged(source));
     const image = PagesResources.formatImageData(type, name, content);

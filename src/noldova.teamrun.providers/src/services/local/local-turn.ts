@@ -7,7 +7,6 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, Resources as CoreResources, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
@@ -28,6 +27,7 @@ import { LocalToolResult } from "../../models/local-tool-result.js";
 import { RequestSummary } from "../../models/request-summary.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { Resources } from "../../resources.js";
+import { AttachmentFile } from "../attachment-file.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
@@ -171,7 +171,7 @@ export class LocalTurn {
       await this.noteAsync(LocalResources.formatImagesUnseen(unseen.map(t => t.name)));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
     const texts = LocalFiles.textsOf(files, this.room.charactersFor(this.history, this.id));
-    const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")));
+    const pictures = images.map(t => LocalContentPart.ofImage(t.mediaType, AttachmentFile.read(t).toString("base64")));
     const paths = request.attachments.map(t => t.path);
     this.withoutFiles = texts.length === 0 ? null : LocalChatMessage.user(text, pictures, this.id, paths);
     this.history.push(LocalChatMessage.user([text, ...texts].join("\n\n"), pictures, this.id, paths));

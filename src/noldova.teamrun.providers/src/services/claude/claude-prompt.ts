@@ -7,7 +7,6 @@
  */
 
 import type { UUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
@@ -15,6 +14,7 @@ import type { TurnRequest } from "@noldova/teamrun.core";
 import type { MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
+import { AttachmentFile } from "../attachment-file.js";
 
 export class ClaudePrompt {
   public static create(request: TurnRequest, text: string, uuid: UUID): SDKUserMessage {
@@ -27,7 +27,7 @@ export class ClaudePrompt {
       const mediaType = attachment.mediaType;
       if (mediaType === Resources.pngMediaType || mediaType === Resources.jpegMediaType || mediaType === Resources.gifMediaType || mediaType === Resources.webpMediaType)
         images.push({ type: Resources.imageInputType, source: {
-          type: Resources.base64SourceType, media_type: mediaType, data: readFileSync(attachment.path).toString(Resources.base64SourceType)
+          type: Resources.base64SourceType, media_type: mediaType, data: AttachmentFile.read(attachment).toString(Resources.base64SourceType)
         } });
     }
     const content: string | ContentBlockParam[] = images.length === 0 ? text : [{ type: Resources.textInputType, text }, ...images];

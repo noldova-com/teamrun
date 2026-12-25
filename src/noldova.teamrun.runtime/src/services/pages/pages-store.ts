@@ -17,6 +17,7 @@ import { JsonReader } from "@noldova/context.json";
 import { CanvasManifest, Page, PageAuthor, PageKind, PageVersion } from "@noldova/teamrun.protocol";
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
+import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import { PageContent } from "../../models/pages/page-content.js";
 import { PageFile } from "../../models/pages/page-file.js";
 import type { PageFolders } from "../../models/pages/page-folders.js";
@@ -32,11 +33,13 @@ import { PageImages } from "./page-images.js";
 export class PagesStore {
   private readonly connection: SqlConnection;
   private readonly files: PageFiles;
+  private readonly host: IPagesHost;
   private readonly log: IModuleLog;
 
-  public constructor(connection: SqlConnection, files: PageFiles, log: IModuleLog) {
+  public constructor(connection: SqlConnection, files: PageFiles, host: IPagesHost, log: IModuleLog) {
     this.connection = connection;
     this.files = files;
+    this.host = host;
     this.log = log;
   }
 
@@ -52,10 +55,10 @@ export class PagesStore {
   public async shownAsync(chatId: string, folders: PageFolders, author: PageAuthor, path: string, title: string, id: string | null, baseVersion: number | null,
     transaction?: SqlTransaction): Promise<PageWrite> {
     PagesStore.requireTitle(title);
-    const file = PagesStore.fileIn(folders.main, path);
+    const file = this.fileIn(folders.main, path);
     const now = new Date().toISOString();
     if (Object.isNull(id)) {
-      const html = PagesStore.withPictures(file, folders, String.empty);
+      const html = this.withPictures(file, folders, String.empty);
       return new PageWrite(new Page(randomUUID(), chatId, title, 1, author, author, file.path, PagesStore.bytesOf(html), now, now), html, true);
     }
     if (Object.isNull(baseVersion))
@@ -63,7 +66,7 @@ export class PagesStore {
     const current = await this.readAsync(chatId, id, null, PageKind.Page, transaction);
     const page = current.page;
     PagesStore.requireCurrent(page, baseVersion);
-    const html = PagesStore.withPictures(file, folders, current.html);
+    const html = this.withPictures(file, folders, current.html);
     return new PageWrite(new Page(page.id, chatId, title, page.version + 1, page.madeBy, author, file.path,
       PagesStore.bytesOf(html), page.createdAt, now), html, false);
   }
@@ -241,8 +244,8 @@ export class PagesStore {
       throw new PageException(ToolFailureCode.Refused, PagesResources.artboardPage);
   }
 
-  private static withPictures(file: PageFile, folders: PageFolders, current: string): string {
-    const html = new KeptPictures(current).expand(PageImages.embed(file, folders));
+  private withPictures(file: PageFile, folders: PageFolders, current: string): string {
+    const html = new KeptPictures(current).expand(PageImages.embed(file, folders, this.host));
     KeptPictures.requireSize(html);
     return html;
   }
@@ -289,8 +292,9 @@ export class PagesStore {
     return JsonReader.parse(record.readString(PagesResources.jsonColumn)).toJson();
   }
 
-  private static fileIn(folder: string, path: string): PageFile {
-    const located = new FolderFiles([folder]).locate(resolve(folder, path));
+  private fileIn(folder: string, path: string): PageFile {
+    const files = new FolderFiles([folder], this.host);
+    const located = files.locate(resolve(folder, path));
     if (located.isOutside)
       throw new PageException(ToolFailureCode.Refused, PagesResources.outsideFolder);
     const file = located.path;
@@ -300,7 +304,7 @@ export class PagesStore {
       throw new PageException(ToolFailureCode.Refused, PagesResources.notHtml);
     if (located.bytes > PagesResources.maximumBytes)
       throw new PageException(ToolFailureCode.TooLarge, PagesResources.tooLarge);
-    const content = FolderFiles.read(file, located);
+    const content = files.read(file, located);
     if (Object.isNull(content))
       throw new PageException(ToolFailureCode.Refused, PagesResources.fileChanged);
     return new PageFile(file, content.toString("utf8"));
