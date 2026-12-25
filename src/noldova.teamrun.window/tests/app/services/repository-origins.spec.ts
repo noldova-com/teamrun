@@ -29,33 +29,34 @@ describe("RepositoryOrigins", () => {
   it("names a fork's branch in the original by the fork's name today, and keeps that answer until it's cleared", async () => {
     context.answerModule(method, () => new HostRepositoryOrigin("dev/app", "noldova-com/app").toJson());
 
-    const original = await origins.originalOfAsync(branch, false);
+    const original = await origins.originalOfAsync(branch);
     now += 86_400_000;
-    await origins.originalOfAsync(branch, false);
+    await origins.originalOfAsync(branch);
     expect([original?.key, context.requestCount(method)]).toEqual(["github.com/noldova-com/app:dev/app:one", 1]);
     origins.clear();
-    await origins.originalOfAsync(branch, false);
+    await origins.originalOfAsync(branch);
     expect(context.requestCount(method)).toBe(2);
   });
 
   it("knows no original for a repository that isn't a fork", async () => {
     context.answerModule(method, PullRequestSamples.noFork);
 
-    expect(await new RepositoryOrigins(context).originalOfAsync(branch, false)).toBeNull();
+    expect(await new RepositoryOrigins(context).originalOfAsync(branch)).toBeNull();
   });
 
   it("asks again after five minutes when GitHub didn't tell or failed, and at once when someone tries again", async () => {
     context.answerModule(method, () => HostRepositoryOrigin.unknown().toJson());
-    expect([await origins.originalOfAsync(branch, false), await origins.originalOfAsync(branch, false), context.requestCount(method)]).toEqual([null, null, 1]);
+    expect([await origins.originalOfAsync(branch), await origins.originalOfAsync(branch), context.requestCount(method)]).toEqual([null, null, 1]);
 
     context.answerModule(method, () => {
       throw PullRequestSamples.failure("offline");
     });
     now += 300_000;
-    await expect(origins.originalOfAsync(branch, false)).rejects.toThrow("offline");
-    await expect(origins.originalOfAsync(branch, false)).rejects.toThrow("offline");
+    await expect(origins.originalOfAsync(branch)).rejects.toThrow("offline");
+    await expect(origins.originalOfAsync(branch)).rejects.toThrow("offline");
     expect(context.requestCount(method)).toBe(2);
-    await expect(origins.originalOfAsync(branch, true)).rejects.toThrow("offline");
+    origins.forget(branch);
+    await expect(origins.originalOfAsync(branch)).rejects.toThrow("offline");
     expect(context.requestCount(method)).toBe(3);
   });
 });

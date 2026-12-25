@@ -45,10 +45,6 @@ export class PullRequestBranch {
       this.isOnGitHub ? null : this.host);
   }
 
-  public isSameBranch(other: PullRequestBranch): boolean {
-    return this.repository === other.repository && this.branch === other.branch;
-  }
-
   public get repository(): string {
     return Resources.formatPullRequestRepositoryKey(this.host, this.path);
   }

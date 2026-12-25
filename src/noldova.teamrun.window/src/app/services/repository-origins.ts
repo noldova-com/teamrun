@@ -25,19 +25,23 @@ export class RepositoryOrigins {
     this.now = now;
   }
 
-  public async originalOfAsync(branch: PullRequestBranch, isAgain: boolean): Promise<PullRequestBranch | null> {
-    const { path, originalPath } = await this.readAsync(branch, isAgain);
+  public async originalOfAsync(branch: PullRequestBranch): Promise<PullRequestBranch | null> {
+    const { path, originalPath } = await this.readAsync(branch);
     return Object.isNull(path) || Object.isNull(originalPath) ? null
       : new PullRequestBranch(branch.host, originalPath, `${Resources.formatForkBranchPrefix(path)}${branch.branch}`);
+  }
+
+  public forget(branch: PullRequestBranch): void {
+    this.reads.delete(branch.repository);
   }
 
   public clear(): void {
     this.reads.clear();
   }
 
-  private readAsync(branch: PullRequestBranch, isAgain: boolean): Promise<HostRepositoryOrigin> {
+  private readAsync(branch: PullRequestBranch): Promise<HostRepositoryOrigin> {
     const known = this.reads.get(branch.repository);
-    if (!Object.isUndefined(known) && !isAgain && known.isKept(this.now()))
+    if (!Object.isUndefined(known) && known.isKept(this.now()))
       return known.answer;
     const read = new RepositoryOriginRead(this.askAsync(branch), this.now() + Resources.pullRequestBranchReadInterval);
     this.reads.set(branch.repository, read);

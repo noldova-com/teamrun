@@ -155,7 +155,7 @@ export class ChatPullRequests {
       return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories, [], [], true);
     const items = new Map<string, ChatPullRequest>();
     const failures = [...entry.failures(), ...ChatPullRequests.listed(Resources.createdFailureKey, this.createdFailure(), () => this.readCreatedAgain())];
-    let isPending = false;
+    let isPending = !entry.isComplete();
     for (const { branch, read } of entry.followed()) {
       const answer = read();
       if (Object.isNull(answer)) {
@@ -285,10 +285,11 @@ export class ChatPullRequests {
       return;
     if (!entry.sourced())
       this.show(entry, repositories, [...checkedOut, ...recorded], failures);
-    const originals = await this.originalsOfAsync(checkedOut, failures, kept, retried);
+    const originals = await this.originalsOfAsync(checkedOut, failures, kept);
     if (reading !== entry.reading)
       return;
-    this.show(entry, repositories, [...checkedOut, ...recorded, ...originals.filter(t => !recorded.some(u => u.isSameBranch(t)))], failures);
+    this.show(entry, repositories, [...checkedOut, ...recorded, ...originals], failures);
+    entry.isComplete.set(true);
   }
 
   private show(entry: ChatPullRequestsEntry, repositories: readonly string[], branches: readonly PullRequestBranch[],
@@ -299,8 +300,8 @@ export class ChatPullRequests {
     entry.sourced.set(true);
   }
 
-  private async originalsOfAsync(branches: readonly PullRequestBranch[], failures: SourceFailure[], kept: ReadonlyMap<string, SourceFailure>,
-    retried: string | null): Promise<readonly PullRequestBranch[]> {
+  private async originalsOfAsync(branches: readonly PullRequestBranch[], failures: SourceFailure[],
+    kept: ReadonlyMap<string, SourceFailure>): Promise<readonly PullRequestBranch[]> {
     const originals: PullRequestBranch[] = [];
     if (!this.context.isDependencyActive(GitHubNames.moduleId))
       return originals;
@@ -309,20 +310,21 @@ export class ChatPullRequests {
       if (failures.some(t => t.key === key) || ChatPullRequests.isHeld(key, failures, kept))
         continue;
       try {
-        const original = await this.origins.originalOfAsync(branch, retried === key);
+        const original = await this.origins.originalOfAsync(branch);
         if (!Object.isNull(original))
           originals.push(original);
       }
       catch (error) {
         if (!ChatPullRequests.isReadFailure(error))
           throw error;
-        failures.push(new SourceFailure(key, this.logged(Resources.formatForkOriginUnread(branch.path, error.message)), () => this.retryOrigin(key)));
+        failures.push(new SourceFailure(key, this.logged(Resources.formatForkOriginUnread(branch.path, error.message)), () => this.retryOrigin(key, branch)));
       }
     }
     return originals;
   }
 
-  private retryOrigin(key: string): void {
+  private retryOrigin(key: string, branch: PullRequestBranch): void {
+    this.origins.forget(branch);
     for (const entry of this.entries.values())
       if (entry.failures().some(t => t.key === key))
         void this.refreshAsync(entry, null, key);

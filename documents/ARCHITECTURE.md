@@ -3016,6 +3016,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When that repository is a fork itself, the window reads its original too, since the engine's list doesn't say whether someone pushed to the one in the middle.
   A record from a fork is followed by its number (`PullRequestBranch.recorded`), since `readPullRequestBatch` finds nothing for a branch named `owner/repository:branch`.
   A chat that has a fork's branch checked out follows that branch in the original too: `RepositoryOrigins` asks once where each checked-out repository comes from, and keeps the answer until the sign-in changes.
+  It follows that branch beside the pull requests recorded from it, so a new one shows after a merged one, and the list counts as still being read until the original is known.
   When GitHub doesn't tell, it asks again at the chat's next read, after 5 minutes at the earliest.
   Without a number, such a branch is read with `readBranchPullRequest`, at the pace of a GitHub Enterprise server's branches.
   A window lists the repositories again when the engine's state changes and stops asking about one that nobody's push names any more, unless it is the original of a fork that one names.

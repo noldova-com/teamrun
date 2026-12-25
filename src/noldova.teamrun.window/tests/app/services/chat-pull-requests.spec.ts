@@ -133,15 +133,17 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect(context.requestCount(originMethod)).toBe(2));
   });
 
-  it("follows a fork's checked-out branch by the number of the pull request the chat opened from it", async () => {
+  it("shows a new pull request of a fork's checked-out branch beside the merged one the chat opened from it", async () => {
     context.answerModule(originMethod, () => new HostRepositoryOrigin("dev/app", "noldova-com/lib").toJson());
-    context.answerModule("git-github.readReference", () => PullRequestSamples.item("lib", 3, ReferenceState.Open, 3).toJson());
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("lib", 3, ReferenceState.Merged, 3).toJson());
+    pullRequests.set("noldova-com/lib:dev/app:feature", PullRequestSamples.item("lib", 9, ReferenceState.Open, 4));
     created = [PullRequestSamples.created("c2", "lib", 3, "dev/app:feature")];
     const list = lists.follow("c2");
 
-    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["lib 3", "app 7"]));
-    await Wait.until(() => expect(context.requestCount(originMethod)).toBe(1));
-    expect(list().branches.map(t => t.key)).toEqual(["github.com/noldova-com/app:feature", "github.com/noldova-com/lib:dev/app:feature#3"]);
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["lib 9", "app 7", "lib 3"]));
+    pullRequests.set("noldova-com/lib:dev/app:feature", PullRequestSamples.item("lib", 3, ReferenceState.Merged, 3));
+    watch.readAll();
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
   });
 
   it("says once when it can't read where two clones of a repository come from, reads it again on retry, and lets other faults through", async () => {
@@ -153,14 +155,15 @@ describe("ChatPullRequests", () => {
         throw PullRequestSamples.failure("offline");
       });
       const list = lists.follow("c1");
-      lists.follow("c2");
+      const second = lists.follow("c2");
       const other = lists.follow("c3");
       await Wait.until(() => expect(failureOf(list)).toBe("Couldn't read which repository noldova-com/app was forked from: offline"));
       expect([PullRequestSamples.names(list()), context.requestCount(originMethod)]).toEqual([["app 7", "lib 3"], 1]);
 
       context.answerModule(originMethod, PullRequestSamples.noFork);
       list().failures[0]?.retry?.();
-      await Wait.until(() => expect(failureOf(list)).toBeNull());
+      await Wait.until(() => expect([failureOf(list), failureOf(second)]).toEqual([null, null]));
+      expect(context.requestCount(originMethod)).toBe(2);
       expect([other().state, failureOf(other)]).toEqual([TeammateSourceState.Shown, null]);
       context.answerModule(originMethod, PullRequestSamples.fault);
       context.emitModule("git-github.signInChanged", signedIn);
@@ -176,12 +179,13 @@ describe("ChatPullRequests", () => {
     context.answerModule(originMethod, () => origin.promise);
     const list = lists.follow("c2");
     await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    expect(list().isPending).toBe(true);
     lists.unfollow("c2");
 
     origin.resolve(new HostRepositoryOrigin("dev/app", "upstream/app").toJson());
     await origin.promise;
     const again = lists.follow("c2");
-    await Wait.until(() => expect(again().branches).toHaveLength(2));
+    await Wait.until(() => expect([again().branches.length, again().isPending]).toEqual([2, false]));
     expect([list().branches, context.requestCount(originMethod)]).toEqual([[], 1]);
   });
 
