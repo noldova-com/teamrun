@@ -234,17 +234,18 @@ export class AcpTerminalsTests {
   public async stopsATerminalItselfOnceItsTreesEndTakesTooLongAndStillLooksForWhatItLeft(ends: boolean): Promise<void> {
     const timer = new ManualTimer();
     const started = new StartedProcess();
-    const asked: string[] = [];
     const listing = Promise.withResolvers<boolean>();
-    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
-      endOwnTree: () => { asked.push("own"); return listing.promise; },
-      endLeftovers: () => { asked.push("leftovers"); return Promise.resolve(); } };
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return listing.promise;
+    };
     const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
       process.cwd(), () => ({}), null, tree, "win32");
     terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
     await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
     started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
-      asked.push("stop");
+      tree.asked.push("stop");
       started.end(null, "SIGTERM");
       return Promise.resolve();
     });
@@ -253,14 +254,15 @@ export class AcpTerminalsTests {
     await Wait.until(() => timer.pendingWithin(Resources.commandTreeWait) === 1, "The stop waits for its tree without a limit.");
     timer.advance(Resources.commandTreeWait - 1);
     await new Promise(resolve => setImmediate(resolve));
-    const before = [...asked];
+    const before = [...tree.asked];
     timer.advance(1);
     await stopping;
-    const after = [...asked];
+    const after = [...tree.asked];
     listing.resolve(ends);
     await new Promise(resolve => setImmediate(resolve));
 
-    Assert.areEqual(JSON.stringify([["own"], ["own", "stop"], ["own", "stop", ...ends ? [] : ["leftovers"]]]), JSON.stringify([before, after, asked]));
+    Assert.areEqual(JSON.stringify([["endOwnTree"], ["endOwnTree", "stop"], ["endOwnTree", "stop", ...ends ? [] : ["endLeftovers"]]]),
+      JSON.stringify([before, after, tree.asked]));
   }
 
   @TestMethod
