@@ -3180,10 +3180,6 @@ export class Resources {
     return Resources.formatInstruction(InstructionKey.OpenFlags, edits, new Map([[Resources.flagsVariable, Resources.formatPersonFlags(flags)]]));
   }
 
-  public static formatFinishOutcomeUnknown(outcome: string): string {
-    return `Checkpoints ended the stopped restore in a way TeamRun doesn't know: ${outcome}.`;
-  }
-
   public static formatPersonFlagLimit(flags: readonly PersonFlag[]): string {
     return `You already have ${flags.length} open flags for the person, the most a teammate can have. Remove one that no longer matters first:\n`
       + Resources.formatPersonFlags(flags);

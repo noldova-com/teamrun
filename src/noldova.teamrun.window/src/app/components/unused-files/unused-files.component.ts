@@ -130,7 +130,7 @@ export class UnusedFilesComponent {
   private async finishAsync(checkpoints: UnusedCheckpoints): Promise<void> {
     const failed = await this.runAsync(checkpoints.id, async () => {
       const result = await this.finishedAsync(checkpoints.id);
-      if (typeof result === "string")
+      if (Object.isString(result))
         return result;
       const done = StoppedRestore.doneOf(result);
       if (!Object.isNull(done)) {
@@ -158,7 +158,7 @@ export class UnusedFilesComponent {
 
   private tellFailure(checkpoints: UnusedCheckpoints, failed: UnusedCheckpointsFinishResult | string): void {
     const restore = new StoppedRestore(checkpoints);
-    const isError = typeof failed === "string";
+    const isError = Object.isString(failed);
     const failure = isError ? restore.failureOfError(failed) : restore.failureOf(failed);
     const result = isError ? new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Blocked) : failed;
     if (!Object.isNull(failure))

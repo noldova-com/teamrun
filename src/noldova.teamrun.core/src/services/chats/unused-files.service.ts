@@ -12,6 +12,7 @@ import { basename, dirname, extname, join } from "node:path";
 
 import { DeleteFolderOutcome, DeleteFolderRequest, type DeleteFolderResult, DeleteStorageRequest, FinishRestoreOutcome, FinishRestoreRequest,
   FolderReference, type FolderUsage } from "@noldova/checkpoints.protocol";
+import { Dictionary, KeyValuePair } from "@noldova/context.collections";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -44,15 +45,15 @@ export class UnusedFilesService implements IUnusedFilesService {
     [UnusedFilesKind.Pages]: OwedRemovalKind.Pages
   };
 
-  private static readonly FINISHED: ReadonlyMap<FinishRestoreOutcome, UnusedCheckpointsFinishOutcome> = new Map([
-    [FinishRestoreOutcome.Restored, UnusedCheckpointsFinishOutcome.Finished],
-    [FinishRestoreOutcome.NoRestore, UnusedCheckpointsFinishOutcome.NotStopped],
-    [FinishRestoreOutcome.RolledBack, UnusedCheckpointsFinishOutcome.Undone],
-    [FinishRestoreOutcome.HeldUp, UnusedCheckpointsFinishOutcome.Blocked],
-    [FinishRestoreOutcome.CleanupHeldUp, UnusedCheckpointsFinishOutcome.OwnFolderLeft],
-    [FinishRestoreOutcome.FolderMissing, UnusedCheckpointsFinishOutcome.FolderMissing],
-    [FinishRestoreOutcome.OtherFolder, UnusedCheckpointsFinishOutcome.OtherFolder],
-    [FinishRestoreOutcome.RecordUnreadable, UnusedCheckpointsFinishOutcome.Unreadable]
+  private static readonly FINISHED: Dictionary<FinishRestoreOutcome, UnusedCheckpointsFinishOutcome> = new Dictionary([
+    new KeyValuePair(FinishRestoreOutcome.Restored, UnusedCheckpointsFinishOutcome.Finished),
+    new KeyValuePair(FinishRestoreOutcome.NoRestore, UnusedCheckpointsFinishOutcome.NotStopped),
+    new KeyValuePair(FinishRestoreOutcome.RolledBack, UnusedCheckpointsFinishOutcome.Undone),
+    new KeyValuePair(FinishRestoreOutcome.HeldUp, UnusedCheckpointsFinishOutcome.Blocked),
+    new KeyValuePair(FinishRestoreOutcome.CleanupHeldUp, UnusedCheckpointsFinishOutcome.OwnFolderLeft),
+    new KeyValuePair(FinishRestoreOutcome.FolderMissing, UnusedCheckpointsFinishOutcome.FolderMissing),
+    new KeyValuePair(FinishRestoreOutcome.OtherFolder, UnusedCheckpointsFinishOutcome.OtherFolder),
+    new KeyValuePair(FinishRestoreOutcome.RecordUnreadable, UnusedCheckpointsFinishOutcome.Unreadable)
   ]);
 
   private readonly context: DatabaseContext;
@@ -127,10 +128,7 @@ export class UnusedFilesService implements IUnusedFilesService {
       if (Object.isNull(path))
         return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable);
       const { outcome, paths, notPutBack } = await checkpoints.finishRestoreAsync(new FinishRestoreRequest(new FolderReference(id, path)));
-      const finished = UnusedFilesService.FINISHED.get(outcome);
-      if (Object.isUndefined(finished))
-        throw new ServiceException(ErrorCode.Internal, Resources.formatFinishOutcomeUnknown(outcome.value), [outcome.value]);
-      return new UnusedCheckpointsFinishResult(finished, paths, notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
+      return new UnusedCheckpointsFinishResult(UnusedFilesService.FINISHED.get(outcome), paths, notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
     });
   }
 
