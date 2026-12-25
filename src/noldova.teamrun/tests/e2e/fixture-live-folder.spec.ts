@@ -14,9 +14,6 @@ import { expect, test } from "playwright/test";
 
 import { LiveFolder } from "./fixtures/live-folder.ts";
 
-const refusalOf = (code: string): Error => Object.assign(new Error(code), { code });
-const listAsync = (folder: string): Promise<readonly Dirent[]> => readdir(folder, { withFileTypes: true });
-
 test.describe("a folder that changes while it's read", () => {
   let root: string;
   let taken: string;
@@ -31,6 +28,8 @@ test.describe("a folder that changes while it's read", () => {
     writeFileSync(path.join(inner, "waiting.txt"), "waiting");
   });
 
+  const refusalOf = (code: string): Error => Object.assign(new Error(code), { code });
+  const listAsync = (folder: string): Promise<readonly Dirent[]> => readdir(folder, { withFileTypes: true });
   const namesAsync = async (folder: LiveFolder, from: string = root): Promise<readonly string[]> =>
     (await folder.pathsAsync(from)).map(t => path.relative(root, t)).sort();
 
