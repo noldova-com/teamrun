@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Message, MessageAuthor, MessageStatus, ReplySummary } from "@noldova/teamrun.protocol";
+import { ErrorCode, Message, MessageAuthor, MessageStatus, ReplySummary } from "@noldova/teamrun.protocol";
 import type { IVirtualListObserver } from "@noldova/ui.components.angular";
 
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { ReplyHistorySource } from "../../../src/app/models/reply-history-source";
 import { Resources } from "../../../src/resources";
@@ -37,7 +39,7 @@ describe("ReplyHistorySource", () => {
   const ids = (source: ReplyHistorySource): string[] => source.items.map(t => t.preview.id);
 
   it("reads its replies oldest first by range from a newest-first page, keys each by its message's id, and names its oldest", async () => {
-    const source = new ReplyHistorySource(replies(5, 3, 1));
+    const source = new ReplyHistorySource(replies(5, 3, 1), () => null);
 
     expect(source.length()).toBe(3);
     expect(source.estimate).toBe(Resources.replyEstimate);
@@ -45,11 +47,28 @@ describe("ReplyHistorySource", () => {
     expect(source.oldest?.preview.id).toBe("r1");
     expect(source.has("r3")).toBe(true);
     expect(source.has("r4")).toBe(false);
-    expect(new ReplyHistorySource([]).oldest).toBeNull();
+    expect(new ReplyHistorySource([], () => null).oldest).toBeNull();
+  });
+
+  it("gives the replies of a range also when the read of one of them fails, once every read has ended", async () => {
+    const slow = new DeferredResponse();
+    const reads = new Map<string, Promise<void>>([["r1", Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "r1"))], ["r3", slow.promise.then(() => undefined)]]);
+    const source = new ReplyHistorySource(replies(5, 3, 1), id => reads.get(id) ?? null);
+    let isGiven = false;
+    const given = source.readAsync(0, 3).then(t => {
+      isGiven = true;
+      return t.map(u => u.preview.id);
+    });
+    await Promise.allSettled([reads.get("r1")]);
+    const before = isGiven;
+    slow.resolve(null);
+
+    expect(await given).toEqual(["r1", "r3", "r5"]);
+    expect(before).toBe(false);
   });
 
   it("puts an older page at its start, oldest first, skipping replies it holds", () => {
-    const source = new ReplyHistorySource(replies(5, 3));
+    const source = new ReplyHistorySource(replies(5, 3), () => null);
     const log = new ChangeLog();
     source.observe(log);
 
@@ -61,7 +80,7 @@ describe("ReplyHistorySource", () => {
   });
 
   it("puts a new reply at its place by sequence, and replaces one it holds where it is", () => {
-    const source = new ReplyHistorySource(replies(5, 1));
+    const source = new ReplyHistorySource(replies(5, 1), () => null);
     const log = new ChangeLog();
     source.observe(log);
 
@@ -76,7 +95,7 @@ describe("ReplyHistorySource", () => {
   });
 
   it("removes a reply it holds, and ignores one it doesn't", () => {
-    const source = new ReplyHistorySource(replies(5, 3, 1));
+    const source = new ReplyHistorySource(replies(5, 3, 1), () => null);
     const log = new ChangeLog();
     source.observe(log);
 

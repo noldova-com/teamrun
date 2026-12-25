@@ -35,12 +35,12 @@ export class SharedChat implements AsyncDisposable {
   private readonly records: TemporaryDirectory = new TemporaryDirectory();
 
   private constructor(server: LocalChatServer, lives: ServerLives, connectTimeout: number | undefined, commandTimeout: number | undefined = undefined,
-    tree: (IProcessTree & ILeftoverSweep) | null = null) {
+    tree: (IProcessTree & ILeftoverSweep) | null = null, platform: string = process.platform) {
     this.server = server;
     this.lives = lives;
     lives.follow(this.record);
     this.adapter = new LocalAdapter({ ...process.env, NOLDOVA_MODELS_DIR: this.models.path, UNSHARED_PROBE: "kept back", SHARED_TEAM: "blue" }, this.starter,
-      new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), undefined, undefined, undefined, commandTimeout, connectTimeout, this.timer, undefined, tree);
+      new AppServerClientInfo("teamrun", "TeamRun", "1.0.0"), platform, undefined, undefined, commandTimeout, connectTimeout, this.timer, undefined, tree);
   }
 
   public get record(): string {
@@ -61,6 +61,10 @@ export class SharedChat implements AsyncDisposable {
 
   public static async startWithTreeAsync(tree: IProcessTree & ILeftoverSweep, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
     return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), undefined, undefined, tree);
+  }
+
+  public static async startOnAsync(platform: string, tree: IProcessTree & ILeftoverSweep, ...answers: readonly ILocalChatServerAnswer[]): Promise<SharedChat> {
+    return new SharedChat((await LocalChatServer.start()).answer(...answers), await ServerLives.startAsync(), undefined, undefined, tree, platform);
   }
 
   public static call(name: string, input: Readonly<Record<string, unknown>> = {}): ILocalChatServerAnswer {

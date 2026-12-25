@@ -604,7 +604,7 @@ export class RuntimePartTests {
 
     Assert.areEqual(isOlder ? known.id : "", database.readAll("SELECT id FROM chats").map(t => String(t["id"])).join());
     Assert.areEqual("", files.filter(t => !existsSync(t)).join());
-    Assert.areEqual(0, second.lines.length, second.lines.join("|"));
+    Assert.areEqual("", second.lines.filter(t => !RuntimePartTests.isTiming(t)).join("|"));
   }
 
   @TestMethod
@@ -3810,7 +3810,11 @@ export class RuntimePartTests {
   }
 
   private static linesWithoutCommand(context: RecordingPartContext): string {
-    return context.lines.filter(t => t !== RuntimeResources.formatCommandNotWritten("ProductFileException")).join("\n");
+    return context.lines.filter(t => t !== RuntimeResources.formatCommandNotWritten("ProductFileException") && !RuntimePartTests.isTiming(t)).join("\n");
+  }
+
+  private static isTiming(line: string): boolean {
+    return line.startsWith("The runtime was held for ");
   }
 
   private static filesOf(folder: string, chatId: string): readonly string[] {

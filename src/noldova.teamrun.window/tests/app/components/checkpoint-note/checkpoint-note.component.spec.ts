@@ -11,6 +11,7 @@ import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { CheckpointNotePart } from "../../../fixtures/checkpoint-note-part.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { RanCommand } from "../../../fixtures/ran-command.fixture";
@@ -61,6 +62,12 @@ describe("CheckpointNoteComponent", () => {
     await Wait.until(() => expect(card.context.noticeText()).toContain("Settings is closed."));
     expect([card.context.shownNotices().at(-1)?.title, card.dismissals, card.has(".nol-teamrun-checkpoint-note-link")])
       .toEqual(["Couldn't open Settings", 0, true]);
+  });
+
+  it.each([true, false])("gives a copy the words it is drawn with, without its buttons, while Follow .gitignore files is %s", async follows => {
+    card = await CheckpointNotePart.createAsync(follows);
+
+    expect(CopiedLine.copied(card.fixture)).toEqual(CopiedLine.drawn(card.fixture, "button"));
   });
 
   it("asks to be dismissed from its dismiss button", async () => {

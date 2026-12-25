@@ -180,6 +180,11 @@ export class Resources {
   public static readonly diskRetryPause: number = 1_000;
   public static readonly longSaveDelay: number = 1_000;
   public static readonly unnamedSave: string = "a change";
+  public static readonly heldCheckPause: number = 100;
+  public static readonly heldRuntimeLimit: number = 200;
+  public static readonly sleepLimit: number = 60_000;
+  public static readonly heldNameCount: number = 5;
+  public static readonly microsecondsPerMillisecond: number = 1_000;
   public static readonly changePattern: RegExp = /^\s*(?:ALTER|CREATE|DELETE|DROP|INSERT|REPLACE|UPDATE)\b/i;
   public static readonly transactionPattern: RegExp = /^\s*(?:BEGIN|COMMIT|END|RELEASE|ROLLBACK|SAVEPOINT)\b/i;
   public static readonly statementNamePattern: RegExp = /^\s*(?=(\w+))(?:[\s\S]*?\b(?:INTO|FROM|UPDATE|TABLE)\s+(\w+))?[\s\S]*$/;
@@ -1151,6 +1156,20 @@ export class Resources {
     others: number): string {
     return `A save takes long: ${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms, ${Math.round(time)} ms in all; `
       + `the turn is with ${holder ?? "no other"}; last error: ${failure ?? "none"}; other saves waiting: ${others}.`;
+  }
+
+  public static nameStatement(statement: string): string {
+    return statement.replace(Resources.statementNamePattern, Resources.statementNameReplacement).trim();
+  }
+
+  public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string {
+    const known = [...times.values()].reduce((sum, t) => sum + t, 0);
+    const parts = [...times].map(([name, time]) => `${name} ${Math.round(time)} ms`);
+    const least = held - Resources.heldCheckPause;
+    const other = [least, held].map(t => Math.round(Math.max(0, t - known))).join(" to ");
+    return `The runtime was held for ${Math.round(least)} to ${Math.round(held)} ms, ${Math.round(processor)} ms of them on the processor: `
+      + `${[...parts, `other work ${other} ms`].join(", ")}; `
+      + `requests meanwhile: ${requests.length === 0 ? "none" : requests.join(", ")}.`;
   }
 
   public static formatTurnHolder(name: string, step: SaveStep, stepTime: number): string {

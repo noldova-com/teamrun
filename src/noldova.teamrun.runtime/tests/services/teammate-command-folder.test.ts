@@ -28,6 +28,8 @@ export class TeammateCommandFolderTests {
   private static readonly DATA_FOLDER: string = "data 100% it's! Bücher";
   private static readonly ENTRY_FOLDER: string = "Café app";
   private static readonly SEND: string = "acme teamrun send c1 - --teammate Reviewer";
+  private static readonly SHELL_LIMIT: number = 20_000;
+  private static readonly OWN_MODULE: string = "Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Utility'); ";
 
   @TestMethod
   public async writesAShScriptThatRunsTheProgramInNodeModeOnTheRuntimesDataDirectory(): Promise<void> {
@@ -178,19 +180,19 @@ export class TeammateCommandFolderTests {
 
   private static hereDocument(shell: string): ShellRun {
     return (script, folder, environment) =>
-      TeammateCommandFolderTests.read(spawnSync(shell, ["-c", `${script} <<'EOF'\n${TeammateCommandFolderTests.MESSAGE}\nEOF\n`], { cwd: folder, env: environment, encoding: "utf8" }));
+      TeammateCommandFolderTests.read(spawnSync(shell, ["-c", `${script} <<'EOF'\n${TeammateCommandFolderTests.MESSAGE}\nEOF\n`], { cwd: folder, env: environment, encoding: "utf8", timeout: TeammateCommandFolderTests.SHELL_LIMIT }));
   }
 
   private static hereString(script: string, folder: string, environment: NodeJS.ProcessEnv): string {
-    const encoded = Buffer.from(`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\n${TeammateCommandFolderTests.MESSAGE}\n'@ | ${script}`, "utf16le")
+    const encoded = Buffer.from(`${TeammateCommandFolderTests.OWN_MODULE}$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\n${TeammateCommandFolderTests.MESSAGE}\n'@ | ${script}`, "utf16le")
       .toString("base64");
     return TeammateCommandFolderTests.read(spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-      { cwd: folder, env: environment, encoding: "utf8" }));
+      { cwd: folder, env: environment, encoding: "utf8", timeout: TeammateCommandFolderTests.SHELL_LIMIT }));
   }
 
   private static redirected(script: string, folder: string, environment: NodeJS.ProcessEnv): string {
     writeFileSync(join(folder, "message.txt"), `${TeammateCommandFolderTests.MESSAGE}\n`);
-    return TeammateCommandFolderTests.read(spawnSync("cmd.exe", ["/d", "/s", "/c", `${script} < message.txt`], { cwd: folder, env: environment, encoding: "utf8" }));
+    return TeammateCommandFolderTests.read(spawnSync("cmd.exe", ["/d", "/s", "/c", `${script} < message.txt`], { cwd: folder, env: environment, encoding: "utf8", timeout: TeammateCommandFolderTests.SHELL_LIMIT }));
   }
 
   private static read(run: SpawnSyncReturns<string>): string {

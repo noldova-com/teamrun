@@ -18,6 +18,7 @@ import { SessionCompactedNote } from "../../../../src/app/models/session-compact
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Clock } from "../../../fixtures/clock.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -65,6 +66,16 @@ describe("SessionCompactedLineComponent", () => {
     expect([line.getAttribute("role"), line.getAttribute("aria-label"), text.textContent?.trim(), text.id, label, toggle.hasAttribute("data-nol-resizes-row"),
       ...closed, ...open, PartReads.one(root, ".nol-teamrun-session-compacted-summary-text").innerText.trim()])
       .toEqual(["separator", shown, shown, "line-1", "TeamRun's summary", true, "false", "chevron_right", "true", "keyboard_arrow_down", summary]);
+  });
+
+  it("copies the line as it is drawn, with its summary only once that is open", async () => {
+    const closed = CopiedLine.copied(fixture);
+    PartReads.one(root, ".nol-teamrun-session-compacted-toggle").click();
+    await fixture.whenStable();
+    await Wait.until(() => expect(PartReads.one(root, ".nol-teamrun-session-compacted-summary-text").innerText.trim()).toBe(summary), MarkdownWait.coldImport);
+
+    expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture));
+    expect(closed.text).not.toContain("Thenotesarewritten.");
   });
 
   it("names the default teammate when the divider names no teammate, and no covered time when it has none", async () => {

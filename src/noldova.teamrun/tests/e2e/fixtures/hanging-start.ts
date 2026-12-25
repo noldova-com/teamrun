@@ -12,7 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 
 import { MachineState } from "./machine-state.ts";
-import { UnfinishedCommand } from "./unfinished-command.ts";
+import { NewestText } from "./newest-text.ts";
 
 export class HangingStart {
   public static readonly PROCESSES: string = "processes.txt";
@@ -41,12 +41,15 @@ export class HangingStart {
   private readonly ps: string;
   private readonly sudo: string;
   private readonly limit: number;
+  private readonly most: number;
 
-  public constructor(folder: string = HangingStart.FOLDER, ps: string = "ps", sudo: string = "sudo", limit: number = HangingStart.LIMIT) {
+  public constructor(folder: string = HangingStart.FOLDER, ps: string = "ps", sudo: string = "sudo", limit: number = HangingStart.LIMIT,
+    most: number = HangingStart.MOST) {
     this.folder = folder;
     this.ps = ps;
     this.sudo = sudo;
     this.limit = limit;
+    this.most = most;
   }
 
   public async watchAsync<T>(start: Promise<T>, isWatched: boolean = MachineState.isHostedMac, after: number = HangingStart.AFTER): Promise<T> {
@@ -70,7 +73,7 @@ export class HangingStart {
       await Promise.all([
         this.writeAsync(HangingStart.PROCESSES, this.ps, HangingStart.PS_ARGUMENTS, HangingStart.namedOf),
         this.writeAsync(HangingStart.STACKS, this.sudo, this.limitedOf(HangingStart.SPINDUMP), HangingStart.sectionsOf),
-        this.writeAsync(HangingStart.LOG, this.sudo, this.limitedOf(HangingStart.SYSTEM_LOG), t => t)
+        this.writeAsync(HangingStart.LOG, this.sudo, this.limitedOf(HangingStart.SYSTEM_LOG), t => t, new NewestText(this.most))
       ]);
       return true;
     }
@@ -96,17 +99,24 @@ export class HangingStart {
     return [...HangingStart.LIMITED, String(this.limit), ...command];
   }
 
-  private async writeAsync(name: string, command: string, args: readonly string[], cut: (text: string) => string): Promise<void> {
-    let text: string;
+  private async writeAsync(name: string, command: string, args: readonly string[], cut: (text: string) => string,
+    output: NewestText = new NewestText()): Promise<void> {
+    const lines: string[] = [];
     try {
-      text = cut(await MachineState.outputAsync(command, args, (this.limit + HangingStart.MARGIN) * HangingStart.SECOND)).slice(-HangingStart.MOST);
+      await MachineState.outputAsync(command, args, (this.limit + HangingStart.MARGIN) * HangingStart.SECOND, output);
     }
     catch (error: unknown) {
-      text = MachineState.unreadOf(error);
-      process.stdout.write(`${name}: ${text}\n`);
-      if (error instanceof UnfinishedCommand && error.output.length > 0)
-        text = `${text}\nwhat came before:\n${cut(error.output).slice(-HangingStart.MOST)}`;
+      const unread = MachineState.unreadOf(error);
+      process.stdout.write(`${name}: ${unread}\n`);
+      lines.push(unread);
     }
-    writeFileSync(path.join(this.folder, name), `${text}\n`);
+    const isRead = lines.length === 0;
+    if (!isRead && output.text.length > 0)
+      lines.push("what came before:");
+    if (output.isCut)
+      lines.push(output.cutNote);
+    if (isRead || output.text.length > 0)
+      lines.push(cut(output.text));
+    writeFileSync(path.join(this.folder, name), `${lines.join("\n")}\n`);
   }
 }

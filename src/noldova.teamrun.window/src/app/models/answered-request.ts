@@ -51,6 +51,11 @@ export class AnsweredRequest {
       : (chosen.outcome === ApprovalOutcome.Approved ? Resources.answeredAllowed : Resources.answeredDenied).toLowerCase();
   }
 
+  public said(groupFolder: string | null): string {
+    const folder = Object.isNull(this.folder) || this.folder === groupFolder ? [] : [Resources.formatAnsweredFolder(this.folder)];
+    return [this.words, ...folder, `${this.answer}${this.isByYou ? Resources.answeredByYou : String.empty}`].join(Resources.titleSeparator);
+  }
+
   private static wordsOf(approval: Approval, words: string): string {
     switch (approval.kind) {
       case ApprovalKind.Command:

@@ -31,6 +31,12 @@ export class RequestEntry extends WorkEntry {
     this.chatId = note.chatId;
   }
 
+  public get said(): string {
+    const { answered } = this.row;
+    const place = this.source.isNamesOwnChat ? [] : [this.source.chat?.title ?? Resources.waitingChatGone];
+    return [Resources.formatReplyFrom(this.source.name), ...place, ...[answered].filter(t => !Object.isNull(t)).map(t => t.said(null))].join(Resources.titleSeparator);
+  }
+
   public static tallyOf(entries: readonly RequestEntry[]): string {
     const counts = new Map<string, number>();
     for (const { tally } of entries.map(t => t.row.answered).filter(t => !Object.isNull(t)))
