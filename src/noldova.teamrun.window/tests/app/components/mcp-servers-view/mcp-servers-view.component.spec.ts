@@ -1343,8 +1343,12 @@ describe("McpServersViewComponent", () => {
         expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
         expect(row("docs").getAttribute("aria-label")).toContain(longName);
         await userEvent.hover(text);
-        await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(`Codex · ${longName}`));
-        await userEvent.unhover(text);
+        try {
+          await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(`Codex · ${longName}`));
+        }
+        finally {
+          await userEvent.unhover(text);
+        }
       });
 
       it("sets the line about saved secrets edge to edge with the layout, and Dismiss at its end", async () => {
