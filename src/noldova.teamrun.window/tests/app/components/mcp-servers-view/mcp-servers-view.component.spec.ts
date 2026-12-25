@@ -44,6 +44,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, LinkGesture, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { McpServersViewComponent } from "../../../../src/app/components/mcp-servers-view/mcp-servers-view.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -497,15 +498,32 @@ describe("McpServersViewComponent", () => {
       expect(texts(".nol-teamrun-shared-mcp-row .nol-teamrun-item-name")).toEqual(["docs", "tracker"]);
       expect(texts(".nol-teamrun-shared-mcp-state")).toEqual(["npx docs-mcp --stdio", "HTTP"]);
       expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("docs"))).toEqual(["Codex · Work"]);
-      expect(texts(".nol-teamrun-shared-mcp-can", row("docs"))).toEqual(["+ 2 can"]);
+      expect(texts(".nol-teamrun-shared-mcp-can", row("docs"))).toEqual(["2 more can use it"]);
       expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("tracker"))).toEqual(["GitHub Copilot · Personal"]);
-      expect(texts(".nol-teamrun-shared-mcp-can", row("tracker"))).toEqual(["+ 1 can"]);
+      expect(texts(".nol-teamrun-shared-mcp-can", row("tracker"))).toEqual(["1 more can use it"]);
       expect([row("docs").getAttribute("aria-current"), row("tracker").getAttribute("aria-current")]).toEqual(["true", "false"]);
       expect([row("docs").getAttribute("aria-label"), row("docs").getAttribute("aria-controls")])
-        .toEqual(["docs, npx docs-mcp --stdio", Resources.sharedMcpDetailsId]);
+        .toEqual(["docs, npx docs-mcp --stdio, on for Codex · Work, 2 more can use it", Resources.sharedMcpDetailsId]);
       expect([details().id, details().getAttribute("role"), details().getAttribute("aria-label")]).toEqual([Resources.sharedMcpDetailsId, "region", "docs"]);
       expect(texts(".nol-teamrun-shared-mcp-command", details())).toEqual(["npx docs-mcp --stdio"]);
       expect(row("docs").classList.contains("nol-teamrun-mcp-row-chosen")).toBe(true);
+    });
+
+    it("says how many providers can use a server that is on for none, and nothing once it is on for all that can, on the row and to a screen reader", async () => {
+      shared = [new SharedMcpServerListing(wiki, []),
+        new SharedMcpServerListing(tracker, [new SharedMcpUnavailability("a1", unsupported, "not passed yet"), new SharedMcpUnavailability("a4", unsupported, "not passed yet")])];
+      await create();
+      await listedShared();
+      const said = (name: string): readonly (string | null)[] => [...texts(".nol-teamrun-shared-mcp-can", row(name)), row(name).getAttribute("aria-label")];
+      const several = said("wiki");
+      const none = said("tracker");
+      await choose("tracker");
+      providerSwitch("GitHub Copilot · Personal").click();
+      await Wait.until(() => expect(providerSwitches().map(t => t[1])).toEqual([false]));
+
+      expect(several).toEqual(["3 providers can use it", "wiki, HTTP · not signed in, 3 providers can use it"]);
+      expect(none).toEqual(["tracker, HTTP, on for GitHub Copilot · Personal"]);
+      expect(said("tracker")).toEqual(["1 provider can use it", "tracker, HTTP, 1 provider can use it"]);
     });
 
     it("marks a server ready, or says which variables aren't set or how its sign-in stands, on its row", async () => {
@@ -1124,6 +1142,7 @@ describe("McpServersViewComponent", () => {
       const rect = (target: Element): DOMRect => target.getBoundingClientRect();
       const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
       const rem = (value: number): number => value * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const longName = "The design team's shared account";
       const inner = (target: Element): { left: number; right: number; top: number } => {
         const box = rect(target);
         const style = getComputedStyle(target);
@@ -1309,6 +1328,38 @@ describe("McpServersViewComponent", () => {
         for (const shared of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
           expect(shared.scrollWidth).toBeLessThanOrEqual(shared.clientWidth);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
+      it("keeps a row within a page of 360 px, its arrow and switch in sight, and cuts a provider's name that doesn't fit inside its label", async () => {
+        providers = providers.map(t => t.id === "a1" ? new Provider(t.id, t.kind, longName, t.profileDir, t.authStatus, null, null, null, null, SampleData.timestamp) : t);
+        shared = [new SharedMcpServerListing(docs, []), new SharedMcpServerListing(new SharedMcpServer("s3", wiki.definition, [], [], SampleData.timestamp, SampleData.timestamp), [])];
+        await create();
+        await listedShared();
+        element().style.width = "22.5rem";
+        await settle();
+        const page = rect(element());
+        const chips = part(row("docs"), ".nol-teamrun-shared-mcp-on");
+        const chip = part(chips, "nol-chip");
+        const text = part(chip, ".nol-chip-text");
+        const canUse = part(row("wiki"), ".nol-teamrun-shared-mcp-can .nol-chip-text");
+
+        expect(canUse.textContent.trim()).toBe("3 providers can use it");
+        expect(canUse.scrollWidth).toBeLessThanOrEqual(canUse.clientWidth);
+        for (const line of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
+          expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+        for (const end of element().querySelectorAll(".nol-teamrun-mcp-row > :is(.nol-teamrun-mcp-chevron, nol-switch)"))
+          expect(rect(end).right).toBeLessThan(page.right);
+        expect(rect(chip).right).toBeLessThanOrEqual(rect(chips).right + 0.5);
+        expect(rect(chips).right).toBeLessThan(rect(part(row("docs"), ".nol-teamrun-mcp-chevron")).left);
+        expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
+        expect(row("docs").getAttribute("aria-label")).toContain(longName);
+        await userEvent.hover(text);
+        try {
+          await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(`Codex · ${longName}`));
+        }
+        finally {
+          await userEvent.unhover(text);
+        }
       });
 
       it("sets the line about saved secrets edge to edge with the layout, and Dismiss at its end", async () => {

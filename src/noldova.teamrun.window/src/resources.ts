@@ -5263,16 +5263,17 @@ export class Resources {
     return `Sign in to ${server}`;
   }
 
-  public static formatSharedMcpRow(server: string, state: string): string {
-    return `${server}, ${state}`;
+  public static formatSharedMcpRow(server: string, state: string, on: readonly string[], canUse: string | null): string {
+    return [server, state, ...on.length === 0 ? [] : [`on for ${on.join(Resources.sharedMcpNameSeparator)}`], ...Object.isNull(canUse) ? [] : [canUse]]
+      .join(Resources.sharedMcpNameSeparator);
   }
 
   public static formatSharedMcpUnset(variables: readonly string[]): string {
     return `${variables.join(Resources.sharedMcpNameSeparator)} not set`;
   }
 
-  public static formatSharedMcpCanCount(count: number): string {
-    return `+ ${count} can`;
+  public static formatSharedMcpCanUse(count: number, isOn: boolean): string {
+    return isOn ? `${count} more can use it` : `${count} ${count === 1 ? "provider" : "providers"} can use it`;
   }
 
   public static formatSharedMcpCantTake(count: number): string {

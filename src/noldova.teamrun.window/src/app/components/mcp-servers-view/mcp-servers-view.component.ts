@@ -130,15 +130,18 @@ export class McpServersViewComponent {
   }
 
   protected rowLabelOf(listing: SharedMcpServerListing): string {
-    return Resources.formatSharedMcpRow(listing.server.definition.name, this.stateLineOf(listing));
+    return Resources.formatSharedMcpRow(listing.server.definition.name, this.stateLineOf(listing), this.onFor(listing).map(t => this.groupName(t)),
+      this.canUseOf(listing));
   }
 
   protected onFor(listing: SharedMcpServerListing): readonly Provider[] {
     return this.shown().filter(t => this.canTake(listing, t) && this.isSharedOn(listing, t));
   }
 
-  protected canCountOf(listing: SharedMcpServerListing): number {
-    return this.shown().filter(t => this.canTake(listing, t) && !this.isSharedOn(listing, t)).length;
+  protected canUseOf(listing: SharedMcpServerListing): string | null {
+    const takers = this.takers(listing);
+    const off = takers.filter(t => !this.isSharedOn(listing, t)).length;
+    return off === 0 ? null : Resources.formatSharedMcpCanUse(off, off < takers.length);
   }
 
   protected takers(listing: SharedMcpServerListing): readonly Provider[] {
