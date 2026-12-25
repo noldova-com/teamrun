@@ -207,6 +207,32 @@ export class GeneralAcpAgentTests {
   }
 
   @TestMethod
+  public async preparesBeforeEachLaunchAndOneThatFailsLeavesTheNextToTryAgain(): Promise<void> {
+    await using host = new GrokTestHost();
+    const provider = new Provider("a1", "devin", "Work", host.directory.resolve("profile"), AuthStatus.LoggedIn, null, null, null, null, "2026-09-09T00:00:00.000Z");
+    let values: Readonly<Record<string, string>> = {};
+    let prepared = 0;
+    const agent = new GeneralAcpAgent("devin", "Devin", host.command, () => values, host.environment, host.directory.path, CommandSource.none, () => "devin", async () => {
+      prepared += 1;
+      if (prepared === 1)
+        throw new Error("The value can't be read yet.");
+      values = { TEAMRUN_FAKE_ACP_AUTH_METHODS: JSON.stringify([{ type: "terminal", id: "login", args: ["login"] }]),
+        TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify({ agentCapabilities: { auth: { logout: {} } } }) };
+    });
+    const adapter = host.createAcpAdapter(agent);
+
+    const refused = await Assert.throwsAsync(() => adapter.readSignInCommand(provider), Error);
+    const command = await adapter.readSignInCommand(provider);
+    values = {};
+    await adapter.signOut(provider);
+
+    Assert.areEqual("The value can't be read yet.", refused.message);
+    Assert.areEqual("devin login", command?.command);
+    Assert.areEqual(3, prepared);
+    Assert.areEqual("logout", (JSON.parse(readFileSync(host.directory.resolve("logout.txt"), "utf8")) as { readonly methods: readonly string[] }).methods.at(-1));
+  }
+
+  @TestMethod
   public async signsOutThroughTheAgentsLogoutWhenItOffersOneAndSaysWhenItDoesnt(): Promise<void> {
     await using host = new GrokTestHost();
     const provider = new Provider("a1", "devin", "Work", host.directory.resolve("profile"), AuthStatus.LoggedIn, null, null, null, null, "2026-09-09T00:00:00.000Z");

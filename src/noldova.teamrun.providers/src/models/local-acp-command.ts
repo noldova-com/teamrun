@@ -54,9 +54,9 @@ export class LocalAcpCommand {
   }
 
   public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, launchDirectory: string,
-    platform: string = process.platform): GeneralAcpAgent {
+    platform: string = process.platform, prepare: (() => Promise<void>) | null = null): GeneralAcpAgent {
     return new GeneralAcpAgent(this.kindId, this.name, null, values, environment, launchDirectory,
-      () => this.commandFor(platform, environment, typeof values === "function" ? {} : values), () => this.arguments.length === 0 ? this.command : null);
+      () => this.commandFor(platform, environment, Object.isFunction(values) ? values() : values), () => this.arguments.length === 0 ? this.command : null, prepare);
   }
 
   public commandFor(platform: string, environment: NodeJS.ProcessEnv, values: Readonly<Record<string, string>> = {}): ProcessCommand {

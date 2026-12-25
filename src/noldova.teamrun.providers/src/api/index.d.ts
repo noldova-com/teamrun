@@ -2533,13 +2533,14 @@ export declare class LocalAcpCommand {
   /**
    * The agent that runs the command as the kind `kindId`, named by `name`, with `commandFor`'s program. A terminal sign-in runs the command alone, so a command with
    * arguments has none.
-   * @param values The variables' values read from their saved secrets, or a function that throws why they can't be read.
+   * @param values The variables' values read from their saved secrets, or a function that gives those read by `prepare`.
    * @param environment The person's environment the agent's own is built from.
    * @param launchDirectory TeamRun's empty folder the agent starts in outside a turn, never the person's home folder.
    * @param platform The system the command runs on, the current one by default.
+   * @param prepare Reads the values before each launch, or `null` when they are already there.
    */
   public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, launchDirectory: string,
-    platform?: string): GeneralAcpAgent;
+    platform?: string, prepare?: (() => Promise<void>) | null): GeneralAcpAgent;
 
   /**
    * The program that runs the command, as `SharedMcpLauncher.commandOf` finds it for a shared MCP server: on Windows a `.cmd` or `.bat` file, found
@@ -2683,7 +2684,7 @@ export declare class AcpAgentInstaller implements IProviderKindInstallation {
 
 /**
  * The providers' side of `AcpAgentsService`: the registry's list for this computer, an icon, a stored entry's `GeneralAcpAgent` with its installer, and a local command's
- * saved values, read once when it opens; one that can't be read fails its launch with the reason.
+ * saved values, read before its first launch; one that can't be read fails that launch with the reason and is read again before the next.
  */
 export declare class AcpAgentCatalog implements IAcpAgentCatalog {
   /**
@@ -17059,6 +17060,11 @@ export interface IAcpAgent {
 
 
   /**
+   * Reads what the agent's next start needs and can't be read at once, such as a local command's saved values; the adapter awaits it before each `launch`.
+   * A failure is that start's own, and the next start asks again. Absent for an agent that needs nothing.
+   */
+  prepareAsync?(): Promise<void>;
+  /**
    * Prepares the provider's profile and returns the process to start.
    * @param requested The turn's settings, or `null` outside a turn.
    * @param workingDirectory The turn's folder, or `null` outside a turn.
@@ -18469,9 +18475,11 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * the person's home folder.
    * @param locate Finds the command at each launch while it is `null`, so an update's new version takes effect.
    * @param program The agent's own program, without a batch file's `cmd.exe`, for a terminal sign-in.
+   * @param prepare Reads what `variables` gives before each launch, or `null` when there is nothing to read.
    */
   public constructor(id: string, displayName: string, command: ProcessCommand | null, variables: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>),
-    environment: NodeJS.ProcessEnv, launchDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null);
+    environment: NodeJS.ProcessEnv, launchDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null,
+    prepare?: (() => Promise<void>) | null);
 
   /**
    * The command a `terminal` entry of `authMethods` signs in with, when no `agent` entry is listed: the program's name and the entry's `args`, with the program's folder put before
@@ -18487,6 +18495,11 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * The mode the first new session ran in, kept while sessions list it, or the first listed mode; `null` before the first session.
    */
   public get defaultMode(): string | null;
+
+  /**
+   * Runs the constructor's `prepare`, when there is one.
+   */
+  public prepareAsync(): Promise<void>;
 
   /**
    * Launches the command with the person's environment, less what `Resources.generalAcpExcludedEnvironment` names, and the agent's variables on top,
