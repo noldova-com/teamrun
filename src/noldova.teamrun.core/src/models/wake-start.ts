@@ -12,10 +12,12 @@ export class WakeStart {
   public readonly work: ReplyWork | null;
   public readonly reason: string | null;
   public readonly stopped: boolean;
+  public readonly joined: boolean;
 
-  public constructor(work: ReplyWork | null, reason: string | null, stopped: boolean) {
+  public constructor(work: ReplyWork | null, reason: string | null, stopped: boolean, joined: boolean = false) {
     this.work = work;
     this.reason = reason;
     this.stopped = stopped;
+    this.joined = joined;
   }
 }

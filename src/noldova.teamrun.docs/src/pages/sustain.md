@@ -158,6 +158,8 @@ It applies at the start of a turn, when the teammate is out of usage and Sustain
 - When no teammate on the list has usage left, the reply ends with a line that begins "Builder is out of usage, and no teammate it hands off to has usage left."
   Nothing more runs until you send again.
 
+In the teammate's [Organization chat](organization-messages.md#organization-chats) nobody takes over, since only that teammate answers there; Sustain works there as in any chat.
+
 Each such hand-off counts toward **Teammate hand-offs** in [Settings](settings.md).
 The work doesn't come back by itself: after the first teammate's usage resets, it answers only when it is asked again.
 

@@ -9,10 +9,11 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import { type Message, type MessageSender, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
+import { type Message, type MessageSender, OrganizationChat, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ChatWake } from "../../models/chat-wake.js";
 import { Guid } from "../../models/guid.js";
@@ -26,12 +27,14 @@ import { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
 
 export class UnreachedLines {
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly edits: InstructionEditStore;
   private readonly wakes: ChatWakes;
   private readonly nameOf: (reply: Message) => string;
 
   public constructor(services: EngineServices, wakes: ChatWakes, nameOf: (reply: Message) => string) {
+    this.chats = services.chats;
     this.messages = services.messages;
     this.edits = services.context.instructionEdits;
     this.wakes = wakes;
@@ -75,11 +78,17 @@ export class UnreachedLines {
     for (const { teammateId, chatId } of senders)
       if (!Object.isNull(teammateId) && chatId !== reply.chatId)
         chatIds.set(teammateId, chatId);
-    const lines = addressed.filter(t => t.teammateId !== reply.teammateId && !item.sentTo.has(t.teammateId))
-      .flatMap(t => {
-        const chatId = chatIds.get(t.teammateId);
-        return Object.isUndefined(chatId) ? [] : [new UnreachedTeammate(t.teammateId, t.name, chatId)];
-      });
+    const organizationChat = (await this.chats.findAsync(reply.chatId, transaction))?.organizationChat ?? null;
+    const lines: UnreachedTeammate[] = [];
+    for (const { teammateId, name } of addressed.filter(t => t.teammateId !== reply.teammateId && !item.sentTo.has(t.teammateId))) {
+      const chatId = chatIds.get(teammateId);
+      if (!Object.isUndefined(chatId))
+        lines.push(new UnreachedTeammate(teammateId, name, chatId));
+      else if (!Object.isNull(organizationChat)) {
+        const own = await this.chats.findOrganizationChatAsync(new OrganizationChat(organizationChat.organizationId, teammateId), transaction);
+        lines.push(new UnreachedTeammate(teammateId, name, own?.id ?? null));
+      }
+    }
     if (lines.length === 0)
       return [];
     const woken = await this.wokenByAsync(reply, transaction);

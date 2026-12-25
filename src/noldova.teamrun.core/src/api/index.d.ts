@@ -5876,6 +5876,11 @@ export declare class Resources {
    * The note on the reply of a teammate TeamRun told that a line in its last reply reached no one.
    */
   public static readonly unreachedNote: string;
+
+  /**
+   * Why another teammate can't be added to an Organization chat.
+   */
+  public static readonly organizationChatHoldsOneTeammate: string;
   public static readonly reminderReplyStopped: string;
   public static readonly reminderProviderOff: string;
   /**
