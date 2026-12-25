@@ -523,7 +523,7 @@ describe("McpServersViewComponent", () => {
 
       expect(several).toEqual(["3 providers can use it", "wiki, HTTP · not signed in, 3 providers can use it"]);
       expect(none).toEqual(["tracker, HTTP, on for GitHub Copilot · Personal"]);
-      expect(said("tracker")).toEqual(["1 provider can use it", "tracker, HTTP, 1 provider can use it"]);
+      await Wait.until(() => expect(said("tracker")).toEqual(["1 provider can use it", "tracker, HTTP, 1 provider can use it"]));
     });
 
     it("marks a server ready, or says which variables aren't set or how its sign-in stands, on its row", async () => {
@@ -676,7 +676,7 @@ describe("McpServersViewComponent", () => {
       providerSwitch("GitHub Copilot · Personal").click();
       await Wait.until(() => expect(providerSwitches().map(t => t[1])).toEqual([true, false]));
 
-      expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("tracker"))).toEqual(["Codex · Work"]);
+      await Wait.until(() => expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("tracker"))).toEqual(["Codex · Work"]));
       expect(sent(MethodName.SharedMcpProviderSet)).toEqual([new SharedMcpProviderSetParams("s2", "a1", true).toJson(),
         new SharedMcpProviderSetParams("s2", "a3", false).toJson()]);
     });

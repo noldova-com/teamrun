@@ -148,8 +148,7 @@ export class ClippedContentService {
 
   public loadShown(holder: object, message: Message, loadsChanges: boolean = true): void {
     const changes = loadsChanges ? this.changesLeftOf(message) : [];
-    const shown = message.details.filter(t => t.isPartial && !changes.includes(t.sequence)
-      && (ClippedContentService.SHOWN_KINDS.includes(t.kind) || ClippedContentService.showsImage(t)));
+    const shown = message.details.filter(t => t.isPartial && !changes.includes(t.sequence) && ClippedContentService.loadsByItself(t));
     this.holders.set(holder, message.id);
     this.loadNew(message, changes);
     for (const detail of shown)
@@ -282,6 +281,10 @@ export class ClippedContentService {
       loaded.delete(key);
     }
     return loaded;
+  }
+
+  public static loadsByItself(detail: MessageDetail): boolean {
+    return ClippedContentService.SHOWN_KINDS.includes(detail.kind) || ClippedContentService.showsImage(detail);
   }
 
   private static clipsOf(detail: MessageDetail): string {

@@ -15,6 +15,7 @@ import { Request, Resources as ProtocolResources } from "@noldova/teamrun.protoc
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 
 import { Resources } from "../resources.js";
+import { HeldRuntime } from "./held-runtime.js";
 import { WireContent } from "./wire-content.js";
 
 export class DispatchedMethod implements IMethodHandler {
@@ -22,17 +23,20 @@ export class DispatchedMethod implements IMethodHandler {
 
   private readonly method: string;
   private readonly dispatcher: RequestDispatcher;
+  private readonly held: HeldRuntime;
 
-  public constructor(method: string, dispatcher: RequestDispatcher) {
+  public constructor(method: string, dispatcher: RequestDispatcher, held: HeldRuntime = new HeldRuntime()) {
     this.method = method;
     this.dispatcher = dispatcher;
+    this.held = held;
   }
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
-    const response = await this.dispatcher.dispatch(new Request(Resources.requestId, this.method, context.payload), context.signal);
+    const response = await this.held.answerAsync(this.method,
+      () => this.dispatcher.dispatch(new Request(Resources.requestId, this.method, context.payload), context.signal));
     if (!Object.isNull(response.info))
       throw new MethodFailureException(DispatchedMethod.toFailure(response.info));
-    return DispatchedMethod.replyOf(this.method, context.payload, response.payload);
+    return this.held.measure(this.method, () => DispatchedMethod.replyOf(this.method, context.payload, response.payload));
   }
 
   public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {

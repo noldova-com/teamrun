@@ -239,14 +239,21 @@ export class AcpTerminals {
     if (!Object.isNull(terminal.exit))
       return;
     terminal.stopping = true;
-    const processId = terminal.process.pid;
-    const startedBy = terminal.startedBy;
-    if (Object.isUndefined(processId) || Object.isNull(startedBy) || !await this.tree.endOwnTree(processId, startedBy)) {
-      if (!Object.isUndefined(processId))
-        await this.tree.endLeftovers(processId, terminal.launched, terminal.process.endedAt ?? this.timer.now());
+    const ending = this.endProcessesAsync(terminal);
+    void ending.catch(() => undefined);
+    if (this.platform === Resources.windowsPlatform || !await ending)
       await terminal.process.stopAsync();
-    }
     await this.exitedAsync(terminal.process);
+  }
+
+  private async endProcessesAsync(terminal: IAcpTerminal): Promise<boolean> {
+    const processId = terminal.process.pid;
+    if (Object.isUndefined(processId))
+      return false;
+    if (!Object.isNull(terminal.startedBy) && await this.tree.endOwnTree(processId, terminal.startedBy))
+      return true;
+    await this.tree.endLeftovers(processId, terminal.launched, terminal.process.endedAt ?? this.timer.now());
+    return false;
   }
 
   private async exitedAsync(started: StartedProcess): Promise<void> {

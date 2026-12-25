@@ -16,6 +16,7 @@ import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { onTestFinished } from "vitest";
 
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -124,6 +125,25 @@ describe("PlanCardComponent", () => {
 
     expect(runs().map(t => [t.getAttribute("aria-label"), t.getAttribute("aria-busy")])).toEqual([["Run bash command (running)", "true"],
       ["Run bash command again", null], ["Run bash command", null]]);
+  });
+
+  it.each([
+    ["steps", plan],
+    ["a text", new ReplyPlan([], null, "# Trail\n\nFix the **bridge**.")],
+    ["a text and steps", new ReplyPlan([new PlanStep("Read", PlanStepStatus.Completed, null), new PlanStep("Fix", PlanStepStatus.Pending, null)], null, "Fix the **bridge**.")],
+    ["a rejected text", new ReplyPlan([], null, "Fix the bridge.", true)]
+  ])("copies a plan of %s as it is drawn, closed and open, with its writer and without", async (_name, shown) => {
+    fixture.componentRef.setInput("plan", shown);
+    fixture.autoDetectChanges();
+    for (const author of [null, new MessageAuthor("ada", "Ada", MessageAuthorKind.Agent)])
+      for (const time of [null, "12:00 PM"])
+        for (const open of [false, true]) {
+          fixture.componentRef.setInput("author", author);
+          fixture.componentRef.setInput("time", time);
+          fixture.componentRef.setInput("open", open);
+          await fixture.whenStable();
+          await Wait.until(() => expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture)), MarkdownWait.coldImport);
+        }
   });
 
   it("shows its cut title and its writer's cut name whole in a tooltip", () => {

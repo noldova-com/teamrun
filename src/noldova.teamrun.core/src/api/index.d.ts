@@ -2618,11 +2618,10 @@ export interface IMessagesService {
    * Finds the context window the newest reply on a provider's kind and model reported, on any account of that kind.
    * @param providerId The provider identifier, whose kind is matched.
    * @param model The requested model, or null for the provider's default.
-   * @param transaction The transaction to read in, or none.
    * @returns The window in tokens, or null when no reply on that provider's kind and model reported its context use.
-   * @remarks Queries the database directly without loading transcript details.
+   * @remarks Answers from `ReportedWindows`, which reads the database only the first time a kind and model is asked for.
    */
-  findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
+  findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
    * Finds an attachment that one of a conversation's messages holds.
@@ -6336,9 +6335,17 @@ export declare class Resources {
    */
   public static readonly windowTokensColumn: string;
   /**
-   * Selects the context window the newest reply on a provider's kind and model reported, on any account of that kind.
+   * How many messages one step of looking for a reported context window reads.
    */
-  public static readonly selectWindowTokens: string;
+  public static readonly windowStepMessages: number;
+  /**
+   * Selects a provider's kind by its id.
+   */
+  public static readonly selectProviderKind: string;
+  /**
+   * Selects the messages saved last before a place, newest first, each with its end and the context window it reported when it ran on a kind and model.
+   */
+  public static readonly selectReportedWindows: string;
   /**
    * Projects requested detail kinds in SQLite before transporting or decoding message JSON.
    */
@@ -14786,7 +14793,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
+  public findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
    * Finds an attachment that one of a conversation's messages holds.
@@ -20968,6 +20975,34 @@ export declare class StoredMessageReader {
   public noteUnreadable(name: string, error: unknown): void;
 }
 
+/** A context window a reply reported, with when the reply ended. */
+export declare class ReportedWindow {
+  /** The window in tokens. */
+  public readonly tokens: number;
+  /** When the reply ended, or null while it runs. */
+  public readonly endedAt: string | null;
+  public constructor(tokens: number, endedAt: string | null);
+  /** The window of the reply that ended later: this one when they ended together or the other didn't end. */
+  public newestWith(other: ReportedWindow | null): ReportedWindow;
+}
+
+/**
+ * The context windows the replies reported, by the kind and model they ran on. The first time a kind and model is asked for, it reads the
+ * messages from the last saved back to the first match, a few at a time with a turn for other work between, so a model that never reported one
+ * doesn't hold the runtime. It keeps that answer, and each save after it brings its own.
+ */
+export declare class ReportedWindows {
+  /** @param table The table the messages are read from. */
+  public constructor(table: MessageTable);
+  /** Keeps the window a message that is being saved reports, unless one that ended later is kept. */
+  public note(message: Message): void;
+  /**
+   * Finds the window the newest reply on a kind and model reported.
+   * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
+   */
+  public findAsync(kind: string, model: string | null): Promise<number | null>;
+}
+
 /**
  * The messages table, the one place that reads and writes it. While a reply runs, a save writes only the step that changed, to
  * `openReplySteps`, so it costs the same however long the reply is. Each statement names the running replies it can meet, and those are first
@@ -20978,6 +21013,8 @@ export declare class MessageTable {
   public readonly reader: StoredMessageReader;
   /** Stores the long values of settled messages and puts them back in every read. */
   public readonly stored: StoredValues;
+  /** The context windows the replies reported, by kind and model. */
+  public readonly windows: ReportedWindows;
   /**
    * @param context The context of the data directory.
    * @param log Where a message that can't be read is named; by default nowhere.
