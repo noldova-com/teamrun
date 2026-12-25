@@ -11,7 +11,7 @@ import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { StartedProcess } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
@@ -93,6 +93,27 @@ export class OpenProgramsTests {
     Assert.areEqual("The stop of adapter 1 didn't end within 20 ms; open programs: none", idle.message);
     Assert.areEqual("The stop of adapter 1 didn't end within 20 ms; open programs: codex app-server "
       + `(process ${process.pid} is still running, not asked to stop)`, held.message);
+  }
+
+  @TestMethod
+  @TestData(["started 900\r\n", "session 30\r\n"], "\"started 900\\r\\nsession 30\\r\\n\"")
+  @TestData([], "nothing")
+  public async tellsHowLongAListingIsOpenAndWhatItWroteSoFar(chunks: readonly string[], written: string): Promise<void> {
+    const open = new OpenPrograms(20);
+    const program = new StartedProcess();
+    const output = new PassThrough();
+    program.attach(process.pid, new PassThrough(), output, new PassThrough(), () => Promise.resolve());
+    open.add(program, "powershell.exe", [], true);
+    for (const chunk of chunks) {
+      const seen = once(program.stdout, "data");
+      output.write(chunk);
+      await seen;
+    }
+
+    const error = await Assert.throwsAsync(() => open.stoppedAsync(CleanUp.stops([Promise.withResolvers<void>().promise])), Error);
+
+    Assert.areEqual("The stop of adapter 1 didn't end within 20 ms; open programs: powershell.exe "
+      + `(process ${process.pid} is still running, not asked to stop, open for # ms, wrote ${written})`, error.message.replace(/open for \d+ ms/u, "open for # ms"));
   }
 
   @TestMethod

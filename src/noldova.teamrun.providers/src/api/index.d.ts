@@ -2034,6 +2034,16 @@ export declare class Deadline {
   public constructor(timer: ITimer, limit: number, elapsed: () => void);
 
   /**
+   * Waits for a piece of work at most the limit; work that takes longer goes on by itself.
+   * @param work The work waited for.
+   * @param timer Tells the time the limit passes.
+   * @param limit How long to wait, in milliseconds.
+   * @param late What to give when the limit passes first.
+   * @returns What the work gives, or `late`; rejects when the work fails within the limit.
+   */
+  public static withinAsync<T>(work: Promise<T>, timer: ITimer, limit: number, late: T): Promise<T>;
+
+  /**
    * Whether the deadline waits for its limit to pass.
    */
   public get isRunning(): boolean;
@@ -5330,6 +5340,7 @@ export declare class Resources {
   public static readonly interruptTimeout: number;
   public static readonly interruptGrace: number;
   public static readonly stopGrace: number;
+  public static readonly commandTreeWait: number;
   public static readonly claudeAbortGrace: number;
   /**
    * How long a completed ACP turn waits for the check of a model that may be unavailable before it drops the mark.
@@ -21049,7 +21060,7 @@ export declare class AcpTerminals {
    * @param listener Receives the tasks' starts, output and ends.
    * @param providerName The provider's name, for a refused folder.
    * @param starter Starts the commands.
-   * @param timer Gives the times before and by a command's start, for its stop.
+   * @param timer Gives the times before and by a command's start, for its stop, and ends a stop's waits.
    * @param directory The chat's folder, where the commands run and which holds every `cwd`.
    * @param environment The turn's environment, read at each start.
    * @param origin The commands' origin, for the log.

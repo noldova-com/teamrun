@@ -91,8 +91,9 @@ export class ProgramRecorder {
   }
 
   private record(command: ProcessCommand, child: StartedProcess): void {
-    const wasAskedToStop = this.open.add(child, command.executable, command.arguments);
-    if (ProgramRecorder.PROCESS_LISTINGS.includes(command.executable))
+    const isListing = ProgramRecorder.PROCESS_LISTINGS.includes(command.executable);
+    const wasAskedToStop = this.open.add(child, command.executable, command.arguments, isListing);
+    if (isListing)
       return;
     this.recorded.push(new RecordedProgram(command, child, wasAskedToStop));
     child.once("spawn", () => {

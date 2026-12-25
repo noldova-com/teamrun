@@ -12,7 +12,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { LeftWork, type TaskEnd, type TaskStart } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
@@ -226,6 +226,41 @@ export class AcpTerminalsTests {
     const killed = await killing;
 
     Assert.areEqual(JSON.stringify([false, {}, [[7, spawned]], []]), JSON.stringify([beforeExit, killed, asked, after]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async stopsATerminalItselfOnceItsTreesEndTakesTooLongAndStillLooksForWhatItLeft(ends: boolean): Promise<void> {
+    const timer = new ManualTimer();
+    const started = new StartedProcess();
+    const asked: string[] = [];
+    const listing = Promise.withResolvers<boolean>();
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endOwnTree: () => { asked.push("own"); return listing.promise; },
+      endLeftovers: () => { asked.push("leftovers"); return Promise.resolve(); } };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
+      process.cwd(), () => ({}), null, tree, "win32");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      asked.push("stop");
+      started.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+
+    const stopping = terminals.stopAll();
+    await Wait.until(() => timer.pendingWithin(Resources.commandTreeWait) === 1, "The stop waits for its tree without a limit.");
+    timer.advance(Resources.commandTreeWait - 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const before = [...asked];
+    timer.advance(1);
+    await stopping;
+    const after = [...asked];
+    listing.resolve(ends);
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(JSON.stringify([["own"], ["own", "stop"], ["own", "stop", ...ends ? [] : ["leftovers"]]]), JSON.stringify([before, after, asked]));
   }
 
   @TestMethod
