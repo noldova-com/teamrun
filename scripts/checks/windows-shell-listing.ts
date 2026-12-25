@@ -27,20 +27,26 @@ export class WindowsShellListing implements IShellListing {
 
   public readonly pid: number | undefined;
   private readonly child: ChildProcessByStdio<Writable, Readable, null>;
+  private readonly limit: number;
   private readonly closed: Promise<void>;
   private text: string = "";
 
-  public constructor(file: string, environment: NodeJS.ProcessEnv) {
-    this.child = spawn(file, ["-NoProfile", "-NonInteractive", "-Command", WindowsShellListing.SCRIPT], { env: environment, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
-    this.pid = this.child.pid;
+  public constructor(child: ChildProcessByStdio<Writable, Readable, null>, limit: number = WindowsShellListing.LIMIT_MILLISECONDS) {
+    this.child = child;
+    this.limit = limit;
+    this.pid = child.pid;
     this.closed = new Promise(resolve => this.child.once("error", () => resolve()).once("close", () => resolve()));
     this.child.stdin.on("error", () => undefined);
     this.child.stdout.setEncoding("utf8").on("data", (chunk: string) => this.text += chunk);
   }
 
+  public static start(file: string, environment: NodeJS.ProcessEnv): WindowsShellListing {
+    return new WindowsShellListing(spawn(file, ["-NoProfile", "-NonInteractive", "-Command", WindowsShellListing.SCRIPT], { env: environment, stdio: ["pipe", "pipe", "ignore"], windowsHide: true }));
+  }
+
   public async readAsync(signal: AbortSignal): Promise<ToolReading> {
     this.text = "";
-    const timeout = AbortSignal.timeout(WindowsShellListing.LIMIT_MILLISECONDS);
+    const timeout = AbortSignal.timeout(this.limit);
     const isRead = await new Promise<boolean>(resolve => {
       const look = (): void => {
         if (!WindowsShellListing.END.test(this.text))

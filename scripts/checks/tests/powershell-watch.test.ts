@@ -30,6 +30,23 @@ class PendingDelay {
   }
 }
 
+class StandInListing implements IShellListing {
+  public readonly pid: number = 5;
+  private readonly bench: Bench;
+
+  public constructor(bench: Bench) {
+    this.bench = bench;
+  }
+
+  public readAsync(signal: AbortSignal): Promise<ToolReading> {
+    return this.bench.holdsListing ? this.bench.hold(this.bench.heldListings, signal) : Promise.resolve(this.bench.running);
+  }
+
+  public stop(): void {
+    this.bench.listingStops++;
+  }
+}
+
 class Bench implements IWatchTools, IDelays {
   private static readonly LOOK: number = 5_000;
 
@@ -45,6 +62,7 @@ class Bench implements IWatchTools, IDelays {
   public readonly heldStacks: PromiseWithResolvers<ToolReading>[] = [];
   public holdsStacks: boolean = false;
   public holdsListing: boolean = false;
+  public readonly heldListings: PromiseWithResolvers<ToolReading>[] = [];
   public stops: number = 0;
   public text: string = "";
   public time: number = 100_000;
@@ -80,7 +98,7 @@ class Bench implements IWatchTools, IDelays {
 
   public startListing(): IShellListing {
     this.listings++;
-    return { pid: 5, readAsync: signal => this.holdsListing ? this.hold([], signal) : Promise.resolve(this.running), stop: () => this.listingStops++ };
+    return new StandInListing(this);
   }
 
   public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -121,7 +139,7 @@ class Bench implements IWatchTools, IDelays {
     await this.settleAsync();
   }
 
-  private hold(held: PromiseWithResolvers<ToolReading>[], signal: AbortSignal): Promise<ToolReading> {
+  public hold(held: PromiseWithResolvers<ToolReading>[], signal: AbortSignal): Promise<ToolReading> {
     const reading = Promise.withResolvers<ToolReading>();
     held.push(reading);
     signal.addEventListener("abort", () => reading.resolve(new ToolReading("", false, false, true)), { once: true });
@@ -274,6 +292,24 @@ describe("PowershellWatch", () => {
     assert.deepEqual([bench.text.split(stack).length - 1, bench.listings, bench.listingStops], [2, 1, 1]);
   });
 
+  it("doesn't take its own PowerShell for one of the tests' when it's stopped while a listing is being read", async () => {
+    const bench = new Bench();
+    bench.holdsListing = true;
+    await bench.create().watchAsync(async () => {
+      await bench.standAsync();
+      bench.time += 10_000;
+      await bench.lookAsync();
+      bench.shells[0]?.resolve(true);
+      await bench.settleAsync();
+      assert.deepEqual([bench.stops, bench.heldListings.length], [1, 1]);
+      bench.heldListings[0]?.resolve(new ToolReading("7 19900 100 command powershell.exe\r\nend\r\n", true));
+      await bench.settleAsync();
+      assert.equal(bench.looks.length, 2);
+    }, bench.output);
+
+    assert.equal(bench.text.includes("the tests started has"), false);
+  });
+
   it("records a later PowerShell with an ended one's number", async () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
@@ -310,7 +346,7 @@ describe("PowershellWatch", () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
       bench.time += 60_000;
-      await bench.lookAsync(...Array.from({ length: 40 }, (_, index) => `${100 + index} 20000 100 command pwsh.exe`));
+      await bench.lookAsync(...Array.from({ length: 41 }, (_, index) => `${100 + index} 20000 100 command pwsh.exe`));
     }, bench.output);
 
     assert.deepEqual([bench.stackReads, bench.text.split("the tests started has").length - 1, bench.looks.length], [4, 40, 1]);

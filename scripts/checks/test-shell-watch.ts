@@ -54,6 +54,7 @@ export class TestShellWatch {
       await this.delays.delayAsync(TestShellWatch.INTERVAL_MILLISECONDS, signal).catch(() => undefined);
       if (signal.aborted)
         return;
+      const before = new Set(own);
       const reading = await listing.readAsync(signal);
       if (reading.isStopped)
         return;
@@ -63,9 +64,9 @@ export class TestShellWatch {
         return;
       }
       const elapsed = (this.now() - testsStarted) / 1000;
-      const running = RunningShell.listOf(reading.text).filter(t => !own.has(t.pid) && !t.isSession && t.seconds >= TestShellWatch.LIMIT_SECONDS && t.seconds < elapsed);
+      const running = RunningShell.listOf(reading.text).filter(t => !before.has(t.pid) && !own.has(t.pid) && !t.isSession && t.seconds >= TestShellWatch.LIMIT_SECONDS && t.seconds < elapsed);
       this.forgetEnded(running);
-      for (const shell of running.filter(t => !this.recorded.has(t.pid)))
+      for (const shell of running.filter(t => !this.recorded.has(t.pid)).slice(0, TestShellWatch.RECORDS - this.count))
         await this.recordAsync(shell, output, signal);
     }
   }

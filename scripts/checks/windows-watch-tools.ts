@@ -49,7 +49,7 @@ export class WindowsWatchTools implements IWatchTools {
   }
 
   public startListing(): IShellListing {
-    return new WindowsShellListing(path.join(this.system, ...WindowsWatchTools.SHELL), this.environment);
+    return WindowsShellListing.start(path.join(this.system, ...WindowsWatchTools.SHELL), this.environment);
   }
 
   public readStacksAsync(pid: number, signal: AbortSignal): Promise<ToolReading> {
