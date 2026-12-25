@@ -93,7 +93,8 @@ describe("ConversationComponent's Jump to latest", () => {
     const messages = Array.from({ length: 30 }, (_, t) => new Message(`m${String(t)}`, "c1", t, MessageAuthor.User, null, MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, `Look at sign ${String(t)}.`)], null, at, null, at));
     context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [new Chat("c1", "p1", "Trail notes", at, at).toJson()] : [])
-      .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+      .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson())
+      .answer(MethodName.ApprovalList, () => []);
     ChatDetails.register(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, CodeHighlightingFixture.sharedShiki] });

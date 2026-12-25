@@ -2766,7 +2766,7 @@ describe("HistoryComponent", () => {
         [new MessageDetail(0, DetailKind.Note, "Bob waits.", { source: "wentAhead", chatId: "c2", messageId: "r9", teammateName: "Bob" },
           SampleData.timestamp)],
         null, SampleData.timestamp, null, SampleData.timestamp);
-      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("nol-teamrun-waiting-line");
+      const shown = (): HTMLElement | null => feed.element().querySelector<HTMLElement>("[data-nol-row] nol-teamrun-waiting-line");
       const question = new QuestionRowFixture(() => feed.store(), () => shown() ?? undefined, "c1", "m5000", "q1");
       const toggleAsync = async (): Promise<HTMLElement> => {
         await Wait.until(() => expect(shown()?.querySelector(".nol-teamrun-answer-toggle") ?? null).not.toBeNull(),
@@ -2907,7 +2907,7 @@ describe("HistoryComponent", () => {
     const at = SampleData.timestamp;
     const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Run them.")], null, at, null, at),
       ...Array.from({ length: 59 }, (_, index) => SampleData.wake(`w${index + 1}`, "c3", index + 1, `TeamRun restarted before your sub-agent agent-${index + 1} ended.`))];
-    context
+    context.answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 60).toJson() : listed.pageOf(t));
     fixture.componentRef.setInput("chatId", "c3");
     await feed.openAsync("c3");
@@ -4212,7 +4212,8 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson()])
-      .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t));
+      .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t))
+      .answer(MethodName.ApprovalList, () => []);
     TestBed.configureTestingModule({
       imports: [HistoryComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, ChatStoreService.provider,

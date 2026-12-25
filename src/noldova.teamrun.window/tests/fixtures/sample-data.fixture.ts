@@ -12,6 +12,7 @@ import {
   AbilitySource,
   Approval,
   ApprovalKind,
+  ApprovalListParams,
   ApprovalOption,
   ApprovalOutcome,
   type BackgroundTask,
@@ -231,7 +232,7 @@ export class SampleData {
       .answer(MethodName.PlanUsageRead, () => null)
       .answer(MethodName.TeammateUsageList, () => [])
       .answer(MethodName.TeammateChatSettingsList, () => [])
-      .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()])
+      .answer(MethodName.ApprovalList, t => ApprovalListParams.fromJson(t).chatId === SampleData.reply.chatId ? [SampleData.approval.toJson()] : [])
       .answerModule("terminal.sessions", () => ({ sessions: [] }))
       .answerModule("terminal.closeOwner", () => null)
       .answerModule("terminal.showOwner", () => null)
