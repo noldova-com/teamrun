@@ -10,14 +10,15 @@ import { mkdirSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 import "@noldova/context.core";
-import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
+import { ApprovalsService, AttachmentStore, BackgroundTasksService, ChatEngine, ChatsService, type DatabaseContext, EventHub, FolderCheckTimings, FolderProbe,
   type IProviderAdapter, MessagesService, OrganizationService, ProjectsService, ProviderKindRegistry, ProvidersService, Resources, TeammatesService, type TurnRequest } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageListParams, MessageSendParams, type MessageSendResult,
-  type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { type Chat, ChatCreateParams, DetailKind, type Message, MessageAuthor, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams,
+  type MessageSendResult, type Project, ProjectOpenParams, ProviderCreateParams, RequestedSettings, SenderEnvironment, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { CodexTestHost } from "./codex-test-host.fixture.js";
+import { MigratedDatabase } from "./migrated-database.fixture.js";
 import { OpenDatabaseCalls } from "./open-database-calls.fixture.js";
 import { RecordingLog } from "./recording-log.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
@@ -33,19 +34,22 @@ export class UrgentChats implements AsyncDisposable {
   private readonly messages: MessagesService;
   private readonly engine: ChatEngine;
   private readonly requests: TurnRequest[];
+  private readonly readerText: string;
   private readonly log: RecordingLog;
   private readonly projects: ProjectsService;
   private readonly chats: ChatsService;
   private readonly opened: Map<string, Chat> = new Map();
   private readonly settings: Map<string, RequestedSettings> = new Map();
 
-  private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[]) {
+  private constructor(codex: CodexTestHost, data: TemporaryDirectory, context: DatabaseContext, registry: ProviderKindRegistry, requests: TurnRequest[],
+    readerText: string) {
     const events = new EventHub();
     this.codex = codex;
     this.data = data;
     this.context = context;
     this.calls = new OpenDatabaseCalls(context.database.connection);
     this.requests = requests;
+    this.readerText = readerText;
     this.log = new RecordingLog();
     this.messages = new MessagesService(context);
     this.chats = new ChatsService(context);
@@ -56,7 +60,7 @@ export class UrgentChats implements AsyncDisposable {
       new AttachmentStore(context.dataDirectory), undefined, this.log, undefined, new BackgroundTasksService(events));
   }
 
-  public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false): Promise<UrgentChats> {
+  public static async createAsync(reader: IProviderAdapter | null, readerBeginsFirst: boolean = false, readerText: string = "hold the build"): Promise<UrgentChats> {
     const codex = new CodexTestHost();
     const adapter = codex.createAdapter();
     const requests: TurnRequest[] = [];
@@ -75,24 +79,26 @@ export class UrgentChats implements AsyncDisposable {
     if (!Object.isNull(reader))
       registry.register(reader);
     const data = new TemporaryDirectory();
-    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => DatabaseContext.openAsync(data.path)), registry, requests);
+    const made = new UrgentChats(codex, data, await Wait.namedAsync("Opening the database", () => MigratedDatabase.openAsync(data.path)), registry, requests, readerText);
     await made.stepAsync("opening the project and its chats", () => made.openAsync(adapter, reader ?? adapter));
     return made;
   }
 
   public async startAsync(): Promise<void> {
     await this.stepAsync("sending the first message to Other", () => this.writeAsync("Other", UrgentChats.SENDER_TEXT));
-    await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", "hold the build"));
+    await this.stepAsync("sending the first message to Home", () => this.writeAsync("Home", this.readerText));
     await this.untilAsync("both replies", async () => (await this.repliesAsync("Other")).concat(await this.repliesAsync("Home")).filter(t => t.details.length > 0).length === 2);
   }
 
-  public async sendUrgentAsync(text: string): Promise<MessageSendResult> {
-    const { chatId, requested, providerId } = await this.stepAsync("reading the settings for the urgent message", () => this.paramsOfAsync("Home", text));
-    const sender = this.requests.find(t => UrgentChats.isSender(t));
-    if (Object.isUndefined(sender))
-      throw new Error("The turn of Other hasn't begun.");
-    return await this.stepAsync("sending the urgent message", () => this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null,
-      SenderEnvironment.read(sender.environment), true, [], true)));
+  public sendUrgentAsync(text: string): Promise<MessageSendResult> {
+    return this.sendFromOtherAsync(text, true);
+  }
+
+  public async sendSteeredAsync(text: string): Promise<MessageSendResult> {
+    const sent = await this.sendFromOtherAsync(text, false);
+    for (const reply of sent.replies)
+      await this.stepAsync("steering the waiting message", () => this.engine.steerWaitingAsync(new MessageIdParams(reply.id)));
+    return sent;
   }
 
   public async steerAsync(title: string, text: string): Promise<void> {
@@ -136,6 +142,16 @@ export class UrgentChats implements AsyncDisposable {
   public async [Symbol.asyncDispose](): Promise<void> {
     await CleanUp.runAsync(() => this.stepAsync("stopping Codex", () => this.codex[Symbol.asyncDispose]()),
       () => this.stepAsync("closing the database", () => this.context[Symbol.asyncDispose]()), () => this.data[Symbol.dispose]());
+  }
+
+  private async sendFromOtherAsync(text: string, isUrgent: boolean): Promise<MessageSendResult> {
+    const message = isUrgent ? "the urgent message" : "the waiting message";
+    const { chatId, requested, providerId } = await this.stepAsync(`reading the settings for ${message}`, () => this.paramsOfAsync("Home", text));
+    const sender = this.requests.find(t => UrgentChats.isSender(t));
+    if (Object.isUndefined(sender))
+      throw new Error("The turn of Other hasn't begun.");
+    return await this.stepAsync(`sending ${message}`, () => this.engine.sendAsync(new MessageSendParams(chatId, text, requested, providerId, [], [], null,
+      SenderEnvironment.read(sender.environment), true, [], isUrgent)));
   }
 
   private static isSender(request: TurnRequest): boolean {

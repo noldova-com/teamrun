@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { DeleteFolderOutcome, type DeleteFolderRequest, DeleteFolderResult, RestoreOutcome } from "@noldova/checkpoints.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, OwedRemovalKind, ProjectActivity, Resources, TimeoutException } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
@@ -231,13 +231,13 @@ export class KeptSessionsTests {
 
     Assert.areEqual("The edits can't be read.", error.message);
     Assert.areEqual(`${MessageStatus.Failed} true`, `${failed?.status} ${Object.isString(failed?.startedAt)}`);
-    Assert.areEqual("null 2", KeptSessionsTests.scopeText(scope));
+    Assert.areEqual("null 2 null", KeptSessionsTests.scopeText(scope));
     Assert.isNull(result.restoreRefusal);
     Assert.areEqual("false mine\n", `${existsSync(join(folder, "notes.md"))} ${readFileSync(join(folder, "own.md"), "utf8")}`);
   }
 
   @TestMethod
-  public async answersWhyARewindPutsBackTheWholeFolderOnlyForARestoreItWouldRun(): Promise<void> {
+  public async answersWhyARewindPutsBackTheWholeFolderOrNoFilesOnlyForARestoreItWouldRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const other = await host.chats.createAsync(new ChatCreateParams(null, null));
@@ -259,10 +259,33 @@ export class KeptSessionsTests {
     const foreign = await Assert.throwsAsync(() => host.engine.rewindScopeAsync(new ChatRewindParams(other.id, first.sent.id, true)), ServiceException);
     const refused = await engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
-    Assert.areEqual(["A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it "
-      + "removes, undoing every change since then, your own included. 2", "null 2", "null 2", "null 1", "null 0"].join("|"), answers.join("|"));
+    const noCopy = "TeamRun saved no copy of the files before this message.";
+    Assert.areEqual(["TeamRun can't tell every file those replies changed, so the whole folder goes back. Your own changes since then are undone too. 2 null", "null 2 null",
+      `null 2 ${noCopy}`, `null 1 ${noCopy}`, "null 0 There is no reply to undo."].join("|"), answers.join("|"));
     Assert.areEqual(`${ErrorCode.NotFound} ${ErrorCode.NotFound}`, `${unknown.info.name} ${foreign.info.name}`);
     Assert.areEqual(`null ${Resources.noCheckpointRefusal}`, `${refused.restoredFiles} ${refused.restoreRefusal}`);
+  }
+
+  @TestMethod
+  @TestData(true, "null,true,false")
+  @TestData(false, "null,false,false")
+  public async answersWhetherTheNextReplyStillKnowsWhatWasSaidBefore(supportsFork: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync(supportsFork);
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const provider = await host.providerOfAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const first = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "First"));
+    await host.engine.waitForIdle();
+    const second = await host.engine.sendAsync(await KeptSessionsTests.paramsAsync(host, chat.id, "Second"));
+    await host.engine.waitForIdle();
+    const third = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob check it", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+    const known: (boolean | null)[] = [];
+    for (const { sent } of [first, second, third])
+      known.push((await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, sent.id, true))).keepsSession);
+
+    Assert.areEqual(expected, known.map(t => String(t)).join());
+    Assert.areEqual(0, host.adapter.forkRequests.length);
   }
 
   @TestMethod
@@ -699,7 +722,7 @@ export class KeptSessionsTests {
   }
 
   private static scopeText(scope: ChatRewindScope): string {
-    return `${scope.wholeFolderReason} ${scope.replies}`;
+    return `${scope.wholeFolderReason} ${scope.replies} ${scope.noRestoreReason}`;
   }
 
   private static deletedChats(host: CoreHost): readonly string[] {

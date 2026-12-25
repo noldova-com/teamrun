@@ -131,6 +131,9 @@ The teammate handed to answers in the same chat.
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
 If you stop a reply that was about to hand off, it hands off to no one and says so, such as "Stopped before handing off to Bob."
+When the teammate can't answer because its provider is turned off, signed out or deleted, the reply says so, such as "Bob didn't start: its provider is turned off."
+TeamRun tells the teammate that handed the work over the same, once, in a new turn, so it can go on without that answer or ask someone else.
+The chat shows that as a line, such as "Alice got no answer from Bob".
 
 ### Messages to other chats
 
@@ -369,6 +372,23 @@ Your messages go first: each is answered right after the running reply, in the o
 Messages from other chats and finished background work wait until yours are answered, also those that came earlier, and then go in the order they came in.
 Each has a row at the end of the chat that says it waits, such as **From Mira · waiting · The patch for item 2 is ready**, until its turn comes.
 What's answered or steered before it goes above it, so the chat always reads in the order things happened.
+
+To give one to its teammate now, press **Steer** in its row, left of the trash can.
+It goes into the running reply as an [urgent message](#urgent-messages) does: nothing stops, and the message shows inside the reply where the teammate read it.
+Until the reply can take it, the row says **steering**, such as **From Mira · steering · The patch for item 2 is ready**.
+Your own waiting messages still go first, and the other messages keep their order.
+If the reply ends before it takes the message, the message goes into the teammate's next reply or gets its own turn.
+**Steer** shows only on a message that can go in, while a reply runs that can take one, on Codex, Claude Code, Grok and Pi.
+It doesn't show on these messages, which wait for their turn:
+
+- one to several teammates, since each of them answers it
+- one sent as urgent, which goes in by itself
+- one from a teammate who may do less than the running reply
+- one the teammate does together with work that another reply handed over
+- any message while the running reply takes none before it ends, as on a Claude Code before 2.1.286
+
+![Two waiting messages at the end of a chat: the one from Mira says steering, and the one from Bob waits, with the Steer button and the trash can at the end of its row](/screenshots/messages-steer-waiting.png)
+
 The rows show while the line or name row they belong to is open.
 While it's closed, it counts them and says whose they are, such as **2 waiting from Mira and Bob**; click the count to show only the waiting ones, and again to hide them.
 In a narrow chat, or with more than two senders, it shows only the number, and pointing at it names the senders.

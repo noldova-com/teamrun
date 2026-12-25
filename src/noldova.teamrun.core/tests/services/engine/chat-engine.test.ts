@@ -2337,7 +2337,7 @@ export class ChatEngineTests {
     }
 
     const note = `${Resources.incompleteWorkingTreeEvidence}:${JSON.stringify({ source: Resources.workingTreeSource, changesNote: true, partialEvidence: true })}`;
-    const reason = "Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.";
+    const reason = Resources.wholeFolderReason;
     Assert.areEqual([`${note}|${reason}|null|1|one\n`, `${note}|${reason}|null|1|one\n`].join(","), results.join(","));
   }
 
@@ -2357,7 +2357,7 @@ export class ChatEngineTests {
     const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, sent.sent.id, true));
     const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, sent.sent.id, true));
 
-    Assert.areEqual("Not every file a reply this rewind removes changed is known, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
+    Assert.areEqual(Resources.wholeFolderReason, scope.wholeFolderReason);
     Assert.isTrue(details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
     Assert.areEqual("null", JSON.stringify(host.checkpoints.previews[0]?.paths));
     Assert.areEqual(Resources.maximumEvidenceFiles + 1, result.restoredFiles);
@@ -2383,7 +2383,7 @@ export class ChatEngineTests {
     const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, true));
     const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, true));
 
-    Assert.areEqual("A later reply this rewind removes took no checkpoint, so Restore files puts back the whole folder as it was before the first reply it removes, undoing every change since then, your own included.", scope.wholeFolderReason);
+    Assert.areEqual(Resources.wholeFolderReason, scope.wholeFolderReason);
     Assert.isNull(secondCheckpoint);
     Assert.areEqual(MessageStatus.Completed, secondReply?.status);
     Assert.areEqual(Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason), secondReply?.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
@@ -2829,12 +2829,15 @@ export class ChatEngineTests {
     Assert.areEqual("turn-1", (await host.messages.findAsync(ChatEngineTests.replyId(first)))?.provenance?.nativeTurnId);
     Assert.areEqual("session-1", (await host.messages.findAsync(ChatEngineTests.replyId(second)))?.provenance?.nativeSessionId);
 
+    const scopes = [await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, second.sent.id, false)),
+      await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, first.sent.id, false))];
     const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, second.sent.id, false));
     const fourth = await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Fourth"));
     await host.engine.waitForIdle();
     await host.engine.sendAsync(await ChatEngineTests.paramsAsync(host, chat.id, "Fifth"));
     await host.engine.waitForIdle();
 
+    Assert.areEqual("true,null", scopes.map(t => String(t.keepsSession)).join());
     Assert.isTrue(result.sessionKept);
     Assert.isFalse(result.chat.sessionReset);
     Assert.areEqual("fork-1", result.chat.forkedSession?.nativeSessionId);

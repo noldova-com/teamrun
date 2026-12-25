@@ -15,6 +15,7 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { HandOffResult } from "../../models/hand-off-result.js";
 import type { ReplyWork } from "../../models/reply-work.js";
+import { UnstartedTeammate } from "../../models/unstarted-teammate.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { EngineServices } from "./engine-services.js";
@@ -33,9 +34,10 @@ export class TeammateHandOffs {
   private readonly unreachedLines: UnreachedLines;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
+  private readonly isOnItsWay: (item: ReplyWork) => boolean;
 
   public constructor(services: EngineServices, state: TurnState, teammateReplies: TeammateReplies, unreachedLines: UnreachedLines, readHopLimit: () => number,
-    readTurnLimit: () => number) {
+    readTurnLimit: () => number, isOnItsWay: (item: ReplyWork) => boolean) {
     this.context = services.context;
     this.messages = services.messages;
     this.chats = services.chats;
@@ -46,24 +48,40 @@ export class TeammateHandOffs {
     this.unreachedLines = unreachedLines;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
+    this.isOnItsWay = isOnItsWay;
   }
 
   public async handOffAsync(item: ReplyWork, work: ReplyWork[]): Promise<void> {
-    const handed = await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const waiting: ReplyWork[] = [];
+    try {
+      const handed = await this.saveAsync(item, work, waiting);
+      if (!Object.isNull(handed))
+        this.follow(item, work, waiting, handed);
+    }
+    finally {
+      for (const open of waiting)
+        open.endHandOff();
+      this.state.noteReplies(item.message.chatId);
+    }
+  }
+
+  private async saveAsync(item: ReplyWork, work: ReplyWork[], waiting: ReplyWork[]): Promise<HandOffResult | null> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.messages.findAsync(item.message.id, transaction);
       if (Object.isNull(found))
         return null;
       const finished = item.run.isStoppedAfterTurn && item.run.isStoppedByPerson && found.status === MessageStatus.Completed
         ? found.withStatus(MessageStatus.Cancelled, new Date().toISOString()) : found;
-      const handed = await this.handOffOfAsync(item, work, finished, transaction);
+      const handed = await this.handOffOfAsync(item, work, waiting, finished, transaction);
       if (!Object.isNull(handed) || finished === found)
         return handed;
       await this.messages.updateAsync(finished, transaction);
-      return new HandOffResult(finished, [], [], false);
+      return new HandOffResult(finished, [], false);
     });
-    if (Object.isNull(handed))
-      return;
-    const { stored, pending, waiting, joined } = handed;
+  }
+
+  private follow(item: ReplyWork, work: ReplyWork[], waiting: readonly ReplyWork[], handed: HandOffResult): void {
+    const { stored, pending, joined } = handed;
     for (const open of waiting)
       open.join(stored, item.hop + 1, item.turns + 1);
     for (const next of pending) {
@@ -78,7 +96,7 @@ export class TeammateHandOffs {
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
-  private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], finished: Message, transaction: SqlTransaction)
+  private async handOffOfAsync(item: ReplyWork, work: ReplyWork[], waiting: ReplyWork[], finished: Message, transaction: SqlTransaction)
     : Promise<HandOffResult | null> {
     const halted = item.run.isStoppedByPerson;
     if (finished.status !== MessageStatus.Completed && !halted)
@@ -92,7 +110,7 @@ export class TeammateHandOffs {
     const addressed = MentionResolver.resolveAddressed(text, available);
     if (Object.isNull(finished.teammateId)) {
       if (!halted)
-        await this.unreachedLines.tellAsync(item, finished, addressed, transaction);
+        await this.unreachedLines.tellAsync(item, finished, addressed, [], transaction);
       return null;
     }
     const skipped = new Set([finished.teammateId, item.trigger.sender?.teammateId, ...item.takenIn.map(t => t.sender?.teammateId), ...item.sentTo,
@@ -110,18 +128,24 @@ export class TeammateHandOffs {
       : finished.withMentions(mentions);
     const sequence = await this.messages.nextSequenceAsync(finished.chatId, transaction);
     const pending: ReplyWork[] = [];
-    const waiting: ReplyWork[] = [];
+    const unstarted: UnstartedTeammate[] = [];
     for (const teammate of stopped ? [] : others) {
-      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake));
+      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake)
+        && !this.isOnItsWay(t));
       if (!Object.isUndefined(open)) {
+        open.expectHandOff();
         waiting.push(open);
         continue;
       }
       const next = await this.teammateReplies.prepareTeammateReplyAsync(teammate, stored, sequence + pending.length, now, item.hop + 1,
         item.turns + 1, item.chain, null, transaction);
-      if (!Object.isNull(next))
+      if (Object.isNull(next))
+        unstarted.push(new UnstartedTeammate(teammate.name, await this.teammateReplies.refusalOfAsync(teammate, transaction)));
+      else
         pending.push(next);
     }
+    const told = unstarted.length === 0 ? stored
+      : stored.withDetail(new MessageDetail(stored.details.length, DetailKind.Note, Resources.formatHandOffUnstarted(unstarted), { source: Resources.handOffSource }, now));
     let joined = false;
     for (const teammate of stopped ? [] : others) {
       const member = new ChatMemberParams(finished.chatId, teammate.id);
@@ -130,11 +154,11 @@ export class TeammateHandOffs {
         joined = true;
       }
     }
-    await this.messages.updateAsync(stored, transaction);
+    await this.messages.updateAsync(told, transaction);
     for (const next of pending)
       await this.messages.insertAsync(next.message, transaction);
     if (!halted)
-      await this.unreachedLines.tellAsync(item, stored, addressed, transaction);
-    return new HandOffResult(stored, pending, waiting, joined);
+      await this.unreachedLines.tellAsync(item, told, addressed, unstarted, transaction);
+    return new HandOffResult(told, pending, joined);
   }
 }

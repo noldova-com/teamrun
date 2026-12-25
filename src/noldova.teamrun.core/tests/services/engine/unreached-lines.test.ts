@@ -11,7 +11,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { InstructionsService, Resources, TurnOutcome } from "@noldova/teamrun.core";
-import { DetailKind, InstructionEditParams, InstructionKey, type Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Harness, InstructionEditParams, InstructionKey, type Message, MessageAuthor, MessageStatus, ProviderEnabledParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { AskedAcross } from "../../fixtures/asked-across.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -155,6 +155,38 @@ export class UnreachedLinesTests {
     Assert.areEqual(1, notices.length, notices.join("|"));
     Assert.isTrue(notices[0]?.includes("had a line for Alice and Carol, and") === true, notices[0]);
     Assert.isTrue(notices[0]?.includes(`@Alice is in chat ${asked.asking.id}, @Carol is in chat ${asked.third.id}.`) === true, notices[0]);
+  }
+
+  @TestMethod
+  public async tellsOfALineThatReachedNoOneAndOfATeammateThatDidNotStartInOneNotice(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const asked = await AskedAcross.createAsync(host, "@Carol please check it.\n@Alice the login fix is in.");
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(new TeammateUpdateParams(asked.carol.id, asked.carol.name, asked.carol.role, other.id, Harness.Provider, null, null));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, false));
+
+    await asked.runAsync();
+
+    const notices = (await asked.answersAsync()).filter(t => t.author === MessageAuthor.User && t.sender?.name === "TeamRun").map(t => t.details[0]?.text ?? String.empty);
+    Assert.areEqual(1, notices.length, notices.join("|"));
+    Assert.isTrue(notices[0]?.includes("had a line for Alice, and") === true, notices[0]);
+    Assert.isTrue(notices[0]?.includes("\n\nYour last reply handed work to Carol, and nobody took it. Carol didn't start: its provider is turned off.") === true, notices[0]);
+    Assert.areEqual("Unreached Delivered", await UnreachedLinesTests.wakesAsync(host));
+  }
+
+  @TestMethod
+  public async saysWhyATeammateDidNotStartInThePersonsOwnWordsWhenTheyEditedThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await new InstructionsService(host.context, host.events).editAsync(new InstructionEditParams(InstructionKey.WakeUnstarted, "No answer from {teammates}. {reasons}"));
+    const asked = await AskedAcross.createAsync(host, "@Carol please check it.");
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(new TeammateUpdateParams(asked.carol.id, asked.carol.name, asked.carol.role, other.id, Harness.Provider, null, null));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, false));
+
+    await asked.runAsync();
+
+    const notices = (await asked.answersAsync()).filter(t => t.author === MessageAuthor.User && t.sender?.name === "TeamRun").map(t => t.details[0]?.text ?? String.empty);
+    Assert.areEqual("No answer from Carol. Carol didn't start: its provider is turned off.", notices.join("|"));
   }
 
   @TestMethod

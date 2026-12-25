@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Message, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
+import { Message, type MessageDetail, MessageStatus, type Provenance, type Provider } from "@noldova/teamrun.protocol";
 import { ActiveRun } from "./active-run.js";
 import type { MovedMessages } from "./moved-messages.js";
 import { ReplyProvenance } from "./reply-provenance.js";
@@ -30,6 +30,7 @@ export class ReplyWork {
   private asked: Message;
   private unknown: boolean = false;
   private placed: boolean = false;
+  private expected: number = 0;
 
   public readonly instructions: string | null;
   public readonly run: ActiveRun;
@@ -113,6 +114,10 @@ export class ReplyWork {
     return this.placed;
   }
 
+  public get expectsHandOff(): boolean {
+    return this.expected > 0;
+  }
+
   public get isStarted(): boolean {
     return this.started;
   }
@@ -153,6 +158,14 @@ export class ReplyWork {
     this.count = Math.max(this.count, turns);
   }
 
+  public expectHandOff(): void {
+    this.expected++;
+  }
+
+  public endHandOff(): void {
+    this.expected--;
+  }
+
   public takeIn(urgent: ReplyWork): void {
     this.taken.push(urgent.trigger);
     this.sending.push(...urgent.sentBy);
@@ -180,6 +193,10 @@ export class ReplyWork {
     this.current = moved.placed(this.current);
     this.asked = moved.placed(this.asked);
     this.order = moved.placeOf(this.order);
+  }
+
+  public markTrigger(details: readonly MessageDetail[]): void {
+    this.asked = this.asked.withDetails(details);
   }
 
   public keepPlace(): void {

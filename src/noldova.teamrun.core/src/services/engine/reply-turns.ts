@@ -162,7 +162,7 @@ export class ReplyTurns {
     let run = this.createRun(item, folder, requested, posted ?? item.message);
     let tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
     this.state.turns.set(token, item);
-    this.state.replyRuns.set(item, run);
+    this.state.beginReply(item, run);
     this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
@@ -177,7 +177,7 @@ export class ReplyTurns {
         this.toolCalls.closeTools(tools);
         requested = requested.withPlanFirst(true);
         run = this.createRun(item, folder, requested, posted ?? item.message);
-        this.state.replyRuns.set(item, run);
+        this.state.beginReply(item, run);
         tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
         [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, undefined);
       }

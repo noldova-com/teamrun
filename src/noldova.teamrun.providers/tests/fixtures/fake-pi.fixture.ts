@@ -266,6 +266,10 @@ export class FakePi {
     this.write({ type: "message_end", message: { role: "user", content: command["message"] } });
     this.write({ type: "message_start", message: { role: "assistant", content: [] } });
     switch (this.scenario) {
+      case "hold-working":
+        this.write({ type: "message_update", usage: {}, assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Working" } });
+        this.holding = true;
+        return;
       case "hold":
       case "deaf":
         this.holding = true;

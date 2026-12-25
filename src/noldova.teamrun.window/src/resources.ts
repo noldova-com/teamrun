@@ -41,6 +41,8 @@ export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
   public static readonly workWaits: string = " · waiting";
+  public static readonly workSteers: string = " · steering";
+  public static readonly steeringNote: string = "Goes in as soon as the running reply can take it";
   public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
@@ -807,11 +809,14 @@ export class Resources {
   };
   public static readonly rewindTitle: string = "Rewind the chat";
   public static readonly rewoundWithoutFilesTitle: string = "Rewound the chat, but not its files";
-  public static readonly rewindWithinSessionAction: string = "rewind within its session";
-  public static readonly rewindRemovedText: string = "This message and everything after it will be removed.";
-  public static readonly rewindKeptText: string =
-    "The next reply keeps the provider session when it can; otherwise it starts a fresh session that is told what was said before.";
-  public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (when a snapshot exists)";
+  public static readonly rewindRemovedText: string = "This removes this message and everything after it.";
+  public static readonly rewindKeepsSessionText: string = "The next reply still knows what was said before.";
+  public static readonly rewindFreshSessionText: string = "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
+  public static readonly restoreFilesLabel: string = "Also put the files back as they were before this message";
+  public static readonly restoringFilesLabel: string = "Restoring files…";
+  public static readonly rewindingLabel: string = "Rewinding…";
+  public static readonly rewindProgressDelay: number = 500;
+  public static readonly rewindProgressSecondsDelay: number = 3_000;
   public static readonly rewindConfirmLabel: string = "Rewind";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
@@ -2172,6 +2177,7 @@ export class Resources {
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
     [ChatAction.ApprovePlan]: "Couldn't approve the plan",
+    [ChatAction.SteerMessage]: "Couldn't steer the message",
     [ChatAction.MoveCommand]: "Couldn't move the command to the background",
     [ChatAction.ShowInFolder]: "Couldn't show the file in its folder",
     [ChatAction.OpenAttachment]: "Couldn't open the attached file",
@@ -3405,14 +3411,6 @@ export class Resources {
     return `refused:${name}`;
   }
 
-  public static formatForkRefused(refusal: string): string {
-    return `${refusal} The next reply starts a fresh one that is told what was said before.`;
-  }
-
-  public static formatForkUnavailable(displayName: string): string {
-    return `${displayName} can't fork a session, so the next reply starts a fresh one that is told what was said before.`;
-  }
-
   public static formatShellRunUnknown(language: string): string {
     return `TeamRun doesn't know which shell runs a code block marked ${language}, so it didn't run.`;
   }
@@ -3429,6 +3427,8 @@ export class Resources {
     if (kind === ProtocolResources.wakeUnreachedTask) {
       const writer = teammateName ?? "a teammate";
       const missed = name ?? "its teammate";
+      if (ending === ProtocolResources.wakeUnansweredEnd)
+        return `${teammateName ?? "A teammate"} got no answer from ${missed}`;
       return Object.isNull(ending) ? `Told ${writer} that its message didn't reach ${missed}` : `A message from ${writer} didn't reach ${missed}`;
     }
     if (kind === ProtocolResources.wakeReminderTask)
@@ -4517,7 +4517,7 @@ export class Resources {
   public static formatRewindRemoved(replies: number): string {
     if (replies === 0)
       return Resources.rewindRemovedText;
-    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+    return `This removes this message and everything after it, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
   }
 
   public static formatReplyCount(count: number): string {

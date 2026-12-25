@@ -39,13 +39,19 @@
 :host(.opened)::before {
   position: sticky;
   z-index: 1;
-  top: var(--nol-teamrun-work-pin);
+  top: calc(-1 * var(--nol-border-width));
   grid-area: 1 / 1 / 2 / -1;
   align-self: stretch;
+  margin-block-end: calc(-1 * var(--nol-border-width));
   margin-inline-start: calc(var(--nol-space-2) * -1);
   background-color: var(--nol-panel);
   box-shadow: 0 0 0 var(--nol-space-1) var(--nol-panel);
+  clip-path: inset(0 calc(-1 * var(--nol-space-1)) calc(-1 * var(--nol-space-1)));
   content: "";
+}
+
+:host(.opened.in-run)::before {
+  margin-block-start: calc(-1 * (var(--nol-teamrun-work-pin) + var(--nol-border-width)));
 }
 
 :host(.opened):has(> .work-entries > .work-entry-flashing:first-child)::before {
@@ -435,6 +441,10 @@
   padding-inline-end: calc(var(--nol-icon-button-target) + var(--nol-space-1));
 }
 
+.work-entry.steerable:has(> .work-remove) > .work-row > .work-said {
+  padding-inline-end: calc(var(--nol-icon-button-target) * 2 + var(--nol-space-1));
+}
+
 .work-move {
   grid-column: 4;
   grid-row: 1;
@@ -444,11 +454,16 @@
   font-size: var(--nol-text-label);
 }
 
-.work-remove {
+.work-remove,
+.work-steer {
   grid-column: 4;
   grid-row: 1;
   align-self: center;
   justify-self: end;
+}
+
+.work-steer {
+  margin-inline-end: var(--nol-icon-button-target);
 }
 
 .work-row.plain {

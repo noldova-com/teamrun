@@ -337,6 +337,17 @@ export class OtherChatsFeed {
     return this;
   }
 
+  public change(index: number, facts: JsonObject): this {
+    this.messages[index] = Message.fromJson({ ...this.messageAt(index).toJson(), ...facts });
+    return this;
+  }
+
+  public async changeMessageAsync(index: number, facts: JsonObject): Promise<void> {
+    this.change(index, facts);
+    this.context.emit(EventName.MessageUpdated, this.messageAt(index).toJson());
+    await this.view.settleAsync();
+  }
+
   public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number,
     endMinute: number = minute): Promise<void> {
     const isNew = sequence === this.messages.length;

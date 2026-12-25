@@ -8,16 +8,20 @@
 
 import { type SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 
+import { StatementTrap } from "./statement-trap.fixture.js";
+
 export class FailedCommit implements Disposable {
   public static readonly MESSAGE: string = "The commit failed on purpose.";
   private readonly executeAsync: SqlTransaction["executeAsync"];
   private readonly start: string;
   private readonly onHit: () => void;
+  private readonly words: readonly string[];
   private hit: boolean = false;
 
-  public constructor(start: string, onHit: () => void) {
+  public constructor(start: string, onHit: () => void, words: readonly string[] = []) {
     this.start = start;
     this.onHit = onHit;
+    this.words = words;
     this.executeAsync = SqlTransaction.prototype.executeAsync;
     const executeAsync = this.executeAsync;
     const fail = this.fail.bind(this);
@@ -36,7 +40,7 @@ export class FailedCommit implements Disposable {
   }
 
   private fail(transaction: SqlTransaction, statement: SqlQuery): void {
-    if (this.hit || !statement.text.startsWith(this.start))
+    if (this.hit || !StatementTrap.matches(statement, this.start, this.words))
       return;
     this.hit = true;
     transaction.commitAsync = this.refuseAsync.bind(this);

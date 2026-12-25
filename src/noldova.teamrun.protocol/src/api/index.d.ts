@@ -1332,6 +1332,12 @@ export declare enum MethodName {
    */
   MessageCancel = "MessageCancel",
   /**
+   * Gives a waiting message from another chat to the running reply of its teammate, as an urgent message goes in; nothing is stopped. Until the reply
+   * takes it, the message is marked with `Resources.steeredField`. Parameters: `MessageIdParams`, the waiting reply. Result: the `Message` it answers.
+   * @throws ServiceException `NotFound` when the reply doesn't exist; `Conflict` when it no longer waits or its message can't go in.
+   */
+  MessageSteer = "MessageSteer",
+  /**
    * Approves the plan a plan-first reply ended with: marks it approved, records that its member's plan is approved, and sends "Go ahead with the
    * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendResult`, that send.
    */
@@ -2403,6 +2409,10 @@ export declare class Resources {
    */
   public static readonly steeredIntoField: string;
   /**
+   * The steeredField protocol value: the payload field of a message from another chat that says the person steered it while it waited for its turn.
+   */
+  public static readonly steeredField: string;
+  /**
    * The payload field of a reply's text that `PersonAnswer` added, `true`: the answer to a message the person sent into it: `answersPerson`.
    */
   public static readonly answersPersonField: string;
@@ -2558,6 +2568,10 @@ export declare class Resources {
    * The `wakeEnd` of a reminder that is shown in its chat without starting a reply: `notStarted`.
    */
   public static readonly wakeNotStartedEnd: string;
+  /**
+   * The `ending` in `wakeTask` of an `unreached` wake that names a teammate that work was handed to and that didn't start: `unanswered`.
+   */
+  public static readonly wakeUnansweredEnd: string;
   /**
    * The fixed opening of the text of a chat's wake TeamRun lost by restarting, which tells such a wake stored without a `wakeEnd` apart.
    */
@@ -4017,6 +4031,14 @@ export declare class Resources {
    * Name of a rewind result's field that says why no files were restored: `restoreRefusal`.
    */
   public static readonly restoreRefusalField: string;
+  /**
+   * Name of a rewind scope's field that says why no files can go back: `noRestoreReason`.
+   */
+  public static readonly noRestoreReasonField: string;
+  /**
+   * Name of a rewind scope's field that says whether the next reply still knows what was said before: `keepsSession`.
+   */
+  public static readonly keepsSessionField: string;
   /**
    * Name of a rewind result's field holding the chat: `chat`.
    */
@@ -8672,6 +8694,8 @@ export declare enum InstructionKey {
   WakeSubAgentLost = "WakeSubAgentLost",
   /** The notice that a reply's line for a teammate that wrote from another chat reached no one. */
   WakeUnreached = "WakeUnreached",
+  /** The notice that a teammate a reply handed work to didn't start, and why. */
+  WakeUnstarted = "WakeUnstarted",
   /** The session's own summary at the start of a handover. */
   HandoverSummary = "HandoverSummary",
   /** The line on the messages a handover leaves out. */
@@ -12965,9 +12989,10 @@ export declare class ChatScratchCleanResult {
 }
 
 /**
- * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows, and
+ * Result of `ChatRewindScope`: how many of the replies a rewind removes the chat shows,
  * why one with Restore files would put back the whole folder, as it was before the first removed
- * reply, rather than only the files the removed replies changed.
+ * reply, rather than only the files the removed replies changed, why it could put back no files at all, and whether the next reply still knows
+ * what was said before.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -12982,17 +13007,29 @@ export declare class ChatRewindScope {
    * How many replies the rewind removes, without those of wakes the chat doesn't show; `null` from a runtime part that doesn't count them.
    */
   public readonly replies: number | null;
+  /**
+   * Why a restore would put back no files, in plain words: no checkpoint was taken, the chat's folder changed or no reply is removed; `null` when it
+   * would put files back, when the parameters ask for no restore, and from a runtime part that doesn't say.
+   */
+  public readonly noRestoreReason: string | null;
+  /**
+   * Whether the next reply still knows what was said before, since the provider's session goes on: `false` when it starts fresh and is told it, `null`
+   * when nothing was said before or a reset leaves nothing to tell, and from a runtime part that doesn't say.
+   */
+  public readonly keepsSession: boolean | null;
 
   /**
    * Initializes the scope.
    * @param wholeFolderReason Why the restore would cover the whole folder, or `null`.
    * @param replies How many replies the rewind removes; `null`, the default, when it isn't known.
+   * @param noRestoreReason Why the restore would put back no files; `null`, the default, when it would.
+   * @param keepsSession Whether the next reply still knows what was said before; `null`, the default, when there is nothing to say about it.
    */
-  public constructor(wholeFolderReason: string | null, replies?: number | null);
+  public constructor(wholeFolderReason: string | null, replies?: number | null, noRestoreReason?: string | null, keepsSession?: boolean | null);
 
   /**
    * Reads the scope from untrusted JSON.
-   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`.
+   * @param value The untrusted value, expected to carry `wholeFolderReason` and, optionally, `replies`, `noRestoreReason` and `keepsSession`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The scope.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -14175,7 +14212,7 @@ export declare class MessageIdsParams {
 }
 
 /**
- * Parameters of the methods that address one message: `MessageCancel`.
+ * Parameters of the methods that address one message: `MessageCancel` and `MessageSteer`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -19107,22 +19144,28 @@ export declare class WaitingMessagesPayload {
   /** Whether a message that left the queue has waited long to be saved, so that Stop can still take it back. */
   public readonly isSending: boolean;
   /**
+   * The ids of the replies that wait in the chat for messages from other chats and whose message `MessageSteer` gives to the running reply now, in the order they go. An id
+   * leaves the list once the running reply can't take its message, and `WaitingMessagesChanged` says so.
+   */
+  public readonly steerableReplyIds: readonly string[];
+  /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
    * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
+   * @param steerableReplyIds The ids of the waiting replies whose message the running reply can take; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
-    isSending?: boolean);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices` or `isSending` has none. */
+    isSending?: boolean, steerableReplyIds?: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending` or `steerableReplyIds` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and steerable replies and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` and `steerableReplyIds` when any. */
   public toJson(): JsonObject;
 }
 

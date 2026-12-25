@@ -87,7 +87,7 @@ class ComposerScroll {
         list.scrollTop = (list.scrollHeight - list.clientHeight) * part;
         const view = list.getBoundingClientRect();
         const strip = getComputedStyle(list, "::after");
-        const end = strip.visibility === "visible" ? view.bottom - Number.parseFloat(strip.height) : view.bottom;
+        const end = strip.visibility === "visible" ? view.bottom - Number.parseFloat(strip.height) - Number.parseFloat(strip.bottom) : view.bottom;
         const boxes = [...list.querySelectorAll<HTMLElement>(".nol-message-content")].map(t => t.getBoundingClientRect()).filter(t => t.bottom > view.top && t.top < end);
         const track = getComputedStyle(list, "::-webkit-scrollbar-track");
 

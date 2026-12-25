@@ -6,17 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type InputSignal, type OnInit, type OutputEmitterRef, PendingTasks, type Signal, type WritableSignal, computed, effect, inject, input, output,
+import { Component, DestroyRef, type InputSignal, type OnInit, type OutputEmitterRef, PendingTasks, type Signal, type WritableSignal, computed, effect, inject, input, output,
   signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type ChatRewindScope, type Message, MessageAuthor, ProviderAbility } from "@noldova/teamrun.protocol";
+import type { ChatRewindScope, Message } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent,
   FieldMessageKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { AbilityRefusal } from "../../models/ability-refusal";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 
 @Component({
   selector: "nol-teamrun-rewind-dialog",
@@ -27,6 +27,7 @@ import type { ChatStoreService } from "../../services/chat-store.service";
 export class RewindDialogComponent implements OnInit {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly note: FieldMessageKind = FieldMessageKind.Note;
   protected readonly warning: FieldMessageKind = FieldMessageKind.Warning;
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -37,27 +38,33 @@ export class RewindDialogComponent implements OnInit {
   protected readonly rewinding: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
   private readonly scope: WritableSignal<ChatRewindScope | null> = signal(null);
-  protected readonly removed: Signal<string> = computed(() => Resources.formatRewindRemoved(this.scope()?.replies ?? 0));
-  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restoreFiles() ? this.scope()?.wholeFolderReason ?? null : null);
-  protected readonly forkUnavailable: Signal<string | null> = computed(() => {
-    const target = this.message();
-    const store = this.store();
-    const history = store.historyOf(target.chatId);
-    const held: readonly Message[] = Object.isNull(history) || Object.isNull(history.find(target.id)) ? [] : history.held;
-    const kept = held.findLast(t => t.sequence < target.sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
-    const kind = store.kinds().find(t => t.id === kept?.provenance?.requested.kind);
-    if (Object.isUndefined(kind) || kind.supportsFork)
+  protected readonly noRestoreReason: Signal<string | null> = computed(() => this.scope()?.noRestoreReason ?? null);
+  protected readonly restores: Signal<boolean> = computed(() => this.restoreFiles() && Object.isNull(this.noRestoreReason()));
+  protected readonly removes: Signal<string> = computed(() => {
+    const removed = Resources.formatRewindRemoved(this.scope()?.replies ?? 0);
+    const keepsSession = this.scope()?.keepsSession ?? null;
+    return Object.isNull(keepsSession) ? removed : `${removed} ${keepsSession ? Resources.rewindKeepsSessionText : Resources.rewindFreshSessionText}`;
+  });
+  protected readonly wholeFolderNote: Signal<string | null> = computed(() => this.restores() ? this.scope()?.wholeFolderReason ?? null : null);
+  private readonly filesNote: Signal<string | null> = computed(() => this.noRestoreReason() ?? this.wholeFolderNote());
+  private readonly workLabel: Signal<string> = computed(() => this.restores() ? Resources.restoringFilesLabel : Resources.rewindingLabel);
+  private readonly elapsed: WritableSignal<number | null> = signal(null);
+  protected readonly progress: Signal<string | null> = computed(() => {
+    const elapsed = this.elapsed();
+    if (Object.isNull(elapsed))
       return null;
-    const refusal = AbilityRefusal.of(kind, ProviderAbility.Fork, Resources.rewindWithinSessionAction);
-    return Object.isNull(refusal) ? Resources.formatForkUnavailable(kind.displayName) : Resources.formatForkRefused(refusal);
+    return elapsed < Resources.rewindProgressSecondsDelay ? this.workLabel() : `${this.workLabel()} ${Resources.formatDuration(elapsed)}`;
   });
 
+  private readonly clock: ClockService = inject(ClockService);
   private readonly announcer: Announcer = inject(Announcer);
   private readonly tasks: PendingTasks = inject(PendingTasks);
+  private stopClock: () => void = () => undefined;
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.endProgress());
     effect(() => {
-      const note = this.wholeFolderNote();
+      const note = this.filesNote();
       if (!Object.isNull(note))
         this.announcer.announce(note, AnnouncementPoliteness.Polite);
     });
@@ -80,12 +87,29 @@ export class RewindDialogComponent implements OnInit {
 
     this.rewinding.set(true);
     this.error.set(null);
+    this.startProgress();
     const store = this.store();
-    const result = await store.rewind(this.message(), this.restoreFiles(), t => this.error.set(t));
+    const result = await store.rewind(this.message(), this.restores(), t => this.error.set(t));
+    this.endProgress();
     this.rewinding.set(false);
     if (Object.isNull(result))
       return;
     this.closed.emit();
     store.offerRewoundDraft(this.message());
+  }
+
+  private startProgress(): void {
+    const started = this.clock.now();
+    const show = (): void => this.elapsed.set(Math.floor((this.clock.now() - started) / Resources.secondMilliseconds) * Resources.secondMilliseconds);
+    this.stopClock = this.clock.after(Resources.rewindProgressDelay, () => {
+      show();
+      this.announcer.announce(this.workLabel(), AnnouncementPoliteness.Polite);
+      this.stopClock = this.clock.every(Resources.clockIntervalMilliseconds, show);
+    });
+  }
+
+  private endProgress(): void {
+    this.stopClock();
+    this.elapsed.set(null);
   }
 }
