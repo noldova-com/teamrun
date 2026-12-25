@@ -922,9 +922,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     return windowTokens >= Resources.claudeAutoCompactWindowMinimum;
   }
 
-  public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
+  public async readCompaction(provider: Provider | null, nativeSessionId: string, wait: ISecretWait | null = null): Promise<string | null> {
     try {
-      await this.keys.keepMasksAsync(provider);
+      await this.keys.keepMasksAsync(provider, wait);
     }
     catch {
       return null;

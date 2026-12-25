@@ -871,6 +871,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Saving or removing a key waits as long as the system's keyring does, and after 2 seconds the API keys page says that it waits for the Keychain on macOS or the keyring on Linux.
 - A turn waits for a saved secret through its listener's `ISecretWait`: a key, the stored keys Claude Code's output is checked for, and a shared MCP server's saved value or sign-in.
   After `Resources.secretWaitDelay`, 2 seconds, `SecretWaitNotice` puts one note into the reply that names the window to answer; a sub-agent's wait says so in its parent's reply.
+  Reading or writing the summary a chat goes on with on another account, and TeamRun's own compaction on `/compact`, wait the same way, with the note in the reply they are for: `EarlyNotes` saves it before that reply's run exists.
+  A summary read after a usage limit has ended a reply can be stopped but adds no note, since that reply has already ended.
   A stop ends the wait at once with `SecretWaitStoppedException`, and the read goes on with no one waiting for it, since the secret store can't take a question back.
   The token of a GitHub account, which the Git module reads, can be stopped the same way but has no note, since TeamRun can't tell that read from one of GitHub's own answers.
   `ApiKeyStore` reads a provider's key from the secret store, and Claude's adapter never puts it in Claude Code's environment or on a command line, since everything Claude Code starts inherits its environment: Bash commands, hooks and the person's own MCP servers.

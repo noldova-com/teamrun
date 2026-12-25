@@ -1989,13 +1989,15 @@ export class CodexAdapterTests {
   public async endsATurnAndACommandStoppedWhileTheKeyringHoldsTheirKeyAsync(): Promise<void> {
     await using host = new CodexTestHost();
     const keyed = host.createProvider().withApiKey("k1");
+    const other = host.createProvider("acc-2", "other").withApiKey("k2");
     const keys = new NamedApiKeys();
     const keyRead = Promise.withResolvers<void>();
     keys.beforeRead = (): Promise<void> => keyRead.promise;
     const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
     const outcomes: string[] = [];
     try {
-      for (const request of [host.createRequest("complete", keyed), CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed)]) {
+      for (const request of [host.createRequest("complete", keyed), CodexAdapterTests.commandRequest(host, "/fork", "resumable", other),
+        CodexAdapterTests.commandRequest(host, "/fork", "resumable", keyed)]) {
         const held = new HeldSecretWait();
         const listener = new RecordingTurnListener();
         listener.secretWait = held.wait;
@@ -2006,7 +2008,7 @@ export class CodexAdapterTests {
         outcomes.push(`${(await running).outcome} ${held.told.length}`);
       }
 
-      Assert.areEqual(`${TurnOutcome.Interrupted} 1|${TurnOutcome.Interrupted} 1`, outcomes.join("|"));
+      Assert.areEqual(Array.from({ length: 3 }, () => `${TurnOutcome.Interrupted} 1`).join("|"), outcomes.join("|"));
       Assert.areEqual(0, host.programs.started.length);
     }
     finally {

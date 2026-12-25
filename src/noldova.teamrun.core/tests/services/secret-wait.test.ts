@@ -54,6 +54,18 @@ export class SecretWaitTests {
   }
 
   @TestMethod
+  public async waitsForAReadAndEndsAtAStopWithoutAReplyToSayItInAsync(): Promise<void> {
+    const stop = new AbortController();
+    const wait = new SecretWait(stop.signal);
+
+    const read = await wait.awaitAsync(Promise.resolve("value"));
+    const waiting = Assert.throwsAsync(() => wait.awaitAsync(new Promise(() => undefined)), SecretWaitStoppedException);
+    stop.abort();
+
+    Assert.areEqual(`value|${Resources.secretWaitStopped}`, `${read}|${(await waiting).message}`);
+  }
+
+  @TestMethod
   public async endsAtOnceWhenItsTurnWasStoppedBeforeAndSaysNothingAsync(): Promise<void> {
     const timer = new ManualTimer();
     const told: string[] = [];

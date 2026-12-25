@@ -15,14 +15,16 @@ import type { SecretWaitNotice } from "./secret-wait-notice.js";
 
 export class SecretWait implements ISecretWait {
   private readonly signal: AbortSignal;
-  private readonly notice: SecretWaitNotice;
+  private readonly notice: SecretWaitNotice | null;
 
-  public constructor(signal: AbortSignal, notice: SecretWaitNotice) {
+  public constructor(signal: AbortSignal, notice: SecretWaitNotice | null = null) {
     this.signal = signal;
     this.notice = notice;
   }
 
   public watch(read: Promise<unknown>): void {
+    if (Object.isNull(this.notice))
+      return;
     const answered = new AbortController();
     const end = (): void => answered.abort();
     void read.then(end, end);

@@ -282,6 +282,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.secretNotice = this.createSecretNotice(new NodeTimer());
   }
 
+  public get notice(): SecretWaitNotice {
+    return this.secretNotice;
+  }
+
   public get secretWait(): ISecretWait {
     return this.secretWaitOn(this.run.signal);
   }

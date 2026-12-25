@@ -4878,6 +4878,25 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async readsNoCompactionSummaryForAReplyStoppedWhileTheKeyringHoldsTheStoredKeys(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const own = host.createProvider("acc-1", "own");
+    mkdirSync(join(own.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(own.profileDir, "projects", "D--work", "s-1.jsonl"), JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: "The work so far" } }));
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const held = new HeldSecretWait();
+
+    const read = await adapter.readCompaction(own, "s-1", held.wait);
+    held.stop();
+    const stopped = await adapter.readCompaction(own, "s-1", held.wait);
+    await adapter.shutdown();
+
+    Assert.areEqual("The work so far|null", `${read}|${stopped}`);
+  }
+
+  @TestMethod
   public async hidesARemovedAnthropicKeyWholeInACompactionSummaryOnAFreshAdapterButNotAPieceOfItOrAnotherVendorsKey(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

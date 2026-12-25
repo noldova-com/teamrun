@@ -10019,7 +10019,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns What `ClaudeCompactionReader` reads from the session's file, with the provider's key masked; for a provider with a key it first
    * reads the key to keep its mask, as after a restart no key may have been handed over yet, and gives `null` when that key can't be read.
    */
-  public readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
+  public readCompaction(provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null): Promise<string | null>;
 
   /**
    * Copies a session's file into another account's `CLAUDE_CONFIG_DIR`, at the same `projects/<folder>/<session>.jsonl`, through `SessionFileCarry`,

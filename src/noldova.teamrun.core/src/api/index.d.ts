@@ -1099,9 +1099,10 @@ export interface IProviderAdapter {
    * Reads the summary the provider wrote when it last compacted a session, for a Sustain handover from it.
    * @param provider The account whose profile holds the session, or null for the provider's own.
    * @param nativeSessionId The session.
-   * @returns The summary's text, or null when the session has no compaction or its summary can't be read.
+   * @param wait Waits for a saved secret the read needs, for the reply that asks.
+   * @returns The summary's text, or null when the session has no compaction, its summary can't be read, or the reply was stopped meanwhile.
    */
-  readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
+  readCompaction?(provider: Provider | null, nativeSessionId: string, wait?: ISecretWait | null): Promise<string | null>;
 
   /**
    * Copies a session's file into another account's profile of the same provider, at the same relative path, so that account resumes it;
@@ -17703,6 +17704,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     keepReminders?: ((source: Message, report: ReminderReport) => Promise<void>) | null,
     refuseReminder?: ((source: Message, prompts: readonly string[]) => Promise<boolean>) | null);
 
+  /** Says in this reply what it waits for, for a wait that has a signal of its own. */
+  public get notice(): SecretWaitNotice;
   /** Waits for a saved secret until the reply is stopped, and says so in the reply. */
   public get secretWait(): ISecretWait;
   /** Waits for a saved secret until the signal stops it, as for a sub-agent of the reply, and says so in the reply. */
@@ -19969,9 +19972,9 @@ export declare class SecretWaitNotice {
 export declare class SecretWait implements ISecretWait {
   /**
    * @param signal Stops the wait.
-   * @param notice Says what the turn waits for.
+   * @param notice Says what the turn waits for, or `null` where there is no reply to say it in.
    */
-  public constructor(signal: AbortSignal, notice: SecretWaitNotice);
+  public constructor(signal: AbortSignal, notice?: SecretWaitNotice | null);
   public watch(read: Promise<unknown>): void;
   public awaitAsync<T>(read: Promise<T>): Promise<T>;
   public untilStoppedAsync<T>(work: Promise<T>): Promise<T>;
@@ -22719,15 +22722,23 @@ export declare class TitleTurn implements ITurnListener {
  * Listens to a one-shot summary request and keeps its answer: every text the reply writes, each item at its latest text.
  */
 export declare class SummaryTurn implements ITurnListener {
+  public readonly secretWait: ISecretWait | null;
+
+  /**
+   * @param secretWait Waits for the saved secrets the request needs.
+   */
+  public constructor(secretWait?: ISecretWait | null);
+
   /**
    * Runs the request and returns its answer.
    * @param adapter The adapter of the entry the request runs on.
    * @param request The request, isolated and without TeamRun's tools.
-   * @param signal Aborts the request.
+   * @param signal Aborts the request, also while it waits for a saved secret.
+   * @param notice Says in the reply that asks what the request waits for, or `null` without one.
    * @returns The answer's texts in order, joined by blank lines, or `null` when the adapter runs no isolated turn for the request's provider;
    * it rejects when the request doesn't complete or writes no text.
    */
-  public static ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal): Promise<string | null>;
+  public static ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal, notice?: SecretWaitNotice | null): Promise<string | null>;
 
   public onStartedAsync(): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
