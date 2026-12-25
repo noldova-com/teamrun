@@ -22,6 +22,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
+import { AppAsk } from "../../../fixtures/app-ask.fixture";
 import { Clock } from "../../../fixtures/clock.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CopiedLine } from "../../../fixtures/copied-line.fixture";
@@ -177,6 +178,16 @@ describe("WaitingLineComponent", () => {
     expect(folders).toEqual([undefined, "/data"]);
     await part.showAsync(1);
     expect(CutTooltip.of(PartReads.one(part.root, ".nol-teamrun-answer-folder-path"))).toBe("/data");
+  });
+
+  it("shows a request to control an app in plain words on the opened card", async () => {
+    part = await WaitingLinePart.createAsync(note, [AppAsk.approval(AppAsk.details("Full", "Example Corp"))]);
+    await part.showAsync(1);
+    part.button(0, "Review").click();
+    await part.fixture.whenStable();
+
+    expect([...part.root.querySelectorAll("nol-permission-card dd")].map(t => t.textContent))
+      .toEqual(["Trail Notes", AppAsk.PROGRAM, "Example Corp", "Click, type and use keys", "Read the notes."]);
   });
 
   it("reads a request's cut input once its card opens, and says until then that a part isn't shown", async () => {

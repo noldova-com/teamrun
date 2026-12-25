@@ -48,6 +48,7 @@ import { ReplyApprovalsComponent } from "../../../../src/app/components/reply-ap
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { AppAsk } from "../../../fixtures/app-ask.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -207,6 +208,16 @@ describe("ReplyApprovalsComponent", () => {
       .toEqual(["Approve the plan", null, true, ["https://notes.example.com/", "src/cache.ts"]]);
     expect([option("allow")?.textContent?.trim(), option("deny")?.textContent?.trim(), cards()[0]?.textContent.includes("ExitPlanMode")])
       .toEqual(["Approve plan", "Keep planning", false]);
+  });
+
+  it("shows a request to control an app in plain words, with its risk and options", async () => {
+    context.answer(MethodName.ApprovalList, () => [AppAsk.approval([...AppAsk.details("ClickOnly", "none"), AppAsk.detail("warning", "It reaches files.")]).toJson()]);
+    await render();
+
+    expect([...root().querySelectorAll("nol-permission-card dt")].map(t => `${t.textContent}: ${t.nextElementSibling?.textContent}`))
+      .toEqual(["App: Trail Notes", `Program: ${AppAsk.PROGRAM}`, "From: unknown", "What it can do: Click and scroll only", "Reason: Read the notes."]);
+    expect([textOf(".nol-teamrun-app-request-text"), textOf(".nol-permission-card-risk")?.includes("High risk"), root().querySelector(".nol-permission-card-code"), option("yes")?.textContent?.trim()])
+      .toEqual(["It reaches files.", true, null, "Approve"]);
   });
 
   it("says above a long request's folded text that a part of it is nested too deeply to show", async () => {
