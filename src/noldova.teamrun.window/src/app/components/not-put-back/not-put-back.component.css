@@ -57,7 +57,7 @@
   text-decoration: underline;
 }
 
-.folder:focus-visible {
+:is(.files, .folder):focus-visible {
   outline: var(--nol-border-width) solid var(--nol-accent);
   outline-offset: calc(var(--nol-border-width) * -1);
 

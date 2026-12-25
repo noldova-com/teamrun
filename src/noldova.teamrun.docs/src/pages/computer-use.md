@@ -15,6 +15,10 @@ Linux has no computer use.
 - **A teammate asks first.**
   To see the screen, or to use an app, it asks with a card that offers **Allow in this chat**.
   That access then stays for that teammate in that chat; another chat asks again.
+- **The card says what you allow.**
+  It names the app, its program and who it's from: its publisher, **App Store** or **Microsoft Store** for an app known only by the store it came from, or **unknown** when nobody signed it or its signature can't be confirmed.
+  An app that is part of the system has no **From** line.
+  **What it can do** is one of **See it only**, **Click and scroll only**, or **Click, type and use keys**.
 - **It always asks.**
   Even in an unrestricted mode, access to the screen or an app always waits for you.
 - **You can see it working.**
@@ -22,6 +26,28 @@ Linux has no computer use.
   **Show a border while an agent uses the computer**, in Settings, on by default, turns it off.
 
 ![A teammate asks to control TextEdit, with its risk and reason, and Allow in this chat or Deny](/screenshots/computer-use-card.png)
+
+## What stays off limits
+
+Some programs can never be allowed, so a teammate can't use them even if you'd like it to:
+
+- TeamRun itself.
+- The system's settings, and on Windows its security settings and the registry editor.
+- Password managers, and authenticator apps that show one-time codes.
+- The system's own questions for permission or a password, and the lock screen.
+- On-screen keyboards and emoji panels.
+- Well-known clipboard managers, launchers, and programs that type or click for you.
+- On Windows, a program that runs as administrator, unless TeamRun does too.
+
+Others can be allowed only in part:
+
+- **Terminals and code editors take only left clicks and scrolling.**
+  A teammate can't type or press keys there, or use the right mouse button.
+- **Web browsers and some trading programs can only be seen.**
+  A teammate can't click or type in them.
+
+TeamRun knows the well-known programs of each kind, not every one.
+For any other program a teammate asks as usual, so read the card before you allow it.
 
 ## See and revoke access
 

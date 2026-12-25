@@ -19,7 +19,10 @@ export class PushedRepositoryReads {
   public isLarge: boolean = false;
   public isForgotten: boolean = false;
   public push: number = 0;
-  public askedBranch: string | null = null;
+  public readonly askedBranches: Map<string, string> = new Map();
+  public readonly forks: Map<PushedRepositoryReads, string> = new Map();
+  public original: PushedRepositoryReads | null = null;
+  public isOriginKnown: boolean = false;
   public readAt: number = 0;
   public commits: Map<string, KnownCommits> = new Map();
   public commitReads: number = 0;

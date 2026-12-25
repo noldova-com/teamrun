@@ -11,7 +11,7 @@ LICENSE file in the root directory of this source tree.
 }
 <ol class="calls">
   @for (row of rows(); track row.key) {
-    <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)">
+    <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)" [class.call-text]="row.call === null && !row.isUnreadable">
       @if (row.call; as call) {
         @let opens = bodyOnly() || (partial() ? mayOpen(row) : opensBody(call, row));
         @let shown = bodyOnly() || !partial() && opens && row.views.isExpanded(call);

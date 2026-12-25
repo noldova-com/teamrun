@@ -232,6 +232,7 @@ describe("ActivityBlockComponent", () => {
 
     expect(rows.map(t => t.querySelectorAll(".call-row").length)).toEqual([1, 1, 0]);
     expect([...rows[2]?.querySelector(".step-unreadable")?.children ?? []].map(t => t.textContent)).toEqual(["info", unread]);
+    expect(rows[2]?.classList).not.toContain("call-text");
   });
 
   it("leaves out its summary when the line that opens it already shows one, and keeps its steps", () => {
@@ -272,6 +273,8 @@ describe("ActivityBlockComponent", () => {
       .toEqual(["Ran a command", "See the docs and the code.", "Read .\\a.ts"]);
     expect(anchors().map(t => t.querySelector("nol-file-badge") !== null)).toEqual([false, true]);
     AppearanceFixture.expectPixels(shown.getBoundingClientRect().left, first!.left);
+    AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, first!.right);
+    expect(rows().map(t => getComputedStyle(t).display)).toEqual(["grid", "block", "grid"]);
     expect(parseFloat(style.borderInlineStartWidth)).toBe(0);
     AppearanceFixture.expectPixels(parseFloat(style.paddingInlineStart), AppearanceFixture.measureLook("space-3"));
     expect(style.color).toBe(muted);

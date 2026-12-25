@@ -17,6 +17,7 @@ export class ChatPullRequestsEntry {
   public readonly followed: WritableSignal<readonly FollowedBranch[]> = signal([]);
   public readonly repositories: WritableSignal<readonly string[]> = signal([]);
   public readonly sourced: WritableSignal<boolean> = signal(false);
+  public readonly isComplete: WritableSignal<boolean> = signal(false);
   public readonly failures: WritableSignal<readonly SourceFailure[]> = signal([]);
   public readonly heads: Map<string, PullRequestBranch | null> = new Map();
   public written: readonly string[] | null = null;

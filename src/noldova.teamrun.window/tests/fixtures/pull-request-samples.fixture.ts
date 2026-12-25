@@ -10,7 +10,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, CheckState, HostAccount, HostAccountEntry, HostAccountList, HostChanges, HostCheck, HostItem, HostPerson, HostPullRequestHead,
-  HostPullRequestHeads, HostReference, HostSignIn, ReferenceKind, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+  HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, ReferenceKind, ReferenceState,
+  RepositoryQuery, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { CreatedPullRequest, Message, MessageAuthor, MessageStatus, PullRequestHead, TeammatePullRequest } from "@noldova/teamrun.protocol";
 
 import { ChatPullRequest } from "../../src/app/models/chat-pull-request";
@@ -40,6 +41,10 @@ export class PullRequestSamples {
   public static heads(repository: string, numbers: readonly number[], hasMore: boolean = false): HostPullRequestHeads {
     return new HostPullRequestHeads(numbers.map(t => new HostPullRequestHead(new HostReference("git-github", "noldova-com", repository, t), `Change ${t}`,
       `https://github.com/noldova-com/${repository}/pull/${t}`, `b${t}`, "main")), hasMore);
+  }
+
+  public static noFork(parameters: JsonValue): JsonValue {
+    return new HostRepositoryOrigin(RepositoryQuery.fromJson(parameters).path, null).toJson();
   }
 
   public static answer(item: HostItem, checks: readonly CheckState[] = [], decision: ReviewDecision = ReviewDecision.Waiting): BranchPullRequest {

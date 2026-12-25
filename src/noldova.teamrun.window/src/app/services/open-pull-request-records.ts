@@ -119,7 +119,7 @@ export class OpenPullRequestRecords {
       const isListed = open?.has(t.head.number) === true;
       if (Object.isNull(open) || !isListed && isWhole)
         return [];
-      const branch = new PullRequestBranch(t.host, t.path, t.head.branch);
+      const branch = PullRequestBranch.recorded(t.host, t.path, t.head.branch, t.head.number);
       return [new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number), isListed)];
     }));
     for (const followed of previous)
@@ -136,7 +136,8 @@ export class OpenPullRequestRecords {
     const items: ChatPullRequest[] = [];
     const numbered: NumberedPullRequest[] = [];
     let isPending = false;
-    const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))];
+    const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))]
+      .flatMap(t => Object.isNull(t.original) ? [t] : [t, t.original]);
     for (const reads of new Set(repositories)) {
       if (!Object.isNull(reads.failure))
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.repositoryFailureSource, reads.repository.path), reads.failure,
