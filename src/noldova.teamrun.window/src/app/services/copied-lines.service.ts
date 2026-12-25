@@ -10,7 +10,7 @@ import { type ComponentRef, createComponent, EnvironmentInjector, inject, Inject
 import "@noldova/context.core";
 
 import type { ICopiedLine } from "../interfaces/i-copied-line";
-import type { CopiedPart } from "../models/copied-part";
+import { CopiedPart } from "../models/copied-part";
 
 @Injectable()
 export class CopiedLinesService {
@@ -22,7 +22,7 @@ export class CopiedLinesService {
     return untracked(() => {
       const line = this.lineOf(type, [...inputs.keys()].join());
       inputs.forEach((value, name) => line.setInput(name, value));
-      return line.instance.copiedParts();
+      return line.instance.copiedParts().map(t => CopiedPart.of(t));
     });
   }
 

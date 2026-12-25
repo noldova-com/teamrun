@@ -825,6 +825,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A copy of a selection that runs over rows the list doesn't draw is made of the drawn text at its two ends and of the words of the rows between them, which the history and the Activity, Changes and Plan panels give the kit's list (`nolVirtualRowCopied`).
   A row's words are those a person sees in it: a folded line of work gives its one line, a reply that shows only its last text gives that text, and an opened one gives what it lists.
   Every component a row is made of says them itself, in `ICopiedLine.copiedParts`, from the same values its template draws, and `CopiedMessageRow` does it for a message row on top of `MessageRowRules`, so a drawn and an undrawn row can't say different things.
+  The page card gives its words as plain strings, since Pages takes nothing of TeamRun's.
   `CopiedLinesService` makes one instance of each kind of line without drawing it, gives it the row's inputs, reads its words and destroys it in the same turn, so no effect of it runs: nothing is loaded, marked as read or moved by a copy.
   The words are worked out only when the copy is made, not while the list looks which rows a selection holds.
   A message the window holds only in part gives none, and the list then says that a message couldn't be loaded and copies nothing.

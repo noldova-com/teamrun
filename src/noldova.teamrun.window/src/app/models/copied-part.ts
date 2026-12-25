@@ -23,6 +23,10 @@ export class CopiedPart {
     this.isBlock = isBlock;
   }
 
+  public static of(part: CopiedPart | string): CopiedPart {
+    return part instanceof CopiedPart ? part : CopiedPart.words(part);
+  }
+
   public static words(...words: readonly string[]): CopiedPart {
     const line = words.join(String.empty).trim();
     return new CopiedPart(line, line, false);

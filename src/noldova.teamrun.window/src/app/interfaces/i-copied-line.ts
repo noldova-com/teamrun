@@ -11,5 +11,5 @@ import type { Signal } from "@angular/core";
 import type { CopiedPart } from "../models/copied-part";
 
 export interface ICopiedLine {
-  readonly copiedParts: Signal<readonly CopiedPart[]>;
+  readonly copiedParts: Signal<readonly (CopiedPart | string)[]>;
 }

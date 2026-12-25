@@ -12,6 +12,7 @@ import "@noldova/context.core";
 import { MarkdownSelection } from "@noldova/ui.components.angular";
 
 import type { ICopiedLine } from "../../src/app/interfaces/i-copied-line";
+import { CopiedPart } from "../../src/app/models/copied-part";
 import { CopiedRow } from "../../src/app/models/copied-row";
 import { CopiedRowPair } from "./copied-row-pair.fixture";
 import { PartReads } from "./part-reads.fixture";
@@ -21,7 +22,7 @@ export class CopiedLine {
   private static readonly name: string = "line";
 
   public static copied(line: ComponentFixture<ICopiedLine>): CopiedRowPair {
-    const row = new CopiedRow(() => line.componentInstance.copiedParts());
+    const row = new CopiedRow(() => line.componentInstance.copiedParts().map(t => CopiedPart.of(t)));
     return new CopiedRowPair(CopiedLine.name, row.text, row.markdown);
   }
 
