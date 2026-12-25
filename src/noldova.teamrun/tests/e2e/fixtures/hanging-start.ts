@@ -12,6 +12,7 @@ import path from "node:path";
 import "@noldova/context.core";
 
 import { MachineState } from "./machine-state.ts";
+import { UnfinishedCommand } from "./unfinished-command.ts";
 
 export class HangingStart {
   public static readonly PROCESSES: string = "processes.txt";
@@ -20,15 +21,18 @@ export class HangingStart {
   public static readonly PROCESSES_HEADER: string = "pid, parent, state, age, processor time, name";
   private static readonly FOLDER: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "_build", "e2e", "hanging-start");
   private static readonly AFTER: number = 60_000;
-  private static readonly LIMIT: number = 90_000;
+  private static readonly LIMIT: number = 85;
+  private static readonly MARGIN: number = 5;
+  private static readonly SECOND: number = 1_000;
   private static readonly MOST: number = 16 * 1024 * 1024;
   private static readonly NAMES: string = "(Electron|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd"
     + "|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd";
   private static readonly NAMED: RegExp = new RegExp(`^(?:${HangingStart.NAMES})$`, "u");
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,state=,etime=,time=,ucomm="];
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s*$/u;
-  private static readonly SPINDUMP: readonly string[] = ["-n", "spindump", "-notarget", "1", "-noFile", "-noBinary", "-timelimit", "85"];
-  private static readonly SYSTEM_LOG: readonly string[] = ["-n", "log", "show", "--last", "5m", "--style", "compact", "--predicate",
+  private static readonly LIMITED: readonly string[] = ["-n", "perl", "-e", "alarm shift; exec(@ARGV) or die $!"];
+  private static readonly SPINDUMP: readonly string[] = ["spindump", "-notarget", "1", "-noFile", "-noBinary"];
+  private static readonly SYSTEM_LOG: readonly string[] = ["log", "show", "--last", "5m", "--style", "compact", "--predicate",
     `eventType == logEvent AND process MATCHES "${HangingStart.NAMES}"`];
   private static readonly SECTION: RegExp = /^(?=Process: )/mu;
   private static readonly SECTION_NAME: RegExp = /^Process:\s+(.+?) \[\d+\]/u;
@@ -65,8 +69,8 @@ export class HangingStart {
       process.stdout.write("The app's start hangs; what it and the system's services wait for goes into _build/e2e/hanging-start.\n");
       await Promise.all([
         this.writeAsync(HangingStart.PROCESSES, this.ps, HangingStart.PS_ARGUMENTS, HangingStart.namedOf),
-        this.writeAsync(HangingStart.STACKS, this.sudo, HangingStart.SPINDUMP, HangingStart.sectionsOf),
-        this.writeAsync(HangingStart.LOG, this.sudo, HangingStart.SYSTEM_LOG, t => t)
+        this.writeAsync(HangingStart.STACKS, this.sudo, this.limitedOf(HangingStart.SPINDUMP), HangingStart.sectionsOf),
+        this.writeAsync(HangingStart.LOG, this.sudo, this.limitedOf(HangingStart.SYSTEM_LOG), t => t)
       ]);
       return true;
     }
@@ -88,14 +92,20 @@ export class HangingStart {
     return sections.length === 0 ? "spindump listed none of the named programs." : sections.join("");
   }
 
+  private limitedOf(command: readonly string[]): readonly string[] {
+    return [...HangingStart.LIMITED, String(this.limit), ...command];
+  }
+
   private async writeAsync(name: string, command: string, args: readonly string[], cut: (text: string) => string): Promise<void> {
     let text: string;
     try {
-      text = cut(await MachineState.outputAsync(command, args, this.limit)).slice(-HangingStart.MOST);
+      text = cut(await MachineState.outputAsync(command, args, (this.limit + HangingStart.MARGIN) * HangingStart.SECOND)).slice(-HangingStart.MOST);
     }
     catch (error: unknown) {
       text = MachineState.unreadOf(error);
       process.stdout.write(`${name}: ${text}\n`);
+      if (error instanceof UnfinishedCommand && error.output.length > 0)
+        text = `${text}\nwhat came before:\n${cut(error.output).slice(-HangingStart.MOST)}`;
     }
     writeFileSync(path.join(this.folder, name), `${text}\n`);
   }

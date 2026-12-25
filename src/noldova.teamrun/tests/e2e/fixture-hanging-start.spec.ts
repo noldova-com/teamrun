@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import "@noldova/context.core";
@@ -15,6 +15,7 @@ import { type TestInfo, expect, test } from "playwright/test";
 import { HangingStart } from "./fixtures/hanging-start.ts";
 import MachineReporter from "./fixtures/machine-reporter.ts";
 import { MachineState } from "./fixtures/machine-state.ts";
+import { ProcessControl } from "./fixtures/process-control.ts";
 
 class MadeUpCommands {
   public readonly folder: string;
@@ -24,9 +25,12 @@ class MadeUpCommands {
   public constructor(testInfo: TestInfo, ps: string, spindump: string, log: string) {
     this.folder = testInfo.outputPath("kept", "hanging-start");
     this.ps = testInfo.outputPath("made-up-ps");
-    this.sudo = testInfo.outputPath("made-up-sudo");
+    this.sudo = testInfo.outputPath("programs", "made-up-sudo");
+    mkdirSync(path.dirname(this.sudo));
     writeFileSync(this.ps, `#!/bin/sh\n${ps}\n`, { mode: 0o755 });
-    writeFileSync(this.sudo, `#!/bin/sh\nif [ "$2" = spindump ]; then\n${spindump}\nelse\n${log}\nfi\n`, { mode: 0o755 });
+    writeFileSync(this.sudo, `#!/bin/sh\nshift\nPATH="${path.dirname(this.sudo)}:$PATH" exec "$@"\n`, { mode: 0o755 });
+    writeFileSync(testInfo.outputPath("programs", "spindump"), `#!/bin/sh\n${spindump}\n`, { mode: 0o755 });
+    writeFileSync(testInfo.outputPath("programs", "log"), `#!/bin/sh\n${log}\n`, { mode: 0o755 });
   }
 
   public read(name: string): string {
@@ -46,17 +50,27 @@ test.describe("what a hanging start of the app waits for", () => {
 
     expect(made.read(HangingStart.PROCESSES)).toBe(`${HangingStart.PROCESSES_HEADER}\n1 0 Ss 10:00 0:01.00 launchd\n70 1 S 01:00 0:00.20 Electron\n`);
     expect(made.read(HangingStart.STACKS)).toBe("Process:          Electron [70]\nwaits for trustd\n\nProcess:          trustd [72]\nidle\n\n");
-    expect(made.read(HangingStart.LOG)).toMatch(/^trustd: checked -n log show --last 5m .*process MATCHES ".*syspolicyd\|trustd.*"/u);
+    expect(made.read(HangingStart.LOG)).toMatch(/^trustd: checked show --last 5m .*process MATCHES ".*syspolicyd\|trustd.*"/u);
   });
 
-  test("says what couldn't be read, stops what hangs at its limit, and doesn't throw", async ({}, testInfo) => {
-    const made = new MadeUpCommands(testInfo, "exit 3", "exec sleep 600", "echo 'a password is required' >&2; exit 1");
+  test("says what couldn't be read, and doesn't throw", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "exit 3", "exit 0", "echo 'a password is required' >&2; exit 1");
 
-    expect(await new HangingStart(made.folder, "trb-no-such-ps", made.sudo, 1_000).recordAsync()).toBe(true);
+    expect(await new HangingStart(made.folder, "trb-no-such-ps", made.sudo).recordAsync()).toBe(true);
 
     expect(made.read(HangingStart.PROCESSES)).toBe("not read: spawn trb-no-such-ps ENOENT\n");
-    expect(made.read(HangingStart.STACKS)).toBe("not read: made-up-sudo ran past its 1000 ms and was stopped.\n");
+    expect(made.read(HangingStart.STACKS)).toBe("spindump listed none of the named programs.\n");
     expect(made.read(HangingStart.LOG)).toMatch(/^not read: Command failed: [\s\S]*a password is required\n$/u);
+  });
+
+  test("stops a program that hangs at its limit, and keeps what it had written", async ({}, testInfo) => {
+    const file = testInfo.outputPath("log.pid");
+    const made = new MadeUpCommands(testInfo, "echo", "echo", `echo $$ > "${file}"; echo "trustd: checked"; exec sleep 600`);
+
+    expect(await new HangingStart(made.folder, made.ps, made.sudo, 10).recordAsync()).toBe(true);
+
+    expect(made.read(HangingStart.LOG)).toBe("not read: made-up-sudo was stopped at its limit.\nwhat came before:\ntrustd: checked\n\n");
+    expect(ProcessControl.isRunning(Number(readFileSync(file, "utf8")))).toBe(false);
   });
 
   test("doesn't throw when its folder can't be made", async ({}, testInfo) => {

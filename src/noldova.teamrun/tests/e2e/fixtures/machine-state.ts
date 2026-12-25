@@ -13,6 +13,8 @@ import path from "node:path";
 import "@noldova/context.core";
 import type { TestInfo } from "playwright/test";
 
+import { UnfinishedCommand } from "./unfinished-command.ts";
+
 export class MachineState {
   public static readonly FILE: string = "machine.txt";
   public static readonly HEADER: string = "pid, parent, processor %, processor time, age, memory in MB, name";
@@ -22,6 +24,7 @@ export class MachineState {
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,pcpu=,time=,etime=,rss=,ucomm="];
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(.*?)\s*$/u;
   private static readonly KERNEL_THREADS: string = "2";
+  private static readonly ALARM: string = "SIGALRM";
   private static readonly BUFFER: number = 64 * 1024 * 1024;
   private static readonly KILOBYTES: number = 1024;
   private static readonly MEGABYTES: number = 1024 * 1024;
@@ -91,7 +94,7 @@ export class MachineState {
         if (Object.isNull(error))
           resolve(stdout);
         else
-          reject(error);
+          reject(new UnfinishedCommand(error.signal === MachineState.ALARM ? `${path.basename(command)} was stopped at its limit.` : error.message, stdout));
       });
       const timer = setTimeout(() => {
         reject(new Error(`${path.basename(command)} ran past its ${limit} ms and was stopped.`));
