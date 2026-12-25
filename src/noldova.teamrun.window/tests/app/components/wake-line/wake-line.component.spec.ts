@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Chat, ChatListParams, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName,
-  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import type { JsonObject } from "@noldova/context.json";
+import { Chat, ChatListParams, ContentClip, CutRange, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageAuthor, MessageDetail, MessageSender,
+  MessageStatus, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -26,6 +27,7 @@ import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CopiedLine } from "../../../fixtures/copied-line.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -41,6 +43,12 @@ import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
 
 describe("WakeLineComponent", () => {
   const reply = new WakeReply("Alice", MessageStatus.Completed, "Done with the review.");
+  const heldInPart = (woke: JsonObject, clips: readonly ContentClip[], cuts: readonly ContentClip[]): Message => {
+    const payload = { source: ProtocolResources.wakeReceivedSource, ...woke };
+    const detail = new MessageDetail(0, DetailKind.Note, "Woken.", payload, SampleData.timestamp, null, clips, cuts);
+    return new Message("m1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, [detail], SampleData.provenance, SampleData.timestamp, null,
+      SampleData.timestamp);
+  };
   let part: WakeLinePart;
 
   beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
@@ -588,6 +596,57 @@ describe("WakeLineComponent", () => {
       expect(closed[0]).toEqual(closed[1]);
       await Wait.until(() => expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture)), MarkdownWait.coldImport);
     });
+  });
+
+  const failedAsync = async (message: Message, received: WakeReceived): Promise<number> => {
+    const first = new DeferredResponse();
+    part = await WakeLinePart.createAsync(received, message);
+    part.context.answer(MethodName.MessageContentRead, () => first.promise);
+    const asked = part.context.count(MethodName.MessageContentRead);
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.texts(".clipped-note")).toContain(Resources.loadingRestLabel));
+    first.reject(new Error("Gone."));
+    await Wait.until(() => expect(part.texts(".clipped-retry")).toContain(Resources.retryLabel));
+    return asked;
+  };
+  const notes = (): readonly string[] => part.texts(".clipped-note .nol-teamrun-note-line-text");
+  const threeReplies = ["Done.", "Checked twice.", "Whole."].map((text, index) => ({ name: `Agent ${index}`, status: MessageStatus.Completed, text }));
+  const threeReceived = new WakeReceived("c1", threeReplies.map(t => new WakeReply(t.name, t.status, t.text)), null, null);
+
+  it("says that it loads the rest of its replies, and how much of each cut one it shows, with Retry, once that failed", async () => {
+    const message = heldInPart({ wakeChatId: "c1", wakeReplies: threeReplies },
+      [9_000, 8_000].map((length, index) => new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", index, "text"]), length)), []);
+    const asked = await failedAsync(message, threeReceived);
+
+    expect(asked).toBe(0);
+    expect(notes()).toEqual([Resources.formatOutputShown(5, 9_000), Resources.formatOutputShown(14, 8_000)]);
+    await Wait.until(() => expect([...part.root.querySelectorAll(".clipped-note")].map(t => t.previousElementSibling?.textContent.trim()))
+      .toEqual(["Done.", "Checked twice."]), MarkdownWait.coldImport);
+    expect(CopiedLine.isCut(part.fixture)).toBe(true);
+  });
+
+  it("says that not all is shown when another part of its replies than their texts is cut", async () => {
+    await failedAsync(heldInPart({ wakeChatId: "c1", wakeReplies: threeReplies },
+      [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "name"]), 9_000)], []), threeReceived);
+
+    expect([notes(), CopiedLine.isCut(part.fixture)]).toEqual([[Resources.clippedWakeNote], true]);
+  });
+
+  it("gives no copy while the list of tasks it opened to is held only in part, and says so with Retry once loading it failed", async () => {
+    const message = heldInPart({ wakeTasks: [{ kind: ProtocolResources.wakeSubAgentTask, name: "Explore", text: "Found it." }] }, [],
+      [new ContentClip(ContentClip.pathOf(["payload", "wakeTasks"]), 90)]);
+    const task = new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found it.");
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, task), message);
+    const closed = CopiedLine.isCut(part.fixture);
+    part.context.fail(MethodName.MessageCutRead, "The runtime is busy.");
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.texts(".clipped-retry")).toEqual([Resources.retryLabel]));
+    const failed = [notes(), CopiedLine.isCut(part.fixture)];
+    part.context.answer(MethodName.MessageCutRead, () => new CutRange([], 1, true).toJson());
+    PartReads.one(part.root, ".clipped-retry").click();
+    await Wait.until(() => expect(part.context.count(MethodName.MessageCutRead)).toBe(2));
+
+    expect([closed, failed]).toEqual([false, [[Resources.clippedWakeNote], true]]);
   });
 
   it("stays closed when its state is open but it has nothing to show", async () => {
