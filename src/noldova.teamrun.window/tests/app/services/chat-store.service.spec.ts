@@ -2061,27 +2061,18 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["n0", "n1"]);
   });
 
-  it.each([
-    { read: MethodName.PersonFlagList, start: PersonFlagStoreService.of, end: PersonFlagStoreService.release },
-    { read: MethodName.NotPutBackList, start: NotPutBackStoreService.of, end: NotPutBackStoreService.release },
-    { read: MethodName.OrganizationList, start: OrganizationCatalog.of, end: OrganizationCatalog.release }
-  ])("shows a chat only once the lines above its message box are known, or can't be read: $read", async ({ read, start, end }) => {
-    onTestFinished(() => end(context));
+  it("shows a chat's messages while the lines above its message box are still being read", async () => {
     const answer = new DeferredResponse();
-    context.answer(read, () => answer.promise).answer(MethodName.ApprovalList, () => []);
-    start(context);
+    onTestFinished(() => [PersonFlagStoreService, NotPutBackStoreService, OrganizationCatalog].forEach(t => t.release(context)));
+    for (const method of [MethodName.PersonFlagList, MethodName.NotPutBackList, MethodName.OrganizationList])
+      context.answer(method, () => answer.promise);
+    [PersonFlagStoreService, NotPutBackStoreService, OrganizationCatalog].forEach(t => t.of(context));
     await store.initialize();
-    const asked = context.count(MethodName.ApprovalList);
-    const selecting = store.selectConversation("c1");
-    await Wait.until(() => expect(context.count(MethodName.ApprovalList)).toBe(asked + 1));
-    for (let round = 0; round < 3; round++)
-      await context.requestAsync(FakeWindowPartContext.qualify(MethodName.ProjectList), null);
-    const before = store.isHistoryLoaded("c1");
 
+    await store.selectConversation("c1");
+
+    expect(store.isHistoryLoaded("c1")).toBe(true);
     answer.reject(new RuntimeRequestException(FailureCode.Internal, "Stopped."));
-    await selecting;
-
-    expect([before, store.isHistoryLoaded("c1")]).toEqual([false, true]);
   });
 
   it("lets go of a closed chat's messages at once, with the next chat's members still on their way, and of the last open chat's", async () => {

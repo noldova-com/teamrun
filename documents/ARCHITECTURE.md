@@ -1560,7 +1560,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The module doesn't wait for its listeners, so such a row can also be kept after that; it shows only once that folder is attached to a chat again, while the folder with the files is still there.
   In the window, `nol-teamrun-not-put-back` shows a line for each right under the chat's flags, as the next lines of one list.
   `NotPutBackStoreService` reads them all from activation, as the flags' store does, and gives a chat those of the folder it works in.
-  A chat's first messages wait for the first read of these lines, of the flags and of the organizations, whose folder a chat of theirs works in (`FirstLines`), so the lines stand in the chat's first frame, also when the app starts with it open.
+  The organizations, whose folder a chat of theirs works in, are read from activation too, so all of it is asked for before any chat's messages, and the lines normally stand in the chat's first frame.
+  Opening a chat never waits for these reads: when one is answered late, the messages show and the line comes in after them.
   A click on the folder's name shows it on the computer.
 - A flag is one line a teammate puts in front of the person, for something to decide or look at that can wait while it works on.
   The engine keeps each open flag as a row of `personFlags`, with its chat, teammate, reply and line; it goes with its chat, its message or its teammate, and nothing keeps an ended one.

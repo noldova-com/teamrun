@@ -27,6 +27,7 @@ import { ViewPlace } from "./models/view-place";
 import { WorkDotDocument } from "./models/work-dot-document";
 import { AbilitySettingsRows } from "./services/ability-settings-rows";
 import { BackgroundTaskStoreService } from "./services/background-task-store.service";
+import { OrganizationCatalog } from "./services/organization-catalog";
 import { OrganizationFlowService } from "./services/organization-flow.service";
 import { OrganizationLayoutState } from "./services/organization-layout-state";
 import { OrganizationLayoutService } from "./services/organization-layout.service";
@@ -81,6 +82,7 @@ export class TeamRunWindowPart implements IWindowPart {
     const store = ChatStoreService.watch(context);
     PersonFlagStoreService.of(context);
     NotPutBackStoreService.of(context);
+    OrganizationCatalog.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
     OrganizationTabs.register(context, store);

@@ -182,9 +182,8 @@ export class NotPutBackServiceTests {
     const held = new HeldFolderMarks();
     const service = new NotPutBackService(host.context, host.chats, host.projects, host.events, held.marks);
     const listed: string[] = [];
-    for (const [older, newer] of [[project.id, attached], [attached, project.id]]) {
-      Assert.isDefined(older);
-      Assert.isDefined(newer);
+    for (const older of [project.id, attached]) {
+      const newer = older === attached ? project.id : attached;
       mkdirSync(folder);
       await host.notPutBack.keepAsync(older, [NotPutBackServiceTests.left("menu.html"), new FilesNotPutBack(NotPutBackServiceTests.SECOND, ["harbour.png"])]);
       const named = Date.now();

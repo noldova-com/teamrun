@@ -22,7 +22,6 @@ export class NotPutBackStoreService {
   private readonly context: IWindowPartContext;
   private readonly notices: WritableSignal<readonly NotPutBackNotice[]> = signal([]);
   private readonly releases: readonly (() => void)[];
-  private readonly started: Promise<void>;
   private reads: number = 0;
   private shown: number = 0;
 
@@ -32,7 +31,7 @@ export class NotPutBackStoreService {
       ...[EventName.NotPutBackChanged, EventName.StateInvalidated].map(t => context.onEvent(Resources.formatQualifiedName(t), () => this.read())),
       EngineResync.on(context, () => this.read())
     ];
-    this.started = this.readAsync();
+    this.read();
   }
 
   public static of(context: IWindowPartContext): NotPutBackStoreService {
@@ -42,11 +41,6 @@ export class NotPutBackStoreService {
     const store = new NotPutBackStoreService(context);
     NotPutBackStoreService.stores.set(context, store);
     return store;
-  }
-
-  public static startedAsync(context: IWindowPartContext): Promise<void> {
-    const store = NotPutBackStoreService.stores.get(context);
-    return Object.isUndefined(store) ? Promise.resolve() : store.started;
   }
 
   public static release(context: IWindowPartContext): void {

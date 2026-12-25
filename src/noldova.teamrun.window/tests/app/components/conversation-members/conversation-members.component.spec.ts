@@ -1080,12 +1080,10 @@ describe("ConversationMembersComponent", () => {
 
     it.each(organizationChats)("names no folder for $chat until the organizations are read, then the organization's in the open menu", async ({ record }) => {
       const read = new DeferredResponse();
-      const opened = create(t => listed(t, record).answer(MethodName.OrganizationList, () => read.promise));
-      await Wait.until(() => expect(store.loaded()).toBe(true));
+      await create(t => listed(t, record).answer(MethodName.OrganizationList, () => read.promise));
       await folders.openAsync();
       const pending = mainSection();
       read.resolve([withFolder(shared).toJson()]);
-      await opened;
       await Wait.until(() => expect(mainSection().length).toBe(3));
 
       expect(pending).toEqual(attach);
