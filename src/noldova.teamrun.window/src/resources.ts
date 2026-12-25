@@ -953,6 +953,7 @@ export class Resources {
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
+  public static readonly clippedWakeNote: string = "Not all of this is shown.";
   public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";

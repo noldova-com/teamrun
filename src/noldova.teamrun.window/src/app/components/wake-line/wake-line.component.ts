@@ -171,7 +171,6 @@ export class WakeLineComponent implements ICopiedLine {
     const detail = FormatterService.wakeDetailOf(this.message());
     return detail?.isPartial === true ? detail : null;
   });
-  private readonly isListCut: Signal<boolean> = computed(() => (this.cut()?.cuts.length ?? 0) > 0);
   private readonly clips: Signal<ReadonlyMap<string, ClippedNote>> = computed(() => {
     const detail = this.cut();
     if (Object.isNull(detail))
@@ -180,8 +179,13 @@ export class WakeLineComponent implements ICopiedLine {
     return new Map(detail.clips.flatMap(t => [t.valueIn(item)].filter(u => Object.isString(u))
       .map(u => [u, new ClippedNote(detail.sequence, Resources.formatOutputShown(u.length, t.length))] as const)));
   });
-  protected readonly cutReplies: Signal<ClippedNote | null> = computed(() =>
-    this.received().replies.length === 0 ? null : [...this.clips().values()][0] ?? null);
+  protected readonly otherCut: Signal<ClippedNote | null> = computed(() => {
+    const detail = this.cut();
+    const { replies } = this.received();
+    if (Object.isNull(detail) || detail.cuts.length === 0 && (replies.length === 0 || replies.some(t => !Object.isNull(this.clipOf(t.text)))))
+      return null;
+    return new ClippedNote(detail.sequence, Resources.clippedWakeNote);
+  });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
@@ -289,14 +293,18 @@ export class WakeLineComponent implements ICopiedLine {
       : rows.flatMap((t, index) => [CopiedPart.words(t.label), ...t.isOpenable && this.controls().wakeTasks().has(index) ? this.copiedTask(t) : []]);
     return [...Object.isNull(text) ? [] : [CopiedPart.block(text)],
       ...this.received().chats.map(t => CopiedPart.words(this.chatOf(t.chatId)?.title ?? Resources.wakeChatGone, Resources.copiedWordGap, this.noteOf(t))),
-      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)), ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))]]),
-      ...this.isListCut() || !Object.isNull(this.cutReplies()) ? [CopiedPart.missing] : []];
+      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)),
+        ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))], ...this.missingOf(t.text)]), ...Object.isNull(this.otherCut()) ? [] : [CopiedPart.missing]];
   }
 
   private copiedTask(row: WakeTaskRow): readonly CopiedPart[] {
     const words = !Object.isNull(row.call) ? CopiedPart.call(row.call)
       : [row.task.text].filter(t => !Object.isNull(t)).map(t => CopiedPart.markdown(this.linked(t)));
-    return Object.isNull(this.clipOf(row.task.text)) ? words : [...words, CopiedPart.missing];
+    return [...words, ...this.missingOf(row.task.text)];
+  }
+
+  private missingOf(text: string | null): readonly CopiedPart[] {
+    return Object.isNull(this.clipOf(text)) ? [] : [CopiedPart.missing];
   }
 
   protected headingOf(reply: WakeReply): string {

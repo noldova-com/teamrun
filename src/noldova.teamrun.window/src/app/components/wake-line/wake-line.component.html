@@ -84,8 +84,11 @@ LICENSE file in the root directory of this source tree.
           [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
           [references]="replyReferences()" (linkOpen)="openReplyLink($event)" (linkMenu)="replyMenu.open($event)" (fileActivate)="openReplyFile($event)" />
       }
+      @if (clipOf(reply.text); as clip) {
+        <ng-container [ngTemplateOutlet]="rest" [ngTemplateOutletContext]="{ $implicit: clip }" />
+      }
     }
-    @if (cutReplies(); as clip) {
+    @if (otherCut(); as clip) {
       <ng-container [ngTemplateOutlet]="rest" [ngTemplateOutletContext]="{ $implicit: clip }" />
     }
   </div>
