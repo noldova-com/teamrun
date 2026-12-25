@@ -64,6 +64,8 @@ It knows a database, and the `-wal`, `-shm` and `-journal` files beside it, by d
 The runtime part holds `AppDatabaseFiles`' list from before it uses its database until after it is closed: the ownership database, Noldova Desktop's, the backups' guard and each module's `.sqlite` files, open or not; `DailyBackupRepair` adds the older backup while it reads it.
 A held file is treated as one that can't be read, on every system: a picture has no size, a linked file no lines, a command's write no text, and a local model's file tool, an attachment, a page and the move of a chat's folder are refused.
 Every other file in the data directory is read as before.
+Pages asks through its host, `IPagesHost.isHeld`, and the move of a chat's folder reads one file after another without holding the runtime.
+Git's own files in a repository, the providers' session, memory and profile files, and the model files in the models folder are opened without asking, since the app or the provider names them, not a person or a teammate.
 
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
