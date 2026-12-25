@@ -704,6 +704,7 @@ On Linux the tray host owns `org.kde.StatusNotifierWatcher` and `org.freedesktop
 Each spec starts the built app from `app/` with Electron, with a data folder, a device folder and a home folder of its own, and quits it through the app's command line.
 A test may run five minutes, and the whole run 35, so a run that hangs ends well before the job's stop, which only kills the processes and names nothing.
 On Linux the fixture starts the app with `--password-store=gnome-libsecret`, so a spec that keeps a secret, such as `github-sign-in.spec.ts`, needs an unlocked keyring on its session bus.
+It also starts the app with `--open-sites-without-sandbox` there, because Playwright starts an Electron app with the engine's sandbox off, and the app opens sites only while it is on.
 A Linux machine with no desktop session of its own, such as a test machine, has none, and under `xvfb-run` alone such a spec fails with "This computer couldn't keep the sign-in" (#1108).
 Run the specs there as the end-to-end job does, on a session bus of their own with `gnome-keyring` unlocked on a new empty keyring in a temporary folder, which needs Xvfb, `xauth`, `dbus-daemon`, `gdbus` and `gnome-keyring-daemon`:
 
@@ -723,7 +724,7 @@ When a test ends, the fixture closes the app and fails the test unless the app e
 On each start it loads `tests/e2e/fixtures/crash-recorder.ts` with `-r`, which has Electron write a crash file into the test's temporary folder when one of the app's processes crashes, also at the end of its quit.
 The fixture prints and attaches what `CrashDump` reads from that file as `crashes.txt`: the error code, the place in the program, the memory address, and the places in modules on the crashed thread's stack from its stack pointer on, as a module's name and an offset.
 When the stack pointer lies outside the stack in the file, it lists that stack from its start and says that all of it may be leftovers of earlier calls.
-For a place in Electron's program, the symbols that Electron publishes with each release, such as `electron-v44.13.3-win32-x64-symbols.zip`, give the function's name.
+For a place in Electron's program, the symbols that Electron publishes with each release, such as `electron-v45.8.2-win32-x64-symbols.zip`, give the function's name.
 On Windows, the fixture's clean-up ends Electron's crash handler, which names the temporary folder, instead of waiting for it, once the app has ended.
 On macOS and Windows, Electron's crash handler keeps the app's error output open while a program the app started still runs, and Playwright waits for that output, so the fixture lets go of it 200 ms after the app has exited at the latest.
 The crash file itself is never attached and goes with the temporary folder, since it holds parts of the process's memory, on Windows and macOS its environment variables and on Windows also the computer's name, and this repository's artifacts are public ([#1753](https://github.com/noldova-com/teamrun/issues/1753)).
@@ -1055,7 +1056,7 @@ Its third-party packages keep their own licenses, which their packages carry.
 
 The app carries these third-party files, each under its own license:
 
-- `app/assets/dictionaries/en-US-10-1.bdic`, the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` beside it, built in the form the Hunspell dictionaries' `HUNSPELL-DICTIONARIES-COPYING.txt` covers: GPL 2.0, LGPL 2.1, MPL 1.1 or LGPL 3.0.
+- `app/assets/dictionaries/en-US-10-2.bdic`, the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` beside it, built in the form the Hunspell dictionaries' `HUNSPELL-DICTIONARIES-COPYING.txt` covers: GPL 2.0, LGPL 2.1, MPL 1.1 or LGPL 3.0.
 - `app/assets/licenses/third-party`, the license texts of `@xterm/addon-serialize` and `@xterm/headless` (MIT, the xterm.js authors), which the app ships and whose packages carry no license file of their own.
 
 The AI providers, Angular, Azure DevOps, Electron, GitHub, Hunspell, Linux, macOS, npm, Vitest, Windows and the other product names used here are names of their owners.
