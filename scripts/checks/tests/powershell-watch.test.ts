@@ -13,6 +13,7 @@ import { describe, it } from "node:test";
 import "@noldova/context.core";
 
 import type { IDelays } from "../../angular/interfaces/i-delays.ts";
+import type { IShellListing } from "../interfaces/i-shell-listing.ts";
 import type { IWatchTools } from "../interfaces/i-watch-tools.ts";
 import type { IWatchedShell } from "../interfaces/i-watched-shell.ts";
 import { PowershellWatch } from "../powershell-watch.ts";
@@ -29,36 +30,21 @@ class PendingDelay {
   }
 }
 
-class ShellSample {
-  public readonly name: string;
-  public readonly pid: number;
-  public readonly seconds: number;
-
-  public constructor(name: string, pid: number, seconds: number) {
-    this.name = name;
-    this.pid = pid;
-    this.seconds = seconds;
-  }
-
-  public static readingOf(shells: readonly ShellSample[]): ToolReading {
-    const names = shells.flatMap(t => ["ID Process", "Elapsed Time", "% Processor Time"].map(u => `"\\\\HOST\\Process(${t.name})\\${u}"`));
-    const values = shells.flatMap(t => [t.pid, t.seconds, 3].map(u => `"${u}"`));
-    return new ToolReading(`"(PDH-CSV 4.0)",${names.join(",")}\n"12/20/2026 19:00:00.000",${values.join(",")}\n`, true);
-  }
-}
-
 class Bench implements IWatchTools, IDelays {
   private static readonly LOOK: number = 5_000;
 
   public readonly shells: PromiseWithResolvers<boolean>[] = [];
   public readonly delays: PendingDelay[] = [];
   public readonly looks: PendingDelay[] = [];
-  public running: ToolReading = new ToolReading("", true);
+  public running: ToolReading = new ToolReading("end\n", true);
+  public listings: number = 0;
+  public listingStops: number = 0;
   public stackReads: number = 0;
   public readonly loadTimes: number[] = [];
   public readonly heldLoads: number[] = [];
   public readonly heldStacks: PromiseWithResolvers<ToolReading>[] = [];
   public holdsStacks: boolean = false;
+  public holdsListing: boolean = false;
   public stops: number = 0;
   public text: string = "";
   public time: number = 100_000;
@@ -92,8 +78,9 @@ class Bench implements IWatchTools, IDelays {
     return new ToolReading("", true);
   }
 
-  public async readShellsAsync(): Promise<ToolReading> {
-    return this.running;
+  public startListing(): IShellListing {
+    this.listings++;
+    return { pid: 5, readAsync: signal => this.holdsListing ? this.hold([], signal) : Promise.resolve(this.running), stop: () => this.listingStops++ };
   }
 
   public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -124,8 +111,12 @@ class Bench implements IWatchTools, IDelays {
     await this.settleAsync();
   }
 
-  public async lookAsync(...shells: readonly ShellSample[]): Promise<void> {
-    this.running = ShellSample.readingOf(shells);
+  public async lookAsync(...shells: readonly string[]): Promise<void> {
+    await this.lookAtAsync(new ToolReading([...shells, "end"].join("\r\n"), true));
+  }
+
+  public async lookAtAsync(reading: ToolReading): Promise<void> {
+    this.running = reading;
     this.looks.at(-1)?.waiting.resolve();
     await this.settleAsync();
   }
@@ -268,41 +259,58 @@ describe("PowershellWatch", () => {
     assert.deepEqual([bench.text.split("isn't ready after").length - 1, bench.text.split(stack).length - 1, bench.text.split("still wasn't ready").length - 1], [4, 3, 2]);
   });
 
-  it("records once each PowerShell the tests have had running for 15 s, but neither its own nor one that has just started", async () => {
+  it("records once each PowerShell the tests have had running for 15 s, but neither its own, a lasting session, one from before the tests nor one that has just started", async () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
-      const own = new ShellSample("powershell", 7, 20);
-      await bench.lookAsync(own, new ShellSample("powershell#1", 8, 14.9), new ShellSample("pwsh", 9, 16.2));
-      await bench.lookAsync(own, new ShellSample("powershell#1", 8, 20.1), new ShellSample("pwsh", 9, 21.3));
+      bench.time += 60_000;
+      const others = ["5 20000 100 command powershell.exe", "7 20000 100 command powershell.exe", "10 20000 100 session powershell.exe", "11 61000 100 command pwsh.exe"];
+      await bench.lookAsync(...others, "8 14900 250 command powershell.exe", "9 16200 250 command pwsh.exe");
+      await bench.lookAsync(...others, "8 20100 3000 command powershell.exe", "9 21300 250 command pwsh.exe");
     }, bench.output);
 
     const records = bench.text.split("\n").filter(t => t.includes("the tests started has"));
-    assert.deepEqual(records, [`::group::A pwsh the tests started has been running for 16.2 s, processor 3%, at ${Bench.at(100)} (#1385)`,
-      `::group::A powershell the tests started has been running for 20.1 s, processor 3%, at ${Bench.at(100)} (#1385)`]);
-    assert.equal(bench.text.split(stack).length - 1, 2);
+    assert.deepEqual(records, [`::group::A pwsh the tests started has been running for 16.2 s, with 0.3 s of processor time, at ${Bench.at(160)} (#1385)`,
+      `::group::A powershell the tests started has been running for 20.1 s, with 3.0 s of processor time, at ${Bench.at(160)} (#1385)`]);
+    assert.deepEqual([bench.text.split(stack).length - 1, bench.listings, bench.listingStops], [2, 1, 1]);
   });
 
-  it("records a later PowerShell with an ended one's number, and takes none for ended when the reading failed", async () => {
+  it("records a later PowerShell with an ended one's number", async () => {
     const bench = new Bench();
-    const shell = new ShellSample("pwsh", 9, 16);
     await bench.create().watchAsync(async () => {
-      await bench.lookAsync(shell);
-      bench.running = new ToolReading("", false);
-      bench.looks.at(-1)?.waiting.resolve();
-      await bench.settleAsync();
-      await bench.lookAsync(shell);
+      bench.time += 60_000;
+      await bench.lookAsync("9 16000 250 command pwsh.exe");
+      await bench.lookAsync("9 21000 250 command pwsh.exe");
       assert.equal(bench.stackReads, 1);
       await bench.lookAsync();
-      await bench.lookAsync(shell);
+      await bench.lookAsync("9 16000 250 command pwsh.exe");
     }, bench.output);
 
     assert.equal(bench.stackReads, 2);
   });
 
+  it("says when Windows didn't list the PowerShells, starts a new listing then, and is quiet when the tests ended first", async () => {
+    const bench = new Bench();
+    await bench.create().watchAsync(async () => {
+      await bench.lookAtAsync(new ToolReading("", false, true));
+      await bench.lookAtAsync(new ToolReading("", false));
+      await bench.lookAsync();
+    }, bench.output);
+    const stopped = new Bench();
+    await stopped.create().watchAsync(async () => {
+      stopped.holdsListing = true;
+      await stopped.lookAsync();
+    }, stopped.output);
+
+    assert.deepEqual(bench.text.split("\n").filter(t => t.startsWith("Windows")), [`Windows didn't list the running PowerShells within 10 s, at ${Bench.at(100)} (#1385)`,
+      `Windows didn't list the running PowerShells, at ${Bench.at(100)} (#1385)`]);
+    assert.deepEqual([bench.listings, bench.listingStops, stopped.listings, stopped.listingStops, stopped.text.includes("Windows didn't")], [3, 3, 1, 1, false]);
+  });
+
   it("reads the stacks of four of the tests' PowerShells, names up to 40, and then looks no more", async () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
-      await bench.lookAsync(...Array.from({ length: 40 }, (_, index) => new ShellSample(`pwsh#${index}`, 100 + index, 20)));
+      bench.time += 60_000;
+      await bench.lookAsync(...Array.from({ length: 40 }, (_, index) => `${100 + index} 20000 100 command pwsh.exe`));
     }, bench.output);
 
     assert.deepEqual([bench.stackReads, bench.text.split("the tests started has").length - 1, bench.looks.length], [4, 40, 1]);

@@ -9,40 +9,27 @@
 import "@noldova/context.core";
 
 export class RunningShell {
-  private static readonly COUNTER: RegExp = /\\Process\(((?:powershell|pwsh)(?:#\d+)?)\)\\(ID Process|Elapsed Time|% Processor Time)$/iu;
-  private static readonly ID: string = "ID Process";
-  private static readonly AGE: string = "Elapsed Time";
-  private static readonly PROCESSOR: string = "% Processor Time";
+  private static readonly LINE: RegExp = /^(\d+) (\d+) (\d+) (session|command) (powershell|pwsh)\.exe$/iu;
+  private static readonly SESSION: string = "session";
 
   public readonly name: string;
   public readonly pid: number;
   public readonly seconds: number;
-  public readonly processor: number | null;
+  public readonly processorSeconds: number;
+  public readonly isSession: boolean;
 
-  public constructor(name: string, pid: number, seconds: number, processor: number | null) {
+  public constructor(name: string, pid: number, seconds: number, processorSeconds: number, isSession: boolean) {
     this.name = name;
     this.pid = pid;
     this.seconds = seconds;
-    this.processor = processor;
+    this.processorSeconds = processorSeconds;
+    this.isSession = isSession;
   }
 
   public static listOf(text: string): readonly RunningShell[] {
-    const [names, values] = text.split(/\r?\n/u).filter(t => t.startsWith("\"")).map(t => t.slice(1, -1).split("\",\""));
-    const counters = new Map<string, Map<string, number>>();
-    for (const [index, name] of (names ?? []).entries()) {
-      const [, instance, counter] = RunningShell.COUNTER.exec(name) ?? [];
-      const raw = values?.[index]?.trim() ?? "";
-      const value = Number(raw);
-      if (Object.isUndefined(instance) || Object.isUndefined(counter) || raw.length === 0 || !Number.isFinite(value) || value < 0)
-        continue;
-      const read = counters.get(instance) ?? new Map<string, number>();
-      counters.set(instance, read.set(counter, value));
-    }
-    return [...counters].flatMap(([instance, read]) => {
-      const pid = read.get(RunningShell.ID);
-      const seconds = read.get(RunningShell.AGE);
-      return Object.isUndefined(pid) || Object.isUndefined(seconds) || pid === 0 ? []
-        : [new RunningShell(instance.split("#")[0], pid, seconds, read.get(RunningShell.PROCESSOR) ?? null)];
+    return text.split(/\r?\n/u).flatMap(line => {
+      const [, pid, age, processor, kind, name] = RunningShell.LINE.exec(line) ?? [];
+      return Object.isUndefined(name) ? [] : [new RunningShell(name.toLowerCase(), Number(pid), Number(age) / 1000, Number(processor) / 1000, kind === RunningShell.SESSION)];
     });
   }
 }

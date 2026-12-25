@@ -11,6 +11,7 @@ import type { Writable } from "node:stream";
 import "@noldova/context.core";
 
 import type { IDelays } from "../angular/interfaces/i-delays.ts";
+import type { IShellListing } from "./interfaces/i-shell-listing.ts";
 import type { IWatchTools } from "./interfaces/i-watch-tools.ts";
 import { RunningShell } from "./running-shell.ts";
 import { WatchText } from "./watch-text.ts";
@@ -33,15 +34,37 @@ export class TestShellWatch {
     this.now = now;
   }
 
-  public async followAsync(output: Writable, own: ReadonlySet<number>, signal: AbortSignal): Promise<void> {
+  public async followAsync(output: Writable, own: Set<number>, signal: AbortSignal): Promise<void> {
+    const testsStarted = this.now();
     while (!signal.aborted && this.count < TestShellWatch.RECORDS) {
+      const listing = this.tools.startListing();
+      if (!Object.isUndefined(listing.pid))
+        own.add(listing.pid);
+      try {
+        await this.readAsync(listing, testsStarted, output, own, signal);
+      }
+      finally {
+        listing.stop();
+      }
+    }
+  }
+
+  private async readAsync(listing: IShellListing, testsStarted: number, output: Writable, own: ReadonlySet<number>, signal: AbortSignal): Promise<void> {
+    while (this.count < TestShellWatch.RECORDS) {
       await this.delays.delayAsync(TestShellWatch.INTERVAL_MILLISECONDS, signal).catch(() => undefined);
       if (signal.aborted)
         return;
-      const reading = await this.tools.readShellsAsync(signal);
-      const running = RunningShell.listOf(reading.text).filter(t => !own.has(t.pid) && t.seconds >= TestShellWatch.LIMIT_SECONDS);
-      if (reading.isRead)
-        this.forgetEnded(running);
+      const reading = await listing.readAsync(signal);
+      if (reading.isStopped)
+        return;
+      if (!reading.isRead) {
+        this.count++;
+        output.write(`Windows didn't list the running PowerShells${reading.isTimedOut ? " within 10 s" : ""}, at ${new Date(this.now()).toISOString()} (#1385)\n`);
+        return;
+      }
+      const elapsed = (this.now() - testsStarted) / 1000;
+      const running = RunningShell.listOf(reading.text).filter(t => !own.has(t.pid) && !t.isSession && t.seconds >= TestShellWatch.LIMIT_SECONDS && t.seconds < elapsed);
+      this.forgetEnded(running);
       for (const shell of running.filter(t => !this.recorded.has(t.pid)))
         await this.recordAsync(shell, output, signal);
     }
@@ -55,8 +78,7 @@ export class TestShellWatch {
   private async recordAsync(shell: RunningShell, output: Writable, signal: AbortSignal): Promise<void> {
     this.recorded.add(shell.pid);
     this.count++;
-    const processor = Object.isNull(shell.processor) ? "not read" : `${shell.processor.toFixed(0)}%`;
-    const title = `A ${shell.name} the tests started has been running for ${shell.seconds.toFixed(1)} s, processor ${processor}, at ${new Date(this.now()).toISOString()} (#1385)`;
+    const title = `A ${shell.name} the tests started has been running for ${shell.seconds.toFixed(1)} s, with ${shell.processorSeconds.toFixed(1)} s of processor time, at ${new Date(this.now()).toISOString()} (#1385)`;
     const lines = this.count > TestShellWatch.STACKS ? [] : WatchText.stackLinesOf(await this.tools.readStacksAsync(shell.pid, signal));
     output.write(WatchText.groupOf(title, lines));
   }
