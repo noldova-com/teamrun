@@ -8,6 +8,7 @@
 
 import { realpathSync, statSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { SavedImageFile } from "@noldova/teamrun.providers";
 
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
@@ -69,5 +70,21 @@ export class SavedImageFileTests {
     Assert.isNull(missing);
     Assert.isNull(failed);
     Assert.areEqual("An image a provider saved couldn't be read: Error ENOENT|An image a provider saved couldn't be read: RangeError", log.lines.join("|"));
+  }
+
+  @TestMethod
+  public leavesADatabaseTheAppHoldsOpenUnreadWithALogLine(): void {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("icon.png");
+    writeFileSync(path, SavedImageFileTests.PNG);
+    const log = new RecordingLog();
+    const held = new HeldDatabases(() => [path]);
+
+    const during = SavedImageFile.read(path, realpathSync(path), () => true, log);
+    held[Symbol.dispose]();
+
+    Assert.isNull(during);
+    Assert.areEqual("An image a provider saved couldn't be read: HeldDatabaseException", log.lines.join("|"));
+    Assert.areEqual(path, SavedImageFile.read(path, realpathSync(path), () => true, log)?.path);
   }
 }

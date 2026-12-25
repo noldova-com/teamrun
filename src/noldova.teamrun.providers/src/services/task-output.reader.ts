@@ -9,6 +9,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
 import "@noldova/context.core";
+import { HeldDatabases } from "@noldova/teamrun.core";
 
 import { Resources } from "../resources.js";
 import { CommandOutputDecoder } from "./command-output-decoder.js";
@@ -17,6 +18,7 @@ export class TaskOutputReader {
   public static readTail(path: string, maximumBytes: number = Resources.maximumTaskOutputBytes): string {
     let descriptor: number | null = null;
     try {
+      HeldDatabases.refuse(path);
       descriptor = openSync(path, Resources.readFlag);
       const size = fstatSync(descriptor).size;
       const length = Math.min(size, maximumBytes);

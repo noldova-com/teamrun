@@ -58,6 +58,15 @@ While the log starts over, new changes wait for it in the connection's turn, and
 A read in a transaction, such as a page of a chat's messages, waits for it too, since it may first write a running reply whole; a single read, such as the list of chats, doesn't wait.
 A write to the log that itself blocks still holds the runtime.
 
+On Linux and macOS, a process that closes any open file of a database loses every lock it holds on it, SQLite's included.
+So nothing in the runtime opens one of the app's databases by its path: what reads or writes a path that a person, a teammate, a provider or a program chose asks Core's `HeldDatabases` first.
+It knows a database, and the `-wal`, `-shm` and `-journal` files beside it, by device and file number, so a link to one counts too.
+The runtime part holds `AppDatabaseFiles`' list from before it uses its database until after it is closed: the ownership database, Noldova Desktop's, the backups' guard and each module's `.sqlite` files, open or not; `DailyBackupRepair` adds the older backup while it reads it.
+A held file is treated as one that can't be read, on every system: a picture has no size, a linked file no lines, a command's write no text, and a local model's file tool, an attachment, a page and the move of a chat's folder are refused.
+Every other file in the data directory is read as before.
+Pages asks through its host, `IPagesHost.isHeld`, and the move of a chat's folder reads one file after another without holding the runtime.
+Git's own files in a repository, the providers' session, memory and profile files, and the model files in the models folder are opened without asking, since the app or the provider names them, not a person or a teammate.
+
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
 The build copies every declarations file in a package's `src/api/` beside its compiled entries, so the testing entry needs only its export and its place in `files` in Core's `package.json`.
@@ -817,6 +826,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An entry opened on a line of work loads the cut words it shows the same way, a thought, a text, a sent or received message, what woke a teammate, and an opened file's change, and is drawn and copied from the loaded message through `WorkLines.loadedOf`; under its words, and under an opened thought among its steps, the same line says how much shows and offers Retry.
   Under an entry's files, one line says that the rest of an opened file's change is loading, or that it couldn't be loaded, with Retry, also while the reply's earlier steps are unread; a step's card says it of its own output.
   Copy on a reply or a person's message whose text is cut gives the kit's `copySource`, which loads the rest first and copies the whole text, or copies nothing and says it couldn't copy when the load fails, so nothing is copied cut either.
+  What woke a teammate loads its rest the same way when it is opened in the reply's own row or on a row of its own, with the line under each cut text, or under all of it when the list itself is cut; a load that failed starts again only with Retry, and a copy is refused while a text that is open, or the list, is held in part.
   `ClippedContentService` is one per window part, found by the part's context like `ChatStoreService`, since Noldova Desktop provides the context only in each part's own injector; a service provided in the root can't reach it.
   A failed load marks its value before it writes the log line, so Retry shows even when the line can't be written.
   A load cut off because the runtime went away, or refused because it prepares an update, is read again by itself once the window has the runtime back (`TeamRunWindowPart.reconnectAsync`); any other failed one waits for Retry or for new clips.
@@ -1579,6 +1589,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The organizations, whose folder a chat of theirs works in, are read from activation too, so all of it is asked for before any chat's messages, and the lines normally stand in the chat's first frame.
   Opening a chat never waits for these reads: when one is answered late, the messages show and the line comes in after them.
   A click on the folder's name shows it on the computer.
+  The files' names are in the tooltip of the words before it, which are a Tab stop of their own while there are names, so the keyboard reaches them too.
 - A flag is one line a teammate puts in front of the person, for something to decide or look at that can wait while it works on.
   The engine keeps each open flag as a row of `personFlags`, with its chat, teammate, reply and line; it goes with its chat, its message or its teammate, and nothing keeps an ended one.
   Only a running turn raises or removes one, named by its sender token (`PersonFlagAdd`, `PersonFlagRemove`), and only its own; the person ends any with `PersonFlagDone`.
@@ -3827,6 +3838,9 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Each card offers Allow in this chat instead of Allow once, and an allowing is answered `AllowedAlways`, which Noldova Desktop remembers for the session's scope, the chat and its teammate, so the teammate's later sessions take the screen, and its later inputs in that app run, from the grant without asking; a request in another chat asks again.
   An unrestricted mode never allows either by itself, so a remembered grant always comes from the person: a grant from the mode would outlive the mode, and for an app the base refuses `AllowedOnce`, which its request doesn't offer.
   The screen's request is of high risk, so it always waits for the person, as does system keys', `computer-use.systemKeys`, which offers Allow once.
+  The card of one app's request says its details in plain words, as rows of a label and its value (`AppRequest`, drawn by `nol-teamrun-app-request` in the kit card's details slot): App, Program, From, What it can do and Reason, where a long value wraps beside its label, and a warning set apart under them.
+  "From" is the publisher computer use names, "App Store" for an app its store signed, "Microsoft Store" for a program without a signature in a package that store installed, and "unknown" where computer use can't confirm a publisher, such as for an app nobody signed or a signature it couldn't read; computer use leaves it out only for the system's own apps, so the card then has no such row.
+  A request that lacks one of the details the rows need, or that holds a detail whose value is hidden, shows every detail as `label: value` instead, so the card never leaves out something the person should know, and a label or value these words don't cover shows as computer use sent it.
 - A module that labels its options, as the Browser does from Noldova Desktop 0.0.67, gets them on its card: its Allow always label, such as `Allow for this chat` or `Allow this site for the workspace`, between Allow once and Deny, answered `AllowedAlways`, which the base remembers as the module says; and its Take over label, `I'll type it myself`, after Deny, answered `TakenOver`, on which the module puts the person in the field and fails the call as denied.
   A label shows only when the request offers its option, and Allow always only with a label, so another module's request that offers it alone is still denied without asking.
   Both show their own label once decided, and a take-over reads as a denial on the approval.
@@ -3837,7 +3851,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   The page reads the list as it opens and again after each revoke, so a grant allowed or dropped elsewhere meanwhile shows when the page opens again; its Revoke buttons wait while a revoke runs, and a revoked row goes at once, so a second click never revokes the same grant twice.
   Deleting a chat, or forgetting its project, revokes the chat's grants with it, for every teammate, as it stops the chat's tasks, since the chat's id is never used again; a grant whose chat Core no longer has otherwise, such as one whose chat was deleted by an earlier version, is listed as "Deleted chat" until it is revoked.
   The deletion tells the windows and releases the chat's folder without waiting for those revokes' save, and answers once it has ended, in the same way.
-  Each app shows the name computer use gives it and its icon, at the kit's icon size beside the name, through computer use's apps service, `computer-use.apps`, from computer use 0.0.12, the version `module.json` names.
+  Each app shows the name computer use gives it and its icon, at the kit's icon size beside the name, through computer use's apps service, `computer-use.apps`, which the version `module.json` names has.
   Computer use caches no description and describes one app at a time, bounding each at 5 seconds, so TeamRun's grants service keeps each identity's description it finds for `Resources.appDescriptionLifetime`, 10 minutes, while the runtime part is active.
   It keeps no answer that an app has none, which the runtime part also gives while computer use is off, so an app is named at the first listing after computer use starts.
   A listing shows the kept descriptions at once and asks only for the apps with none kept or one past that lifetime, all at the same time, so an app that changes its name or icon shows the change within 10 minutes.

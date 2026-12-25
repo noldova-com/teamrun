@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
+  HeldDatabases, type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
   TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, MessageAttachment, Provider, ProviderMode, ReplyAction, RequestedSettings, SenderEnvironment, SharedMcpHeader,
@@ -879,6 +879,18 @@ export class AcpAdapterTests {
       Assert.areEqual(links ? JSON.stringify({ type: "resource_link", uri: pathToFileURL(notes).href, name: "notes.txt", mimeType: "text/plain", size: 13 })
         : undefined, Object.isUndefined(parts[2]) ? undefined : JSON.stringify(parts[2]));
     }
+  }
+
+  @TestMethod
+  public async sendsNoImageThatIsADatabaseTheAppHoldsOpen(): Promise<void> {
+    await using host = new GrokTestHost();
+    const image = host.directory.resolve("image.png");
+    writeFileSync(image, "fixture-image");
+    const request = new TurnRequest(null, host.directory.path, "files", new RequestedSettings("fake-acp", null, null), null,
+      [new MessageAttachment("image.png", "image/png", 13, image)]);
+    using _ = new HeldDatabases(() => [image]);
+
+    AcpAdapterTests.failed(await AcpAdapterTests.run(AcpAdapterTests.adapter(host, [model], resumable), request), CoreResources.heldDatabaseRefused);
   }
 
   @TestMethod

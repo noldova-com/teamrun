@@ -9,7 +9,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import "@noldova/context.core";
-import { Resources as CoreResources, type ILog } from "@noldova/teamrun.core";
+import { HeldDatabases, Resources as CoreResources, type ILog } from "@noldova/teamrun.core";
 
 import { SavedImage } from "../models/saved-image.js";
 import { Resources } from "../resources.js";
@@ -36,6 +36,7 @@ export class SavedImageFile {
       const found = statSync(target);
       if (!found.isFile())
         return null;
+      HeldDatabases.refuse(target);
       const file = openSync(target, SavedImageFile.openFlags);
       try {
         const opened = fstatSync(file);

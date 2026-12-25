@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { LinkedFile } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 
 export class LinkedFileHead {
   public static async readAsync(path: string, within: string): Promise<LinkedFile | null> {
@@ -39,6 +40,8 @@ export class LinkedFileHead {
   }
 
   private static async headOfAsync(path: string): Promise<Uint8Array> {
+    if (await HeldDatabases.includesAsync(path))
+      return new Uint8Array();
     const file = await open(path, "r");
     try {
       const head = new Uint8Array(Resources.maximumLinkedFileBytes);

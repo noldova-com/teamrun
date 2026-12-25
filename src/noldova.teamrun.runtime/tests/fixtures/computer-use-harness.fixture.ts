@@ -7,6 +7,7 @@
  */
 
 import {
+  AppDescription,
   AppIdentity,
   AppInfo,
   DesktopRect,
@@ -87,7 +88,11 @@ export class ComputerUseHarness {
   }
 
   public static backend(foreground: WindowInfo | null = null): IOperatingSystemBackend {
-    const apps: IAppBackend = { listAppsAsync: () => Promise.resolve([ComputerUseHarness.NOTES]), describeAppAsync: () => Promise.resolve(null) };
+    const { identity, name, publisher } = ComputerUseHarness.NOTES;
+    const apps: IAppBackend = {
+      listAppsAsync: () => Promise.resolve([ComputerUseHarness.NOTES]),
+      describeAppAsync: () => Promise.resolve(new AppDescription(identity, name, publisher, null))
+    };
     const physicalInput: IPhysicalInputMonitor = {
       heartbeatIntervalMs: 60_000,
       startAsync: () => Promise.resolve(),

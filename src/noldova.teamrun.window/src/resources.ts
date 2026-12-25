@@ -956,6 +956,7 @@ export class Resources {
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
+  public static readonly clippedWakeNote: string = "Not all of this is shown.";
   public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
@@ -1511,6 +1512,23 @@ export class Resources {
   public static readonly browserThePage: string = "the page";
   public static readonly browserDeniedNote: string = "you denied it";
   public static readonly permissionDetailLines: number = 12;
+  public static readonly controlAppAction: string = "computer-use.controlApp";
+  public static readonly appRequestIdentityLabel: string = "identity";
+  public static readonly appRequestReasonLabel: string = "reason";
+  public static readonly appRequestWarningLabel: string = "warning";
+  public static readonly appRequestNeededLabels: readonly string[] = ["app", Resources.appRequestIdentityLabel, "tier", Resources.appRequestReasonLabel];
+  public static readonly appRequestLabels: ReadonlyMap<string, string> = new Map([
+    ["app", "App"],
+    [Resources.appRequestIdentityLabel, "Program"],
+    ["publisher", "From"],
+    ["tier", "What it can do"],
+    [Resources.appRequestReasonLabel, "Reason"]
+  ]);
+  public static readonly appRequestValues: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+    ["publisher", new Map([["none", "unknown"]])],
+    ["tier", new Map([["ViewOnly", "See it only"], ["ClickOnly", "Click and scroll only"], ["Full", "Click, type and use keys"]])]
+  ]);
+  public static readonly appRequestWarningIcon: IconName = "warning";
   public static readonly browserLowRisk: string = "Low";
   public static readonly browserLowRiskNote: string = "low risk, allowed";
   public static readonly browserAllowedEarlierNote: string = "allowed earlier";

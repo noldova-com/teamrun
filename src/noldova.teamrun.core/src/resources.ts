@@ -409,6 +409,8 @@ export class Resources {
   public static readonly messageIdColumn: string = "messageId";
   public static readonly mayPushColumn: string = "mayPush";
   public static readonly missingPathCodes: readonly string[] = ["ENOENT", "ENOTDIR"];
+  public static readonly databaseFileSuffixes: readonly string[] = [String.empty, "-wal", "-shm", "-journal"];
+  public static readonly heldDatabaseRefused: string = "The file is one of the app's own databases, so TeamRun doesn't open it.";
   public static readonly remoteLogsPath: string = "logs/refs/remotes";
   public static readonly remoteRefsPath: string = "refs/remotes";
   public static readonly gitCommonFolderFileName: string = "commondir";
