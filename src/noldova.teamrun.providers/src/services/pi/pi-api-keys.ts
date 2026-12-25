@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import { type IProviderApiKeys, type ISecretWait, SecretWaitStoppedException } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
@@ -39,7 +39,7 @@ export class PiApiKeys {
     this.marker = Resources.formatPiKeyMarker(join(folder, Resources.apiKeyFolderPrefix));
   }
 
-  public async holdAsync(provider: Provider | null): Promise<PiKeyHold | null> {
+  public async holdAsync(provider: Provider | null, wait: ISecretWait | null = null): Promise<PiKeyHold | null> {
     const apiKeys = this.apiKeys;
     if (Object.isNull(provider) || Object.isNull(apiKeys))
       return null;
@@ -49,20 +49,28 @@ export class PiApiKeys {
     const held = this.holds.get(key);
     if (!Object.isUndefined(held)) {
       held.count += 1;
-      await held.ready;
+      await this.readyAsync(held, wait);
       return held;
     }
     const hold = new PiKeyHold(key, provider, this.setUpAsync(provider, apiKeys, key));
     this.holds.set(key, hold);
-    try {
-      await hold.ready;
-    }
-    catch (error) {
+    void hold.ready.catch(() => {
       if (this.holds.get(key) === hold)
         this.holds.delete(key);
+    });
+    await this.readyAsync(hold, wait);
+    return hold;
+  }
+
+  private async readyAsync(hold: PiKeyHold, wait: ISecretWait | null): Promise<void> {
+    try {
+      await (wait?.awaitAsync(hold.ready) ?? hold.ready);
+    }
+    catch (error) {
+      if (error instanceof SecretWaitStoppedException)
+        void Promise.allSettled([this.releaseAsync(hold)]);
       throw error;
     }
-    return hold;
   }
 
   public async releaseAsync(hold: PiKeyHold | null | undefined): Promise<void> {

@@ -1899,6 +1899,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         item.hop, item.turns, report), (source, prompts) => this.reminders.refusesAsync(source, prompts, this.timer.now(),
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
+    run.timeWith(this.timer);
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.countUses(this.registry.uses);
@@ -1993,11 +1994,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private static ignore(): void { }
 
-  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+  private async sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
     : Promise<SharedMcpSelection> {
     const consent = new ChatAccountConsent(chatId, this.chats, run, this.gitHubAccountAsks, signal);
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent)
-      ?? Promise.resolve(SharedMcpSelection.none);
+    const selection = await this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent, run.secretWaitOn(signal));
+    return Object.isUndefined(selection) || signal.aborted ? SharedMcpSelection.none : selection;
   }
 
   private releaseWake(item: ReplyWork): void {

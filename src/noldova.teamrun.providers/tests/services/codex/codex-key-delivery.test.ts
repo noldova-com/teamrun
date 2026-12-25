@@ -10,6 +10,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AuthStatus, Provider } from "@noldova/teamrun.protocol";
 import { CodexKeyDelivery, ProviderStoppedException, Resources, SignInException } from "@noldova/teamrun.providers";
 
+import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 
 @TestClass
@@ -156,6 +157,31 @@ export class CodexKeyDeliveryTests {
 
     Assert.areEqual(1, readsWhileHeld);
     Assert.areEqual(2, keys.currentReads);
+  }
+
+  @TestMethod
+  public async watchesTheReadForEveryTicketOfAKeyedStartAndForOneThatJoinsWhileItLastsAsync(): Promise<void> {
+    const keys = new NamedApiKeys();
+    const keyed = CodexKeyDeliveryTests.createProvider().withApiKey("k1");
+    const delivery = new CodexKeyDelivery(keys);
+    const held = Promise.withResolvers<void>();
+    keys.beforeRead = (): Promise<void> => held.promise;
+    const first = new HeldSecretWait();
+    const joining = new HeldSecretWait();
+    const late = new HeldSecretWait();
+    const start = delivery.startOf(delivery.ticketOf(keyed, null, first.wait), keyed);
+
+    const reading = delivery.readAsync(start);
+    start.join(delivery.ticketOf(keyed, null, joining.wait));
+    start.join(delivery.ticketOf(keyed));
+    await first.tellAsync();
+    await joining.tellAsync();
+    held.resolve();
+    await reading;
+    start.join(delivery.ticketOf(keyed, null, late.wait));
+
+    Assert.areEqual("1 1 0", [first.told.length, joining.told.length, late.pending].join(" "));
+    Assert.isNull(delivery.ticketOf(CodexKeyDeliveryTests.createProvider(), null, first.wait).wait);
   }
 
   private static createProvider(id: string = "acc-1"): Provider {

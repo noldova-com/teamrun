@@ -14,8 +14,9 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type IProviderApiKeys, type ITimer, type ITurnListener, NodeTimer, ProfileSearch,
-  SharedMcpRefusal, SignInCheck, type IProviderKindInstallation, SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
+import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type IProviderApiKeys, type ISecretWait, type ITimer, type ITurnListener, NodeTimer,
+  ProfileSearch, SharedMcpRefusal, SignInCheck, type IProviderKindInstallation, SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome,
+  type TurnRequest, TurnResult,
   TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type InstructionKey, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
   ProviderMode, ProviderModel, ProviderModelList, ProviderProfile, type ProviderSignInCommand, ReplyAction, type RequestedSettings,
@@ -218,7 +219,8 @@ export class PiAdapter implements IProviderAdapter {
           request.isolated
           ? [Resources.piNoSessionArgument, Resources.piNoToolsArgument, Resources.piNoExtensionsArgument,
             ...Resources.piBuiltInProviderExtensions.flatMap(t => [Resources.piExtensionArgument, t]), ...Resources.piSetupOffArguments]
-          : [Resources.piExtensionArgument, this.writeExtension(), ...Object.isNull(resume) ? [] : [Resources.piSessionArgument, resume]], request.workingDirectory);
+          : [Resources.piExtensionArgument, this.writeExtension(), ...Object.isNull(resume) ? [] : [Resources.piSessionArgument, resume]], request.workingDirectory,
+          listener.secretWait ?? null);
       }
       catch (error) {
         served?.revoke();
@@ -443,12 +445,12 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private async openAsync(provider: Provider | null, mode: string | null, environment: Readonly<Record<string, string>> | null, args: readonly string[],
-    directory: string | null = null): Promise<PiRpcClient> {
+    directory: string | null = null, wait: ISecretWait | null = null): Promise<PiRpcClient> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
     const releases = this.releaseCountOf(provider);
-    const hold = this.stopped ? null : await this.keys.holdAsync(provider);
+    const hold = this.stopped ? null : await this.keys.holdAsync(provider, wait);
     if (this.stopped)
       throw new ProviderStoppedException(Resources.piStopped);
     if (this.releaseCountOf(provider) !== releases) {

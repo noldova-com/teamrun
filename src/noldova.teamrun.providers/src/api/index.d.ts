@@ -30,6 +30,7 @@ import type {
   IProviderApiKeys,
   IProviderKindInstallation,
   IProviderTool,
+  ISecretWait,
   ISharedMcpSecrets,
   ISignInListener,
   ITimer,
@@ -10409,6 +10410,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    */
   public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
+  public get secretWait(): ISecretWait | null;
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   public onThinking(): void;
@@ -10505,9 +10507,10 @@ export declare class ClaudeKeyHandoffs {
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
+   * @param wait Waits for the keys on a turn's behalf; `null` by default.
    * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
    */
-  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
+  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv, wait?: ISecretWait | null): Promise<ClaudeKeyHandoff>;
 
   /**
    * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
@@ -10516,7 +10519,7 @@ export declare class ClaudeKeyHandoffs {
    * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
    * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMasksAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null, wait?: ISecretWait | null): Promise<void>;
 
   /**
    * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
@@ -10524,7 +10527,7 @@ export declare class ClaudeKeyHandoffs {
    * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
    * Any other failure is thrown as it is.
    */
-  public keepStoredMasksAsync(): Promise<void>;
+  public keepStoredMasksAsync(wait?: ISecretWait | null): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -15913,11 +15916,12 @@ export declare class PiApiKeys {
   /**
    * Counts one more process for the provider's key and, for its first, writes the entry, or removes TeamRun's entries when it has no key.
    * @param provider The provider, or `null` for Pi's own default profile, which takes no key.
+   * @param wait Waits for the key on a turn's behalf, and gives the hold back when the turn is stopped; `null` by default.
    * @returns The hold to release, or `null` when there's nothing to hold.
    * @throws SignInException when the person's own sign-in for the key's vendor is in the profile; ProviderStoppedException when the provider's
    * live row no longer has that key, or after `closeAsync`; a failed key read or lock throws as well.
    */
-  public holdAsync(provider: Provider | null): Promise<PiKeyHold | null>;
+  public holdAsync(provider: Provider | null, wait?: ISecretWait | null): Promise<PiKeyHold | null>;
 
   /**
    * Counts one process fewer and, after the last, removes the entry when it's still TeamRun's and revokes the grant; does nothing more for a
@@ -19979,7 +19983,9 @@ export declare class CodexKeyTicket {
   /** The provider's release count in `CodexKeyDelivery` when the ticket was taken. */
   public readonly generation: number;
   public readonly signal: AbortSignal | null;
-  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null);
+  /** Says that the caller waits for the key, or `null` when nobody watches it. */
+  public readonly wait: ISecretWait | null;
+  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null, wait?: ISecretWait | null);
   /** Whether the caller's signal was aborted, so it no longer waits for the start. */
   public get isWithdrawn(): boolean;
 }
@@ -20005,8 +20011,10 @@ export declare class CodexKeyStart {
   public get hasAllExited(): boolean;
   /** Whether the start was ended, so that it launches nothing more. */
   public get isEnded(): boolean;
-  /** Adds a caller that reuses the start. */
+  /** Adds a caller that reuses the start, which says that it waits for the key when the start is reading it. */
   public join(ticket: CodexKeyTicket): void;
+  /** Waits for a read of the key, while each caller says what it waits for. */
+  public followAsync(reading: Promise<void>): Promise<void>;
   /** Adds an app-server the start launches. */
   public add(client: AppServerClient): void;
   /** Waits until every app-server the start has launched so far has exited. */
@@ -20024,8 +20032,8 @@ export declare class CodexKeyDelivery {
   public constructor(apiKeys: IProviderApiKeys | null);
   /** Whether the provider runs on an API key: it has one and no server address. */
   public static isKeyed(provider: Provider | null): boolean;
-  /** A ticket at the provider's current generation. */
-  public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
+  /** A ticket at the provider's current generation, which keeps the caller's wait only for a provider that runs on an API key. */
+  public ticketOf(provider: Provider | null, signal?: AbortSignal | null, wait?: ISecretWait | null): CodexKeyTicket;
   public startOf(ticket: CodexKeyTicket, provider: Provider | null, isTrial?: boolean): CodexKeyStart;
   /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
   public check(ticket: CodexKeyTicket): void;

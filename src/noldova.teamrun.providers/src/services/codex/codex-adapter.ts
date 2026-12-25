@@ -20,6 +20,7 @@ import {
   type IProviderApiKeys,
   type IProviderKindInstallation,
   type ISignInListener,
+  type ISecretWait,
   type ITimer,
   type ITurnListener,
   NodeTimer,
@@ -399,7 +400,7 @@ export class CodexAdapter implements IProviderAdapter {
       return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)
       return this.runThreadCommand(asked, command, listener, signal);
-    const ticket = this.delivery.ticketOf(asked.provider, signal);
+    const ticket = this.delivery.ticketOf(asked.provider, signal, listener.secretWait ?? null);
     let request: TurnRequest;
     try {
       this.delivery.check(ticket);
@@ -422,7 +423,7 @@ export class CodexAdapter implements IProviderAdapter {
       if (!Object.isNull(check) && !await CodexAdapter.waitUnlessAborted(check, signal))
         return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
       connecting = this.connect(request.provider, ticket);
-      client = await connecting;
+      client = await (ticket.wait?.untilStoppedAsync(connecting) ?? connecting);
     }
     catch (error) {
       return signal.aborted ? CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId) : CodexAdapter.failUnsent(request, error, null);
@@ -561,7 +562,7 @@ export class CodexAdapter implements IProviderAdapter {
       return CodexAdapter.noteOnlyAsync(listener, Resources.formatCodexCommandNeedsSession(command.shown), null);
     if (command.name === Resources.codexRenameCommand && command.argument.length === 0)
       return CodexAdapter.noteOnlyAsync(listener, Resources.codexRenameNeedsName, threadId);
-    const ticket = this.delivery.ticketOf(request.provider, signal);
+    const ticket = this.delivery.ticketOf(request.provider, signal, listener.secretWait ?? null);
     let nativeSessionId: string;
     try {
       nativeSessionId = await this.useClient(request.provider, async client => {
@@ -578,7 +579,7 @@ export class CodexAdapter implements IProviderAdapter {
         finally {
           release();
         }
-      }, signal);
+      }, signal, listener.secretWait ?? null);
     }
     catch (error) {
       return signal.aborted ? CodexAdapter.stoppedCommand(threadId) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
@@ -1557,8 +1558,9 @@ export class CodexAdapter implements IProviderAdapter {
         .catch(() => undefined);
   }
 
-  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>, signal: AbortSignal | null = null): Promise<T> {
-    const ticket = this.delivery.ticketOf(provider, signal);
+  private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>, signal: AbortSignal | null = null,
+    wait: ISecretWait | null = null): Promise<T> {
+    const ticket = this.delivery.ticketOf(provider, signal, wait);
     try {
       this.delivery.check(ticket);
       const check = this.checkCurrent(provider, ticket);
@@ -1566,7 +1568,8 @@ export class CodexAdapter implements IProviderAdapter {
         await check;
       else if (!Object.isNull(check) && !Object.isNull(signal) && !await CodexAdapter.waitUnlessAborted(check, signal))
         signal.throwIfAborted();
-      const client = await this.connect(provider, ticket);
+      const connecting = this.connect(provider, ticket);
+      const client = await (ticket.wait?.untilStoppedAsync(connecting) ?? connecting);
       return await this.useLeased(client, () => work(client));
     }
     catch (error) {
