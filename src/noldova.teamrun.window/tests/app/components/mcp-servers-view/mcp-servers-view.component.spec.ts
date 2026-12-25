@@ -44,6 +44,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, LinkGesture, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { McpServersViewComponent } from "../../../../src/app/components/mcp-servers-view/mcp-servers-view.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -1141,6 +1142,7 @@ describe("McpServersViewComponent", () => {
       const rect = (target: Element): DOMRect => target.getBoundingClientRect();
       const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
       const rem = (value: number): number => value * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const longName = "The design team's shared account";
       const inner = (target: Element): { left: number; right: number; top: number } => {
         const box = rect(target);
         const style = getComputedStyle(target);
@@ -1315,6 +1317,34 @@ describe("McpServersViewComponent", () => {
         for (const shared of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
           expect(shared.scrollWidth).toBeLessThanOrEqual(shared.clientWidth);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
+      it("keeps a row within a page of 360 px, its arrow and switch in sight, and cuts a provider's name that doesn't fit inside its label", async () => {
+        providers = providers.map(t => t.id === "a1" ? new Provider(t.id, t.kind, longName, t.profileDir, t.authStatus, null, null, null, null, SampleData.timestamp) : t);
+        shared = [new SharedMcpServerListing(docs, []), new SharedMcpServerListing(new SharedMcpServer("s3", wiki.definition, [], [], SampleData.timestamp, SampleData.timestamp), [])];
+        await create();
+        await listedShared();
+        element().style.width = "22.5rem";
+        await settle();
+        const page = rect(element());
+        const chips = part(row("docs"), ".nol-teamrun-shared-mcp-on");
+        const chip = part(chips, "nol-chip");
+        const text = part(chip, ".nol-chip-text");
+        const canUse = part(row("wiki"), ".nol-teamrun-shared-mcp-can .nol-chip-text");
+
+        expect(canUse.textContent.trim()).toBe("3 providers can use it");
+        expect(canUse.scrollWidth).toBeLessThanOrEqual(canUse.clientWidth);
+        for (const line of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
+          expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+        for (const end of element().querySelectorAll(".nol-teamrun-mcp-row > :is(.nol-teamrun-mcp-chevron, nol-switch)"))
+          expect(rect(end).right).toBeLessThan(page.right);
+        expect(rect(chip).right).toBeLessThanOrEqual(rect(chips).right + 0.5);
+        expect(rect(chips).right).toBeLessThan(rect(part(row("docs"), ".nol-teamrun-mcp-chevron")).left);
+        expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
+        expect(row("docs").getAttribute("aria-label")).toContain(longName);
+        await userEvent.hover(text);
+        await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(`Codex · ${longName}`));
+        await userEvent.unhover(text);
       });
 
       it("sets the line about saved secrets edge to edge with the layout, and Dismiss at its end", async () => {
