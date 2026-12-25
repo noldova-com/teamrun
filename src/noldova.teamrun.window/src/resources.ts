@@ -419,6 +419,7 @@ export class Resources {
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
+  public static readonly liveToggleSelector: string = ".step-live-toggle";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";

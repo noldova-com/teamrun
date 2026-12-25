@@ -973,7 +973,7 @@ span.sender-place {
 :host(.nol-teamrun-column:is(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered.opens-live-step:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="line"]:not(.nol-message-several-parts) > .nol-message-part-last-shown {
   justify-content: center;
   min-height: var(--nol-pointer-target);
-  margin-block: 0;
+  margin-block-end: 0;
 }
 
 :host(.nol-teamrun-column:is(.name-active, .waits-for-turn).folds-line) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="line"]:not(.nol-message-several-parts) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),

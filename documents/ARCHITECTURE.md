@@ -2657,6 +2657,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reader whose view starts below the line stays on the text they are reading in every painted frame as it appears and goes: the list holds the first element below the line that reaches into the view, at its place, through the kit's `hold`, so text taller than the view holds too.
   A step the person opened on this line joins the list of steps when the next step starts, and is drawn again there; `HistoryMessageComponent` then places the reply so that the opened step's content stays where it stood, unless the reader is at the chat's end or can't see that content.
   When the person opens the list themselves, the pressed line stays in its place instead.
+- **The line a person presses stays where it is, whatever comes above it.**
+  It holds from the first painted frame after the press, at the chat's end and above it alike; only what stands below the line moves.
+  The kit's list keeps the pressed reply's top in place, so what opens above the line inside the reply would push the line down.
+  When a press on the live step's line opens the steps listed before it, `PressedLine` places the reply higher by as much as the line moved, within the same render, before the list measures its rows and the browser paints.
+  A style that applies only while a step is open keeps the line's distance from what is above it.
 - An agent's plan is one `Plan` detail per reply, whose payload is a `ReplyPlan`: its steps in order, each with its text, its status (Pending, InProgress or Completed) and the text it shows while in progress when the provider gives one, and the provider's explanation when it gives one.
   Each provider reports the whole plan each time it changes, under the one item id `teamrun-plan`, so Core replaces the reply's plan detail in place rather than adding another, and the plan stays where it first showed.
   Codex's plan comes from `turn/plan/updated`, its explanation included; an ACP agent's from a `session/update` of kind `plan`, its entries' priority unused.
