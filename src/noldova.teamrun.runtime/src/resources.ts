@@ -180,7 +180,7 @@ export class Resources {
   public static readonly diskRetryPause: number = 1_000;
   public static readonly longSaveDelay: number = 1_000;
   public static readonly unnamedSave: string = "a change";
-  public static readonly heldCheckPause: number = 100;
+  public static readonly heldCheckPause: number = 20;
   public static readonly heldRuntimeLimit: number = 200;
   public static readonly sleepLimit: number = 60_000;
   public static readonly heldNameCount: number = 5;

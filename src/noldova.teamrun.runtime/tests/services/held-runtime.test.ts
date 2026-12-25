@@ -50,6 +50,40 @@ export class HeldRuntimeTests {
   }
 
   @TestMethod
+  public async writesALineForAHoldWhereverItBeginsBetweenTwoLooks(): Promise<void> {
+    this.held.start();
+    this.held.measure("StateChanged", () => this.clock.time += 250);
+    await this.lookAsync();
+    this.clock.time += Resources.heldCheckPause - 1;
+    this.held.measure("StateChanged", () => this.clock.time += Resources.heldRuntimeLimit);
+    await this.lookAsync();
+    this.held[Symbol.dispose]();
+
+    Assert.areEqual("The runtime was held for 250 ms, 0 ms of them on the processor: StateChanged 250 ms, other work 0 ms; requests meanwhile: none.\n"
+      + "The runtime was held for 219 ms, 0 ms of them on the processor: StateChanged 200 ms, other work 19 ms; requests meanwhile: none.",
+      this.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async namesNoRequestForWorkThatRunsOnAfterItsAnswer(): Promise<void> {
+    const reply = Promise.withResolvers<undefined>();
+    this.held.start();
+    let running: Promise<number> = Promise.resolve(0);
+    await this.held.answerAsync("MessageSend", () => {
+      running = reply.promise.then(() => this.held.measure("UPDATE messages SET json = ?", () => this.clock.time += 400));
+      return Promise.resolve();
+    });
+    await this.lookAsync();
+    reply.resolve(undefined);
+    await running;
+    await this.lookAsync();
+    this.held[Symbol.dispose]();
+
+    Assert.areEqual("The runtime was held for 400 ms, 0 ms of them on the processor: UPDATE messages 400 ms, other work 0 ms; requests meanwhile: none.",
+      this.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async writesNothingUnderTheLimitAndForgetsEarlierWork(): Promise<void> {
     this.held.start();
     this.held.measure("StateChanged", () => this.clock.time += Resources.heldRuntimeLimit - 1);
@@ -123,7 +157,6 @@ export class HeldRuntimeTests {
   }
 
   private async lookAsync(): Promise<void> {
-    this.clock.time += Resources.heldCheckPause;
     this.timer.advance(Resources.heldCheckPause);
     await HeldRuntimeTests.turnAsync();
   }

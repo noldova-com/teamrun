@@ -1723,7 +1723,7 @@ export declare class Resources {
   public static readonly diskRetryPause: number;
   /** How long a save may take before the log names it, in milliseconds. */
   public static readonly longSaveDelay: number;
-  /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds. */
+  /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds; a hold is given at most this much too long. */
   public static readonly heldCheckPause: number;
   /** For how long the runtime must be held to get a line in the log, in milliseconds. */
   public static readonly heldRuntimeLimit: number;
@@ -4489,7 +4489,7 @@ export declare class HeldRuntime implements Disposable {
   public start(): void;
 
   /**
-   * Notes that a request is being answered, and names the statements it runs after it.
+   * Notes that a request is being answered, and names the statements it runs meanwhile after it; work it started that runs on has no request.
    * @param request The request's method.
    * @param work Answers it.
    * @returns The answer.

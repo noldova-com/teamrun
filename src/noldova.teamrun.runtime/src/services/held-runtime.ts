@@ -18,10 +18,11 @@ export class HeldRuntime implements Disposable {
   private readonly timer: ITimer;
   private readonly clock: IClock;
   private readonly readProcessor: () => number;
-  private readonly request: AsyncLocalStorage<string> = new AsyncLocalStorage<string>();
+  private readonly request: AsyncLocalStorage<number> = new AsyncLocalStorage<number>();
   private readonly parts: Map<string, HeldPart> = new Map();
-  private readonly answering: string[] = [];
+  private readonly answering: Map<number, string> = new Map();
   private readonly answered: Set<string> = new Set();
+  private lastRequest: number = 0;
   private ending: AbortController | null = null;
 
   public constructor(log: ILog | null = null, timer: ITimer = new NodeTimer(), clock: IClock = performance,
@@ -40,12 +41,13 @@ export class HeldRuntime implements Disposable {
   }
 
   public async answerAsync<T>(request: string, work: () => Promise<T>): Promise<T> {
-    this.answering.push(request);
+    const id = ++this.lastRequest;
+    this.answering.set(id, request);
     try {
-      return await this.request.run(request, work);
+      return await this.request.run(id, work);
     }
     finally {
-      this.answering.splice(this.answering.indexOf(request), 1);
+      this.answering.delete(id);
       this.answered.add(request);
     }
   }
@@ -58,7 +60,7 @@ export class HeldRuntime implements Disposable {
       return work();
     }
     finally {
-      const request = this.request.getStore() ?? null;
+      const request = this.answering.get(this.request.getStore() ?? 0) ?? null;
       const key = JSON.stringify([request, name]);
       const part = this.parts.get(key) ?? new HeldPart(request, name);
       part.add(this.clock.now() - begun);
@@ -83,7 +85,7 @@ export class HeldRuntime implements Disposable {
       const begun = this.clock.now();
       const processor = this.readProcessor();
       await this.timer.delayAsync(Resources.heldCheckPause, ended).catch(() => undefined);
-      const held = this.clock.now() - begun - Resources.heldCheckPause;
+      const held = this.clock.now() - begun;
       if (!ended.aborted && held >= Resources.heldRuntimeLimit && (this.parts.size > 0 || held < Resources.sleepLimit))
         log.write(this.describe(held, this.readProcessor() - processor));
     }
@@ -94,6 +96,6 @@ export class HeldRuntime implements Disposable {
     for (const part of this.parts.values())
       times.set(part.name, (times.get(part.name) ?? 0) + part.time);
     const longest = [...times].filter(t => t[1] >= 1).toSorted((a, b) => b[1] - a[1]).slice(0, Resources.heldNameCount);
-    return Resources.formatHeldRuntime(held, processor, new Map(longest), [...new Set([...this.answering, ...this.answered])].toSorted());
+    return Resources.formatHeldRuntime(held, processor, new Map(longest), [...new Set([...this.answering.values(), ...this.answered])].toSorted());
   }
 }
