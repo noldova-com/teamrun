@@ -1564,6 +1564,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `NotPutBackList` gives those of every project and chat, each with the restored folder's path, and leaves out a folder that is gone.
   It waits only a tenth of a second for a folder, so one on a slow drive holds nothing up: it stays listed, and `NotPutBackChanged` tells once it turns out to be gone.
   Each naming has a version, and `NotPutBackDone` gives back the version the person saw, so it ends nothing that was named again since.
+  A version is always greater than every one kept, so the later of two namings is the newer one also within one millisecond and after the computer's clock was set back.
   It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
   The module can name a folder twice, so a seen one comes back only when files were added, or when it is another folder of that name or that can't be told.
   A folder can be a project and a chat's attached folder at once, so it can have a row of each: only the newest is listed, since an older one is of a folder since deleted, and Done ends both.

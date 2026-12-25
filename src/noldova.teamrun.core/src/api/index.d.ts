@@ -11610,6 +11610,12 @@ export declare class Guid {
   public get version(): number;
 
   /**
+   * The milliseconds since the Unix epoch in the leading 48 bits of a version 7
+   * identifier; another version's say nothing.
+   */
+  public get timestamp(): number;
+
+  /**
    * Creates a random version 4 identifier from the host's operating-system
    * random source.
    */
@@ -21291,19 +21297,24 @@ export declare class FolderMarks {
  * Reads and writes the `notPutBack` table.
  */
 export declare class NotPutBackStore {
-  public constructor(context: DatabaseContext);
+  /** @param now Tells the time a version starts from; `Date.now` by default. */
+  public constructor(context: DatabaseContext, now?: () => number);
   /** Lists the folders the person hasn't seen, the oldest first. */
   public listAsync(): Promise<readonly KeptFolder[]>;
   /** Lists an identity's folders the person has seen. */
   public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
   /**
    * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * Each gets a version greater than every one kept, whatever the clock says.
    * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
    * @returns Whether any was kept.
    */
   public keepAsync(identity: string, folders: readonly FilesNotPutBack[], others: readonly SeenFolder[]): Promise<boolean>;
-  /** Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it. */
-  public seeAsync(params: NotPutBackDoneParams): Promise<void>;
+  /**
+   * Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it.
+   * @returns Whether it was marked.
+   */
+  public seeAsync(params: NotPutBackDoneParams): Promise<boolean>;
   /** Removes the folders with these names. */
   public removeAsync(identity: string, folders: readonly string[]): Promise<void>;
   /** Removes all of an identity's folders. */
