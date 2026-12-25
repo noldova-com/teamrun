@@ -611,7 +611,7 @@ export class OtherChatsFeed {
     const read = MessagePageParams.fromJson(parameters);
     this.reads.push(...OtherChatsFeed.readOf(parameters));
     const limit = read.limit > Resources.messagePageSize ? Math.min(read.limit, this.longReadRows) : read.limit;
-    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit).toJson());
+    return this.pages.pageOf(new MessagePageParams(read.chatId, read.beforeSequence, read.afterSequence, limit, read.shortensSteps, read.foldsReplies).toJson());
   }
 
   private outlineOf(row: HTMLElement): string {
@@ -653,8 +653,10 @@ export class OtherChatsFeed {
   }
 
   private static readOf(parameters: JsonValue): readonly EarlierRead[] {
-    const { beforeSequence, limit } = MessagePageParams.fromJson(parameters);
-    return Object.isNull(beforeSequence) ? [] : [new EarlierRead(Math.max(0, beforeSequence - limit), beforeSequence)];
+    const { beforeSequence, afterSequence, limit, isAround } = MessagePageParams.fromJson(parameters);
+    if (!Object.isNull(beforeSequence) && !isAround)
+      return [new EarlierRead(Math.max(0, beforeSequence - limit), beforeSequence)];
+    return Object.isNull(afterSequence) || limit === Resources.joinedRepliesReach ? [] : [new EarlierRead(afterSequence + 1, afterSequence + 1 + limit)];
   }
 
   private static isRead(parameters: JsonValue, matches: (read: EarlierRead) => boolean): boolean {

@@ -632,8 +632,9 @@ export class Resources {
   public static readonly hasUnreadableField: string = "hasUnreadable";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
+  public static readonly maximumFoldedPageSize: number = 1_000;
   public static readonly maximumSubAgentWaitSeconds: number = 50;
-  public static readonly pageCursorsMismatch: string = "A page starts before a sequence or after one, not both.";
+  public static readonly pageCursorsMismatch: string = "A page starts before a sequence or after one, not both, unless it fills a view around one.";
   public static readonly sequencesField: string = "sequences";
   public static readonly maximumChangedSequences: number = 1_000;
   public static readonly invalidChangedSequences: string = "Changed sequences are an array of at most 1,000 numbers.";
@@ -666,6 +667,7 @@ export class Resources {
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
   public static readonly shortensStepsField: string = "shortensSteps";
+  public static readonly foldsRepliesField: string = "foldsReplies";
   public static readonly hitsField: string = "hits";
   public static readonly cappedField: string = "capped";
   public static readonly modelsField: string = "models";

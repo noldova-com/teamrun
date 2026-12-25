@@ -407,6 +407,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       untracked(() => this.clipped.loadShown(this, message, Object.isNull(message.files)));
     });
     effect(() => {
+      const message = this.message();
+      if (this.isReadingRest() && this.rows()?.isFolded(message) !== true)
+        untracked(() => this.store.completeShown([message]));
+    });
+    effect(() => {
       const others = this.otherReplies();
       untracked(() => this.clipped.holdChanges(this, others));
     });

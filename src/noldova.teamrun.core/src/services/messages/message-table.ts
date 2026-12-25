@@ -84,6 +84,11 @@ export class MessageTable {
     return this.readInTransactionAsync(t => this.queryAsync(query, t, signal));
   }
 
+  public async queryStoredAsync(query: MessageQuery, transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]> {
+    await this.joinAsync(query.reach, transaction, signal);
+    return transaction.queryAsync(query.query);
+  }
+
   public async queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]> {
     const connection = this.context.database.connection;
     await DatabaseDamage.recoverAsync(() => this.readInTransactionAsync(t => this.joinAsync(query.reach, t, signal)), () => Promise.resolve());

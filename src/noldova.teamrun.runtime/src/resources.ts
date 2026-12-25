@@ -154,6 +154,7 @@ export class Resources {
   public static readonly wireMessageField: string = "message";
   public static readonly wirePayloadField: string = "payload";
   public static readonly wirePathField: string = "path";
+  public static readonly foldedPageLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
     ProtocolResources.contentShortPreviewLength, 0];
   public static readonly frameMargin: number = 65_536;

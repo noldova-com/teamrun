@@ -270,6 +270,11 @@ export class WorkLineComponent {
       onCleanup(() => left.abort());
       untracked(() => void this.tools.readLaterAsync(left.signal));
     });
+    effect(() => {
+      const cut = this.isOpen() ? this.run().replies.filter(t => t.hasEarlierDetails) : [];
+      if (cut.length > 0)
+        untracked(() => this.store.completeShown(cut));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.clipped.release(this);
       this.copied.dispose();

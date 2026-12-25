@@ -13,6 +13,7 @@ import type { IVirtualListObserver } from "@noldova/ui.components.angular";
 
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { HistoryRead } from "../../../src/app/enums/history-read";
 import { HistoryReadException } from "../../../src/app/exceptions/history-read.exception";
 import { ConversationHistorySource } from "../../../src/app/models/conversation-history-source";
 import { Resources } from "../../../src/resources";
@@ -224,8 +225,8 @@ describe("ConversationHistorySource", () => {
   it("reads one earlier page at a time, so that a read asked for meanwhile never takes the same rows again", async () => {
     const reads: string[] = [];
     const answers: (() => void)[] = [];
-    const source = new ConversationHistorySource(page(range(90, 100), 100), (start, end, _abort, isWhole) => {
-      if (isWhole)
+    const source = new ConversationHistorySource(page(range(90, 100), 100), (start, end, _abort, read) => {
+      if (read === HistoryRead.Block)
         return Promise.resolve(range(start, end));
       reads.push(`${start}-${end}`);
       return new Promise(resolve => answers.push(() => resolve(range(start, end))));
@@ -251,10 +252,10 @@ describe("ConversationHistorySource", () => {
   it("reads only the rows missing just before a run, also those still missing after it waited for another read", async () => {
     const reads: string[] = [];
     let answer: () => void = () => undefined;
-    const source = new ConversationHistorySource(page(range(80, 90), 90), (start, end, _abort, isWhole) => {
-      if (!isWhole)
+    const source = new ConversationHistorySource(page(range(80, 90), 90), (start, end, _abort, read) => {
+      if (read !== HistoryRead.Block)
         reads.push(`${start}-${end}`);
-      return isWhole || reads.length > 1
+      return read === HistoryRead.Block || reads.length > 1
         ? Promise.resolve(range(start, end))
         : new Promise(resolve => answer = () => resolve(range(start, end)));
     });
@@ -291,10 +292,10 @@ describe("ConversationHistorySource", () => {
   it("reads the later rows missing after a row up to the next one it holds, one later read at a time, and none for a left read or past the last row", async () => {
     const reads: string[] = [];
     let answer: () => void = () => undefined;
-    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end, _abort, isWhole) => {
-      if (!isWhole)
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end, _abort, read) => {
+      if (read !== HistoryRead.Block)
         reads.push(`${start}-${end}`);
-      return isWhole || reads.length > 1
+      return read === HistoryRead.Block || reads.length > 1
         ? Promise.resolve(reads.length > 2 ? [] : range(start, end))
         : new Promise(resolve => answer = () => resolve(range(start, end)));
     });
@@ -315,17 +316,19 @@ describe("ConversationHistorySource", () => {
     expect(source.held.map(t => t.sequence)).toEqual(range(0, 12).map(t => t.sequence));
   });
 
-  it("reads on until later rows that come a few at a time reach the rows it holds", async () => {
+  it("holds the later rows that a short read brought first, and reads the rest when asked again", async () => {
     const reads: string[] = [];
-    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end) => {
-      reads.push(`${start}-${end}`);
-      return Promise.resolve(range(Math.max(start, end - 3), end));
+    const source = new ConversationHistorySource(page(range(0, 3), 20), (start, end, _abort, read) => {
+      reads.push(`${read} ${start}-${end}`);
+      return Promise.resolve(range(start, Math.min(start + 4, end + 1)));
     });
 
     await source.readLaterAsync(3, 10, kept);
+    const first = source.held.length;
+    await source.readLaterAsync(7, 10, kept);
 
-    expect(reads).toEqual(["3-10", "3-7", "3-4"]);
-    expect(source.held.map(t => t.sequence)).toEqual(range(0, 10).map(t => t.sequence));
+    expect(reads).toEqual(["Later 3-10", "Later 7-10"]);
+    expect([first, ...source.held.map(t => t.sequence)]).toEqual([7, ...range(0, 10).map(t => t.sequence)]);
   });
 
   it("reads the later rows itself when the read it waited for was left", async () => {

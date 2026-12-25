@@ -2484,7 +2484,8 @@ export interface IMessagesService {
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
    * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
    * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
-   * rest of the page's messages without their older steps, each with `hasEarlierDetails`.
+   * rest of the page's messages without their older steps, each with `hasEarlierDetails`. With `foldsReplies` it reads on until the messages
+   * fill a view, and the replies a folded line holds come without most of their steps, each with `hasEarlierDetails` and `files`.
    * @param params The conversation id, at most one cursor, and the limit.
    * @param transaction The transaction to read in, or none for its own.
    * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
@@ -4192,6 +4193,43 @@ export declare class Resources {
    * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
    */
   public static readonly foldedReadLength: number;
+  /**
+   * The messages a page with `foldsReplies` reads at a time at most, and the fewest it brings unless they reach `messagePageLength` (protocol).
+   */
+  public static readonly lightBlockLength: number;
+  /**
+   * The fewest messages a page with `foldsReplies` brings up to the one it lies around, itself included, for what the first rows in view say of
+   * those before them.
+   */
+  public static readonly fewestLightAbove: number;
+  /**
+   * The bytes of stored messages such a page reads at a time at most, each counted up to `messagePageLength` (protocol).
+   */
+  public static readonly lightReadLength: number;
+  /**
+   * The height in pixels that a page with `foldsReplies` fills before it ends, by its estimate of the rows it shows: that of a tall window.
+   */
+  public static readonly tallViewHeight: number;
+  /**
+   * The least height of a row in pixels, by which such a page counts a folded line, and a message without its text.
+   */
+  public static readonly rowHeight: number;
+  /**
+   * The height of a line of text in pixels in that estimate.
+   */
+  public static readonly textLineHeight: number;
+  /**
+   * The characters of a line of text in that estimate, more than most lines hold, so the page brings rather too much than too little.
+   */
+  public static readonly textLineLength: number;
+  /**
+   * The characters of stored messages a page with `foldsReplies` reads with their steps, before the rest of its replies come without most of them.
+   */
+  public static readonly wholeStepsLength: number;
+  /**
+   * The characters up to which a reply's last text may say that the reply has nothing to say, so that the window may fold it.
+   */
+  public static readonly emptyReplyLength: number;
   /**
    * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
@@ -21010,6 +21048,14 @@ export declare class MessageTable {
    * @returns The rows, with the stored values that can be read put back.
    */
   public queryDamagedAsync(query: MessageQuery, signal?: AbortSignal): Promise<readonly DataRecord[]>;
+  /**
+   * Reads rows as they are stored, without their long steps' values, after the running replies within the query's reach are written whole.
+   * @param query The statement and its reach.
+   * @param transaction The transaction to read in.
+   * @param signal Stops the read before its next statement once it aborts.
+   * @returns The rows; `stored.expandAsync` puts the values back.
+   */
+  public queryStoredAsync(query: MessageQuery, transaction: SqlTransaction, signal?: AbortSignal): Promise<readonly DataRecord[]>;
   /**
    * Runs a statement that changes rows by what messages say, after it wrote the running replies within its reach whole.
    * @returns The number of rows changed.

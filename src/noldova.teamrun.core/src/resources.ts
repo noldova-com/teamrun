@@ -1944,6 +1944,15 @@ export class Resources {
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
   public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
+  public static readonly lightBlockLength: number = 50;
+  public static readonly fewestLightAbove: number = 10;
+  public static readonly lightReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly tallViewHeight: number = 1_600;
+  public static readonly rowHeight: number = 40;
+  public static readonly textLineHeight: number = 20;
+  public static readonly textLineLength: number = 130;
+  public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
+  public static readonly emptyReplyLength: number = 100;
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
