@@ -18,7 +18,7 @@ import type { HeaderGroups } from "./header-groups";
 import type { HeldStretch } from "./held-stretch";
 import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
-import { RequestEntry } from "./request-entry";
+import type { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
 import { ReplySection } from "./reply-section";
 import type { SourceChoices } from "./source-choices";
@@ -118,11 +118,15 @@ export class NameFolds {
 
   public holdsMore(message: Message): boolean {
     const part = this.groups.partOf(message);
-    return this.countsIn(part, message).length > 0 || part.members.some(t => !this.isKept(t) || this.foldsText(t.id === message.id ? message : t));
+    return this.countsIn(part, message).length > 0 || this.requestsIn(part).length > 0 || part.members.some(t => !this.isKept(t) || this.rows.work.requestsIn(t).length > 0 || this.foldsText(t.id === message.id ? message : t));
   }
 
   public countsOf(message: Message, part: ReplyPart = this.groups.partOf(message)): readonly string[] {
     return this.countsIn(part, message);
+  }
+
+  public requestsIn(part: ReplyPart): readonly RequestEntry[] {
+    return part.lines.filter(t => !this.staysInView(t)).flatMap(t => t.requests);
   }
 
   public repliesInView(message: Message): readonly Message[] {
@@ -183,8 +187,7 @@ export class NameFolds {
     const received = [...lines.flatMap(t => t.entries).filter(t => t.kind === WorkEntryKind.From), ...steered].sort((a, b) => a.message.sequence - b.message.sequence);
     const names = [...new Set(received.flatMap(t => t.names))];
     const finished = ended === 0 ? String.empty : Resources.formatTasksWakeLabel(ended, failed, agents, reminders, unreached);
-    const told = [finished, RequestEntry.tallyOf(lines.flatMap(t => t.requests))].filter(t => t.length > 0);
-    const work = told.length === 0 ? [] : [told.join(Resources.workSeparator)];
+    const work = finished.length === 0 ? [] : [finished];
     if (received.length === 0)
       return work;
     const count = `${Resources.formatGroupedCount(received.length)}${Resources.groupedFrom}`;

@@ -79,6 +79,8 @@ import { OrganizationPlace } from "../../models/organization-place";
 import { PartWork } from "../../models/part-work";
 import type { ModelCatalog } from "../../models/model-catalog";
 import { ReplyFold } from "../../models/reply-fold";
+import { RequestEntry } from "../../models/request-entry";
+import { TimedSlot } from "../../models/timed-slot";
 import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
@@ -515,15 +517,20 @@ export abstract class MessageRowRules {
   private readonly nameHasActivity: Signal<boolean> = computed(() =>
     this.nameMembers().some(t => this.formatter.segments(t).some(u => u.kind === SegmentKind.Activity)));
   protected readonly hasNameWork: Signal<boolean> = computed(() => !this.startsJoined() && !this.isPerson() && !this.isInLine() && Object.isNull(this.replyRow()) && this.work().startsRow(this.message())
-    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens()
+    && !this.waitsForTurn() && (this.nameHasActivity() || this.nameOpens() || this.nameRequests().length > 0
       || this.message().author === MessageAuthor.Provider && (Object.isNull(this.message().startedAt) || !Object.isNull(this.nameLive()))));
   protected readonly isNameActive: Signal<boolean> = computed(() => !this.isInLine() && !Object.isNull(this.nameLive()));
   private readonly nameCounts: Signal<readonly string[]> = computed(() => {
     const owner = this.sectionFolds() ?? this.nameFolds();
     return this.fold().isLastTextOnly ? owner?.countsOf(this.message(), this.part()) ?? [] : [];
   });
+  protected readonly requests: Signal<readonly RequestEntry[]> = computed(() => this.isPerson() ? [] : this.requestsOf(this.message()));
+  private readonly nameRequests: Signal<string> = computed(() => {
+    const folded = this.fold().isLastTextOnly ? (this.sectionFolds() ?? this.nameFolds())?.requestsIn(this.part()) ?? [] : [];
+    return RequestEntry.tallyOf([...folded, ...this.nameMembers().flatMap(t => this.requestsOf(t))]);
+  });
   protected readonly nameOpens: Signal<boolean> = computed(() => this.fold().isLastTextOnly
-    && (this.nameHasActivity() || this.nameCounts().length > 0 || !Object.isNull(this.section()) && this.fold().foldedKeys.size > 0
+    && (this.nameHasActivity() || this.nameCounts().length > 0 || this.nameRequests().length > 0 || !Object.isNull(this.section()) && this.fold().foldedKeys.size > 0
       || this.nameFolds()?.holdsMore(this.message()) === true));
   protected readonly nameWorked: Signal<string> = computed(() => {
     const members = this.nameMembers();
@@ -532,14 +539,18 @@ export abstract class MessageRowRules {
   protected readonly nameTexts: Signal<readonly string[]> = computed(() => {
     const worked = this.nameWorked();
     const counts = this.nameCounts();
-    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length === 0;
+    const requests = [this.nameRequests()].filter(t => t.length > 0);
+    const told = requests.map(t => `${Resources.workSeparator}${t}`).join(String.empty);
+    const isTimed = this.nameHasActivity() || !Object.isNull(this.nameLive()) || counts.length + requests.length === 0;
     const times = this.hasRunningWork() ? [worked] : [worked, Resources.shortWorkOf(worked)];
     const counted = isTimed ? times.flatMap(t => counts.map(u => `${t}${Resources.workSeparator}${u}`)) : counts;
     const label = counted.find(() => true) ?? worked;
     const sent = this.fold().isLastTextOnly ? this.nameMembers().flatMap(t => this.formatter.sentOf(t, this.formatter.activity(t))) : [];
     const named = sent.length === 0 ? [] : Resources.cutNamesOf(SentMessage.recipientsOf(sent, this.store.teammates()))
-      .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}`);
-    return [...named, ...counted, ...isTimed ? times : []];
+      .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}${told}`);
+    const unnamed = named.slice(0, 1).flatMap(() => requests.map(t => `${label}${Resources.workSeparator}${Resources.formatSentTotal(sent.length)}${Resources.workSeparator}${t}`));
+    const answered = !isTimed ? requests : times.map(t => `${t}${told}`).filter(() => requests.length > 0);
+    return [...named, ...unnamed, ...counted.map(t => `${t}${told}`), ...answered, ...isTimed ? times : []];
   });
   protected readonly besideName: Signal<string> = computed(() => [...this.runningWork(), this.statusLabel(), this.waiting().length, this.canStop()].join());
   protected readonly minimumWords: Signal<readonly string[]> = computed(() =>
@@ -699,7 +710,7 @@ export abstract class MessageRowRules {
   protected readonly showsNameOnly: Signal<boolean> = computed(() => this.blocks().some(t => t instanceof MessageSlot && t.id === Resources.nothingSlot));
   private readonly hasOwnContent: Signal<boolean> = computed(() =>
     this.segments().length > 0
-    || [...this.startBlocks(), ...this.contentParts(), ...this.endBlocks()].some(t => this.isOwnBlock(t)) || this.noteLines().length > 0);
+    || [...this.startBlocks(), ...this.contentParts(), ...this.endBlocks()].some(t => this.isOwnBlock(t)) || this.noteLines().length + this.requests().length > 0);
   private readonly noteBlocks: Signal<readonly MessageBlock[]> = computed(() => this.noteLines().map(t => new MessageSlot(Resources.formatNoteSlot(t.id))));
   private readonly contentBlocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isPerson())
@@ -719,8 +730,9 @@ export abstract class MessageRowRules {
     const last = this.contentBlocks().at(-1);
     if (!(last instanceof MessageSlot))
       return false;
-    const sent = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id);
-    return sent && !this.isGroupActive() && this.lineOpens().get(last.id) === false;
+    const isClosed = this.sentMessages().some(t => Resources.formatSentSlot(t.sequence) === last.id) && this.lineOpens().get(last.id) === false
+      || this.requests().some(t => Resources.formatRequestSlot(t.key) === last.id && !this.isRequestOpen(t));
+    return isClosed && !this.isGroupActive();
   });
   protected readonly hasFooter: Signal<boolean> = computed(() => this.holdsFooter() && (!this.endsFolded() || this.noteLines().length > 0)
     && (this.holdsTools() || this.showsFooterWork() || !this.stopsOnWorkLine() && (this.canStop() || this.waiting().length > 0)));
@@ -827,6 +839,16 @@ export abstract class MessageRowRules {
     const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
     const reader = new WrittenImageReader();
     return this.writtenImages().length === 1 && Resources.fileTargetsIn(above).some(t => reader.isSameFile(t, image.path, this.rootPath()));
+  }
+
+  protected isRequestOpen(request: RequestEntry): boolean {
+    return this.steerRows()?.work.isEntryOpen(request) === true;
+  }
+
+  private requestsOf(reply: Message): readonly RequestEntry[] {
+    const start = this.joinedStart();
+    const section = reply === start?.reply ? start : reply.id === this.message().id ? this.currentPart() : undefined;
+    return (this.steerRows()?.work.requestsIn(reply) ?? []).filter(t => section?.containsTime(Date.parse(t.time)) !== false);
   }
 
   private isJoinedStart(message: Message): boolean {
@@ -1003,8 +1025,8 @@ export abstract class MessageRowRules {
     const approvalsAfter = (key: number): readonly MessageBlock[] => key !== latest && unplaced.delete(key) ? [new MessageSlot(this.approvalsSlotOf(key))] : [];
     blocks.push(...this.attachmentBlocks(), ...approvalsAfter(-1));
     for (const segment of this.segments())
-      blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment, written), ...approvalsAfter(segment.key));
-    blocks.push(...this.steersBefore(null), ...this.linkCardBlocks());
+      blocks.push(...this.linesBefore(segment.key), ...this.segmentBlocks(segment, written), ...approvalsAfter(segment.key));
+    blocks.push(...this.linesBefore(null), ...this.linkCardBlocks());
     if (this.pageCards().length > 0)
       blocks.push(new MessageSlot(Resources.pagesSlot));
     if (this.edits().length > 0)
@@ -1062,9 +1084,12 @@ export abstract class MessageRowRules {
     return [new MessageSlot(this.planSlotOf(key)), ...this.message().details.filter(t => t.kind === DetailKind.Plan).flatMap(t => this.clippedBlocks(t))];
   }
 
-  private steersBefore(key: number | null): readonly MessageBlock[] {
-    const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > FormatterService.steeredAtOf(steer))?.key ?? null;
-    return this.steers().filter(t => t !== this.section()?.end && placeOf(t) === key && (!this.isFolded() || FormatterService.isPersonsSteer(t))).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
+  private linesBefore(key: number | null): readonly MessageBlock[] {
+    const steers = this.steers().filter(t => t !== this.section()?.end && (!this.isFolded() || FormatterService.isPersonsSteer(t)))
+      .map(t => new TimedSlot(Resources.formatSteerSlot(t.id), FormatterService.steeredAtOf(t)));
+    const requests = this.isFolded() || this.isInLine() ? [] : this.requests().map(t => new TimedSlot(Resources.formatRequestSlot(t.key), Date.parse(t.time)));
+    return [...steers, ...requests].filter(t => (this.timedSegments().find(u => u.at > t.at)?.key ?? null) === key)
+      .toSorted((a, b) => a.at - b.at).map(t => new MessageSlot(t.id));
   }
 
   private static cardOf(read: Signal<LinkReference | null> | null): LinkCard | null {

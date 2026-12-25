@@ -219,6 +219,17 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await expectSameAsync("nol-teamrun-waiting-line [nol-button]");
   });
 
+  it.each([true, false])("says the requests answered while a reply ran, at their places between its texts, with only the last text shown: %s", async lastOnly => {
+    const requests = new AnsweredRequests();
+    feed = requests.feed.set(Resources.showLastTextOnlySetting, lastOnly).own("Go.", 0)
+      .put(1, "m0", [OrderedSteps.said(0, "Before.", 2), OrderedSteps.said(1, "Between.", 5), OrderedSteps.said(2, "After.", 8)], MessageStatus.Completed, 1, "Lead", 9);
+    requests.asks("Bob", 3, AnsweredRequests.allowed("bob-1", "npm ci", 3)).asks("Eve", 6, AnsweredRequests.denied("eve-1", "npm publish", 6));
+    feed.own("Then?", 10);
+
+    await expectSameAsync();
+    expect([...(await copyOfAsync(1)).matchAll(/Before\.|npmci|Between\.|npmpublish|After\./gu)].map(t => t[0])).toEqual(["Before.", "npmci", "Between.", "npmpublish", "After."]);
+  });
+
   it.each([true, false])("says the notes that stand below a reply, with only the last text shown: %s", async lastOnly => {
     const requests = new AnsweredRequests();
     feed = requests.feed.set(Resources.showLastTextOnlySetting, lastOnly).own("Go.", 0).reply("It **runs**.", 1);
