@@ -757,7 +757,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     const isOpen = !this.isActivityOpen();
     const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
     if (isOpen && !Object.isNull(viewport))
-      this.opening.begin(this.blocks(), viewport, this.blocks);
+      this.opening.begin(this.blocks(), viewport, this.blocks, t => this.holdPart(t));
     else
       this.opening.finish();
     this.chooseActivity(isOpen);
@@ -993,7 +993,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       return box.height > 0 && box.bottom > top && (line.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     });
     if (!Object.isUndefined(part))
-      this.rowReveal?.holdPart(this.message().sequence, part);
+      this.holdPart(part);
+  }
+
+  private holdPart(part: Element): void {
+    this.rowReveal?.holdPart(this.message().sequence, part);
   }
 
   private partAtTop(top: number): Element | undefined {

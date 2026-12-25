@@ -65,6 +65,7 @@ describe("HistoryComponent opening a long reply", () => {
   });
 
   afterEach(() => {
+    getSelection()?.removeAllRanges();
     vi.restoreAllMocks();
     feed.release();
   });
@@ -129,6 +130,46 @@ describe("HistoryComponent opening a long reply", () => {
       places.push(Math.round(feed.view.insideOf(lastText()) - place));
     }
 
+    expect(places).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("keeps the last text and a selection in it where the view's height lets a group end on a text", async () => {
+    feed.view.element().style.height = `${Required.of(feed.view.viewport()).clientHeight - Resources.lowestPartHeight}px`;
+    await feed.view.settleAsync();
+    const text = lastText();
+    const closed = parts().length;
+    const selection = Required.of(getSelection());
+    selection.selectAllChildren(text);
+    await pressAsync();
+    const counts = [parts().length - closed];
+    const kept = [lastText() === text];
+    const selected = [selection.toString().trim()];
+    while (paints.held.length > 0) {
+      await paintAsync();
+      counts.push(parts().length - closed);
+      kept.push(lastText() === text);
+      selected.push(selection.toString().trim());
+    }
+
+    expect(counts).toEqual([28, 48, 68, 88, 108, 120]);
+    expect(kept).toEqual(counts.map(() => true));
+    expect(selected).toEqual(counts.map(() => last));
+  });
+
+  it("keeps what is read in place when the reader goes to the chat's end and a little up again while the rest is missing", async () => {
+    await pressAsync();
+    await feed.scrollToEndAsync();
+    await feed.scrollByAsync(-20);
+    const place = feed.view.insideOf(lastText());
+    const counts = [parts().length];
+    const places: number[] = [];
+    while (paints.held.length > 0) {
+      await paintAsync();
+      counts.push(parts().length);
+      places.push(Math.round(feed.view.insideOf(lastText()) - place));
+    }
+
+    expect(Required.of(counts.at(-1)) - Required.of(counts[0])).toBe(90);
     expect(places).toEqual([0, 0, 0, 0, 0]);
   });
 
