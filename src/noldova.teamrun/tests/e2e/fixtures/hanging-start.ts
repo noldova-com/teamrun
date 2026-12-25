@@ -20,14 +20,16 @@ export class HangingStart {
   public static readonly PROCESSES_HEADER: string = "pid, parent, state, age, processor time, name";
   private static readonly FOLDER: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "_build", "e2e", "hanging-start");
   private static readonly AFTER: number = 60_000;
-  private static readonly LIMIT: number = 45_000;
-  private static readonly MOST: number = 4 * 1024 * 1024;
-  private static readonly NAMES: string = "(Electron|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd";
+  private static readonly LIMIT: number = 90_000;
+  private static readonly MOST: number = 16 * 1024 * 1024;
+  private static readonly NAMES: string = "(Electron|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd"
+    + "|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd";
   private static readonly NAMED: RegExp = new RegExp(`^(?:${HangingStart.NAMES})$`, "u");
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,state=,etime=,time=,ucomm="];
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s*$/u;
-  private static readonly SPINDUMP: readonly string[] = ["-n", "spindump", "-notarget", "3", "-noFile", "-noBinary", "-timelimit", "40"];
-  private static readonly SYSTEM_LOG: readonly string[] = ["-n", "log", "show", "--last", "5m", "--style", "compact", "--predicate", `process MATCHES "${HangingStart.NAMES}"`];
+  private static readonly SPINDUMP: readonly string[] = ["-n", "spindump", "-notarget", "1", "-noFile", "-noBinary", "-timelimit", "85"];
+  private static readonly SYSTEM_LOG: readonly string[] = ["-n", "log", "show", "--last", "5m", "--style", "compact", "--predicate",
+    `eventType == logEvent AND process MATCHES "${HangingStart.NAMES}"`];
   private static readonly SECTION: RegExp = /^(?=Process: )/mu;
   private static readonly SECTION_NAME: RegExp = /^Process:\s+(.+?) \[\d+\]/u;
 
@@ -61,9 +63,11 @@ export class HangingStart {
       if (Object.isUndefined(mkdirSync(this.folder, { recursive: true })))
         return false;
       process.stdout.write("The app's start hangs; what it and the system's services wait for goes into _build/e2e/hanging-start.\n");
-      await this.writeAsync(HangingStart.PROCESSES, this.ps, HangingStart.PS_ARGUMENTS, HangingStart.namedOf);
-      await this.writeAsync(HangingStart.STACKS, this.sudo, HangingStart.SPINDUMP, HangingStart.sectionsOf);
-      await this.writeAsync(HangingStart.LOG, this.sudo, HangingStart.SYSTEM_LOG, t => t);
+      await Promise.all([
+        this.writeAsync(HangingStart.PROCESSES, this.ps, HangingStart.PS_ARGUMENTS, HangingStart.namedOf),
+        this.writeAsync(HangingStart.STACKS, this.sudo, HangingStart.SPINDUMP, HangingStart.sectionsOf),
+        this.writeAsync(HangingStart.LOG, this.sudo, HangingStart.SYSTEM_LOG, t => t)
+      ]);
       return true;
     }
     catch (error: unknown) {

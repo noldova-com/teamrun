@@ -8,7 +8,6 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { type TestInfo, expect, test } from "playwright/test";
@@ -70,13 +69,20 @@ test.describe("what a hanging start of the app waits for", () => {
   test("records once a start takes longer than its time, once per run, and gives the start's own result or error", async ({}, testInfo) => {
     const made = new MadeUpCommands(testInfo, "echo", "echo", "echo once");
     const hanging = new HangingStart(made.folder, made.ps, made.sudo);
+    const others = [testInfo.outputPath("quick"), testInfo.outputPath("not-watched")];
+    const [quick, unwatched] = others.map(t => new HangingStart(t, made.ps, made.sudo));
+    const start = Promise.withResolvers<string>();
 
-    expect(await hanging.watchAsync(delay(5, "quick"), true, 2_000)).toBe("quick");
-    expect(await hanging.watchAsync(delay(300, "not watched"), false, 100)).toBe("not watched");
-    expect(existsSync(made.folder)).toBe(false);
-    await expect(hanging.watchAsync(delay(2_000).then(() => Promise.reject(new Error("the start's own limit"))), true, 100)).rejects.toThrow("the start's own limit");
-    await expect.poll(() => existsSync(path.join(made.folder, HangingStart.LOG))).toBe(true);
+    expect(await quick?.watchAsync(Promise.resolve("quick"), true, 1)).toBe("quick");
+    const left = unwatched?.watchAsync(start.promise, false, 1);
+    const watched = hanging.watchAsync(start.promise, true, 100);
+    await expect.poll(() => [HangingStart.STACKS, HangingStart.LOG].map(t => existsSync(path.join(made.folder, t)))).toEqual([true, true]);
+    start.reject(new Error("the start's own limit"));
+
+    await expect(watched).rejects.toThrow("the start's own limit");
+    await expect(left).rejects.toThrow("the start's own limit");
     expect(made.read(HangingStart.STACKS)).toBe("spindump listed none of the named programs.\n");
+    expect(others.filter(t => existsSync(t))).toEqual([]);
     expect(await hanging.recordAsync()).toBe(false);
   });
 
