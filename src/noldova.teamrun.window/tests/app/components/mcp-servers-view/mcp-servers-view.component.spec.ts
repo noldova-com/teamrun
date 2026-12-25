@@ -44,6 +44,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, LinkGesture, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { McpServersViewComponent } from "../../../../src/app/components/mcp-servers-view/mcp-servers-view.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -497,15 +498,32 @@ describe("McpServersViewComponent", () => {
       expect(texts(".nol-teamrun-shared-mcp-row .nol-teamrun-item-name")).toEqual(["docs", "tracker"]);
       expect(texts(".nol-teamrun-shared-mcp-state")).toEqual(["npx docs-mcp --stdio", "HTTP"]);
       expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("docs"))).toEqual(["Codex · Work"]);
-      expect(texts(".nol-teamrun-shared-mcp-can", row("docs"))).toEqual(["+ 2 can"]);
+      expect(texts(".nol-teamrun-shared-mcp-can", row("docs"))).toEqual(["2 more can use it"]);
       expect(texts(".nol-teamrun-shared-mcp-on nol-chip:not(.nol-teamrun-shared-mcp-can)", row("tracker"))).toEqual(["GitHub Copilot · Personal"]);
-      expect(texts(".nol-teamrun-shared-mcp-can", row("tracker"))).toEqual(["+ 1 can"]);
+      expect(texts(".nol-teamrun-shared-mcp-can", row("tracker"))).toEqual(["1 more can use it"]);
       expect([row("docs").getAttribute("aria-current"), row("tracker").getAttribute("aria-current")]).toEqual(["true", "false"]);
       expect([row("docs").getAttribute("aria-label"), row("docs").getAttribute("aria-controls")])
-        .toEqual(["docs, npx docs-mcp --stdio", Resources.sharedMcpDetailsId]);
+        .toEqual(["docs, npx docs-mcp --stdio, on for Codex · Work, 2 more can use it", Resources.sharedMcpDetailsId]);
       expect([details().id, details().getAttribute("role"), details().getAttribute("aria-label")]).toEqual([Resources.sharedMcpDetailsId, "region", "docs"]);
       expect(texts(".nol-teamrun-shared-mcp-command", details())).toEqual(["npx docs-mcp --stdio"]);
       expect(row("docs").classList.contains("nol-teamrun-mcp-row-chosen")).toBe(true);
+    });
+
+    it("says how many providers can use a server that is on for none, and nothing once it is on for all that can, on the row and to a screen reader", async () => {
+      shared = [new SharedMcpServerListing(wiki, []),
+        new SharedMcpServerListing(tracker, [new SharedMcpUnavailability("a1", unsupported, "not passed yet"), new SharedMcpUnavailability("a4", unsupported, "not passed yet")])];
+      await create();
+      await listedShared();
+      const said = (name: string): readonly (string | null)[] => [...texts(".nol-teamrun-shared-mcp-can", row(name)), row(name).getAttribute("aria-label")];
+      const several = said("wiki");
+      const none = said("tracker");
+      await choose("tracker");
+      providerSwitch("GitHub Copilot · Personal").click();
+      await Wait.until(() => expect(providerSwitches().map(t => t[1])).toEqual([false]));
+
+      expect(several).toEqual(["3 providers can use it", "wiki, HTTP · not signed in, 3 providers can use it"]);
+      expect(none).toEqual(["tracker, HTTP, on for GitHub Copilot · Personal"]);
+      expect(said("tracker")).toEqual(["1 provider can use it", "tracker, HTTP, 1 provider can use it"]);
     });
 
     it("marks a server ready, or says which variables aren't set or how its sign-in stands, on its row", async () => {
@@ -1124,6 +1142,7 @@ describe("McpServersViewComponent", () => {
       const rect = (target: Element): DOMRect => target.getBoundingClientRect();
       const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
       const rem = (value: number): number => value * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const longName = "The design team's shared account";
       const inner = (target: Element): { left: number; right: number; top: number } => {
         const box = rect(target);
         const style = getComputedStyle(target);
@@ -1191,7 +1210,7 @@ describe("McpServersViewComponent", () => {
         AppearanceFixture.expectPixels(rect(part(element(), ".nol-teamrun-add-shared-mcp")).right, sharedList.right);
       });
 
-      it("keeps the own heading a space-2 and a space-4 under the first list beside a details panel taller than both lists", async () => {
+      it("keeps the own heading a space-6 under the first list, as two parts of the Providers page, beside a details panel taller than both lists", async () => {
         await shown();
         details().style.minHeight = "60rem";
         await settle();
@@ -1200,37 +1219,80 @@ describe("McpServersViewComponent", () => {
         const ownList = rect(part(element(), ".nol-teamrun-own-mcp-list"));
 
         expect(rect(details()).bottom).toBeGreaterThan(ownList.bottom + space(4));
-        AppearanceFixture.expectPixels(ownHead.top - sharedList.bottom, space(2) + space(4));
+        AppearanceFixture.expectPixels(ownHead.top - sharedList.bottom, space(6));
         AppearanceFixture.expectPixels(ownList.top - ownHead.bottom, space(2));
       });
 
-      it("starts every shared row's dot, name, chips and chevron in one column each, all on its first line, and ends the chevron inside it", async () => {
+      it("starts every shared row's dot, name, chips and chevron in one column each, all on its first line, in line with the heading and the list's end", async () => {
         await shown();
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-shared-mcp-row")];
+        const list = rect(part(element(), ".nol-teamrun-shared-mcp-list"));
         const starts = (selector: string): number[] => rows.map(t => rect(part(t, selector)).left);
 
         for (const selector of [".nol-teamrun-status-dot", ".nol-teamrun-item-name", ".nol-teamrun-shared-mcp-on", ".nol-teamrun-mcp-chevron"])
           expect(new Set(starts(selector).map(t => Math.round(t))).size).toBe(1);
         for (const shared of rows) {
-          const box = rect(shared);
-          const dot = rect(part(shared, ".nol-teamrun-status-dot"));
-          AppearanceFixture.expectPixels(dot.left - box.left, space(3));
-          AppearanceFixture.expectPixels(box.right - rect(part(shared, ".nol-teamrun-mcp-chevron")).right, space(3));
+          AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-status-dot")).left, list.left);
+          AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-mcp-chevron")).right, list.right);
           FirstLine.expectShared(shared, ".nol-teamrun-item-name", [".nol-teamrun-status-dot", ".nol-teamrun-shared-mcp-on", ".nol-teamrun-mcp-chevron"]);
-          expect(box.height).toBeGreaterThanOrEqual(rem(3.25) - 0.5);
         }
+        AppearanceFixture.expectPixels(list.left, rect(part(element(), ".nol-teamrun-shared-mcp-head .nol-teamrun-mcp-heading")).left);
       });
 
-      it("ends every own row's switch at one edge, a space-3 inside the list, and starts every own row's name and servers in one column each", async () => {
+      it("draws both lists with no frame and no lines, and a shared row's background as the providers' table draws its own", async () => {
         await shown();
-        const list = inner(part(element(), ".nol-teamrun-own-mcp-list"));
+        const lines = (target: Element): string[] => {
+          const style = getComputedStyle(target);
+          return [style.borderTopWidth, style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth];
+        };
+        const rows = [...element().querySelectorAll(".nol-teamrun-shared-mcp-row")];
+        const ownRow = part(element(), ".nol-teamrun-own-mcp-row");
+        const [row, other] = [Listed.at(rows, 0), Listed.at(rows, 1)];
+        row.setAttribute("data-nol-state", "Hover");
+        ownRow.setAttribute("data-nol-state", "Hover");
+        await settle();
+        const [look, band] = [getComputedStyle(row), getComputedStyle(part(ownRow, "th"), "::before")];
+        const list = rect(part(element(), ".nol-teamrun-shared-mcp-list"));
+
+        for (const target of [part(element(), ".nol-teamrun-shared-mcp-list"), part(element(), ".nol-teamrun-own-mcp-list"), ...rows])
+          expect(lines(target)).toEqual(["0px", "0px", "0px", "0px"]);
+        expect(row.classList.contains("nol-teamrun-mcp-row-chosen")).toBe(false);
+        expect([look.borderTopLeftRadius, look.outlineStyle, look.outlineWidth]).toEqual([band.borderTopLeftRadius, band.outlineStyle, band.outlineWidth]);
+        if (forcedColors === "none")
+          expect([look.backgroundColor, getComputedStyle(other).backgroundColor]).toEqual([band.backgroundColor, "rgba(0, 0, 0, 0)"]);
+        AppearanceFixture.expectPixels(list.left - rect(row).left, -Number.parseFloat(band.left));
+        AppearanceFixture.expectPixels(rect(row).right - list.right, -Number.parseFloat(band.right));
+        RowSize.expectGap(row, other);
+      });
+
+      it("keeps the chosen row's look while the pointer is on it", async () => {
+        await shown();
+        const chosen = part(element(), ".nol-teamrun-shared-mcp-row.nol-teamrun-mcp-row-chosen");
+        const read = (): readonly string[] => {
+          const style = getComputedStyle(chosen);
+          return [style.backgroundColor, style.outlineStyle, style.outlineWidth];
+        };
+        const before = read();
+        chosen.setAttribute("data-nol-state", "Hover");
+        await settle();
+
+        expect(read()).toEqual(before);
+        if (forcedColors === "none")
+          expect(before[0]).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"));
+        else
+          expect(before[1]).toBe("solid");
+      });
+
+      it("ends every own row's switch at the list's end, and starts every own row's name and servers in one column each", async () => {
+        await shown();
+        const list = rect(part(element(), ".nol-teamrun-own-mcp-list"));
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-own-mcp-row")];
 
         expect(rows.length).toBe(3);
         for (const own of rows.filter(t => !t.classList.contains("nol-teamrun-own-mcp-held")))
-          AppearanceFixture.expectPixels(list.right - rect(part(own, "nol-switch")).right, space(3));
+          AppearanceFixture.expectPixels(rect(part(own, "nol-switch")).right, list.right);
         for (const own of rows)
-          AppearanceFixture.expectPixels(rect(part(own, ".nol-teamrun-own-mcp-name")).left - list.left, space(3));
+          AppearanceFixture.expectPixels(rect(part(own, ".nol-teamrun-own-mcp-name")).left, list.left);
         expect(new Set(rows.map(t => Math.round(rect(part(t, ".nol-teamrun-own-mcp-servers")).left))).size).toBe(1);
       });
 
@@ -1238,13 +1300,41 @@ describe("McpServersViewComponent", () => {
         servers.set("a1", own("the-first-server-with-a-long-name", "the-second-server-with-a-long-name", "the-third-server-with-a-long-name"));
         await shown();
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-own-mcp-row:not(.nol-teamrun-own-mcp-held)")];
-        const spaces = rows.map(t => rect(part(t, ".nol-teamrun-own-mcp-name")).top - rect(t).top - t.clientTop);
+        const spaces = rows.map(t => FirstLine.middleOf(part(t, ".nol-teamrun-own-mcp-name")) - rect(t).top);
+        const heights = rows.map(t => rect(t).height);
 
         expect(rows.length).toBe(2);
-        expect(Math.max(...rows.map(t => rect(t).height))).toBeGreaterThan(rem(3.25) + 16);
+        expect(Math.max(...heights)).toBeGreaterThan(Math.min(...heights) + 16);
         for (const row of rows)
           FirstLine.expectShared(row, ".nol-teamrun-own-mcp-name", [".nol-teamrun-mcp-server, .nol-teamrun-own-mcp-summary", "nol-switch"]);
-        AppearanceFixture.expectPixels(Math.max(...spaces), Math.min(...spaces));
+        expect(Math.max(...spaces) - Math.min(...spaces)).toBeLessThanOrEqual(1);
+      });
+
+      it("starts Why where the held line's text starts when it stands on a line of its own, and one space after the text on the same line", async () => {
+        await shown();
+        const why = part(element(), ".nol-teamrun-own-mcp-why");
+        const line = part(element(), ".nol-teamrun-own-mcp-held .nol-teamrun-own-mcp-servers > .nol-teamrun-mcp-sub");
+        const boxOf = (target: Node): DOMRect => {
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          return range.getBoundingClientRect();
+        };
+        const text = Listed.at([...line.childNodes].filter(t => t.nodeType === Node.TEXT_NODE && !String.isNullOrWhitespace(t.textContent)), 0);
+        const label = part(why, ".nol-button-face");
+        line.style.width = "60rem";
+        line.style.whiteSpace = "nowrap";
+        await settle();
+        const [sameText, sameWhy] = [boxOf(text), boxOf(label)];
+        line.style.width = `${sameText.width + 2}px`;
+        line.style.whiteSpace = "normal";
+        await settle();
+        const [ownText, ownWhy] = [boxOf(text), boxOf(label)];
+
+        expect(sameWhy.top).toBeLessThan(sameText.bottom);
+        expect(text.textContent).toMatch(/\S $/u);
+        AppearanceFixture.expectPixels(sameWhy.left, sameText.right);
+        expect(ownWhy.top).toBeGreaterThanOrEqual(ownText.bottom - 1);
+        AppearanceFixture.expectPixels(ownWhy.left, ownText.left);
       });
 
       it("stands Retry on the first line of why the shared servers can't be read", async () => {
@@ -1258,17 +1348,17 @@ describe("McpServersViewComponent", () => {
         FirstLine.expectButtonOn(row, ".nol-teamrun-mcp-unread", ".nol-teamrun-retry-shared");
       });
 
-      it("starts a held provider's listed row's name and servers in the own rows' columns, a space-3 inside the list, with no switch", async () => {
+      it("starts a held provider's listed row's name and servers in the own rows' columns, with no switch", async () => {
         providers = [SampleData.provider, personal, office, desk];
         servers.set("a6", own("docs", "linear"));
         kinds = [SampleData.codex, copilot, claude, listingCursor];
         await shown();
-        const list = inner(part(element(), ".nol-teamrun-own-mcp-list"));
+        const list = rect(part(element(), ".nol-teamrun-own-mcp-list"));
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-own-mcp-row:not(.nol-teamrun-own-mcp-held)")];
         const listedRow = part(element(), ".nol-teamrun-own-mcp-listed");
 
         expect(rows.length).toBe(3);
-        AppearanceFixture.expectPixels(rect(part(listedRow, ".nol-teamrun-own-mcp-name")).left - list.left, space(3));
+        AppearanceFixture.expectPixels(rect(part(listedRow, ".nol-teamrun-own-mcp-name")).left, list.left);
         expect(new Set(rows.map(t => Math.round(rect(part(t, ".nol-teamrun-own-mcp-servers")).left))).size).toBe(1);
         expect(rect(part(listedRow, ".nol-teamrun-own-mcp-servers")).right).toBeLessThanOrEqual(list.right);
         expect(listedRow.querySelector("nol-switch")).toBeNull();
@@ -1309,6 +1399,65 @@ describe("McpServersViewComponent", () => {
         for (const shared of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
           expect(shared.scrollWidth).toBeLessThanOrEqual(shared.clientWidth);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+      });
+
+      it("keeps a row within a page of 360 px, its arrow and switch in sight, and cuts a provider's name that doesn't fit inside its label", async () => {
+        providers = providers.map(t => t.id === "a1" ? new Provider(t.id, t.kind, longName, t.profileDir, t.authStatus, null, null, null, null, SampleData.timestamp) : t);
+        shared = [new SharedMcpServerListing(docs, []), new SharedMcpServerListing(new SharedMcpServer("s3", wiki.definition, [], [], SampleData.timestamp, SampleData.timestamp), [])];
+        await create();
+        await listedShared();
+        element().style.width = "22.5rem";
+        await settle();
+        await Wait.until(() => expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth));
+        const page = rect(element());
+        const chips = part(row("docs"), ".nol-teamrun-shared-mcp-on");
+        const chip = part(chips, "nol-chip");
+        const text = part(chip, ".nol-chip-text");
+        const canUse = part(row("wiki"), ".nol-teamrun-shared-mcp-can .nol-chip-text");
+
+        expect(canUse.textContent.trim()).toBe("3 providers can use it");
+        expect(canUse.scrollWidth).toBeLessThanOrEqual(canUse.clientWidth);
+        for (const line of element().querySelectorAll<HTMLElement>(".nol-teamrun-mcp-row"))
+          expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+        const ends = [...element().querySelectorAll(".nol-teamrun-mcp-chevron, .nol-teamrun-own-mcp-row nol-switch")];
+        expect(ends).toHaveLength(4);
+        for (const end of ends)
+          expect(rect(end).right).toBeLessThan(page.right);
+        expect(part(element(), ".nol-teamrun-own-mcp-list table").getAttribute("aria-label")).toBe(Resources.ownMcpServersTitle);
+        expect(rect(chip).right).toBeLessThanOrEqual(rect(chips).right + 0.5);
+        expect(rect(chips).right).toBeLessThan(rect(part(row("docs"), ".nol-teamrun-mcp-chevron")).left);
+        expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
+        expect(row("docs").getAttribute("aria-label")).toContain(longName);
+        await userEvent.hover(text);
+        try {
+          await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(`Codex · ${longName}`));
+        }
+        finally {
+          await userEvent.unhover(text);
+        }
+      });
+
+      it("keeps every provider's switch within a page of 360 px, cuts a long name of an own server inside its chip, and breaks a long word of an account's name", async () => {
+        const account = "somebody-with-a-very-long-name@example.com";
+        const server = "a-server-whose-name-is-much-longer-than-its-column";
+        providers = providers.map(t => t.id === "a3" ? new Provider(t.id, t.kind, account, t.profileDir, t.authStatus, null, null, null, null, SampleData.timestamp, true, true) : t);
+        servers.set("a1", own(server, "docs"));
+        await create();
+        await listedShared();
+        element().style.width = "22.5rem";
+        await settle();
+        await Wait.until(() => expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth));
+        const list = rect(part(element(), ".nol-teamrun-own-mcp-list"));
+        const switches = [...element().querySelectorAll(".nol-teamrun-own-mcp-row nol-switch")];
+        const text = Listed.at([...element().querySelectorAll(".nol-teamrun-mcp-server .nol-chip-text")].filter(t => t.textContent.trim() === server), 0);
+        const name = Listed.at([...element().querySelectorAll(".nol-teamrun-own-mcp-name")].filter(t => t.textContent.includes(account)), 0);
+
+        expect(switches.length).toBeGreaterThan(1);
+        for (const end of switches)
+          AppearanceFixture.expectPixels(rect(end).right, list.right);
+        expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
+        expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+        expect(rect(part(element(), ".nol-teamrun-own-mcp-servers")).width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(8) - 0.5);
       });
 
       it("sets the line about saved secrets edge to edge with the layout, and Dismiss at its end", async () => {

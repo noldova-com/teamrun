@@ -224,7 +224,7 @@ export class TeammateWorkReader {
     try {
       this.signIn ??= HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null)).state;
       if (this.signIn !== SignInState.SignedIn) {
-        show(new TeammatePullRequests(TeammateSourceState.SignedOut, []));
+        show(this.signIn === SignInState.Restoring ? TeammatePullRequests.reading : new TeammatePullRequests(TeammateSourceState.SignedOut, []));
         return;
       }
       const folders = (this.workSignal()?.folders ?? []).slice(0, Resources.teammatePullRequestFolderLimit);

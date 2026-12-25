@@ -939,6 +939,13 @@ export class Resources {
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly cardSlotKind: string = "card";
+  public static readonly imageSlotKind: string = "image";
+  public static readonly imagesSlotKind: string = "images";
+  public static readonly errorSlotKind: string = "error";
+  public static readonly stoppedSlotKind: string = "stopped";
+  public static readonly approvalsSlotKind: string = "approvals";
+  public static readonly steeredSlotKind: string = "steered";
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly nothingSlot: string = "nothing";
@@ -2520,6 +2527,7 @@ export class Resources {
   public static readonly appPathSeparators: RegExp = /[\\/]/u;
   public static readonly appIconSourcePrefix: string = "data:image/png;base64,";
   public static readonly ownMcpServersTitle: string = "From your providers' own settings";
+  public static readonly ownMcpServersMinWidth: number = 0;
   public static readonly ownMcpServersHint: string = "What each provider is set up with outside TeamRun. Switch one on to use them in TeamRun chats too.";
   public static readonly readingOwnMcpServers: string = "Reading its configuration…";
   public static readonly noOwnMcpServers: string = "None set up";
@@ -5263,16 +5271,17 @@ export class Resources {
     return `Sign in to ${server}`;
   }
 
-  public static formatSharedMcpRow(server: string, state: string): string {
-    return `${server}, ${state}`;
+  public static formatSharedMcpRow(server: string, state: string, on: readonly string[], canUse: string | null): string {
+    return [server, state, ...on.length === 0 ? [] : [`on for ${on.join(Resources.sharedMcpNameSeparator)}`], ...Object.isNull(canUse) ? [] : [canUse]]
+      .join(Resources.sharedMcpNameSeparator);
   }
 
   public static formatSharedMcpUnset(variables: readonly string[]): string {
     return `${variables.join(Resources.sharedMcpNameSeparator)} not set`;
   }
 
-  public static formatSharedMcpCanCount(count: number): string {
-    return `+ ${count} can`;
+  public static formatSharedMcpCanUse(count: number, isOn: boolean): string {
+    return isOn ? `${count} more can use it` : `${count} ${count === 1 ? "provider" : "providers"} can use it`;
   }
 
   public static formatSharedMcpCantTake(count: number): string {

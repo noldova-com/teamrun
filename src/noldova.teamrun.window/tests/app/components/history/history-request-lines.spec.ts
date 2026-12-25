@@ -14,7 +14,9 @@ import { userEvent } from "vitest/browser";
 import { AnsweredRequests } from "../../../fixtures/answered-requests.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { InactiveWindow } from "../../../fixtures/inactive-window.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -25,6 +27,7 @@ import { Resources } from "../../../../src/resources";
 describe("HistoryComponent with answered requests in the collapsed messages line", () => {
   const { allowed, command, denied, question, refused, typed } = AnsweredRequests;
   let requests: AnsweredRequests;
+  let inactive: InactiveWindow;
 
   const openAsync = async (lines: number): Promise<void> => {
     await requests.feed.openAsync();
@@ -37,11 +40,15 @@ describe("HistoryComponent with answered requests in the collapsed messages line
   const waitingLines = (): number => requests.feed.all("nol-teamrun-waiting-line").length;
 
   beforeEach(context => {
+    inactive = new InactiveWindow();
     requests = new AnsweredRequests("900px", context.task.name.includes("renamed") ? ["Bob"] : []);
     requests.feed.own("Build it.", 0).reply("I asked the team.", 1);
   });
 
-  afterEach(() => requests.feed.release());
+  afterEach(() => {
+    inactive.release();
+    requests.feed.release();
+  });
 
   it.each([true, false])("counts one answered request between messages in their one line, once, with only a reply's last text shown %s", async isLastOnly => {
     requests.feed.set(Resources.showLastTextOnlySetting, isLastOnly);
@@ -245,5 +252,77 @@ describe("HistoryComponent with answered requests in the collapsed messages line
     await Wait.until(() => expect(requests.heads()).toEqual(["1 message from Ann · 1 request allowed"]));
 
     await Wait.until(() => expect(document.activeElement?.closest("nol-teamrun-waiting-line")?.textContent).toContain("npm run build"));
+  });
+
+  const leaveOnRequestAsync = async (): Promise<HTMLElement> => {
+    requests.from("Ann", "The map is ready.", 3).asks("Bob", 5, command("b-1", "npm test", 5));
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(requests.feed.shownTexts(".nol-teamrun-answer-buttons button")).toEqual(["Allow", "Deny"]));
+    const button = Required.of(requests.feed.all(".nol-teamrun-answer-buttons button")[0]);
+    button.focus();
+    inactive.leave();
+    return button;
+  };
+  const answerAsync = async (): Promise<void> => {
+    requests.change(allowed("b-1", "npm test", 5));
+    await Wait.until(() => expect(requests.heads()).toEqual(["1 message from Ann · 1 request allowed"]));
+    await requests.feed.view.settleAsync();
+  };
+
+  it("moves the focus from a request answered while the window wasn't active to the line it went into, once the window is active again", async () => {
+    await leaveOnRequestAsync();
+    await answerAsync();
+    const meanwhile = document.activeElement;
+    inactive.return();
+
+    expect([meanwhile === document.body, document.activeElement?.matches("nol-teamrun-work-line .work-open")]).toEqual([true, true]);
+  });
+
+  it("moves the focus from a request answered here to the next one that waits, also when the answer came while the window wasn't active", async () => {
+    const answer = new DeferredResponse();
+    requests.from("Ann", "The map is ready.", 3).asks("Bob", 5, command("b-1", "npm test", 5)).asks("Cleo", 6, command("c-1", "npm run build", 6));
+    requests.feed.context.answer(MethodName.ApprovalDecide, () => answer.promise);
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(requests.feed.all(".nol-teamrun-answer-buttons button")).toHaveLength(4));
+    const clock = TestBed.inject(ClockService);
+    expect(clock).toBeInstanceOf(FakeClock);
+    if (clock instanceof FakeClock)
+      clock.advance(Resources.answerLineGuardMilliseconds);
+    Required.of(requests.feed.all(".nol-teamrun-answer-buttons button")[0]).focus();
+    await userEvent.keyboard("{Enter}");
+    inactive.leave();
+    answer.resolve(allowed("b-1", "npm test", 5).toJson());
+    await answerAsync();
+    inactive.return();
+
+    expect(document.activeElement?.closest("nol-teamrun-waiting-line")?.textContent).toContain("npm run build");
+  });
+
+  it("leaves the focus on a request that still waits when the window is active again", async () => {
+    const button = await leaveOnRequestAsync();
+    inactive.return();
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("leaves the focus where it went while the window wasn't active", async () => {
+    await leaveOnRequestAsync();
+    await answerAsync();
+    const copy = Required.of(requests.feed.all(".nol-message-copy")[0]);
+    copy.focus({ preventScroll: true });
+    inactive.return();
+
+    expect(document.activeElement).toBe(copy);
+  });
+
+  it("moves no focus into another chat shown while the window wasn't active", async () => {
+    await leaveOnRequestAsync();
+    await answerAsync();
+    requests.feed.view.fixture().componentRef.setInput("chatId", "c2");
+    await requests.feed.view.settleAsync();
+    await Wait.until(() => expect(requests.heads()).toHaveLength(1));
+    inactive.return();
+
+    expect(document.activeElement).toBe(document.body);
   });
 });

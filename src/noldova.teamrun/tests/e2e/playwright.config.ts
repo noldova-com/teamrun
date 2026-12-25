@@ -23,5 +23,6 @@ export default defineConfig({
   retries: 0,
   forbidOnly: true,
   outputDir: path.join(output, "results"),
-  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }], [path.join(import.meta.dirname, "fixtures", "leftovers-reporter.ts")]]
+  reporter: [["list"], ["json", { outputFile: path.join(output, "report.json") }], [path.join(import.meta.dirname, "fixtures", "leftovers-reporter.ts")],
+    [path.join(import.meta.dirname, "fixtures", "machine-reporter.ts")]]
 });

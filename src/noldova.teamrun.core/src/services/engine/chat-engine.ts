@@ -432,6 +432,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
+      taskOwnersOf: (chatId, taskIds) => this.tasks?.ownersOf(chatId, taskIds) ?? [],
       resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction),
       restrictionEpochOf: chatId => this.restrictionEpochOf(chatId)
     };
@@ -2436,6 +2437,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const messageOf = (reply: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, body, {
           source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: wake.id, [Resources.wakeSourceMessageField]: wake.sourceMessageId, ...view,
+          ...ChatWakes.startedByOf(wake.sourceMessageId, together.flatMap(t => t.starterIds)),
           ...Object.isNull(reply) ? {} : { [ProtocolResources.wakeReplyField]: reply }
         }, now)], null, now, null, now, [], null, null, [], sender);
       const message = messageOf(null);

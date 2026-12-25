@@ -177,6 +177,17 @@ describe("TeammateWorkReader", () => {
     expect(count(signInMethod)).toBe(1);
   });
 
+  it("keeps reading the pull requests while the keyring is silent, and shows them once it answers", async () => {
+    context.answerModule(signInMethod, () => HostSignIn.restoring().toJson());
+    const work = start();
+    await Wait.until(() => expect([work.git().state, count(signInMethod)]).toEqual([TeammateSourceState.Shown, 1]));
+    expect([work.pullRequests().state, count(pullRequestMethod)]).toEqual([TeammateSourceState.Reading, 0]);
+
+    context.emitModule(signInEvent, signedIn);
+
+    await Wait.until(() => expect(shownPullRequests(work)).toEqual([[app, "Change 7", CheckState.Running]]));
+  });
+
   it("says the teammate has no folder yet, and watches none", async () => {
     context.answerModule(workMethod, () => workOf(null));
 

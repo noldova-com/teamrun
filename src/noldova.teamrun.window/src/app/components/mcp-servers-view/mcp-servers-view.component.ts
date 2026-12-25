@@ -23,6 +23,10 @@ import {
   ChipComponent,
   ChipKind,
   ChoicePillsComponent,
+  ConfigurationTableComponent,
+  ConfigurationTableDirective,
+  ConfigurationTableFillDirective,
+  ConfigurationTableRowActionsComponent,
   DialogService,
   IconButtonComponent,
   LinkOpenEvent,
@@ -46,8 +50,9 @@ import { SharedMcpServerDialogComponent } from "../shared-mcp-server-dialog/shar
 
 @Component({
   selector: "nol-teamrun-mcp-servers-view",
-  imports: [ButtonComponent, ChipComponent, ChoicePillsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
-    NgTemplateOutlet, PanelCardComponent, SwitchComponent, TooltipDirective],
+  imports: [ButtonComponent, ChipComponent, ChoicePillsComponent, ConfigurationTableComponent, ConfigurationTableDirective,
+    ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, NgTemplateOutlet,
+    PanelCardComponent, SwitchComponent, TooltipDirective],
   providers: [ChatStoreService.provider],
   templateUrl: "./mcp-servers-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./mcp-servers-view.component.css"]
@@ -130,15 +135,18 @@ export class McpServersViewComponent {
   }
 
   protected rowLabelOf(listing: SharedMcpServerListing): string {
-    return Resources.formatSharedMcpRow(listing.server.definition.name, this.stateLineOf(listing));
+    return Resources.formatSharedMcpRow(listing.server.definition.name, this.stateLineOf(listing), this.onFor(listing).map(t => this.groupName(t)),
+      this.canUseOf(listing));
   }
 
   protected onFor(listing: SharedMcpServerListing): readonly Provider[] {
     return this.shown().filter(t => this.canTake(listing, t) && this.isSharedOn(listing, t));
   }
 
-  protected canCountOf(listing: SharedMcpServerListing): number {
-    return this.shown().filter(t => this.canTake(listing, t) && !this.isSharedOn(listing, t)).length;
+  protected canUseOf(listing: SharedMcpServerListing): string | null {
+    const takers = this.takers(listing);
+    const off = takers.filter(t => !this.isSharedOn(listing, t)).length;
+    return off === 0 ? null : Resources.formatSharedMcpCanUse(off, off < takers.length);
   }
 
   protected takers(listing: SharedMcpServerListing): readonly Provider[] {

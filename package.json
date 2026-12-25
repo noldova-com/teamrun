@@ -54,8 +54,8 @@
     "@anthropic-ai/sdk": "1.25.0",
     "@csstools/css-tokenizer": "4.0.3",
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@noldova/checkpoints": "0.0.22",
-    "@noldova/checkpoints.protocol": "0.0.22",
+    "@noldova/checkpoints": "0.0.23",
+    "@noldova/checkpoints.protocol": "0.0.23",
     "@noldova/context.collections": "0.0.21",
     "@noldova/context.core": "0.0.21",
     "@noldova/context.data": "0.0.21",
@@ -71,8 +71,8 @@
     "parse5": "8.1.1"
   },
   "devDependencies": {
-    "@noldova/computer-use": "0.0.9",
-    "@noldova/computer-use.runtime": "0.0.9",
+    "@noldova/computer-use": "0.0.10",
+    "@noldova/computer-use.runtime": "0.0.10",
     "@noldova/context.testing": "0.0.21",
     "@noldova/context.text": "0.0.21",
     "@openai/codex": "0.180.0",
