@@ -492,7 +492,8 @@ export class SendPlanner {
     if (called.length === 0 && !Object.isNull(responder) && !answersItself
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, responder.id), transaction)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, responder.id), [chat.id, responder.id]);
-    const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder) && Object.isNull(params.requested);
+    const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder)
+      && (Object.isNull(params.requested) || !Object.isNull(chat.organizationChat));
     const usable = byChoice ? await this.usableResponderOfAsync(chat, sender, transaction) : null;
     const choice = usable?.responder ?? asker;
     const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;

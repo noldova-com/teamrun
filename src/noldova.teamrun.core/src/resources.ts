@@ -503,6 +503,7 @@ export class Resources {
   public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
   public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
+  public static readonly organizationChatRespondersMigrationId: string = "20261225190000_OrganizationChatResponders";
   public static readonly notPutBackTable: string = "notPutBack";
   public static readonly saveNotPutBack: string =
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
@@ -1048,6 +1049,20 @@ export class Resources {
     + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
     + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
+  public static readonly giveOrganizationChatsTheirTeammate: string = "UPDATE chats SET json = json_set("
+    + "CASE WHEN json_type(json, '$.responder') = 'object' "
+    + "AND json_extract(json, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(json, '$.defaultResponder', json_extract(json, '$.responder')) ELSE json END, '$.responder', "
+    + "json_object('teammateId', json_extract(json, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
+    + "WHERE json_extract(json, '$.organizationChat.teammateId') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.teammateId') IS NOT json_extract(json, '$.organizationChat.teammateId')";
+  public static readonly giveOrganizationChatsTheirTeammateInChanges: string = "UPDATE __changes SET payload = json_set("
+    + "CASE WHEN json_type(payload, '$.responder') = 'object' "
+    + "AND json_extract(payload, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(payload, '$.defaultResponder', json_extract(payload, '$.responder')) ELSE payload END, '$.responder', "
+    + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
+    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
+    + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";
   public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
     + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";
@@ -4894,7 +4909,8 @@ export class Resources {
           + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
         "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
           + "which comes back to this chat as a new message: each teammate it addresses with `@<name>` at its start or at the start of a line "
-          + "answers it, and when it addresses none, that chat's chosen teammate does; a name inside a sentence only mentions the teammate and starts no one.",
+          + "answers it, and when it addresses none, that chat's chosen teammate does, or in an Organization chat the teammate it belongs to; "
+          + "a name inside a sentence only mentions the teammate and starts no one.",
         "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
           + "so end your turn instead of waiting for them."].join("\n");
       case InstructionKey.Organization:

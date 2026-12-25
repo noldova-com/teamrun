@@ -557,8 +557,8 @@ export class WaitingSends {
     if (!Object.isNull(message.senderToken))
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
-      return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [], message.responderTeammateId,
-        message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
+      return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [],
+        message.responderTeammateId ?? chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);

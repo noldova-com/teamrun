@@ -269,7 +269,7 @@ LICENSE file in the root directory of this source tree.
     @if (responder(); as teammate) {
       <button type="button" nol-menu-item class="nol-teamrun-edit-teammate" [label]="resources.formatEditTeammate(resources.formatMention(teammate.name))"
         (triggered)="editResponder(teammate)"></button>
-      @if (teammateId() === null && addressed().length === 0) {
+      @if (fixedTeammateId() === null && addressed().length === 0) {
         <button type="button" nol-menu-item class="nol-teamrun-without-teammate" [label]="resources.answerWithoutTeammateLabel" (triggered)="selectResponder(null)"></button>
       }
     }

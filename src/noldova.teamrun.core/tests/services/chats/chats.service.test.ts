@@ -56,6 +56,7 @@ import {
   MessageSendParams,
   MessageStatus,
   MethodName,
+  OrganizationChat,
   OrganizationCreateParams,
   OrganizationParent,
   ProjectIdParams,
@@ -1210,6 +1211,30 @@ export class ChatsServiceTests {
       [started.responder?.teammateId, kept.responder?.teammateId, (await host.chats.findAsync(chat.id))?.responder?.teammateId].join(","));
     Assert.areEqual(feed, (await host.context.database.changeFeed.readAfterAsync(0)).length);
     Assert.isFalse(kept.edited);
+  }
+
+  @TestMethod
+  public async keepsAnOrganizationChatsOwnTeammateAsItsResponderWhateverIsSetAndGivesItToOneThatHoldsNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", null, provider.id, Harness.Provider, null, null));
+    const chat = await host.context.database.connection.runInTransactionAsync(t => host.chats.createAsync(new ChatCreateParams(null, null, bob.id), t,
+      new OrganizationChat(Resources.defaultOrganizationId, bob.id)));
+    const fallback = new ChatResponder(null, new RequestedSettings("fake", "m1", null), provider.id);
+
+    const given = await host.chats.setResponderAsync(new ChatResponderParams(chat.id, fallback, false, true));
+    const feed = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const kept: (string | undefined | null)[] = [];
+    for (const params of [new ChatResponderParams(chat.id, fallback, true), new ChatResponderParams(chat.id, new ChatResponder(carol.id), true),
+      new ChatResponderParams(chat.id, new ChatResponder(carol.id), false), new ChatResponderParams(chat.id, null, true)])
+      kept.push((await host.chats.setResponderAsync(params)).responder?.teammateId);
+    const stored = await host.chats.findAsync(chat.id);
+
+    Assert.areEqual([bob.id, bob.id, bob.id, bob.id, bob.id, bob.id].join(","),
+      [given.responder?.teammateId, ...kept, stored?.responder?.teammateId].join(","));
+    Assert.areEqual(feed, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.isFalse(stored?.edited ?? true);
   }
 
   @TestMethod
