@@ -46,6 +46,7 @@ import {
   NodeType,
   Organization,
   OrganizationLayoutSaveParams,
+  NotPutBackList,
   PersonFlagList,
   Project,
   ProjectListing,
@@ -187,6 +188,7 @@ export class SampleData {
       .answer(MethodName.ReadingPositionSave, () => null)
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
+      .answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson())
       .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
       .answer(MethodName.RunOutputSave, () => null)
       .answerModule("teamrun.pageList", () => [])

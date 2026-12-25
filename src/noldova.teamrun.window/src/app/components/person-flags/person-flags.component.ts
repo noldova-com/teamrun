@@ -38,6 +38,7 @@ export class PersonFlagsComponent {
   private readonly kept: PersonFlagStoreService = PersonFlagStoreService.of(this.context);
 
   public readonly chatId: InputSignal<string | null> = input.required<string | null>();
+  public readonly followed: InputSignal<boolean> = input<boolean>(false);
   public readonly answer: OutputEmitterRef<PersonFlag> = output<PersonFlag>();
   public readonly ended: OutputEmitterRef<void> = output<void>();
 

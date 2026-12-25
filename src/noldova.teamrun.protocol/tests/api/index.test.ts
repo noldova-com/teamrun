@@ -191,6 +191,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.UnusedCheckpointsFinishParams);
     Assert.isDefined(api.UnusedCheckpointsFinishResult);
     Assert.isDefined(api.FilesNotPutBack);
+    Assert.isDefined(api.NotPutBackNotice);
+    Assert.isDefined(api.NotPutBackList);
+    Assert.isDefined(api.NotPutBackDoneParams);
     Assert.isDefined(api.UnusedCheckpointsOutcome);
     Assert.isDefined(api.UnusedFiles);
     Assert.isDefined(api.UnusedFilesCleanParams);

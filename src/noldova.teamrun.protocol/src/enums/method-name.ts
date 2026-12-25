@@ -177,6 +177,8 @@ export enum MethodName {
   PersonFlagAdd = "PersonFlagAdd",
   PersonFlagRemove = "PersonFlagRemove",
   PersonFlagDone = "PersonFlagDone",
+  NotPutBackList = "NotPutBackList",
+  NotPutBackDone = "NotPutBackDone",
   WindowFocused = "WindowFocused",
   WindowClosed = "WindowClosed",
   WindowReload = "WindowReload",

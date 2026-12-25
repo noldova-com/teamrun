@@ -150,7 +150,7 @@ export class Resources {
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
   public static readonly waitingListSelector: string = ".nol-teamrun-waiting";
-  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages";
+  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages, nol-teamrun-not-put-back";
   public static readonly aboveMessageBoxProperty: string = "--nol-teamrun-above-message-box";
   public static readonly rowStartRowSelector: string = ".nol-message-header";
   public static readonly rowStartClass: string = "starts-row";
@@ -554,6 +554,7 @@ export class Resources {
   public static readonly fileMenuOpenLabel: string = "Open";
   public static readonly showInFinderLabel: string = "Show in Finder";
   public static readonly showInFileExplorerLabel: string = "Show in File Explorer";
+  public static readonly showInFileManagerLabel: string = "Show in the file manager";
   public static readonly openContainingFolderLabel: string = "Open containing folder";
   public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
     + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
@@ -2231,6 +2232,7 @@ export class Resources {
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
+    [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -2471,6 +2473,9 @@ export class Resources {
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
+  public static readonly notPutBackNamedFiles: number = 20;
+  public static readonly notPutBackTitle: string = "Files not put back";
+  public static readonly notPutBackNotEnded: string = "The note is still there. Try Done again.";
   public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
   public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
@@ -3964,6 +3969,20 @@ export class Resources {
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
     return folders.map(t => `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
+  }
+
+  public static formatNotPutBackCount(paths: readonly string[]): string {
+    return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
+  }
+
+  public static formatNotPutBackNames(paths: readonly string[]): string {
+    const more = paths.length - Resources.notPutBackNamedFiles;
+    const names = paths.slice(0, Resources.notPutBackNamedFiles).join(Resources.unusedNamesSeparator);
+    return more > 0 ? `${names} and ${more} more` : names;
+  }
+
+  public static formatNotPutBackDescription(paths: readonly string[], action: string): string {
+    return paths.length > 1 ? `${Resources.formatNotPutBackNames(paths)}. ${action}` : action;
   }
 
   public static formatUnusedDeleted(notPutBack: readonly FilesNotPutBack[], leftFolders: readonly string[]): string {

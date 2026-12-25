@@ -1,0 +1,88 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.flags {
+  max-height: calc(8.5 * var(--nol-teamrun-note-line));
+}
+
+.note {
+  flex-wrap: nowrap;
+}
+
+.actions {
+  flex: none;
+  align-self: flex-start;
+}
+
+.said {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--nol-teamrun-note-line);
+  margin: 0;
+  margin-inline-end: auto;
+  font-size: var(--nol-text-message);
+  line-height: var(--nol-line-message);
+  white-space: nowrap;
+}
+
+.files {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.folder {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-link);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.folder:hover {
+  text-decoration: underline;
+}
+
+.folder:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
+}
+
+@container (width < 30rem) {
+  .said {
+    display: block;
+    box-sizing: border-box;
+    padding-block: calc((var(--nol-teamrun-note-line) - var(--nol-text-message) * var(--nol-line-message)) / 2);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .files {
+    white-space: normal;
+  }
+
+  .folder {
+    max-width: 100%;
+    text-align: start;
+    vertical-align: top;
+  }
+}
