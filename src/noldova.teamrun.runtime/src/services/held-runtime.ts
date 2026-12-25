@@ -1,0 +1,99 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import "@noldova/context.core";
+import { type IClock, type ILog, type ITimer, NodeTimer } from "@noldova/teamrun.core";
+
+import { HeldPart } from "../models/held-part.js";
+import { Resources } from "../resources.js";
+
+export class HeldRuntime implements Disposable {
+  private readonly log: ILog | null;
+  private readonly timer: ITimer;
+  private readonly clock: IClock;
+  private readonly readProcessor: () => number;
+  private readonly request: AsyncLocalStorage<string> = new AsyncLocalStorage<string>();
+  private readonly parts: Map<string, HeldPart> = new Map();
+  private readonly answering: string[] = [];
+  private readonly answered: Set<string> = new Set();
+  private ending: AbortController | null = null;
+
+  public constructor(log: ILog | null = null, timer: ITimer = new NodeTimer(), clock: IClock = performance,
+    readProcessor: () => number = () => HeldRuntime.readThreadTime()) {
+    this.log = log;
+    this.timer = timer;
+    this.clock = clock;
+    this.readProcessor = readProcessor;
+  }
+
+  public start(): void {
+    if (Object.isNull(this.log) || !Object.isNull(this.ending))
+      return;
+    this.ending = new AbortController();
+    void this.watchAsync(this.log, this.ending.signal);
+  }
+
+  public async answerAsync<T>(request: string, work: () => Promise<T>): Promise<T> {
+    this.answering.push(request);
+    try {
+      return await this.request.run(request, work);
+    }
+    finally {
+      this.answering.splice(this.answering.indexOf(request), 1);
+      this.answered.add(request);
+    }
+  }
+
+  public measure<T>(name: string, work: () => T): T {
+    if (Object.isNull(this.ending))
+      return work();
+    const begun = this.clock.now();
+    try {
+      return work();
+    }
+    finally {
+      const request = this.request.getStore() ?? null;
+      const key = JSON.stringify([request, name]);
+      const part = this.parts.get(key) ?? new HeldPart(request, name);
+      part.add(this.clock.now() - begun);
+      this.parts.set(key, part);
+    }
+  }
+
+  public [Symbol.dispose](): void {
+    this.ending?.abort();
+    this.ending = null;
+  }
+
+  private static readThreadTime(): number {
+    const usage = process.threadCpuUsage();
+    return (usage.user + usage.system) / Resources.microsecondsPerMillisecond;
+  }
+
+  private async watchAsync(log: ILog, ended: AbortSignal): Promise<void> {
+    while (!ended.aborted) {
+      this.parts.clear();
+      this.answered.clear();
+      const begun = this.clock.now();
+      const processor = this.readProcessor();
+      await this.timer.delayAsync(Resources.heldCheckPause, ended).catch(() => undefined);
+      const held = this.clock.now() - begun - Resources.heldCheckPause;
+      if (!ended.aborted && held >= Resources.heldRuntimeLimit && (this.parts.size > 0 || held < Resources.sleepLimit))
+        log.write(this.describe(held, this.readProcessor() - processor));
+    }
+  }
+
+  private describe(held: number, processor: number): string {
+    const times = new Map<string, number>();
+    for (const part of this.parts.values())
+      times.set(part.name, (times.get(part.name) ?? 0) + part.time);
+    const longest = [...times].filter(t => t[1] >= 1).toSorted((a, b) => b[1] - a[1]).slice(0, Resources.heldNameCount);
+    return Resources.formatHeldRuntime(held, processor, new Map(longest), [...new Set([...this.answering, ...this.answered])].toSorted());
+  }
+}
