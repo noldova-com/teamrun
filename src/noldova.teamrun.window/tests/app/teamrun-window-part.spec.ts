@@ -13,11 +13,11 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   ViewContribution, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolder, GitFolderProvidedException } from "@noldova/git.window";
 import {
-  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, EventName, MessageDelivery, MessageStatus, MethodName,
+  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, ContentRange, EventName, MessageDelivery, MessageStatus, MethodName,
   OrganizationLayoutSaveParams
 } from "@noldova/teamrun.protocol";
 import { OwnersProvidedException, TerminalOwners, TerminalStartFolder } from "@noldova/terminal.window";
-import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, ThemeMode, ToolCallOutputState } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import menus from "@noldova/teamrun/menus.json";
 import declaration from "@noldova/teamrun/module.json";
@@ -50,6 +50,7 @@ import { WorkViewComponent } from "../../src/app/components/work-view/work-view.
 import { BackgroundTaskStoreService } from "../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ClippedContentService } from "../../src/app/services/clipped-content.service";
 import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
 import { PlanUsageStatus } from "../../src/app/services/plan-usage-status";
 import { ChatPages } from "../../src/app/services/pages/chat-pages";
@@ -68,6 +69,7 @@ import { UsageFormatterService } from "../../src/app/services/usage-formatter.se
 import { TeamRunWindowPart } from "../../src/app/teamrun-window-part";
 import { Resources } from "../../src/resources";
 import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { JoinedFiles } from "../fixtures/joined-files.fixture";
 import { RecordingWindowPartContext } from "../fixtures/recording-window-part-context.fixture";
 import { RootPaint } from "../fixtures/root-paint.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
@@ -798,6 +800,23 @@ describe("TeamRun's window part", () => {
     ProjectsLayoutService.release(context);
     ComposerDefaultService.release(context);
     ChatPages.release(context);
+    ChatStoreService.release(context);
+  });
+
+  it("reads a diff's rest again when the runtime starts again after its read was cut off", async () => {
+    const part = createPart();
+    const whole = "@@ -1 +1 @@\n-one\n+two\n";
+    const reply = JoinedFiles.replyOf(1, "Done.", JoinedFiles.cut("a.ts", whole));
+    const context = SampleData.createContext().disconnect(MethodName.MessageContentRead, "The runtime part is away.");
+    await part.activateAsync(context);
+    const clipped = ClippedContentService.of(context);
+    clipped.loadNew(reply, [0]);
+    await Wait.until(() => expect(clipped.stateOf(reply.id, [0])).toBe(ToolCallOutputState.Failed));
+    context.answer(MethodName.MessageContentRead, () => new ContentRange(whole, whole.length, true).toJson());
+
+    await part.reconnectAsync();
+
+    await Wait.until(() => expect([clipped.stateOf(reply.id, [0]), clipped.changesLeftOf(clipped.withLoaded(reply))]).toEqual([ToolCallOutputState.Idle, []]));
     ChatStoreService.release(context);
   });
 
