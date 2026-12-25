@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
     [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
 }
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="drawnBlocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
   [class.holds-name-work]="hasNameWork()" [class.holds-copy]="drawsFooter() && copyable()" [class.holds-stats]="drawsFooter() && holdsStats()" [class.is-urgent]="isUrgent()"
   [class.shows-live-step]="showsLiveStep()" [class.opens-live-step]="showsLiveStep() && isLiveStepOpen()" [class.holds-live-line]="holdsLiveLine()" [class.ends-in-closed-call]="endsInClosedCall()"
   [fromEnd]="beginsAtEnd()" [nolVirtualRowEnd]="rowEnd()"

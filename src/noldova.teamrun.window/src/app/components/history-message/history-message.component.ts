@@ -53,6 +53,7 @@ import {
   MenuComponent,
   MenuItemComponent,
   MessageActionDirective,
+  type MessageBlock,
   MessageComponent,
   MessageFooterEndDirective,
   MessageFooterPlacement,
@@ -92,6 +93,7 @@ import { StepPlace } from "../../models/step-place";
 import { KeyedImage } from "../../models/keyed-image";
 import { MarkdownImageSource } from "../../models/markdown-image-source";
 import { NoteRows } from "../../models/note-rows";
+import { OpeningParts } from "../../models/opening-parts";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplyPart } from "../../models/reply-part";
 import type { ReplySection } from "../../models/reply-section";
@@ -187,6 +189,8 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected readonly restoreProblem: WritableSignal<string | null> = signal(null);
   protected readonly isRestoreByKey: WritableSignal<boolean> = signal(false);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly opening: OpeningParts = new OpeningParts(this.host, this.pacer, this.injector);
+  protected readonly drawnBlocks: Signal<readonly MessageBlock[]> = computed(() => this.opening.drawnOf(this.blocks()));
   private backupSearches: number = 0;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
@@ -382,6 +386,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       leaveLight?.();
       this.stepReveal.dispose();
       this.stopSlots();
+      this.opening.finish();
       this.clipped.release(this);
       this.groupActivity?.forget(this.rowKey());
     });
@@ -485,6 +490,10 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
         lost.restoreIn(this.host);
       }, { injector: this.injector }));
       onCleanup(() => render.destroy());
+    });
+    effect(() => {
+      if (!Object.isNull(this.flashStart()))
+        this.opening.finish();
     });
     effect(() => {
       const step = this.revealedStep();
@@ -745,7 +754,13 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   }
 
   protected toggleActivity(): void {
-    this.chooseActivity(!this.isActivityOpen());
+    const isOpen = !this.isActivityOpen();
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    if (isOpen && !Object.isNull(viewport))
+      this.opening.begin(this.blocks(), viewport, this.blocks, t => this.holdPart(t));
+    else
+      this.opening.finish();
+    this.chooseActivity(isOpen);
   }
 
   protected toggleRun(key: number): void {
@@ -978,7 +993,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       return box.height > 0 && box.bottom > top && (line.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     });
     if (!Object.isUndefined(part))
-      this.rowReveal?.holdPart(this.message().sequence, part);
+      this.holdPart(part);
+  }
+
+  private holdPart(part: Element): void {
+    this.rowReveal?.holdPart(this.message().sequence, part);
   }
 
   private partAtTop(top: number): Element | undefined {
