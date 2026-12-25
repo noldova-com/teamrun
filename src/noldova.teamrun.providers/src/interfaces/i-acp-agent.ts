@@ -88,6 +88,7 @@ export interface IAcpAgent {
   readonly launchMode: string | null;
   readonly allowAllMode?: string;
   readonly subAgentUnavailable?: string | undefined;
+  prepareAsync?(): Promise<void>;
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
     environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
   isSignedIn(provider: Provider | null): boolean | null;

@@ -298,7 +298,7 @@ export class AcpAdapter implements IProviderAdapter {
   }
 
   private async signOutByMethods(provider: Provider, signOut: IAcpSignOutReader): Promise<void> {
-    const { client } = this.launchClient(provider, null, await this.starter.readEnvironmentAsync(this.agent.baseEnvironment));
+    const { client } = this.launchClient(provider, null, await this.readBaseAsync());
     try {
       const initialized = await this.initialize(client);
       for (const method of signOut.methods) {
@@ -1176,13 +1176,18 @@ export class AcpAdapter implements IProviderAdapter {
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
     shutdowns: number = this.shutdowns, extraArguments: readonly string[] = [], chatTurn: boolean = false,
     titleSession: boolean = false, delegates: boolean = true): Promise<LaunchedAcpClient> {
-    const base = await this.starter.readEnvironmentAsync(this.agent.baseEnvironment);
+    const base = await this.readBaseAsync();
     if (shutdowns !== this.shutdowns)
       throw new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
     if (this.signingOut.has(provider?.id ?? null))
       throw new SignOutException(Resources.formatSigningOut(this.descriptor.displayName));
     return this.launchClient(provider, requested, base, signingIn, environment, workingDirectory, approvedTools, extraArguments, chatTurn, titleSession,
       delegates);
+  }
+
+  private async readBaseAsync(): Promise<NodeJS.ProcessEnv> {
+    await this.agent.prepareAsync?.();
+    return this.starter.readEnvironmentAsync(this.agent.baseEnvironment);
   }
 
   private launchClient(provider: Provider | null, requested: RequestedSettings | null, base: NodeJS.ProcessEnv, signingIn: boolean = false,
@@ -1415,7 +1420,7 @@ export class AcpAdapter implements IProviderAdapter {
 
   private logOut(provider: Provider): Promise<void> {
     return this.signOutStopped(provider, async () => {
-      const { client } = this.launchClient(provider, null, await this.starter.readEnvironmentAsync(this.agent.baseEnvironment));
+      const { client } = this.launchClient(provider, null, await this.readBaseAsync());
       try {
         await this.requestLogout(client);
       }

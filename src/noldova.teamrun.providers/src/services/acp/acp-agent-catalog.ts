@@ -13,7 +13,6 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { AcpAgentOffer, AcpStoredAgent, type IAcpAgentCatalog, type IProviderAdapter, type IProviderKindInstallation, type ISharedMcpSecrets } from "@noldova/teamrun.core";
 import { AcpAgentEntry, AcpAgentListing, type AcpLocalCommandAddParams } from "@noldova/teamrun.protocol";
 
-import { AgentLaunchException } from "../../exceptions/agent-launch.exception.js";
 import type { AcpInstallTools } from "../../models/acp-install-tools.js";
 import { AcpRegistryAgent } from "../../models/acp-registry-agent.js";
 import { LocalAcpCommand } from "../../models/local-acp-command.js";
@@ -25,6 +24,7 @@ import { AcpAgentInstaller } from "./acp-agent-installer.js";
 import type { AcpRegistryIcons } from "./acp-registry-icons.js";
 import type { AcpRegistrySource } from "./acp-registry-source.js";
 import { GeneralAcpAgent } from "./general-acp-agent.js";
+import { LocalAcpValues } from "./local-acp-values.js";
 
 export class AcpAgentCatalog implements IAcpAgentCatalog {
   private readonly source: AcpRegistrySource;
@@ -101,7 +101,8 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
     const reader = JsonReader.fromValue(stored.json);
     if (AcpAgentCatalog.isLocal(stored)) {
       const command = LocalAcpCommand.fromJson(reader);
-      return this.adapterOf(command.toAgent(await this.readValuesAsync(command), this.environment, this.launchDirectory, this.platform), null);
+      const values = new LocalAcpValues(command, this.secrets);
+      return this.adapterOf(command.toAgent(() => values.current, this.environment, this.launchDirectory, this.platform, () => values.readAsync()), null);
     }
     const agent = AcpRegistryAgent.fromJson(reader);
     const installer = new AcpAgentInstaller(agent, join(this.directory, agent.id), this.target, this.platform, this.environment, this.tools, this.runner, this.rename, this.settle,
@@ -133,31 +134,8 @@ export class AcpAgentCatalog implements IAcpAgentCatalog {
       !Object.isNull(binary) && Object.isNull(binary.sha256), added);
   }
 
-  private async readValuesAsync(command: LocalAcpCommand): Promise<Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>)> {
-    const values: Record<string, string> = {};
-    for (const secret of command.secrets) {
-      let value: string | null;
-      try {
-        value = await this.secrets.readAsync(secret.reference);
-      }
-      catch (error) {
-        return AcpAgentCatalog.refused(Resources.formatLocalAcpSecretUnreadable(command.name, secret.variable, FailureDescriber.describe(error)));
-      }
-      if (Object.isNull(value))
-        return AcpAgentCatalog.refused(Resources.formatLocalAcpSecretMissing(command.name, secret.variable));
-      values[secret.variable] = value;
-    }
-    return values;
-  }
-
   private static isLocal(stored: AcpStoredAgent): boolean {
     return stored.kind.startsWith(Resources.localAcpKindPrefix);
-  }
-
-  private static refused(reason: string): () => Readonly<Record<string, string>> {
-    return () => {
-      throw new AgentLaunchException(reason);
-    };
   }
 
   private static addedEntry(stored: AcpStoredAgent): AcpAgentEntry {
