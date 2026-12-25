@@ -1937,8 +1937,8 @@ export class Resources {
   public static readonly selectMessageOutlinesByChat: string =
     `SELECT ${Resources.storedColumns}, ${Resources.formatWithSteps("messages", "'[]'")} AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence`;
   public static readonly selectMessagesTakenIn: string = `SELECT ${Resources.storedColumns}, json FROM messages INDEXED BY IX_messages_chatId_updatedAt `
-    + `WHERE chatId = ? AND updatedAt >= ? AND instr(json, '"${ProtocolResources.steeredIntoField}"') > 0 AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("messages")} d `
-    + `WHERE json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') IN (SELECT value FROM json_each(?))) ORDER BY sequence`;
+    + `WHERE chatId = ? AND updatedAt >= ? AND json_extract(${Resources.formatStoredJson("messages")}, '$.author') = '${MessageAuthor.User}' `
+    + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("messages")} d WHERE json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') IN (SELECT value FROM json_each(?))) ORDER BY sequence`;
   public static readonly selectAskedReplies: string = "SELECT DISTINCT messageId FROM approvals WHERE messageId IN (SELECT value FROM json_each(?))";
   public static readonly messageReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
