@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { HeldDatabases } from "@noldova/teamrun.core";
 
 import { Resources } from "../../resources.js";
 import { UsualFolder } from "../usual-folder.js";
@@ -96,6 +97,7 @@ export class GeminiFolderTrust {
     if (!existsSync(path))
       return {};
     try {
+      HeldDatabases.refuse(path);
       const value: JsonValue = JSON.parse(readFileSync(path, Resources.utf8Encoding));
       return GeminiFolderTrust.isObject(value) ? value : null;
     }

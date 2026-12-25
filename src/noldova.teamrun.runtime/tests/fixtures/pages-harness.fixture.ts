@@ -15,7 +15,7 @@ import { DataSource } from "@noldova/context.data";
 import type { SqlConnection } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
-import { OwnFiles } from "@noldova/teamrun.core";
+import { HeldDatabases, OwnFiles } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 import { type IPageToolRegistry, type IPagesHost, ModuleDatabaseConnection, Pages } from "@noldova/teamrun.runtime";
 
@@ -55,6 +55,10 @@ export class FakePagesHost implements IPagesHost {
 
   public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null {
     return OwnFiles.find(dataDirectory, names);
+  }
+
+  public isHeld(path: string): boolean {
+    return HeldDatabases.includes(path);
   }
 
   public hasChatAsync(chatId: string): Promise<boolean> {

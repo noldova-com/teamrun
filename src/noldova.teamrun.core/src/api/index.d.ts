@@ -18889,8 +18889,8 @@ export declare class HeldDatabases implements Disposable {
   public static includes(path: string): boolean;
   /** Answers as `includes` does without holding the process while the path's drive doesn't answer. */
   public static includesAsync(path: string): Promise<boolean>;
-  /** Finds the first of the paths `includes` is true for, and lists the databases once for all of them. */
-  public static findIn(paths: readonly string[]): string | null;
+  /** Finds the first of the paths `includesAsync` is true for, and lists the databases once for all of them. */
+  public static findInAsync(paths: readonly string[]): Promise<string | null>;
   /** @throws HeldDatabaseException when `includes` is true for the path. */
   public static refuse(path: string): void;
 }

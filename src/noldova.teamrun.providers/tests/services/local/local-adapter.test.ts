@@ -259,6 +259,21 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async sendsNoImageOrTextFileThatIsADatabaseTheAppHoldsOpenAsync(index: number): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Done." });
+    turn.seeImages();
+    const attachments = LocalAdapterTests.attach(turn).slice(index, index + 1);
+    using _ = new HeldDatabases(() => attachments.map(t => t.path));
+
+    const result = await turn.runAsync({ prompt: "Look.", attachments });
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${CoreResources.heldDatabaseRefused}`, `${result.outcome} ${result.error}`);
+    Assert.areEqual(0, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async saysWhichImagesAModelThatReadsTextOnlyDoesntSeeAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "Can't see." });
 

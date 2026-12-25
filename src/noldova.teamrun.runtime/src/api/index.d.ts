@@ -3689,6 +3689,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
 
   /** @inheritdoc */
+  public isHeld(path: string): boolean;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
 
   /** @inheritdoc */
@@ -5361,6 +5364,12 @@ export interface IPagesHost {
    * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
    */
   findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /**
+   * Whether the app holds a file open that must not be opened again, such as one of its databases; Pages treats one as a file it can't read.
+   * @param path The file.
+   */
+  isHeld(path: string): boolean;
 
   /**
    * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.

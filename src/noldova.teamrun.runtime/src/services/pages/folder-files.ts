@@ -10,16 +10,18 @@ import { type BigIntStats, closeSync, constants, existsSync, fstatSync, lstatSyn
 import { isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
-import { HeldDatabases } from "@noldova/teamrun.core";
 
+import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import { FolderRoot } from "../../models/pages/folder-root.js";
 import { LocatedFile } from "../../models/pages/located-file.js";
 import { PagesResources } from "./pages-resources.js";
 
 export class FolderFiles {
   private readonly roots: readonly FolderRoot[];
+  private readonly host: IPagesHost;
 
-  public constructor(folders: readonly string[]) {
+  public constructor(folders: readonly string[], host: IPagesHost) {
+    this.host = host;
     this.roots = folders.filter(t => existsSync(t)).map(t => new FolderRoot(resolve(t), realpathSync.native(t)));
   }
 
@@ -32,17 +34,17 @@ export class FolderFiles {
     }
   }
 
-  public static read(path: string, file: LocatedFile): Buffer | null {
+  public read(path: string, file: LocatedFile): Buffer | null {
     try {
-      return FolderFiles.readSame(path, file);
+      return this.readSame(path, file);
     }
     catch {
       return null;
     }
   }
 
-  private static readSame(path: string, file: LocatedFile): Buffer | null {
-    if (HeldDatabases.includes(path))
+  private readSame(path: string, file: LocatedFile): Buffer | null {
+    if (this.host.isHeld(path))
       return null;
     const handle = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {

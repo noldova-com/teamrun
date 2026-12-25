@@ -1370,6 +1370,20 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async sendsNoImageThatIsADatabaseTheAppHoldsOpen(): Promise<void> {
+    await using host = new PiTestHost();
+    const image = host.directory.resolve("shot.png");
+    writeFileSync(image, Buffer.from([1, 2, 3]));
+    const request = host.createRequest("Look", null, null, null, null, null, [new MessageAttachment("shot.png", "image/png", 3, image)]);
+    using _ = new HeldDatabases(() => [image]);
+
+    const result = await host.createAdapter().runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${CoreResources.heldDatabaseRefused}`, `${result.outcome} ${result.error}`);
+    Assert.areEqual(0, host.commands("prompt").length);
+  }
+
+  @TestMethod
   @TestData("allow", "removed", false)
   @TestData("deny", "The person refused this tool in TeamRun.", true)
   public async asksBeforeAToolThroughTheApprovalsExtensionAndRunsOrRefusesIt(decision: string, output: string, isError: boolean): Promise<void> {

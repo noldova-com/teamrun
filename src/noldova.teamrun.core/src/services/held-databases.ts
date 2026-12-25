@@ -29,17 +29,19 @@ export class HeldDatabases implements Disposable {
   }
 
   public static includes(path: string): boolean {
-    return !Object.isNull(HeldDatabases.findIn([path]));
+    return HeldDatabases.isAmong(HeldDatabases.fileAt(path), HeldDatabases.files());
   }
 
   public static async includesAsync(path: string): Promise<boolean> {
-    const file = await stat(path, { bigint: true }).catch(() => null);
-    return HeldDatabases.isAmong(file, HeldDatabases.files());
+    return !Object.isNull(await HeldDatabases.findInAsync([path]));
   }
 
-  public static findIn(paths: readonly string[]): string | null {
+  public static async findInAsync(paths: readonly string[]): Promise<string | null> {
     const held = HeldDatabases.files();
-    return paths.find(t => HeldDatabases.isAmong(HeldDatabases.fileAt(t), held)) ?? null;
+    for (const path of paths)
+      if (HeldDatabases.isAmong(await stat(path, { bigint: true }).catch(() => null), held))
+        return path;
+    return null;
   }
 
   public static refuse(path: string): void {

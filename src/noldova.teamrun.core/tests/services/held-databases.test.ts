@@ -70,7 +70,7 @@ export class HeldDatabasesTests {
   }
 
   @TestMethod
-  public findsTheFirstHeldPathOfAnyListAndRefusesIt(): void {
+  public async findsTheFirstHeldPathOfAnyListAndRefusesIt(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const first = join(directory.path, "a.sqlite");
     const second = join(directory.path, "b.sqlite");
@@ -82,8 +82,8 @@ export class HeldDatabasesTests {
 
     HeldDatabases.refuse(free);
 
-    Assert.areEqual(second, HeldDatabases.findIn([free, second, first]));
-    Assert.isNull(HeldDatabases.findIn([free]));
+    Assert.areEqual(second, await HeldDatabases.findInAsync([free, second, first]));
+    Assert.isNull(await HeldDatabases.findInAsync([free]));
     Assert.areEqual(Resources.heldDatabaseRefused, Assert.throws(() => HeldDatabases.refuse(first), HeldDatabaseException).message);
   }
 

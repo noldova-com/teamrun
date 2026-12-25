@@ -64,7 +64,7 @@ export class ChatFolders {
     if (clashes.length > 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatMoveClash(clashes), clashes);
     const folder = this.pathOf(chatId);
-    const database = HeldDatabases.findIn(entries.filter(t => !t.isDirectory && !t.isLink).map(t => join(folder, t.path)));
+    const database = await HeldDatabases.findInAsync(entries.filter(t => !t.isDirectory && !t.isLink).map(t => join(folder, t.path)));
     if (!Object.isNull(database))
       throw new ServiceException(ErrorCode.Conflict, Resources.heldDatabaseRefused, [relative(folder, database)]);
     const links: string[] = [];
