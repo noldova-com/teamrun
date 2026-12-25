@@ -417,6 +417,20 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     expect(feed.all(".work-body .clipped-note")).toEqual([]);
   });
 
+  it("counts the words it shows, not another cut part of the same step", async () => {
+    const [, answer] = LineSteps.longSent;
+    const call = SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", title: "Ask Dan", text: LineSteps.long });
+    const clips = ["title", "text"].map(t => new ContentClip(ContentClip.pathOf(["payload", "servedInput", t]), 300_000));
+    const sent = new MessageDetail(call.sequence, call.kind, call.text, call.payload, call.createdAt, null, clips);
+    feed = joined().replyWith([sent, Required.of(answer)], 1).own("Then?", 5);
+    feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
+    await feed.openAsync();
+    await openAllAsync();
+    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+
+    expect(feed.shownTexts(".work-body .clipped-note .nol-teamrun-note-line-text")).toEqual([Resources.formatOutputShown(LineSteps.long.length, 300_000)]);
+  });
+
   it("gives nothing for a reply whose earlier steps can't be read", async () => {
     feed = readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).leaveOutSteps().own("Then?", 5);
     await feed.openAsync();
