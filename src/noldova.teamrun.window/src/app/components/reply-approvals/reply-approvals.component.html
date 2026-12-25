@@ -17,6 +17,8 @@ LICENSE file in the root directory of this source tree.
         <ng-template nolPermissionDetails>
           <nol-teamrun-plan-approval [plan]="plan.text" [steps]="plan.steps" [further]="request.details" [mentions]="mentions()" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
         </ng-template>
+      } @else if (item.app; as app) {
+        <ng-template nolPermissionDetails><nol-teamrun-app-request [request]="app" /></ng-template>
       }
     </nol-permission-card>
   } @else {

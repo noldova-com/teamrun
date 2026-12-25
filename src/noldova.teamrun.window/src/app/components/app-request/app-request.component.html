@@ -1,0 +1,17 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<dl class="nol-teamrun-app-request-rows">
+  @for (row of request().rows; track $index) {
+    <dt class="nol-teamrun-app-request-label">{{ row.label }}</dt>
+    <dd class="nol-teamrun-app-request-value" [class.nol-teamrun-app-request-code]="row.isCode">{{ row.value }}</dd>
+  }
+</dl>
+@for (warning of request().warnings; track $index) {
+  <p class="nol-teamrun-app-request-warning"><span class="nol-teamrun-app-request-glyph material-symbols-rounded" aria-hidden="true">{{ resources.appRequestWarningIcon }}</span><span class="nol-teamrun-app-request-text">{{ warning }}</span></p>
+}

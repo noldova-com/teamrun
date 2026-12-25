@@ -71,8 +71,8 @@
     "parse5": "8.1.1"
   },
   "devDependencies": {
-    "@noldova/computer-use": "0.0.10",
-    "@noldova/computer-use.runtime": "0.0.10",
+    "@noldova/computer-use": "0.0.11",
+    "@noldova/computer-use.runtime": "0.0.11",
     "@noldova/context.testing": "0.0.21",
     "@noldova/context.text": "0.0.21",
     "@openai/codex": "0.180.0",
