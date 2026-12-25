@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import type { Locator } from "playwright";
 
+import type { IOpeningSight } from "./interfaces/i-opening-sight.ts";
 import type { IOpeningWatch } from "./interfaces/i-opening-watch.ts";
 import { OpeningChat } from "./opening-chat.ts";
 import { OpeningTable } from "./opening-table.ts";
@@ -29,6 +30,9 @@ export class OpeningStart {
   private static readonly SETTLE: number = 1500;
   private static readonly OPEN_LIMIT: number = 60_000;
   private static readonly JUMP_LIMIT: number = 2000;
+  private static readonly QUIET: number = 1500;
+  private static readonly SCROLL_STEP: number = 300;
+  private static readonly SCROLL_LIMIT: number = 200;
   private static readonly END_STEPS: number = 40;
   private static readonly END_PAUSE: number = 50;
 
@@ -42,36 +46,65 @@ export class OpeningStart {
     this.tabs = new OpeningTabs(app);
   }
 
-  public async measureAsync(): Promise<ReadonlyMap<string, number | null>> {
-    const times = new Map<string, number | null>();
+  public async measureAsync(): Promise<ReadonlyMap<string, IOpeningSight>> {
+    const sights = new Map<string, IOpeningSight>();
     await delay(OpeningStart.AFTER_START);
     if (await this.tabs.isAnyOpenAsync())
       throw new ProfileException("A chat is still open from an earlier start, so its next opening wouldn't be the first.");
-    times.set(OpeningTable.FIRST, await this.openAsync());
-    await delay(OpeningStart.SETTLE);
-    times.set(OpeningTable.JUMP, await this.jumpAsync());
+    sights.set(OpeningTable.FIRST, await this.openAsync(this.chat.newest));
+    sights.set(OpeningTable.JUMP, await this.jumpAsync());
     await this.scrollToEndAsync();
-    await this.titleOf(OpeningStart.OTHER_TITLE).click();
-    await delay(OpeningStart.SETTLE);
-    times.set(OpeningTable.AGAIN, await this.openAsync());
+    await this.leaveAsync();
+    sights.set(OpeningTable.AGAIN, await this.openAsync(this.chat.newest));
+    if (this.chat === OpeningChat.FOLDED) {
+      await this.scrollToKeptAsync();
+      await this.leaveAsync();
+      sights.set(OpeningTable.KEPT, await this.openAsync(this.chat.kept));
+      await this.scrollToEndAsync();
+    }
     await delay(OpeningStart.SETTLE);
     await this.tabs.closeAsync();
-    return times;
+    return sights;
   }
 
-  private async openAsync(): Promise<number | null> {
+  private async leaveAsync(): Promise<void> {
+    await this.titleOf(OpeningStart.OTHER_TITLE).click();
+    await delay(OpeningStart.SETTLE);
+  }
+
+  private async openAsync(mark: string): Promise<IOpeningSight> {
     const title = this.titleOf(this.chat.title);
     await title.scrollIntoViewIfNeeded();
-    await this.watchAsync({ mark: this.chat.newest, event: OpeningStart.CLICK, limit: OpeningStart.OPEN_LIMIT });
+    await this.watchAsync({ mark, event: OpeningStart.CLICK, limit: OpeningStart.OPEN_LIMIT, quiet: OpeningStart.QUIET });
     await title.click();
     return this.readAsync();
   }
 
-  private async jumpAsync(): Promise<number | null> {
+  private async jumpAsync(): Promise<IOpeningSight> {
     await this.viewport.focus();
-    await this.watchAsync({ mark: this.chat.first, event: OpeningStart.KEY_DOWN, limit: OpeningStart.JUMP_LIMIT });
+    await this.watchAsync({ mark: this.chat.first, event: OpeningStart.KEY_DOWN, limit: OpeningStart.JUMP_LIMIT, quiet: 0 });
     await this.app.page.keyboard.press(OpeningStart.FIRST_KEY);
     return this.readAsync();
+  }
+
+  private async scrollToKeptAsync(): Promise<void> {
+    for (let step = 0; step < OpeningStart.SCROLL_LIMIT; step++) {
+      const place = await this.viewport.evaluate((viewport: HTMLElement, { mark, move }) => {
+        const slot = [...viewport.querySelectorAll<HTMLElement>(".nol-virtual-list-slot")].find(t => t.textContent.includes(mark));
+        const top = slot === undefined ? null : slot.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        if (top !== null && top >= 0)
+          return top;
+        viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -move, bubbles: true }));
+        viewport.scrollTop -= move;
+        return null;
+      }, { mark: this.chat.kept, move: OpeningStart.SCROLL_STEP });
+      await delay(OpeningStart.END_PAUSE);
+      if (!Object.isNull(place)) {
+        await delay(OpeningStart.SETTLE);
+        return;
+      }
+    }
+    throw new ProfileException("The chat didn't scroll to the place its next opening keeps.");
   }
 
   private async scrollToEndAsync(): Promise<void> {
@@ -82,37 +115,56 @@ export class OpeningStart {
   }
 
   private async watchAsync(watch: IOpeningWatch): Promise<void> {
-    await this.app.frame.evaluate(({ mark, event, limit }) => {
+    await this.app.frame.evaluate(({ mark, event, limit, quiet }) => {
       const paint = (): Promise<number> => new Promise(resolve => requestAnimationFrame(() => {
         const channel = new MessageChannel();
         channel.port1.onmessage = () => resolve(performance.now());
         channel.port2.postMessage(null);
       }));
-      const isShown = (): boolean => [...document.querySelectorAll<HTMLElement>("nol-teamrun-history .nol-virtual-list-viewport")]
-        .filter(t => t.offsetParent !== null && t.clientHeight > 0)
-        .some(viewport => {
-          const box = viewport.getBoundingClientRect();
-          return [...viewport.querySelectorAll<HTMLElement>(".nol-virtual-list-slot")]
-            .filter(t => {
-              const slot = t.getBoundingClientRect();
-              return slot.height > 0 && slot.bottom > box.top && slot.top < box.bottom;
-            })
-            .some(t => t.textContent.includes(mark));
+      const viewports = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-teamrun-history .nol-virtual-list-viewport")]
+        .filter(t => t.offsetParent !== null && t.clientHeight > 0);
+      const slotsIn = (viewport: HTMLElement): HTMLElement[] => {
+        const box = viewport.getBoundingClientRect();
+        return [...viewport.querySelectorAll<HTMLElement>(".nol-virtual-list-slot")].filter(t => {
+          const slot = t.getBoundingClientRect();
+          return slot.height > 0 && slot.bottom > box.top && slot.top < box.bottom;
         });
-      const watchAsync = async (): Promise<number | null> => {
+      };
+      const isShown = (): boolean => viewports().some(viewport => slotsIn(viewport).some(t => t.textContent.includes(mark)));
+      const sight = (): string => viewports().flatMap(viewport => {
+        const box = viewport.getBoundingClientRect();
+        return slotsIn(viewport).flatMap(slot => [...slot.querySelectorAll<HTMLElement>("*")].flatMap(t => {
+          const words = [...t.childNodes].filter(u => u instanceof Text).map(u => u.data.trim()).join("");
+          const place = t.getBoundingClientRect();
+          const isIn = place.height > 0 && place.bottom > box.top && place.top < box.bottom && t.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+          return words === "" || !isIn ? [] : [`${words.replace(/\d+ ?(?:ms|s|m|h|min)\b/gu, "#")} ${Math.round(place.top)} ${Math.round(place.left)} ${Math.round(place.height)}`];
+        }));
+      }).join("\n");
+      const watchAsync = async (): Promise<IOpeningSight> => {
+        let seen = sight();
         const from = await new Promise<number>(resolve => document.addEventListener(event, t => resolve(t.timeStamp), { capture: true, once: true }));
-        for (let now = from; now - from < limit;) {
+        let shown: number | null = null;
+        let last: number | null = null;
+        let changes = 0;
+        for (let now = from; now - from < limit && (shown === null || now - from - Math.max(shown, last ?? 0) < quiet);) {
           now = await paint();
-          if (isShown())
-            return now - from;
+          const isMarked = shown === null && isShown();
+          const next = sight();
+          if (isMarked)
+            shown = now - from;
+          if (next !== seen && next !== "") {
+            changes += last === null ? 0 : 1;
+            last = now - from;
+          }
+          seen = next;
         }
-        return null;
+        return { shown, last, changes };
       };
       window.__opening = watchAsync();
     }, watch);
   }
 
-  private readAsync(): Promise<number | null> {
+  private readAsync(): Promise<IOpeningSight> {
     return this.app.frame.evaluate(() => window.__opening);
   }
 

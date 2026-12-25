@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IOpeningSight } from "./i-opening-sight.ts";
+
 declare global {
   interface Window {
-    __opening: Promise<number | null>;
+    __opening: Promise<IOpeningSight>;
   }
 }
 
@@ -16,4 +18,5 @@ export interface IOpeningWatch {
   readonly mark: string;
   readonly event: string;
   readonly limit: number;
+  readonly quiet: number;
 }
