@@ -10,6 +10,7 @@ import { type BigIntStats, closeSync, constants, existsSync, fstatSync, lstatSyn
 import { isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
+import { HeldDatabases } from "@noldova/teamrun.core";
 
 import { FolderRoot } from "../../models/pages/folder-root.js";
 import { LocatedFile } from "../../models/pages/located-file.js";
@@ -41,6 +42,8 @@ export class FolderFiles {
   }
 
   private static readSame(path: string, file: LocatedFile): Buffer | null {
+    if (HeldDatabases.includes(path))
+      return null;
     const handle = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       return file.isSame(fstatSync(handle, { bigint: true })) ? readFileSync(handle) : null;

@@ -12,7 +12,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, HeldDatabases, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
@@ -1069,6 +1069,24 @@ export class LocalAdapterTests {
 
     Assert.areEqual(JSON.stringify([LocalAdapterTests.mixedText("[image: this model can't see images]")]),
       JSON.stringify(turn.server.messages(1).slice(2).map(t => t["content"])));
+  }
+
+  @TestMethod
+  public async opensNoDatabaseTheAppHoldsOpenInItsOwnFileToolsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const path = turn.directory.resolve("app.sqlite");
+    writeFileSync(path, "one");
+    using _ = new HeldDatabases(() => [path]);
+    turn.server.answer({
+      calls: [{ name: "read_file", arguments: { path } }, { name: "write_file", arguments: { path, content: "two" } },
+        { name: "edit_file", arguments: { path, old_text: "one", new_text: "two" } }]
+    });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    const outputs = turn.server.messages(1).slice(2).map(t => String(t["content"]));
+    Assert.areEqual([1, 2, 3].map(() => CoreResources.heldDatabaseRefused).join(), outputs.join());
+    Assert.areEqual("one", readFileSync(path, "utf8"));
   }
 
   @TestMethod

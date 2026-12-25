@@ -8,6 +8,7 @@
 
 import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { CursorPermissions, Resources } from "@noldova/teamrun.providers";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -69,5 +70,19 @@ export class CursorPermissionsTests {
     Assert.areEqual(malformed, notAnObject);
     Assert.areEqual(Resources.formatCursorConfigTooLarge(file), tooLarge);
     Assert.areEqual(Resources.formatCursorConfigUnreadable(folder), unreadable);
+  }
+
+  @TestMethod
+  public refusesADatabaseTheAppHoldsOpenNamingTheFile(): void {
+    using directory = new TemporaryDirectory();
+    const file = directory.resolve("cli-config.json");
+    writeFileSync(file, JSON.stringify({ permissions: { allow: ["Shell(ls)"] } }));
+    const held = new HeldDatabases(() => [file]);
+
+    const during = Assert.throws(() => CursorPermissions.read(file), Error).message;
+    held[Symbol.dispose]();
+
+    Assert.areEqual(Resources.formatCursorConfigUnreadable(file), during);
+    Assert.areEqual("Shell(ls)", CursorPermissions.read(file).allow.join());
   }
 }

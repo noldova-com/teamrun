@@ -54,6 +54,13 @@ While the log starts over, new changes wait for it in the connection's turn, and
 A read in a transaction, such as a page of a chat's messages, waits for it too, since it may first write a running reply whole; a single read, such as the list of chats, doesn't wait.
 A write to the log that itself blocks still holds the runtime.
 
+On Linux and macOS, a process that closes any open file of a database loses every lock it holds on it, SQLite's included.
+So nothing in the runtime opens one of the app's databases by its path: what reads or writes a path that a person, a teammate, a provider or a program chose asks Core's `HeldDatabases` first.
+It knows a database, and the `-wal`, `-shm` and `-journal` files beside it, by device and file number, so a link to one counts too.
+The runtime part holds `AppDatabaseFiles`' list from before it uses its database until after it is closed: the ownership database, Noldova Desktop's, the backups' guard and each module's `.sqlite` files, open or not; `DailyBackupRepair` adds the older backup while it reads it.
+A held file is treated as one that can't be read, on every system: a picture has no size, a linked file no lines, a command's write no text, and a local model's file tool, an attachment, a page and the move of a chat's folder are refused.
+Every other file in the data directory is read as before.
+
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
 The build copies every declarations file in a package's `src/api/` beside its compiled entries, so the testing entry needs only its export and its place in `files` in Core's `package.json`.

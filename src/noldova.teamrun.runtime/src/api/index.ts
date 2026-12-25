@@ -63,6 +63,7 @@ export { DailyBackupMethod } from "../services/daily-backup-method.js";
 export { RestorableBackupMethod } from "../services/restorable-backup-method.js";
 export { DailyBackupLetGoMethod } from "../services/daily-backup-let-go-method.js";
 export { StoppedBackupNotice } from "../services/stopped-backup-notice.js";
+export { AppDatabaseFiles } from "../services/app-database-files.js";
 export { DailyBackupRepair } from "../services/daily-backup-repair.js";
 export { DailyBackupSetting } from "../services/daily-backup-setting.js";
 export { IdleCompactionSetting } from "../services/idle-compaction-setting.js";

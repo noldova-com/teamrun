@@ -10,7 +10,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
-import { ToolPaths } from "@noldova/teamrun.core";
+import { HeldDatabases, ToolPaths } from "@noldova/teamrun.core";
 import { ApprovalKind } from "@noldova/teamrun.protocol";
 
 import { LocalChatTool } from "../../models/local-chat-tool.js";
@@ -88,11 +88,11 @@ export class LocalTools {
         case LocalTools.listFiles:
           return LocalTools.list(LocalTools.pathOf(input, folder), [folder, ...extraFolders]);
         case LocalTools.readFile:
-          return LocalTools.read(input, LocalTools.pathOf(input, folder));
+          return LocalTools.read(input, LocalTools.openedPathOf(input, folder));
         case LocalTools.writeFile:
-          return LocalTools.write(LocalTools.pathOf(input, folder), input.readString(LocalTools.contentField));
+          return LocalTools.write(LocalTools.openedPathOf(input, folder), input.readString(LocalTools.contentField));
         default:
-          return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
+          return LocalTools.edit(LocalTools.openedPathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
       }
     }
     catch (error) {
@@ -153,6 +153,12 @@ export class LocalTools {
       return LocalToolResult.failed(`old_text was found ${String(count)} times in ${path}; it must be found exactly once.`);
     writeFileSync(path, text.replace(oldText, () => newText));
     return LocalToolResult.ok(`Edited ${path}.`);
+  }
+
+  private static openedPathOf(input: JsonReader, folder: string): string {
+    const path = LocalTools.pathOf(input, folder);
+    HeldDatabases.refuse(path);
+    return path;
   }
 
   private static pathOf(input: JsonReader, folder: string): string {

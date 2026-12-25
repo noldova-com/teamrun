@@ -626,6 +626,13 @@ export declare abstract class CoreException extends Exception {
   protected constructor(message: string);
 }
 
+/** The file is a database this process holds open, or a file SQLite keeps beside one, so it isn't opened by its path. */
+export declare class HeldDatabaseException extends CoreException {
+  /** The exception's name, `"HeldDatabaseException"`, which the class sets itself so that it stays the same in a minified build. */
+  public override readonly name: string;
+  public constructor();
+}
+
 /**
  * The disk has less free space than background work must leave on it, so the work's next step wasn't taken.
  */
@@ -5005,6 +5012,10 @@ export declare class Resources {
   public static readonly mayPushColumn: string;
   /** The error codes of a path that isn't there. */
   public static readonly missingPathCodes: readonly string[];
+  /** What the names of a database and the files SQLite keeps beside it end with, after the database's own name. */
+  public static readonly databaseFileSuffixes: readonly string[];
+  /** Why a file that is one of the app's own databases isn't opened. */
+  public static readonly heldDatabaseRefused: string;
   /** Where a Git folder logs its remote branches. */
   public static readonly remoteLogsPath: string;
   /** Where a Git folder keeps its remote branches. */
@@ -18852,6 +18863,26 @@ export declare class SharedImages {
    * @throws Any error a removal raises that is not the file system's.
    */
   public clean(): void;
+}
+
+/**
+ * The databases this process may hold open. On Linux and macOS, closing any open file of a database drops every lock the process holds on it, SQLite's
+ * included, so whatever opens a path that a person, a teammate or a program chose asks here first. An instance holds its list until it is disposed; the
+ * questions are about every list held in the process, as the locks are.
+ */
+export declare class HeldDatabases implements Disposable {
+  /** @param list Lists the databases' paths, asked again for each question, so one that comes later counts too. */
+  public constructor(list: () => readonly string[]);
+  /** Ends the hold of this list. */
+  public [Symbol.dispose](): void;
+  /** Whether a path leads to one of the databases, or to a `-wal`, `-shm` or `-journal` file beside one, by its device and file number. False for a path that can't be reached. */
+  public static includes(path: string): boolean;
+  /** Answers as `includes` does without holding the process while the path's drive doesn't answer. */
+  public static includesAsync(path: string): Promise<boolean>;
+  /** Finds the first of the paths `includes` is true for, and lists the databases once for all of them. */
+  public static findIn(paths: readonly string[]): string | null;
+  /** @throws HeldDatabaseException when `includes` is true for the path. */
+  public static refuse(path: string): void;
 }
 
 /**

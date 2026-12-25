@@ -9,7 +9,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { IDailyBackupRepair } from "@noldova/desktop.runtime";
-import { BackupContents, type DatabaseContext, type IEventSink, MissingValues } from "@noldova/teamrun.core";
+import { BackupContents, type DatabaseContext, HeldDatabases, type IEventSink, MissingValues } from "@noldova/teamrun.core";
 import { Event, EventName } from "@noldova/teamrun.protocol";
 
 export class DailyBackupRepair implements IDailyBackupRepair {
@@ -23,6 +23,7 @@ export class DailyBackupRepair implements IDailyBackupRepair {
   }
 
   public async repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void> {
+    using _ = new HeldDatabases(() => [backup]);
     const older = new DatabaseSync(backup, { readOnly: true });
     try {
       if (await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal) > 0)
