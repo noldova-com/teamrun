@@ -26,6 +26,17 @@ Type the organization, as in `dev.azure.com/organization`, then either:
 
 The token or sign-in is kept in your computer's secret store.
 
+## Waiting for the Keychain
+
+Your sign-ins to GitHub and Azure DevOps are kept in your system's secret store.
+On a Mac, that's the Keychain, and on Linux your system's keyring.
+Such a store may ask for your password before it answers.
+Until then, TeamRun says **Waiting for the macOS Keychain** or **Waiting for the system's keyring** where your account goes.
+
+Look for the window that asks for the password, and answer it.
+TeamRun then goes on by itself, with nothing to sign in to again.
+Windows doesn't ask for a password, so there you may only see **Reading your sign-in…** for a moment.
+
 ## Azure DevOps in the Git view
 
 For a repository on Azure DevOps, the Git view's Azure DevOps row shows your branch's pull request: its state, number and title, with **Open in Azure DevOps**, and its builds and policies.

@@ -1,4 +1,4 @@
 ### Fixed
 
-- **A password store that takes long to answer:** TeamRun no longer waits for it to start, and no longer says that you're signed out of GitHub or Azure DevOps (#2497).
-  It says that it waits for your sign-in, and goes on by itself once the answer is there.
+- **Waiting for the Keychain:** when the Keychain on a Mac, or the keyring on Linux, takes long to answer, TeamRun says so, and goes on by itself once it does (#2497).
+  Before, it could say that you're signed out of GitHub or Azure DevOps, and its start waited for the answer.
