@@ -132,12 +132,16 @@ describe("FormatterService", () => {
     const working = reply([step(0, "inProgress"), ...steps.slice(1), text], MessageStatus.Running);
     const entries = formatter().activity(message).length;
     const newest = vi.spyOn(Math, "max");
-    const titles = [1, 2].map(() => formatter().runningStepTitleOf(message, null, StepRoster.none));
-    const compared = newest.mock.calls.flat().length;
-    newest.mockRestore();
+    try {
+      const titles = [1, 2].map(() => formatter().runningStepTitleOf(message, null, StepRoster.none));
+      const compared = newest.mock.calls.flat().length;
 
-    expect([entries, titles]).toEqual([300, [null, null]]);
-    expect(compared).toBe(entries);
+      expect([entries, titles]).toEqual([300, [null, null]]);
+      expect(compared).toBe(entries);
+    } finally {
+      newest.mockRestore();
+    }
+
     expect(formatter().runningStepTitleOf(working, null, StepRoster.none)).toBe("Step 0");
   });
 
