@@ -150,6 +150,27 @@ describe("HistoryComponent with the finished steps of a running reply", () => {
     expect(titles()).toEqual(["Check the list", "Run the tests"]);
   });
 
+  it("leaves the list closed at the next step once the person closed the step they had opened on the live line, and the list", async () => {
+    const first = [...OrderedSteps.ran(0, "Check the list", 0), ...OrderedSteps.ran(2, "Open the page", 0)];
+    const failed = [...first, ...OrderedSteps.runs(4, "Run the tests", 0),
+      new MessageDetail(5, DetailKind.Note, "Two failed.", { toolUseId: "b4", isError: true }, OtherChatsFeed.at(0))];
+    await openAsync([...first, ...OrderedSteps.runs(4, "Run the tests", 0)]);
+    await feed.clickAsync(".run-toggle");
+    await feed.clickAsync(".step-live-toggle");
+    await feed.putAsync(1, "m0", failed, running, 0);
+    await Wait.until(() => expect(titles()).toHaveLength(3));
+    const seen = [feed.all(".call-body").length];
+    await feed.clickAsync(".call-row", 2);
+    seen.push(feed.all(".call-body").length);
+    await feed.clickAsync(".run-toggle");
+    await feed.putAsync(1, "m0", [...failed, ...OrderedSteps.runs(6, "Read the log", 0)], running, 0);
+    await Wait.typed(() => feed.shownTexts(live).join(), "Read the log");
+
+    expect(seen).toEqual([1, 0]);
+    expect(rows().map(t => t[1])).toEqual(["false"]);
+    expect(titles()).toEqual([]);
+  });
+
   it.each([0, 1])("keeps an older running step the person opened open and in place once a newer one ended first, with %s finished before it", async count => {
     const before = [...Array(count).keys()].flatMap(t => OrderedSteps.ran(t * 2, `Read part ${t}`, 0));
     const older = OrderedSteps.runs(count * 2, "Build the app", 0);
