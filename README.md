@@ -738,6 +738,13 @@ After a failed test on Linux and macOS the fixture first prints and attaches `ma
 So a test that failed on a machine that became slow shows what took the machine, and a program's age tells one an earlier test left running from one of the machine's own.
 macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
 Reading it stops after 10 seconds, and a listing that failed says why in its place.
+On a GitHub-hosted Mac, `fixtures/machine-reporter.ts` also writes the same state every 30 seconds into `_build/e2e/machine-over-time.txt`, so the run's artifact shows what took the machine before the first test failed.
+There, when Playwright still waits for an app's start after 60 seconds, the fixture records once per run, in `_build/e2e/hanging-start/`, what the start waits for, while it still hangs ([#2437](https://github.com/noldova-com/teamrun/issues/2437)).
+`processes.txt` has the state of Electron and of the system services that a start can need, `stacks.txt` what `spindump` says each of them waits for, and `system-log.txt` their last five minutes in the system log.
+The entries of all other programs are cut out of the three files, though a named service's line in the system log can still name another program of that Mac.
+Each reading is stopped after 85 seconds, and its file then keeps what came until then.
+The start's limit stays as it is, the test doesn't wait for the recording, and what couldn't be read says why in its file and in the job's log.
+No other machine records this, since `spindump` and the whole system log need an administrator, and a person's own Mac holds more than a hosted one.
 After each test the fixture attaches `web-views.txt`, which lists each window's web view guests, whether each is in the page, its web contents id, address, size and display, and every web contents with its type and address, and a failed test also prints it; a tab that shows no page with no error in the logs reads there as a guest with no web contents or one still at `about:blank`.
 The home folder is the app's `HOME`, and on Windows also its `USERPROFILE`, with `APPDATA` and `LOCALAPPDATA` in its `AppData` folder.
 When the test ends, even at its timeout, the app fixture closes the app, killing its process group when it doesn't close within 30 seconds; after a failure it stops what the test's command started and still runs; then it removes those folders.
