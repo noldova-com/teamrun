@@ -4873,6 +4873,16 @@ describe("HistoryMessageComponent", () => {
     expect(selectors.filter(t => /\.nol-markdown-(paragraph|heading|list|item|quote|plain|table)|\bt[dh]\b/.test(afterHas(t)))).toEqual([]);
   });
 
+  it("names the part in each rule that asks for a part's place among the others, since a rule for any element there styles the whole reply again with each new note", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.")]));
+    await fixture.whenStable();
+    const selectorsOf = (rules: CSSRuleList): string[] => [...rules].flatMap(t => t instanceof CSSStyleRule ? [t.selectorText] : t instanceof CSSGroupingRule ? selectorsOf(t.cssRules) : []);
+    const selectors = [...document.styleSheets].flatMap(t => selectorsOf(t.cssRules)).filter(t => t.includes("nol-message"));
+
+    expect(selectors.filter(t => t.includes("nol-teamrun-column") && t.includes("~")).length).toBeGreaterThan(0);
+    expect(selectors.filter(t => /[~+]\s*\*/.test(t)), "A rule that ends in ~ * or + * makes the browser style the whole reply again with each part put before another: name the part's class instead of *.").toEqual([]);
+  });
+
   it("shows nothing in a running reply for an image still being generated", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Drawing."),
       detail(1, DetailKind.Note, "Generated image: not saved", { itemType: "imageGeneration", status: "inProgress", savedPath: null, imageData: null, mediaType: null })]));
