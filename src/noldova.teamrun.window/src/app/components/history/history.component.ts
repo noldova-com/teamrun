@@ -71,7 +71,7 @@ import { WorkLineComponent } from "../work-line/work-line.component";
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
   providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService, LightRowsService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
-  host: { "class": "nol-type-scope" },
+  host: { "class": "nol-type-scope", "(window:focus)": "returnFocus()" },
   templateUrl: "./history.component.html",
   styleUrls: ["../column.css", "./history.component.css"]
 })
@@ -93,6 +93,7 @@ export class HistoryComponent implements IRowReveal {
   private rowWait: AbortController = new AbortController();
   private flashChatId: string | null = null;
   private isAtReveal: boolean = false;
+  private leftFocusMove: (() => void) | null = null;
   private readonly isOpening: WritableSignal<boolean> = signal(false);
   private readonly opensAtMessage: WritableSignal<boolean> = signal(false);
   private readonly openingLength: WritableSignal<number> = signal(0);
@@ -175,6 +176,7 @@ export class HistoryComponent implements IRowReveal {
     inject(HistoryWarmUpService).schedule(this.environment, this.injector, destroyRef);
     effect(() => {
       const id = this.chatId();
+      this.leftFocusMove = null;
       untracked(() => this.tasks.watch(id));
     });
     effect(() => {
@@ -270,8 +272,17 @@ export class HistoryComponent implements IRowReveal {
 
   protected leaveFocus(event: FocusEvent, rows: SourceRows): void {
     this.approachFocus(event.relatedTarget);
-    this.keepRequestFocus(event.target, rows);
-    this.keepLineFocus(event.target, rows);
+    const move = this.requestFocusMoveOf(event.target, rows) ?? this.lineFocusMoveOf(event.target, rows);
+    const isWindowLeft = event.target === this.host.ownerDocument.activeElement;
+    this.leftFocusMove = isWindowLeft ? move : null;
+    if (!isWindowLeft && !Object.isNull(move))
+      afterNextRender(move, { injector: this.injector });
+  }
+
+  protected returnFocus(): void {
+    const move = this.leftFocusMove;
+    this.leftFocusMove = null;
+    move?.();
   }
 
   private messageIdAt(target: EventTarget | null): string | null {
@@ -461,13 +472,13 @@ export class HistoryComponent implements IRowReveal {
     }
   }
 
-  private keepLineFocus(left: EventTarget | null, rows: SourceRows): void {
+  private lineFocusMoveOf(left: EventTarget | null, rows: SourceRows): (() => void) | null {
     const button = HistoryComponent.partAt(left, Resources.lineButtonSelector);
     if (Object.isNull(button))
-      return;
+      return null;
     const index = Number(button.closest(Resources.listRowSelector)?.getAttribute(Resources.listRowAttribute));
     const message = rows.source.heldAt(index);
-    afterNextRender(() => {
+    return () => {
       if (Object.isNull(message) || button.isConnected || !this.isFocusLost())
         return;
       const buttons = [this.nameFolds()?.closedNameOver(message), rows.work.runOf(message)?.host].filter(t => !Object.isNullOrUndefined(t))
@@ -475,21 +486,23 @@ export class HistoryComponent implements IRowReveal {
       const next = [...this.host.querySelectorAll<HTMLElement>(Resources.listArticleSelector)]
         .find(t => Number(t.parentElement?.getAttribute(Resources.listRowAttribute)) > index);
       [...buttons, next].find(t => !Object.isNullOrUndefined(t))?.focus({ preventScroll: true });
-    }, { injector: this.injector });
+    };
   }
 
-  private keepRequestFocus(left: EventTarget | null, rows: SourceRows): void {
+  private requestFocusMoveOf(left: EventTarget | null, rows: SourceRows): (() => void) | null {
     const id = HistoryComponent.partAt(left, Resources.requestLineSelector)?.getAttribute(Resources.waitingNoteAttribute) ?? null;
     const note = Object.isNull(id) ? null : rows.source.find(id);
-    const run = Object.isNull(note) ? null : rows.work.runOf(note);
-    if (Object.isNull(run) || Object.isNull(note))
-      return;
-    const isAnsweredHere = run.requests.some(t => t.message.id === note.id && this.store.isAnsweredHere(t.row.approval.id));
-    afterNextRender(() => {
-      if (!this.isFocusLost() || isAnsweredHere && RequestFocus.moveOn(this.context, this.chatId(), [this.host]))
+    if (Object.isNull(note))
+      return null;
+    return () => {
+      const run = rows.work.runOf(note);
+      if (Object.isNull(run) || !this.isFocusLost())
+        return;
+      const isAnsweredHere = run.requests.some(t => t.message.id === note.id && this.store.isAnsweredHere(t.row.approval.id));
+      if (isAnsweredHere && RequestFocus.moveOn(this.context, this.chatId(), [this.host]))
         return;
       this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(run.host.sequence))?.focus({ preventScroll: true });
-    }, { injector: this.injector });
+    };
   }
 
   private isFocusLost(): boolean {
