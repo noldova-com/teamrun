@@ -367,7 +367,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     new CutPartCase("the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")),
     new CutPartCase("a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")),
     new CutPartCase("a text among a reply's steps", reply, () => readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")),
-    new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")),
+    new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text"), true),
     new CutPartCase("a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
     new CutPartCase("what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5), true),
     new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0)
@@ -401,7 +401,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
   });
 
   const last = "The last words.";
-  const opened = ":is(.work-body, .wake-replies)";
+  const opened = ":is(.work-body, .wake-replies, .call-body)";
   const answersRest = (): FakeWindowPartContext => feed.context.answer(MethodName.MessageContentRead, t => {
     const rest = MessageContentReadParams.fromJson(t).path.includes("diff") ? `@@ -1 +1 @@\n-Old\n+${last}\n` : `${LineSteps.long} ${last}`;
     return new ContentRange(rest, rest.length, true).toJson();
@@ -420,7 +420,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await openAllAsync();
 
     await expectWholeAsync();
-    expect(feed.all(`${opened} .clipped-note`)).toEqual([]);
+    expect(feed.all(".clipped-note")).toEqual([]);
   });
 
   it.each(cutCases.filter(t => t.hasNote))("says that the rest of $name couldn't be loaded, and shows and gives all of it after Retry", async ({ fill }) => {
@@ -428,14 +428,14 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
     await feed.openAsync();
     await openAllAsync();
-    await Wait.until(() => expect(feed.all(`${opened} .clipped-retry`)).toHaveLength(1));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
     const refused = await missingAsync();
     answersRest();
-    await feed.clickAsync(`${opened} .clipped-retry`);
+    await feed.clickAsync(".clipped-retry");
 
     expect(refused).toHaveLength(1);
     await expectWholeAsync();
-    expect(feed.all(`${opened} .clipped-note`)).toEqual([]);
+    expect(feed.all(".clipped-note")).toEqual([]);
   });
 
   it("gives the closed rows of a wake whose rest couldn't be loaded, and says how much of a task's words it shows once that is opened", async () => {

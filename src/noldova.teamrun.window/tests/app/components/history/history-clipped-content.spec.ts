@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageContentReadParams, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageContentReadParams, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { ClippedCase } from "../../../fixtures/clipped-case.fixture";
@@ -19,6 +19,7 @@ import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
@@ -28,6 +29,10 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const cutText = new MessageDetail(0, DetailKind.Text, paragraphs.slice(0, 3).join("\n\n"), null, SampleData.timestamp, null,
     [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
   const thought = new MessageDetail(0, DetailKind.Reasoning, cutText.text, null, SampleData.timestamp, null, cutText.clips);
+  const answered = JSON.stringify(SendSteps.result("c2", [], ["Dan"]).toJson());
+  const asked = SendSteps.codex(0, { chat_id: "c2", text: cutText.text }, answered);
+  const sent = new MessageDetail(0, asked.kind, asked.text, asked.payload, SampleData.timestamp, null,
+    [new ContentClip(ContentClip.pathOf(["payload", "servedInput", "text"]), whole.length)]);
   const picture = ImagePixels.png(48, 32, "teal");
   const diff = "@@ -1,1 +1,2 @@\n-a\n+b\n+c\n";
   const output = new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null,
@@ -41,6 +46,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     ["a long message", new ClippedCase(cutText, whole, [], ".clipped-note", ".clipped-retry", "[data-message-id=m17] .nol-markdown-view",
       "Paragraph 39 of the answer.")],
     ["a thought", new ClippedCase(thought, whole, [".run-toggle"], ".clipped-note", ".clipped-retry", ".opened-thought", "Paragraph 39 of the answer.")],
+    ["a message a reply sent", new ClippedCase(sent, whole, [".run-toggle"], ".clipped-note", ".clipped-retry", ".call-body", "Paragraph 39 of the answer.")],
     ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle"], ".nol-tool-call-loading",
       ".nol-tool-call-load-failed button", ".nol-tool-call-output", "more.txt")],
     ["a picture", new ClippedCase(drawn, picture, [], ".clipped-note", ".clipped-retry", ".nol-teamrun-image-preview", Resources.generatedImageName)],
@@ -87,6 +93,29 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     expect(lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone.")]);
     expect([feed.all(sample.retry).length, feed.all(sample.loading).length]).toEqual([0, 0]);
     expect(feed.context.count(MethodName.MessageContentRead)).toBe(2);
+  });
+
+  it.each([
+    ["a thought", thought],
+    ["a message a reply sent", sent]
+  ])("shows the rest of %s opened on the live line of an earlier reply under the same name, and says when it couldn't be loaded", async (_, detail) => {
+    const first = new DeferredResponse();
+    answerWith(first, whole);
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp);
+    await feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0).put(1, "m0", [step], MessageStatus.Running, 0)
+      .put(2, "m1", [detail], MessageStatus.Running, 0).openAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m1] .step-live-toggle")).toHaveLength(1));
+    await feed.clickAsync(".step-live-toggle");
+    await Wait.until(() => expect(shownText(".live-step-card .clipped-note")).toBe(Resources.loadingRestLabel));
+
+    first.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m2"));
+    await Wait.until(() => expect(feed.all(".live-step-card .clipped-retry")).toHaveLength(1));
+    const isWhole = shownText(".live-step-card").includes("Paragraph 39");
+    await feed.clickAsync(".live-step-card .clipped-retry");
+    await Wait.until(() => expect(shownText(".live-step-card")).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+
+    expect(isWhole).toBe(false);
+    expect(feed.all(".clipped-note")).toEqual([]);
   });
 
   it("loads the rest of a long message from another chat opened on its line, says when that failed, and loads it once Retry is pressed", async () => {
