@@ -16,7 +16,8 @@ import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptio
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, DeleteStorageRequest, ListRequest,
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, DeleteStorageRequest,
+  FinishRestoreRequest, FinishRestoreResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -56,6 +57,11 @@ import type {
   UnusedCheckpoints,
   UnusedCheckpointsDeleteParams,
   UnusedCheckpointsDeleteResult,
+  UnusedCheckpointsFinishParams,
+  FilesNotPutBack,
+  NotPutBackDoneParams,
+  NotPutBackNotice,
+  UnusedCheckpointsFinishResult,
   UnusedFiles,
   UnusedFilesCleanParams,
   UnusedFilesKind,
@@ -5154,6 +5160,30 @@ export declare class Resources {
   public static readonly deleteMessagePersonFlags: string;
   /** Forgets a deleted chat's flags. */
   public static readonly deleteChatPersonFlags: string;
+  /** The id of {@link NotPutBackMigration}. */
+  public static readonly notPutBackMigrationId: string;
+  /** The table of the folders with files a restore couldn't put back. */
+  public static readonly notPutBackTable: string;
+  /** Keeps such a folder, or what is in it now. */
+  public static readonly saveNotPutBack: string;
+  /** Reads the folders the person hasn't seen, the oldest first. */
+  public static readonly selectNotPutBack: string;
+  /** Reads those of an identity's folders the person has seen. */
+  public static readonly selectSeenNotPutBack: string;
+  /** Marks a folder as seen, unless it was named again since. */
+  public static readonly seeNotPutBack: string;
+  /** The column with what a folder's checkpoints are kept under. */
+  public static readonly identityColumn: string;
+  /** The column with the version of a naming. */
+  public static readonly versionColumn: string;
+  /** The column with what `FolderMarks` gave for a seen folder. */
+  public static readonly seenMarkColumn: string;
+  /** The column with a seen folder's full path, empty for one not seen. */
+  public static readonly seenPathColumn: string;
+  /** Removes one folder. */
+  public static readonly deleteNotPutBack: string;
+  /** Removes all of an identity's folders. */
+  public static readonly deleteAllNotPutBack: string;
   /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
@@ -6563,6 +6593,10 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /**
+   * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds.
+   */
+  public static readonly notPutBackListDeadline: number;
   /**
    * Paths of one reply that a linked-folder listing checks, the rest counting as not folders: 40, as with
    * an attachment's links.
@@ -13414,6 +13448,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly personFlags: PersonFlagStore;
   /**
+   * The folders with files a restore couldn't put back that the person hasn't said Done to.
+   */
+  public readonly notPutBack: NotPutBackStore;
+  /**
    * The pushes teammates made and their pull requests.
    */
   public readonly branchPushes: BranchPushStore;
@@ -18778,7 +18816,8 @@ export declare class RequestDispatcher {
     branchPushes?: IBranchPushesService | null,
     scratch?: IChatScratchService | null,
     scratchRules?: IScratchRulesService | null,
-    unusedFiles?: IUnusedFilesService | null);
+    unusedFiles?: IUnusedFilesService | null,
+    notPutBack?: INotPutBackService | null);
 
   /**
    * Answers one request; never throws.
@@ -21125,6 +21164,95 @@ export declare class PersonFlagsMigration extends SqlMigration {
 }
 
 /**
+ * Creates the `notPutBack` table: each folder a restore made for files it couldn't put back, by the restored folder's identity and its name.
+ */
+export declare class NotPutBackMigration extends SqlMigration {
+  /**
+   * Uses the fixed migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** A folder with files a restore couldn't put back, which the person hasn't seen. */
+export declare class KeptFolder {
+  /** What the restored folder's checkpoints are kept under. */
+  public readonly identity: string;
+  /** The folder's name and the files in it. */
+  public readonly files: FilesNotPutBack;
+  /** Tells this naming from another one of the same folder. */
+  public readonly version: string;
+  public constructor(identity: string, files: FilesNotPutBack, version: string);
+}
+
+/** A folder with files a restore couldn't put back, which the person has seen. */
+export declare class SeenFolder {
+  /** The folder's name and the files that were in it. */
+  public readonly files: FilesNotPutBack;
+  /** The folder's full path. */
+  public readonly path: string;
+  /** What `FolderMarks` gave for it then, or empty when that wasn't known. */
+  public readonly mark: string;
+  public constructor(files: FilesNotPutBack, path: string, mark: string);
+  /** Tells whether the other one is the same folder, with the same path and mark. */
+  public equals(other: SeenFolder): boolean;
+  /** Tells whether these files are of a folder of the same name, and all of them were in it. */
+  public covers(files: FilesNotPutBack): boolean;
+}
+
+/** What tells a folder from another one at the same path; a Node.js `BigIntStats` is one. */
+export interface IFolderIdentity {
+  /** The folder's file id. */
+  readonly ino: bigint;
+  /** When the folder was made, in nanoseconds. */
+  readonly birthtimeNs: bigint;
+}
+
+/**
+ * Tells whether a folder is there, and the same one as before, by its file id and the time it was made. A folder that doesn't answer within
+ * the deadline, as on a disconnected drive, isn't read again until that read ends.
+ */
+export declare class FolderMarks {
+  /**
+   * @param statAsync Reads a folder's file id and time; the system's own unless another is given.
+   * @param timer The timer the deadline runs on, Node's own unless another is given.
+   */
+  public constructor(statAsync?: (path: string) => Promise<IFolderIdentity>, timer?: ITimer);
+  /**
+   * Gives the folder's mark, `null` when it is gone, or an empty text when that can't be told.
+   * @param deadline How long to wait for it, in milliseconds; `Resources.folderCheckDeadline` by default.
+   */
+  public readAsync(path: string, deadline?: number): Promise<string | null>;
+}
+
+/**
+ * Reads and writes the `notPutBack` table.
+ */
+export declare class NotPutBackStore {
+  public constructor(context: DatabaseContext);
+  /** Lists the folders the person hasn't seen, the oldest first. */
+  public listAsync(): Promise<readonly KeptFolder[]>;
+  /** Lists an identity's folders the person has seen. */
+  public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
+  /**
+   * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
+   * @returns Whether any was kept.
+   */
+  public keepAsync(identity: string, folders: readonly FilesNotPutBack[], others: readonly SeenFolder[]): Promise<boolean>;
+  /** Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it. */
+  public seeAsync(params: NotPutBackDoneParams): Promise<void>;
+  /** Removes the folders with these names. */
+  public removeAsync(identity: string, folders: readonly string[]): Promise<void>;
+  /** Removes all of an identity's folders. */
+  public removeAllAsync(identity: string, transaction: SqlTransaction): Promise<void>;
+}
+
+/**
  * Reads and writes the `personFlags` table. The lists are in the order the flags were raised.
  */
 export declare class PersonFlagStore {
@@ -21721,6 +21849,10 @@ export declare class CountedFiles {
 export interface ICheckpointStorage {
   /** Lists every folder that has checkpoints, the largest first. */
   storageAsync(signal?: AbortSignal): Promise<StorageList>;
+  /** Finishes a restore that stopped partway in a folder, or undoes it, and tells how that ended. */
+  finishRestoreAsync(request: FinishRestoreRequest, signal?: AbortSignal): Promise<FinishRestoreResult>;
+  /** Deletes a folder's checkpoints; one whose request gives up a stopped restore first moves the files it had moved aside into a folder of their own. */
+  deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   /** Deletes a folder's checkpoints by what they are kept under, without reading or changing the folder. */
   deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }
@@ -21733,7 +21865,12 @@ export interface IUnusedFilesService {
   cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   /** Lists the checkpoints that belong to no project, chat or folder TeamRun knows, the largest first. */
   listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
-  /** Deletes the checkpoints of one folder for good, only while nothing TeamRun knows uses them. */
+  /**
+   * Finishes a restore that stopped partway in the folder of checkpoints that nothing TeamRun knows uses, or undoes it, and keeps the checkpoints.
+   * No reply, rewind or move starts in the folder meanwhile; while one runs there, it fails with `Conflict`.
+   */
+  finishCheckpointsAsync(params: UnusedCheckpointsFinishParams): Promise<UnusedCheckpointsFinishResult>;
+  /** Deletes the checkpoints of one folder for good, only while nothing TeamRun knows uses them, and despite a stopped restore only when told to. */
   deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 
@@ -21769,6 +21906,7 @@ export declare class UnusedFilesService implements IUnusedFilesService {
   public readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+  public finishCheckpointsAsync(params: UnusedCheckpointsFinishParams): Promise<UnusedCheckpointsFinishResult>;
   public deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 
@@ -21885,6 +22023,32 @@ export declare class OwedPushes {
   public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
   /** Runs until the signal stops it. */
   public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */
+export interface INotPutBackService {
+  /**
+   * Lists those of every project and chat, the oldest first, without one the person has seen or that is gone. One that doesn't answer within
+   * `Resources.notPutBackListDeadline` stays, and `NotPutBackChanged` tells when it turns out to be gone. One whose folder no project or chat
+   * works in is left out.
+   */
+  listAsync(): Promise<readonly NotPutBackNotice[]>;
+  /**
+   * Keeps the folders the checkpoints module names for an identity; one named again is kept once. One the person has seen
+   * comes back only with files added, or when another folder has its name now. It leaves out an identity TeamRun doesn't give, as another
+   * module's folder has.
+   */
+  keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
+  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. */
+  endAsync(params: NotPutBackDoneParams): Promise<void>;
+}
+
+/** Keeps the folders in the `notPutBack` table and publishes `NotPutBackChanged` after each change. */
+export declare class NotPutBackService implements INotPutBackService {
+  public constructor(context: DatabaseContext, chats: IChatsService, projects: IProjectsService, events: IEventSink, marks?: FolderMarks);
+  public listAsync(): Promise<readonly NotPutBackNotice[]>;
+  public keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
+  public endAsync(params: NotPutBackDoneParams): Promise<void>;
 }
 
 /** The teammates' flags for the person: something to decide or look at that can wait. */

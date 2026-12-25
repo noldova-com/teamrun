@@ -10,9 +10,9 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, MessageDelivery, SteerHold,
-  LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
+import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
+  MessageDelivery, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
   SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
@@ -150,7 +150,7 @@ export class Resources {
   public static readonly statsWidthProperty: string = "--nol-teamrun-stats-width";
   public static readonly waitingFootProperty: string = "--nol-teamrun-waiting-foot";
   public static readonly waitingListSelector: string = ".nol-teamrun-waiting";
-  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages";
+  public static readonly aboveMessageBoxSelector: string = "nol-teamrun-person-flags, nol-teamrun-waiting-messages, nol-teamrun-not-put-back";
   public static readonly aboveMessageBoxProperty: string = "--nol-teamrun-above-message-box";
   public static readonly rowStartRowSelector: string = ".nol-message-header";
   public static readonly rowStartClass: string = "starts-row";
@@ -554,6 +554,7 @@ export class Resources {
   public static readonly fileMenuOpenLabel: string = "Open";
   public static readonly showInFinderLabel: string = "Show in Finder";
   public static readonly showInFileExplorerLabel: string = "Show in File Explorer";
+  public static readonly showInFileManagerLabel: string = "Show in the file manager";
   public static readonly openContainingFolderLabel: string = "Open containing folder";
   public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
     + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
@@ -1758,6 +1759,15 @@ export class Resources {
   public static readonly unusedCheckpointsDeleteLabel: string = "Delete…";
   public static readonly unusedCheckpointsDeleteTitle: string = "Delete these checkpoints?";
   public static readonly unusedCheckpointsDeleted: string = "Checkpoints deleted.";
+  public static readonly unusedFinishLabel: string = "Finish…";
+  public static readonly unusedFinishTitle: string = "Finish putting files back?";
+  public static readonly unusedFinishConfirmLabel: string = "Finish";
+  public static readonly unusedFinishFailedTitle: string = "TeamRun couldn't finish";
+  public static readonly unusedGiveUpLabel: string = "Delete anyway…";
+  public static readonly unusedGiveUpTitle: string = "Delete these checkpoints without finishing?";
+  public static readonly unusedRestoreStopped: string = "TeamRun stopped while putting files back here";
+  public static readonly unusedNamedFiles: number = 3;
+  public static readonly unusedNamesSeparator: string = ", ";
   public static readonly scratchRulesTitle: string = "Cleanup rules";
   public static readonly scratchUnusedTitle: string = "Unused chats";
   public static readonly scratchUnusedText: string = "Clean the folder of a chat nobody has used for this many days.";
@@ -2239,6 +2249,7 @@ export class Resources {
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
     [ChatAction.ShowRunOutputs]: "Couldn't show the output of the chat's earlier Runs",
     [ChatAction.EndFlag]: "Couldn't end the flag",
+    [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -2479,6 +2490,9 @@ export class Resources {
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
+  public static readonly notPutBackNamedFiles: number = 20;
+  public static readonly notPutBackTitle: string = "Files not put back";
+  public static readonly notPutBackNotEnded: string = "The note is still there. Try Done again.";
   public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
   public static readonly itsProviderLabel: string = "Its provider";
   public static readonly toolInstalledText: string = "Installed";
@@ -3893,8 +3907,121 @@ export class Resources {
     return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
   }
 
+  public static formatUnusedGiveUpHeldUp(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It can't move the files it had put aside there. Close the programs that use them. Then try again.`;
+  }
+
   public static formatUnusedCheckpointsKept(folder: string | null): string {
     return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. A project or a chat may use them now.`;
+  }
+
+  public static formatUnusedFinishKept(folder: string | null): string {
+    return `TeamRun didn't finish putting files back in ${Resources.formatUnusedFolder(folder)}. A project or a chat may use it now.`;
+  }
+
+  public static formatUnusedFolder(folder: string | null): string {
+    return Object.isNull(folder) ? "this folder" : `the folder “${folder}”`;
+  }
+
+  public static formatUnusedFinishText(folder: string): string {
+    return `TeamRun stopped while putting files back in ${folder}. Some files there may be missing or old. TeamRun can put back the rest now. `
+      + "If it can't, it undoes what it had started. Files you changed since then stay as they are.";
+  }
+
+  public static formatUnusedFinished(isFinished: boolean, notPutBack: string): string {
+    const done = isFinished ? "All files are put back." : "TeamRun couldn't put back all files, so it undid what it had started.";
+    return [done, notPutBack, "You can delete these checkpoints now."].filter(t => t !== String.empty).join(" ");
+  }
+
+  public static formatUnusedFinishBlocked(folder: string, paths: readonly string[]): string {
+    const isOne = paths.length === 1;
+    const more = paths.length - Resources.unusedNamedFiles;
+    const names = `${paths.slice(0, Resources.unusedNamedFiles).join(Resources.unusedNamesSeparator)}${more > 0 ? ` and ${more} more` : String.empty}`;
+    return `TeamRun can't put back ${isOne ? "this file" : "these files"} in ${folder}: ${names}. `
+      + `Close the programs that use ${isOne ? "it" : "them"}. Then try again.`;
+  }
+
+  public static formatUnusedFinishStuck(folder: string, own: string): string {
+    return `TeamRun is done with the files in ${folder}, but it can't remove its own folder “${own}” there. `
+      + "Close the programs that use it. Then try again.";
+  }
+
+  public static formatUnusedNotFound(folder: string): string {
+    return `TeamRun can't find ${folder}.`;
+  }
+
+  public static formatUnusedFinishGone(folder: string): string {
+    return `${Resources.formatUnusedNotFound(folder)} If it's on another drive, connect the drive. If you moved it, move it back. Then try again.`;
+  }
+
+  public static formatUnusedFinishOther(folder: string): string {
+    return `${Resources.formatSentenceStart(folder)} isn't the one TeamRun was putting files back in. If you moved that one, move it back. Then try again.`;
+  }
+
+  public static formatUnusedFinishUnreadable(folder: string): string {
+    return `TeamRun can't read its notes about ${folder}, so it can't finish.`;
+  }
+
+  public static formatUnusedGiveUpGone(folder: string): string {
+    return `${Resources.formatUnusedNotFound(folder)} TeamRun had moved some of your files aside. They may still be in it, in a folder whose name starts with “.~”.`;
+  }
+
+  public static formatUnusedGiveUpText(folder: string): string {
+    return `${Resources.formatSentenceStart(folder)} stays as it is now, with only some files put back. `
+      + "The files TeamRun had moved aside go into a new folder in it, “Files not put back”.";
+  }
+
+  public static formatUnusedGiveUpUnreadable(folder: string): string {
+    return `${Resources.formatSentenceStart(folder)} stays as it is now. Some files may not be put back. `
+      + "The files TeamRun had moved aside stay there too, in a folder whose name starts with “.~” or in “Files not put back”.";
+  }
+
+  public static formatUnusedGiveUpStuck(folder: string, own: string): string {
+    return `TeamRun is done with the files in ${folder}. Its own folder “${own}” may stay there.`;
+  }
+
+  public static formatUnusedGiveUpLoss(size: string): string {
+    return `Files that are only in these checkpoints (${size}) are lost for good.`;
+  }
+
+  public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
+    return folders.map(t => `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
+  }
+
+  public static formatNotPutBackCount(paths: readonly string[]): string {
+    return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
+  }
+
+  public static formatNotPutBackNames(paths: readonly string[]): string {
+    const more = paths.length - Resources.notPutBackNamedFiles;
+    const names = paths.slice(0, Resources.notPutBackNamedFiles).join(Resources.unusedNamesSeparator);
+    return more > 0 ? `${names} and ${more} more` : names;
+  }
+
+  public static formatNotPutBackDescription(paths: readonly string[], action: string): string {
+    return paths.length > 1 ? `${Resources.formatNotPutBackNames(paths)}. ${action}` : action;
+  }
+
+  public static formatUnusedDeleted(notPutBack: readonly FilesNotPutBack[], leftFolders: readonly string[]): string {
+    const left = leftFolders.length === 0 ? String.empty
+      : `TeamRun had moved some of your files aside. They may still be in the ${leftFolders.length === 1 ? "folder" : "folders"} `
+        + `${Resources.formatNames(leftFolders.map(t => `“${t}”`))}.`;
+    return [Resources.unusedCheckpointsDeleted, Resources.formatNotPutBack(notPutBack), left].filter(t => t !== String.empty).join(" ");
+  }
+
+  private static formatOtherVersions(paths: readonly string[]): string {
+    if (paths.length === 0)
+      return "Other versions of some files are";
+    if (paths.length === 1)
+      return `Another version of ${paths.join()} is`;
+    const more = paths.length - Resources.unusedNamedFiles;
+    const first = paths.slice(0, Resources.unusedNamedFiles);
+    const names = more > 0 ? `${first.join(Resources.unusedNamesSeparator)} and ${more} more ${more === 1 ? "file" : "files"}` : Resources.formatNames(first);
+    return `Other versions of ${names} are`;
+  }
+
+  private static formatSentenceStart(text: string): string {
+    return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
   }
 
   public static formatUnusedMoveTitle(files: number): string {

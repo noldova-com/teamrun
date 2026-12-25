@@ -74,7 +74,7 @@ describe("BackgroundTasksViewComponent", () => {
   const deletes = (): HTMLButtonElement => element().querySelector(".tasks-delete") as HTMLButtonElement;
   const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>(".cdk-overlay-container nol-dialog");
   const answerDelete = async (selector: string = ".nol-teamrun-confirm"): Promise<void> => {
-    await Wait.until(() => expect(dialog()).not.toBeNull());
+    await Wait.until(() => expect(dialog()?.querySelector(selector) ?? null).not.toBeNull());
     one<HTMLButtonElement>(selector, document.querySelector(".cdk-overlay-container")!).click();
     await Wait.until(() => expect(dialog()).toBeNull());
     await settle();

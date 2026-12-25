@@ -247,7 +247,12 @@ They may be all that is left of a chat, for example after TeamRun's database was
 Checkpoints show only their size and the folder they were made of, and can't be moved from here.
 **Delete…** beside them deletes them for good, and TeamRun asks first.
 You can't go back to earlier versions of that project's files after that; the files as they are now don't change.
-When TeamRun stopped while putting files back, it keeps that project's checkpoints, because some of those files may be only there.
+When TeamRun stopped while putting files back in a folder, the row says so, and **Finish…** stands there instead: some of those files may be only in these checkpoints.
+It puts back the rest or, when that can't be done, undoes what it had started, and never changes a file you changed since then.
+No teammate works in that folder meanwhile.
+After that you can delete the checkpoints as usual.
+When TeamRun can't finish, it says what is in the way, such as a program that uses one of the files or a drive that isn't connected; then you can try again, or choose **Delete anyway…** to delete the checkpoints without finishing.
+A file TeamRun can't put in its place, because you or a program changed what is there, goes into a new folder in that folder, **Files not put back**, and the page names it.
 Checkpoints that a chat can still go back to, or that Git's Undo still needs, aren't listed.
 TeamRun never removes any of these by itself, and the cleanup rules never touch them.
 Files written since TeamRun started aren't listed until its next start.

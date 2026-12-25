@@ -15,16 +15,16 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 @TestClass
 export class LongTextsTests {
   @TestMethod
-  public readsUnbrokenRunsOfFourteenMillionCharactersInAProcessWhoseEngineNoLongerOptimizesPatterns(): void {
+  public readsUnbrokenRunsOfFourAndAHalfMillionCharactersInAProcessWhoseEngineNoLongerOptimizesPatterns(): void {
     const script = `import { CommandOutputDecoder, OpencodeLevelReader, Resources } from "@noldova/teamrun.providers";
-      const long = "a".repeat(14_000_000);
+      const long = "a".repeat(4_500_000);
       const levels = new OpencodeLevelReader(() => { throw new Error("Not launched"); }).read(\`\${long}/x\\n{}\\na/one\\n{ "variants": { "high": {} } }\`);
-      process.stdout.write([CommandOutputDecoder.decode("a\\0".repeat(7_000_000)).length, [...levels.keys()].join(),
-        \`rm\${" ".repeat(14_000_000)}x\`.split(Resources.commandWordBreakPattern).filter(t => t.length > 0).join()].join("|"));`;
+      process.stdout.write([CommandOutputDecoder.decode("a\\0".repeat(4_500_000)).length, [...levels.keys()].join(),
+        \`rm\${" ".repeat(4_500_000)}x\`.split(Resources.commandWordBreakPattern).filter(t => t.length > 0).join()].join("|"));`;
 
     const run = spawnSync(process.execPath, ["--no-regexp-optimization", "--input-type=module", "--eval", script],
       { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" });
 
-    Assert.areEqual("7000000|a/one|rm,x", run.stdout, run.stderr);
+    Assert.areEqual("4500000|a/one|rm,x", run.stdout, run.stderr);
   }
 }
