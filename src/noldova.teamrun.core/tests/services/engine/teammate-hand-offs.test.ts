@@ -9,7 +9,7 @@
 import { mkdirSync } from "node:fs";
 
 import "@noldova/context.core";
-import type { SqlTransaction } from "@noldova/context.data.sql";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -64,6 +64,7 @@ import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 class SentTurn {
   public readonly token: string | null;
@@ -488,10 +489,11 @@ export class TeammateHandOffsTests {
     await host.teammates.deleteAsync(new TeammateIdParams(charlie.id));
     host.adapter.detailTexts = ["@Bob, @Charlie: over to you"];
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(1, host.adapter.requests.length);
-    Assert.areEqual(2, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(4, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
     const aliceReply = sent.replies[0];
     Assert.isDefined(aliceReply);
     const aliceStored = await host.messages.findAsync(aliceReply.id);
@@ -503,41 +505,75 @@ export class TeammateHandOffsTests {
     host.adapter.detailTexts = ["Ask @Alice"];
     const asked = await host.engine.sendAsync(new MessageSendParams(chat.id, "Who knows?", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(3, host.adapter.requests.length);
     const defaultReply = asked.replies[0];
     Assert.isDefined(defaultReply);
     const defaultStored = await host.messages.findAsync(defaultReply.id);
     Assert.isNotNull(defaultStored);
     Assert.areEqual(0, defaultStored.mentions.length);
-    Assert.areEqual(4, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
+    Assert.areEqual(6, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
   }
 
   @TestMethod
-  public async startsNoOneForATeammateWhoseProviderIsDisabled(): Promise<void> {
+  @TestData("off", "is turned off")
+  @TestData("signed out", "is signed out")
+  @TestData("gone", "is of a kind TeamRun doesn't have")
+  @TestData("deleted", "was deleted")
+  public async saysWhyATeammateDidNotStartToThePersonAndOnceToTheTeammateThatHandedOver(provider: string, reason: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
-    const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
-    Assert.isDefined(alice);
-    Assert.isDefined(bob);
+    const team = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
     const other = await host.createProviderAsync("fake", "Other");
     await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(bob, other.id));
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, false));
+    if (provider === "off")
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, false));
+    if (provider === "signed out") {
+      host.adapter.signInCheck = new SignInCheck(AuthStatus.LoggedOut, null, null, null);
+      await host.providers.checkAsync(new ProviderIdParams(other.id));
+    }
+    if (provider === "gone")
+      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE providers SET kind = 'gone', json = json_set(json, '$.kind', 'gone') WHERE id = ?", [other.id]));
+    if (provider === "deleted")
+      await host.providers.deleteAsync(new ProviderIdParams(other.id));
     host.adapter.detailTexts = ["@Bob: over to you"];
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(1, host.adapter.requests.length);
-    Assert.areEqual(2, (await TeammateHandOffsTests.chatAsync(host, chat.id)).length);
-    const aliceReply = sent.replies[0];
-    Assert.isDefined(aliceReply);
-    const reply = await host.messages.findAsync(aliceReply.id);
-    Assert.isNotNull(reply);
-    Assert.areEqual("Bob", reply.mentions.map(t => t.name).join(","));
-    Assert.areEqual(MessageStatus.Completed, reply.status);
-    Assert.areEqual(0, host.engine.activeRunCount);
+    const [, reply, wake, told, ...rest] = await TeammateHandOffsTests.chatAsync(host, chat.id);
+    const note = `Bob didn't start: its provider ${reason}.`;
+    Assert.areEqual(JSON.stringify([alice.id, MessageStatus.Completed, ["Bob"], note, { source: "handOff" }]),
+      JSON.stringify([reply?.teammateId, reply?.status, reply?.mentions.map(t => t.name), reply?.details.at(-1)?.text, reply?.details.at(-1)?.payload]));
+    Assert.isTrue(JSON.stringify(wake?.details[0]?.payload).includes("\"name\":\"Bob\",\"ending\":\"unanswered\""), JSON.stringify(wake?.details[0]?.payload));
+    Assert.areEqual(`Your last reply handed work to Bob, and nobody took it. ${note} TeamRun won't try again by itself. Go on without that answer, `
+      + "ask another teammate, or say so to the person. If nothing is left to do, end your turn.", wake?.details[0]?.text);
+    Assert.areEqual(JSON.stringify([alice.id, Resources.unreachedNote, note]), JSON.stringify([told?.teammateId, told?.details[0]?.text, told?.details.at(-1)?.text]));
+    Assert.areEqual("0 2 0", `${rest.length} ${host.adapter.requests.length} ${host.engine.activeRunCount}`);
+  }
+
+  @TestMethod
+  public async handsOverToTheOneThatCanAnswerAndSaysWhyTheOtherDidNotStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const team = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob", "Charlie");
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateHandOffsTests.onProvider(Listed.at(team, 1), other.id));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(other.id, false));
+    host.adapter.turnTexts = [["@Bob, @Charlie: over to you"], ["Done."], ["Fine."]];
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [Listed.at(team, 0).id]));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const replies = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => !Object.isNull(t.teammateId));
+    Assert.areEqual("Alice,Charlie,Alice", replies.map(t => t.teammateName).join());
+    Assert.areEqual("Bob didn't start: its provider is turned off.", replies[0]?.details.at(-1)?.text);
   }
 
   @TestMethod

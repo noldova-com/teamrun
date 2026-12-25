@@ -5224,6 +5224,8 @@ export declare class Resources {
   public static readonly countVariable: string;
   /** The chats whose work was lost, one per line: `chats`. */
   public static readonly chatsVariable: string;
+  /** Why each teammate that work was handed to didn't start, a sentence each: `reasons`. */
+  public static readonly reasonsVariable: string;
   /** The teammate's open flags, one per line with its id: `flags`. */
   public static readonly flagsVariable: string;
   /** The teammate who manages the way down to a report: `manager to ask`. */
@@ -7411,6 +7413,10 @@ export declare class Resources {
    * Why a move note says Sustain left an account whose provider kind TeamRun doesn't have: "is of a kind TeamRun doesn't have".
    */
   public static readonly sustainKindMissing: string;
+  /**
+   * Why a teammate that work was handed to didn't start when its provider was deleted: `was deleted`.
+   */
+  public static readonly providerWasDeleted: string;
   /**
    * The payload field that marks a reply's error as stopped at a usage limit, so the window shows its one stopped line; an earlier reply's Sustain
    * note with no entry left carries it too.
@@ -18057,6 +18063,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  * A line for a teammate that wrote to the reply's teammate from another chat starts no one either. Unless the reply goes back to that chat by itself, or its
  * turn sent that teammate a message, a stored wake tells the reply's teammate so in a turn of its own, with the chat to write to; that turn gets no such wake.
+ * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
+ * wake tells the reply's teammate.
  */
 export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
   ISenderTokens {

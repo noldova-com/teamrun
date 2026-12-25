@@ -24,6 +24,7 @@ import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
 import type { UnreachedTeammate } from "./models/unreached-teammate.js";
+import type { UnstartedTeammate } from "./models/unstarted-teammate.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
@@ -545,6 +546,7 @@ export class Resources {
   public static readonly teammatesVariable: string = "teammates";
   public static readonly countVariable: string = "count";
   public static readonly chatsVariable: string = "chats";
+  public static readonly reasonsVariable: string = "reasons";
   public static readonly flagsVariable: string = "flags";
   public static readonly throughVariable: string = "manager to ask";
   public static readonly sentenceEndPattern: RegExp = /[\s.,;:!?]+$/u;
@@ -630,6 +632,7 @@ export class Resources {
     [InstructionKey.WakeCommandLost]: "A background task lost to a restart",
     [InstructionKey.WakeSubAgentLost]: "A sub-agent lost to a restart",
     [InstructionKey.WakeUnreached]: "A line that reached no one",
+    [InstructionKey.WakeUnstarted]: "Work handed to a teammate that didn't start",
     [InstructionKey.HandoverSummary]: "The session's own summary",
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
     [InstructionKey.HandoverCut]: "A summary cut in a handover",
@@ -741,6 +744,7 @@ export class Resources {
     [InstructionKey.WakeCommandLost]: "When TeamRun restarted before a background task ended",
     [InstructionKey.WakeSubAgentLost]: "When TeamRun restarted before a sub-agent ended",
     [InstructionKey.WakeUnreached]: "When a reply's line names a teammate that wrote from another chat",
+    [InstructionKey.WakeUnstarted]: "When a teammate that work was handed to can't answer, such as with its provider turned off",
     [InstructionKey.HandoverSummary]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverCut]: "When a handover cuts a long summary",
@@ -1056,6 +1060,7 @@ export class Resources {
   public static readonly sustainTurnedOff: string = "is turned off";
   public static readonly sustainSignedOut: string = "is signed out";
   public static readonly sustainKindMissing: string = "is of a kind TeamRun doesn't have";
+  public static readonly providerWasDeleted: string = "was deleted";
   public static readonly sustainStoppedField: string = "stopped";
   public static readonly sustainHandoverField: string = "handover";
   public static readonly sustainCarriedField: string = "carried";
@@ -1436,7 +1441,7 @@ export class Resources {
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly unreachedIdsField: string = "unreachedIds";
-  public static readonly unreachedNote: string = "Told that a line in its reply reached no one.";
+  public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";
   public static readonly unopenedSessions: ReadonlyMap<SessionOpening, string> = new Map([
@@ -4139,6 +4144,15 @@ export class Resources {
     return names.length < 2 ? names.join(Resources.listSeparator) : `${names.slice(0, -1).join(Resources.listSeparator)} and ${names.slice(-1).join(Resources.listSeparator)}`;
   }
 
+  public static formatHandOffUnstarted(unstarted: readonly UnstartedTeammate[]): string {
+    return unstarted.map(t => `${t.name} didn't start: its provider ${t.reason}.`).join(Resources.space);
+  }
+
+  public static formatUnstartedWake(unstarted: readonly UnstartedTeammate[], edits: ReadonlyMap<string, string>): string {
+    return Resources.formatInstruction(InstructionKey.WakeUnstarted, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unstarted.map(t => t.name))],
+      [Resources.reasonsVariable, Resources.formatHandOffUnstarted(unstarted)]]));
+  }
+
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     return Resources.formatInstruction(InstructionKey.WakeUnreached, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unreached.map(t => t.name))],
       [Resources.chatsVariable, unreached.map(t => `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
@@ -4966,6 +4980,9 @@ export class Resources {
           "TeamRun sent nothing. If it should arrive, send it with `teamrun_send_message`, or with `teamrun_message_report` to one of your direct reports: "
             + `${token(Resources.chatsVariable)}. If your mode refuses that, say so to the person. If nothing needs to arrive, end your turn.`]
           .join(Resources.transcriptSeparator);
+      case InstructionKey.WakeUnstarted:
+        return `Your last reply handed work to ${token(Resources.teammatesVariable)}, and nobody took it. ${token(Resources.reasonsVariable)} `
+          + "TeamRun won't try again by itself. Go on without that answer, ask another teammate, or say so to the person. If nothing is left to do, end your turn.";
       case InstructionKey.HandoverSummary:
         return `The session's own summary of the chat before the messages after it:${Resources.lineSeparator}${token(Resources.summaryVariable)}`;
       case InstructionKey.HandoverLeftOut:
