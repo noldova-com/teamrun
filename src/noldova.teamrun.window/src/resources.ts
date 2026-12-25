@@ -3866,6 +3866,10 @@ export class Resources {
     return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It stopped while putting files back, and some of those files may be only in these checkpoints.`;
   }
 
+  public static formatUnusedGiveUpHeldUp(folder: string | null): string {
+    return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. It can't move the files it had put aside there. Close the programs that use them. Then try again.`;
+  }
+
   public static formatUnusedCheckpointsKept(folder: string | null): string {
     return `TeamRun didn't delete ${Resources.formatUnusedCheckpoints(folder)}. A project or a chat may use them now.`;
   }
@@ -3915,6 +3919,10 @@ export class Resources {
 
   public static formatUnusedFinishUnreadable(folder: string): string {
     return `TeamRun can't read its notes about ${folder}, so it can't finish.`;
+  }
+
+  public static formatUnusedGiveUpGone(folder: string): string {
+    return `${Resources.formatUnusedNotFound(folder)} TeamRun had moved some of your files aside. They may still be in it, in a folder whose name starts with “.~”.`;
   }
 
   public static formatUnusedGiveUpText(folder: string): string {

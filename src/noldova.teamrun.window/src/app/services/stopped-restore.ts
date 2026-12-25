@@ -49,6 +49,10 @@ export class StoppedRestore {
     }
   }
 
+  public failureOfError(error: string): ConfirmRequest {
+    return StoppedRestore.failure(error);
+  }
+
   public deleteQuestionOf({ outcome, paths }: UnusedCheckpointsFinishResult): ConfirmRequest {
     const text = `${this.leftOf(outcome, paths)} ${Resources.formatUnusedGiveUpLoss(this.size)}`;
     return new ConfirmRequest(Resources.unusedGiveUpTitle, text, Resources.deleteLabel, null, true);
@@ -58,7 +62,7 @@ export class StoppedRestore {
     switch (outcome) {
       case UnusedCheckpointsFinishOutcome.FolderMissing:
       case UnusedCheckpointsFinishOutcome.OtherFolder:
-        return Resources.formatUnusedNotFound(this.folder);
+        return Resources.formatUnusedGiveUpGone(this.folder);
       case UnusedCheckpointsFinishOutcome.OwnFolderLeft:
         return Resources.formatUnusedGiveUpStuck(this.folder, paths.join(Resources.unusedNamesSeparator));
       case UnusedCheckpointsFinishOutcome.Unreadable:

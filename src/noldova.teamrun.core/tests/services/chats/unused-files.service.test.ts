@@ -306,6 +306,19 @@ export class UnusedFilesServiceTests {
   }
 
   @TestMethod
+  public async failsForAnEndOfAStoppedRestoreItDoesNotKnow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.checkpoints.stored.push(new FolderUsage(UnusedFilesServiceTests.GONE_ID, join(host.directory.path, "trail-site"), 300, true));
+    const later: FinishRestoreOutcome = Object.create(FinishRestoreOutcome.prototype, { value: { value: "Later" } });
+    host.checkpoints.finished = new FinishRestoreResult(later, [], []);
+
+    const error = await Assert.throwsAsync(() => host.unusedFiles.finishCheckpointsAsync(new UnusedCheckpointsFinishParams(UnusedFilesServiceTests.GONE_ID)),
+      ServiceException);
+
+    Assert.areEqual("Checkpoints ended the stopped restore in a way TeamRun doesn't know: Later.", error.message);
+  }
+
+  @TestMethod
   public async finishesNoRestoreOfAFolderInUseOrWithoutAKnownPath(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

@@ -10,8 +10,8 @@ import { type AfterRenderRef, Component, DestroyRef, ElementRef, Injector, type 
   inject, output, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type UnusedCheckpoints, UnusedCheckpointsFinishOutcome, type UnusedCheckpointsFinishResult, UnusedCheckpointsOutcome, type UnusedFiles,
+import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { ErrorCode, type UnusedCheckpoints, UnusedCheckpointsFinishOutcome, UnusedCheckpointsFinishResult, UnusedCheckpointsOutcome, type UnusedFiles,
   UnusedFilesKind } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ConfigurationTableComponent, ConfigurationTableDirective,
   ConfigurationTableFillDirective, DialogService } from "@noldova/ui.components.angular";
@@ -129,7 +129,9 @@ export class UnusedFilesComponent {
 
   private async finishAsync(checkpoints: UnusedCheckpoints): Promise<void> {
     const failed = await this.runAsync(checkpoints.id, async () => {
-      const result = await this.folders.finishUnusedCheckpointsAsync(checkpoints.id);
+      const result = await this.finishedAsync(checkpoints.id);
+      if (typeof result === "string")
+        return result;
       const done = StoppedRestore.doneOf(result);
       if (!Object.isNull(done)) {
         this.finished.update(t => new Map(t).set(checkpoints.id, done));
@@ -143,9 +145,22 @@ export class UnusedFilesComponent {
       this.tellFailure(checkpoints, failed);
   }
 
-  private tellFailure(checkpoints: UnusedCheckpoints, result: UnusedCheckpointsFinishResult): void {
+  private async finishedAsync(id: string): Promise<UnusedCheckpointsFinishResult | string> {
+    try {
+      return await this.folders.finishUnusedCheckpointsAsync(id);
+    }
+    catch (error) {
+      if (error instanceof RuntimeRequestException && error.code === ErrorCode.Conflict)
+        throw error;
+      return OrganizationStoreService.messageOf(error);
+    }
+  }
+
+  private tellFailure(checkpoints: UnusedCheckpoints, failed: UnusedCheckpointsFinishResult | string): void {
     const restore = new StoppedRestore(checkpoints);
-    const failure = restore.failureOf(result);
+    const isError = typeof failed === "string";
+    const failure = isError ? restore.failureOfError(failed) : restore.failureOf(failed);
+    const result = isError ? new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Blocked) : failed;
     if (!Object.isNull(failure))
       this.confirm(failure, () => void this.finishAsync(checkpoints),
         () => this.confirm(restore.deleteQuestionOf(result), () => void this.deleteAsync(checkpoints, true)));
@@ -164,8 +179,13 @@ export class UnusedFilesComponent {
           this.status.set(Resources.formatUnusedDeleted(notPutBack, leftFolders));
       }
       else
-        this.notice.set(outcome === UnusedCheckpointsOutcome.HeldUp ? Resources.formatUnusedCheckpointsHeldUp(folder) : Resources.formatUnusedCheckpointsKept(folder));
+        this.notice.set(outcome === UnusedCheckpointsOutcome.HeldUp ? UnusedFilesComponent.heldUpOf(folder, givesUpRestore)
+          : Resources.formatUnusedCheckpointsKept(folder));
     });
+  }
+
+  private static heldUpOf(folder: string | null, givesUpRestore: boolean): string {
+    return givesUpRestore ? Resources.formatUnusedGiveUpHeldUp(folder) : Resources.formatUnusedCheckpointsHeldUp(folder);
   }
 
   private async runAsync<T>(id: string, actAsync: () => Promise<T>): Promise<T | null> {

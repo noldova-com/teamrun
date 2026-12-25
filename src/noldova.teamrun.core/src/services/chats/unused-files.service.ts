@@ -46,6 +46,7 @@ export class UnusedFilesService implements IUnusedFilesService {
 
   private static readonly FINISHED: ReadonlyMap<FinishRestoreOutcome, UnusedCheckpointsFinishOutcome> = new Map([
     [FinishRestoreOutcome.Restored, UnusedCheckpointsFinishOutcome.Finished],
+    [FinishRestoreOutcome.NoRestore, UnusedCheckpointsFinishOutcome.NotStopped],
     [FinishRestoreOutcome.RolledBack, UnusedCheckpointsFinishOutcome.Undone],
     [FinishRestoreOutcome.HeldUp, UnusedCheckpointsFinishOutcome.Blocked],
     [FinishRestoreOutcome.CleanupHeldUp, UnusedCheckpointsFinishOutcome.OwnFolderLeft],
@@ -127,8 +128,9 @@ export class UnusedFilesService implements IUnusedFilesService {
         return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable);
       const { outcome, paths, notPutBack } = await checkpoints.finishRestoreAsync(new FinishRestoreRequest(new FolderReference(id, path)));
       const finished = UnusedFilesService.FINISHED.get(outcome);
-      return new UnusedCheckpointsFinishResult(Object.isUndefined(finished) ? UnusedCheckpointsFinishOutcome.NotStopped : finished, paths,
-        notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
+      if (Object.isUndefined(finished))
+        throw new ServiceException(ErrorCode.Internal, Resources.formatFinishOutcomeUnknown(outcome.value), [outcome.value]);
+      return new UnusedCheckpointsFinishResult(finished, paths, notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
     });
   }
 

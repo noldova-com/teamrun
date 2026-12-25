@@ -299,6 +299,27 @@ describe("UnusedFilesComponent", () => {
     expect(read(".nol-teamrun-unused-status")).toBe("Checkpoints deleted. Other versions of menu.html and images/map.png are in the folder “Files not put back”.");
   });
 
+  it("offers to delete anyway after an error too, and says what helps when a program uses a file it had moved aside", async () => {
+    await createStoppedAsync();
+    context.refuse(MethodName.UnusedCheckpointsFinish, ErrorCode.Internal, "The disk didn't answer.");
+    await finishAsync(chat.finished);
+    const failed = await ConfirmDialogPart.openedAsync();
+    const noticed = read(".nol-teamrun-unused-notice");
+    chat.deleteOutcome = UnusedCheckpointsOutcome.HeldUp;
+    ConfirmDialogPart.answerOther();
+    await Wait.until(() => expect(PartReads.text(document, ".nol-dialog-title")).toBe(Resources.unusedGiveUpTitle));
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await settleAsync();
+
+    expect([failed.title, failed.confirmLabel, failed.otherLabel]).toEqual(["TeamRun couldn't finish", "Try again", "Delete anyway…"]);
+    expect(failed.text).toContain("The disk didn't answer.");
+    expect(noticed).toBeUndefined();
+    expect(question.text).toContain("The folder “trail-site” stays as it is now, with only some files put back.");
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsDelete)).toEqual([{ id: "p1", givesUpRestore: true }]);
+    expect(read(".nol-teamrun-unused-notice")).toBe("TeamRun didn't delete the checkpoints of the folder “trail-site”. It can't move the files it had put aside there. Close the programs that use them. Then try again.");
+  });
+
   it("names the folders that may still hold what was moved aside, once checkpoints with notes it can't read are deleted", async () => {
     const texts: (string | undefined)[] = [];
     for (const leftFolders of [[".~0123456789abcdef"], [".~0123456789abcdef", ".~fedcba9876543210"]]) {

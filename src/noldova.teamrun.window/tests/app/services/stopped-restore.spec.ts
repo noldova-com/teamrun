@@ -61,10 +61,12 @@ describe("StoppedRestore", () => {
       .toEqual(["Delete these checkpoints without finishing?", "Delete", null, true]);
     expect(question.text).toBe("The folder “trail-site” stays as it is now, with only some files put back. The files TeamRun had moved aside go into a new folder in it, "
       + `“Files not put back”. ${loss}`);
+    const gone = "TeamRun can't find the folder “trail-site”. TeamRun had moved some of your files aside. "
+      + `They may still be in it, in a folder whose name starts with “.~”. ${loss}`;
     expect([deleteTextOf(OwnFolderLeft, [own]), deleteTextOf(FolderMissing), deleteTextOf(OtherFolder), deleteTextOf(Unreadable)]).toEqual([
       `TeamRun is done with the files in the folder “trail-site”. Its own folder “${own}” may stay there. ${loss}`,
-      `TeamRun can't find the folder “trail-site”. ${loss}`,
-      `TeamRun can't find the folder “trail-site”. ${loss}`,
+      gone,
+      gone,
       `The folder “trail-site” stays as it is now. Some files may not be put back. The files TeamRun had moved aside stay there too, in a folder whose name starts with “.~” or in “Files not put back”. ${loss}`
     ]);
   });
