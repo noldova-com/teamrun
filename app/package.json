@@ -190,7 +190,7 @@
   },
   "dependencies": {
     "@noldova/browser": "0.0.21",
-    "@noldova/checkpoints": "0.0.22",
+    "@noldova/checkpoints": "0.0.23",
     "@noldova/computer-use": "0.0.8",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
@@ -205,9 +205,9 @@
     "@noldova/desktop.electron": "0.0.76",
     "@noldova/desktop.protocol": "0.0.76",
     "@noldova/desktop.runtime": "0.0.76",
-    "@noldova/git": "0.0.67",
-    "@noldova/git.azure-devops": "0.0.67",
-    "@noldova/git.github": "0.0.67",
+    "@noldova/git": "0.0.69",
+    "@noldova/git.azure-devops": "0.0.69",
+    "@noldova/git.github": "0.0.69",
     "@noldova/teamrun": "0.0.39",
     "@noldova/terminal": "0.0.29"
   },

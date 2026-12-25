@@ -190,6 +190,22 @@ describe("ChatPullRequests", () => {
     expect(counts()).toEqual([2, 3, 1]);
   });
 
+  it("keeps reading, and doesn't say that GitHub is signed out, while the keyring is silent, and shows them once it answers", async () => {
+    signIn = HostSignIn.signedOut().toJson();
+    context.emitModule("git-github.signInChanged", signIn);
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(list().state).toBe(TeammateSourceState.SignedOut));
+
+    signIn = HostSignIn.restoring().toJson();
+    context.emitModule("git-github.signInChanged", signIn);
+    await Wait.until(() => expect([list().state, failureOf(list)]).toEqual([TeammateSourceState.Reading, null]));
+
+    signIn = signedIn;
+    context.emitModule("git-github.signInChanged", signedIn);
+
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+  });
+
   it("says which module isn't installed, when GitHub is signed out, and when signing in fails, and shows them once signed in", async () => {
     signIn = HostSignIn.signedOut().toJson();
     context.emitModule("git-github.signInChanged", signIn);

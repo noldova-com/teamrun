@@ -26,6 +26,17 @@ Type the organization, as in `dev.azure.com/organization`, then either:
 
 The token or sign-in is kept in your computer's secret store.
 
+## Waiting for the Keychain
+
+Your sign-ins to GitHub and Azure DevOps are kept in your system's secret store.
+On a Mac, that's the Keychain, and on Linux your system's keyring.
+Such a store may ask for your password before it answers.
+Until then, TeamRun says **Waiting for the macOS Keychain** or **Waiting for the system's keyring** where your account goes.
+
+Look for the window that asks for the password, and answer it.
+TeamRun then goes on by itself, with nothing to sign in to again.
+Windows doesn't ask for a password, so there you may only see **Reading your sign-in…** for a moment.
+
 ## Azure DevOps in the Git view
 
 For a repository on Azure DevOps, the Git view's Azure DevOps row shows your branch's pull request: its state, number and title, with **Open in Azure DevOps**, and its builds and policies.
@@ -66,6 +77,22 @@ In the history, choose a commit to open it with its files.
 
 Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands too: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
 See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start with.
+
+## Why did a check fail?
+
+The Git view's GitHub row shows your branch's pull request with its checks.
+Choose a check to see what it did: a page opens in TeamRun with the run's jobs on the left, and the steps of the chosen job beside them.
+The failed step is already open, and its log stands at the error, which is marked in red.
+Choose another job, or another step, to read its log.
+
+![A failed run's page: the Test job is chosen, its step Run the tests is open, and the log ends with the error in red](/screenshots/git-check-log.png)
+
+- While the run goes, TeamRun reads the page again every 20 seconds.
+  GitHub gives a step's log once the step has ended.
+- Of a very long log, the page shows the end.
+- **Open on GitHub** opens the run in your browser.
+- A check that isn't a GitHub Actions job opens in your browser.
+- On a GitHub Enterprise server, the page shows the jobs and steps, and you read the logs in your browser.
 
 ## A chat's pull requests
 
