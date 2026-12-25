@@ -365,6 +365,11 @@ export class ChatStoreService {
     const asking = [...working.values()].filter(t => t.status === MessageStatus.AwaitingApproval).map(t => t.id);
     return [...new Set([...asking, ...this.pendingApprovals().map(t => t.messageId).filter(t => !working.has(t))])];
   });
+  private readonly waitingChatOwners: Signal<readonly (string | undefined)[]> = computed(() => {
+    const chats = this.replyChatsSignal();
+    const waiting = new Set(this.waitingReplies().map(t => chats.get(t)));
+    return [...this.conversationsByProjectSignal().values()].flat().filter(t => waiting.has(t.id)).map(t => t.organizationChat?.teammateId);
+  });
   private readonly workingTabs: Map<string, () => void> = new Map();
   private readonly waitingTabs: Map<string, () => void> = new Map();
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -502,7 +507,8 @@ export class ChatStoreService {
   public readonly waitingTeammates: Signal<ReadonlySet<string>> = computed(() => {
     const teammates = this.replyTeammatesSignal();
     const asking = [...this.workingSignal().values()].filter(t => t.status === MessageStatus.AwaitingApproval).map(t => t.id);
-    return new Set([...asking, ...this.pendingApprovals().map(t => t.messageId)].map(t => teammates.get(t)).filter(t => Object.isString(t)));
+    const own = [...asking, ...this.pendingApprovals().map(t => t.messageId)].map(t => teammates.get(t));
+    return new Set([...own, ...this.waitingChatOwners()].filter(t => Object.isString(t)));
   });
   public readonly workingReplies: Signal<readonly Message[]> = computed(() => [...this.workingSignal().values()]);
   public readonly thinkingReplies: Signal<ReadonlySet<string>> = this.thinkingSignal.asReadonly();
