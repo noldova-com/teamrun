@@ -43,6 +43,7 @@ import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { OrderedWork } from "../ordered-work.js";
 import { StepPace } from "../step-pace.js";
 import { DatabaseDamage } from "./database-damage.js";
+import { LightPagesReader } from "./light-pages.reader.js";
 import { MessagePagesReader } from "./message-pages.reader.js";
 import type { MessageTable } from "./message-table.js";
 import { StoredValues } from "./stored-values.js";
@@ -53,6 +54,7 @@ export class MessagesService implements IMessagesService {
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
+  private readonly lightPages: LightPagesReader;
   private readonly pace: StepPace;
   private readonly folderReads: OrderedWork = new OrderedWork();
   private held: HeldContent | null = null;
@@ -64,6 +66,7 @@ export class MessagesService implements IMessagesService {
     this.pace = pace;
     this.table = context.messageTable;
     this.pages = new MessagePagesReader(context);
+    this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -102,13 +105,9 @@ export class MessagesService implements IMessagesService {
 
   private async readPageAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<MessagePage> {
     signal.throwIfAborted();
-    const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
-    const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
-    const read = this.table.reader.readAll(await this.recordsAsync(new MessagePageRead(params.chatId, params.beforeSequence, params.afterSequence,
-      params.limit, length, most), transaction, signal));
-    const found = params.shortensSteps ? [...read, ...await this.listFoldedAsync(params, read, transaction, signal)] : read;
+    const messages = params.foldsReplies && !Object.isUndefined(transaction) ? await this.lightPages.readAsync(params, transaction, signal)
+      : await this.readWholeAsync(params, transaction, signal);
     await StepPace.hearStopAsync(signal);
-    const messages = Object.isNull(params.afterSequence) ? found.toReversed() : found;
     const first = messages[0];
     const last = messages.at(-1);
     const hasEarlier = !Object.isUndefined(first) && await this.existsAsync(new MessageQuery(Resources.selectEarlierMessageExists, [params.chatId, first.sequence], MessageReach.none), transaction);
@@ -117,6 +116,16 @@ export class MessagesService implements IMessagesService {
     await StepPace.hearStopAsync(signal);
     return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction),
       await this.listAskedAsync(messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id), transaction));
+  }
+
+  private async readWholeAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<readonly Message[]> {
+    const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
+    const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
+    const after = params.isAround ? Number(params.afterSequence) - 1 : params.afterSequence;
+    const read = this.table.reader.readAll(await this.recordsAsync(new MessagePageRead(params.chatId, params.beforeSequence, after,
+      params.limit, length, most), transaction, signal));
+    const messages = params.shortensSteps ? [...read, ...await this.listFoldedAsync(params, read, transaction, signal)] : read;
+    return Object.isNull(after) ? messages.toReversed() : messages;
   }
 
   public async listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]> {

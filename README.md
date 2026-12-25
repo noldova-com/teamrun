@@ -111,18 +111,21 @@ npm run profile:opening
 ```
 
 It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
-The last release's own packages then write three made-up chats, of 26,500 messages, of 2,700 with very long replies and of 50, among some 50 others, and this checkout's app opens a copy of that data.
+The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and this checkout's app opens a copy of that data.
 The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each version tidies its data up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
-It prints a table with each version's median and slowest time, from the click until the newest message, or the first one, is painted, and writes it to `_build/opening/table.md`.
+It also leaves the folded chat at an earlier message and opens it there.
+It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.
+Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
 A median that is at least 0.1 seconds and a quarter longer than the last release's counts as clearly slower: the table marks it, and the command exits with 1.
+So it does for a last change that much later, and for a higher median number of changes.
 Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and a time counts as not reached when at least half of the starts missed it.
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 26 minutes there, 7 of them for building both versions and tidying up.
+Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 35 minutes there, 7 of them for building both versions and tidying up.
 
 ## Providers
 

@@ -25,6 +25,9 @@ export class OpeningMessages {
   private static readonly SPAN: number = 77_760_000;
   private static readonly SENDERS: number = 8;
   private static readonly BIGGEST_FROM_END: number = 3;
+  private static readonly PERSONS_EVERY: number = 50;
+  private static readonly NEWEST_FROM_END: number = 25;
+  private static readonly KEPT_FROM_END: number = 175;
 
   private readonly chat: OpeningChat;
   private readonly chatId: string;
@@ -47,7 +50,7 @@ export class OpeningMessages {
       yield new Message(this.formatId(pair * 2 + 1), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, MessageStatus.Completed,
         [...this.stepsOf(pair), new TurnDetail(DetailKind.Text, this.answerOf(pair), null, null)]
           .map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, ended)),
-        OpeningMessages.PROVENANCE, asked, asked, ended);
+        OpeningMessages.PROVENANCE, asked, asked, ended, [], null, null, [], null, false, null, this.isFolded(pair), this.isFolded(pair));
     }
   }
 
@@ -57,7 +60,13 @@ export class OpeningMessages {
     return this.prose(this.chat === OpeningChat.MANY ? 3 + pair % 9 : 2 + pair % 4);
   }
 
+  private isFolded(pair: number): boolean {
+    return this.chat === OpeningChat.FOLDED && pair > 0 && (this.chat.pairs - pair) % OpeningMessages.PERSONS_EVERY !== OpeningMessages.NEWEST_FROM_END;
+  }
+
   private senderOf(pair: number): MessageSender | null {
+    if (this.isFolded(pair))
+      return new MessageSender("01a00000-0000-7000-8000-000000000000", "01a00000-0000-7001-8000-000000000000", "Tester0");
     if (this.chat !== OpeningChat.MANY || pair === 0 || pair === this.chat.pairs - 1 || pair % 20 === 0)
       return null;
     const sender = pair % OpeningMessages.SENDERS;
@@ -65,12 +74,19 @@ export class OpeningMessages {
   }
 
   private answerOf(pair: number): string {
+    if (this.chat === OpeningChat.FOLDED) {
+      const fromEnd = this.chat.pairs - pair;
+      const mark = fromEnd === OpeningMessages.NEWEST_FROM_END ? this.chat.newest : fromEnd === OpeningMessages.KEPT_FROM_END ? this.chat.kept : "";
+      return `${this.prose(4)}\n\n${mark}`.trimEnd();
+    }
     if (pair === this.chat.pairs - 1)
       return `${this.prose(4)}\n\n${this.chat.newest}`;
     return this.prose(this.chat === OpeningChat.MANY ? 1 + pair % 5 : 4 + pair % 12);
   }
 
   private stepsOf(pair: number): readonly TurnDetail[] {
+    if (this.chat === OpeningChat.FOLDED)
+      return Array.from({ length: pair % 10 === 0 ? 500 : 20 }, (_, index) => index % 10 === 0 ? this.changeOf(pair, index, 20) : this.stepOf(pair, index, 40));
     if (this.chat !== OpeningChat.HEAVY)
       return Array.from({ length: pair % 10 === 0 ? 14 : 2 + pair % 4 }, (_, index) => this.commandOf(pair, index, 8 + this.number(33)));
     if (pair === this.chat.pairs - OpeningMessages.BIGGEST_FROM_END)

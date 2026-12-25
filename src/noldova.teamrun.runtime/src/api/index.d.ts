@@ -3746,6 +3746,8 @@ export declare class EventForwarder implements IEventListener {
  * fit that length from the end they read from, at least one, and set `hasEarlier` or `hasLater`. A `MessageList`, `ApprovalList` or
  * `ApprovalListPending` reply keeps as many from its first, at least one; an approval list's reader reads on with `afterId` after the last
  * approval it holds. A chat's waiting list keeps as many from its first, at least one, and sets `hasLater`.
+ * A message page asked for with `foldsReplies` may fill four times that length: its steps' long strings are shortened until the page fits the
+ * one length or can't be shortened further, and steps are left out only once it passes the four.
  * A waiting message, alone or in a list, has its strings clipped as a message's details are, and an approval has every string longer than
  * `Resources.contentPreviewLength` (protocol) cut to its preview with a `ContentClip` in its `clips`, since no reader needs an approval's
  * values whole. A single detail, approval or waiting message still longer than that length has its longest strings over

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, CUSTOM_ELEMENTS_SCHEMA, signal, type WritableSignal } from "@angular/core";
+import { type AfterViewInit, Component, CUSTOM_ELEMENTS_SCHEMA, ElementRef, inject, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { onTestFinished, vi } from "vitest";
 
@@ -40,6 +40,20 @@ class LinesHostComponent {
 })
 class OutsideRowComponent {
   public readonly line: readonly string[] = ["Alice, Bob", "Alice…"];
+}
+
+@Component({
+  imports: [CutNamesDirective],
+  template: `<span class="names" [nolTeamrunCutNames]="line"></span>`
+})
+class FirstDrawComponent implements AfterViewInit {
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  public readonly line: readonly string[] = ["Alice, Bob", "Alice…"];
+  public drawn: string | null = null;
+
+  public ngAfterViewInit(): void {
+    this.drawn = this.host.textContent;
+  }
 }
 
 @Component({
@@ -286,6 +300,13 @@ describe("CutNamesDirective", () => {
     await outside.whenStable();
 
     expect((outside.nativeElement as HTMLElement).textContent).toBe("Alice…");
+  });
+
+  it("has its words as soon as its line is made, so they're in the first frame that shows it", () => {
+    const line = TestBed.createComponent(FirstDrawComponent);
+    line.detectChanges();
+
+    expect(line.componentInstance.drawn).toBe("Alice, Bob");
   });
 
   it("writes and cuts a line whose names change", async () => {

@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { DetailKind, Message, MessageAttachment, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageStatus } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../src/resources";
 import type { HistoryView } from "./history-view.fixture";
+import { ListedPages } from "./listed-pages.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { SlotAtTop } from "./slot-at-top.fixture";
 import { ThumbGrab } from "./thumb-grab.fixture";
@@ -48,8 +50,10 @@ export class LongHistory {
   public static async pageOfAsync(parameters: JsonValue): Promise<JsonValue> {
     const count = LongHistory.count;
     const params = MessagePageParams.fromJson(parameters);
-    const end = Object.isNull(params.beforeSequence) ? Object.isNull(params.afterSequence) ? count : Math.min(count, params.afterSequence + 1 + params.limit) : params.beforeSequence;
-    const start = Object.isNull(params.afterSequence) ? Math.max(0, end - params.limit) : params.afterSequence + 1;
+    const limit = params.foldsReplies ? Math.min(params.limit, Resources.messagePageSize) : params.limit;
+    const end = !Object.isNull(params.afterSequence) ? Math.min(count, params.afterSequence + 1 + limit) : params.beforeSequence ?? count;
+    const above = params.isAround ? ListedPages.fewestAbove : 0;
+    const start = Object.isNull(params.afterSequence) ? Math.max(0, end - limit) : Math.max(0, params.afterSequence + 1 - above);
     const page = new MessagePage(Array.from({ length: end - start }, (_, index) => LongHistory.messageAt(start + index)), start > 0, end < count, count);
     for (let frames = 0; frames < LongHistory.pageReadFrames; frames += 1)
       await LongHistory.frameAsync();

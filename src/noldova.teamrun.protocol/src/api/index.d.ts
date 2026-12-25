@@ -3241,6 +3241,10 @@ export declare class Resources {
    */
   public static readonly maximumPageSize: number;
   /**
+   * The most messages a page that folds replies may ask for.
+   */
+  public static readonly maximumFoldedPageSize: number;
+  /**
    * The pageCursorsMismatch protocol value.
    */
   public static readonly pageCursorsMismatch: string;
@@ -4005,6 +4009,10 @@ export declare class Resources {
    */
   public static readonly limitField: string;
   public static readonly shortensStepsField: string;
+  /**
+   * Name of a message page's flag for leaving the steps of folded replies out: `foldsReplies`.
+   */
+  public static readonly foldsRepliesField: string;
   /**
    * Name of a search result's hits: `hits`.
    */
@@ -14744,7 +14752,7 @@ export declare class MessagePageParams {
    */
   public readonly afterSequence: number | null;
   /**
-   * How many messages at most; 1 through 500.
+   * How many messages at most; 1 through 500, or through 1,000 with `foldsReplies`.
    */
   public readonly limit: number;
   /**
@@ -14752,24 +14760,37 @@ export declare class MessagePageParams {
    * before any message is left out; `false` by default.
    */
   public readonly shortensSteps: boolean;
+  /**
+   * Whether the page fills a view: a reply that another chat started, and that a folded line holds, comes without most of its steps and with
+   * `hasEarlierDetails`, and the page ends once it shows enough rows; `false` by default. Such a page may lie around a message: `afterSequence`
+   * is then its sequence and `beforeSequence` the next, and the page fills the view from the message on, with a few messages above it, and more
+   * where the chat ends too soon.
+   */
+  public readonly foldsReplies: boolean;
+  /**
+   * Whether the page lies around a message, with both cursors given.
+   */
+  public get isAround(): boolean;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param beforeSequence Return the messages before this sequence, or `null`.
    * @param afterSequence Return the messages after this sequence, or `null`.
-   * @param limit How many messages at most; 1 through 500.
+   * @param limit How many messages at most; 1 through 500, or through 1,000 with `foldsReplies`.
    * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
-   * @throws ArgumentException when `chatId` is blank or both cursors are given;
+   * @param foldsReplies Whether the page fills a view: replies that other chats started come without most of their steps.
+   * @throws ArgumentException when `chatId` is blank, or both cursors are given and don't name one message's place with `foldsReplies`;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
    */
-  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean);
+  public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number, shortensSteps?: boolean,
+    foldsReplies?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `chatId`, the nullable
-   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` when it's set.
+   * `beforeSequence` and `afterSequence`, `limit`, and `shortensSteps` and `foldsReplies` when they're set.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -14779,7 +14800,7 @@ export declare class MessagePageParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, `beforeSequence`, `afterSequence`, `limit`.
+   * @returns The object with `chatId`, `beforeSequence`, `afterSequence`, `limit`, and `shortensSteps` and `foldsReplies` when they're set.
    */
   public toJson(): JsonObject;
 }

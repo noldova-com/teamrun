@@ -93,11 +93,12 @@ export class OpeningComparison {
   private async measureAsync(version: OpeningVersion, chat: OpeningChat, start: number, table: OpeningTable): Promise<void> {
     const app = await version.startAsync();
     try {
-      const times = await new OpeningStart(app, chat).measureAsync();
-      for (const [action, time] of times)
-        table.add(version.isReleased, chat, action, time);
+      const sights = await new OpeningStart(app, chat).measureAsync();
+      for (const [action, sight] of sights)
+        table.add(version.isReleased, chat, action, sight);
       this.log(`start ${start}, ${version.isReleased ? "the release" : "this version"}, ${chat.pairs * 2} messages: `
-        + [...times].map(([action, time]) => `${action} ${Object.isNull(time) ? "not reached" : `${Math.round(time)} ms`}`).join(", "));
+        + [...sights].map(([action, { shown, last, changes }]) => `${action} ${Object.isNull(shown) ? "not reached" : `${Math.round(shown)} ms`}, `
+          + `last change ${Math.round(last ?? 0)} ms, ${changes} changes`).join("; "));
     }
     finally {
       await app.stopAsync();

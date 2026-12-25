@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MessagePageParams } from "@noldova/teamrun.protocol";
+import { MessagePageParams, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessagePageParamsTests {
@@ -38,6 +38,32 @@ export class MessagePageParamsTests {
     const exception = Assert.throws(() => MessagePageParams.fromJson({ ...MessagePageParamsTests.json, shortensSteps: "yes" }), JsonException);
 
     Assert.areEqual("$.shortensSteps", exception.path);
+  }
+
+  @TestMethod
+  public asksForAPageThatFillsAViewOnlyWhenSetAndLetsItHoldMoreMessages(): void {
+    const { maximumFoldedPageSize } = Resources;
+    const asked = new MessagePageParams("conv-1", 40, null, maximumFoldedPageSize, false, true);
+
+    Assert.areEqual(JSON.stringify({ ...MessagePageParamsTests.json, limit: maximumFoldedPageSize, foldsReplies: true }), JSON.stringify(asked.toJson()));
+    Assert.isTrue(MessagePageParams.fromJson(asked.toJson()).foldsReplies);
+    Assert.isFalse(MessagePageParams.fromJson(MessagePageParamsTests.json).foldsReplies);
+    Assert.isFalse(MessagePageParams.fromJson({ ...MessagePageParamsTests.json, foldsReplies: false }).foldsReplies);
+    Assert.throws(() => new MessagePageParams("conv-1", 40, null, maximumFoldedPageSize + 1, false, true), ArgumentOutOfRangeException);
+    const exception = Assert.throws(() => MessagePageParams.fromJson({ ...MessagePageParamsTests.json, foldsReplies: "yes" }), JsonException);
+
+    Assert.areEqual("$.foldsReplies", exception.path);
+  }
+
+  @TestMethod
+  public liesAroundOneMessageOnlyWhenItFillsAView(): void {
+    const around = new MessagePageParams("conv-1", 41, 40, 50, false, true);
+
+    Assert.isTrue(MessagePageParams.fromJson(around.toJson()).isAround);
+    Assert.isFalse(new MessagePageParams("conv-1", 41, null, 50, false, true).isAround);
+    Assert.isFalse(new MessagePageParams("conv-1", null, 40, 50, false, true).isAround);
+    Assert.throws(() => new MessagePageParams("conv-1", 42, 40, 50, false, true), ArgumentException);
+    Assert.throws(() => new MessagePageParams("conv-1", 41, 40, 50), ArgumentException);
   }
 
   @TestMethod

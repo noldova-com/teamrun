@@ -177,6 +177,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ChatAction } from "../enums/chat-action";
+import { HistoryRead } from "../enums/history-read";
 import { SendKey } from "../enums/send-key";
 import { TeammateStopReason } from "../enums/teammate-stop-reason";
 import { TerminalStep } from "../enums/terminal-step";
@@ -210,6 +211,7 @@ import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
 import { RewoundDraft } from "../models/rewound-draft";
+import { SentMessage } from "../models/sent-message";
 import { SessionResetNote } from "../models/session-reset-note";
 import { SourceChoices } from "../models/source-choices";
 import { TeammateColor } from "../models/teammate-color";
@@ -1965,7 +1967,7 @@ export class ChatStoreService {
   }
 
   public retryRest(message: Message): void {
-    this.unreadRestsSignal.update(t => new Set([...t].filter(u => u !== message.id)));
+    this.forgetUnreadRests(t => t === message.id);
     this.completeLater(message);
   }
 
@@ -3749,10 +3751,11 @@ export class ChatStoreService {
     const events = this.beginSnapshot();
     try {
       const position = this.positions.get(conversationId);
-      const page = Object.isUndefined(position) || position.isFollowing ? await this.fetchPage(conversationId, null, null) : await this.fetchAround(conversationId, position.sequence);
-      if (!this.isCurrent(window, generation))
-        return false;
-      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []);
+      const [page, listed] = await Promise.all([
+        Object.isUndefined(position) || position.isFollowing ? this.fetchView(conversationId, null, null)
+          : this.fetchView(conversationId, position.sequence + 1, position.sequence),
+        this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), [])
+      ]);
       if (!this.isCurrent(window, generation))
         return false;
       const found = !Object.isUndefined(position) && page.messages.some(t => t.id === position.messageId);
@@ -3760,7 +3763,6 @@ export class ChatStoreService {
         this.dropPosition(conversationId, position);
       window.pendingPosition.set(found ? position : null);
       this.setHistory(window, page);
-      this.completeRests(page.messages);
       window.isLoaded.set(true);
       this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, conversationId));
       this.learnChats(ChatStoreService.mapped(listed, t => t.messageId, () => conversationId));
@@ -3780,16 +3782,16 @@ export class ChatStoreService {
     const generation = ++window.generation;
     const events = this.beginSnapshot();
     try {
-      const page = await this.fetchPage(window.conversationId, null, null);
+      const page = await this.fetchView(window.conversationId, null, null);
       if (!this.isCurrent(window, generation))
         return false;
       this.rememberPage(window, page);
       window.pendingPosition.set(null);
       const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
+        (start, end, abort, read) => this.readHistoryAsync(window, source, start, end, abort, read),
         t => this.keepRead(window, source, t));
       window.history.set(source);
-      this.completeRests(page.messages);
+      this.completeRests(window, source, page.messages);
       for (const message of page.messages)
         this.trackWorking(message);
       this.replaySnapshot(events);
@@ -3808,17 +3810,32 @@ export class ChatStoreService {
     return this.isHeld(window) && window.generation === generation;
   }
 
-  private async fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
+  private fetchView(conversationId: string, beforeSequence: number | null, afterSequence: number | null, limit: number = Resources.joinedRepliesReach,
+    abort: AbortSignal = new AbortController().signal): Promise<MessagePage> {
+    return this.learnPage(conversationId, () => this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, false, true), abort));
+  }
+
+  private fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
     limit: number = Resources.messagePageSize, fills: boolean = false, abort: AbortSignal = new AbortController().signal): Promise<MessagePage> {
-    const revision = this.terminalRevisionOf(conversationId);
-    let page = await this.readPage(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, fills), abort);
-    for (let first = page.messages[0]; fills && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
+    return this.learnPage(conversationId, () => this.readFilled(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, fills), abort));
+  }
+
+  private async readFilled(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
+    const { chatId, limit } = params;
+    let page = await this.readPage(params, abort);
+    for (let first = page.messages[0]; params.shortensSteps && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
       first = page.messages[0]) {
-      const next = await this.readPage(new MessagePageParams(conversationId, first.sequence, null, limit - page.messages.length, true), abort);
+      const next = await this.readPage(new MessagePageParams(chatId, first.sequence, null, limit - page.messages.length, true), abort);
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
     }
+    return page;
+  }
+
+  private async learnPage(conversationId: string, read: () => Promise<MessagePage>): Promise<MessagePage> {
+    const revision = this.terminalRevisionOf(conversationId);
+    const page = await read();
     this.learnReplies(page.messages);
     if (this.terminalRevisionOf(conversationId) === revision)
       this.learnTerminals(page.messages);
@@ -3860,13 +3877,27 @@ export class ChatStoreService {
     return this.windowOf(message.chatId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
   }
 
-  private completeRests(messages: readonly Message[]): void {
-    for (const message of messages.filter(t => t.hasEarlierDetails))
-      void this.readRestLater(message, message);
+  public completeShown(messages: readonly Message[], isAgain: boolean = false): void {
+    if (isAgain)
+      this.forgetUnreadRests(t => messages.some(u => u.id === t));
+    const [first] = messages;
+    const window = Object.isUndefined(first) ? null : this.windowOf(first.chatId);
+    const source = window?.history() ?? null;
+    if (!Object.isNull(window) && !Object.isNull(source))
+      void this.completeRestsInTurnAsync(window, source, messages.filter(t => !this.hasUnreadRest(t.id) && !this.completingMessages.has(t.id)));
+  }
+
+  private forgetUnreadRests(isForgotten: (messageId: string) => boolean): void {
+    this.unreadRestsSignal.update(t => new Set([...t].filter(u => !isForgotten(u))));
+  }
+
+  private completeRests(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): void {
+    void this.completeRestsInTurnAsync(window, source, messages.filter(t => !SentMessage.staysInLine(t)));
   }
 
   private async completeRestsInTurnAsync(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): Promise<void> {
-    window.rests.push(...messages.filter(t => t.hasEarlierDetails));
+    const waiting = new Set(window.rests.map(t => t.id));
+    window.rests.push(...messages.filter(t => t.hasEarlierDetails && !waiting.has(t.id)));
     if (window.isReadingRests)
       return;
     window.isReadingRests = true;
@@ -3880,7 +3911,7 @@ export class ChatStoreService {
   }
 
   private keepRead(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): void {
-    void this.completeRestsInTurnAsync(window, source, messages);
+    this.completeRests(window, source, messages);
     this.stepTexts.schedule();
   }
 
@@ -3934,40 +3965,37 @@ export class ChatStoreService {
     return page;
   }
 
-  private async fetchAround(conversationId: string, sequence: number): Promise<MessagePage> {
-    const before = await this.fetchPage(conversationId, sequence + 1, null);
-    const after = await this.fetchPage(conversationId, null, sequence);
-    return new MessagePage(ChatStoreService.merge(before.messages, after.messages), before.hasEarlier, after.hasLater, after.count);
-  }
-
   private setHistory(window: ConversationWindow, page: MessagePage): void {
     this.rememberPage(window, page);
     const history = window.history();
-    if (Object.isNull(history)) {
-      const source: ConversationHistorySource = new ConversationHistorySource(page,
-        (start, end, abort, isWhole) => this.readHistoryAsync(window, source, start, end, abort, isWhole),
-        t => this.keepRead(window, source, t));
+    const source: ConversationHistorySource = history ?? new ConversationHistorySource(page,
+      (start, end, abort, read) => this.readHistoryAsync(window, source, start, end, abort, read),
+      t => this.keepRead(window, source, t));
+    if (Object.isNull(history))
       window.history.set(source);
-    }
     else {
       window.pendingPosition.set(null);
+      this.forgetUnreadRests(t => window.holds(t));
       history.refresh(page);
     }
+    this.completeRests(window, source, page.messages);
   }
 
   private async readHistoryAsync(window: ConversationWindow, source: ConversationHistorySource, start: number, end: number,
-    abort: AbortSignal, isWhole: boolean): Promise<readonly Message[]> {
+    abort: AbortSignal, read: HistoryRead): Promise<readonly Message[]> {
     const index = this.indexFor(window.conversationId);
     index.beginRead(start, end);
     let page: MessagePage;
     try {
-      page = await window.reads.runAsync(start, abort, () => this.fetchPage(window.conversationId, end, null, end - start, isWhole, abort),
+      page = await window.reads.runAsync(start, abort, () => read === HistoryRead.Block
+        ? this.fetchPage(window.conversationId, end, null, end - start, true, abort)
+        : this.fetchView(window.conversationId, read === HistoryRead.Earlier ? end : null, read === HistoryRead.Earlier ? null : start - 1, end - start, abort),
         () => source.isAskedIn(start, end));
     }
     finally {
       index.endRead(start, end);
     }
-    if (!isWhole)
+    if (read !== HistoryRead.Block)
       abort.throwIfAborted();
     const kept = page.messages.filter(t => t.sequence < source.length() && (source.heldAt(t.sequence)?.id ?? t.id) === t.id);
     if (this.isHeld(window) && kept.length > 0)
@@ -4657,13 +4685,6 @@ export class ChatStoreService {
 
   private static newestFirst<T extends Chat>(conversations: readonly T[]): readonly T[] {
     return conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }
-
-  private static merge(first: readonly Message[], second: readonly Message[]): readonly Message[] {
-    const byId = new Map<string, Message>();
-    for (const message of [...first, ...second])
-      byId.set(message.id, message);
-    return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
   }
 
   private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {

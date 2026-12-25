@@ -273,7 +273,7 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
       await feed.settleAsync();
 
-      expect(feed.pagesFrom(asked)[0]).toEqual(new MessagePageParams("c1", null, null, Resources.messagePageSize));
+      expect(feed.pagesFrom(asked)[0]).toEqual(new MessagePageParams("c1", null, null, Resources.joinedRepliesReach, false, true));
       expect(feed.pagesFrom(asked).filter(t => !Object.isNull(t.beforeSequence) && t.beforeSequence > 2_700 && t.beforeSequence - t.limit < 4_650)).toEqual([]);
       expect(feed.pagesFrom(asked).filter(t => (t.beforeSequence ?? 0) > 4_950)).toEqual([]);
       expect(feed.store().history()?.holdsNewest()).toBe(true);
@@ -2316,7 +2316,7 @@ describe("HistoryComponent", () => {
     }
     expect(feed.rowOf(4_999)).toBeDefined();
     expect(feed.element().textContent).not.toContain("Other 1");
-    expect(context.parametersOf(MethodName.MessagePage)).toEqual(new MessagePageParams("c1", null, null, 50).toJson());
+    expect(context.parametersOf(MethodName.MessagePage)).toEqual(new MessagePageParams("c1", null, null, Resources.joinedRepliesReach, false, true).toJson());
   });
 
   it("follows its own conversation's streaming reply and reads its own history while another tab's conversation is selected", async () => {
