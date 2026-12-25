@@ -354,7 +354,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     new CutPartCase("the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")),
     new CutPartCase("a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")),
     new CutPartCase("a text among a reply's steps", reply, () => readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")),
-    new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")),
+    new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text"), true),
     new CutPartCase("a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
     new CutPartCase("what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5), true),
     new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)),
@@ -387,7 +387,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     return new ContentRange(rest, rest.length, true).toJson();
   });
   const expectWholeAsync = async (): Promise<void> => {
-    await Wait.until(() => expect(feed.all(".work-body").map(t => t.textContent).join("\n")).toContain(last), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.all(".work-body, .call-body").map(t => t.textContent).join("\n")).toContain(last), MarkdownWait.coldImport);
     await feed.view.settleAsync();
     const copies = (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).map(t => t.text);
     expect(copies).not.toContain("missing");
@@ -408,14 +408,14 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
     await feed.openAsync();
     await openAllAsync();
-    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    await Wait.until(() => expect(feed.all(".clipped-retry")).toHaveLength(1));
     const refused = await missingAsync();
     answersRest();
-    await feed.clickAsync(".work-body .clipped-retry");
+    await feed.clickAsync(".clipped-retry");
 
     expect(refused).toHaveLength(1);
     await expectWholeAsync();
-    expect(feed.all(".work-body .clipped-note")).toEqual([]);
+    expect(feed.all(".clipped-note")).toEqual([]);
   });
 
   it("says under a file opened on a line that its reply's earlier steps couldn't be read, and shows and gives its change after Retry", async () => {

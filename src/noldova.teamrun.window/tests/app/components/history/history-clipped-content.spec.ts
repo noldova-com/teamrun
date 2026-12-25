@@ -19,6 +19,7 @@ import { PartShifts } from "../../../fixtures/part-shifts.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { WatchedPart } from "../../../fixtures/watched-part.fixture";
 
@@ -28,6 +29,10 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const cutText = new MessageDetail(0, DetailKind.Text, paragraphs.slice(0, 3).join("\n\n"), null, SampleData.timestamp, null,
     [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
   const thought = new MessageDetail(0, DetailKind.Reasoning, cutText.text, null, SampleData.timestamp, null, cutText.clips);
+  const answered = JSON.stringify(SendSteps.result("c2", [], ["Dan"]).toJson());
+  const asked = SendSteps.codex(0, { chat_id: "c2", text: cutText.text }, answered);
+  const sent = new MessageDetail(0, asked.kind, asked.text, asked.payload, SampleData.timestamp, null,
+    [new ContentClip(ContentClip.pathOf(["payload", "servedInput", "text"]), whole.length)]);
   const picture = ImagePixels.png(48, 32, "teal");
   const diff = "@@ -1,1 +1,2 @@\n-a\n+b\n+c\n";
   const output = new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null,
@@ -41,6 +46,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     ["a long message", new ClippedCase(cutText, whole, [], ".clipped-note", ".clipped-retry", "[data-message-id=m17] .nol-markdown-view",
       "Paragraph 39 of the answer.")],
     ["a thought", new ClippedCase(thought, whole, [".run-toggle"], ".clipped-note", ".clipped-retry", ".opened-thought", "Paragraph 39 of the answer.")],
+    ["a message a reply sent", new ClippedCase(sent, whole, [".run-toggle"], ".clipped-note", ".clipped-retry", ".call-body", "Paragraph 39 of the answer.")],
     ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle"], ".nol-tool-call-loading",
       ".nol-tool-call-load-failed button", ".nol-tool-call-output", "more.txt")],
     ["a picture", new ClippedCase(drawn, picture, [], ".clipped-note", ".clipped-retry", ".nol-teamrun-image-preview", Resources.generatedImageName)],
