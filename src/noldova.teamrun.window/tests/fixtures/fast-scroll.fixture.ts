@@ -12,7 +12,7 @@ import { HistoryView } from "./history-view.fixture";
 export class FastScroll {
   private static readonly FRAME: number = 16;
   private static readonly REST: number = 100;
-  private static readonly REST_FRAMES: number = 24;
+  private static readonly REST_FRAMES: number = 14;
   private readonly viewport: HTMLElement;
 
   public constructor(viewport: HTMLElement) {
