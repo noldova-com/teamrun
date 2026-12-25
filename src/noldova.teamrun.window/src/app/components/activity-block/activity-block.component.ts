@@ -12,11 +12,11 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { NgTemplateOutlet } from "@angular/common";
-import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, type Teammate } from "@noldova/teamrun.protocol";
+import { ContentClip, DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness, Announcer, ButtonComponent, ButtonSize, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
   type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
-  TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
+  TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective, ToolCallOutputState,
   ToolCallStatus, ToolCallViews
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -27,6 +27,7 @@ import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ActivityRow } from "../../models/activity-row";
 import { ChatLinks } from "../../models/chat-links";
+import { ClippedNote } from "../../models/clipped-note";
 import { CopiedPart } from "../../models/copied-part";
 import type { ActivityStep } from "../../models/activity-step";
 import { KeptRows } from "../../models/kept-rows";
@@ -126,6 +127,8 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   protected readonly runningCall: ToolCallStatus = ToolCallStatus.Running;
   protected readonly failedCall: ToolCallStatus = ToolCallStatus.Failed;
   protected readonly smallButton: ButtonSize = ButtonSize.Compact;
+  protected readonly loadingOutput: ToolCallOutputState = ToolCallOutputState.Loading;
+  protected readonly failedOutput: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly subAgentSteps: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.SubAgent).map(t => String(t.detail.sequence))));
   protected readonly summary: Signal<string> = computed(() => this.formatter.activitySummary(this.entries(), this.changedFiles()));
@@ -194,6 +197,11 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   private readonly hasMeasuredRows: Signal<boolean> = computed(() => this.measuredRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
+  protected readonly clippedNotes: Signal<ReadonlyMap<string, ClippedNote>> = computed(() => {
+    const path = ContentClip.pathOf([ProtocolResources.textField]);
+    return new Map(this.entries().flatMap(({ detail }) => detail.clips.filter(t => t.path === path)
+      .map(t => [String(detail.sequence), new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, t.length))] as const)));
+  });
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
     [...this.hasSummary() ? [CopiedPart.words(this.summary())] : [], ...this.rows().flatMap(t => this.copiedStep(t))]);
 
@@ -390,6 +398,14 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
       this.pressedStep = isFocused ? row.key : null;
     }
     this.remember(call, row.views.withExpanded(call, isOpening));
+  }
+
+  protected clipStateOf(clip: ClippedNote): ToolCallOutputState {
+    return this.clipped.stateOf(this.message().id, [clip.sequence]);
+  }
+
+  protected retryClip(clip: ClippedNote): void {
+    void this.clipped.loadAsync(this.message(), [clip.sequence]);
   }
 
   protected loadOutput(call: ToolCall): void {

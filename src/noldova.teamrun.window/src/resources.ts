@@ -416,7 +416,7 @@ export class Resources {
   public static readonly sentTextSelector: string = ".sent-text";
   public static readonly pinnedLineHeadSelector: string = "nol-teamrun-work-line.opened > .work-heading";
   public static readonly lineField: string = "line";
-  public static readonly innermostElementSelector: string = ":not(:has(*))";
+  public static readonly innermostElementSelector: string = ":not(:has(*), .nol-message-run-limit *)";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly liveToggleSelector: string = ".step-live-toggle";
@@ -954,6 +954,7 @@ export class Resources {
   public static readonly filesSlot: string = "files";
   public static readonly clippedFilesSlot: string = "clippedFiles";
   public static readonly loadingRestLabel: string = "Loading the rest…";
+  public static readonly clippedWakeNote: string = "Not all of this is shown.";
   public static readonly clippedDiffsNote: string = "Couldn't load the rest of some diffs.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
@@ -1509,6 +1510,23 @@ export class Resources {
   public static readonly browserThePage: string = "the page";
   public static readonly browserDeniedNote: string = "you denied it";
   public static readonly permissionDetailLines: number = 12;
+  public static readonly controlAppAction: string = "computer-use.controlApp";
+  public static readonly appRequestIdentityLabel: string = "identity";
+  public static readonly appRequestReasonLabel: string = "reason";
+  public static readonly appRequestWarningLabel: string = "warning";
+  public static readonly appRequestNeededLabels: readonly string[] = ["app", Resources.appRequestIdentityLabel, "tier", Resources.appRequestReasonLabel];
+  public static readonly appRequestLabels: ReadonlyMap<string, string> = new Map([
+    ["app", "App"],
+    [Resources.appRequestIdentityLabel, "Program"],
+    ["publisher", "From"],
+    ["tier", "What it can do"],
+    [Resources.appRequestReasonLabel, "Reason"]
+  ]);
+  public static readonly appRequestValues: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+    ["publisher", new Map([["none", "unknown"]])],
+    ["tier", new Map([["ViewOnly", "See it only"], ["ClickOnly", "Click and scroll only"], ["Full", "Click, type and use keys"]])]
+  ]);
+  public static readonly appRequestWarningIcon: IconName = "warning";
   public static readonly browserLowRisk: string = "Low";
   public static readonly browserLowRiskNote: string = "low risk, allowed";
   public static readonly browserAllowedEarlierNote: string = "allowed earlier";
@@ -3580,7 +3598,11 @@ export class Resources {
   }
 
   public static formatSentCount(count: number): string {
-    return `${count === 1 ? "1 message" : `${count} messages`} to `;
+    return `${Resources.formatSentTotal(count)} to `;
+  }
+
+  public static formatSentTotal(count: number): string {
+    return count === 1 ? "1 message" : `${count} messages`;
   }
 
   public static formatSentPart(count: number, names: readonly string[]): string {
@@ -4771,6 +4793,10 @@ export class Resources {
     return `[data-nol-row="${sequence}"] :is(.activity-toggle, .work-open)`;
   }
 
+  public static formatRequestButtonSelector(sequence: number): string {
+    return `[data-nol-row="${sequence}"] nol-teamrun-request-line .nol-teamrun-answer-toggle`;
+  }
+
   public static formatListedStepSelector(step: number): string {
     return `nol-teamrun-activity-block:not(${Resources.liveStepCardSelector}) .call[data-step="${step}"]`;
   }
@@ -4871,6 +4897,10 @@ export class Resources {
 
   public static formatSteerSlot(messageId: string): string {
     return `steer-${messageId}`;
+  }
+
+  public static formatRequestSlot(key: string): string {
+    return `request-${key}`;
   }
 
   public static formatNoteSlot(messageId: string): string {

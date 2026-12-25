@@ -16,6 +16,7 @@ import { PictureRead } from "../../models/picture-read.js";
 import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "../engine/file-system-errors.js";
 import { ImageSizeReader } from "../engine/image-size.reader.js";
+import { HeldDatabases } from "../held-databases.js";
 import { FileWithin } from "./file-within.js";
 
 export class PictureFile {
@@ -23,6 +24,8 @@ export class PictureFile {
     const target = await FileWithin.findAsync(within, path);
     if (Object.isNull(target))
       return PictureRead.missing;
+    if (await HeldDatabases.includesAsync(target))
+      return PictureRead.unread;
     try {
       return await PictureFile.readTargetAsync(path, within, target);
     }

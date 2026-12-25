@@ -1667,6 +1667,8 @@ export declare class Resources {
   public static readonly titleModelSetting: string;
   public static readonly dataSourceName: string;
   public static readonly databaseFileExtension: string;
+  /** The guard Desktop keeps in its backups folder, a database too. */
+  public static readonly backupGuardFileName: string;
   public static readonly foreignKeysStatement: string;
   public static readonly secureDeleteStatement: string;
   public static readonly selectChangeCount: string;
@@ -3687,6 +3689,9 @@ export declare class TeamRunPagesHost implements IPagesHost {
   public findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
 
   /** @inheritdoc */
+  public isHeld(path: string): boolean;
+
+  /** @inheritdoc */
   public hasChatAsync(chatId: string): Promise<boolean>;
 
   /** @inheritdoc */
@@ -3871,6 +3876,17 @@ export declare class StoppedBackupNotice implements Disposable {
 
   /** Stops following the daily backup. */
   public [Symbol.dispose](): void;
+}
+
+/**
+ * Lists the databases in the app's data directory, for `HeldDatabases`: the ownership database, Noldova Desktop's, the backups' guard and each
+ * module's `.sqlite` files. A module's is listed whether it is open or not, since the runtime can open it at any moment.
+ */
+export declare class AppDatabaseFiles {
+  /** @param moduleFolder This module's own folder in the data directory. */
+  public constructor(moduleFolder: string);
+  /** Reads the module folders and lists the databases' paths, without the files SQLite keeps beside them. */
+  public list(): readonly string[];
 }
 
 /**
@@ -5350,6 +5366,12 @@ export interface IPagesHost {
    * @throws {Error} When a name leads out of the folder, or a link stands on the way below the top folder.
    */
   findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
+
+  /**
+   * Whether the app holds a file open that must not be opened again, such as one of its databases; Pages treats one as a file it can't read.
+   * @param path The file.
+   */
+  isHeld(path: string): boolean;
 
   /**
    * Whether the chat is still there, or there again, read right before its pages are removed; Pages keeps the pages of one that is.

@@ -61,7 +61,7 @@
 
 .nol-teamrun-answered .nol-teamrun-answer-line {
   gap: 0;
-  min-height: var(--nol-pointer-target);
+  min-height: var(--nol-teamrun-answer-height, var(--nol-pointer-target));
 }
 
 .nol-teamrun-answered .nol-teamrun-answer-words {

@@ -14,6 +14,7 @@ import { type LinkOpenEvent, type MentionCandidate, PermissionCardComponent, Per
 
 import { Resources } from "../../../resources";
 import type { AnswerLineRow } from "../../models/answer-line-row";
+import { AppRequest } from "../../models/app-request";
 import { ApprovalAnswer } from "../../models/approval-answer";
 import { ApprovalPermission } from "../../models/approval-permission";
 import { ApprovalPlan } from "../../models/approval-plan";
@@ -24,12 +25,13 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
+import { AppRequestComponent } from "../app-request/app-request.component";
 import { PlanApprovalComponent } from "../plan-approval/plan-approval.component";
 import { QuestionCardComponent } from "../question-card/question-card.component";
 
 @Component({
   selector: "nol-teamrun-request-card",
-  imports: [PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
+  imports: [AppRequestComponent, PermissionCardComponent, PermissionDetailsDirective, PlanApprovalComponent, QuestionCardComponent],
   providers: [ApprovalContentService.provider, ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./request-card.component.html",
   styleUrls: ["./request-card.component.css"]
@@ -66,6 +68,7 @@ export class RequestCardComponent {
       : ApprovalPermission.toRequest(this.contents.withRead(row.approval), name, this.answer(), providerName, shownTitle, row.hiddenKeys);
   });
   protected readonly plan: Signal<ApprovalPlan | null> = computed(() => ApprovalPlan.of(this.contents.withRead(this.row().approval)));
+  protected readonly app: Signal<AppRequest | null> = computed(() => AppRequest.of(this.contents.withRead(this.row().approval)));
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   protected readonly chatTitleOf: (chatId: string) => string | null = (chatId: string): string | null => this.store.conversation(chatId)?.title ?? null;

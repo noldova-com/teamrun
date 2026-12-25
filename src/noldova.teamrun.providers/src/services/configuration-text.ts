@@ -10,6 +10,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 
 import "@noldova/context.core";
+import { HeldDatabaseException, HeldDatabases } from "@noldova/teamrun.core";
 
 import { ConfigurationUnreadableException } from "../exceptions/configuration-unreadable.exception.js";
 import { Resources } from "../resources.js";
@@ -18,6 +19,7 @@ export class ConfigurationText {
   public static read(file: string, unreadable: (file: string) => string, tooLarge: (file: string) => string): string | null {
     let text: string | undefined;
     try {
+      HeldDatabases.refuse(file);
       const descriptor = openSync(file, Resources.readFlag);
       try {
         text = fstatSync(descriptor).size > Resources.maximumConfigurationBytes ? undefined : readFileSync(descriptor, Resources.utf8Encoding);
@@ -35,6 +37,8 @@ export class ConfigurationText {
   public static async readAsync(file: string, unreadable: (file: string) => string, tooLarge: (file: string) => string): Promise<string | null> {
     let text: string | undefined;
     try {
+      if (await HeldDatabases.includesAsync(file))
+        throw new HeldDatabaseException();
       const handle = await open(file, Resources.readFlag);
       try {
         text = (await handle.stat()).size > Resources.maximumConfigurationBytes ? undefined : await handle.readFile(Resources.utf8Encoding);

@@ -33,6 +33,10 @@
   grid-template-columns: subgrid;
 }
 
+.call-text {
+  display: block;
+}
+
 .call-row {
   display: grid;
   position: relative;
@@ -148,6 +152,10 @@ button.call-row:hover :is(.call-sent, .call-ending) {
 .call-body {
   grid-column: 2 / -1;
   min-width: 0;
+}
+
+.clipped-note {
+  align-items: center;
 }
 
 .opened-thought {

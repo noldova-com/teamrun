@@ -15,6 +15,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ProjectImage } from "../../models/project-image.js";
 import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 import { ImageSizeReader } from "./image-size.reader.js";
 import type { SharedImages } from "./shared-images.js";
@@ -40,6 +41,8 @@ export class ProjectImageReader {
     const target = isAbsolute(path) ? await ProjectImageReader.orGoneAsync(path, progress, () => realpath(path)) : null;
     if (Object.isNull(target) || ProjectImageReader.isOutside(root, target))
       throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageOutsideProject, [path]);
+    if (await HeldDatabases.includesAsync(target))
+      throw new ServiceException(ErrorCode.NotFound, Resources.writtenImageNotAnImage, [path]);
     const file = await ProjectImageReader.orGoneAsync(path, progress, () => open(target, Resources.nonBlockingReadFlags));
     try {
       return await ProjectImageReader.readOpenedAsync(file, path, target, progress);

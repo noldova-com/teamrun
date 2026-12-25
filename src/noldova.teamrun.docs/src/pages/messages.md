@@ -181,6 +181,7 @@ The person's own messages, and the replies written in this chat, always show in 
 For a long message, you may see a preview and **Loading the rest…** underneath it.
 If loading fails, TeamRun shows how many characters you can read.
 Choose **Retry** beside that count to load the rest of that part.
+A long file change, a long thought and the text of what woke a teammate show the same line.
 
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
@@ -242,6 +243,7 @@ Urgent messages count toward the **Teammate hand-offs** limit, so two teammates 
 
 Two or more messages from other chats in a row fold into one line with how many messages there are, who sent them and when, such as **3 messages from Bob, Carol, Alice · 12:02–12:03 ›**.
 Permission requests and questions of teammates that [wait for you in this chat](organization-messages.md#when-a-teammate-waits-for-you) go into the line once they're answered, counted by their answers, such as **2 requests allowed, 1 denied**.
+A request answered while a reply of this chat's teammate was running goes into that reply's top line instead.
 Click it to see a row for each message, in order, and again to fold them into one.
 While a reply works, clicking the green dot or the words after it does the same.
 The times run from the first message to the last, or to when the last reply of the line ended, also while a background task still runs.

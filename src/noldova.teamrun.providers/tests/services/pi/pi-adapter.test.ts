@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
+import { Resources as CoreResources, ForkRequest, HeldDatabases, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
   from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
@@ -113,6 +113,22 @@ export class PiAdapterTests {
 
     Assert.areEqual(JSON.stringify(["docs Configured,web Configured", "notes Configured", "", ""]), JSON.stringify([await listed(host.createAdapter(), provider),
       await listed(usual.createAdapter(), null), await listed(host.createAdapter(), unnamed), await listed(host.createAdapter(), host.createProvider(null, "empty"))]));
+  }
+
+  @TestMethod
+  public async refusesToListTheOwnServersFromADatabaseTheAppHoldsOpenNamingTheFile(): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const file = join(provider.profileDir, "mcp.json");
+    writeFileSync(file, JSON.stringify({ mcpServers: {} }));
+    const held = new HeldDatabases(() => [file]);
+
+    const during = (await Assert.throwsAsync(() => adapter.listOwnMcpServers(provider), Error)).message;
+    held[Symbol.dispose]();
+
+    Assert.areEqual(Resources.formatOwnMcpConfigUnreadable(file), during);
+    Assert.areEqual(0, (await adapter.listOwnMcpServers(provider)).length);
   }
 
   @TestMethod
@@ -1376,6 +1392,20 @@ export class PiAdapterTests {
 
     Assert.areEqual(JSON.stringify([[{ type: "image", mimeType: "image/png", data: "AQID" }]]), JSON.stringify(host.commands("prompt").map(t => t["images"])));
     Assert.isTrue(listener.texts.includes("Hello with 1 image"));
+  }
+
+  @TestMethod
+  public async sendsNoImageThatIsADatabaseTheAppHoldsOpen(): Promise<void> {
+    await using host = new PiTestHost();
+    const image = host.directory.resolve("shot.png");
+    writeFileSync(image, Buffer.from([1, 2, 3]));
+    const request = host.createRequest("Look", null, null, null, null, null, [new MessageAttachment("shot.png", "image/png", 3, image)]);
+    using _ = new HeldDatabases(() => [image]);
+
+    const result = await host.createAdapter().runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${CoreResources.heldDatabaseRefused}`, `${result.outcome} ${result.error}`);
+    Assert.areEqual(0, host.commands("prompt").length);
   }
 
   @TestMethod

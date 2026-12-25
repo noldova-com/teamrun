@@ -98,6 +98,13 @@ describe("WorkLines", () => {
     expect(work.runOf(new Message("gone", "c3", 18, MessageAuthor.User, null, MessageStatus.Completed, [], null, at, null, at))).toBeNull();
   });
 
+  it("has no requests and no reply that holds them for a message the history doesn't have", () => {
+    const { work } = rowsOf([plain]);
+    const gone = new Message("gone", "c3", 18, MessageAuthor.Provider, "m0", MessageStatus.Completed, [], SampleData.provenance, at, at, at);
+
+    expect([work.requestsIn(gone), work.holderOf(gone)]).toEqual([[], null]);
+  });
+
   it("keeps a step's open state with its reply once the reader opens or closes it, and has none before", () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const wake = HistorySamples.chatWake("m0", 0, null);

@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+
 import { ToolCall } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DatabaseContext, OwedRemovalKind } from "@noldova/teamrun.core";
+import { DatabaseContext, HeldDatabases, OwedRemovalKind } from "@noldova/teamrun.core";
 import { TeamRunPagesHost } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -72,6 +74,18 @@ export class TeamRunPagesHostTests {
     await host.pagesRemovedAsync("c1");
 
     Assert.areEqual("c1,c2|c2", [owed.join(), (await host.deletedChatsAsync()).join()].join("|"));
+  }
+
+  @TestMethod
+  public async tellsWhetherAFileIsADatabaseTheAppHoldsOpen(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    await using context = await DatabaseContext.openAsync(directory.path);
+    const host = TeamRunPagesHostTests.hostOf(context);
+    const files = ["held.sqlite", "free.html"].map(t => directory.resolve(t));
+    files.forEach(t => writeFileSync(t, "words"));
+    using _ = new HeldDatabases(() => files.slice(0, 1));
+
+    Assert.areEqual("true,false", files.map(t => host.isHeld(t)).join());
   }
 
   private static hostOf(context: DatabaseContext): TeamRunPagesHost {

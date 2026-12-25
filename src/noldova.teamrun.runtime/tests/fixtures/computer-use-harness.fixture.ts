@@ -88,10 +88,10 @@ export class ComputerUseHarness {
   }
 
   public static backend(foreground: WindowInfo | null = null): IOperatingSystemBackend {
-    const notes = ComputerUseHarness.NOTES;
+    const { identity, name, publisher } = ComputerUseHarness.NOTES;
     const apps: IAppBackend = {
-      listAppsAsync: () => Promise.resolve([notes]),
-      describeAppAsync: () => Promise.resolve(new AppDescription(notes.identity, notes.name, notes.publisher, null))
+      listAppsAsync: () => Promise.resolve([ComputerUseHarness.NOTES]),
+      describeAppAsync: () => Promise.resolve(new AppDescription(identity, name, publisher, null))
     };
     const physicalInput: IPhysicalInputMonitor = {
       heartbeatIntervalMs: 60_000,

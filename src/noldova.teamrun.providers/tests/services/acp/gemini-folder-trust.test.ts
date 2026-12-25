@@ -9,6 +9,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { GeminiFolderTrust } from "@noldova/teamrun.providers";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -110,6 +111,20 @@ export class GeminiFolderTrustTests {
     GeminiFolderTrustTests.write(named, off);
     GeminiFolderTrustTests.write(user, {});
     Assert.isFalse(GeminiFolderTrust.isUntrusted({ ...environment, GEMINI_CLI_SYSTEM_DEFAULTS_PATH: named }, project), "off in named defaults");
+  }
+
+  @TestMethod
+  public cantBeSureWhileTheTrustFileIsADatabaseTheAppHoldsOpen(): void {
+    using directory = new TemporaryDirectory();
+    const { project, home, environment } = GeminiFolderTrustTests.setUp(directory);
+    const trust = join(home, ".gemini", "trustedFolders.json");
+    GeminiFolderTrustTests.write(trust, {});
+    const held = new HeldDatabases(() => [trust]);
+
+    const during = GeminiFolderTrust.isUntrusted(environment, project);
+    held[Symbol.dispose]();
+
+    Assert.areEqual("false,true", [during, GeminiFolderTrust.isUntrusted(environment, project)].join());
   }
 
   @TestMethod

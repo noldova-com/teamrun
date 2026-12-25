@@ -10,7 +10,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
 import "@noldova/context.core";
-import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
+import { HeldDatabases, type ITimer, NodeTimer } from "@noldova/teamrun.core";
 
 import { Resources } from "../resources.js";
 import { CommandOutputDecoder } from "./command-output-decoder.js";
@@ -89,6 +89,7 @@ export class TaskOutputFollower {
   private read(final: boolean): void {
     let descriptor: number | null = null;
     try {
+      HeldDatabases.refuse(this.path);
       descriptor = openSync(this.path, Resources.readFlag);
       const stats = fstatSync(descriptor, { bigint: true });
       const size = Number(stats.size);

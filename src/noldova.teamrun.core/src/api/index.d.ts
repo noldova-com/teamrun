@@ -632,6 +632,13 @@ export declare abstract class CoreException extends Exception {
   protected constructor(message: string);
 }
 
+/** The file is a database this process holds open, or a file SQLite keeps beside one, so it isn't opened by its path. */
+export declare class HeldDatabaseException extends CoreException {
+  /** The exception's name, `"HeldDatabaseException"`, which the class sets itself so that it stays the same in a minified build. */
+  public override readonly name: string;
+  public constructor();
+}
+
 /**
  * The disk has less free space than background work must leave on it, so the work's next step wasn't taken.
  */
@@ -5093,6 +5100,10 @@ export declare class Resources {
   public static readonly mayPushColumn: string;
   /** The error codes of a path that isn't there. */
   public static readonly missingPathCodes: readonly string[];
+  /** What the names of a database and the files SQLite keeps beside it end with, after the database's own name. */
+  public static readonly databaseFileSuffixes: readonly string[];
+  /** Why a file that is one of the app's own databases isn't opened. */
+  public static readonly heldDatabaseRefused: string;
   /** Where a Git folder logs its remote branches. */
   public static readonly remoteLogsPath: string;
   /** Where a Git folder keeps its remote branches. */
@@ -11645,6 +11656,12 @@ export declare class Guid {
    * time-ordered ones, `0` for `empty`.
    */
   public get version(): number;
+
+  /**
+   * The milliseconds since the Unix epoch in the leading 48 bits of a version 7
+   * identifier; another version's say nothing.
+   */
+  public get timestamp(): number;
 
   /**
    * Creates a random version 4 identifier from the host's operating-system
@@ -18997,6 +19014,26 @@ export declare class SharedImages {
 }
 
 /**
+ * The databases this process may hold open. On Linux and macOS, closing any open file of a database drops every lock the process holds on it, SQLite's
+ * included, so whatever opens a path that a person, a teammate or a program chose asks here first. An instance holds its list until it is disposed; the
+ * questions are about every list held in the process, as the locks are.
+ */
+export declare class HeldDatabases implements Disposable {
+  /** @param list Lists the databases' paths, asked again for each question, so one that comes later counts too. */
+  public constructor(list: () => readonly string[]);
+  /** Ends the hold of this list. */
+  public [Symbol.dispose](): void;
+  /** Whether a path leads to one of the databases, or to a `-wal`, `-shm` or `-journal` file beside one, by its device and file number. False for a path that can't be reached. */
+  public static includes(path: string): boolean;
+  /** Answers as `includes` does without holding the process while the path's drive doesn't answer. */
+  public static includesAsync(path: string): Promise<boolean>;
+  /** Finds the first of the paths `includesAsync` is true for, and lists the databases once for all of them. */
+  public static findInAsync(paths: readonly string[]): Promise<string | null>;
+  /** @throws HeldDatabaseException when `includes` is true for the path. */
+  public static refuse(path: string): void;
+}
+
+/**
  * Opens an image for Protocol's `ImageHeaderReader`, which reads its size and density from its header without decoding it.
  */
 export declare class ImageSizeReader {
@@ -21393,19 +21430,24 @@ export declare class FolderMarks {
  * Reads and writes the `notPutBack` table.
  */
 export declare class NotPutBackStore {
-  public constructor(context: DatabaseContext);
+  /** @param now Tells the time a version starts from; `Date.now` by default. */
+  public constructor(context: DatabaseContext, now?: () => number);
   /** Lists the folders the person hasn't seen, the oldest first. */
   public listAsync(): Promise<readonly KeptFolder[]>;
   /** Lists an identity's folders the person has seen. */
   public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
   /**
    * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * Each gets a version greater than every one kept, whatever the clock says.
    * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
    * @returns Whether any was kept.
    */
   public keepAsync(identity: string, folders: readonly FilesNotPutBack[], others: readonly SeenFolder[]): Promise<boolean>;
-  /** Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it. */
-  public seeAsync(params: NotPutBackDoneParams): Promise<void>;
+  /**
+   * Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it.
+   * @returns Whether it was marked.
+   */
+  public seeAsync(params: NotPutBackDoneParams): Promise<boolean>;
   /** Removes the folders with these names. */
   public removeAsync(identity: string, folders: readonly string[]): Promise<void>;
   /** Removes all of an identity's folders. */

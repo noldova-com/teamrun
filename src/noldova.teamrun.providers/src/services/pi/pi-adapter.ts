@@ -8,7 +8,6 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,6 +38,7 @@ import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
 import { Resources } from "../../resources.js";
 import { AcpCommands } from "../acp/acp-commands.js";
+import { AttachmentFile } from "../attachment-file.js";
 import { CommandRefusal } from "../command-refusal.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -384,7 +384,7 @@ export class PiAdapter implements IProviderAdapter {
 
   private static async messageOf(text: string, attachments: readonly MessageAttachment[]): Promise<JsonObject> {
     const images = await Promise.all(attachments.filter(t => t.isImage).map(async t => ({ type: Resources.piImageType, mimeType: t.mediaType,
-      data: (await readFile(t.path)).toString(Resources.piBase64Encoding) })));
+      data: (await AttachmentFile.readAsync(t)).toString(Resources.piBase64Encoding) })));
     return { message: text, ...images.length > 0 ? { [Resources.piImagesField]: images } : {} };
   }
 

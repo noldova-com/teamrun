@@ -9,6 +9,7 @@
 import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { TaskOutputFollower, TaskOutputReader } from "@noldova/teamrun.providers";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
@@ -36,6 +37,27 @@ export class TaskOutputFollowerTests {
 
       Assert.areEqual(JSON.stringify(["line 1\n"]), first);
       Assert.areEqual(JSON.stringify(["line 1\n", "caf", "é\n"]), JSON.stringify(pieces));
+    }
+    finally { follower.stop(); }
+  }
+
+  @TestMethod
+  public async sendsNothingFromADatabaseTheAppHoldsOpen(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("task.output");
+    writeFileSync(path, "line 1\n");
+    const timer = new ManualTimer();
+    const pieces: string[] = [];
+    const held = new HeldDatabases(() => [path]);
+    const follower = new TaskOutputFollower(path, text => pieces.push(text), timer, TaskOutputFollowerTests.INTERVAL);
+    try {
+      follower.start();
+      const during = pieces.length;
+      held[Symbol.dispose]();
+      await TaskOutputFollowerTests.tick(timer);
+
+      Assert.areEqual(0, during);
+      Assert.areEqual("line 1\n", pieces.join());
     }
     finally { follower.stop(); }
   }

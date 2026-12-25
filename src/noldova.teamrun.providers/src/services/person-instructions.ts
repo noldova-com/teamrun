@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, type Stats, statSy
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import "@noldova/context.core";
+import { HeldDatabases } from "@noldova/teamrun.core";
 
 import { InstructionFile } from "../models/instruction-file.js";
 import { Resources } from "../resources.js";
@@ -36,7 +37,7 @@ export class PersonInstructions {
   public static read(path: string, boundary: string | null): InstructionFile | null {
     try {
       const canonicalPath = realpathSync(path);
-      if (!PersonInstructions.isInside(boundary, canonicalPath))
+      if (!PersonInstructions.isInside(boundary, canonicalPath) || HeldDatabases.includes(canonicalPath))
         return null;
 
       return new InstructionFile(path, readFileSync(canonicalPath, Resources.utf8Encoding).slice(0, Resources.maximumInstructionsLength));
