@@ -28,6 +28,8 @@ const makesPosixLinks = process.platform === "win32" ? Skip("A file link on Wind
 
 @TestClass
 export class PagesStoreTests {
+  private static readonly FILE_REFUSAL: string = "The page names files a page can't keep, since it keeps only pictures: a.txt. "
+    + "Put scripts and styles in the page itself or load them from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com, and leave the other files out.";
   private static readonly MAXIMUM_BYTES: number = 5 * 1024 * 1024;
   private static readonly OUTSIDE_FOLDER: string = "Refused The file isn't in this chat's folder. Write the page in the chat's folder and show it from there.";
   private static readonly FILE_MISSING: string = "Refused The file doesn't exist or isn't a file.";
@@ -456,6 +458,105 @@ export class PagesStoreTests {
   }
 
   @TestMethod
+  public async keepsEveryPictureASrcsetNamesWithItsWidthOrDensityAndReadsAndEditsThemAsItDoesASrc(): Promise<void> {
+    using pages = new PagesHarness();
+    const [light, dark, large] = [Buffer.from([1]), Buffer.from([2]), Buffer.from([3])];
+    pages.file("light.png", light);
+    pages.file("dark.png", dark);
+    pages.file("large.png", large);
+    pages.file("page.html", "<picture><source srcset=\"dark.png\" media=\"(prefers-color-scheme: dark)\"><source srcset='light.png 1x,large.png 2x'><img src=light.png></picture>"
+      + "<img srcset=\"light.png 100w, https://example.com/x.png 200w, large.png\" sizes=\"50vw\"><img srcset=\"\">");
+    const [first, second, third] = [PagesStoreTests.dataOf("light.png", light), PagesStoreTests.dataOf("dark.png", dark), PagesStoreTests.dataOf("large.png", large)];
+
+    const id = (await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" })).readNonBlankString("id");
+    const shown = readFileSync(pages.copyOf("c1", id), "utf8");
+    const read = (await pages.callAsync(PagesHarness.read, { page_id: id })).readString("html");
+    await pages.callAsync(PagesHarness.edit, { page_id: id, base_version: 1, edits: [{ find: "sizes=\"50vw\"", replace: "sizes=\"90vw\"" }] }, "Sol");
+    const edited = readFileSync(pages.copyOf("c1", id), "utf8");
+    pages.file("page.html", read);
+    await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P", page_id: id, base_version: 2 });
+
+    Assert.areEqual(`<picture><source srcset="${second}" media="(prefers-color-scheme: dark)"><source srcset="${first} 1x,${third} 2x"><img src="${first}"></picture>`
+      + `<img srcset="${first} 100w, https://example.com/x.png 200w, ${third}" sizes="50vw"><img srcset="">`, shown);
+    Assert.isFalse(read.includes("base64"));
+    Assert.areEqual(6, read.match(/kept-image:[0-9a-f]{16}\/(?:light|dark|large)\.png\/1-bytes/gu)?.length);
+    Assert.areEqual(shown.replace("50vw", "90vw"), edited);
+    Assert.areEqual(shown, readFileSync(pages.copyOf("c1", id), "utf8"));
+  }
+
+  @TestMethod
+  @TestData("<img src=\"a.png\" srcset=\"a.png 1x, gone.png 2x\">")
+  @TestData("<picture><source srcset=\"gone.png\"><img src=\"a.png\"></picture>")
+  @TestData("<link rel=\"preload\" as=\"image\" imagesrcset=\"gone.png\">")
+  @TestData("<link rel=\"icon\" href=\"gone.png\">")
+  @TestData("<video poster=\"gone.png\"></video>")
+  @TestData("<input type=\"image\" src=\"gone.png\">")
+  @TestData("<svg><image href=\"gone.png\"/></svg>")
+  @TestData("<table background=\"gone.png\"></table>")
+  @TestData("<style>.a { background: image-set(\"a.png\" 1x, \"gone.png\" 2x) }</style>")
+  @TestData("<iframe srcdoc=\"<img src='gone.png'>\"></iframe>")
+  public async refusesAPageNamingEachPictureThatIsMissingOrOutsideTheFoldersWhereverThePageNamesIt(html: string): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.png", Buffer.from([1]));
+    writeFileSync(pages.directory.resolve("outside.png"), Buffer.from([2]));
+    pages.file("page.html", html);
+
+    const missing = await PagesStoreTests.refusedPageAsync(pages);
+    pages.file("page.html", html.replace("gone.png", "../outside.png"));
+    const outside = await PagesStoreTests.refusedPageAsync(pages);
+
+    Assert.areEqual(PagesStoreTests.refusalOf("gone.png doesn't exist or isn't a file"), missing);
+    Assert.areEqual(PagesStoreTests.refusalOf("../outside.png isn't in the chat's folders"), outside);
+  }
+
+  @TestMethod
+  public async keepsThePicturesAPageNamesInItsOtherPlacesAndLeavesItsLinksAsWritten(): Promise<void> {
+    using pages = new PagesHarness();
+    const content = Buffer.from([1]);
+    pages.file("a.svg", content);
+    const pageOf = (picture: string): string => `<head><link rel="Icon" href="${picture}"><link rel="preload" as="image" href="${picture}" imagesrcset="${picture} 2x">`
+      + "<link rel=\"next\" href=\"two.html\"><link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/a.css\"></head>"
+      + `<body background="${picture}"><video poster="${picture}" src="https://example.com/a.mp4"></video><input type="image" src="${picture}">`
+      + `<svg><image href="${picture}"/><image xlink:href="${picture}"/><filter id="f"><feImage href="${picture}"/></filter>`
+      + `<use href="#f"/><a href="two.html"><path fill="url(${picture}#g)" filter="url(#f)"/></a></svg>`
+      + `<style>.a { background: image-set("${picture}" type("image/svg+xml") 1x, url("${picture}") calc((1 + 1) * 1x)); content: "a.svg" }</style>`
+      + `<iframe srcdoc="<img src=&quot;${picture}&quot;><p>A &amp;amp; B</p>"></iframe><a href="two.html">Two</a><script src="https://unpkg.com/a.js"></script>`;
+    pages.file("page.html", pageOf("a.svg"));
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.areEqual(pageOf(`data:image/svg+xml;name=a.svg;base64,${content.toString("base64")}`), readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
+  }
+
+  @TestMethod
+  @TestData("<script src=\"a.txt\"></script>")
+  @TestData("<link rel=\"stylesheet\" href=\"a.txt\">")
+  @TestData("<video src=\"a.txt\"></video>")
+  @TestData("<audio><source src=\"a.txt\"></audio>")
+  @TestData("<iframe src=\"a.txt\"></iframe>")
+  @TestData("<object data=\"a.txt\"></object>")
+  @TestData("<svg><use href=\"a.txt\"/></svg>")
+  @TestData("<style>@import \"a.txt\" print;</style>")
+  @TestData("<style>@import url(\"a.txt\");</style>")
+  @TestData("<style>@import url(a.txt);</style>")
+  @TestData("<style>@font-face { font-family: F; src: local(\"F\"), url(a.txt) format(\"woff2\") }</style>")
+  public async refusesAPageThatLoadsAnyOtherFileByAPathAndNamesIt(html: string): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("a.txt", "text");
+    pages.file("page.html", html);
+
+    Assert.areEqual(`Refused ${PagesStoreTests.FILE_REFUSAL}`, await PagesStoreTests.refusedPageAsync(pages));
+  }
+
+  @TestMethod
+  public async namesThePicturesAndTheOtherFilesItCantKeepInOneRefusal(): Promise<void> {
+    using pages = new PagesHarness();
+    pages.file("page.html", "<img srcset=\"gone.png 2x\"><script src=\"a.txt\"></script><script src=\"a.txt\"></script>");
+
+    Assert.areEqual(`${PagesStoreTests.refusalOf("gone.png doesn't exist or isn't a file")} ${PagesStoreTests.FILE_REFUSAL}`, await PagesStoreTests.refusedPageAsync(pages));
+  }
+
+  @TestMethod
   public async readsAnImageFromTheChatsExtraFolderAndRefusesEveryImageOutsideItsFoldersMissingOrNotAnImageNamingEach(): Promise<void> {
     using pages = new PagesHarness();
     const extra = pages.directory.resolve("extra");
@@ -613,6 +714,19 @@ export class PagesStoreTests {
   }
 
   @TestMethod
+  public async countsThePictureOfATagTheParserOpensAgainInTheNextParagraphOnce(): Promise<void> {
+    using pages = new PagesHarness();
+    const image = Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2);
+    pages.file("half.png", image);
+    pages.file("page.html", "<p><b style=\"background: url(half.png)\">1<p>2</b></p>");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.isTrue(readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8")
+      === `<p><b style="background: url(${PagesStoreTests.dataOf("half.png", image)})">1<p>2</b></p>`);
+  }
+
+  @TestMethod
   public async stopsAtTheSizeLimitWhenAPageRepeatsAnImageThatFitsOnceBeforeItLooksForTheNext(): Promise<void> {
     using pages = new PagesHarness();
     pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
@@ -684,7 +798,7 @@ export class PagesStoreTests {
     Assert.areEqual(`\uFEFF<html><body style="background: url(${data})"><img src="${data}">`,
       readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8"));
     Assert.areEqual("<p>1</p><body style=\"color: red\" class=\"a\">", readFileSync(pages.copyOf("c1", plain.readNonBlankString("id")), "utf8"));
-    const late = "is in the style of an html or body tag that comes after the page's content starts, so put that tag first";
+    const late = "is named by an html or body tag that comes after the page's content starts, so put that tag first";
     Assert.areEqual(PagesStoreTests.refusalOf(`b.png ${late}; a.png ${late}`), await PagesStoreTests.refusedPageAsync(pages));
   }
 
@@ -899,8 +1013,8 @@ export class PagesStoreTests {
   }
 
   private static stylesheetOf(image: string, quoted: string): string {
-    return "<style>@import url(gone.css);\r\n@import url('gone.css') print;\r\n@namespace url(gone);\r\n"
-      + "/* background: url(gone.png) */ @font-face { font-family: F; src: url(gone.woff2), url( \"gone.woff\" ) }\r\n"
+    return "<style>@import url(https://unpkg.com/a.css);\r\n@import 'https://unpkg.com/a.css' print;\r\n@namespace url(gone);\r\n"
+      + "/* background: url(gone.png) */ @font-face { font-family: F; src: url(https://unpkg.com/a.woff2), url( \"data:font/woff;base64,AA==\" ) }\r\n"
       + `@media print { .a { background: ${image} } } .b { background: URL( ${quoted} ) no-repeat; content: "url(gone.png)" }\r\n`
       + "@supports (background: url(gone.png)) { .c { color: red } } .d { content: format(\"gone.png\") }</style>";
   }

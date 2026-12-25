@@ -940,6 +940,7 @@ These Window tests take over 1 second:
 | `history-gradual-result.spec.ts`: the twelve tests with the longest result | 0.5 s to 1.5 s in 2 runs beside other files | Each opens a chat with a sub-agent result of 6,000 paragraphs and follows the view frame by frame until the whole result is drawn. |
 | `history-sent-buttons.spec.ts`: "holds them from the box down to their lower edge…", nine cases | 1.1 s to 1.2 s | Each moves the real pointer about 40 times, a few pixels at a time, and presses every button. |
 | `covered-edge.spec.ts`: "cover the list's outermost pixels from outside it" and "show nothing of the line's steps above its name…", two cases | 1.0 s to 1.2 s | Each opens a chat of 30 messages, opens a line of its steps and reads the list's picture back eight times. |
+| `docs-shot.fixture.spec.ts`: "widens the view also when frames come so slowly…" | 2.2 s | It gives each of the first three looks at a width 40 drawn frames, so the layouts together take longer than the second the earlier wait had. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
 ### Fixed pauses

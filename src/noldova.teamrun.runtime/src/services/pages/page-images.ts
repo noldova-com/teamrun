@@ -28,6 +28,7 @@ export class PageImages {
   private readonly embedded: Map<string, string> = new Map();
   private readonly sizes: PictureSize[] = [];
   private readonly refusals: Set<string> = new Set();
+  private readonly refusedFiles: Set<string> = new Set();
 
   private bytes: number = 0;
 
@@ -39,9 +40,9 @@ export class PageImages {
   public static embed(file: PageFile, folders: PageFolders): string {
     const images = new PageImages(file.path, folders);
     const embedded = PageMarkup.embed(file.html, t => KeptPictures.refuseMark(t),
-      t => images.dataOf(t.trim()), t => images.refuseMerged(t.trim()));
-    if (images.refusals.size > 0)
-      throw new PageException(ToolFailureCode.Refused, PagesResources.formatImagesRefused([...images.refusals]));
+      t => images.dataOf(t.trim()), t => images.refuseMerged(t.trim()), t => images.refuseFile(t.trim()));
+    if (images.refusals.size > 0 || images.refusedFiles.size > 0)
+      throw new PageException(ToolFailureCode.Refused, PagesResources.formatPageRefused([...images.refusals], [...images.refusedFiles]));
     return embedded;
   }
 
@@ -60,6 +61,12 @@ export class PageImages {
 
   private refuseMerged(source: string): null {
     return PageImages.isKeptAsWritten(source) ? null : this.refuse(PagesResources.formatImageMerged(source));
+  }
+
+  private refuseFile(source: string): null {
+    if (!PageImages.isKeptAsWritten(source))
+      this.refusedFiles.add(source);
+    return null;
   }
 
   private read(source: string, path: string): string | null {

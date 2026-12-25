@@ -241,5 +241,7 @@ Each row's menu has **Open**, **Open in the system browser**, **Save as file…*
   It can load scripts only from cdnjs, jsDelivr and unpkg, and styles and fonts only from those and Google Fonts.
 - A page's address works only while TeamRun runs.
 - Pictures a page names by a path from its file, such as `shots/before.png`, are kept in the page when it's shown, so it prints and saves whole.
+  That includes the pictures a page has for dark mode or for a larger screen.
   Each must be in the chat's folders; if one is missing or outside them, TeamRun tells the teammate which and doesn't show the page.
+  A page can't keep other files, such as a script or a video beside it, so TeamRun tells the teammate about those too.
 - If a page stops responding, TeamRun covers it until it answers again, and **Reload** starts it again at once; the rest of TeamRun is fine.
