@@ -418,11 +418,17 @@ export class LocalTurn {
     const isOwn = result.isDenied || result.output === LocalResources.formatNoTool(call.name);
     const output = isOwn ? result.output : TypedCallReader.outputOf(typed, result.output, result.isError, false);
     const denied = result.isDenied ? { [Resources.deniedField]: true } : {};
-    await this.listener.onDetailAsync(isTerminal
+    const reported = isTerminal
       ? TerminalToolReader.read(call.name, shown, new TerminalToolResult(null, result.output, result.isError, result.isDenied),
         { toolUseId: call.id, ...served, ...denied }, itemId)
       : new TurnDetail(detailKind, summary, { tool: call.name, input: shown, toolUseId: call.id, ...shell, ...served, output,
-        isError: result.isError, ...denied }, itemId, null, typed.text));
+        isError: result.isError, ...denied }, itemId, null, typed.text);
+    try {
+      await this.listener.onDetailAsync(reported);
+    }
+    finally {
+      this.commands.noteReported(call.id);
+    }
     this.tell(call, result);
     return result;
   }

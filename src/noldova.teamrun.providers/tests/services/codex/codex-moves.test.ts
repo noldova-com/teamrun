@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/conte
 import { type MovableCommand, Resources as CoreResources, TurnOutcome, TurnSteer } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { DetailKind, InstructionKey, MessageAttachment, ObservedSettings } from "@noldova/teamrun.protocol";
-import { CodexItemReader, CodexMoves, CodexTurn, Deadline, DeltaStream, Resources } from "@noldova/teamrun.providers";
+import { CodexItemReader, CodexMoveEnds, CodexMoves, CodexTurn, Deadline, DeltaStream, Resources } from "@noldova/teamrun.providers";
 
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -793,8 +793,10 @@ export class CodexMovesTests {
     return this.sendAsync("thread/tokenUsage/updated", { threadId: "t-1" });
   }
 
-  private sendAsync(method: string, params: object): Promise<void> {
-    return this.moves.handleNotificationAsync(method, JsonReader.parse(JSON.stringify(params)));
+  private async sendAsync(method: string, params: object): Promise<void> {
+    const reader = JsonReader.parse(JSON.stringify(params));
+    await this.moves.handleNotificationAsync(method, reader);
+    await new CodexMoveEnds(this.moves).handleNotificationAsync(method, reader);
   }
 
   private pollAsync(id: string): Promise<void> {

@@ -408,6 +408,28 @@ export class AcpChannelTests {
   }
 
   @TestMethod
+  @TestData("completed")
+  @TestData("failed")
+  public async withdrawsACommandsOfferOnceItsEndIsReported(status: string): Promise<void> {
+    const person = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", person, new AbortController().signal, 1);
+    const channel = AcpChannelTests.channel(turn, person, []);
+    const observed = new ObservedSettings("agent", null, null, null);
+    await turn.beginAsync("s", false, observed);
+    channel.follow("s", observed);
+
+    await AcpChannelTests.childAsync(channel, "s", { sessionUpdate: "tool_call", toolCallId: "c", title: "npm test", kind: "execute", status: "pending" });
+    await AcpChannelTests.childAsync(channel, "s", { sessionUpdate: "tool_call_update", toolCallId: "c", status: "in_progress", rawOutput: { type: "Bash" } });
+    const before = person.settledCommands.length;
+    await AcpChannelTests.childAsync(channel, "s", { sessionUpdate: "tool_call_update", toolCallId: "c", status });
+    await turn.finishAsync();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual("c", person.settledCommands.join(","));
+    Assert.areEqual(JSON.stringify([status]), JSON.stringify(person.settledAfter.map(t => JsonReader.fromValue(t?.payload ?? {}).toJson()["status"])));
+  }
+
+  @TestMethod
   public async offersACommandToTheReplyThatRunsItThePersonsOrTheOneTheAgentStarted(): Promise<void> {
     const person = new RecordingTurnListener();
     const reply = new RecordingTurnListener();

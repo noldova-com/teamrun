@@ -10,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { LeftWork, SharedMcpSelection, SharedMcpValues, TurnOutcome, type TurnResult, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, type Provider } from "@noldova/teamrun.protocol";
@@ -87,6 +88,7 @@ export class LocalCommandsTests {
 
     Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify(waits));
     Assert.areEqual("begun\nfinished\n[exit code 0]", chat.toldAt(1).replaceAll("\r", String.empty));
+    Assert.areEqual(JSON.stringify([false]), JSON.stringify(chat.listener.settledAfter.map(t => JsonReader.fromValue(t?.payload ?? {}).toJson()["isError"])));
     Assert.areEqual(0, chat.listener.taskStarts.length);
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([chat.listener.movables.length, chat.listener.settledCommands.length]));
   }
@@ -147,6 +149,7 @@ export class LocalCommandsTests {
     Assert.isTrue(chat.toldAt(1).includes("begun"), chat.toldAt(1));
     Assert.isTrue(chat.listener.taskOutputs[0]?.text.includes("begun") === true);
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([chat.listener.taskStarts.length, chat.listener.settledCommands.length]));
+    Assert.areEqual(JSON.stringify([false]), JSON.stringify(chat.listener.settledAfter.map(t => JsonReader.fromValue(t?.payload ?? {}).hasField("isError"))));
   }
 
   @TestMethod
