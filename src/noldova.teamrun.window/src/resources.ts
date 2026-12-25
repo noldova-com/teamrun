@@ -419,6 +419,7 @@ export class Resources {
   public static readonly innermostElementSelector: string = ":not(:has(*))";
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
+  public static readonly liveToggleSelector: string = ".step-live-toggle";
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";
@@ -2540,6 +2541,7 @@ export class Resources {
   public static readonly appPathSeparators: RegExp = /[\\/]/u;
   public static readonly appIconSourcePrefix: string = "data:image/png;base64,";
   public static readonly ownMcpServersTitle: string = "From your providers' own settings";
+  public static readonly ownMcpServersMinWidth: number = 0;
   public static readonly ownMcpServersHint: string = "What each provider is set up with outside TeamRun. Switch one on to use them in TeamRun chats too.";
   public static readonly readingOwnMcpServers: string = "Reading its configuration…";
   public static readonly noOwnMcpServers: string = "None set up";

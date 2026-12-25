@@ -194,14 +194,11 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     await pressAsync(".step-live-toggle");
   };
   const openWholeAsync = async (): Promise<void> => {
-    const placeNow = (): number => feed.view.insideOf(feed.all(".step-live-toggle, .call-row").at(-1));
+    const line = (): HTMLElement | undefined => feed.all(".step-live-toggle, .call-row").at(-1);
     await pressAsync(".step-live-toggle");
-    const place = placeNow();
-    const places: number[] = [];
-    await framesAsync(isWhole, () => places.push(placeNow()));
-    await feed.view.settleAsync();
+    const place = feed.view.insideOf(line());
 
-    expect([...places, placeNow()].filter(t => !(Math.abs(t - place) < 1))).toEqual([]);
+    expect((await placesAsync(line)).filter(t => !(Math.abs(t - place) < 1))).toEqual([]);
   };
   const startNextAsync = async (above: number, steps: readonly MessageDetail[]): Promise<void> => {
     await feed.putAsync(before * above, `m${before * above - 1}`, [...steps, next], MessageStatus.Running, 1);

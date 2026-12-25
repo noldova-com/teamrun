@@ -86,6 +86,7 @@ import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
 import { PendingMoves } from "../../models/pending-moves";
 import { DrawnRow } from "../../models/drawn-row";
+import { PressedLine } from "../../models/pressed-line";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { StepPlace } from "../../models/step-place";
 import { KeyedImage } from "../../models/keyed-image";
@@ -712,6 +713,7 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     this.state().expansion.noteOpening(sequence, !this.isLiveStepOpen());
     const run = this.runStoodFor();
     if (!Object.isNull(run)) {
+      this.keepPressedLine(`${Resources.formatListedStepSelector(sequence)} ${Resources.callRowSelector}`);
       this.state().chooseRun(run, RunChoice.Opened);
       this.state().chooseStep(sequence, true);
       return;
@@ -927,6 +929,14 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       else
         this.store.reportFailure(ChatAction.ShowInFolder, path, Resources.formatShowInFolderFailed(name), conversationId);
     }
+  }
+
+  private keepPressedLine(next: string): void {
+    const viewport = this.host.closest<HTMLElement>(Resources.listViewportSelector);
+    const line = this.host.querySelector(Resources.liveToggleSelector);
+    const rows = this.rowReveal;
+    if (!Object.isNull(viewport) && !Object.isNull(line) && !Object.isNull(rows))
+      new PressedLine(this.host, viewport, rows, line).keep(this.message().sequence, () => this.host.querySelector(next), this.injector);
   }
 
   private keepListedStep(step: number): void {

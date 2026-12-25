@@ -83,14 +83,28 @@ export class PagesResources {
   public static readonly versionText: RegExp = /^[1-9][0-9]{0,8}$/;
   public static readonly pagePath: RegExp = /^\/pages\/([0-9a-f-]{1,64})$/;
   public static readonly canvasPath: RegExp = /^\/canvases\/([0-9a-f-]{1,64})$/;
-  public static readonly imageElement: string = "img";
-  public static readonly sourceAttribute: string = "src";
+  public static readonly anchorElement: string = "a";
+  public static readonly linkElement: string = "link";
+  public static readonly linkAttribute: string = "href";
+  public static readonly framedPageAttribute: string = "srcdoc";
+  public static readonly pictureLists: ReadonlyMap<string, string> = new Map([["img", "srcset"], ["source", "srcset"], ["link", "imagesrcset"]]);
+  public static readonly pictureAttributes: ReadonlyMap<string, string> = new Map([["img", "src"], ["input", "src"], ["video", "poster"], ["image", "href"],
+    ["feImage", "href"], ...["body", "table", "thead", "tbody", "tfoot", "tr", "th", "td"].map((t): [string, string] => [t, "background"])]);
+  public static readonly fileAttributes: ReadonlyMap<string, string> = new Map([["object", "data"],
+    ...["script", "iframe", "frame", "embed", "audio", "video", "source", "track"].map((t): [string, string] => [t, "src"])]);
+  public static readonly drawingStyles: ReadonlySet<string> = new Set(["fill", "stroke", "filter", "mask", "clip-path", "marker", "marker-start",
+    "marker-mid", "marker-end", "cursor"]);
+  public static readonly linkKindAttributes: ReadonlySet<string> = new Set(["rel", "as"]);
+  public static readonly pictureLinks: ReadonlySet<string> = new Set(["icon", "apple-touch-icon", "apple-touch-icon-precomposed", "mask-icon", "image"]);
+  public static readonly fileLinks: ReadonlySet<string> = new Set(["stylesheet", "preload", "modulepreload", "manifest"]);
+  public static readonly wordBreaks: RegExp = /\s+/u;
   public static readonly addressAttributes: ReadonlySet<string> = new Set(["src", "href", "poster", "background", "data"]);
   public static readonly addressListAttributes: ReadonlySet<string> = new Set(["srcset", "imagesrcset"]);
   public static readonly listedAddress: RegExp =
     /([^\t\n\f\r ,][^\t\n\f\r ]*[^\t\n\f\r ,]|[^\t\n\f\r ,])(?:,+(?=[\t\n\f\r ]|$)|[\t\n\f\r ]+(?:\([^)]*\)?|[^,(])*|$)/gu;
   public static readonly styleName: string = "style";
-  public static readonly urlFunction: string = "url";
+  public static readonly addressFunctions: ReadonlySet<string> = new Set(["url", "image-set", "-webkit-image-set"]);
+  public static readonly importRule: string = "import";
   public static readonly fontRule: string = "font-face";
   public static readonly externalSource: RegExp = /^(?:(?!file:)[a-z][a-z0-9+.-]+:|\/\/|#)/iu;
   public static readonly fileSource: RegExp = /^file:/iu;
@@ -259,8 +273,10 @@ export class PagesResources {
     + "and gives the page. Use it whenever the person asks you to show something as a page or a visual, or to make a page, a report, a dashboard, "
     + "a chart or a mock-up: write the HTML file and show it with this tool. Never serve the file on a local port or open it in a browser for this: "
     + "TeamRun's browser opens a local address only for a site the person allowed, so the person would usually see an empty tab. "
-    + "An image it names by a path from the file, in an img's src or a CSS url(), must be in the chat's folders; "
-    + "showing keeps it in the page, counted in the page's size, and is refused, naming the path, if it is missing or outside them. "
+    + "A picture it names by a path from the file must be in the chat's folders: in an img's src or srcset, a source's srcset in a picture element, "
+    + "a video's poster, an SVG's image, or a CSS url() or image-set(). Showing keeps each in the page, counted in the page's size every time the page names it, "
+    + "and is refused, naming the path, if one is missing or outside the folders. It is refused too, naming the path, for any other file the page loads by a path, "
+    + "such as a script, a style sheet, a font, a video or a framed page. A picture only a script names isn't found, so name it in the HTML or its styles. "
     + "To update a page you made from its file, show the file again with the page's id and the version you last read as base_version; "
     + "showing is refused if the page changed since. To continue another teammate's page, read it and use teamrun_edit_page. "
     + "Write it to need no network and no storage: keep its scripts and styles in the file, "
@@ -394,7 +410,16 @@ export class PagesResources {
   public static readonly pageNameDescription: string = "The page's name.";
   public static readonly canvasPageIdDescription: string = "The page's id, to keep an existing page.";
 
-  public static formatImagesRefused(reasons: readonly string[]): string {
+  public static formatPageRefused(images: readonly string[], files: readonly string[]): string {
+    return [...images.length > 0 ? [PagesResources.formatImagesRefused(images)] : [], ...files.length > 0 ? [PagesResources.formatFilesRefused(files)] : []].join(" ");
+  }
+
+  private static formatFilesRefused(files: readonly string[]): string {
+    return `The page names files a page can't keep, since it keeps only pictures: ${files.join("; ")}. `
+      + `Put scripts and styles in the page itself or load them from ${PagesResources.libraryHosts.join(", ")}, and leave the other files out.`;
+  }
+
+  private static formatImagesRefused(reasons: readonly string[]): string {
     return `The page names images TeamRun can't keep in it: ${reasons.join("; ")}. `
       + "Keep each image in the chat's folders and name it by its path from the page, such as shots/before.png.";
   }
@@ -412,7 +437,7 @@ export class PagesResources {
   }
 
   public static formatImageMerged(source: string): string {
-    return `${source} is in the style of an html or body tag that comes after the page's content starts, so put that tag first`;
+    return `${source} is named by an html or body tag that comes after the page's content starts, so put that tag first`;
   }
 
   public static formatImageNotImage(source: string): string {

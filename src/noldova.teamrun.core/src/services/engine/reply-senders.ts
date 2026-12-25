@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import { type Message, MessageAuthor, type MessageSender, ReplyDivision, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, type MessageSender, Resources as ProtocolResources, type TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { JsonObjects } from "../../models/json-objects.js";
@@ -31,12 +31,15 @@ export class ReplySenders {
       return senders;
     const asked = await this.followAsync(replies, transaction);
     replies.add(reply.id);
-    const outlines = await this.messages.listOutlinesAsync(reply.chatId, Math.min(reply.sequence, ...asked.map(t => t.sequence)), transaction);
-    for (const { id, sender } of outlines)
-      if (ReplySenders.isAcross(sender, reply) && others.has(sender.teammateId))
-        asked.push(...[await this.messages.findAsync(id, transaction)].filter(t => !Object.isNull(t)).filter(t => replies.has(String(ReplyDivision.steeredIntoOf(t)))));
-    for (const { sender, sequence } of asked)
-      if (ReplySenders.isAcross(sender, reply) && others.has(sender.teammateId) && !outlines.some(t => t.sequence > sequence && ReplySenders.isPersonNaming(t, sender.teammateId)))
+    const since = [reply, ...asked].map(t => t.createdAt).reduce((t, u) => t < u ? t : u);
+    const messages = [...asked, ...await this.messages.listTakenInAsync(reply.chatId, [...replies], since, transaction)];
+    const isOther = (sender: MessageSender | null): sender is MessageSender => ReplySenders.isAcross(sender, reply) && others.has(sender.teammateId);
+    const sequences = messages.filter(t => isOther(t.sender)).map(t => t.sequence);
+    if (sequences.length === 0)
+      return senders;
+    const outlines = await this.messages.listOutlinesAsync(reply.chatId, Math.min(...sequences), transaction);
+    for (const { sender, sequence } of messages)
+      if (isOther(sender) && !outlines.some(t => t.sequence > sequence && ReplySenders.isPersonNaming(t, sender.teammateId)))
         senders.push(sender);
     return senders;
   }
