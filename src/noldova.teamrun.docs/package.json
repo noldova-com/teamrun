@@ -25,7 +25,7 @@
     "@noldova/brand": "0.0.3",
     "@noldova/context.core": "0.0.20",
     "@noldova/context.exceptions": "0.0.20",
-    "@noldova/ui.components.angular": "0.0.119",
+    "@noldova/ui.components.angular": "0.0.120",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "playwright": "1.66.1",
