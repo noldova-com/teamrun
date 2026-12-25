@@ -76,6 +76,7 @@ export class ConversationMembersComponent {
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
   protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly isOrganizationChat: Signal<boolean> = computed(() => !Object.isNull(this.conversation()?.organizationChat ?? null));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
@@ -130,7 +131,8 @@ export class ConversationMembersComponent {
   private folderChecks: number = 0;
   private readonly defaultSettings: Signal<ComposerSettings | null> = computed(() => this.choices.choiceOf(this.conversationId())
     ?? this.store.inheritedChoiceOf(ComposerSettings.startingWith(this.store.defaultTeammate(), this.defaults.defaultChoice())));
-  private readonly defaultKind: Signal<string | null> = computed(() => this.defaultSettings()?.kind ?? this.store.startingKind());
+  private readonly defaultKind: Signal<string | null> = computed(() => this.isOrganizationChat() ? null
+    : this.defaultSettings()?.kind ?? this.store.startingKind());
   protected readonly defaultDescription: Signal<string> = computed(() => {
     const settings = this.defaultSettings();
     const kind = this.defaultKind();

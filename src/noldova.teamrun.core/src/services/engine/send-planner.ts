@@ -287,7 +287,7 @@ export class SendPlanner {
         const wake = params.wakeWhenDone && !Object.isNull(origin) && pending.length > 0 ? watchOf(origin, pending, false) : null;
         const quiet = params.wakeWhenDone || Object.isNull(origin) || origin.message.chatId === chat.id ? [] : pending.map(t => watchOf(origin, [t], true));
         const joined: ChatMember[] = [];
-        for (const participant of called) {
+        for (const participant of Object.isNull(chat.organizationChat) ? called : participants) {
           const member = new ChatMemberParams(chat.id, participant.id);
           if (Object.isNull(await this.chats.findMemberAsync(member, transaction)))
             joined.push(await this.chats.addMemberAsync(member, transaction));
@@ -297,8 +297,8 @@ export class SendPlanner {
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
         answered = await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction);
-        const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds, pending.map(t => t.message.teammateId),
-          transaction);
+        const flags = await this.context.personFlags.removeAnsweredAsync(chat.id, params.answeredFlagIds,
+          Object.isNull(chat.organizationChat) || pending.length === 0 ? pending.map(t => t.message.teammateId) : answered.map(t => t.teammateId), transaction);
         for (const watch of Object.isNull(wake) ? quiet : [wake])
           await this.wakes.addAsync(watch, transaction);
         if (!Object.isNull(opening))
@@ -469,7 +469,8 @@ export class SendPlanner {
     if (busy && (Object.isNull(group) || (Object.isNull(sender) && Object.isNull(place))))
       throw new ReplyInProgressException(chat);
 
-    const fixedTo = Object.isNull(sender) && Object.isNull(outside) ? chat.organizationChat?.teammateId ?? null : null;
+    const ownerId = chat.organizationChat?.teammateId ?? null;
+    const fixedTo = Object.isNull(sender) ? ownerId : null;
     const mentions: Teammate[] = [];
     for (const id of Object.isNull(fixedTo) ? new Set(params.mentionedTeammateIds) : [])
       mentions.push(await this.requireTeammateAsync(id, transaction));
@@ -480,21 +481,21 @@ export class SendPlanner {
       throw new ServiceException(ErrorCode.Conflict, Resources.mentionsChanged, []);
     const addressed = new Set(Object.isNull(sender) ? params.mentionedTeammateIds
       : MentionResolver.resolveAddressed(params.text, available).map(t => t.teammateId));
-    const called = mentions.filter(t => addressed.has(t.id) && t.id !== sender?.teammateId);
+    const called = Object.isNull(ownerId) ? mentions.filter(t => addressed.has(t.id) && t.id !== sender?.teammateId) : [];
     const answered = Object.isNull(sender) ? await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction) : [];
-    for (const { teammateId } of answered)
+    for (const { teammateId } of Object.isNull(ownerId) ? answered : [])
       if (!Object.isNull(teammateId) && !called.some(t => t.id === teammateId))
         called.push(await this.requireTeammateAsync(teammateId, transaction));
-    const responderId = params.responderTeammateId ?? fixedTo;
+    const responderId = Object.isNull(ownerId) ? params.responderTeammateId : fixedTo;
     const asker = answered.some(t => Object.isNull(t.teammateId)) ? await this.askerOfAsync(chat, params, transaction) : null;
     const answersDefault = !Object.isNull(asker);
     const responder = called.length > 0 || answersDefault || Object.isNull(responderId) ? null : await this.requireTeammateAsync(responderId, transaction);
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
-    if (called.length === 0 && !Object.isNull(responder) && !answersItself
+    if (called.length === 0 && !Object.isNull(responder) && !answersItself && Object.isNull(ownerId)
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, responder.id), transaction)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, responder.id]);
     const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder)
-      && (Object.isNull(params.requested) || !Object.isNull(chat.organizationChat));
+      && (Object.isNull(params.requested) || !Object.isNull(ownerId));
     const usable = byChoice ? await this.usableResponderOfAsync(chat, sender, transaction) : null;
     const choice = usable?.responder ?? asker;
     const replier = called.length > 0 || answersItself ? null : byChoice ? usable?.teammate ?? null : responder;
@@ -580,6 +581,8 @@ export class SendPlanner {
   }
 
   private async askerOfAsync(chat: Chat, params: MessageSendParams, transaction?: SqlTransaction): Promise<ChatResponder | null> {
+    if (!Object.isNull(chat.organizationChat))
+      return null;
     if (!Object.isNull(params.requested))
       return new ChatResponder(null, params.requested, params.providerId);
     const kept = chat.defaultSettings;
@@ -593,13 +596,13 @@ export class SendPlanner {
   }
 
   private async usableResponderOfAsync(chat: Chat, sender: MessageSender, transaction?: SqlTransaction): Promise<UsableResponder | null> {
-    const chosen = chat.responder;
+    const chosen = Object.isNull(chat.organizationChat) ? chat.responder : new ChatResponder(chat.organizationChat.teammateId);
     if (Object.isNull(chosen))
       return null;
     if (!Object.isNull(chosen.teammateId)) {
       const teammate = await this.teammates.findAsync(chosen.teammateId, transaction);
-      return chosen.teammateId === sender.teammateId || Object.isNull(teammate)
-        || Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, chosen.teammateId), transaction)) ? null : new UsableResponder(chosen, teammate);
+      return chosen.teammateId === sender.teammateId || Object.isNull(teammate) || (Object.isNull(chat.organizationChat)
+        && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, chosen.teammateId), transaction))) ? null : new UsableResponder(chosen, teammate);
     }
     const kind = chosen.requested?.kind;
     const provider = await this.findProviderAsync(chosen.providerId, transaction);

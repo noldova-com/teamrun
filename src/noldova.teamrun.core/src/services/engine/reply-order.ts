@@ -71,8 +71,10 @@ export class ReplyOrder {
   }
 
   private static addressedBy(waiting: WaitingMessage, chat: Chat, answered: readonly PersonFlag[]): readonly (string | null)[] {
+    if (!Object.isNull(chat.organizationChat))
+      return [chat.organizationChat.teammateId];
     const { mentionedTeammateIds, responderTeammateId, answeredFlagIds } = waiting.message;
     const called = [...mentionedTeammateIds, ...answered.filter(t => answeredFlagIds.includes(t.id)).map(t => t.teammateId)];
-    return called.length > 0 ? called : [responderTeammateId ?? chat.organizationChat?.teammateId ?? null];
+    return called.length > 0 ? called : [responderTeammateId];
   }
 }
