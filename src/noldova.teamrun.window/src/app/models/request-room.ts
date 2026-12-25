@@ -16,14 +16,15 @@ export class RequestRoom {
   private readonly follows: () => boolean;
   private readonly growth: MutationObserver = new MutationObserver(() => this.grow());
   private readonly moved: () => void = () => this.fit(false);
-  private readonly wheeled: (event: WheelEvent) => void = (event: WheelEvent) => this.ask(event.deltaY > 0);
-  private readonly pressed: (event: KeyboardEvent) => void = (event: KeyboardEvent) => this.ask(Resources.scrollDownKeys.includes(event.key));
+  private readonly wheeled: (event: WheelEvent) => void = (event: WheelEvent) => this.ask(event.deltaY > 0 && !event.ctrlKey && !event.defaultPrevented && !this.isInOwnScroll(event));
+  private readonly pressed: (event: KeyboardEvent) => void = (event: KeyboardEvent) => this.ask(this.scrollsList(event));
   private wanted: number = 0;
   private given: number = 0;
   private anchor: Element | null = null;
   private end: number = 0;
   private part: number = 0;
   private isWatching: boolean = false;
+  private keyed: readonly HTMLElement[] = [];
 
   public constructor(host: HTMLElement, viewport: HTMLElement, follows: () => boolean) {
     this.host = host;
@@ -73,6 +74,23 @@ export class RequestRoom {
       this.fit(true);
   }
 
+  private scrollsList(event: KeyboardEvent): boolean {
+    const isHandled = event.currentTarget === this.viewport ? event.target !== this.viewport : event.defaultPrevented;
+    if (isHandled || event.altKey || event.ctrlKey || event.shiftKey || !Resources.scrollDownKeys.includes(event.key) || this.isInOwnScroll(event))
+      return false;
+    const takers = event.key === " " ? `${Resources.keyTakersSelector}, ${Resources.spaceTakersSelector}` : Resources.keyTakersSelector;
+    return !this.partsUnder(event).some(t => t.matches(takers));
+  }
+
+  private isInOwnScroll(event: Event): boolean {
+    return this.partsUnder(event).some(t => t.scrollHeight > t.clientHeight && Resources.ownScrolls.includes(getComputedStyle(t).overflowY));
+  }
+
+  private partsUnder(event: Event): readonly Element[] {
+    const path = event.composedPath();
+    return path.slice(0, path.indexOf(this.viewport)).filter(t => t instanceof Element);
+  }
+
   private distance(): number {
     return Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight - this.viewport.scrollTop);
   }
@@ -96,7 +114,8 @@ export class RequestRoom {
     this.growth.observe(this.viewport, { attributes: true, characterData: true, childList: true, subtree: true });
     this.viewport.addEventListener("scroll", this.moved, { passive: true });
     this.viewport.addEventListener("wheel", this.wheeled, { passive: true });
-    this.viewport.addEventListener("keydown", this.pressed, { passive: true });
+    this.keyed = [this.viewport, ...[...this.viewport.children].filter(t => t instanceof HTMLElement)];
+    this.keyed.forEach(t => t.addEventListener("keydown", this.pressed));
   }
 
   private unwatch(): void {
@@ -104,6 +123,6 @@ export class RequestRoom {
     this.growth.disconnect();
     this.viewport.removeEventListener("scroll", this.moved);
     this.viewport.removeEventListener("wheel", this.wheeled);
-    this.viewport.removeEventListener("keydown", this.pressed);
+    this.keyed.forEach(t => t.removeEventListener("keydown", this.pressed));
   }
 }

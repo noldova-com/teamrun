@@ -42,6 +42,28 @@ describe("RequestOutOfSightComponent", () => {
     expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
   });
 
+  it("gives the chat's end its place above the row as the chat opens, also for a request only a few messages above the view", async () => {
+    requests.talk(20, 0).ask("npm test", 20);
+    requests.talk(7, 21);
+    await open();
+
+    expect(requests.words()).toContain("npm test");
+    expect(requests.room()).toBeGreaterThan(0);
+    expect(bottomOf(Required.of(lastRow()))).toBeLessThanOrEqual(Required.of(requests.row()).getBoundingClientRect().top + 1);
+  });
+
+  it("shows no row at any moment while a chat opens with its request in view", async () => {
+    requests.talk(20, 0).ask("npm test", 20);
+    const cards: Element[] = [];
+    const watch = new MutationObserver(entries => cards.push(...entries.flatMap(t => [...t.addedNodes]).filter(t => t instanceof Element)
+      .filter(t => t.matches("nol-teamrun-request-out-of-sight > .card"))));
+    watch.observe(document.body, { childList: true, subtree: true });
+    await open();
+    watch.disconnect();
+
+    expect([cards, requests.row(), requests.room()]).toEqual([[], null, 0]);
+  });
+
   it("names the chat's default teammate by its provider", async () => {
     requests.talk(4, 0).ask("npm test", 20, true);
     requests.talk(30, 21);

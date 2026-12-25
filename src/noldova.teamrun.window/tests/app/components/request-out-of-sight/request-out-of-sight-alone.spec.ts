@@ -22,6 +22,7 @@ import { RequestOutOfSightComponent } from "../../../../src/app/components/reque
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { RequestSightService } from "../../../../src/app/services/request-sight.service";
+import { Resources } from "../../../../src/resources";
 
 describe("RequestOutOfSightComponent for a reply the window hasn't read", () => {
   const approval = SampleData.approval;
@@ -36,7 +37,7 @@ describe("RequestOutOfSightComponent for a reply the window hasn't read", () => 
   };
   const createAsync = async (history: HTMLElement): Promise<void> => {
     fixture = TestBed.createComponent(RequestOutOfSightComponent);
-    for (const [name, value] of new Map<string, unknown>([["chatId", "c1"], ["history", history], ["isOpening", false], ["opensAt", 0], ["isReaderAtEnd", true]]))
+    for (const [name, value] of new Map<string, unknown>([["chatId", "c1"], ["history", history], ["isOpening", false], ["isReaderAtEnd", true]]))
       fixture.componentRef.setInput(name, value);
     fixture.autoDetectChanges();
     const store = ChatStoreService.of(context);
@@ -75,6 +76,43 @@ describe("RequestOutOfSightComponent for a reply the window hasn't read", () => 
     await setAsync(new Map<string, unknown>([["chatId", "c2"], ["isOpening", true]]));
 
     expect([approval.status, left, list.room]).toEqual([ApprovalStatus.Pending, room, "0px"]);
+  });
+
+  it("starts anew with each chat, so a request in view shows no row and leaves no room when the reader comes back from a chat with none", async () => {
+    const sight = TestBed.inject(RequestSightService);
+    const showCard = (): () => void => {
+      const card = list.add(60);
+      card.setAttribute(Resources.approvalIdAttribute, approval.id);
+      list.viewport.scrollTop = list.viewport.scrollHeight;
+      const leave = sight.watch(card, approval.id);
+      return () => {
+        leave();
+        card.remove();
+      };
+    };
+    const lookedAsync = async (): Promise<void> => {
+      const before = sight.looks();
+      sight.look(list.viewport);
+      await Wait.until(() => expect(sight.looks()).toBeGreaterThan(before));
+      await fixture.whenStable();
+    };
+    const leaveChat = showCard();
+    await createAsync(list.host);
+    await lookedAsync();
+    const added: Node[] = [];
+    const watch = new MutationObserver(entries => added.push(...entries.flatMap(t => [...t.addedNodes])));
+    watch.observe(PartReads.elementOf(fixture.nativeElement), { childList: true });
+    leaveChat();
+    await setAsync(new Map<string, unknown>([["chatId", "c2"], ["isOpening", true]]));
+    await setAsync(new Map([["isOpening", false]]));
+    await lookedAsync();
+    showCard();
+    await setAsync(new Map<string, unknown>([["chatId", "c1"], ["isOpening", true]]));
+    await setAsync(new Map([["isOpening", false]]));
+    await lookedAsync();
+    watch.disconnect();
+
+    expect([added.filter(t => t instanceof HTMLElement), row(), list.room]).toEqual([[], null, ""]);
   });
 
   it("shows nothing in a history without its list", async () => {

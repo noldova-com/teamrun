@@ -1574,10 +1574,13 @@ export class Resources {
   public static readonly waitingLineWaits: string = " is waiting for your answer, ";
   public static readonly waitingLineWaited: string = " waited for your answer, ";
   public static readonly requestOutOfSightLabel: string = "Waiting for your answer";
-  public static readonly requestSightMargin: string = "-24px 0px";
+  public static readonly requestSightInset: number = 24;
+  public static readonly requestSightMargin: string = `-${Resources.requestSightInset}px 0px`;
   public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
-  public static readonly requestFarRows: number = 20;
   public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
+  public static readonly keyTakersSelector: string = "input, textarea, select, [contenteditable]";
+  public static readonly spaceTakersSelector: string = "button, summary, [role='button']";
+  public static readonly ownScrolls: readonly string[] = ["auto", "scroll"];
   public static readonly answerLineKinds: readonly ApprovalKind[] = [ApprovalKind.Command, ApprovalKind.FileChange, ApprovalKind.Tool];
   public static readonly answerLineHeadings: Readonly<Record<ApprovalKind, string | null>> = {
     [ApprovalKind.Command]: "Run a command",
@@ -3400,6 +3403,10 @@ export class Resources {
 
   public static formatTitleModelOption(provider: string, model: string): string {
     return `${provider}: ${model}`;
+  }
+
+  public static formatRequestCardSelector(approvalId: string): string {
+    return `[${Resources.approvalIdAttribute}="${CSS.escape(approvalId)}"]`;
   }
 
   public static formatApprovalKind(provider: string, kind: string): string {

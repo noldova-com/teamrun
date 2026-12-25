@@ -7,8 +7,8 @@
  */
 
 import {
-  afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, type Signal,
-  signal, untracked, viewChildren, type WritableSignal
+  afterEveryRender, afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal,
+  type Signal, signal, untracked, viewChildren, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -38,26 +38,27 @@ export class RequestOutOfSightComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly cards: Signal<readonly ElementRef<HTMLElement>[]> = viewChildren<ElementRef<HTMLElement>>("card");
-  private readonly checkedIds: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
   private askedIds: ReadonlySet<string> = new Set<string>();
   private shownId: string | null = null;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly history: InputSignal<HTMLElement> = input.required<HTMLElement>();
   public readonly isOpening: InputSignal<boolean> = input.required<boolean>();
-  public readonly opensAt: InputSignal<number> = input.required<number>();
   public readonly isReaderAtEnd: InputSignal<boolean> = input.required<boolean>();
 
   private readonly open: Signal<readonly Approval[]> = computed(() => this.store.pendingApprovalsIn(this.chatId()));
-  private readonly farIds: Signal<ReadonlySet<string>> = linkedSignal<ReadonlySet<string> | null, ReadonlySet<string>>({
-    source: () => this.isOpening() ? new Set(this.open().filter(t => this.isFar(t)).map(t => t.id)) : null,
-    computation: (far, previous) => far ?? previous?.value ?? new Set<string>()
+  private readonly checkedIds: WritableSignal<ReadonlySet<string>> = linkedSignal<string | null, ReadonlySet<string>>({
+    source: () => this.isOpening() ? null : this.chatId(),
+    computation: () => new Set<string>()
+  });
+  private readonly awayIds: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>(), {
+    equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t))
   });
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly shown: Signal<readonly RequestOutOfSight[]> = computed(() => {
-    const [inView, checked, far] = [this.sight.inView(), this.checkedIds(), this.farIds()];
-    const hidden = this.open().filter(t => checked.has(t.id) ? !inView.has(t.id) : far.has(t.id));
+    const [inView, checked, away] = [this.sight.inView(), this.checkedIds(), this.awayIds()];
+    const hidden = this.open().filter(t => checked.has(t.id) ? !inView.has(t.id) : away.has(t.id));
     return hidden.slice(0, 1).map(t => new RequestOutOfSight(t.id, new WaitingNote(this.chatId(), t.messageId, this.nameOf(t), t.createdAt), hidden.length - 1));
   });
 
@@ -84,6 +85,7 @@ export class RequestOutOfSightComponent {
       if (!Object.isNull(viewport))
         room.set(new RequestRoom(this.history(), viewport, () => untracked(this.isReaderAtEnd)));
     });
+    afterEveryRender({ read: () => this.findAway() });
     afterRenderEffect(() => {
       this.cards();
       this.isOpening();
@@ -92,7 +94,9 @@ export class RequestOutOfSightComponent {
     });
     effect(() => {
       const ids = new Set(this.open().map(t => t.id));
-      if (!this.isOpening())
+      if (this.isOpening())
+        this.askedIds = new Set<string>();
+      else
         untracked(() => this.look(ids));
     });
     effect(() => {
@@ -102,8 +106,24 @@ export class RequestOutOfSightComponent {
     effect(() => this.keepFocus(this.shown()[0]?.approvalId ?? null));
   }
 
+  private findAway(): void {
+    if (!this.isOpening())
+      return;
+    const viewport = this.viewport();
+    const isDrawn = !Object.isNull(viewport) && !Object.isNull(viewport.querySelector(Resources.listRowSelector));
+    this.awayIds.set(new Set(isDrawn ? this.open().map(t => t.id).filter(t => !RequestOutOfSightComponent.isInView(viewport, t)) : []));
+  }
+
+  private static isInView(viewport: HTMLElement, id: string): boolean {
+    const { top, bottom } = viewport.getBoundingClientRect();
+    return [...viewport.querySelectorAll(Resources.formatRequestCardSelector(id))].map(t => t.getBoundingClientRect())
+      .some(t => t.bottom > top + Resources.requestSightInset && t.top < bottom - Resources.requestSightInset);
+  }
+
   private look(ids: ReadonlySet<string>): void {
-    if (ids.size > 0)
+    if (ids.size === 0)
+      this.askedIds = ids;
+    else
       afterNextRender(() => {
         this.askedIds = ids;
         this.sight.look(this.viewport());
@@ -123,11 +143,6 @@ export class RequestOutOfSightComponent {
 
   private viewport(): HTMLElement | null {
     return this.history().querySelector<HTMLElement>(Resources.listViewportSelector);
-  }
-
-  private isFar(approval: Approval): boolean {
-    const reply = this.replyOf(approval);
-    return !Object.isNull(reply) && Math.abs(reply.sequence - this.opensAt()) > Resources.requestFarRows;
   }
 
   private nameOf(approval: Approval): string {

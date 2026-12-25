@@ -128,10 +128,6 @@ export class HistoryComponent implements IRowReveal {
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   protected readonly source: WritableSignal<ConversationHistorySource | null> = signal(null);
   protected readonly position: WritableSignal<VirtualListPosition | null> = signal(null);
-  protected readonly opensAt: Signal<number> = computed(() => {
-    const position = this.position();
-    return Object.isNull(position) || position.isFollowing ? (this.source()?.length() ?? 0) - 1 : position.index;
-  });
   protected readonly flashId: WritableSignal<string | null> = signal(null);
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
   protected readonly flashesPlan: WritableSignal<boolean> = signal(false);

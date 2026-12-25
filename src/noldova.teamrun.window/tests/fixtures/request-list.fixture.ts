@@ -45,12 +45,19 @@ export class RequestList {
     return row;
   }
 
-  public press(key: string): void {
-    this.viewport.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  public press(key: string, at: Element = this.viewport, held: KeyboardEventInit = {}): void {
+    at.dispatchEvent(new KeyboardEvent("keydown", { ...held, key, bubbles: true, cancelable: true }));
   }
 
-  public wheel(deltaY: number): void {
-    this.viewport.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+  public wheel(deltaY: number, at: Element = this.viewport, held: WheelEventInit = {}): void {
+    at.dispatchEvent(new WheelEvent("wheel", { ...held, deltaY, bubbles: true, cancelable: true }));
+  }
+
+  public hold(tag: string, style: string = ""): HTMLElement {
+    const part = document.createElement(tag);
+    part.style.cssText = style;
+    Required.of(this.list.lastElementChild).append(part);
+    return part;
   }
 
   public release(): void {

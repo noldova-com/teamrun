@@ -1372,8 +1372,8 @@ export class ChatStoreService {
 
   public waitingChatOf(teammateId: string): string | null {
     const [chats, teammates] = [this.replyChatsSignal(), this.replyTeammatesSignal()];
-    const waiting = [...new Set([...this.waitingReplies(), ...this.pendingApprovals().map(t => t.messageId)])];
-    const own = waiting.filter(t => teammates.get(t) === teammateId).map(t => chats.get(t)).find(t => Object.isString(t));
+    const waiting = this.waitingReplies();
+    const own = [...waiting, ...this.pendingApprovals().map(t => t.messageId)].filter(t => teammates.get(t) === teammateId).map(t => chats.get(t)).find(t => Object.isString(t));
     const ids = new Set(waiting.map(t => chats.get(t)));
     return own ?? [...this.conversationsByProjectSignal().values()].flat().find(t => t.organizationChat?.teammateId === teammateId && ids.has(t.id))?.id ?? null;
   }

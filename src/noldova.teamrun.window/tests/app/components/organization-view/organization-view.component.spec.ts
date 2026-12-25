@@ -14,7 +14,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
+  Approval, ApprovalStatus, Chat, ChatListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
   MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
   PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
@@ -546,6 +546,21 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(saves).toHaveLength(1));
 
     await Wait.until(() => expect([all(".now", card("Alice")), now("Bob"), clock.running]).toEqual([[], ["pause_circle", "Nothing running"], 0]));
+  });
+
+  it("names no waiting chat on a teammate's card while the default teammate's reply in its Organization chat still runs with an open request", async () => {
+    const reply = new Message("r1", OrganizationChats.alice.id, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, null);
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [OrganizationChats.alice.toJson()] : []));
+    const { id, kind, nativeKind, summary, options, createdAt } = SampleData.approval;
+    const open = new Approval(id, "r1", kind, nativeKind, summary, null, options, ApprovalStatus.Pending, null, createdAt, null);
+    const before = [...texts(".now-text", card("Alice")), shows("Alice").at(0)];
+    context.emit(EventName.MessageCreated, reply.toJson());
+    context.emit(EventName.ApprovalCreated, open.toJson());
+    await Wait.until(() => expect(ChatStoreService.of(context).pendingApprovalsIn(OrganizationChats.alice.id)).toHaveLength(1));
+    await fixture.whenStable();
+
+    expect([...texts(".now-text", card("Alice")), shows("Alice").at(0)]).toEqual(before);
   });
 
   it("waits on a teammate's card and in its folded department while the default teammate's reply asks in its Organization chat", async () => {

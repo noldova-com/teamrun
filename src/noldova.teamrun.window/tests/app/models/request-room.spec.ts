@@ -50,6 +50,43 @@ describe("RequestRoom", () => {
     expect([before, wheeled, list.room]).toEqual(["", "60px", "80px"]);
   });
 
+  it("gives no room for a key or a wheel turn that doesn't scroll the list", () => {
+    start();
+    room.want(60, false);
+    const scroller = list.hold("div", "height: 20px; overflow-y: auto");
+    const words = document.createElement("p");
+    words.style.cssText = "height: 80px; margin: 0";
+    scroller.append(words);
+    const handled = list.hold("div");
+    handled.addEventListener("keydown", t => t.preventDefault());
+    list.press(" ", list.hold("button"));
+    list.press(" ", list.hold("textarea"));
+    list.press("End", list.hold("input"));
+    list.press("PageDown", words);
+    list.press("ArrowDown", handled);
+    list.press(" ", list.viewport, { shiftKey: true });
+    list.press("End", list.viewport, { ctrlKey: true });
+    list.press("ArrowDown", list.viewport, { altKey: true });
+    list.wheel(10, words);
+    list.wheel(10, list.viewport, { ctrlKey: true });
+    const kept = list.room;
+    list.press("ArrowDown", list.hold("button"));
+
+    expect([kept, list.room]).toEqual(["", "60px"]);
+  });
+
+  it("gives the room for a key the list itself handles, and for a wheel turn over a row", () => {
+    start();
+    list.viewport.addEventListener("keydown", t => t.preventDefault());
+    room.want(60, false);
+    list.press("PageDown");
+    const pressed = list.room;
+    room.want(80, false);
+    list.wheel(10, list.hold("p"));
+
+    expect([pressed, list.room]).toEqual(["60px", "80px"]);
+  });
+
   it("gives the room with the next growth of a whole pixel, and with none of what stands above the first row in view", async () => {
     start();
     room.want(60, false);
