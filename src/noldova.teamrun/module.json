@@ -21,6 +21,7 @@
       "teamrun.messageChangesPage", "teamrun.messagePlanPage", "teamrun.messageSubAgentsPage", "teamrun.messageSummary", "teamrun.messageDetails", "teamrun.messageSend", "teamrun.messageCancel", "teamrun.messageSteer", "teamrun.messageApprovePlan", "teamrun.messageCommandMove",
       "teamrun.chatCancel", "teamrun.runningRepliesStop", "teamrun.reminderList", "teamrun.reminderCancel", "teamrun.approvalList", "teamrun.approvalListPending", "teamrun.approvalContentRead", "teamrun.approvalDecide", "teamrun.planUsageList",
       "teamrun.planUsageRead", "teamrun.usageResetUse", "teamrun.teammateUsageList", "teamrun.teammateChatSettingsList", "teamrun.chatReplySettingsList", "teamrun.runningSettingsRead", "teamrun.teammateLastReplyList", "teamrun.backgroundTaskList", "teamrun.backgroundTaskStop", "teamrun.chatFind", "teamrun.chatWrittenFolders", "teamrun.createdPullRequestList", "teamrun.pushedRepositoryList", "teamrun.pullRequestsMatch", "teamrun.teammatePullRequestList", "teamrun.messageSearch", "teamrun.subAgentStart", "teamrun.subAgentStop", "teamrun.subAgentWait", "teamrun.commandStart", "teamrun.personFlagList", "teamrun.personAnswer", "teamrun.personFlagAdd", "teamrun.personFlagRemove", "teamrun.personFlagDone",
+      "teamrun.notPutBackList", "teamrun.notPutBackDone",
       "teamrun.backgroundTaskClearFinished", "teamrun.planClearFinished", "teamrun.backgroundTaskRead", "teamrun.windowFocused", "teamrun.windowClosed", "teamrun.windowReload",
       "teamrun.panelAnswered", "teamrun.providerOwnMcpServerList", "teamrun.sharedMcpServerList", "teamrun.sharedMcpServerCreate", "teamrun.sharedMcpServerUpdate",
       "teamrun.sharedMcpServerDelete", "teamrun.sharedMcpProviderSet", "teamrun.sharedMcpTeammateSet", "teamrun.sharedMcpSecretSet",
@@ -41,7 +42,8 @@
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.remindersChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.messagesMoved", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
-      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged"
+      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged",
+      "teamrun.notPutBackChanged"
     ],
     "commands": [
       "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",

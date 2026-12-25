@@ -181,6 +181,10 @@ When TeamRun can't be sure a reply listed every file it changed, the whole folde
 That also undoes your own edits since that reply, so the rewind dialog says so under the box before you choose **Rewind**.
 
 When TeamRun can't restore the files, the rewind says why, such as another program having changed them, or the chat having moved to another folder since.
+If another program changes a file while TeamRun puts it back, no version is lost.
+The one that can't go to its place goes into a new folder in the project, "Files not put back".
+A line above the message box then says so in every chat of the project, until you choose **Done** in one of them or the folder is gone.
+Click the folder's name to see it on your computer; the names of the files show while you point at the line.
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
 

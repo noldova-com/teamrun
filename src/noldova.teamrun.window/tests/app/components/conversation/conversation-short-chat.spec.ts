@@ -9,7 +9,7 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, MethodName, NotPutBackList, NotPutBackNotice } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -86,6 +86,19 @@ describe("ConversationComponent's height", () => {
 
     ShortChat.expectSendInside(element());
     expect([element().querySelector(".elsewhere-more"), scrolls(".elsewhere")]).toEqual([null, true]);
+  });
+
+  it("keeps them there with the lines of many folders a restore couldn't put files back in, and scrolls those", async () => {
+    const notices = Array.from({ length: 12 }, (_, t) => `Files not put back ${t + 2}`)
+      .map(t => new NotPutBackNotice("p1", `/work/trail-site/${t}`, t, ["menu.html"]));
+    context.answer(MethodName.NotPutBackList, () => new NotPutBackList(notices).toJson());
+    await show(smallestWindow);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-not-put-back .row")).toHaveLength(notices.length));
+    await fixture.whenStable();
+    const lines = Required.of(element().querySelector("nol-teamrun-not-put-back .flags"));
+
+    ShortChat.expectSendInside(element());
+    expect([lines.scrollHeight > lines.clientHeight, lines.clientHeight > 0]).toEqual([true, true]);
   });
 
   it("gives an open list its eight and a half lines where the chat has room", async () => {

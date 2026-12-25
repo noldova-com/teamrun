@@ -122,6 +122,8 @@ import {
   MethodName,
   PanelAnsweredParams,
   PersonAnswerParams,
+  NotPutBackDoneParams,
+  NotPutBackList,
   PersonFlagAddParams,
   PersonFlagIdParams,
   PersonFlagList,
@@ -180,6 +182,7 @@ import type { IScratchRulesService } from "../../interfaces/i-scratch-rules.serv
 import type { IUnusedFilesService } from "../../interfaces/i-unused-files.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import type { INotPutBackService } from "../../interfaces/i-not-put-back.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
@@ -233,6 +236,7 @@ export class RequestDispatcher {
   private readonly scratch: IChatScratchService | null;
   private readonly scratchRules: IScratchRulesService | null;
   private readonly unusedFiles: IUnusedFilesService | null;
+  private readonly notPutBack: INotPutBackService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -261,7 +265,8 @@ export class RequestDispatcher {
     branchPushes: IBranchPushesService | null = null,
     scratch: IChatScratchService | null = null,
     scratchRules: IScratchRulesService | null = null,
-    unusedFiles: IUnusedFilesService | null = null) {
+    unusedFiles: IUnusedFilesService | null = null,
+    notPutBack: INotPutBackService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -270,6 +275,7 @@ export class RequestDispatcher {
     this.scratch = scratch;
     this.scratchRules = scratchRules;
     this.unusedFiles = unusedFiles;
+    this.notPutBack = notPutBack;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -856,6 +862,11 @@ export class RequestDispatcher {
       }
       case MethodName.PersonFlagDone:
         await RequestDispatcher.require(this.personFlags, method).endAsync(PersonFlagIdParams.fromJson(payload));
+        return null;
+      case MethodName.NotPutBackList:
+        return new NotPutBackList(await RequestDispatcher.require(this.notPutBack, method).listAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.NotPutBackDone:
+        await RequestDispatcher.require(this.notPutBack, method).endAsync(NotPutBackDoneParams.fromJson(payload));
         return null;
       case MethodName.CommandStart:
         return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload), signal)).toJson();

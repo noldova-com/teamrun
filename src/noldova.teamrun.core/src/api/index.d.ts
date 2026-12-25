@@ -58,6 +58,9 @@ import type {
   UnusedCheckpointsDeleteParams,
   UnusedCheckpointsDeleteResult,
   UnusedCheckpointsFinishParams,
+  FilesNotPutBack,
+  NotPutBackDoneParams,
+  NotPutBackNotice,
   UnusedCheckpointsFinishResult,
   UnusedFiles,
   UnusedFilesCleanParams,
@@ -5158,6 +5161,18 @@ export declare class Resources {
   public static readonly deleteMessagePersonFlags: string;
   /** Forgets a deleted chat's flags. */
   public static readonly deleteChatPersonFlags: string;
+  /** The id of {@link NotPutBackMigration}. */
+  public static readonly notPutBackMigrationId: string;
+  /** The table of the folders with files a restore couldn't put back. */
+  public static readonly notPutBackTable: string;
+  /** Keeps such a folder, or what is in it now. */
+  public static readonly saveNotPutBack: string;
+  /** Reads an identity's folders, the oldest first. */
+  public static readonly selectNotPutBack: string;
+  /** Removes one folder. */
+  public static readonly deleteNotPutBack: string;
+  /** Removes all of an identity's folders. */
+  public static readonly deleteAllNotPutBack: string;
   /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
@@ -13410,6 +13425,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly personFlags: PersonFlagStore;
   /**
+   * The folders with files a restore couldn't put back that the person hasn't said Done to.
+   */
+  public readonly notPutBack: NotPutBackStore;
+  /**
    * The pushes teammates made and their pull requests.
    */
   public readonly branchPushes: BranchPushStore;
@@ -18774,7 +18793,8 @@ export declare class RequestDispatcher {
     branchPushes?: IBranchPushesService | null,
     scratch?: IChatScratchService | null,
     scratchRules?: IScratchRulesService | null,
-    unusedFiles?: IUnusedFilesService | null);
+    unusedFiles?: IUnusedFilesService | null,
+    notPutBack?: INotPutBackService | null);
 
   /**
    * Answers one request; never throws.
@@ -21091,6 +21111,63 @@ export declare class PersonFlagsMigration extends SqlMigration {
 }
 
 /**
+ * Creates the `notPutBack` table: each folder a restore made for files it couldn't put back, by the restored folder's identity and its name.
+ */
+export declare class NotPutBackMigration extends SqlMigration {
+  /**
+   * Uses the fixed migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** A folder with files a restore couldn't put back, which the person has seen. */
+export declare class SeenFolder {
+  /** The folder's name and the files that were in it. */
+  public readonly files: FilesNotPutBack;
+  /** The folder's full path. */
+  public readonly path: string;
+  /** What `FolderMarks` gave for it then, or empty when that wasn't known. */
+  public readonly mark: string;
+  public constructor(files: FilesNotPutBack, path: string, mark: string);
+}
+
+/**
+ * Tells whether a folder is there, and the same one as before, by its file id and the time it was made. A folder that doesn't answer within
+ * `Resources.folderCheckDeadline`, as on a disconnected drive, isn't read again until that read ends.
+ */
+export declare class FolderMarks {
+  /**
+   * @param statAsync Reads a folder's file id and time; the system's own unless another is given.
+   * @param timer The timer the deadline runs on, Node's own unless another is given.
+   */
+  public constructor(statAsync?: (path: string) => Promise<{ readonly ino: bigint; readonly birthtimeNs: bigint }>, timer?: ITimer);
+  /** Gives the folder's mark, `null` when it is gone, or an empty text when that can't be told. */
+  public readAsync(path: string): Promise<string | null>;
+}
+
+/**
+ * Reads and writes the `notPutBack` table.
+ */
+export declare class NotPutBackStore {
+  public constructor(context: DatabaseContext);
+  /** Lists an identity's folders the person hasn't seen, the oldest first. */
+  public listAsync(identity: string): Promise<readonly FilesNotPutBack[]>;
+  /** Lists those the person has seen. */
+  public listSeenAsync(identity: string): Promise<readonly SeenFolder[]>;
+  /** Keeps folders as not seen; one with the same name gets the files it has now. */
+  public keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
+  /** Marks a folder as seen, or does nothing when it isn't kept. `mark` is what `FolderMarks` gave for it, or empty when that isn't known. */
+  public seeAsync(identity: string, folder: string, path: string, mark: string): Promise<void>;
+  /** Removes all of an identity's folders. */
+  public removeAllAsync(identity: string, transaction?: SqlTransaction): Promise<void>;
+}
+
+/**
  * Reads and writes the `personFlags` table. The lists are in the order the flags were raised.
  */
 export declare class PersonFlagStore {
@@ -21861,6 +21938,32 @@ export declare class OwedPushes {
   public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer?: ITimer);
   /** Runs until the signal stops it. */
   public runAsync(signal: AbortSignal): Promise<void>;
+}
+
+/** The folders a restore made for files it couldn't put back, which a chat of the restored folder names until the person says Done. */
+export interface INotPutBackService {
+  /**
+   * Lists those in the folder the chat works in, the oldest first, without one the person has seen or that is gone; one that can't be read in time
+   * stays. There are none for a chat or project that is gone.
+   */
+  listAsync(params: ChatIdParams): Promise<readonly NotPutBackNotice[]>;
+  /**
+   * Keeps the folders the checkpoints module names for an identity; one named again is kept once. One the person has seen
+   * comes back only with files added, or when another folder has its name now. It leaves out an identity TeamRun doesn't give, as another
+   * module's folder has.
+   */
+  keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
+  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more. */
+  endAsync(params: NotPutBackDoneParams): Promise<void>;
+}
+
+/** Keeps the folders in the `notPutBack` table and publishes `NotPutBackChanged` after each change. */
+export declare class NotPutBackService implements INotPutBackService {
+  public constructor(context: DatabaseContext, chats: IChatsService, projects: IProjectsService, organization: OrganizationService, events: IEventSink,
+    marks?: FolderMarks);
+  public listAsync(params: ChatIdParams): Promise<readonly NotPutBackNotice[]>;
+  public keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
+  public endAsync(params: NotPutBackDoneParams): Promise<void>;
 }
 
 /** The teammates' flags for the person: something to decide or look at that can wait. */

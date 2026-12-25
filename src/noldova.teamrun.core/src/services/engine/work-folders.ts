@@ -17,16 +17,15 @@ import { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { OrganizationService } from "../organization/organization.service.js";
-import type { EngineServices } from "./engine-services.js";
 
 export class WorkFolders {
   private readonly context: DatabaseContext;
   private readonly projects: IProjectsService;
   private readonly organization: OrganizationService;
 
-  public constructor(services: EngineServices, organization: OrganizationService) {
-    this.context = services.context;
-    this.projects = services.projects;
+  public constructor(context: DatabaseContext, projects: IProjectsService, organization: OrganizationService) {
+    this.context = context;
+    this.projects = projects;
     this.organization = organization;
   }
 

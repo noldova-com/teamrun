@@ -32,6 +32,7 @@ import {
   ProvidersService,
   ProviderKindRegistry,
   ProviderKindsService,
+  NotPutBackService,
   PersonFlagsService,
   BranchPushesService,
   ReadingPositionsService,
@@ -113,6 +114,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly dispatcher: RequestDispatcher;
   public readonly readingPositions: ReadingPositionsService;
   public readonly personFlags: PersonFlagsService;
+  public readonly notPutBack: NotPutBackService;
   public readonly environment: Record<string, string> = {};
   public readonly secrets: FakeSharedMcpSecrets = new FakeSharedMcpSecrets();
   public readonly signIns: FakeSharedMcpSignIn = new FakeSharedMcpSignIn();
@@ -166,6 +168,7 @@ export class CoreHost implements AsyncDisposable {
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);
     this.personFlags = new PersonFlagsService(this.context, this.events);
+    this.notPutBack = new NotPutBackService(this.context, this.chats, this.projects, this.organization, this.events);
     this.windows = new WindowsService(this.events, this.chats, 50);
     this.computerUseGrants = new ComputerUseGrantsService(this.rememberedGrants, this.chats, this.teammates, this.appDescriptions,
       new ComputerUseGrantTimings(1_000, 60_000), this.timer);
@@ -184,7 +187,7 @@ export class CoreHost implements AsyncDisposable {
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
-      new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules, this.unusedFiles);
+      new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules, this.unusedFiles, this.notPutBack);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,

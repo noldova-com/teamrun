@@ -14,7 +14,7 @@
   min-height: 0;
 }
 
-:host(:not(:has(> .composer > .nol-teamrun-composer > nol-teamrun-person-flags > *)):has(> .composer > .nol-teamrun-composer > nol-teamrun-waiting-messages > .nol-teamrun-waiting:first-child)) {
+:host(:not(:has(> .composer > .nol-teamrun-composer > :is(nol-teamrun-person-flags, nol-teamrun-not-put-back) > *)):has(> .composer > .nol-teamrun-composer > nol-teamrun-waiting-messages > .nol-teamrun-waiting:first-child)) {
   --nol-teamrun-before-bubble: 1;
 }
 

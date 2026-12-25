@@ -21,6 +21,8 @@ import {
   MessageDelivery,
   MessageStatus,
   MethodName,
+  NotPutBackList,
+  NotPutBackNotice,
   type WaitingMessage,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
@@ -129,6 +131,20 @@ describe("ConversationComponent's Jump to latest", () => {
 
     await wait(Waiting.waiting("w1", "Then look at the bridge."));
     await expectAt(place);
+  });
+
+  it("leaves the space above a folder of files a restore couldn't put back once a message waits under its line", async () => {
+    const folder = "Files not put back";
+    const notice = new NotPutBackNotice("p1", `/work/trail-site/${folder}`, folder, ["menu.html"]);
+    context.answer(MethodName.NotPutBackList, () => new NotPutBackList([notice]).toJson());
+    await showAsync();
+    await Wait.until(() => expect(boxOf("nol-teamrun-not-put-back").height).toBeGreaterThan(0));
+    const above = (): number => boxOf("nol-teamrun-not-put-back").top - boxOf(".nol-teamrun-composer").top;
+    const space = above();
+    await wait(Waiting.waiting("w1", "Then look at the bridge."));
+
+    expect(space).toBeGreaterThan(0);
+    expect(Math.abs(above() - space)).toBeLessThan(1);
   });
 
   it.each([

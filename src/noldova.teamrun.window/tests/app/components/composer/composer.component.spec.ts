@@ -50,6 +50,8 @@ import {
   MessageSendResult,
   MessageStatus,
   MethodName,
+  NotPutBackList,
+  NotPutBackNotice,
   ObservedSettings,
   PanelAnsweredParams,
   PanelName,
@@ -2184,6 +2186,28 @@ describe("ComposerComponent", () => {
       const text = `> ${branch.line}\n\n@Alice\n\nFrom main.`;
       await Wait.until(() => expect(answering()).toEqual(["f1", ""]));
       expect([quoted, again, sent()[0]?.text, line(), done()]).toEqual([[text, true], text, text, branch.line, []]);
+    });
+
+    it("has the folder of files a restore couldn't put back follow its flags like the next one, with the gap only below the last line", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const notices = ["Files not put back", "Files not put back 2"].map(t => new NotPutBackNotice("p1", `/work/trail-site/${t}`, t, ["menu.html"]));
+      context.answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson());
+      await prepare();
+      await render();
+      const boxOf = (selector: string): DOMRect => Required.of(root().querySelector(selector)).getBoundingClientRect();
+      const card = ".nol-teamrun-composer-card";
+      const alone = boxOf(card).top - boxOf("nol-teamrun-person-flags .row").bottom;
+
+      context.answer(MethodName.NotPutBackList, () => new NotPutBackList(notices).toJson());
+      context.emit(EventName.NotPutBackChanged, null);
+      await Wait.until(() => expect(root().querySelectorAll("nol-teamrun-not-put-back .row")).toHaveLength(2));
+      await fixture.whenStable();
+
+      const rows = [...root().querySelectorAll("nol-teamrun-person-flags .row, nol-teamrun-not-put-back .row")].map(t => t.getBoundingClientRect());
+      const gaps = rows.slice(1).map((t, index) => Math.round(t.top - Required.of(rows[index]).bottom));
+      expect([gaps, alone > 0]).toEqual([[0, 0], true]);
+      AppearanceFixture.expectPixels(boxOf(card).top - Required.of(rows.at(-1)).bottom, alone);
     });
 
     it("clears the box when Enter comes before the window has redrawn it with the flag's quote", async () => {

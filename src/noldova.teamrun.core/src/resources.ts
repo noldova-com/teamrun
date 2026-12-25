@@ -495,6 +495,17 @@ export class Resources {
   public static readonly deletePersonFlag: string = "DELETE FROM personFlags WHERE id = ?";
   public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
+  public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
+  public static readonly notPutBackTable: string = "notPutBack";
+  public static readonly saveNotPutBack: string =
+    "INSERT INTO notPutBack (identity, folder, json, seenPath, seenMark) VALUES (?, ?, ?, '', '') "
+    + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, seenPath = '', seenMark = ''";
+  public static readonly selectNotPutBack: string = "SELECT json FROM notPutBack WHERE identity = ? AND seenPath = '' ORDER BY rowid";
+  public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
+  public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ?";
+  public static readonly seenMarkColumn: string = "seenMark";
+  public static readonly seenPathColumn: string = "seenPath";
+  public static readonly deleteAllNotPutBack: string = "DELETE FROM notPutBack WHERE identity = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
   public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
   public static readonly instructionEditsTable: string = "instructionEdits";

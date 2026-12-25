@@ -15,7 +15,7 @@ import { delimiter, dirname, join, relative, sep } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { FolderReference, ListRequest } from "@noldova/checkpoints.protocol";
+import { FilesNotPutBack, FilesNotPutBackEvent, FolderReference, ListRequest } from "@noldova/checkpoints.protocol";
 import { AppsService, RuntimePart as ComputerUseRuntimePart } from "@noldova/computer-use.runtime";
 import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import {
@@ -200,6 +200,7 @@ import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
 import { RefusingServer } from "../fixtures/refusing-server.fixture.js";
 import { ReportingAdapter } from "../fixtures/reporting-adapter.fixture.js";
+import { SampleCheckpoints } from "../fixtures/sample-checkpoints.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 import { UnpausedTimer } from "../fixtures/unpaused-timer.fixture.js";
 
@@ -233,6 +234,28 @@ export class RuntimePartTests {
     risk: ToolRisk.High,
     options: [PermissionOption.AllowOnce, PermissionOption.Deny]
   };
+
+  @TestMethod
+  public async namesInAChatTheFolderOfFilesARestoreCouldNotPutBackUntilThePartStops(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    const checkpoints = new SampleCheckpoints();
+    const context = new RecordingPartContext(directory.path, database, directory.path, new Map([["checkpoints.service", checkpoints]]));
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Trail site" }));
+    mkdirSync(join(directory.path, "Files not put back"));
+
+    await Promise.all([...checkpoints.listeners].map(t => t(new FilesNotPutBackEvent(project.id, [new FilesNotPutBack("Files not put back", ["menu.html"])]))));
+    const listed = await RuntimePartTests.callAsync(context, "teamrun.notPutBackList", { chatId: chat.id });
+    await part.deactivateAsync();
+
+    Assert.areEqual(JSON.stringify({ notices: [{ identity: project.id, path: join(directory.path, "Files not put back"),
+      folder: "Files not put back", paths: ["menu.html"] }] }),
+      JSON.stringify(listed));
+    Assert.areEqual(0, checkpoints.listeners.size);
+  }
 
   @TestMethod
   public async savesInTheBackgroundAndStartsWithALogLineWhenThatCannotStart(): Promise<void> {

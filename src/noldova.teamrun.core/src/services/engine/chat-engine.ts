@@ -444,7 +444,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       readTurnLimit, t => this.urgentSends.isOnItsWay(t));
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
-    this.workFolders = new WorkFolders(services, this.organization);
+    this.workFolders = new WorkFolders(context, projects, this.organization);
     this.replyPictures = new ReplyPictures(this.messages, async t => this.writtenImagePlacesOfAsync(await this.requireChatAsync(t)),
       (message, path, places) => this.writtenImageFoldersOf(message, path, places), this.projects, this.log);
     this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction),

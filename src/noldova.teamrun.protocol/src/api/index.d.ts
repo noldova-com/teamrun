@@ -1502,6 +1502,16 @@ export declare enum MethodName {
    */
   PersonFlagDone = "PersonFlagDone",
   /**
+   * Lists the folders with files a restore couldn't put back in the folder the chat works in, the oldest first: those the person hasn't
+   * said Done to and that are still there. Parameters: `ChatIdParams`. Result: `NotPutBackList`.
+   */
+  NotPutBackList = "NotPutBackList",
+  /**
+   * The person has seen where the files are, so no chat of that folder shows it any more. Publishes `NotPutBackChanged`. Parameters:
+   * `NotPutBackDoneParams`. Result: `null`, also when it isn't listed any more.
+   */
+  NotPutBackDone = "NotPutBackDone",
+  /**
    * A TeamRun window was focused, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
@@ -1875,6 +1885,11 @@ export declare enum EventName {
    * chat's open flags, the oldest first.
    */
   PersonFlagsChanged = "PersonFlagsChanged",
+  /**
+   * A restore made a folder for files it couldn't put back, or the person said Done to one. Payload: `null`; `NotPutBackList` gives a
+   * chat's.
+   */
+  NotPutBackChanged = "NotPutBackChanged",
   /**
    * An organization changed: it was created, renamed or given another folder, a department was created, renamed, moved or deleted,
    * a leader was set or cleared, a teammate changed department, or a deleted teammate left its department. Payload: `Organization`,
@@ -12789,6 +12804,142 @@ export declare class UnusedCheckpointsFinishResult {
   /**
    * Renders the result as JSON.
    * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now. The person hasn't said Done yet.
+ *
+ * @remarks
+ * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackNotice {
+  /**
+   * What the restored folder's checkpoints are kept under.
+   */
+  public readonly identity: string;
+
+  /**
+   * The full path of the folder made for the files.
+   */
+  public readonly path: string;
+
+  /**
+   * That folder's path relative to the restored one.
+   */
+  public readonly folder: string;
+
+  /**
+   * The files in it, relative to it; none when it couldn't be listed.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * Initializes the notice.
+   * @param identity What the restored folder's checkpoints are kept under.
+   * @param path The full path of the folder made for the files.
+   * @param folder That folder's path relative to the restored one.
+   * @param paths The files in it, relative to it.
+   * @throws ArgumentException when `identity`, `path` or `folder` is blank.
+   */
+  public constructor(identity: string, path: string, folder: string, paths: readonly string[]);
+
+  /**
+   * Reads the notice from a JSON reader.
+   * @param reader The reader, at the notice's object.
+   * @returns The notice.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): NotPutBackNotice;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back in the chat's folder.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackList {
+  /**
+   * The folders, the oldest first.
+   */
+  public readonly notices: readonly NotPutBackNotice[];
+
+  /**
+   * Initializes the value.
+   * @param notices The folders, possibly none.
+   */
+  public constructor(notices: readonly NotPutBackNotice[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): NotPutBackList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `NotPutBackDone`: the folder the person has seen.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackDoneParams {
+  /**
+   * What the restored folder's checkpoints are kept under.
+   */
+  public readonly identity: string;
+
+  /**
+   * The folder made for the files, relative to the restored one.
+   */
+  public readonly folder: string;
+
+  /**
+   * That folder's full path.
+   */
+  public readonly path: string;
+
+  /**
+   * Initializes the value.
+   * @param identity What the restored folder's checkpoints are kept under.
+   * @param folder The folder made for the files, relative to the restored one.
+   * @param path That folder's full path.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(identity: string, folder: string, path: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): NotPutBackDoneParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
    */
   public toJson(): JsonObject;
 }
