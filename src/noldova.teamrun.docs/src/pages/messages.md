@@ -181,6 +181,7 @@ The person's own messages, and the replies written in this chat, always show in 
 For a long message, you may see a preview and **Loading the rest…** underneath it.
 If loading fails, TeamRun shows how many characters you can read.
 Choose **Retry** beside that count to load the rest of that part.
+A long file change, a long thought and the text of what woke a teammate show the same line.
 
 ![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 

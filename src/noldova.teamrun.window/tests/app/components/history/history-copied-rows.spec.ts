@@ -16,6 +16,7 @@ import { Resources } from "../../../../src/resources";
 import { AnsweredRequests } from "../../../fixtures/answered-requests.fixture";
 import { CopiedRows } from "../../../fixtures/copied-rows.fixture";
 import { CutPartCase } from "../../../fixtures/cut-part-case.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -369,10 +370,10 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     new CutPartCase("what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5), true),
     new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)),
     new CutPartCase("another chat's message on a line", line, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5), true),
-    new CutPartCase("a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5)),
+    new CutPartCase("a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5), true),
     new CutPartCase("a step's output on a line", line, () => joined().replyWith(steps, 1).cut(2, "text").own("Then?", 5)),
     new CutPartCase("a message sent on a line", line, () => joined().replyWith(LineSteps.longSent, 1).cut(0, "payload", "servedInput", "text").own("Then?", 5), true),
-    new CutPartCase("a file's change on a line", line, () => joined().shortened([changed(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
+    new CutPartCase("a file's change on a line", line, () => joined().shortened([changed(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5), true),
     new CutPartCase("a thought alone on a line", line, () => joined().replyWith(steps.slice(0, 1), 1).cut(0, "text").own("Then?", 5), true),
     new CutPartCase("a text among the steps of a reply on a line", line, () => joined().awaits("m1").put(1, "m0", [said(0, LineSteps.long), said(1)], MessageStatus.Completed, 1).cut(0, "text").own("Then?", 5), true),
     new CutPartCase("what a sub-agent that woke a reply on a line brought", line, () => joined().taskEnded("agent", 2, "m0", []).cut(0, "payload", "wakeTask", "text").own("Then?", 5), true),
@@ -426,6 +427,27 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     expect(refused).toHaveLength(1);
     await expectWholeAsync();
     expect(feed.all(".work-body .clipped-note")).toEqual([]);
+  });
+
+  it("says under a file opened on a line that its reply's earlier steps couldn't be read, and shows and gives its change after Retry", async () => {
+    feed = joined().shortened([changed(1)], 1, [fileChange]).leaveOutSteps().own("Then?", 5);
+    feed.context.fail(MethodName.MessageDetailsPage, "The runtime is busy.");
+    await feed.openAsync();
+    await openAllAsync();
+    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    const note = feed.shownTexts(".work-body .clipped-note .nol-teamrun-note-line-text");
+    const refused = await missingAsync();
+    const read = new DeferredResponse();
+    feed.context.answer(MethodName.MessageDetailsPage, () => read.promise);
+    await feed.clickAsync(".work-body .clipped-retry");
+    const reading = feed.shownTexts(".work-body .clipped-note");
+    read.resolve(null);
+    await Wait.until(() => expect(feed.all(".work-body .clipped-note")).toEqual([]));
+    await feed.view.settleAsync();
+
+    expect([note, refused.length, reading]).toEqual([[Resources.clippedDiffsNote], 1, [Resources.loadingRestLabel]]);
+    expect(feed.all(".work-body .diff > div").map(t => t.textContent)).toEqual(["@@ -1 +1 @@", "-Old", "+New"]);
+    expect(await missingAsync()).toEqual([]);
   });
 
   it("counts the words it shows, not another cut part of the same step", async () => {

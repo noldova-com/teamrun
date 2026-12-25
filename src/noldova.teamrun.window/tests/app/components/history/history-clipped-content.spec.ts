@@ -27,6 +27,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const whole = paragraphs.join("\n\n");
   const cutText = new MessageDetail(0, DetailKind.Text, paragraphs.slice(0, 3).join("\n\n"), null, SampleData.timestamp, null,
     [new ContentClip(ContentClip.pathOf(["text"]), whole.length)]);
+  const thought = new MessageDetail(0, DetailKind.Reasoning, cutText.text, null, SampleData.timestamp, null, cutText.clips);
   const picture = ImagePixels.png(48, 32, "teal");
   const diff = "@@ -1,1 +1,2 @@\n-a\n+b\n+c\n";
   const output = new MessageDetail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp, null,
@@ -39,6 +40,7 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
   const cases: readonly (readonly [string, ClippedCase])[] = [
     ["a long message", new ClippedCase(cutText, whole, [], ".clipped-note", ".clipped-retry", "[data-message-id=m17] .nol-markdown-view",
       "Paragraph 39 of the answer.")],
+    ["a thought", new ClippedCase(thought, whole, [".run-toggle"], ".clipped-note", ".clipped-retry", ".opened-thought", "Paragraph 39 of the answer.")],
     ["a tool's output", new ClippedCase(output, "> ls\nfile.txt\nmore.txt", [".run-toggle"], ".nol-tool-call-loading",
       ".nol-tool-call-load-failed button", ".nol-tool-call-output", "more.txt")],
     ["a picture", new ClippedCase(drawn, picture, [], ".clipped-note", ".clipped-retry", ".nol-teamrun-image-preview", Resources.generatedImageName)],
