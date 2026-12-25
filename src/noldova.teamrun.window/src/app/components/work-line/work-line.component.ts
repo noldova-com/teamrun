@@ -103,6 +103,7 @@ export class WorkLineComponent implements ICopiedLine {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
   protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
+  protected readonly idle: ToolCallOutputState = ToolCallOutputState.Idle;
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly steer: MessageDelivery.Steer = MessageDelivery.Steer;
@@ -374,8 +375,11 @@ export class WorkLineComponent implements ICopiedLine {
   }
 
   private hasCutFile(entry: WorkEntry): boolean {
-    const { message } = entry;
-    return this.expansionOf(entry).openOf(entry.files).some(t => message.hasEarlierDetails || this.clipped.changesLeftOf(message, t.path).length > 0);
+    return entry.message.hasEarlierDetails && this.expansionOf(entry).openOf(entry.files).length > 0 || this.cutChangesIn(entry).length > 0;
+  }
+
+  private cutChangesIn(entry: WorkEntry): readonly number[] {
+    return this.expansionOf(entry).openOf(entry.files).flatMap(t => this.clipped.changesLeftOf(entry.message, t.path));
   }
 
   private revealFlashed(): void {
@@ -476,6 +480,23 @@ export class WorkLineComponent implements ICopiedLine {
 
   protected retryClip(entry: WorkEntry, clip: ClippedNote): void {
     void this.clipped.loadAsync(entry.message, [clip.sequence]);
+  }
+
+  protected filesStateOf(loaded: WorkEntry): ToolCallOutputState {
+    if (!this.hasCutFile(loaded))
+      return ToolCallOutputState.Idle;
+    const { message } = loaded;
+    const state = this.clipped.stateOf(message.id, this.cutChangesIn(loaded));
+    const isUnread = message.hasEarlierDetails && this.store.hasUnreadRest(message.id);
+    const isReading = state === ToolCallOutputState.Loading || message.hasEarlierDetails && !isUnread;
+    return !isReading && (isUnread || state === ToolCallOutputState.Failed) ? ToolCallOutputState.Failed : ToolCallOutputState.Loading;
+  }
+
+  protected retryFiles(loaded: WorkEntry): void {
+    const { message } = loaded;
+    void this.clipped.loadAsync(message, this.cutChangesIn(loaded));
+    if (message.hasEarlierDetails)
+      this.store.retryRest(message);
   }
 
   protected isEntryOpen(entry: WorkEntry): boolean {
