@@ -772,6 +772,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A split word is still one line to the line clamp, so the lines' height is limited to four too, and a word of more lines is cut there like any other text.
   The row compares the words' width and height with the room they have when it is drawn, when its width changes and again when **Allow** is pressed, so text that grew since sends nothing.
   The request a person opens on a waiting line is in the chat's `SourceChoices`, by the line's message id, from the click until the request closes, so it holds when the row leaves the history and comes back.
+  A chat's own open request whose card is out of sight has the same line above the message box (`nol-teamrun-request-out-of-sight`), for the oldest one by its time, with how many more wait.
+  `RequestSightService` watches each request's card in the list's viewport with one `IntersectionObserver`, and a new request is judged only after a look at the list, so a card in view never flashes the row.
+  While a chat opens, a request more than `requestFarRows` rows from the place it opens at counts as out of sight, so the row is there in the first frame.
+  The row lies over the list's end, and the list gets shorter by the row's height (`RequestRoom`) only when that moves nothing in view: while the chat opens, while the reader isn't at its end, when they scroll down, or with the next text.
+  Until then the row covers the last lines, and the place a row leaves stays empty until new text or the reader's scrolling uses it.
+  The opened request stands above its line there, so the pressed line stays where it is.
   Once a request to send keys to a terminal has ended, its line and its card start with **Keys hidden** and name the terminal (`HiddenKeys`).
   Terminal's own request carries the name; for a provider's, which has only the terminal's id, the window takes the latest name from that chat's steps: those of its running replies and every message page it reads, kept once the reply ends or the chat closes (`ChatStoreService.terminalNameOf`).
   When it knows none, it reads the page of messages up to the reply that asked, once (`readTerminalNames`), and says "a terminal" when no step there names it.
