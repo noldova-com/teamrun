@@ -12,14 +12,15 @@ import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, SignInCheck, TeammateCommand, TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, ChatResponderParams, type ChatStoppedReply, CommandStartParams, DefaultTeammate,
+import { AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatResponder, ChatResponderParams, type ChatStoppedReply, CommandStartParams, DefaultTeammate,
   DefaultTeammateSetParams, DetailKind, ErrorCode, EventName, Harness, MentionToken, Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, Provenance, ProviderCreateParams,
+  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, PersonFlag, Provenance, ProviderCreateParams,
   ProviderEnabledParams, ProviderIdParams,
   RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
@@ -1310,6 +1311,135 @@ export class SendPlannerTests {
     Assert.areEqual("When you're done, hand your change to @Reviewer.:", messages.filter(t => t.author === MessageAuthor.User)
       .map(t => `${t.details[0]?.text}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
     Assert.isFalse(messages.some(t => t.teammateId === reviewer.id));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsOnlyAnOrganizationChatsTeammateForAMessageFromAnotherChatThatAddressesOthers(fromDefault: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const lead = await SendPlannerTests.placedTeammateAsync(host, "Alice");
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const first = await host.createChatAsync(await host.openProjectAsync());
+    const target = await SendPlannerTests.organizationChatAsync(host, builder);
+    const asked: string[] = [];
+    const sent: MessageSendResult[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length !== 1)
+        return;
+      const params = SendPlannerTests.from(host, target.id, "@Reviewer please check the login fix.", [reviewer]);
+      asked.push(String((await host.engine.describeSendAsync(params))?.starts));
+      sent.push(await host.engine.sendAsync(params));
+    };
+
+    await host.engine.sendAsync(fromDefault
+      ? new MessageSendParams(first.id, "Ask for a check", new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id)
+      : new MessageSendParams(first.id, "@Alice ask for a check", null, null, [], [lead.id]));
+    await host.engine.waitForIdle();
+    const result = Listed.at(sent, 0);
+    const replies = (await SendPlannerTests.chatAsync(host, target.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual("Builder", asked.join(","));
+    Assert.areEqual(builder.id, replies.map(t => t.teammateId ?? "default").join(","));
+    Assert.areEqual(reviewer.id, result.sent.mentions.map(t => t.teammateId).join(","));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(target.id, reviewer.id)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsOnlyAnOrganizationChatsTeammateWhoeverThePersonsMessageOrTheCommandLineAsksFor(commandLine: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await host.createChatAsync();
+    host.adapter.modeIds = ["plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    await EarlierOrganizationChat.takeAsync(host, chat, builder, reviewer);
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, builder.id, "plan"));
+    const settings = new RequestedSettings("fake", null, null);
+    const providerId = (await host.providerOfAsync()).id;
+
+    for (const params of [new MessageSendParams(chat.id, "@Reviewer look", null, null, [], [reviewer.id]), new MessageSendParams(chat.id, "Look", null, null, [], [], reviewer.id),
+      new MessageSendParams(chat.id, "Look", settings, providerId)]) {
+      await host.engine.sendAsync(params, undefined, commandLine);
+      await host.engine.waitForIdle();
+    }
+    const replies = (await SendPlannerTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual([builder.id, builder.id, builder.id].join(","), replies.map(t => t.teammateId ?? "default").join(","));
+  }
+
+  @TestMethod
+  public async bringsAnOrganizationChatsTeammateBackForThePersonsMessageOnceItWasTakenOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const chat = await SendPlannerTests.organizationChatAsync(host, builder);
+    await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, builder.id));
+
+    const result = await host.engine.sendAsync(new MessageSendParams(chat.id, "Go on", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(builder.id, result.replies.map(t => t.teammateId).join(","));
+    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(chat.id, builder.id)));
+  }
+
+  @TestMethod
+  public async givesTheAnswerToEveryFlagOfAnEarlierOrganizationChatToItsTeammateAndTakesTheFlagsAway(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await host.createChatAsync();
+    const settings = new RequestedSettings("fake", null, null);
+    const providerId = (await host.providerOfAsync()).id;
+    const asked = await host.engine.sendAsync(new MessageSendParams(chat.id, "Which name?", settings, providerId));
+    await host.engine.waitForIdle();
+    await host.context.database.connection.runInTransactionAsync(async transaction => {
+      for (const flag of [new PersonFlag("f1", chat.id, null, asked.sent.id, 0, "Which name?", asked.sent.createdAt),
+        new PersonFlag("f2", chat.id, reviewer.id, asked.sent.id, 0, "Which name?", asked.sent.createdAt)])
+        await host.context.personFlags.addAsync(flag, transaction);
+    });
+    await EarlierOrganizationChat.takeAsync(host, chat, builder, reviewer);
+
+    const result = await host.engine.sendAsync(new MessageSendParams(chat.id, "The first", settings, providerId, [], [], null, null, false, ["f1", "f2"]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(builder.id, result.replies.map(t => t.teammateId ?? "default").join(","));
+    Assert.areEqual(0, (await host.context.personFlags.ofChatAsync(chat.id)).flags.length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async wakesAnOrganizationChatsTeammateWhenTheWorkOfAnotherThatStartedItThereEarlierEnds(byDefault: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const reviewer = await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
+    const chat = await host.createChatAsync();
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.engine.startCommandAsync(new CommandStartParams(SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment) ?? String.empty,
+          "npm test", "Run the tests"));
+    };
+    await host.engine.sendAsync(byDefault
+      ? new MessageSendParams(chat.id, "Run the tests", new RequestedSettings("fake", null, null, null, "bypass"), (await host.providerOfAsync()).id)
+      : new MessageSendParams(chat.id, "@Reviewer run the tests", null, null, [], [reviewer.id]));
+    host.events.subscribe({ onEvent: () => ChangeSignal.notify() });
+    await host.until("the first reply", async () => (await SendPlannerTests.chatAsync(host, chat.id))
+      .some(t => t.author === MessageAuthor.Provider && t.status === MessageStatus.Completed));
+    await EarlierOrganizationChat.takeAsync(host, chat, builder);
+
+    Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const replies = (await SendPlannerTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual([byDefault ? "default" : reviewer.id, builder.id].join(","), replies.map(t => t.teammateId ?? "default").join(","));
   }
 
   @TestMethod

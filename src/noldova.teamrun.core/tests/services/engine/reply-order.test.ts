@@ -450,7 +450,7 @@ export class ReplyOrderTests {
       new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", requested, providerId), MessageDelivery.Queue));
     if (fromAnEarlierVersion)
       await host.context.database.connection.executeAsync(
-        new SqlQuery("UPDATE waitingMessages SET json = json_set(json, '$.message.responderTeammateId', NULL) WHERE id = ?", [added.id]));
+        new SqlQuery("UPDATE waitingMessages SET json = json_set(json, '$.message.responderTeammateId', NULL, '$.message.mentionedTeammateIds', json('[\"earlier\"]')) WHERE id = ?", [added.id]));
     const stored = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages, 0).message.responderTeammateId;
     await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#last", requested, providerId), MessageDelivery.Queue));
     await chat.goOnAsync();

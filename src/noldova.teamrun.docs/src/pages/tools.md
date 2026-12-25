@@ -59,7 +59,8 @@ Each unit names its leader or says it has none.
 
 A lead uses `teamrun_message_report` to send work to a direct report's Organization chat.
 The tool automatically requests a new turn for the lead with the last text of each reply, so it takes no `wake_when_done` option.
-A message to an Organization chat that names nobody goes to the teammate the chat belongs to, never to the default teammate.
+A message to an Organization chat goes to the teammate the chat belongs to, whomever it names, never to another or to the default teammate.
+No other teammate can be added to such a chat.
 Both `teamrun_send_message` and `teamrun_message_report` take `urgent`, for a message that must stop or correct work that runs now; see [Urgent messages](messages.md#urgent-messages).
 If the report's background task or sub-agent later starts a follow-up reply, the lead can hear back again when that reply ends.
 Each follow-up counts towards **Teammate turns**.

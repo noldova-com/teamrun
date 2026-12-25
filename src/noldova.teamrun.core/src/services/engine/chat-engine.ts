@@ -1691,10 +1691,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return joined;
   }
 
+  private static answererOf(chat: Chat, wake: ChatWake, source: Message | null): string | null {
+    return chat.organizationChat?.teammateId ?? wake.recipientId ?? source?.teammateId ?? null;
+  }
+
   private async findReadyWakeAsync(chatId: string, busy: ReadonlySet<string | null>): Promise<ChatWake | null> {
+    const chat = await this.requireChatAsync(chatId);
     for (const wake of (await this.wakes.listAsync(ChatWakeState.Ready)).filter(t => t.chatId === chatId)) {
       const source = await this.messages.findAsync(wake.sourceMessageId);
-      if (Object.isNull(source) || !busy.has(wake.recipientId ?? source.teammateId))
+      if (Object.isNull(source) || !busy.has(ChatEngine.answererOf(chat, wake, source)))
         return wake;
     }
     return null;
@@ -1726,7 +1731,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (Object.isNull(teammateId) || Object.isNull(name) || Object.isNull(organizationChat))
         return;
       const [managerId] = (await this.organization.listAsync()).filter(t => t.id === organizationChat.organizationId).map(t => t.managerOf(teammateId));
-      if (Object.isNullOrUndefined(managerId) || managerId === organizationChat.teammateId)
+      if (Object.isNullOrUndefined(managerId))
         return;
       const now = new Date().toISOString();
       const text = Resources.formatWaitingOnPerson(name, chat.title, chat.id);
@@ -2450,8 +2455,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           : wake.kind === ChatWakeKind.Reminder ? Resources.reminderNote : wake.kind === ChatWakeKind.Unreached ? Resources.unreachedNote
           : Resources.formatTasksWakeReceived(together.length),
           { source: ProtocolResources.wakeReceivedSource, ...view }, now);
-      const started = startsTurn ? await this.wakeStartOfAsync(chat, source, wake.recipientId ?? source?.teammateId ?? null, message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit, received,
-        transaction)
+      const started = startsTurn ? await this.wakeStartOfAsync(chat, source, ChatEngine.answererOf(chat, wake, source), message, sequence + 1, now, hop, turns, hop > limit || turns > turnLimit,
+        received, transaction)
         : new WakeStart(null, null, false);
       const isAwaited = open.some(t => t.state === ChatWakeState.Waiting && !t.isQuiet && t.chatId !== chat.id && together.some(u => ChatEngine.continues(u, t)));
       const item = isAwaited && !Object.isNull(started.work) ? started.work.withAwaited() : started.work;

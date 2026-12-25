@@ -683,8 +683,8 @@ export class Resources {
   public static readonly reportOrganizationIdDescription: string = "The id of the organization, when the teammate reports to you in more than one; "
     + "the first such organization when left out.";
   public static readonly messageTextDescription: string = "The message. "
-    + "Each teammate it addresses with @<name> at its start or at the start of a line answers it; when it addresses none, the chat's chosen teammate does, "
-    + "or in an Organization chat the teammate it belongs to; "
+    + "Each teammate it addresses with @<name> at its start or at the start of a line answers it; when it addresses none, the chat's chosen teammate does; "
+    + "in an Organization chat always the teammate it belongs to answers; "
     + "a name inside a sentence only mentions the teammate and starts no one.";
   public static readonly wakeWhenDoneDescription: string = "Whether to wake you with a new turn, quoting the replies' last text, once the replies "
     + "this message starts, and the hand-offs they start in that chat, have ended.";

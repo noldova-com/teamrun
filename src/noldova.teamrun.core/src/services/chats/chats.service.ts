@@ -494,7 +494,7 @@ export class ChatsService implements IChatsService {
     await this.context.owedRemovals.addAsync(OwedRemovalKind.Attachment, AttachmentNames.ofChat(chat.id, sent), transaction);
     for (const kind of [OwedRemovalKind.ChatFolder, OwedRemovalKind.Scratch, OwedRemovalKind.Pages])
       await this.context.owedRemovals.addAsync(kind, [chat.id], transaction);
-    for (const member of await this.listMembersAsync(params, transaction))
+    for (const member of await this.storedMembersAsync(chat.id, transaction))
       await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
     for (const record of await this.table.queryAsync(new MessageQuery(Resources.selectApprovalsByChat, [chat.id], MessageReach.none), transaction))
       await this.context.recordDeletionAsync(ChangeEntity.Approval, record.readString(Resources.idColumn), transaction);
@@ -585,8 +585,13 @@ export class ChatsService implements IChatsService {
   }
 
   public async listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
-    await this.requireAsync(params.chatId, transaction);
-    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [params.chatId])))
+    const { organizationChat } = await this.requireAsync(params.chatId, transaction);
+    const members = await this.storedMembersAsync(params.chatId, transaction);
+    return Object.isNull(organizationChat) ? members : members.filter(t => t.teammateId === organizationChat.teammateId);
+  }
+
+  private async storedMembersAsync(chatId: string, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
+    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [chatId])))
       .map(t => ChatMember.fromJson(ChatsService.parse(t)));
   }
 
@@ -628,13 +633,15 @@ export class ChatsService implements IChatsService {
   }
 
   private async insertMemberAsync(params: ChatMemberParams, transaction: SqlTransaction): Promise<ChatMember> {
-    await this.requireAsync(params.chatId, transaction);
+    const { organizationChat } = await this.requireAsync(params.chatId, transaction);
     const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [params.teammateId]));
     if (Object.isUndefined(teammate))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(params.teammateId), [params.teammateId]);
     const existing = await this.findMemberAsync(params, transaction);
     if (!Object.isNull(existing))
       return existing;
+    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== params.teammateId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatHoldsOneTeammate, [params.chatId, params.teammateId]);
     const member = new ChatMember(params.chatId, params.teammateId, new Date().toISOString(), null, false);
     const json = JSON.stringify(member.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertMember, [member.chatId, member.teammateId, json, member.joinedAt]));

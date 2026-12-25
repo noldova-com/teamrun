@@ -127,6 +127,7 @@ To message a whole team at once, with each teammate answering in its own chat, u
 A teammate can pass work to another teammate by addressing it at the start of its reply, or at the start of a line, such as `@Reviewer, please check this.` or `@Bob, @Carol: please check`.
 A name in the middle of a sentence, in quotation marks or in code hands nothing off.
 The teammate handed to answers in the same chat.
+In a teammate's [Organization chat](organization-messages.md#organization-chats) only that teammate answers, so there such a line starts no one.
 
 A chain of hand-offs stops at the **Teammate hand-offs** limit in [Settings](settings.md#replies), 4 by default; your own messages are never limited.
 At the limit, the chat says the chain stopped; mention a teammate to go on.
