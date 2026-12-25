@@ -235,9 +235,21 @@ describe("SentMessage", () => {
 
   it("reads nothing from a step with no served tool, a served input that isn't an object, or an input with no text", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.note({ servedInput: sendInput }), null)),
+      SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message" }), null)),
       SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: "text" }), null)),
       SentMessage.of(new ActivityEntry(SendSteps.note({ servedTool: "teamrun_send_message", servedInput: { chat_id: "c1" } }), null))])
-      .toEqual([null, null, null]);
+      .toEqual([null, null, null, null]);
+  });
+
+  it("reads a step's data only for a send or a report, so another step with a lot of it costs nothing", () => {
+    const read = vi.spyOn(JsonReader, "fromValue");
+
+    SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_list_chats", sendInput), null));
+    SentMessage.of(new ActivityEntry(SendSteps.note({ tool: "Write", input: { content: "line".repeat(1_000) } }), null));
+    const others = read.mock.calls.length;
+    SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), null));
+
+    expect([others, read.mock.calls.length > 0]).toEqual([0, true]);
   });
 
   it("reads the sender only from a completed reply's last text and passes on unexpected errors", () => {

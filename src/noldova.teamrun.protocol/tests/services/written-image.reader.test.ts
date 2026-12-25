@@ -503,6 +503,23 @@ export class WrittenImageReaderTests {
     Assert.areEqual("/work/app/done.svg,/work/app/changed.svg", new WrittenImageReader().shownPathsOf(message, "/work/app").join(","));
   }
 
+  @TestMethod
+  public readsTheChangesOfAReplyThatWroteNoImageOnlyOnce(): void {
+    let reads = 0;
+    const counted = (path: string): Message => WrittenImageReaderTests.message([["change", { changes: [{
+      path, kind: "add", get diff(): string {
+        reads++;
+        return "+<svg/>\n";
+      }
+    }] }]]);
+    const [code, image] = [counted("/work/app/chart.ts"), counted("/work/app/chart.svg")];
+    reads = 0;
+
+    const none = new WrittenImageReader().shownPathsOf(code, "/work/app");
+
+    Assert.areEqual("0|1|/work/app/chart.svg", `${none.length}|${reads}|${new WrittenImageReader().shownPathsOf(image, "/work/app").join(",")}`);
+  }
+
   private static drawn(text: string): string {
     return new WrittenImageReader().markdownImagePathsOf(WrittenImageReaderTests.message([[text, null]]), "/work/app").join(",");
   }
