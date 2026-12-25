@@ -1316,7 +1316,7 @@ export class FormatterService {
     return detail?.kind === DetailKind.Command && FormatterService.payloadOf(detail)?.[Resources.movableField] === true;
   }
 
-  private static wakeDetailOf(message: Message): MessageDetail | null {
+  public static wakeDetailOf(message: Message): MessageDetail | null {
     const source = message.author === MessageAuthor.User ? ProtocolResources.chatWakeSource : ProtocolResources.wakeReceivedSource;
     return message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === source) ?? null;
   }

@@ -8,13 +8,15 @@
 
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
-  ContentClip, DetailKind, FileChangeSummary, MessageAttachment, MessageDetail, MessageSender, MessageStatus,
+  ContentClip, ContentRange, DetailKind, FileChangeSummary, MessageAttachment, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
   MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { AnsweredRequests } from "../../../fixtures/answered-requests.fixture";
 import { CopiedRows } from "../../../fixtures/copied-rows.fixture";
+import { CutPartCase } from "../../../fixtures/cut-part-case.fixture";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -347,23 +349,25 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
   const line = "nol-teamrun-work-line";
   const joined = (): OtherChatsFeed => readsPages().from("Bob", "Hello.", 1);
   const fileChange = new FileChangeSummary("D:\\repo\\file0.ts", "update", 1, 1, true);
-  const cutCases: readonly (readonly [string, string, () => OtherChatsFeed])[] = [
-    ["the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")],
-    ["a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")],
-    ["a text among a reply's steps", reply, () => readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")],
-    ["a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")],
-    ["a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
-    ["what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5)],
-    ["what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)],
-    ["another chat's message on a line", line, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5)],
-    ["a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5)],
-    ["a step's output on a line", line, () => joined().replyWith(steps, 1).cut(2, "text").own("Then?", 5)],
-    ["a message sent on a line", line, () => joined().replyWith(LineSteps.longSent, 1).cut(0, "payload", "servedInput", "text").own("Then?", 5)],
-    ["a file's change on a line", line, () => joined().shortened([changed(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
-    ["a thought alone on a line", line, () => joined().replyWith(steps.slice(0, 1), 1).cut(0, "text").own("Then?", 5)],
-    ["a text among the steps of a reply on a line", line, () => joined().awaits("m1").put(1, "m0", [said(0, LineSteps.long), said(1)], MessageStatus.Completed, 1).cut(0, "text").own("Then?", 5)]
+  const cutCases: readonly CutPartCase[] = [
+    new CutPartCase("the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")),
+    new CutPartCase("a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")),
+    new CutPartCase("a text among a reply's steps", reply, () => readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")),
+    new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")),
+    new CutPartCase("a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
+    new CutPartCase("what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5), true),
+    new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)),
+    new CutPartCase("another chat's message on a line", line, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5), true),
+    new CutPartCase("a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5)),
+    new CutPartCase("a step's output on a line", line, () => joined().replyWith(steps, 1).cut(2, "text").own("Then?", 5)),
+    new CutPartCase("a message sent on a line", line, () => joined().replyWith(LineSteps.longSent, 1).cut(0, "payload", "servedInput", "text").own("Then?", 5), true),
+    new CutPartCase("a file's change on a line", line, () => joined().shortened([changed(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
+    new CutPartCase("a thought alone on a line", line, () => joined().replyWith(steps.slice(0, 1), 1).cut(0, "text").own("Then?", 5), true),
+    new CutPartCase("a text among the steps of a reply on a line", line, () => joined().awaits("m1").put(1, "m0", [said(0, LineSteps.long), said(1)], MessageStatus.Completed, 1).cut(0, "text").own("Then?", 5), true),
+    new CutPartCase("what a sub-agent that woke a reply on a line brought", line, () => joined().taskEnded("agent", 2, "m0", []).cut(0, "payload", "wakeTask", "text").own("Then?", 5), true),
+    new CutPartCase("what a command that woke a reply on a line wrote", line, () => joined().taskEnded("command", 2, "m0", []).cut(0, "payload", "wakeTask", "text").own("Then?", 5), true)
   ];
-  it.each(cutCases)("gives nothing while %s is opened and held only in part, and the row's words while it is closed", async (_, part, fill) => {
+  it.each(cutCases)("gives nothing while $name is opened and held only in part, and the row's words while it is closed", async ({ part, fill }) => {
     feed = fill();
     await feed.openAsync();
     await feed.view.settleAsync();
@@ -374,6 +378,43 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     expect(closed).toEqual([]);
     expect(opened).toHaveLength(1);
     expect(rowsWith(part)).toEqual(expect.arrayContaining([...opened]));
+  });
+
+  const last = "The last words.";
+  const answersRest = (): FakeWindowPartContext => feed.context.answer(MethodName.MessageContentRead, t => {
+    const rest = MessageContentReadParams.fromJson(t).path.includes("diff") ? `@@ -1 +1 @@\n-Old\n+${last}\n` : `${LineSteps.long} ${last}`;
+    return new ContentRange(rest, rest.length, true).toJson();
+  });
+  const expectWholeAsync = async (): Promise<void> => {
+    await Wait.until(() => expect(feed.all(".work-body").map(t => t.textContent).join("\n")).toContain(last), MarkdownWait.coldImport);
+    await feed.view.settleAsync();
+    const copies = (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).map(t => t.text);
+    expect(copies).not.toContain("missing");
+    expect(copies.join("\n")).toContain(last.replaceAll(" ", String.empty));
+  };
+  it.each(cutCases.filter(t => t.part === line))("shows and gives all of $name once it is opened and its rest has loaded", async ({ fill }) => {
+    feed = fill();
+    answersRest();
+    await feed.openAsync();
+    await openAllAsync();
+
+    await expectWholeAsync();
+    expect(feed.all(".work-body .clipped-note")).toEqual([]);
+  });
+
+  it.each(cutCases.filter(t => t.hasNote))("says that the rest of $name couldn't be loaded, and shows and gives all of it after Retry", async ({ fill }) => {
+    feed = fill();
+    feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
+    await feed.openAsync();
+    await openAllAsync();
+    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    const refused = await missingAsync();
+    answersRest();
+    await feed.clickAsync(".work-body .clipped-retry");
+
+    expect(refused).toHaveLength(1);
+    await expectWholeAsync();
+    expect(feed.all(".work-body .clipped-note")).toEqual([]);
   });
 
   it("gives nothing for a reply whose earlier steps can't be read", async () => {

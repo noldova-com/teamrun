@@ -370,7 +370,7 @@ export class HistoryComponent implements IRowReveal {
   }
 
   private isRowCut(item: Message, rows: SourceRows): boolean {
-    return this.messagesIn(item, rows).some(t => HistoryComponent.isHeldInPart(this.shownOf(t))) && new CopiedRow(() => this.copiedPartsOf(item, rows)).isCut;
+    return this.messagesIn(item, rows).some(t => HistoryComponent.isHeldInPart(t)) && new CopiedRow(() => this.copiedPartsOf(item, rows)).isCut;
   }
 
   private messagesIn(item: Message, rows: SourceRows): readonly Message[] {

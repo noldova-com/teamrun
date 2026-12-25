@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Message, MessageAuthor, MessageStatus, ReplySummary } from "@noldova/teamrun.protocol";
+import { ErrorCode, Message, MessageAuthor, MessageStatus, ReplySummary } from "@noldova/teamrun.protocol";
 import type { IVirtualListObserver } from "@noldova/ui.components.angular";
 
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { ReplyHistorySource } from "../../../src/app/models/reply-history-source";
 import { Resources } from "../../../src/resources";
@@ -46,6 +48,23 @@ describe("ReplyHistorySource", () => {
     expect(source.has("r3")).toBe(true);
     expect(source.has("r4")).toBe(false);
     expect(new ReplyHistorySource([], () => null).oldest).toBeNull();
+  });
+
+  it("gives the replies of a range also when the read of one of them fails, once every read has ended", async () => {
+    const slow = new DeferredResponse();
+    const reads = new Map<string, Promise<void>>([["r1", Promise.reject(new RefusedError("Gone.", ErrorCode.NotFound, "r1"))], ["r3", slow.promise.then(() => undefined)]]);
+    const source = new ReplyHistorySource(replies(5, 3, 1), id => reads.get(id) ?? null);
+    let isGiven = false;
+    const given = source.readAsync(0, 3).then(t => {
+      isGiven = true;
+      return t.map(u => u.preview.id);
+    });
+    await Promise.allSettled([reads.get("r1")]);
+    const before = isGiven;
+    slow.resolve(null);
+
+    expect(await given).toEqual(["r1", "r3", "r5"]);
+    expect(before).toBe(false);
   });
 
   it("puts an older page at its start, oldest first, skipping replies it holds", () => {

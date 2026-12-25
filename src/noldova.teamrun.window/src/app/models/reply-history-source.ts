@@ -39,7 +39,7 @@ export class ReplyHistorySource extends VirtualListSource<ReplySummary> {
     const replies = this.replies.slice(start, end);
     const reads = replies.map(t => this.readOf(t.preview.id)).filter(t => !Object.isNull(t));
     if (reads.length > 0)
-      await Promise.all(reads);
+      await Promise.allSettled(reads);
     return replies;
   }
 

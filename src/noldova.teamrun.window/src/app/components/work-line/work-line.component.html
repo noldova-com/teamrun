@@ -105,14 +105,14 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-icon-button class="work-remove" [icon]="resources.forgetIcon" [label]="resources.removeFromQueueLabel" [nolTooltip]="resources.removeFromQueueLabel"
             [attr.aria-description]="describe(queued)" [attr.aria-disabled]="store.isCancelling(queued.reply.id) ? 'true' : null" (click)="removeFromQueue(queued.reply)"></button>
         }
-        @if (opened) {
+        @if (loadedOf(entry); as loaded) {
           <div class="work-body" role="region" [attr.aria-label]="entry.lead" [attr.data-lone-step]="entry.steps.length === 1 ? entry.key : null">
-            @if (entry.text; as text) {
-              <nol-markdown-view class="work-message" [text]="linked(bodyOf(entry, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+            @if (loaded.text; as text) {
+              <nol-markdown-view class="work-message" [text]="linked(bodyOf(loaded, text))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
                 [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)"
                 [nolTeamrunTextClick]="isNote(entry) ? row : null" [selectable]="true" />
             }
-            @if (clipOf(entry); as clip) {
+            @if (clipOf(loaded); as clip) {
               <p class="clipped-note nol-teamrun-note-line" role="status">
                 <span class="nol-teamrun-note-line-text">{{ clipStateOf(entry, clip) === loading ? resources.loadingRestLabel : clip.text }}</span>
                 @if (clipStateOf(entry, clip) === failed) {
@@ -120,15 +120,15 @@ LICENSE file in the root directory of this source tree.
                 }
               </p>
             }
-            @if (entry.output; as output) {
+            @if (loaded.output; as output) {
               @let call = outputOf(entry, output);
               <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(call)" [titleTooltip]="null" />
             }
             @if (entry.files.length > 0) {
-              <nol-teamrun-edited-files class="work-files" [hasHeader]="false" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
+              <nol-teamrun-edited-files class="work-files" [hasHeader]="false" [edits]="entry.files" [fullEdits]="lines().editsOf(loaded.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
             }
             @if (entry.steps.length > 0 && !entry.isThought) {
-              <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="loadedOf(entry)" [entries]="stepsOf(entry)" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
+              <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="loaded.message" [entries]="loaded.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"
                 [expansion]="expansionOf(entry)" [mentions]="mentions()" [references]="references()" (linkOpen)="openLink($event)" (fileActivate)="openFile($event, entry)" />
             }
           </div>

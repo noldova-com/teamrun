@@ -53,6 +53,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { CopiedRows } from "../../../fixtures/copied-rows.fixture";
+import { CopiedViewCase } from "../../../fixtures/copied-view-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -230,9 +231,9 @@ describe("ReplyHistoryComponent", () => {
   });
 
   it.each([
-    ["Activity", ActivityViewComponent, (index: number): MessageDetail => new MessageDetail(0, DetailKind.Command, `> ls\nout-${index}.`, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ".call-row", "out-1."],
-    ["Edited files", ChangesViewComponent, (index: number): MessageDetail => edit(0, `D:\\repo\\f${index}.ts`), "nol-teamrun-edited-files button.name", "+b"]
-  ] as const)("copies the words of a reply opened in %s once its row is gone", async (_, view, detail, toggle, words) => {
+    new CopiedViewCase("Activity", ActivityViewComponent, (index: number): MessageDetail => new MessageDetail(0, DetailKind.Command, `> ls\nout-${index}.`, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ".call-row", "out-1."),
+    new CopiedViewCase("Edited files", ChangesViewComponent, (index: number): MessageDetail => edit(0, `D:\\repo\\f${index}.ts`), "nol-teamrun-edited-files button.name", "+b")
+  ])("copies the words of a reply opened in $name once its row is gone", async ({ view, detail, toggle, words }) => {
     replies = Array.from({ length: 40 }, (_unused, index) => reply(`r${index}`, index * 2, [detail(index)]));
     await create(view);
     element().style.display = "block";

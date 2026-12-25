@@ -289,12 +289,12 @@ describe("ReplyHistoryService", () => {
       expect([kept, shown()]).toEqual(["> ls\nout", undefined]);
     });
 
-    it("fails the rows' read with the reply's, and asks again the next time", async () => {
+    it("gives the rows when the reply's read for a copy fails, and asks again the next time", async () => {
       const reads = await readingAsync();
       history.readOpened("r1");
-      const rows = expect(history.source()?.readAsync(0, 1)).rejects.toThrow("Gone.");
+      const rows = history.source()?.readAsync(0, 1);
       reads[0]?.reject(new Error("Gone."));
-      await rows;
+      const given = await rows;
       await ReplyHistoryHost.settleAsync();
       const failed = shown();
 
@@ -302,6 +302,7 @@ describe("ReplyHistoryService", () => {
       reads[1]?.resolve(ReplyHistoryHost.reply("r1", 1).toJson());
       await history.source()?.readAsync(0, 1);
 
+      expect(given?.map(t => t.preview.id)).toEqual(["r1"]);
       expect([failed, shown()]).toEqual([undefined, "> ls\nout"]);
     });
 
