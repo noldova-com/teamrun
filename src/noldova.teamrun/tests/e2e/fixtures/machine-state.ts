@@ -26,6 +26,10 @@ export class MachineState {
   private static readonly KILOBYTES: number = 1024;
   private static readonly MEGABYTES: number = 1024 * 1024;
 
+  public static get isHostedMac(): boolean {
+    return process.platform === "darwin" && process.env["RUNNER_ENVIRONMENT"] === "github-hosted";
+  }
+
   public static async attachAsync(testInfo: TestInfo): Promise<void> {
     if (process.platform === "win32")
       return;
@@ -80,7 +84,7 @@ export class MachineState {
     }
   }
 
-  private static outputAsync(command: string, args: readonly string[], limit: number): Promise<string> {
+  public static outputAsync(command: string, args: readonly string[], limit: number): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       const child = execFile(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, maxBuffer: MachineState.BUFFER }, (error, stdout) => {
         clearTimeout(timer);
@@ -99,7 +103,7 @@ export class MachineState {
     });
   }
 
-  private static unreadOf(error: unknown): string {
+  public static unreadOf(error: unknown): string {
     return `not read: ${error instanceof Error ? error.message.trim() : String(error)}`;
   }
 

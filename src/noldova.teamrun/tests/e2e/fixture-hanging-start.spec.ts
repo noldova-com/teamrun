@@ -1,0 +1,102 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+import "@noldova/context.core";
+import { type TestInfo, expect, test } from "playwright/test";
+
+import { HangingStart } from "./fixtures/hanging-start.ts";
+import MachineReporter from "./fixtures/machine-reporter.ts";
+import { MachineState } from "./fixtures/machine-state.ts";
+
+class MadeUpCommands {
+  public readonly folder: string;
+  public readonly ps: string;
+  public readonly sudo: string;
+
+  public constructor(testInfo: TestInfo, ps: string, spindump: string, log: string) {
+    this.folder = testInfo.outputPath("kept", "hanging-start");
+    this.ps = testInfo.outputPath("made-up-ps");
+    this.sudo = testInfo.outputPath("made-up-sudo");
+    writeFileSync(this.ps, `#!/bin/sh\n${ps}\n`, { mode: 0o755 });
+    writeFileSync(this.sudo, `#!/bin/sh\nif [ "$2" = spindump ]; then\n${spindump}\nelse\n${log}\nfi\n`, { mode: 0o755 });
+  }
+
+  public read(name: string): string {
+    return readFileSync(path.join(this.folder, name), "utf8");
+  }
+}
+
+test.describe("what a hanging start of the app waits for", () => {
+  test.skip(process.platform === "win32", "The fixture records it on GitHub's hosted Macs only.");
+
+  test("keeps the named programs' state, their stacks and their lines in the system log, and nothing of the others", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "printf '  1 0 Ss 10:00 0:01.00 launchd\\n 70 1 S 01:00 0:00.20 /opt/tools/Electron\\n 71 1 S 01:00 0:09.00 Mail\\n'",
+      "printf 'Machine: made up\\n\\nProcess:          Electron [70]\\nwaits for trustd\\n\\nProcess:          Mail [71]\\nits stack\\n\\nProcess:          trustd [72]\\nidle\\n'",
+      "echo \"trustd: checked $*\"");
+
+    expect(await new HangingStart(made.folder, made.ps, made.sudo).recordAsync()).toBe(true);
+
+    expect(made.read(HangingStart.PROCESSES)).toBe(`${HangingStart.PROCESSES_HEADER}\n1 0 Ss 10:00 0:01.00 launchd\n70 1 S 01:00 0:00.20 Electron\n`);
+    expect(made.read(HangingStart.STACKS)).toBe("Process:          Electron [70]\nwaits for trustd\n\nProcess:          trustd [72]\nidle\n\n");
+    expect(made.read(HangingStart.LOG)).toMatch(/^trustd: checked -n log show --last 5m .*process MATCHES ".*syspolicyd\|trustd.*"/u);
+  });
+
+  test("says what couldn't be read, stops what hangs at its limit, and doesn't throw", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "exit 3", "exec sleep 600", "echo 'a password is required' >&2; exit 1");
+
+    expect(await new HangingStart(made.folder, "trb-no-such-ps", made.sudo, 1_000).recordAsync()).toBe(true);
+
+    expect(made.read(HangingStart.PROCESSES)).toBe("not read: spawn trb-no-such-ps ENOENT\n");
+    expect(made.read(HangingStart.STACKS)).toBe("not read: made-up-sudo ran past its 1000 ms and was stopped.\n");
+    expect(made.read(HangingStart.LOG)).toMatch(/^not read: Command failed: [\s\S]*a password is required\n$/u);
+  });
+
+  test("doesn't throw when its folder can't be made", async ({}, testInfo) => {
+    const file = testInfo.outputPath("a-file");
+    writeFileSync(file, String.empty);
+
+    expect(await new HangingStart(path.join(file, "hanging-start")).recordAsync()).toBe(false);
+  });
+
+  test("records once a start takes longer than its time, once per run, and gives the start's own result or error", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "echo", "echo", "echo once");
+    const hanging = new HangingStart(made.folder, made.ps, made.sudo);
+
+    expect(await hanging.watchAsync(delay(5, "quick"), true, 2_000)).toBe("quick");
+    expect(await hanging.watchAsync(delay(300, "not watched"), false, 100)).toBe("not watched");
+    expect(existsSync(made.folder)).toBe(false);
+    await expect(hanging.watchAsync(delay(2_000).then(() => Promise.reject(new Error("the start's own limit"))), true, 100)).rejects.toThrow("the start's own limit");
+    await expect.poll(() => existsSync(path.join(made.folder, HangingStart.LOG))).toBe(true);
+    expect(made.read(HangingStart.STACKS)).toBe("spindump listed none of the named programs.\n");
+    expect(await hanging.recordAsync()).toBe(false);
+  });
+
+  test("adds the machine's state to one file, each with its time", async ({}, testInfo) => {
+    const file = testInfo.outputPath("over", "time.txt");
+
+    await MachineReporter.writeAsync(file);
+    await MachineReporter.writeAsync(file);
+
+    expect(readFileSync(file, "utf8").match(/^\d{4}-\d\d-\d\dT[\d:.]+Z\nload averages: /gmu)).toHaveLength(2);
+  });
+
+  test("reads the stacks and the system log of a hosted Mac", async ({}, testInfo) => {
+    test.skip(!MachineState.isHostedMac, "Only a hosted Mac lets the fixture run these programs without a password.");
+    const folder = testInfo.outputPath("hanging-start");
+
+    expect(await new HangingStart(folder).recordAsync()).toBe(true);
+
+    expect(readFileSync(path.join(folder, HangingStart.PROCESSES), "utf8")).toMatch(/ launchd$/mu);
+    expect(readFileSync(path.join(folder, HangingStart.STACKS), "utf8")).toMatch(/^Process: +WindowServer \[\d+\]/mu);
+    expect(readFileSync(path.join(folder, HangingStart.LOG), "utf8")).not.toMatch(/^not read: /u);
+  });
+});
