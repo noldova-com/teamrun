@@ -1553,12 +1553,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each naming has a version, and `NotPutBackDone` gives back the version the person saw, so it ends nothing that was named again since.
   It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
   The module can name a folder twice, so a seen one comes back only when files were added, or when it is another folder of that name or that can't be told.
+  A folder can be a project and a chat's attached folder at once, so it can have a row of each: only the newest is listed, since an older one is of a folder since deleted, and Done ends both.
   Reading a seen folder's mark takes time, so a row the person ends while the module names it again stays ended.
   The rows go with their project or chat.
   A finish or delete on the page "Files without a chat" removes those of the folders it names itself.
   The module doesn't wait for its listeners, so such a row can also be kept after that; it shows only once that folder is attached to a chat again, while the folder with the files is still there.
   In the window, `nol-teamrun-not-put-back` shows a line for each right under the chat's flags, as the next lines of one list.
-  `NotPutBackStoreService` reads them all from activation, as the flags' store does, and gives a chat those of the folder it works in, so they stand in the chat's first frame.
+  `NotPutBackStoreService` reads them all from activation, as the flags' store does, and gives a chat those of the folder it works in.
+  A chat's first messages wait for the first read of these lines, of the flags and of the organizations, whose folder a chat of theirs works in (`FirstLines`), so the lines stand in the chat's first frame, also when the app starts with it open.
   A click on the folder's name shows it on the computer.
 - A flag is one line a teammate puts in front of the person, for something to decide or look at that can wait while it works on.
   The engine keeps each open flag as a row of `personFlags`, with its chat, teammate, reply and line; it goes with its chat, its message or its teammate, and nothing keeps an ended one.

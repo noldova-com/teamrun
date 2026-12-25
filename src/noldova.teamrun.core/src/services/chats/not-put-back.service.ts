@@ -9,7 +9,7 @@
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { Event, EventName, type FilesNotPutBack, type NotPutBackDoneParams, NotPutBackNotice } from "@noldova/teamrun.protocol";
+import { Event, EventName, type FilesNotPutBack, NotPutBackDoneParams, NotPutBackNotice, ProfileFolderPath } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -39,18 +39,12 @@ export class NotPutBackService implements INotPutBackService {
   }
 
   public async listAsync(): Promise<readonly NotPutBackNotice[]> {
-    const kept = await this.context.notPutBack.listAsync();
-    if (kept.length === 0)
-      return [];
-    const attached = (await UsedFolders.listAsync(this.context)).map(t => WorkFolder.attached(t));
-    const notices = await Promise.all(kept.map(async ({ identity, files, version }) => {
-      const root = attached.find(t => t.id === identity)?.path ?? await this.rootOfAsync(identity);
-      if (Object.isNull(root))
-        return null;
-      const path = join(root, files.folder);
-      const mark = await this.markAsync(path);
-      return Object.isNull(mark) ? null : new NotPutBackNotice(identity, root, path, files.folder, files.paths, version, mark);
-    }));
+    const placed = await this.placedAsync();
+    const notices = await Promise.all(placed.filter(t => !placed.some(u => NotPutBackService.isOlder(t, u.path, u.version)))
+      .map(async ({ identity, rootPath, path, folder, paths, version }) => {
+        const mark = await this.markAsync(path);
+        return Object.isNull(mark) ? null : new NotPutBackNotice(identity, rootPath, path, folder, paths, version, mark);
+      }));
     return notices.filter(t => !Object.isNull(t));
   }
 
@@ -67,7 +61,25 @@ export class NotPutBackService implements INotPutBackService {
 
   public async endAsync(params: NotPutBackDoneParams): Promise<void> {
     await this.context.notPutBack.seeAsync(params);
+    for (const { identity, folder, path, version } of (await this.placedAsync()).filter(t => NotPutBackService.isOlder(t, params.path, params.version)))
+      await this.context.notPutBack.seeAsync(new NotPutBackDoneParams(identity, folder, path, version, params.mark));
     this.publish();
+  }
+
+  private static isOlder(notice: NotPutBackNotice, path: string, version: string): boolean {
+    return notice.version < version && ProfileFolderPath.isSame(notice.path, path);
+  }
+
+  private async placedAsync(): Promise<readonly NotPutBackNotice[]> {
+    const kept = await this.context.notPutBack.listAsync();
+    if (kept.length === 0)
+      return [];
+    const attached = (await UsedFolders.listAsync(this.context)).map(t => WorkFolder.attached(t));
+    const placed = await Promise.all(kept.map(async ({ identity, files, version }) => {
+      const root = attached.find(t => t.id === identity)?.path ?? await this.rootOfAsync(identity);
+      return Object.isNull(root) ? null : new NotPutBackNotice(identity, root, join(root, files.folder), files.folder, files.paths, version, String.empty);
+    }));
+    return placed.filter(t => !Object.isNull(t));
   }
 
   private async rootOfAsync(identity: string): Promise<string | null> {

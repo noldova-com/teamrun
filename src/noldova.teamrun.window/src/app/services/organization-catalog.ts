@@ -27,6 +27,7 @@ export class OrganizationCatalog {
   private readonly loadErrorSignal: WritableSignal<string | null> = signal(null);
   private readonly listedSignal: WritableSignal<boolean> = signal(false);
   private readonly subscriptions: readonly (() => void)[];
+  private readonly started: Promise<void>;
   private generation: number = 0;
   private changes: Map<string, Organization | null> = new Map();
   private held: readonly string[] | null = null;
@@ -42,7 +43,7 @@ export class OrganizationCatalog {
       context.onEvent(Resources.formatQualifiedName(EventName.OrganizationRemoved), t => this.remove(OrganizationIdParams.fromJson(t).organizationId)),
       EngineResync.on(context, () => void this.reload())
     ];
-    void this.reload();
+    this.started = this.reload();
   }
 
   public static of(context: IWindowPartContext): OrganizationCatalog {
@@ -52,6 +53,11 @@ export class OrganizationCatalog {
     const catalog = new OrganizationCatalog(context);
     OrganizationCatalog.catalogs.set(context, catalog);
     return catalog;
+  }
+
+  public static startedAsync(context: IWindowPartContext): Promise<void> {
+    const catalog = OrganizationCatalog.catalogs.get(context);
+    return Object.isUndefined(catalog) ? Promise.resolve() : catalog.started;
   }
 
   public static release(context: IWindowPartContext): void {

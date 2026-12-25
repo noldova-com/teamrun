@@ -24,6 +24,7 @@ export class PersonFlagStoreService {
   private readonly context: IWindowPartContext;
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
   private readonly releases: readonly (() => void)[];
+  private readonly started: Promise<void>;
   private readonly notedTabs: Map<string, () => void> = new Map();
   private readonly answered: Map<string, readonly PersonFlag[]> = new Map();
   private readonly unread: Map<string, readonly PersonFlag[]> = new Map();
@@ -42,7 +43,7 @@ export class PersonFlagStoreService {
       ...[EventName.StateInvalidated, EventName.ChatRewound, EventName.ChatDeleted].map(t => context.onEvent(Resources.formatQualifiedName(t), () => this.read())),
       EngineResync.on(context, () => this.read())
     ];
-    this.read();
+    this.started = this.readAsync();
   }
 
   public static of(context: IWindowPartContext): PersonFlagStoreService {
@@ -52,6 +53,11 @@ export class PersonFlagStoreService {
     const store = new PersonFlagStoreService(context);
     PersonFlagStoreService.stores.set(context, store);
     return store;
+  }
+
+  public static startedAsync(context: IWindowPartContext): Promise<void> {
+    const store = PersonFlagStoreService.stores.get(context);
+    return Object.isUndefined(store) ? Promise.resolve() : store.started;
   }
 
   public static release(context: IWindowPartContext): void {

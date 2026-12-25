@@ -222,6 +222,7 @@ import { ChatDetails } from "./chat-details";
 import { ClippedContentService } from "./clipped-content.service";
 import { ClockService } from "./clock.service";
 import { ErrorNotices } from "./error-notices";
+import { FirstLines } from "./first-lines";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
 import { PlanReads } from "./plan-reads";
@@ -3752,7 +3753,8 @@ export class ChatStoreService {
       const page = Object.isUndefined(position) || position.isFollowing ? await this.fetchPage(conversationId, null, null) : await this.fetchAround(conversationId, position.sequence);
       if (!this.isCurrent(window, generation))
         return false;
-      const listed = await this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []);
+      const [listed] = await Promise.all([this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []),
+        FirstLines.startedAsync(this.context)]);
       if (!this.isCurrent(window, generation))
         return false;
       const found = !Object.isUndefined(position) && page.messages.some(t => t.id === position.messageId);

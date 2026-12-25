@@ -172,6 +172,42 @@ export class NotPutBackServiceTests {
   }
 
   @TestMethod
+  public async namesAFolderOnceThatIsAProjectAndAChatsFolderByItsNewestNamingAndEndsBoth(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, project.rootPath), async () => FolderState.Present);
+    const attached = WorkFolder.attached(project.rootPath).id;
+    const folder = join(project.rootPath, NotPutBackServiceTests.FOLDER);
+    const held = new HeldFolderMarks();
+    const service = new NotPutBackService(host.context, host.chats, host.projects, host.events, held.marks);
+    const listed: string[] = [];
+    for (const [older, newer] of [[project.id, attached], [attached, project.id]]) {
+      Assert.isDefined(older);
+      Assert.isDefined(newer);
+      mkdirSync(folder);
+      await host.notPutBack.keepAsync(older, [NotPutBackServiceTests.left("menu.html"), new FilesNotPutBack(NotPutBackServiceTests.SECOND, ["harbour.png"])]);
+      const named = Date.now();
+      while (Date.now() === named)
+        await Promise.resolve();
+      rmSync(folder, { recursive: true });
+      mkdirSync(folder);
+      await host.notPutBack.keepAsync(newer, [NotPutBackServiceTests.left("map.png")]);
+      const [shown, ...others] = await host.notPutBack.listAsync();
+      Assert.isDefined(shown);
+      listed.push([shown, ...others].map(t => `${t.identity === newer ? "newer" : "older"} ${t.paths.join()}`).join("; "));
+      held.hold();
+      await service.endAsync(NotPutBackServiceTests.doneOf(shown));
+      held.release();
+      listed.push(`${await NotPutBackServiceTests.keptAsync(host, older)} left`);
+      await host.context.notPutBack.removeAsync(older, [NotPutBackServiceTests.SECOND]);
+      rmSync(folder, { recursive: true });
+    }
+
+    Assert.areEqual("newer map.png|harbour.png left|newer map.png|harbour.png left", listed.join("|"));
+  }
+
+  @TestMethod
   public async forgetsTheFolderWithItsChatItsProjectOrOnceUnusedCheckpointsNamedIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

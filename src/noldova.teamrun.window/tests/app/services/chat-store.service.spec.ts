@@ -152,6 +152,9 @@ import { ReadingPosition } from "../../../src/app/models/reading-position";
 import { TeammateColor } from "../../../src/app/models/teammate-color";
 import { TeammateModelSettings } from "../../../src/app/models/teammate-model-settings";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { NotPutBackStoreService } from "../../../src/app/services/not-put-back-store.service";
+import { OrganizationCatalog } from "../../../src/app/services/organization-catalog";
+import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../src/resources";
 import { CodedError } from "../../fixtures/coded-error.fixture";
 import { CutContent } from "../../fixtures/cut-content.fixture";
@@ -292,7 +295,7 @@ describe("ChatStoreService", () => {
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
-      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved",
+      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
@@ -2056,6 +2059,29 @@ describe("ChatStoreService", () => {
     expect(store.isHistoryLoaded("c1")).toBe(false);
     expect(heldOf("c1")).toEqual([]);
     expect(ids()).toEqual(["n0", "n1"]);
+  });
+
+  it.each([
+    { read: MethodName.PersonFlagList, start: PersonFlagStoreService.of, end: PersonFlagStoreService.release },
+    { read: MethodName.NotPutBackList, start: NotPutBackStoreService.of, end: NotPutBackStoreService.release },
+    { read: MethodName.OrganizationList, start: OrganizationCatalog.of, end: OrganizationCatalog.release }
+  ])("shows a chat only once the lines above its message box are known, or can't be read: $read", async ({ read, start, end }) => {
+    onTestFinished(() => end(context));
+    const answer = new DeferredResponse();
+    context.answer(read, () => answer.promise).answer(MethodName.ApprovalList, () => []);
+    start(context);
+    await store.initialize();
+    const asked = context.count(MethodName.ApprovalList);
+    const selecting = store.selectConversation("c1");
+    await Wait.until(() => expect(context.count(MethodName.ApprovalList)).toBe(asked + 1));
+    for (let round = 0; round < 3; round++)
+      await context.requestAsync(FakeWindowPartContext.qualify(MethodName.ProjectList), null);
+    const before = store.isHistoryLoaded("c1");
+
+    answer.reject(new RuntimeRequestException(FailureCode.Internal, "Stopped."));
+    await selecting;
+
+    expect([before, store.isHistoryLoaded("c1")]).toEqual([false, true]);
   });
 
   it("lets go of a closed chat's messages at once, with the next chat's members still on their way, and of the last open chat's", async () => {
