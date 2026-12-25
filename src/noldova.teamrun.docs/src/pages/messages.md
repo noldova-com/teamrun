@@ -481,6 +481,7 @@ The line shows above the message box:
   An answer you send without naming anyone while the default teammate answers the chat carries the settings and permissions chosen then, and keeps them while it [waits](#waiting-messages), also when you change them meanwhile.
   An answer sent while a named teammate answers the chat, or one that names someone, carries none, so the default teammate answers it with the settings and permissions chosen for it in the chat when it gets it.
   When the chat has none for it, its flag stays until you choose **Answer without a teammate** and answer it.
+  An Organization chat has no **Answer without a teammate**, so there **Done** ends such a flag.
   That flag goes once the message, with the quote still in it, reaches the teammate who raised it.
   While the message [waits](#waiting-messages), the flag stays, and removing the message changes nothing.
   A teammate can suggest the answer: **Answer** then puts the quote and that answer under what you already wrote, with the answer selected.

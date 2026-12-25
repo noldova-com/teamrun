@@ -40,13 +40,15 @@ export class OrganizationChatRespondersMigrationTests {
   @TestMethod
   public async givesAnOrganizationChatWithAnotherResponderOrNoneItsOwnTeammateAndLeavesEveryOtherChat(): Promise<void> {
     const byDefault = new ChatResponder(null, new RequestedSettings("codex", "gpt-5", "high"), "p1");
+    const earlier = new ChatResponder(null, new RequestedSettings("claude", "opus", null), "p2");
     const chats = [
       OrganizationChatRespondersMigrationTests.chat("c1", byDefault, "t1"),
       OrganizationChatRespondersMigrationTests.chat("c2", null, "t2"),
       OrganizationChatRespondersMigrationTests.chat("c3", new ChatResponder("t1"), "t2"),
       OrganizationChatRespondersMigrationTests.chat("c4", new ChatResponder("t1"), "t1"),
       OrganizationChatRespondersMigrationTests.chat("c5", byDefault, null),
-      OrganizationChatRespondersMigrationTests.chat("c6", null, null)
+      OrganizationChatRespondersMigrationTests.chat("c6", null, null),
+      OrganizationChatRespondersMigrationTests.chat("c8", earlier, "t2").withResponder(new ChatResponder("t1"))
     ];
     using directory = new TemporaryDataDirectory();
     {
@@ -63,11 +65,13 @@ export class OrganizationChatRespondersMigrationTests {
     await using current = await TestDatabase.migrateAsync(directory.path);
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT json, updatedAt FROM chats ORDER BY id"));
     const changes = await current.database.changeFeed.readAfterAsync(0);
-    const repaired = [new ChatResponder("t1"), new ChatResponder("t2"), new ChatResponder("t2"), new ChatResponder("t1"), byDefault, null];
-    const expected = chats.map((t, index) => JSON.stringify(
-      OrganizationChatRespondersMigrationTests.chat(t.id, repaired[index] ?? null, t.organizationChat?.teammateId ?? null).toJson())).join("\n");
+    const repaired = [new ChatResponder("t1"), new ChatResponder("t2"), new ChatResponder("t2"), new ChatResponder("t1"),
+      byDefault, null, new ChatResponder("t2")];
+    const expected = chats.map((t, index) => JSON.stringify(t.withResponder(repaired[index] ?? null).toJson())).join("\n");
     const read = (json: string): string => JSON.stringify(Chat.fromJson(JsonReader.parse(json).toJson()).toJson());
 
+    Assert.areEqual([byDefault, null, null, null, null, null, earlier].map(t => JSON.stringify(t?.toJson() ?? null)).join("\n"),
+      rows.map(t => JSON.stringify(Chat.fromJson(JsonReader.parse(t.readString("json")).toJson()).defaultResponder?.toJson() ?? null)).join("\n"));
     Assert.areEqual(expected, rows.map(t => read(t.readString("json"))).join("\n"));
     Assert.areEqual(OrganizationChatRespondersMigrationTests.updated, [...new Set(rows.map(t => t.readString("updatedAt")))].join(","));
     Assert.areEqual(expected, changes.filter(t => t.entity === "Chat" && t.entityId !== "c7").map(t => read(t.payload)).join("\n"));

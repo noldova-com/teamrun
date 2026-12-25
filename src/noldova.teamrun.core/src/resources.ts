@@ -1049,11 +1049,17 @@ export class Resources {
     + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
     + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
-  public static readonly giveOrganizationChatsTheirTeammate: string = "UPDATE chats SET json = json_set(json, '$.responder', "
+  public static readonly giveOrganizationChatsTheirTeammate: string = "UPDATE chats SET json = json_set("
+    + "CASE WHEN json_type(json, '$.responder') = 'object' "
+    + "AND json_extract(json, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(json, '$.defaultResponder', json_extract(json, '$.responder')) ELSE json END, '$.responder', "
     + "json_object('teammateId', json_extract(json, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE json_extract(json, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(json, '$.responder.teammateId') IS NOT json_extract(json, '$.organizationChat.teammateId')";
-  public static readonly giveOrganizationChatsTheirTeammateInChanges: string = "UPDATE __changes SET payload = json_set(payload, '$.responder', "
+  public static readonly giveOrganizationChatsTheirTeammateInChanges: string = "UPDATE __changes SET payload = json_set("
+    + "CASE WHEN json_type(payload, '$.responder') = 'object' "
+    + "AND json_extract(payload, '$.responder.teammateId') IS NULL "
+    + "THEN json_set(payload, '$.defaultResponder', json_extract(payload, '$.responder')) ELSE payload END, '$.responder', "
     + "json_object('teammateId', json_extract(payload, '$.organizationChat.teammateId'), 'requested', NULL, 'providerId', NULL)) "
     + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IS NOT NULL "
     + "AND json_extract(payload, '$.responder.teammateId') IS NOT json_extract(payload, '$.organizationChat.teammateId')";

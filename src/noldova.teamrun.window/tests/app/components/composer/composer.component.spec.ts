@@ -123,6 +123,7 @@ import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ColorCount } from "../../../fixtures/color-count.fixture";
 import { ConfirmCase } from "../../../fixtures/confirm-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { DeliveryKeyCase } from "../../../fixtures/delivery-key-case.fixture";
 import { DraftBox } from "../../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../../fixtures/draft-case.fixture";
 import { DraftMixer } from "../../../fixtures/draft-mixer.fixture";
@@ -133,6 +134,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { FlagAnswerDraftCase } from "../../../fixtures/flag-answer-draft-case.fixture";
 import { FoldCase } from "../../../fixtures/fold-case.fixture";
 import { GeometryCase } from "../../../fixtures/geometry-case.fixture";
+import { HeldResponderCase } from "../../../fixtures/held-responder-case.fixture";
 import { HintCase } from "../../../fixtures/hint-case.fixture";
 import { PaintedSelection } from "../../../fixtures/painted-selection.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
@@ -3493,10 +3495,10 @@ describe("ComposerComponent", () => {
     };
 
     it.each([
-      { held: "its teammate", responder: new ChatResponder("alice") },
-      { held: "the default teammate", responder: new ChatResponder(null, new RequestedSettings("codex", null, null), "a1") },
-      { held: "another teammate", responder: new ChatResponder("bob") },
-      { held: "no one", responder: null }
+      new HeldResponderCase("its teammate", new ChatResponder("alice")),
+      new HeldResponderCase("the default teammate", new ChatResponder(null, new RequestedSettings("codex", null, null), "a1")),
+      new HeldResponderCase("another teammate", new ChatResponder("bob")),
+      new HeldResponderCase("no one", null)
     ])("starts on and answers with the chat's teammate, with no mentions and no way to answer without it, when the chat holds $held", async ({ responder }) => {
       await open(responder);
 
@@ -5863,9 +5865,9 @@ describe("ComposerComponent", () => {
     };
 
     it.each([
-      { way: "Steer", delivery: MessageDelivery.Steer, options: {} },
-      { way: "Queue", delivery: MessageDelivery.Queue, options: { altKey: true } },
-      { way: "Stop and send", delivery: MessageDelivery.StopAndSend, options: { ctrlKey: true } }
+      new DeliveryKeyCase("Steer", MessageDelivery.Steer, {}),
+      new DeliveryKeyCase("Queue", MessageDelivery.Queue, { altKey: true }),
+      new DeliveryKeyCase("Stop and send", MessageDelivery.StopAndSend, { ctrlKey: true })
     ])("sends a message that names the teammate of an Organization chat to that teammate as $way", async ({ delivery, options }) => {
       const chat = new Chat("c1", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null,
         new ChatResponder(null, new RequestedSettings("codex", null, null), "a1"), false, null, false, [], false, false, null,

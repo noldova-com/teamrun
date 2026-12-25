@@ -433,7 +433,9 @@ export class ReplyOrderTests {
   }
 
   @TestMethod
-  public async keepsAMessageToAnOrganizationChatWaitingWhileItsTeammatesReplyWaitsForTheirAnswer(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async keepsAMessageToAnOrganizationChatWaitingWhileItsTeammatesReplyWaitsForTheirAnswer(fromAnEarlierVersion: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, chat.ada.id, OrganizationParent.person, 0));
@@ -444,7 +446,12 @@ export class ReplyOrderTests {
     const reply = Listed.at((await host.engine.sendAsync(new MessageSendParams(home.id, "#first", requested, providerId))).replies, 0);
     await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
     host.adapter.approvalAsk = null;
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", requested, providerId), MessageDelivery.Queue));
+    const added = await host.engine.addWaitingAsync(
+      new WaitingMessageAddParams(new MessageSendParams(home.id, "#next", requested, providerId), MessageDelivery.Queue));
+    if (fromAnEarlierVersion)
+      await host.context.database.connection.executeAsync(
+        new SqlQuery("UPDATE waitingMessages SET json = json_set(json, '$.message.responderTeammateId', NULL) WHERE id = ?", [added.id]));
+    const stored = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages, 0).message.responderTeammateId;
     await chat.goOnAsync();
     const during = chat.order().join();
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages.map(t => t.message.text).join();
@@ -453,6 +460,7 @@ export class ReplyOrderTests {
     await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
     const order = await chat.endsAsync(2);
 
+    Assert.areEqual(fromAnEarlierVersion ? null : chat.ada.id, stored);
     Assert.areEqual("first", during);
     Assert.areEqual("#next", waiting);
     Assert.areEqual("first,next", order);
