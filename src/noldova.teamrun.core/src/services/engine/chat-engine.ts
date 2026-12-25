@@ -1636,6 +1636,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       for (;;) {
         const joined = Promise.withResolvers<void>();
         this.state.groupJoins.set(work, joined.resolve);
+        this.state.passed.delete(work);
         const asks = [...asking.values()];
         const busy = new Set([...asking.keys()].map(t => t.message.teammateId));
         const item = work.find(t => !started.has(t) && !busy.has(t.message.teammateId));
@@ -1674,12 +1675,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           asking.set(item, running.finally(() => asking.delete(item)));
           await this.tellManagerAsync(item);
         }
+        if (!item.isStarted && !item.isEnded)
+          started.delete(item);
       }
       if (failures.length > 0)
         throw failures[0];
     }
     finally {
       this.state.groupJoins.delete(work);
+      this.state.passed.delete(work);
       this.closeGroup(work);
     }
   }
@@ -1789,9 +1793,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.releaseWake(item);
         return;
       }
-      await this.keptReplies.startAsync(reply.id);
+      if (this.state.passed.has(work) && !ReplyOrder.staysNext(item))
+        return;
       this.noteStep(item);
       item.start();
+      await this.keptReplies.startAsync(reply.id);
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
       if (!Object.isNull(item.wake)) {

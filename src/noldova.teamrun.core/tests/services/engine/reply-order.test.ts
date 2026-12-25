@@ -515,6 +515,36 @@ export class ReplyOrderTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async sendsAStopAndSendMessageBeforeOneFromAnotherChatWhoseReplyIsAboutToStart(isQueuedFirst: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await chat.startOutsiderAsync();
+    const preparing = Promise.withResolvers<void>();
+    const checkFolderAsync = host.projects.checkFolderAsync.bind(host.projects);
+    let checks = 0;
+    host.projects.checkFolderAsync = async (path, projectId) => {
+      checks += 1;
+      ChangeSignal.notify();
+      await preparing.promise;
+      return checkFolderAsync(path, projectId);
+    };
+    await chat.sendFromOtherAsync("one");
+    await host.until("the check before the first reply", () => checks === 1);
+    await chat.sendFromOtherAsync("two", chat.bob);
+    const now = await chat.writeAsync("now", isQueuedFirst ? MessageDelivery.Queue : MessageDelivery.StopAndSend);
+    if (isQueuedFirst)
+      await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(now.id));
+    preparing.resolve();
+    const order = await chat.endsAsync(3);
+
+    Assert.areEqual("now,one,two", order);
+    Assert.areEqual("now,now>,one,one>,two,two>", await chat.rowsAsync());
+    Assert.isTrue((await chat.messagesAsync()).every(t => t.status === MessageStatus.Completed));
+  }
+
+  @TestMethod
   public async keepsAWaitingMessageBehindThePersonsWhileAReplyThatAskedThePersonIsStillStopping(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
@@ -567,13 +597,17 @@ export class ReplyOrderTests {
   }
 
   @TestMethod
-  public async stopsTheRestOfThePersonsOwnMessageForStopAndSend(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async stopsTheRestOfThePersonsOwnMessageForStopAndSend(isQueuedFirst: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     chat.hold("first");
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.home.id, "@Ada @Bob #first", null, null, [], [chat.ada.id, chat.bob.id]));
     await chat.startedAsync("first");
-    await chat.writeAsync("now", MessageDelivery.StopAndSend);
+    const now = await chat.writeAsync("now", isQueuedFirst ? MessageDelivery.Queue : MessageDelivery.StopAndSend);
+    if (isQueuedFirst)
+      await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(now.id));
     const order = await chat.endsAsync(2);
     const statuses = await Promise.all(sent.replies.map(async t => (await host.messages.findAsync(t.id))?.status));
 

@@ -2548,6 +2548,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A change of the chat's queue tries it at once, and the wait ends only when that try reads the queue.
   A Stop and send ends the replies that run and the ones that belong to them, such as the second teammate's to the same message of the person (`ReplyOrder.staysNext`).
   A reply that waits for its turn, such as one to a message from another chat, stays and comes after the person's messages, also when it joins while the running reply still stops (#2696).
+  A reply that is still being prepared hasn't started either: the group asks who is next once more before it starts (`TurnState.letPass`).
   A Stop and send asks the helpers of ended replies in the running group to stop too, but waits for none of them; a provider that refuses is logged, and that reply keeps its Stop.
   When TeamRun closes before a waiting message's send is on the disk, its files stay, since the row may be there at the next start.
   `MessageSend` waits the same way when a reply started before the message was saved: `ChatEngine.sendOrQueueAsync` is the one place that decides it, from the refusal of the send's own transaction, which stored nothing, so a message is sent or waits, never both, and its result, `MessageSendOutcome`, holds what was sent or the message that waits (#2681).
