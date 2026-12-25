@@ -262,6 +262,7 @@ describe("DocsShot", () => {
 
     it("fails for a width that can't be reached, naming each width it saw and the number of frames", async () => {
       framed.style.maxWidth = "300px";
+      vi.spyOn(HistoryView, "renderedFrameAsync").mockResolvedValue();
 
       await expect(DocsShot.takeAsync("capped-view", framed)).rejects.toThrow(
         "capped-view's width; what has a size of its own is named with its reason in own-size-shots.json: expected 1472, but 62 drawn frames showed 360, 600 (61 frames).");
