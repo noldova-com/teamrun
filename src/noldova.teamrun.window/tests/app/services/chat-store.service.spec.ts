@@ -7600,6 +7600,15 @@ describe("ChatStoreService", () => {
       expect(keys(Resources.messageNotSentNotice)).toEqual(["several"]);
     });
 
+    it("says in plain words that a message wasn't sent when the refusal is one for programs, with a parameter's name", async () => {
+      context.refuse(MethodName.MessageSend, ErrorCode.InvalidParams, "Provider settings are required. (Parameter 'requested')", "requested");
+      await store.initialize();
+
+      expect(await store.send("hi", settings, "c1")).toBe(false);
+      expect(context.shownNotices(Resources.messageNotSentNotice).map(t => [t.key, t.title, t.text]))
+        .toEqual([["c1", Resources.messageNotSentTitle, Resources.messageRefusedByTeamRun]]);
+    });
+
     it("posts a held message that can't go as Message not sent, with Open chat only for a chat it knows, and dismisses it by its chat", async () => {
       await store.initialize();
 

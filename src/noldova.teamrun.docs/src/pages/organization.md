@@ -61,7 +61,7 @@ Each teammate's card shows its name, its role if it has one, and what's happenin
 | Status | What it means |
 |---|---|
 | **Working** | One of its replies is running. Its dot fades in and out. |
-| **Waiting for you** | It waits for your approval or your answer to a question. |
+| **Waiting for you** | It waits for your approval or your answer to a question, or a reply in its Organization chat does. |
 | **For you, no rush** | It has something for you to decide or look at that can wait. A blue dot marks it, and fades in and out while the teammate works. |
 | **Idle** | Nothing is running. |
 | **Can't work** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. A red ring marks it, and the card says what to fix. |

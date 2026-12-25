@@ -2353,6 +2353,34 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  @TestData(MessageDelivery.Queue)
+  @TestData(MessageDelivery.Steer)
+  @TestData(MessageDelivery.StopAndSend)
+  public async sendsAMessageThatOnlyNamesTheTeammateOfAnOrganizationChatWhileItsReplyRuns(delivery: MessageDelivery): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 1 ? gate.promise : Promise.resolve();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "First", null, null, [], [], builder.id));
+    await host.adapter.requested(1);
+
+    const added = await host.engine.addWaitingAsync(
+      new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Builder hi", null, null, [], [builder.id]), delivery));
+    const edited = delivery === MessageDelivery.Queue ? await host.engine.editWaitingAsync(new WaitingMessageEditParams(added.id,
+      new MessageSendParams(chat.id, "@Builder hello", null, null, [], [builder.id]))) : added;
+    gate.resolve();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual(`${builder.id},${builder.id}`, [added, edited].map(t => t.message.responderTeammateId).join(","));
+    Assert.areEqual(delivery === MessageDelivery.Queue ? "First,@Builder hello" : "First,@Builder hi",
+      messages.filter(t => t.author === MessageAuthor.User).map(t => t.details[0]?.text).join(","));
+    Assert.areEqual(`${builder.id},${builder.id}`, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));
+  }
+
+  @TestMethod
   public async editsAWaitingMessageInAnOrganizationChatToOneWithIdsAndStoresAndSendsItWithoutThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");

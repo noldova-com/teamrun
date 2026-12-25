@@ -2232,6 +2232,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that addresses no one, a
    * teammate or the default teammate's settings, and logs the update; the chat's update time stays, so it keeps its
    * place in the newest-first list. A choice the person made marks the chat edited.
+   * An Organization chat always holds its own teammate, whatever is given.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
    * @returns The conversation with its chosen responder.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation, the given teammate or the given provider
@@ -4996,6 +4997,10 @@ export declare class Resources {
   public static readonly matchOrganizationChatTitles: string;
   /** Titles the change feed's payloads of those chats the same way. */
   public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** Makes each Organization chat's own teammate its responder where it holds another one, or none. */
+  public static readonly giveOrganizationChatsTheirTeammate: string;
+  /** Does the same in the change feed's payloads of those chats. */
+  public static readonly giveOrganizationChatsTheirTeammateInChanges: string;
   /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
   public static readonly createdPullRequestsMigrationId: string;
   /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
@@ -5256,6 +5261,8 @@ export declare class Resources {
   public static readonly deleteChatPersonFlags: string;
   /** The id of {@link NotPutBackMigration}. */
   public static readonly notPutBackMigrationId: string;
+  /** The id of {@link OrganizationChatRespondersMigration}. */
+  public static readonly organizationChatRespondersMigrationId: string;
   /** The table of the folders with files a restore couldn't put back. */
   public static readonly notPutBackTable: string;
   /** Keeps such a folder, or what is in it now. */
@@ -20673,6 +20680,22 @@ export declare class ReplyPanelIndexesMigration extends SqlMigration {
 
   /**
    * Creates both indexes.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Makes each Organization chat's own teammate its responder, in the chats and the change feed, where a message with another teammate's name
+ * had left it with the default teammate.
+ */
+export declare class OrganizationChatRespondersMigration extends SqlMigration {
+  /**
+   * Uses the fixed Organization chat responders migration id.
+   */
+  public constructor();
+
+  /**
+   * Repairs the chats and their change feed payloads.
    */
   public override apply(builder: MigrationBuilder): void;
 }

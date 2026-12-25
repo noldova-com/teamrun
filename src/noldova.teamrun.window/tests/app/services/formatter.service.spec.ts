@@ -57,6 +57,7 @@ import { AskedMessage } from "../../../src/app/models/asked-message";
 import { ChatThread } from "../../../src/app/models/chat-thread";
 import { ImageDimensions } from "../../../src/app/models/image-dimensions";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
+import { StepRoster } from "../../../src/app/models/step-roster";
 import { SustainHandover } from "../../../src/app/models/sustain-handover";
 import { WakeEnding } from "../../../src/app/models/wake-ending";
 import { Resources } from "../../../src/resources";
@@ -120,6 +121,28 @@ describe("FormatterService", () => {
     const text = "````sh\ncat a > output.txt\n> kept\n```\n``\n~~~~\n````\n> > ~~~\n> > > inner\n> > ~~\n> > ~~~\nAfter";
 
     expect(FormatterService.plainTextOf(text)).toBe("cat a > output.txt\n> kept\n```\n``\n~~~~\n> inner\n~~\nAfter");
+  });
+
+  it("works out a running reply's newest step once, however many steps it asks whether they still run", () => {
+    const step = (sequence: number, status: string): MessageDetail =>
+      detail(sequence, DetailKind.Command, `> step ${sequence}`, { toolUseId: `t${sequence}`, tool: "Bash", title: `Step ${sequence}`, status });
+    const steps = Array.from({ length: 300 }, (_, index) => step(index, "completed"));
+    const text = detail(300, DetailKind.Text, "All steps are done.");
+    const message = reply([...steps, text], MessageStatus.Running);
+    const working = reply([step(0, "inProgress"), ...steps.slice(1), text], MessageStatus.Running);
+    const entries = formatter().activity(message).length;
+    const newest = vi.spyOn(Math, "max");
+    try {
+      const titles = [1, 2].map(() => formatter().runningStepTitleOf(message, null, StepRoster.none));
+      const compared = newest.mock.calls.flat().length;
+
+      expect([entries, titles]).toEqual([300, [null, null]]);
+      expect(compared).toBe(entries);
+    } finally {
+      newest.mockRestore();
+    }
+
+    expect(formatter().runningStepTitleOf(working, null, StepRoster.none)).toBe("Step 0");
   });
 
   it("reads a chat's wake from its payload, a reply's missing text as none, and leaves out a reply without a name or a status it knows", () => {

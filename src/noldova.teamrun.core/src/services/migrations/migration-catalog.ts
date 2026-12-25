@@ -64,6 +64,7 @@ import { HistoryIndexesMigration } from "../../models/migrations/history-indexes
 import { MessageChangeIdsMigration } from "../../models/migrations/message-change-ids-migration.js";
 import { NotPutBackMigration } from "../../models/migrations/not-put-back-migration.js";
 import { OpenReplyStepsMigration } from "../../models/migrations/open-reply-steps-migration.js";
+import { OrganizationChatRespondersMigration } from "../../models/migrations/organization-chat-responders-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PersonFlagsMigration } from "../../models/migrations/person-flags-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
@@ -91,5 +92,6 @@ export class MigrationCatalog {
     new PersonFlagsMigration(), new BranchPushesMigration(), new MessageChangeIdsMigration(), new DraftWritesMigration(),
     new LimitPoolsMigration(), new MessageFactsMigration(), new MessageContentsMigration(),
     new OwedRemovalsMigration(), new SessionRemindersMigration(), new ProviderUpdatesMigration(),
-    new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration()];
+    new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
+    new OrganizationChatRespondersMigration()];
 }

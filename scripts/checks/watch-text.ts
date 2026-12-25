@@ -59,7 +59,13 @@ export class WatchText {
     const lines = WatchText.stacksOf(reading.text);
     if (lines.length === 0)
       return [reading.isRead ? "Its stacks couldn't be read." : `Its stacks couldn't be read: ${WatchText.failureOf(reading, "the debugger")}.`];
+    if (reading.isRead && !lines.some(t => t.startsWith("  ")))
+      return ["None of its threads' calls could be read; it may have ended before."];
     return reading.isRead ? lines : [...lines, `These stacks are incomplete: ${WatchText.failureOf(reading, "the debugger")}.`];
+  }
+
+  public static groupOf(title: string, lines: readonly string[]): string {
+    return lines.length === 0 ? `${title}\n` : `::group::${title}\n${lines.join("\n")}\n::endgroup::\n`;
   }
 
   public static loadOf(reading: ToolReading): readonly string[] {

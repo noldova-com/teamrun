@@ -129,6 +129,7 @@ export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
 export { RemovedApiKeyDigestsMigration } from "../models/migrations/removed-api-key-digests-migration.js";
 export { InstructionEditsMigration } from "../models/migrations/instruction-edits-migration.js";
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
+export { OrganizationChatRespondersMigration } from "../models/migrations/organization-chat-responders-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";
 export { CreatedPullRequestsMigration } from "../models/migrations/created-pull-requests-migration.js";
