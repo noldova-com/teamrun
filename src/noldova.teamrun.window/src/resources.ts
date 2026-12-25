@@ -2520,7 +2520,7 @@ export class Resources {
   public static readonly appPathSeparators: RegExp = /[\\/]/u;
   public static readonly appIconSourcePrefix: string = "data:image/png;base64,";
   public static readonly ownMcpServersTitle: string = "From your providers' own settings";
-  public static readonly ownMcpServersMinWidth: number = 8;
+  public static readonly ownMcpServersMinWidth: number = 0;
   public static readonly ownMcpServersHint: string = "What each provider is set up with outside TeamRun. Switch one on to use them in TeamRun chats too.";
   public static readonly readingOwnMcpServers: string = "Reading its configuration…";
   public static readonly noOwnMcpServers: string = "None set up";

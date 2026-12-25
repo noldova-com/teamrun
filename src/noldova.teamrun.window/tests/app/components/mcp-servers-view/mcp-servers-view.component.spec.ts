@@ -1265,6 +1265,24 @@ describe("McpServersViewComponent", () => {
         RowSize.expectGap(row, other);
       });
 
+      it("keeps the chosen row's look while the pointer is on it", async () => {
+        await shown();
+        const chosen = part(element(), ".nol-teamrun-shared-mcp-row.nol-teamrun-mcp-row-chosen");
+        const read = (): readonly string[] => {
+          const style = getComputedStyle(chosen);
+          return [style.backgroundColor, style.outlineStyle, style.outlineWidth];
+        };
+        const before = read();
+        chosen.setAttribute("data-nol-state", "Hover");
+        await settle();
+
+        expect(read()).toEqual(before);
+        if (forcedColors === "none")
+          expect(before[0]).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"));
+        else
+          expect(before[1]).toBe("solid");
+      });
+
       it("ends every own row's switch at the list's end, and starts every own row's name and servers in one column each", async () => {
         await shown();
         const list = rect(part(element(), ".nol-teamrun-own-mcp-list"));
@@ -1417,6 +1435,29 @@ describe("McpServersViewComponent", () => {
         finally {
           await userEvent.unhover(text);
         }
+      });
+
+      it("keeps every provider's switch within a page of 360 px, cuts a long name of an own server inside its chip, and breaks a long word of an account's name", async () => {
+        const account = "somebody-with-a-very-long-name@example.com";
+        const server = "a-server-whose-name-is-much-longer-than-its-column";
+        providers = providers.map(t => t.id === "a3" ? new Provider(t.id, t.kind, account, t.profileDir, t.authStatus, null, null, null, null, SampleData.timestamp, true, true) : t);
+        servers.set("a1", own(server, "docs"));
+        await create();
+        await listedShared();
+        element().style.width = "22.5rem";
+        await settle();
+        await Wait.until(() => expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth));
+        const list = rect(part(element(), ".nol-teamrun-own-mcp-list"));
+        const switches = [...element().querySelectorAll(".nol-teamrun-own-mcp-row nol-switch")];
+        const text = Listed.at([...element().querySelectorAll(".nol-teamrun-mcp-server .nol-chip-text")].filter(t => t.textContent.trim() === server), 0);
+        const name = Listed.at([...element().querySelectorAll(".nol-teamrun-own-mcp-name")].filter(t => t.textContent.includes(account)), 0);
+
+        expect(switches.length).toBeGreaterThan(1);
+        for (const end of switches)
+          AppearanceFixture.expectPixels(rect(end).right, list.right);
+        expect([text.scrollWidth > text.clientWidth, getComputedStyle(text).textOverflow]).toEqual([true, "ellipsis"]);
+        expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+        expect(rect(part(element(), ".nol-teamrun-own-mcp-servers")).width).toBeGreaterThanOrEqual(AppearanceFixture.toPixels(8) - 0.5);
       });
 
       it("sets the line about saved secrets edge to edge with the layout, and Dismiss at its end", async () => {
