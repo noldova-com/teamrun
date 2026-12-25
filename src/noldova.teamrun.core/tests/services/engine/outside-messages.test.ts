@@ -35,18 +35,16 @@ import {
   MessageListParams,
   MessageSendParams,
   MessageStatus,
-  OrganizationChat,
-  OrganizationParent,
   ProviderIdParams,
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
-  TeammateCreateParams,
-  TeammatePlaceParams
+  TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 
 @TestClass
 export class OutsideMessagesTests {
@@ -403,11 +401,11 @@ export class OutsideMessagesTests {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
-    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, alice.id, OrganizationParent.person, 0));
-    const chat = await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, alice.id));
-    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    const chat = await host.createChatAsync();
+    await EarlierOrganizationChat.takeAsync(host, chat, alice, bob);
     const chosen = [new ChatResponder(bob.id), new ChatResponder(null, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id)];
 
+    const refused = await host.engine.sendOutsideAsync(bob.id, "What is left?", "Codex", chat.id).then(() => null, (error: unknown) => error);
     const listed: string[] = [];
     for (const responder of chosen) {
       await host.chats.setResponderAsync(new ChatResponderParams(chat.id, responder, true));
@@ -420,6 +418,7 @@ export class OutsideMessagesTests {
 
     Assert.areEqual(`${alice.id},${alice.id}`, replies.map(t => t.teammateId ?? "default").join());
     Assert.areEqual(`${alice.id},${alice.id}`, listed.join());
+    Assert.areEqual(Resources.formatMemberNotFound(chat.title), refused instanceof ServiceException ? refused.message : String(refused));
   }
 
   @TestMethod
@@ -441,9 +440,9 @@ export class OutsideMessagesTests {
     for (const [chatId, teammateId] of cases)
       refused.push(await Assert.throwsAsync(() => host.engine.sendOutsideAsync(teammateId, "Hello", "Codex", chatId), ServiceException));
 
-    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.formatChatNotFound("missing")], [ErrorCode.NotFound, Resources.formatChatNotFound(gone.id)],
+    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.chatNotFound], [ErrorCode.NotFound, Resources.chatNotFound],
       [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(pair.id)], [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(empty.id)],
-      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.id, alice.id)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
+      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.title)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
       [ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired]]),
     JSON.stringify(refused.map(t => [t.info.name, t.info.message])));
     Assert.areEqual(0, host.adapter.requests.length);

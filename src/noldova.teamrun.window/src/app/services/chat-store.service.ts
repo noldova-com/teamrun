@@ -99,7 +99,7 @@ import {
   MessagePage,
   MessagePageParams,
   MessageSendParams,
-  MessageSendResult,
+  MessageSendOutcome,
   MessagesMovedPayload,
   MessageStatus,
   MethodName,
@@ -1797,24 +1797,35 @@ export class ChatStoreService {
   public async send(text: string, settings: ComposerSettings, conversationId: string | null = this.selectedConversationId(),
     attachments: readonly AttachmentInput[] = [], mentionedTeammateIds: readonly string[] = [],
     responderTeammateId: string | null = null, answeredFlagIds: readonly string[] = []): Promise<boolean> {
-    if (Object.isNull(conversationId))
-      return false;
+    return !Object.isNull(conversationId) && !Object.isNull(await this.sendMessage(text, settings, conversationId, attachments, mentionedTeammateIds,
+      responderTeammateId, answeredFlagIds));
+  }
 
-    let replies: readonly Message[] = [];
+  public async sendMessage(text: string, settings: ComposerSettings, conversationId: string, attachments: readonly AttachmentInput[],
+    mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<MessageSendOutcome | null> {
+    const sent: MessageSendOutcome[] = [];
     this.takenBack.delete(conversationId);
     const succeeded = await this.perform(async () => {
-      replies = (await this.sendThrough(MethodName.MessageSend,
-        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson())).replies;
+      sent.push(await this.sendThrough(MethodName.MessageSend,
+        ChatStoreService.sendParams(text, settings, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson()));
     }, (message, error) => this.notSent(conversationId, message, error), conversationId);
-    if (succeeded && this.takenBack.delete(conversationId))
-      await this.perform(async () => {
-        await Promise.all(replies.map(t => this.stopReply(t.id)));
-      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+    const outcome = sent[0] ?? null;
+    if (!Object.isNull(outcome) && this.takenBack.delete(conversationId))
+      await this.stopSent(outcome, conversationId);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
     if (succeeded && mentionedTeammateIds.length > 0)
       await this.loadChat(conversationId, () => this.loadMembers(conversationId));
-    return succeeded;
+    return outcome;
+  }
+
+  private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<void> {
+    if (!Object.isNull(waiting))
+      await this.removeWaiting(waiting);
+    if (!Object.isNull(result))
+      await this.perform(async () => {
+        await Promise.all(result.replies.map(t => this.stopReply(t.id)));
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
   }
 
   public waitingOf(conversationId: string | null): readonly WaitingMessage[] {
@@ -2821,17 +2832,19 @@ export class ChatStoreService {
       named ? null : settings.providerId, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds);
   }
 
-  private async sendThrough(method: MethodName, parameters: JsonValue): Promise<MessageSendResult> {
+  private async sendThrough(method: MethodName, parameters: JsonValue): Promise<MessageSendOutcome> {
     const events = this.beginSnapshot();
     try {
-      const result = MessageSendResult.fromJson(await this.request(method, parameters));
-      this.upsertMessage(result.sent);
-      for (const reply of result.replies) {
+      const outcome = MessageSendOutcome.fromJson(await this.request(method, parameters));
+      const { result } = outcome;
+      if (!Object.isNull(result))
+        this.upsertMessage(result.sent);
+      for (const reply of result?.replies ?? []) {
         this.trackWorking(reply);
         this.upsertMessage(reply);
       }
       this.replaySnapshot(events);
-      return result;
+      return outcome;
     }
     finally {
       this.snapshots.delete(events);

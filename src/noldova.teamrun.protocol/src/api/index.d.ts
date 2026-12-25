@@ -1329,8 +1329,8 @@ export declare enum MethodName {
   MessageList = "MessageList",
   MessagePage = "MessagePage",
   /**
-   * Stores the user's message and queues its replies; fails with `Conflict` while a reply is
-   * pending or running. Parameters: `MessageSendParams`. Result: `MessageSendResult`.
+   * Stores the user's message and queues its replies. While a reply is pending or running, the message waits as one added with
+   * `MessageDelivery.Queue` does, but a teammate's fails with `Conflict`. Parameters: `MessageSendParams`. Result: `MessageSendOutcome`.
    */
   MessageSend = "MessageSend",
   /**
@@ -1346,7 +1346,7 @@ export declare enum MethodName {
   MessageSteer = "MessageSteer",
   /**
    * Approves the plan a plan-first reply ended with: marks it approved, records that its member's plan is approved, and sends "Go ahead with the
-   * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendResult`, that send.
+   * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendOutcome`, that send.
    */
   MessageApprovePlan = "MessageApprovePlan",
   /**
@@ -3502,6 +3502,10 @@ export declare class Resources {
    */
   public static readonly noticeField: string;
   public static readonly waitsField: string;
+  /**
+   * Name of the message a send left waiting: `waiting`.
+   */
+  public static readonly waitingField: string;
   public static readonly updatedVersionField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
@@ -14971,6 +14975,50 @@ export declare class MessageSendResult {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with the `sent` object, the `reply` object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `MessageSend` and `MessageApprovePlan`: what was sent, or the message that waits because a reply was in progress.
+ * @remarks
+ * Instances are immutable, and exactly one of `result` and `waiting` is set. A sent message's JSON is that of its `MessageSendResult`; a waiting
+ * one's holds only `waiting`.
+ */
+export declare class MessageSendOutcome {
+  /**
+   * The stored message and its replies, or `null` when the message waits.
+   */
+  public readonly result: MessageSendResult | null;
+  /**
+   * The message that waits for the running reply to end, or `null` when it was sent.
+   */
+  public readonly waiting: WaitingMessage | null;
+
+  private constructor();
+
+  /**
+   * Gives the outcome of a message that was sent.
+   * @param result The send's result.
+   */
+  public static ofSent(result: MessageSendResult): MessageSendOutcome;
+
+  /**
+   * Gives the outcome of a message that waits.
+   * @param waiting The waiting message.
+   */
+  public static ofWaiting(waiting: WaitingMessage): MessageSendOutcome;
+
+  /**
+   * Reads the outcome from untrusted JSON.
+   * @param value The untrusted value: an object with `waiting`, or what `MessageSendResult.fromJson` accepts.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): MessageSendOutcome;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
    */
   public toJson(): JsonObject;
 }

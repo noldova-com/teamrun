@@ -565,7 +565,8 @@ export class McpToolCallsTests {
       Assert.isNotNull(found);
       return JSON.stringify([shown.text, shown.approved, found.planFirst, found.plansFirst(stored.teammateId),
         host.listener.count(EventName.StateInvalidated) - invalidated,
-        followed.sent.details[0]?.text, followed.replies.map(t => t.teammateId), request.prompt.includes(Resources.planApprovedPrompt), request.requested.planFirst,
+        followed.result?.sent.details[0]?.text, followed.result?.replies.map(t => t.teammateId),
+        request.prompt.includes(Resources.planApprovedPrompt), request.requested.planFirst,
         request.requested.mode === planned.requested.mode]);
     };
 
@@ -587,6 +588,40 @@ export class McpToolCallsTests {
     Assert.areEqual(JSON.stringify([ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.NotFound]),
       JSON.stringify([twice.info.name, off.info.name, superseded.info.name, missing.info.name]));
     Assert.areEqual(Resources.formatPlanNotAwaitingApproval(open), superseded.message);
+  }
+
+  @TestMethod
+  public async queuesTheGoAheadOfAnApprovedPlanWhenAnotherReplyStartsFirstAndSendsItOnce(): Promise<void> {
+    await using host = await McpToolCallsTests.hostAsync(new FakeTurnToolSessions(McpToolCallsTests.url));
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const asked = new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
+    const [reply] = (await host.engine.sendAsync(asked)).replies;
+    Assert.isDefined(reply);
+    await host.engine.waitForIdle();
+    host.adapter.extraDetails = [];
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => {
+      host.messages.findOpenReplyAsync = findOpenReplyAsync;
+      const open = await findOpenReplyAsync(chatId, transaction);
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "Other", asked.requested, asked.providerId));
+      return open;
+    };
+
+    const followed = await host.engine.approvePlanAsync(new MessageIdParams(reply.id));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.isNotNull(stored);
+
+    Assert.areEqual(Resources.planApprovedPrompt, followed.waiting?.message.text);
+    Assert.areEqual(true, ReplyPlan.ofDetails(stored.details)?.approved);
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.isTrue(host.adapter.requests[2]?.prompt.includes(Resources.planApprovedPrompt) === true);
   }
 
   @TestMethod
@@ -626,7 +661,7 @@ export class McpToolCallsTests {
     Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
     Assert.areEqual(waiting, kept);
     Assert.areEqual(0, shown);
-    Assert.areEqual(1, followed.replies.length);
+    Assert.areEqual(1, followed.result?.replies.length);
     Assert.areEqual(JSON.stringify([true, false, false, reply.sequence + 3]), await state());
   }
 
@@ -972,7 +1007,7 @@ export class McpToolCallsTests {
 
     Assert.areEqual(3, replies.length);
     Assert.areEqual(MessageStatus.Failed, wake?.status);
-    Assert.areEqual(Resources.formatChatNotFound(chat.id), wake?.details.at(-1)?.text);
+    Assert.areEqual(Resources.chatNotFound, wake?.details.at(-1)?.text);
     Assert.areEqual(1, tools.opened.length);
     Assert.areEqual(0, host.engine.activeRunCount);
   }

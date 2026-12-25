@@ -21,6 +21,7 @@ export { SharedMcpFailureKind } from "../enums/shared-mcp-failure-kind.js";
 export { CoreException } from "../exceptions/core.exception.js";
 export { OutsideDataFolderException } from "../exceptions/outside-data-folder.exception.js";
 export { ReplyEndedException } from "../exceptions/reply-ended.exception.js";
+export { ReplyInProgressException } from "../exceptions/reply-in-progress.exception.js";
 export { TimeoutException } from "../exceptions/timeout.exception.js";
 export { HeldDatabaseException } from "../exceptions/held-database.exception.js";
 export { DiskRoomException } from "../exceptions/disk-room.exception.js";

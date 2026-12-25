@@ -5,6 +5,29 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.43
+
+*December 25, 2026*
+
+Changed files open in color sooner, and a waiting permission is easier to notice.
+
+- **Changed files open in color.**
+  In the Git view, the first file you open has its colors sooner.
+  Going from one file to the next hardly flickers, and both sides get their colors together.
+- **A waiting permission shows everywhere.**
+  When a teammate's chat waits for your answer, its row in the left menu, its card and its folded department turn amber too, as its tab does.
+- **The right teammate answers.**
+  When another teammate writes to a teammate's own chat without a name, that teammate answers.
+  Before, the default teammate could answer and do the same work twice.
+- **Writing to a teammate while it works.**
+  A message with the teammate's name, such as "@Alice hi", is sent now.
+  Before, it could be refused with "Provider settings are required".
+- **Less work for your computer.**
+  A long answer with its steps open takes less work to draw while it's being written.
+- **A message sent at just the wrong moment.**
+  When you send a message while a teammate starts to answer something else, it waits and goes out by itself.
+  Before, you got the notification "Message not sent".
+
 ## 0.0.42
 
 *December 25, 2026*

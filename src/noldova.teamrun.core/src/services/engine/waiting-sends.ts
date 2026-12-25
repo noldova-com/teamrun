@@ -15,6 +15,7 @@ import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, E
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
   WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import { SaveUnfinishedException } from "../../exceptions/save-unfinished.exception.js";
 import { SendTakenBackException } from "../../exceptions/send-taken-back.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -160,7 +161,7 @@ export class WaitingSends {
     const { current, edited, dropped } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<WaitingEdit> => {
       const found = await this.requireWaitingAsync(params.id, transaction);
       if (params.message.chatId !== found.chatId)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatWaitingMessageOtherChat(found.id, params.message.chatId),
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatWaitingMessageOtherChat(found.id),
           [found.id, params.message.chatId]);
       const fit = await this.fitWaitingAsync(params.message, await this.requireChatAsync(found.chatId, transaction), transaction);
       const kept = this.keepWaitingFiles(found.id, fit);
@@ -413,6 +414,12 @@ export class WaitingSends {
         await this.sendWaitingAsync(chatId);
       return true;
     }
+    if (error instanceof ReplyInProgressException) {
+      this.going.delete(next.id);
+      await this.showWaitingAsync(chatId);
+      await this.sendWaitingAsync(chatId);
+      return false;
+    }
     let kept = false;
     const isRefused = DiskRefusal.isRefusal(error);
     const isAgain = this.refused.delete(next.id) && isRefused;
@@ -558,7 +565,7 @@ export class WaitingSends {
       throw new ArgumentException(ProtocolResources.waitingFromPersonOnly, ProtocolResources.messageField);
     if (!Object.isNull(chat.organizationChat))
       return new MessageSendParams(message.chatId, message.text, message.requested, message.providerId, message.attachments, [],
-        message.responderTeammateId ?? chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
+        chat.organizationChat.teammateId, message.senderToken, message.wakeWhenDone, message.answeredFlagIds);
     const available = (await this.teammates.listAsync(transaction)).map(t => new TeammateMention(t.id, t.name));
     if (!MentionCheck.matches(message.text, message.mentionedTeammateIds, available, false))
       throw new ServiceException(ErrorCode.Conflict, Resources.waitingMentionsMismatch, []);

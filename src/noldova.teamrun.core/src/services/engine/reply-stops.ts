@@ -77,7 +77,7 @@ export class ReplyStops {
       if (kept.length === 0 && isReached)
         return [];
       if (kept.length === 0)
-        throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
+        throw new ServiceException(ErrorCode.Conflict, Resources.noReplyInProgress, [params.chatId]);
       await Promise.all(kept.map(t => this.stopAsync(t)));
       return this.readStoppedAsync(kept, true);
     }

@@ -68,6 +68,7 @@ import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
 import { CodedError } from "../../fixtures/coded-error.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 import { HandoverSummaryRow } from "../../fixtures/handover-summary-row.fixture.js";
 import { HeldCopy } from "../../fixtures/held-copy.fixture.js";
 import { PushRecording } from "../../fixtures/push-recording.fixture.js";
@@ -278,7 +279,7 @@ export class ChatsServiceTests {
       activity.leave(rewind);
       const refused = await attaching;
 
-      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.id)}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.title)}`, `${refused.info.name} ${refused.message}`);
       const found = await host.chats.findAsync(chat.id);
       Assert.areEqual(`${project.id} null`, `${found?.projectId} ${found?.attachedFolder}`);
     }
@@ -622,7 +623,7 @@ export class ChatsServiceTests {
     await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]?.id ?? String.empty));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyInProgress(chat.id)}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyInProgress("Meanwhile")}`, `${refused.info.name} ${refused.message}`);
     Assert.isNull((await host.chats.findAsync(chat.id))?.attachedFolder ?? null);
     Assert.areEqual(chat.folder, host.adapter.requests[0]?.workingDirectory);
   }
@@ -737,7 +738,7 @@ export class ChatsServiceTests {
       await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, bob.id));
       const refused = await Assert.throwsAsync(() => host.chats.removeMemberAsync(new ChatMemberParams(chat.id, ann.id)), ServiceException);
 
-      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatMemberReplyInProgress(chat.id, ann.id, reply)}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatMemberReplyInProgress("Work")}`, `${refused.info.name} ${refused.message}`);
       Assert.areEqual(ann.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join(","));
       Assert.areEqual(ann.id, sent.replies[0]?.teammateId);
     }
@@ -1211,6 +1212,30 @@ export class ChatsServiceTests {
       [started.responder?.teammateId, kept.responder?.teammateId, (await host.chats.findAsync(chat.id))?.responder?.teammateId].join(","));
     Assert.areEqual(feed, (await host.context.database.changeFeed.readAfterAsync(0)).length);
     Assert.isFalse(kept.edited);
+  }
+
+  @TestMethod
+  public async keepsAnOrganizationChatToItsOwnTeammateAndHidesTheOthersOfAnEarlierVersionUntilItIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const [bob, carol, dana] = [await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Carol", null, provider.id, Harness.Provider, null, null)),
+      await host.teammates.createAsync(new TeammateCreateParams("Dana", null, provider.id, Harness.Provider, null, null))];
+    const chat = await host.createChatAsync();
+    await EarlierOrganizationChat.takeAsync(host, chat, bob, carol);
+
+    const refused: unknown[] = [];
+    for (const other of [carol, dana])
+      refused.push(await host.chats.addMemberAsync(new ChatMemberParams(chat.id, other.id)).then(() => null, (error: unknown) => error));
+    const own = await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    const listed = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
+    const stored = await EarlierOrganizationChat.storedMembersAsync(host, chat);
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+
+    const refusal = `${ErrorCode.InvalidParams}:${Resources.organizationChatHoldsOneTeammate}`;
+    Assert.areEqual([refusal, refusal].join("|"), refused.map(t => t instanceof ServiceException ? `${t.info.name}:${t.message}` : String(t)).join("|"));
+    Assert.areEqual(`${bob.id},${bob.id}`, [own, ...listed].map(t => t.teammateId).join(","));
+    Assert.areEqual("2,0", `${stored},${await EarlierOrganizationChat.storedMembersAsync(host, chat)}`);
   }
 
   @TestMethod

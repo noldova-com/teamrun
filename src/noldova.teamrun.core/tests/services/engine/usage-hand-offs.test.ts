@@ -18,6 +18,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
@@ -101,6 +102,33 @@ export class UsageHandOffsTests {
     Assert.areEqual("Rita:Failed,Bob:Failed,Bob:Completed,Carol:Completed,Rita:Completed", await UsageHandOffsTests.repliesAsync(host, chat));
     Assert.areEqual(Resources.formatUsageHandedOff("Bob", "Carol"), (await UsageHandOffsTests.linesAsync(host, chat, true)).join("|"));
     Assert.areEqual(Resources.formatUsageNoOneLeft("Rita"), (await UsageHandOffsTests.linesAsync(host, chat, false)).join("|"));
+  }
+
+  @TestMethod
+  public async handsNothingOffInAnOrganizationChatButStillUsesItsTeammatesOwnFallback(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const other = await host.createProviderAsync("fake", "Other");
+    const rita = await UsageHandOffsTests.teammateAsync(host, "Rita", other, []);
+    const bob = await UsageHandOffsTests.teammateAsync(host, "Bob", work, [rita]);
+    const sue = await UsageHandOffsTests.teammateAsync(host, "Sue", work, [rita]);
+    const backed = await host.teammates.updateAsync(TeammateUpdateParams.of(sue.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    const bobs = await host.createChatAsync();
+    const sues = await host.createChatAsync();
+    await EarlierOrganizationChat.takeAsync(host, bobs, bob);
+    await EarlierOrganizationChat.takeAsync(host, sues, backed);
+    await UsageHandOffsTests.runOut(host, bobs, bob, null);
+
+    await UsageHandOffsTests.ask(host, bobs, bob, "still out");
+    await UsageHandOffsTests.ask(host, sues, backed, "on the entry");
+
+    Assert.areEqual("Bob:Failed,Bob:Completed", await UsageHandOffsTests.repliesAsync(host, bobs));
+    Assert.areEqual("Sue:Completed", await UsageHandOffsTests.repliesAsync(host, sues));
+    Assert.areEqual([work.id, work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(0, (await UsageHandOffsTests.linesAsync(host, bobs, true)).length);
   }
 
   @TestMethod

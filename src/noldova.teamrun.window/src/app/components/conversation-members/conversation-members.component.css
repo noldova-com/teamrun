@@ -11,6 +11,7 @@
   align-items: center;
   gap: var(--nol-space-2);
   min-width: 0;
+  min-height: calc(var(--nol-icon-button-target) + 2 * var(--nol-space-2));
   padding-inline: var(--nol-space-4);
 }
 
@@ -114,6 +115,10 @@
 }
 
 @container nol-teamrun-chat (height < 25rem) {
+  :host {
+    min-height: calc(var(--nol-icon-button-target) + 2 * var(--nol-space-1));
+  }
+
   .nol-teamrun-default,
   .nol-teamrun-add-member {
     margin-block: var(--nol-space-1);

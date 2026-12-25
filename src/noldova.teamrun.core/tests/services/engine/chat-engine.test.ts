@@ -207,7 +207,7 @@ export class ChatEngineTests {
     gate.resolve();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify(["First", [ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id)]]), JSON.stringify(outcomes));
+    Assert.areEqual(JSON.stringify(["First", [ErrorCode.Conflict, Resources.formatReplyInProgress(chat.title)]]), JSON.stringify(outcomes));
     Assert.areEqual("First", (await host.messages.listAsync(ChatEngineTests.list(chat.id))).filter(t => t.author === MessageAuthor.User)
       .map(t => t.details[0]?.text).join());
     Assert.areEqual(1, host.adapter.requests.length);
@@ -779,7 +779,7 @@ export class ChatEngineTests {
     Assert.areEqual(1, host.adapter.requests.length);
     Assert.areEqual([ana.id, ben.id].join(), [answered.teammateId, failed.teammateId].join());
     Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(), [answered.status, failed.status].join());
-    Assert.areEqual(Resources.formatChatNotFound(chat.id), note.text);
+    Assert.areEqual(Resources.chatNotFound, note.text);
     Assert.areEqual(0, host.engine.activeRunCount);
   }
 

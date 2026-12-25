@@ -20,7 +20,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   FinishRestoreRequest, FinishRestoreResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
-import type { ServiceResponseInfo } from "@noldova/teamrun.services";
+import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
   ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
@@ -140,6 +140,7 @@ import type {
   MessageListParams,
   MessagePage,
   MessagePageParams,
+  MessageSendOutcome,
   MessageSendParams,
   MessageSendResult,
   WaitingMessage,
@@ -778,6 +779,17 @@ export declare class OutsideDataFolderException extends CoreException {
    * Initializes the exception, with `Resources.outsideDataFolder` as its message.
    */
   public constructor();
+}
+
+/**
+ * The refusal of a send into a chat whose reply hasn't ended, which tells it from any other conflict, so that the message can wait in the chat's queue.
+ */
+export declare class ReplyInProgressException extends ServiceException {
+  /**
+   * Initializes the exception.
+   * @param chat The chat whose reply hasn't ended.
+   */
+  public constructor(chat: Chat);
 }
 
 /**
@@ -3550,6 +3562,19 @@ export interface IChatEngine {
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
 
   /**
+   * Sends as `sendAsync` does, and when the chat has a reply in progress at the moment the message is saved, whatever the sender knew of it, adds the
+   * message to the chat's waiting ones as `addWaitingAsync` does with `MessageDelivery.Queue`, with its attachments, responder and answered flags.
+   * It's sent or added, never both: a refused send stored nothing. A reply that ended in between lets the added message go at once.
+   * A send with a sender token never waits here, so a reply in progress still refuses it.
+   * @param params The message, as `sendAsync` takes it.
+   * @param signal Takes the message back, whether it's being sent or added.
+   * @param commandLine Whether the send came from a client other than the app's main process, which a waiting message keeps too; `false` by default.
+   * @returns The send's result, or the message that waits.
+   * @throws ServiceException as `sendAsync` does, but for `ErrorCode.Conflict` for a reply in progress without a sender token, and as `addWaitingAsync` does.
+   */
+  sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendOutcome>;
+
+  /**
    * Cancels one reply of an active send. A working reply stops, its mentions start no one, and the
    * next waiting reply starts; a waiting reply is cancelled at once and leaves the queue. A reply whose turn has ended while its
    * sub-agents still run is cancelled too: its approvals are cancelled, its sub-agents with a task are stopped, and those without one show
@@ -3612,12 +3637,12 @@ export interface IChatEngine {
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
    * sends "Go ahead with the plan.", or the person's edit of it, to the same responder in its usual mode, as the person.
    * @param params The reply's id.
-   * @returns The send's result.
+   * @returns The send's result, or the message that waits when another reply started first, as `sendOrQueueAsync` gives it.
    * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when its plan doesn't wait for
-   * approval or a later message follows the reply, and any error `sendAsync` throws; when the send is refused before any message is sent, the plan
+   * approval or a later message follows the reply, and any error `sendOrQueueAsync` throws; when the send is refused before any message is sent, the plan
    * is left waiting for approval.
    */
-  approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
+  approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome>;
 
   /**
    * Cancels every open reply of the conversation's active send: the working reply stops and the
@@ -5818,6 +5843,11 @@ export declare class Resources {
    * The note on the reply of a teammate TeamRun told that a line in its last reply reached no one.
    */
   public static readonly unreachedNote: string;
+
+  /**
+   * Why another teammate can't be added to an Organization chat.
+   */
+  public static readonly organizationChatHoldsOneTeammate: string;
   public static readonly reminderReplyStopped: string;
   public static readonly reminderProviderOff: string;
   /**
@@ -6197,7 +6227,7 @@ export declare class Resources {
    */
   public static readonly runOutputsKeptCharacters: number;
   public static formatWaitingMessageNotFound(waitingId: string): string;
-  public static formatWaitingMessageOtherChat(waitingId: string, chatId: string): string;
+  public static formatWaitingMessageOtherChat(waitingId: string): string;
   /** The log line for a chat's waiting messages that couldn't be read to show them once one was taken off to send or steer; that one still sends or steers. */
   public static formatWaitingMessagesNotShown(chatId: string, reason: string): string;
   public static formatWaitingMessageNotSent(chatId: string, reason: string): string;
@@ -7473,6 +7503,21 @@ export declare class Resources {
    * How long a message from the queue may take to be saved, in milliseconds, before its chat offers Stop for it.
    */
   public static readonly slowSendDelay: number;
+
+  /**
+   * The refusal of a request for a chat that doesn't exist.
+   */
+  public static readonly chatNotFound: string;
+
+  /**
+   * The refusal of a draft save whose revision is no longer the draft's.
+   */
+  public static readonly draftStale: string;
+
+  /**
+   * The refusal of a stop in a chat where nothing works.
+   */
+  public static readonly noReplyInProgress: string;
 
   /**
    * Why a send ended without a message: the person stopped it while it waited for the disk.
@@ -9317,10 +9362,10 @@ export declare class Resources {
 
   /**
    * The refusal of a reset meant for a session the teammate has since left, such as one an old failed reply's Start a new session button names.
-   * @param chatId The chat.
+   * @param title The chat's title.
    * @param nativeSessionId The session the reset was meant for.
    */
-  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string;
+  public static formatSessionResetStale(title: string, nativeSessionId: string): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -9329,9 +9374,9 @@ export declare class Resources {
   public static formatSessionResetOutsideChat(chatId: string): string;
 
   /**
-   * Missing membership diagnostic.
+   * Composes the refusal of a teammate that isn't a member of the chat with this title.
    */
-  public static formatMemberNotFound(chatId: string, teammateId: string): string;
+  public static formatMemberNotFound(title: string): string;
 
   /**
    * Change-feed key for a membership pair.
@@ -9558,11 +9603,6 @@ export declare class Resources {
    * Composes the not-found message for a draft's file.
    */
   public static formatDraftFileNotFound(name: string): string;
-
-  /**
-   * Composes the refusal of a draft save whose revision is no longer the draft's.
-   */
-  public static formatDraftStale(chatId: string): string;
 
   /**
    * Composes the log line for a draft's files that could not be removed, naming the conversation by its id's last
@@ -9807,11 +9847,6 @@ export declare class Resources {
   public static formatFoundProfileCheckFailed(kind: string, failureKind: string): string;
 
   /**
-   * Composes the not-found message for a conversation.
-   */
-  public static formatChatNotFound(chatId: string): string;
-
-  /**
    * Composes the not-found message for a message.
    */
   public static formatMessageNotFound(messageId: string): string;
@@ -9997,9 +10032,9 @@ export declare class Resources {
   public static formatRunningHelper(description: string): string;
 
   /**
-   * Composes the refusal to attach a folder to a chat in a project.
+   * Composes the refusal to attach a folder to a chat in a project, naming the chat by its title.
    */
-  public static formatChatInProject(chatId: string): string;
+  public static formatChatInProject(title: string): string;
 
   /**
    * Composes the reply's note when the project's folder is missing, so the provider didn't start.
@@ -10065,14 +10100,14 @@ export declare class Resources {
   public static formatSendProvider(label: string, kind: string): string;
 
   /**
-   * Composes the conflict message for a conversation whose reply is still open.
+   * Composes the conflict message for a chat whose reply is still open, naming it by its title.
    */
-  public static formatReplyInProgress(chatId: string): string;
+  public static formatReplyInProgress(title: string): string;
 
   /**
-   * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
+   * Composes the conflict message for a teammate that can't leave the chat with this title while its own reply there is open.
    */
-  public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string;
+  public static formatMemberReplyInProgress(title: string): string;
 
   /**
    * Composes the conflict message for an open reply that can't be read, which may be any member's or provider's: the chat it is in and what to do.
@@ -10100,9 +10135,9 @@ export declare class Resources {
   public static formatTurnFailedAgain(error: string): string;
 
   /**
-   * Composes the not-found message for a message outside the conversation.
+   * Composes the not-found message for a message outside the chat with this title.
    */
-  public static formatMessageNotInChat(messageId: string, chatId: string): string;
+  public static formatMessageNotInChat(messageId: string, title: string): string;
 
   /**
    * Composes the label of the checkpoint taken of a project's folder before a reply.
@@ -18436,6 +18471,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendOutcome>;
+
+  /**
+   * @inheritdoc
+   */
   public describeSendAsync(params: MessageSendParams): Promise<SendAsk | null>;
 
   /**
@@ -18548,7 +18588,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
+  public approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome>;
 
   /**
    * @inheritdoc

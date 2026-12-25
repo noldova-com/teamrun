@@ -15,6 +15,7 @@ import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type App
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -275,17 +276,32 @@ export class PermissionAsks {
     waiting.splice(waiting.indexOf(next), 1);
     if (waiting.length === 0)
       this.answers.delete(chatId);
-    this.track(chatId, this.sendMessageAsync(next.params, next.prompt, null, undefined).finally(() => this.endSending(chatId)).then(async () => {
+    this.track(chatId, this.sendAnswerAsync(chatId, next).finally(() => this.endSending(chatId)).then(async () => {
       const sent = PermissionAsks.withAnswerUnsent(next.approval, next.replyTo, false);
       await this.approvals.updateAsync(sent);
       this.events.publish(new Event(EventName.ApprovalUpdated, sent.toJson()));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }, async (error: unknown) => {
-      this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
+      if (!(error instanceof ReplyInProgressException))
+        this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }));
+  }
+
+  private async sendAnswerAsync(chatId: string, next: QueuedAnswer): Promise<void> {
+    try {
+      await this.sendMessageAsync(next.params, next.prompt, null, undefined);
+    }
+    catch (error) {
+      if (error instanceof ReplyInProgressException) {
+        const waiting = this.answers.get(chatId) ?? [];
+        waiting.unshift(next);
+        this.answers.set(chatId, waiting);
+      }
+      throw error;
+    }
   }
 
   private nextAnswerOf(waiting: readonly QueuedAnswer[]): QueuedAnswer | undefined {

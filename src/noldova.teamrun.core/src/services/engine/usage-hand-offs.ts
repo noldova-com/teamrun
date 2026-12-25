@@ -69,7 +69,8 @@ export class UsageHandOffs {
     const reply = item.message;
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
     const outside = await this.answersOutsideAsync(reply);
-    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !await this.isOutAsync(teammate, reply.chatId, outside))
+    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !Object.isNull((await this.chats.findAsync(reply.chatId))?.organizationChat ?? null)
+      || !await this.isOutAsync(teammate, reply.chatId, outside))
       return false;
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
