@@ -26,6 +26,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
@@ -457,6 +458,29 @@ export class ReminderClockTests {
     Assert.areEqual("false,true", reminders.toSorted().join(","));
     Assert.areEqual(reminders.map(t => !t).join(","), asked.map(t => t.includes('background command "Lint"')).join(","));
     Assert.areEqual(reminders.join(","), textsOf(MessageAuthor.Provider).map(t => t === "Started by a reminder.").join(","));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async givesAReminderAnotherSetInAnOrganizationChatOfAnEarlierVersionToItsTeammateWithoutOpeningTheOldSession(byDefault: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    const bob = await ReminderClockTests.teammateAsync(host, "Bob");
+    await ReminderClockTests.setAsync(host, chat, byDefault ? null : bob, ReminderClockTests.once());
+    await EarlierOrganizationChat.takeAsync(host, chat, alice, bob);
+    const opened = ReminderClockTests.openedOn(host);
+
+    await ReminderClockTests.passAsync(host, 8);
+    await ReminderClockTests.passAsync(host, 12);
+    await host.engine.waitForIdle();
+    const answer = (await ReminderClockTests.messagesAsync(host, chat)).at(-1);
+
+    Assert.areEqual(String.empty, opened.join(","));
+    Assert.areEqual(JSON.stringify([2, alice.id, "Started by a reminder."]),
+      JSON.stringify([host.adapter.requests.length, answer?.teammateId, answer?.details[0]?.text]));
     await host.engine.shutdown();
   }
 

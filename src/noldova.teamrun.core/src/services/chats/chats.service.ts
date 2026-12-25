@@ -638,11 +638,11 @@ export class ChatsService implements IChatsService {
     const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [params.teammateId]));
     if (Object.isUndefined(teammate))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(params.teammateId), [params.teammateId]);
+    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== params.teammateId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatHoldsOneTeammate, [params.chatId, params.teammateId]);
     const existing = await this.findMemberAsync(params, transaction);
     if (!Object.isNull(existing))
       return existing;
-    if (!Object.isNull(organizationChat) && organizationChat.teammateId !== params.teammateId)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatHoldsOneTeammate, [params.chatId, params.teammateId]);
     const member = new ChatMember(params.chatId, params.teammateId, new Date().toISOString(), null, false);
     const json = JSON.stringify(member.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.insertMember, [member.chatId, member.teammateId, json, member.joinedAt]));

@@ -1786,7 +1786,7 @@ export class TeammateHandOffsTests {
     Assert.areEqual(`${builder.id}:${reviewer.id}|${builder.id}:${reviewer.id}`, messages.filter(t => t.author === MessageAuthor.Provider)
       .map(t => `${t.teammateId ?? "none"}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
     Assert.isTrue(told.includes("had a line for Reviewer, and it reached no one"), told);
-    Assert.isTrue(told.includes(Object.isNull(reviewers) ? "@Reviewer has no Organization chat yet." : `@Reviewer is in chat ${reviewers.id}.`), told);
+    Assert.isTrue(told.includes(Object.isNull(reviewers) ? "@Reviewer has no chat in this organization." : `@Reviewer is in chat ${reviewers.id}.`), told);
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual(builder.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join(","));
   }

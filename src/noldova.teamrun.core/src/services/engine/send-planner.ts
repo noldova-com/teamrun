@@ -601,8 +601,8 @@ export class SendPlanner {
       return null;
     if (!Object.isNull(chosen.teammateId)) {
       const teammate = await this.teammates.findAsync(chosen.teammateId, transaction);
-      return chosen.teammateId === sender.teammateId || Object.isNull(teammate)
-        || Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, chosen.teammateId), transaction)) ? null : new UsableResponder(chosen, teammate);
+      return chosen.teammateId === sender.teammateId || Object.isNull(teammate) || (Object.isNull(chat.organizationChat)
+        && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, chosen.teammateId), transaction))) ? null : new UsableResponder(chosen, teammate);
     }
     const kind = chosen.requested?.kind;
     const provider = await this.findProviderAsync(chosen.providerId, transaction);

@@ -1224,14 +1224,16 @@ export class ChatsServiceTests {
     const chat = await host.createChatAsync();
     await EarlierOrganizationChat.takeAsync(host, chat, bob, carol);
 
-    const refused = await host.chats.addMemberAsync(new ChatMemberParams(chat.id, dana.id)).then(() => null, (error: unknown) => error);
+    const refused: unknown[] = [];
+    for (const other of [carol, dana])
+      refused.push(await host.chats.addMemberAsync(new ChatMemberParams(chat.id, other.id)).then(() => null, (error: unknown) => error));
     const own = await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
     const listed = await host.chats.listMembersAsync(new ChatIdParams(chat.id));
     const stored = await EarlierOrganizationChat.storedMembersAsync(host, chat);
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
-    Assert.areEqual(`${ErrorCode.InvalidParams}:${Resources.organizationChatHoldsOneTeammate}`,
-      refused instanceof ServiceException ? `${refused.info.name}:${refused.message}` : String(refused));
+    const refusal = `${ErrorCode.InvalidParams}:${Resources.organizationChatHoldsOneTeammate}`;
+    Assert.areEqual([refusal, refusal].join("|"), refused.map(t => t instanceof ServiceException ? `${t.info.name}:${t.message}` : String(t)).join("|"));
     Assert.areEqual(`${bob.id},${bob.id}`, [own, ...listed].map(t => t.teammateId).join(","));
     Assert.areEqual("2,0", `${stored},${await EarlierOrganizationChat.storedMembersAsync(host, chat)}`);
   }

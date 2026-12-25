@@ -4221,7 +4221,7 @@ export class Resources {
 
   public static formatUnreachedWake(unreached: readonly UnreachedTeammate[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     return Resources.formatInstruction(InstructionKey.WakeUnreached, edits, new Map([[Resources.teammatesVariable, Resources.formatNames(unreached.map(t => t.name))],
-      [Resources.chatsVariable, unreached.map(t => Object.isNull(t.chatId) ? `@${t.name} has no Organization chat yet` : `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
+      [Resources.chatsVariable, unreached.map(t => Object.isNull(t.chatId) ? `@${t.name} has no chat in this organization` : `@${t.name} is in chat ${t.chatId}`).join(Resources.listSeparator)]]));
   }
 
   public static formatHandOffStopped(names: readonly string[]): string {

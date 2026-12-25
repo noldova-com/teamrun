@@ -348,8 +348,10 @@ export class SendPlannerTests {
   }
 
   @TestMethod
-  public async startsNobodyInAnOrganizationChatForItsOwnTeammatesMessageOrOnceItsTeammateLeftIt(): Promise<void> {
+  public async startsNobodyInAnOrganizationChatForItsOwnTeammatesMessageAndBringsItsTeammateBackForAnothersOnceItWasTakenOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const lead = await SendPlannerTests.placedTeammateAsync(host, "Alice");
     const report = await SendPlannerTests.placedTeammateAsync(host, "Bob");
     const first = await host.createChatAsync(await host.openProjectAsync());
@@ -368,11 +370,14 @@ export class SendPlannerTests {
     };
 
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [lead.id]));
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
-    Assert.areEqual("0,0", started.join(","));
-    Assert.areEqual("1,1", [await SendPlannerTests.chatAsync(host, own.id), await SendPlannerTests.chatAsync(host, left.id)].map(t => t.length).join(","));
-    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual("0,1", started.join(","));
+    Assert.areEqual(1, (await SendPlannerTests.chatAsync(host, own.id)).length);
+    Assert.areEqual(`${report.id}:${MessageStatus.Completed}`, (await SendPlannerTests.chatAsync(host, left.id)).filter(t => t.author === MessageAuthor.Provider).map(t => `${t.teammateId ?? "default"}:${t.status}`).join(","));
+    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(left.id, report.id)));
+    Assert.areEqual(2, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -1385,6 +1390,42 @@ export class SendPlannerTests {
 
     Assert.areEqual(builder.id, result.replies.map(t => t.teammateId).join(","));
     Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(chat.id, builder.id)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async bringsOnlyAnOrganizationChatsTeammateBackWhenItsWorkThereEndsOnceItWasTakenOut(isOwn: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const builder = await SendPlannerTests.placedTeammateAsync(host, "Builder");
+    const chat = isOwn ? await SendPlannerTests.organizationChatAsync(host, builder) : await host.createChatAsync();
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.engine.startCommandAsync(new CommandStartParams(SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment) ?? String.empty,
+          "npm test", "Run the tests"));
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Builder run the tests", null, null, [], [builder.id]));
+    let told = 0;
+    host.events.subscribe({ onEvent: event => {
+      if (event.name === EventName.StateInvalidated)
+        told++;
+      ChangeSignal.notify();
+    } });
+    await host.until("the first reply", async () => (await SendPlannerTests.chatAsync(host, chat.id))
+      .some(t => t.author === MessageAuthor.Provider && t.status === MessageStatus.Completed));
+    await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, builder.id));
+    const before = told;
+
+    Listed.at(host.commands.started, 0).end(0);
+    await host.until("the wake", async () => (await SendPlannerTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.User).length === 2);
+    await host.engine.waitForIdle();
+    const replies = (await SendPlannerTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual((isOwn ? [builder.id, builder.id] : [builder.id]).join(","), replies.map(t => t.teammateId ?? "default").join(","));
+    Assert.areEqual(isOwn, !Object.isNull(await host.chats.findMemberAsync(new ChatMemberParams(chat.id, builder.id))));
+    Assert.areEqual(isOwn ? 1 : 0, told - before);
   }
 
   @TestMethod
