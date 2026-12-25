@@ -258,6 +258,27 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
+  public async settlesAStopWhoseTreeCannotBeListed(): Promise<void> {
+    const started = new StartedProcess();
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return Promise.reject(new Error("The programs can't be listed."));
+    };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
+      process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    await terminals.stopAll();
+    terminals.endAll();
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(JSON.stringify(["endOwnTree", "endOwnTree"]), JSON.stringify(tree.asked));
+  }
+
+  @TestMethod
   public async stopsATerminalWhoseProcessHasNotStartedOnceItStarts(): Promise<void> {
     const started = new StartedProcess();
     const tree = new SettledProcessTree();
