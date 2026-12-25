@@ -57,7 +57,8 @@ export class ReminderClock {
   public static wakeOf(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): ChatWake {
     return new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reminder, reminder.chatId, sourceId, reminder.chatId,
       [reminder.id], ChatWakeState.Waiting, ReminderClock.textOf(reminder, refusal, now), reminder.hop, new Date(now).toISOString(),
-      ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, new Date(reminder.dueAt).toISOString(), refusal, reminder.reminder.prompt));
+      { ...ChatWakes.taskViewOf(ProtocolResources.wakeReminderTask, new Date(reminder.dueAt).toISOString(), refusal, reminder.reminder.prompt),
+        ...ChatWakes.startedByOf(sourceId, [reminder.setByMessageId]) });
   }
 
   public start(): void {

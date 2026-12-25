@@ -1441,6 +1441,7 @@ export class Resources {
   public static readonly reminderChatWait: number = 600_000;
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly unreachedIdsField: string = "unreachedIds";
+  public static readonly startedByIdsField: string = "startedByIds";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
   public static readonly reminderReplyStopped: string = "its last reply was stopped";
   public static readonly reminderProviderOff: string = "its provider is turned off";

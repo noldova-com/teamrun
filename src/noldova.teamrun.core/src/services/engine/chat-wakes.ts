@@ -37,6 +37,11 @@ export class ChatWakes {
     return { [ProtocolResources.kindField]: kind, [ProtocolResources.nameField]: name, [ProtocolResources.endingField]: ending, [ProtocolResources.textField]: text };
   }
 
+  public static startedByOf(sourceId: string, starterIds: readonly string[]): JsonObject {
+    const ids = [...new Set([sourceId, ...starterIds])];
+    return ids.length === 1 ? {} : { [Resources.startedByIdsField]: ids };
+  }
+
   public async addAsync(wake: ChatWake, transaction?: SqlTransaction): Promise<void> {
     await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.insertChatWake,
       [wake.id, wake.chatId, wake.state, JSON.stringify(wake.toJson()), new Date().toISOString()]));
