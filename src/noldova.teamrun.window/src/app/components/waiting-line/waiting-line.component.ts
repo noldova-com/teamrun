@@ -17,8 +17,10 @@ import { type Chat, type QuestionAnswer } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, OverlaySide, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { AnswerLineGroup } from "../../models/answer-line-group";
 import { AnswerLineRow } from "../../models/answer-line-row";
+import { CopiedPart } from "../../models/copied-part";
 import { RequestFocus } from "../../models/request-focus";
 import { RequestReads } from "../../models/request-reads";
 import { RequestSource } from "../../models/request-source";
@@ -39,7 +41,7 @@ import { RequestCardComponent } from "../request-card/request-card.component";
   styleUrls: ["../column.css", "../note-line.css", "../answer-line.css", "./waiting-line.component.css"],
   host: { class: "nol-teamrun-column", "[attr.data-nol-teamrun-note]": "noteId()", "(keydown)": "ignoreHeldKey($event)" }
 })
-export class WaitingLineComponent {
+export class WaitingLineComponent implements ICopiedLine {
   private static count: number = 0;
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -87,6 +89,12 @@ export class WaitingLineComponent {
   private readonly offer: Signal<string | null> = computed(() => {
     const id = this.first()?.approval.id;
     return Object.isUndefined(id) ? null : JSON.stringify([id, this.cutWidths().has(id)]);
+  });
+
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const source = this.source();
+    const place = source.isNamesOwnChat ? [] : [Resources.titleSeparator, source.chat?.title ?? Resources.waitingChatGone];
+    return [CopiedPart.words(source.name), CopiedPart.words(this.time(), ...place), ...this.groups().flatMap(t => this.copiedGroup(t))];
   });
 
   public constructor() {
@@ -253,6 +261,23 @@ export class WaitingLineComponent {
 
   protected keep(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat, false);
+  }
+
+  private copiedGroup(group: AnswerLineGroup): readonly CopiedPart[] {
+    const folder = Object.isNull(group.folder) ? [] : [Resources.titleSeparator, Resources.formatAnsweredFolder(group.folder)];
+    return [...Object.isNull(group.label) ? [] : [CopiedPart.words(group.label, ...folder)],
+      ...this.isRunOpen(group) ? group.rows.flatMap(t => Object.isNull(t.answered) ? this.copiedRequest(t) : [CopiedPart.words(t.answered.said(group.folder))]) : []];
+  }
+
+  private copiedRequest(row: AnswerLineRow): readonly CopiedPart[] {
+    const heading = this.headingOf(row);
+    const folder = this.shownFolderOf(row);
+    const words = CopiedPart.block(row.words);
+    const marks = [...Object.isNull(row.risk) ? [] : [CopiedPart.words(Resources.formatAnswerLineRisk(row.risk))],
+      ...row.isCut ? [CopiedPart.words(Resources.answerLineCut)] : []];
+    return [...Object.isNull(heading) || row.isQuestion && !this.isNext(row) ? [] : [CopiedPart.words(heading)],
+      ...this.hasOwnLines(row) ? [...marks, words] : [words, ...marks],
+      ...Object.isNull(folder) ? [] : [CopiedPart.words(Resources.answerLineFolder), CopiedPart.words(folder)]];
   }
 
   private current(row: AnswerLineRow): AnswerLineRow | null {

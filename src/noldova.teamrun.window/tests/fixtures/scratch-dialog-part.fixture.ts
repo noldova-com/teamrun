@@ -48,9 +48,12 @@ export class ScratchDialogPart {
 
   public static async pickAsync(...labels: readonly string[]): Promise<void> {
     for (const label of labels) {
-      const wasChecked = ScratchDialogPart.box(label).checked;
+      const before = [ScratchDialogPart.box(label).checked, ScratchDialogPart.read(".nol-teamrun-scratch-move")];
       ScratchDialogPart.box(label).click();
-      await Wait.until(() => expect(ScratchDialogPart.box(label).checked).toBe(!wasChecked));
+      await Wait.until(() => {
+        expect(ScratchDialogPart.box(label).checked).toBe(!before[0]);
+        expect(ScratchDialogPart.read(".nol-teamrun-scratch-move")).not.toBe(before[1]);
+      });
     }
   }
 }

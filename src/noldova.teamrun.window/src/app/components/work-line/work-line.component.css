@@ -606,10 +606,6 @@ button.work-row:hover :is(.work-text, .work-text .strong, .work-arrow) {
   display: none;
 }
 
-.work-files ::ng-deep > .header {
-  display: none;
-}
-
 .work-body > nol-teamrun-activity-block {
   margin-block-start: var(--nol-space-1);
 }

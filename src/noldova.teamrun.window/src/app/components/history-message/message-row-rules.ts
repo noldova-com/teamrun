@@ -26,6 +26,7 @@ import {
   MessageStatus,
   type Page,
   type PermissionPayload,
+  type ReplyPlan,
   Resources as ProtocolResources,
   TeammateMention,
   WrittenImageReader
@@ -45,6 +46,7 @@ import {
   OverlaySide,
   type ShellRunState,
   type ToolCall,
+  ToolCallOutputState,
   ToolCallStatus
 } from "@noldova/ui.components.angular";
 import { MarkdownLightTextOptions } from "@noldova/ui.components.angular/markdown";
@@ -115,6 +117,7 @@ import { ReplySection } from "../../models/reply-section";
 import { ReplyTools } from "../../models/reply-tools";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
+import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 
@@ -146,7 +149,8 @@ export abstract class MessageRowRules {
   protected readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   protected readonly terminals: ChatTerminals | null = ChatTerminals.of(this.context);
-  private readonly written: TimeFormatService = inject(TimeFormatService);
+  protected readonly written: TimeFormatService = inject(TimeFormatService);
+  protected readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
   private readonly chatIds: Map<number, ChatIds> = new Map();
   protected readonly now: WritableSignal<number> = signal(this.clock.now());
@@ -790,8 +794,52 @@ export abstract class MessageRowRules {
       this.written.dateTime(message.createdAt), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files,
       Object.isNull(error) ? null : this.errorTextOf(error.requiredDetail), outcome);
   });
+  protected readonly groupBeforeSteer: Signal<ReplyPart | null> = computed(() => this.headerGroups()?.partBeforeSteer(this.sourceMessage()) ?? null);
+  protected readonly clippedChangesState: Signal<ToolCallOutputState> = computed(() => {
+    const states = [...this.cardFiles().map(t => this.clipped.stateOf(t.reply.id, this.changesLeftOf(t))),
+      ...this.cutReplies().map(t => this.store.hasUnreadRest(t.id) ? ToolCallOutputState.Failed : ToolCallOutputState.Loading)];
+    return [ToolCallOutputState.Loading, ToolCallOutputState.Failed].find(t => states.includes(t)) ?? ToolCallOutputState.Idle;
+  });
+  protected readonly plan: Signal<ReplyPlan | null> = computed(() => this.formatter.planOf(this.message(), this.callSource()));
+  protected readonly planSegment: Signal<ReplySegment | undefined> = computed(() => this.segments().find(t => t.kind === SegmentKind.Plan));
+  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan() ?? this.awaitsPlanApproval());
+  protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
+  protected readonly liveWaiting: Signal<string | null> = computed(() => {
+    const status = this.liveStatus();
+    return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
+  });
+  protected readonly endNotes: Signal<readonly string[]> = computed(() =>
+    this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
+  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly copyText: Signal<string | null> = computed(() => this.isOwnWords() || !this.namesPart() ? null : this.tools.copyText());
   protected readonly copyable: Signal<boolean> = computed(() => this.isOwnWords() || this.namesPart() && this.tools.isCopyable());
+
+  protected unsentTextOf(unsent: SentMessage): string {
+    return Resources.formatUnsentMessage(unsent.unsentTo(this.store.teammates(), this.message().teammateId));
+  }
+
+  protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
+    return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected isHandoverOpen(sequence: number): boolean {
+    return this.state().expansion.handovers().has(sequence);
+  }
+
+  protected usedUpNote(segment: ReplySegment): string | null {
+    const provenance = this.message().provenance;
+    const until = this.formatter.usedUpUntilOf(segment.detail);
+    if (Object.isUndefined(until) || Object.isNull(provenance))
+      return null;
+    const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
+    return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
+  }
+
+  protected isNamedAbove(image: ViewedImage): boolean {
+    const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
+    const reader = new WrittenImageReader();
+    return this.writtenImages().length === 1 && Resources.fileTargetsIn(above).some(t => reader.isSameFile(t, image.path, this.rootPath()));
+  }
 
   protected isRequestOpen(request: RequestEntry): boolean {
     return this.steerRows()?.work.isEntryOpen(request) === true;

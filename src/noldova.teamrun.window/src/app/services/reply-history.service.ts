@@ -59,6 +59,9 @@ export class ReplyHistoryService {
   private readonly revisions: Map<string, number> = new Map();
   private readonly changed: Map<string, Set<number>> = new Map();
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
+  private readonly shownDetails: Map<string, Message> = new Map();
+  private readonly copiedDetails: Map<string, Message> = new Map();
+  private readonly copyReads: Map<string, Promise<void>> = new Map();
   private readonly subscriptions: readonly (() => void)[];
   private panel: ReplyPanel = ReplyPanel.Activity;
   private conversationId: string | null = null;
@@ -209,6 +212,28 @@ export class ReplyHistoryService {
       expansion.planFinished.set(null);
   }
 
+  public shownDetailsOf(messageId: string): Message | null {
+    return this.shownDetails.get(messageId) ?? this.copiedDetails.get(messageId) ?? null;
+  }
+
+  public keepShownDetails(details: Message): void {
+    this.shownDetails.set(details.id, details);
+    this.copiedDetails.delete(details.id);
+  }
+
+  public readOpened(messageId: string): void {
+    if (this.copyReads.has(messageId))
+      return;
+    const read = this.readForCopyAsync(messageId);
+    this.copyReads.set(messageId, read);
+    void read.then(() => this.endCopyRead(messageId, read), () => this.endCopyRead(messageId, read));
+  }
+
+  public dropShownDetails(details: Message | null): void {
+    if (!Object.isNull(details) && this.shownDetails.get(details.id) === details)
+      this.shownDetails.delete(details.id);
+  }
+
   public expansionOf(messageId: string): ReplyExpansion {
     const found = this.expansions.get(messageId);
     if (!Object.isUndefined(found))
@@ -242,7 +267,7 @@ export class ReplyHistoryService {
     this.hasMoreSignal.set(page.hasEarlier);
     this.ranCommandsSignal.set(page.ranCommands);
     this.hasUnreadableSignal.set(page.hasUnreadable);
-    this.sourceSignal.set(new ReplyHistorySource(page.replies));
+    this.sourceSignal.set(new ReplyHistorySource(page.replies, t => this.copyReads.get(t) ?? null));
     this.refreshDirty();
   }
 
@@ -315,6 +340,7 @@ export class ReplyHistoryService {
   private touch(messageId: string): void {
     this.revisions.set(messageId, (this.revisions.get(messageId) ?? 0) + 1);
     this.dirty.add(messageId);
+    this.copiedDetails.delete(messageId);
     if (Object.isNull(this.cancelRefresh))
       this.cancelRefresh = this.clock.after(Resources.replyRefreshDelay, () => {
         this.cancelRefresh = null;
@@ -329,6 +355,19 @@ export class ReplyHistoryService {
       this.dirty.delete(id);
       void this.refresh(id);
     }
+  }
+
+  private endCopyRead(messageId: string, read: Promise<void>): void {
+    if (this.copyReads.get(messageId) === read)
+      this.copyReads.delete(messageId);
+  }
+
+  private async readForCopyAsync(messageId: string): Promise<void> {
+    const generation = this.generation;
+    const revision = this.revisions.get(messageId);
+    const details = await this.readDetails(messageId);
+    if (!Object.isNull(details) && generation === this.generation && revision === this.revisions.get(messageId))
+      this.copiedDetails.set(messageId, details);
   }
 
   private async refresh(messageId: string): Promise<void> {
@@ -365,6 +404,8 @@ export class ReplyHistoryService {
     this.dirty.clear();
     this.revisions.clear();
     this.changed.clear();
+    this.copiedDetails.clear();
+    this.copyReads.clear();
     this.hasMoreSignal.set(false);
     this.clearingSignal.set(false);
     this.clearErrorSignal.set(null);

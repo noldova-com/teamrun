@@ -12,6 +12,7 @@ import { SqlProvider } from "@noldova/context.data.sql";
 import { NodeTimer } from "@noldova/teamrun.core";
 
 import { DiskWaits } from "./disk-waits.js";
+import { HeldRuntime } from "./held-runtime.js";
 import { ModuleDatabaseConnection } from "./module-database-connection.js";
 import { SaveLog } from "./save-log.js";
 
@@ -19,16 +20,19 @@ export class ModuleDatabaseProvider extends SqlProvider {
   private readonly database: IModuleDatabase;
   private readonly waits: DiskWaits;
   private readonly log: SaveLog;
+  private readonly held: HeldRuntime;
 
-  public constructor(database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer()), log: SaveLog = new SaveLog()) {
+  public constructor(database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer()), log: SaveLog = new SaveLog(),
+    held: HeldRuntime = new HeldRuntime()) {
     super();
 
     this.database = database;
     this.waits = waits;
     this.log = log;
+    this.held = held;
   }
 
   public override openConnection(dataSource: DataSource): ModuleDatabaseConnection {
-    return new ModuleDatabaseConnection(dataSource, this.database, this.waits, this.log);
+    return new ModuleDatabaseConnection(dataSource, this.database, this.waits, this.log, this.held);
   }
 }

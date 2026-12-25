@@ -235,7 +235,7 @@ describe("HistoryComponent with requests answered while a reply runs", () => {
     await Wait.until(() => expect(names()).toEqual([`Worked for 7m 1s · ${words}`]));
   });
 
-  it("leaves out the messages from other chats before the requests, as the top line gets narrower", async () => {
+  it("leaves out the messages from other chats before the requests, as the top line's room shrinks", async () => {
     requests.feed.put(1, "m0", [...work(), said(4, "All done.", 9)], MessageStatus.Completed, 2, "Lead", 9).urgent("Dan", "The map moved.", 5, "m1");
     requests.asks("Bob", 5, allowed("b-1", "npm test", 5));
     await requests.feed.openAsync();
@@ -292,7 +292,7 @@ describe("HistoryComponent with requests answered while a reply runs", () => {
     await requests.feed.openAsync();
     await Wait.until(() => expect(requests.rows()).toHaveLength(2));
 
-    expect(requests.feed.all(".nol-message-part").flatMap(t => /From (?:Bob|Cleo|Dan)/u.exec(t.textContent)?.[0] ?? [])).toEqual(["From Bob", "From Dan", "From Cleo"]);
+    expect(requests.feed.all(".nol-message-part").flatMap(t => /From Bob|From Cleo|message from Dan/u.exec(t.textContent)?.[0] ?? [])).toEqual(["From Bob", "message from Dan", "From Cleo"]);
   });
 
   it.each([true, false])("stands them 25 px apart in the opened reply, as its other lines and texts, with only a reply's last text shown %s", async isLastOnly => {

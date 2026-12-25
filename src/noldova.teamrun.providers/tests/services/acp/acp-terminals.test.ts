@@ -12,7 +12,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { LeftWork, type TaskEnd, type TaskStart } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
@@ -226,6 +226,76 @@ export class AcpTerminalsTests {
     const killed = await killing;
 
     Assert.areEqual(JSON.stringify([false, {}, [[7, spawned]], []]), JSON.stringify([beforeExit, killed, asked, after]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async stopsATerminalOnWindowsWithoutWaitingForTheListOfItsTreeAndStillLooksForWhatItLeft(ends: boolean): Promise<void> {
+    const started = new StartedProcess();
+    const listing = Promise.withResolvers<boolean>();
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return listing.promise;
+    };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
+      process.cwd(), () => ({}), null, tree, "win32");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      tree.asked.push("stop");
+      started.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+
+    await terminals.stopAll();
+    const stopped = [...tree.asked];
+    listing.resolve(ends);
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(JSON.stringify([["endOwnTree", "stop"], ["endOwnTree", "stop", ...ends ? [] : ["endLeftovers"]]]), JSON.stringify([stopped, tree.asked]));
+  }
+
+  @TestMethod
+  public async settlesAStopWhoseTreeCannotBeListed(): Promise<void> {
+    const started = new StartedProcess();
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return Promise.reject(new Error("The programs can't be listed."));
+    };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
+      process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    await terminals.stopAll();
+    terminals.endAll();
+    await new Promise(resolve => setImmediate(resolve));
+
+    Assert.areEqual(JSON.stringify(["endOwnTree", "endOwnTree"]), JSON.stringify(tree.asked));
+  }
+
+  @TestMethod
+  public async stopsATerminalWhoseProcessHasNotStartedOnceItStarts(): Promise<void> {
+    const started = new StartedProcess();
+    const tree = new SettledProcessTree();
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
+      process.cwd(), () => ({}), null, tree, "win32");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+
+    const stopping = terminals.stopAll();
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      tree.asked.push("stop");
+      started.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+    await stopping;
+
+    Assert.areEqual(JSON.stringify(["stop"]), JSON.stringify(tree.asked));
   }
 
   @TestMethod

@@ -24,6 +24,7 @@ import { ClippedContentService } from "../../../../src/app/services/clipped-cont
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
@@ -47,6 +48,19 @@ describe("ReplyLineComponent", () => {
     AppearanceFixture.reset();
     ChatDetails.release(part.context);
     part.release();
+  });
+
+  it("marks an opened reply that is held only in part for a copy, and a closed one not", async () => {
+    const received = new WakeReceived("c2", [reply], null, null);
+    const whole = ReplyLinePart.wakeOf(received);
+    const cut = whole.withDetails(whole.details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, t.createdAt, null,
+      [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "text"]), 300_000)])));
+    part = await ReplyLinePart.createAsync(received, 0, undefined, cut);
+    const closed = CopiedLine.isCut(part.fixture);
+    PartReads.one(part.root, ".sent-toggle").click();
+    await Wait.until(() => expect(part.root.querySelector(".sent-text")).not.toBeNull());
+
+    expect([closed, CopiedLine.isCut(part.fixture)]).toEqual([false, true]);
   });
 
   it("folds a reply from another chat to a From line with its chat and time, opens and folds it on a click, Enter or Space, and opens its chat", async () => {

@@ -831,6 +831,60 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  @TestData("win32", ["endOwnTree", "stop"], ["endOwnTree", "stop", "endLeftovers"])
+  @TestData("linux", ["endOwnTree"], ["endOwnTree", "endLeftovers", "stop"])
+  public async stopsACommandWithoutWaitingForTheListOfItsTreeOnlyOnWindowsAsync(platform: string, held: readonly string[], listed: readonly string[]): Promise<void> {
+    const tree = new SettledProcessTree();
+    const listing = Promise.withResolvers<boolean>();
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return listing.promise;
+    };
+    await using chat = await SharedChat.startOnAsync(platform, tree, SharedChat.call("run_command", { command: "stay", background: true }), { text: "Waiting." });
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = Promise.withResolvers<void>().promise;
+
+    await chat.runAsync([], { mode: "allow-all" });
+    const [shell] = chat.starter.processes;
+    Assert.isDefined(shell);
+    shell.attachInput(7, new PassThrough(), () => {
+      tree.asked.push("stop");
+      shell.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+    const stopping = chat.listener.taskStarts[0]?.stop();
+    if (platform === "win32")
+      await stopping;
+    const whileHeld = [...tree.asked];
+    listing.resolve(true);
+    await stopping;
+    await Wait.reachAsync(() => tree.asked.length === listed.length, "The stop didn't look for what the command left.");
+
+    Assert.areEqual(JSON.stringify([held, listed]), JSON.stringify([whileHeld, tree.asked]));
+  }
+
+  @TestMethod
+  public async stopsACommandOnWindowsThoughTheListOfItsTreeFailsAsync(): Promise<void> {
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => Promise.reject(new Error("The list failed."));
+    await using chat = await SharedChat.startOnAsync("win32", tree, SharedChat.call("run_command", { command: "stay", background: true }), { text: "Waiting." });
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = Promise.withResolvers<void>().promise;
+
+    await chat.runAsync([], { mode: "allow-all" });
+    const [shell] = chat.starter.processes;
+    Assert.isDefined(shell);
+    shell.attachInput(7, new PassThrough(), () => {
+      tree.asked.push("stop");
+      shell.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+    await chat.listener.taskStarts[0]?.stop();
+
+    Assert.areEqual(JSON.stringify(["stop"]), JSON.stringify(tree.asked));
+  }
+
+  @TestMethod
   public async tellsEveryEndWithItsIdAndExitCodeInASmallContextAsync(): Promise<void> {
     const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
     await using chat = await SharedChat.startAsync(

@@ -531,17 +531,25 @@ export class WorkLines {
     return this.replyEntries(reply).filter(t => t.key === `${reply.id}:ended` || t.key.startsWith(`${reply.id}:wake`));
   }
 
+  public loadedOf(entry: WorkEntry, loaded: Message): WorkEntry {
+    return loaded === entry.message ? entry : this.ownEntriesOf(loaded)
+      .reduce((known, t) => t.key === entry.key || known === entry && t.key === entry.sourceKey ? t : known, entry);
+  }
+
   private entriesIn(message: Message): readonly WorkEntry[] {
-    const steers = this.store.steersOf(message.id).flatMap(t => this.fromEntries(t));
+    return [...this.ownEntriesOf(message), ...this.store.steersOf(message.id).flatMap(t => this.fromEntries(t))];
+  }
+
+  private ownEntriesOf(message: Message): readonly WorkEntry[] {
     const held = this.entriesHeld();
     const known = held.get(message);
     if (!Object.isUndefined(known))
-      return [...known, ...steers];
+      return known;
     const entries = message.author === MessageAuthor.User ? this.fromEntries(message) : message.author === MessageAuthor.Provider ? this.replyEntries(message)
       : [NoteRows.noteOf(message)].filter(t => !Object.isNull(t)).map(t => this.noteEntry(message, t.text, message.createdAt, "note"));
     if (!this.formatter.isActive(message))
       held.set(message, entries);
-    return [...entries, ...steers];
+    return entries;
   }
 
   private fromEntries(message: Message, answers: readonly Message[] = this.answersTo(message)): readonly WorkEntry[] {
