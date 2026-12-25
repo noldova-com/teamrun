@@ -14,7 +14,9 @@ import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { ChatLinks } from "../../models/chat-links";
+import { CopiedPart } from "../../models/copied-part";
 import type { MessageControlState } from "../../models/message-control-state";
 import { OrganizationPlace } from "../../models/organization-place";
 import type { SentMessage } from "../../models/sent-message";
@@ -34,7 +36,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
   templateUrl: "./sent-message.component.html",
   styleUrls: ["../fold-line.css", "./sent-message.component.css"]
 })
-export class SentMessageComponent {
+export class SentMessageComponent implements ICopiedLine {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -60,6 +62,12 @@ export class SentMessageComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const chat = this.chat();
+    const place = !Object.isNull(chat) ? [CopiedPart.words(this.chatLabelOf(chat))]
+      : Object.isNull(this.sent().chatId) ? [] : [CopiedPart.words(Resources.sentChatGone)];
+    return [CopiedPart.words(this.label()), ...place, ...this.isOpen() ? [CopiedPart.markdown(this.linked(this.sent().text))] : []];
+  });
 
   protected toggle(): void {
     const open = !this.isOpen();

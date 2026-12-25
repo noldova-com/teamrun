@@ -32,7 +32,7 @@ import {
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AuthStatus, type Chat, DetailKind, type Message, type MessageDetail, MessageStatus, AbilityAnswer, ProviderAbility, type ReplyPlan, type Teammate,
+  AuthStatus, type Chat, DetailKind, type Message, type MessageDetail, MessageStatus, AbilityAnswer, ProviderAbility, type Teammate,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
@@ -96,7 +96,6 @@ import type { ReplySection } from "../../models/reply-section";
 import type { ReplySegment } from "../../models/reply-segment";
 import { OpenStats } from "../../models/open-stats";
 import type { ReplyStats } from "../../models/reply-stats";
-import { SentMessage } from "../../models/sent-message";
 import type { SourceRows } from "../../models/source-rows";
 import { TitleReveal } from "../../models/title-reveal";
 import { WaitingNote } from "../../models/waiting-note";
@@ -113,7 +112,6 @@ import { FormatterService } from "../../services/formatter.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { PaintPacerService } from "../../services/paint-pacer.service";
-import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
@@ -163,7 +161,6 @@ import { MessageRowRules } from "./message-row-rules";
     "../running-dot.css", "./history-message.component.css"]
 })
 export class HistoryMessageComponent extends MessageRowRules implements ILightRowModel, OnInit {
-  private readonly usage: UsageFormatterService = inject(UsageFormatterService);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -195,7 +192,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
 
   public readonly sourceMessage: InputSignal<Message> = input.required<Message>({ alias: "message" });
   public readonly joinedGroup: InputSignal<ReplyPart | null> = input<ReplyPart | null>(null);
-  protected readonly groupBeforeSteer: Signal<ReplyPart | null> = computed(() => this.headerGroups()?.partBeforeSteer(this.sourceMessage()) ?? null);
   public readonly sectionFolds: InputSignal<NameFolds | null> = input<NameFolds | null>(null);
   public readonly section: InputSignal<ReplySection | null> = input<ReplySection | null>(null);
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
@@ -250,11 +246,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     { equal: (a, b) => a.join() === b.join() });
   private readonly isLiveTitleCut: WritableSignal<boolean> = signal(false);
   private readonly resizes: WritableSignal<number> = signal(0);
-  protected readonly clippedChangesState: Signal<ToolCallOutputState> = computed(() => {
-    const states = [...this.cardFiles().map(t => this.clipped.stateOf(t.reply.id, this.changesLeftOf(t))),
-      ...this.cutReplies().map(t => this.store.hasUnreadRest(t.id) ? ToolCallOutputState.Failed : ToolCallOutputState.Loading)];
-    return [ToolCallOutputState.Loading, ToolCallOutputState.Failed].find(t => states.includes(t)) ?? ToolCallOutputState.Idle;
-  });
   private readonly otherFolders: Signal<readonly string[]> = computed(() => this.store.otherFoldersOf(this.message().chatId));
   private readonly hasOutsideImage: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive()
     && new WrittenImageReader().markdownImageSourcesOf(this.message()).some(t => !Object.isNull(this.outsidePathOf(t))));
@@ -271,7 +262,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   });
   protected readonly markdownImages: Signal<readonly ViewedImage[]> = computed(() => this.markdownImageSources().map(t => t.image)
     .filter((t, i, all) => all.findIndex(u => u.key === t.key) === i));
-  protected readonly plan: Signal<ReplyPlan | null> = computed(() => this.formatter.planOf(this.message(), this.callSource()));
   protected readonly ownsPlanFocus: Signal<boolean> = computed(() => {
     if (!this.revealsPlan())
       return false;
@@ -281,9 +271,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected readonly ownFlashStart: Signal<Date | null> = computed(() =>
     Object.isNull(this.flashedSteerId()) && (!this.revealsPlan() || this.ownsPlanFocus())
       && (Object.isNull(this.targetStep()) || !Object.isNull(this.revealedStep())) ? this.flashStart() : null);
-  protected readonly planSegment: Signal<ReplySegment | undefined> = computed(() => this.segments().find(t => t.kind === SegmentKind.Plan));
-  protected readonly isPlanOpen: Signal<boolean> = computed(() => this.state().expansion.plan() ?? this.awaitsPlanApproval());
-  protected readonly awaitsPlanApproval: Signal<boolean> = computed(() => this.store.awaitsPlanApproval(this.message()));
   protected readonly approvingPlan: WritableSignal<boolean> = signal(false);
   protected readonly movesCommands: Signal<boolean> = computed(() => this.formatter.isActive(this.callSource()) && this.movesCommandsOf(this.callSource()));
   protected readonly pendingMoves: WritableSignal<PendingMoves> = signal(new PendingMoves());
@@ -313,10 +300,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !this.isFolded() && this.runningMember() === this.message() && last?.kind === SegmentKind.Activity && last.entries.length > 1
       && this.entriesAboveLiveLine(last).length === 0 ? last.key : null;
   });
-  protected readonly liveWaiting: Signal<string | null> = computed(() => {
-    const status = this.liveStatus();
-    return status === ToolCallStatus.AwaitingAnswer ? Resources.awaitingAnswerLabel : status === ToolCallStatus.AwaitingPermission ? Resources.awaitingApprovalLabel : null;
-  });
   private readonly isLiveWhole: Signal<boolean> = computed(() => {
     const title = this.latestStep()?.title ?? String.empty;
     return this.liveCardEntries().some(t => t.detail.kind === DetailKind.Reasoning && this.rowBody().isWholeThought(t.detail.text, title));
@@ -342,9 +325,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return movable ? step.sequence : null;
   });
   protected readonly activityLabel: Signal<string> = computed(() => this.labelOf(this.lineHead(), this.lineFollowers(), this.groupLive()));
-  protected readonly endNotes: Signal<readonly string[]> = computed(() =>
-    this.message().details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text));
-  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly waitingOf: (note: Message) => WaitingNote | null = (note: Message): WaitingNote | null => WaitingNote.of(note);
   protected readonly steerReceivedOf: (steer: Message) => WakeReceived | null = (steer: Message): WakeReceived | null => FormatterService.startedElsewhereOf(steer);
   protected readonly noteOf: (note: Message) => MessageDetail | null = (note: Message): MessageDetail | null => NoteRows.noteOf(note);
@@ -629,14 +609,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
     return !this.activitySegments().some(t => this.initialKeys.has(t.key));
   }
 
-  protected unsentTextOf(unsent: SentMessage): string {
-    return Resources.formatUnsentMessage(unsent.unsentTo(this.store.teammates(), this.message().teammateId));
-  }
-
-  protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
-    return this.clipped.stateOf(this.message().id, sequences);
-  }
-
   protected retryRest(): void {
     this.store.retryRest(this.message());
   }
@@ -741,10 +713,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
       this.store.rememberMessageControls(this.keyOf(this.liveCardMessage()), controls, this.liveCardMessage().chatId);
   }
 
-  protected isHandoverOpen(sequence: number): boolean {
-    return this.state().expansion.handovers().has(sequence);
-  }
-
   protected toggleHandover(sequence: number): void {
     this.state().expansion.handovers.update(t => t.has(sequence) ? new Set([...t].filter(s => s !== sequence)) : new Set([...t, sequence]));
   }
@@ -818,12 +786,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
 
   protected showChatPage(): void {
     this.links.showChatPage(this.message().chatId);
-  }
-
-  protected isNamedAbove(image: ViewedImage): boolean {
-    const above = this.formatter.answers(this.message()).at(-1)?.text.trimEnd().split(Resources.paragraphSeparator).at(-1) ?? String.empty;
-    const reader = new WrittenImageReader();
-    return this.writtenImages().length === 1 && Resources.fileTargetsIn(above).some(t => reader.isSameFile(t, image.path, this.rootPath()));
   }
 
   protected openAttachment(path: string): void {
@@ -902,15 +864,6 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
     void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
-  }
-
-  protected usedUpNote(segment: ReplySegment): string | null {
-    const provenance = this.message().provenance;
-    const until = this.formatter.usedUpUntilOf(segment.detail);
-    if (Object.isUndefined(until) || Object.isNull(provenance))
-      return null;
-    const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
-    return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
   }
 
   protected rewind(): void {

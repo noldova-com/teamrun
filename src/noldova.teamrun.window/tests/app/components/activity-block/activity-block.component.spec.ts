@@ -21,6 +21,7 @@ import { userEvent } from "vitest/browser";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { BareStepCase } from "../../../fixtures/bare-step-case.fixture";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
@@ -139,6 +140,25 @@ describe("ActivityBlockComponent", () => {
   beforeEach(() => provideContent());
 
   afterEach(() => registered.splice(0).forEach(t => ChatDetails.release(t)));
+
+  it.each([
+    ["commands", message],
+    ["a thought and a failed step", steps],
+    ["a denied step", denied],
+    ["a step that can't be read", unreadable],
+    ["a message to another chat", SendSteps.reply(SendSteps.sent(0, "Dan"))]
+  ])("copies %s as they are drawn, closed and open", async (_name, shown) => {
+    const expansion = new ReplyExpansion();
+    const fixture = render(expansion, shown);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const closed = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture)];
+    expansion.activity.set(new Set(shown.details.map(t => t.sequence)));
+    await fixture.whenStable();
+
+    expect(closed[0]).toEqual(closed[1]);
+    await Wait.until(() => expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture)), MarkdownWait.coldImport);
+  });
 
   it.each([320, 900])("shows TeamRun's own note whole, on as many lines as it needs, and an ordinary step on one line, in %i pixels", width => {
     const note = `TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode, so it could still be in a mode that allows more: ${"the mode change timed out, ".repeat(6)}as it did before.`;

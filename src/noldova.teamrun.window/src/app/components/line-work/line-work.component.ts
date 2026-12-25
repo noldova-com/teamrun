@@ -12,6 +12,8 @@ import { type Message, MessageStatus } from "@noldova/teamrun.protocol";
 import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
+import { CopiedPart } from "../../models/copied-part";
 import { LiveState } from "../../models/live-state";
 import { MessageHeaders } from "../../models/message-headers";
 import type { WaitingEntry } from "../../models/waiting-entry";
@@ -30,7 +32,7 @@ import { WaitingCountComponent } from "../waiting-count/waiting-count.component"
   templateUrl: "./line-work.component.html",
   styleUrls: ["../running-dot.css", "./line-work.component.css"]
 })
-export class LineWorkComponent {
+export class LineWorkComponent implements ICopiedLine {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, inject(BackgroundTaskStoreService));
@@ -65,6 +67,10 @@ export class LineWorkComponent {
     const live = this.live();
     return Object.isNull(live) || this.isListed() && !this.stopping() ? null
       : this.stopping() ? Resources.stoppingLabel : this.state.of(live) ?? this.written() ?? this.stepOf(live);
+  });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const words = this.words();
+    return Object.isNull(words) ? [] : [CopiedPart.words(words)];
   });
 
   protected stop(): void {

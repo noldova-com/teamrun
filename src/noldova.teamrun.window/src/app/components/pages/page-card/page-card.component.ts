@@ -13,6 +13,8 @@ import type { JsonValue } from "@noldova/context.json";
 import type { Page } from "@noldova/teamrun.protocol";
 import { SpinnerComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import type { ICopiedLine } from "../../../interfaces/i-copied-line";
+import { CopiedPart } from "../../../models/copied-part";
 import { PageStep } from "../../../models/pages/page-step";
 import { ChatPages } from "../../../services/pages/chat-pages";
 import { ChatPagesResources } from "../../../services/pages/chat-pages-resources";
@@ -26,7 +28,7 @@ import { PagesClock } from "../../../services/pages/pages-clock";
   templateUrl: "./page-card.component.html",
   styleUrl: "./page-card.component.css"
 })
-export class PageCardComponent {
+export class PageCardComponent implements ICopiedLine {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly store: ChatPages = inject(ChatPages);
   private readonly now: Signal<number> = PagesClock.ticking();
@@ -60,6 +62,15 @@ export class PageCardComponent {
     const parts = [...made === this.byline() ? [] : [ChatPagesResources.formatMadeBy(made)],
       ...page.version > 1 && edited !== this.byline() && edited !== made ? [ChatPagesResources.formatEditedBy(edited)] : []];
     return parts.length === 0 ? null : parts.join(ChatPagesResources.separator);
+  });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const page = this.current();
+    if (Object.isNull(page))
+      return [];
+    const editor = this.editor();
+    const version = ChatPagesResources.formatVersion(page.version);
+    const words = Object.isNull(editor) ? [page.title, version, this.people(), this.sinceOf(page)] : [page.title, ChatPagesResources.formatEditor(editor), version];
+    return words.filter(t => !Object.isNull(t)).map(t => CopiedPart.words(t));
   });
 
   public constructor() {

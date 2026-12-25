@@ -816,6 +816,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A stopped reply keeps its label, a failed one its error, and a reply without a text the line that says what it did last, so a light row says the same as the full one.
   A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
   A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up and one hidden files card from its first light row on.
+- A copy of a selection that runs over rows the list doesn't draw is made of the drawn text at its two ends and of the words of the rows between them, which the history and the Activity, Changes and Plan panels give the kit's list (`nolVirtualRowCopied`).
+  A row's words are those a person sees in it: a folded line of work gives its one line, a reply that shows only its last text gives that text, and an opened one gives what it lists.
+  Every component a row is made of says them itself, in `ICopiedLine.copiedParts`, from the same values its template draws, and `CopiedMessageRow` does it for a message row on top of `MessageRowRules`, so a drawn and an undrawn row can't say different things.
+  `CopiedLinesService` makes one instance of each kind of line without drawing it, gives it the row's inputs, reads its words and destroys it in the same turn, so no effect of it runs: nothing is loaded, marked as read or moved by a copy.
+  The words are worked out only when the copy is made, not while the list looks which rows a selection holds.
+  A message the window holds only in part gives none, and the list then says that a message couldn't be loaded and copies nothing.
+  `ConversationHistorySource` keeps every row between the first and the last one drawn while the chat has a selection, past its limit of held rows.
+  Quote asks the list the same way when it is pressed, with a `copy` event of its own, so it quotes what a copy would copy.
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.
   `DataFolderRead` answers the module's folder, `modules/teamrun` in the data directory, and its database there, `teamrun.sqlite`, as Noldova Desktop keeps them; the command-line client works through the same runtime, so it uses the same folder.
   The part's connection turns foreign keys on, whatever the host does.

@@ -21,7 +21,9 @@ import { Resources } from "../../../resources";
 import { FileMenuComponent } from "../file-menu/file-menu.component";
 import { KeepsTabDirective } from "../keeps-tab.directive";
 import { OutputStartDirective } from "../output-start.directive";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { ChatLinks } from "../../models/chat-links";
+import { CopiedPart } from "../../models/copied-part";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
@@ -47,7 +49,7 @@ import { TimeFormatService } from "../../services/time-format.service";
   styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()", "[class.nol-teamrun-column]": "alone()" }
 })
-export class WakeLineComponent {
+export class WakeLineComponent implements ICopiedLine {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
@@ -158,6 +160,13 @@ export class WakeLineComponent {
   protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? (this.isFromChat() && ChatDetails.otherChatsOpen()));
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const chat = this.chat();
+    const place = !Object.isNull(chat) ? [CopiedPart.words(this.chatLabelOf(chat))]
+      : Object.isNull(this.received().chatId) ? [] : [CopiedPart.words(this.goneChatLabel())];
+    return [CopiedPart.words(this.label()), ...place, ...this.alone() ? [CopiedPart.words(Resources.timeJoint, this.time())] : [],
+      ...this.isOpen() && this.expandable() ? this.copiedReplies() : [], ...this.notes().map(t => CopiedPart.block(t))];
+  });
 
   public constructor() {
     effect(onCleanup => {
@@ -224,6 +233,22 @@ export class WakeLineComponent {
 
   protected openReplyFile(target: string): void {
     this.links.openFile(target, this.message(), this.replyFolder());
+  }
+
+  private copiedReplies(): readonly CopiedPart[] {
+    const text = this.endText();
+    const rows = this.taskRows();
+    const tasks = rows.length === 1 ? rows.flatMap(t => this.copiedTask(t))
+      : rows.flatMap((t, index) => [CopiedPart.words(t.label), ...t.isOpenable && this.controls().wakeTasks().has(index) ? this.copiedTask(t) : []]);
+    return [...Object.isNull(text) ? [] : [CopiedPart.block(text)],
+      ...this.received().chats.map(t => CopiedPart.words(this.chatOf(t.chatId)?.title ?? Resources.wakeChatGone, Resources.copiedWordGap, this.noteOf(t))),
+      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)), ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))]])];
+  }
+
+  private copiedTask(row: WakeTaskRow): readonly CopiedPart[] {
+    if (!Object.isNull(row.call))
+      return CopiedPart.call(row.call);
+    return String.isNullOrEmpty(row.task.text) ? [] : [CopiedPart.markdown(this.linked(row.task.text))];
   }
 
   protected headingOf(reply: WakeReply): string {

@@ -15,25 +15,30 @@ import {
   ButtonVariant,
   IconButtonComponent,
   TooltipDirective,
+  VirtualCopyMessages,
   VirtualListAlign,
   VirtualListComponent,
   VirtualListEdge,
   VirtualListKind,
   type VirtualListPosition,
+  type VirtualRowCopy,
   VirtualRowDirective
 } from "@noldova/ui.components.angular";
 
+import { CopiedRow } from "../../models/copied-row";
 import { MessageFocus } from "../../models/message-focus";
 import type { ReplyHistorySource } from "../../models/reply-history-source";
 import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClippedContentService } from "../../services/clipped-content.service";
+import { CopiedLinesService } from "../../services/copied-lines.service";
 import { ReplyHistoryService } from "../../services/reply-history.service";
 import { ReplyHistoryRowComponent } from "../reply-history-row/reply-history-row.component";
 
 @Component({
   selector: "nol-teamrun-reply-history",
   imports: [ButtonComponent, IconButtonComponent, ReplyHistoryRowComponent, TooltipDirective, VirtualListComponent, VirtualRowDirective],
-  providers: [ChatStoreService.provider, ReplyHistoryService],
+  providers: [ChatStoreService.provider, ClippedContentService.provider, CopiedLinesService, ReplyHistoryService],
   host: { "(wheel)": "unpin()", "(pointerdown)": "unpin()", "(keydown)": "unpin()" },
   templateUrl: "./reply-history.component.html",
   styleUrl: "./reply-history.component.css"
@@ -41,6 +46,7 @@ import { ReplyHistoryRowComponent } from "../reply-history-row/reply-history-row
 export class ReplyHistoryComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly injector: Injector = inject(Injector);
+  private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
   private readonly list: Signal<VirtualListComponent<ReplySummary> | undefined> = viewChild(VirtualListComponent);
   private readonly heading: Signal<ElementRef<HTMLElement> | undefined> = viewChild("heading", { read: ElementRef });
   private readonly clearButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("clearButton", { read: ElementRef });
@@ -56,6 +62,9 @@ export class ReplyHistoryComponent {
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
   protected readonly newestLast: VirtualListEdge = VirtualListEdge.End;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly copyMessages: VirtualCopyMessages = new VirtualCopyMessages(Resources.copyMessagesLoading, Resources.copyMessagesFailed, Resources.copyMessagesTooMany);
+  protected readonly copiedRowOf: (item: ReplySummary) => VirtualRowCopy | null = (item: ReplySummary) => untracked(() => this.isWhole(item)
+    ? new CopiedRow(() => this.copiedLines.of(ReplyHistoryRowComponent, new Map<string, unknown>([["summary", item], ["panel", this.panel()]]))) : null);
   protected readonly label: Signal<string> = computed(() => Resources.replyPanelTitles[this.panel()]);
   protected readonly emptyText: Signal<string> = computed(() => {
     if (Object.isNull(this.store.shownConversationId()))
@@ -158,6 +167,11 @@ export class ReplyHistoryComponent {
       this.pinnedId = null;
     else
       list.reveal(index, VirtualListAlign.Start);
+  }
+
+  private isWhole({ preview: { id } }: ReplySummary): boolean {
+    const expansion = this.history.expansionOf(id);
+    return this.panel() === ReplyPanel.Plan || expansion.activity().size + expansion.files().size === 0 || !Object.isNull(this.history.shownDetailsOf(id));
   }
 
   private clearSelection(): void {

@@ -50,6 +50,7 @@ import { ReplyHistoryService } from "../../../../src/app/services/reply-history.
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { CopiedRows } from "../../../fixtures/copied-rows.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -205,6 +206,25 @@ describe("ReplyHistoryComponent", () => {
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(element().querySelectorAll(current)).toHaveLength(0);
     expect(element().querySelector("nol-teamrun-activity-block, nol-teamrun-edited-files, .nol-teamrun-reply-header")).toBeNull();
+  });
+
+  it.each([ActivityViewComponent, ChangesViewComponent, PlanViewComponent])("gives the copy of a reply that isn't drawn the words it is drawn with, closed and opened, in %o", async view => {
+    replies = [reply("r1", 1, [command(0), outsideNote(1)]), reply("r2", 3, [edit(0, "D:\\repo\\a.ts"), outsideNote(1)]),
+      reply("r3", 5, [planText(0, "Second **plan**"), checklist(1, "Read", "Fix")])];
+    await create(view);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row").length).toBeGreaterThan(0), MarkdownWait.coldImport);
+    await settle();
+    const copies = new CopiedRows(fixture.debugElement);
+    const closed = [await copies.undrawnAsync(), copies.drawn()];
+    const toggles = [...element().querySelectorAll<HTMLElement>("nol-teamrun-reply-history-row button[aria-expanded]:not(.arrow)")];
+    toggles.forEach(t => t.click());
+    await settle();
+    const opened = [await copies.undrawnAsync(), copies.drawn()];
+
+    expect(closed[0]).toEqual(closed[1]);
+    expect(toggles.length).toBeGreaterThan(0);
+    expect(opened[0]).toEqual(opened[1]);
+    expect(opened[0]).not.toEqual(closed[0]);
   });
 
   it("scrolls the Plan view to the reply whose plan card was opened, to its top, keeping it there as rows are measured until the person scrolls, once its first page arrives, loading older replies to find it and the ten before it, marks only that reply selected, moves the mark to the next one opened and keeps it for a reply it doesn't list", async () => {

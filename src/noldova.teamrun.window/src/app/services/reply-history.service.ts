@@ -59,6 +59,7 @@ export class ReplyHistoryService {
   private readonly revisions: Map<string, number> = new Map();
   private readonly changed: Map<string, Set<number>> = new Map();
   private readonly expansions: Map<string, ReplyExpansion> = new Map();
+  private readonly shownDetails: Map<string, Message> = new Map();
   private readonly subscriptions: readonly (() => void)[];
   private panel: ReplyPanel = ReplyPanel.Activity;
   private conversationId: string | null = null;
@@ -207,6 +208,19 @@ export class ReplyHistoryService {
   public forgetShownPlans(): void {
     for (const expansion of this.expansions.values())
       expansion.planFinished.set(null);
+  }
+
+  public shownDetailsOf(messageId: string): Message | null {
+    return this.shownDetails.get(messageId) ?? null;
+  }
+
+  public keepShownDetails(details: Message): void {
+    this.shownDetails.set(details.id, details);
+  }
+
+  public dropShownDetails(details: Message | null): void {
+    if (!Object.isNull(details) && this.shownDetails.get(details.id) === details)
+      this.shownDetails.delete(details.id);
   }
 
   public expansionOf(messageId: string): ReplyExpansion {

@@ -164,6 +164,8 @@ export class FormatterService {
     const lines: string[] = [];
     let fence = String.empty;
     let depth = 0;
+    let header = String.empty;
+    let isInTable = false;
     for (const line of text.split(Resources.lineSeparator)) {
       if (fence.length > 0) {
         const code = FormatterService.unquotedOf(line, depth);
@@ -177,7 +179,16 @@ export class FormatterService {
       }
       const unmarked = line.replace(Resources.markdownBlockMarkPattern, String.empty);
       const opening = Resources.markdownFenceOpenPattern.exec(unmarked);
-      if (Object.isNull(opening))
+      if (Object.isNull(opening) && !isInTable && header.includes(Resources.markdownCellMark) && Resources.markdownTableRulePattern.test(unmarked)) {
+        lines.splice(-1, 1, FormatterService.cellsOf(header));
+        isInTable = true;
+        continue;
+      }
+      isInTable &&= Object.isNull(opening) && !String.isNullOrWhitespace(unmarked);
+      header = Object.isNull(opening) ? unmarked : String.empty;
+      if (isInTable)
+        lines.push(FormatterService.cellsOf(unmarked));
+      else if (Object.isNull(opening))
         lines.push(FormatterService.plainOf(unmarked));
       else {
         fence = String(opening[1]);
@@ -185,6 +196,11 @@ export class FormatterService {
       }
     }
     return lines.join(Resources.lineSeparator);
+  }
+
+  private static cellsOf(row: string): string {
+    return row.trim().replace(Resources.markdownRowEdgePattern, String.empty).split(Resources.markdownCellPattern)
+      .map(t => FormatterService.plainOf(t.trim().replaceAll(Resources.markdownEscapedCellMark, Resources.markdownCellMark))).join(Resources.tabCharacter);
   }
 
   private static unquotedOf(line: string, depth: number): string {

@@ -28,6 +28,7 @@ import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { CopiedLinesService } from "../../../../src/app/services/copied-lines.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
@@ -137,7 +138,8 @@ describe("ReplyHistoryRowComponent", () => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, CopiedLinesService, ReplyHistoryService,
+        provideMarkdown()]
     });
     history = TestBed.inject(ReplyHistoryService);
   });
@@ -1007,7 +1009,8 @@ describe("ReplyHistoryRowComponent", () => {
       fixture.destroy();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, CopiedLinesService, ReplyHistoryService,
+          provideMarkdown()]
       });
       history = TestBed.inject(ReplyHistoryService);
       await create(new Map(), TooLargeNoteCase.reply("r1", false));

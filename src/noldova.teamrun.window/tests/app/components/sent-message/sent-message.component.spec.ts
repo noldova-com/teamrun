@@ -19,6 +19,7 @@ import { Resources } from "../../../../src/resources";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -143,6 +144,20 @@ describe("SentMessageComponent", () => {
     part = await SentMessagePart.createAsync(toFirst, undefined, state);
 
     expect(part.isOpen).toBe(true);
+  });
+
+  it.each([
+    ["a chat", toFirst],
+    ["a chat that is gone", new SentMessage(0, "c-gone", null, ["Bob"], ["bob"], "Is **anybody** there?")],
+    ["a chat that isn't known yet", new SentMessage(0, null, null, [], [], "Hi")]
+  ])("copies a message to %s as it is drawn, closed and open", async (_name, sent) => {
+    part = await SentMessagePart.createAsync(sent);
+    const closed = [CopiedLine.copied(part.fixture), CopiedLine.drawn(part.fixture)];
+    await part.toggleAsync();
+
+    expect(closed[0]).toEqual(closed[1]);
+    await Wait.until(() => expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture)), MarkdownWait.coldImport);
+    expect(CopiedLine.copied(part.fixture)).not.toEqual(closed[0]);
   });
 
   it("says a deleted chat in place of the link", async () => {

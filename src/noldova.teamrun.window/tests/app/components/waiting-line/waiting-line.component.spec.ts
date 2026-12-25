@@ -8,7 +8,7 @@
 
 import { TestBed } from "@angular/core/testing";
 
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ChatRewoundPayload,
   ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -24,6 +24,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { Resources } from "../../../../src/resources";
 import { Clock } from "../../../fixtures/clock.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
@@ -47,6 +48,7 @@ describe("WaitingLineComponent", () => {
   const partly = (id: string, kind: ApprovalKind, summary: string, payload: JsonValue = null): Approval =>
     ask(id, kind, summary, payload, options, at, "commandExecution", false);
   const command = ask("a1", ApprovalKind.Command, "npm run docs:build");
+  const nested = Array.from({ length: 60 }).reduce<JsonObject>(t => ({ input: t }), {});
   const long = ask("a1", ApprovalKind.Command, Array.from({ length: 12 }, () => "--trail").join(" "));
   const file = ask("a2", ApprovalKind.FileChange, "src/notes/trail-form.ts", null, options, later);
   const note = new WaitingNote("org-bob", "m2", "Bob", at);
@@ -295,6 +297,27 @@ describe("WaitingLineComponent", () => {
 
     expect([PartReads.texts(part.root, ".nol-teamrun-answer-risk").sort(), PartReads.texts(part.root, ".nol-teamrun-answer-high")])
       .toEqual([["info Low risk", "report High risk", "warning Medium risk"], ["report High risk"]]);
+  });
+
+  it.each([
+    ["a high risk", [ask("w", ApprovalKind.Permission, "Type into a field", { module: "browser", subject: "pay.example.com", risk: "High", details: [] })]],
+    ["a second risk", [command, ask("w", ApprovalKind.Permission, "Type into a field", { module: "browser", subject: "pay.example.com", risk: "Low", details: [] })]],
+    ["a folder", [ask("a1", ApprovalKind.Command, "npm test", { command: "npm test", cwd: "/work/trails" }), ask("a2", ApprovalKind.Command, "npm ci", { command: "npm ci", cwd: "/work/maps" })]],
+    ["part of it", [ask("n", ApprovalKind.Tool, "notes: import_trails", nested, options, at, "mcpToolCall"), ask("n2", ApprovalKind.Tool, "notes: read_trails", nested, options, at, "mcpToolCall")]],
+    ["two questions", [naming("q1", at), naming("q2", later)]],
+    ["a file after a command", [command, file]]
+  ])("copies a line whose requests show %s as it is drawn, without its buttons", async (_name, approvals) => {
+    part = await WaitingLinePart.createAsync(note, approvals);
+    await part.showAsync(approvals.length);
+
+    expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture, "[nol-button]"));
+  });
+
+  it("copies a line of a chat that is gone as it is drawn", async () => {
+    part = await WaitingLinePart.createAsync(new WaitingNote("gone", "m2", "Bob", at), []);
+
+    expect(CopiedLine.copied(part.fixture).text).toContain(Resources.waitingChatGone.replaceAll(" ", String.empty));
+    expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture));
   });
 
   it("says on the line that part of a deeply nested request can't be shown, and has Review in place of Allow", async () => {

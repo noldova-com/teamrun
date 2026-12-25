@@ -8,16 +8,29 @@
 
 import {
   afterNextRender, Component, type ComponentRef, computed, createComponent, DestroyRef, effect, ElementRef, EnvironmentInjector, forwardRef, inject, Injector,
-  input, type InputSignal, runInInjectionContext, type Signal, signal, untracked, viewChild, type WritableSignal
+  input, type InputSignal, runInInjectionContext, type Signal, signal, untracked, type Type, viewChild,
+  type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Message, MessageAuthor, type MessageDetail } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, type IVirtualRowContext, VirtualListAlign, VirtualListComponent, type VirtualListJump, VirtualListKind, VirtualListPosition,
-  VirtualRowDirective, VirtualRowEndDirective, VirtualRowLight
+  ButtonComponent,
+  ButtonVariant,
+  type IVirtualRowContext,
+  VirtualCopyMessages,
+  VirtualListAlign,
+  VirtualListComponent,
+  type VirtualListJump,
+  VirtualListKind,
+  VirtualListPosition,
+  type VirtualRowCopy,
+  VirtualRowDirective,
+  VirtualRowEndDirective,
+  VirtualRowLight
 } from "@noldova/ui.components.angular";
 
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
 import { HeaderGroups } from "../../models/header-groups";
@@ -31,7 +44,10 @@ import { ReplyGroups } from "../../models/reply-groups";
 import { RequestFocus } from "../../models/request-focus";
 import { RequestReads } from "../../models/request-reads";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { CopiedPart } from "../../models/copied-part";
+import { CopiedRow } from "../../models/copied-row";
 import { RowClass } from "../../models/row-class";
+import { RowPlace } from "../../models/row-place";
 import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
 import { SourceLabels } from "../../models/source-labels";
@@ -46,12 +62,14 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { CopiedLinesService } from "../../services/copied-lines.service";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { LightRowsService } from "../../services/light-rows.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
+import { CopiedMessageRow } from "../history-message/copied-message-row";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { HistoryWarmUpComponent } from "../history-warm-up/history-warm-up.component";
 import { LightMessageRow } from "../history-message/light-message-row";
@@ -69,7 +87,7 @@ import { WorkLineComponent } from "../work-line/work-line.component";
   imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, ReplyLineComponent, SessionCompactedLineComponent,
     SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, VirtualRowEndDirective,
     WaitingLineComponent, WakeLineComponent, WorkLineComponent],
-  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, GroupActivityService, LightRowsService,
+  providers: [BackgroundTaskStoreService.provider, ClippedContentService.provider, CopiedLinesService, GroupActivityService, LightRowsService,
     { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   host: { "class": "nol-type-scope" },
   templateUrl: "./history.component.html",
@@ -87,6 +105,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly injector: Injector = inject(Injector);
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly lightRows: LightRowsService = inject(LightRowsService);
+  private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
   private samples: readonly ComponentRef<unknown>[] = [];
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
@@ -154,6 +173,9 @@ export class HistoryComponent implements IRowReveal {
     untracked(() => this.drawLight(context));
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly headerGroups: WritableSignal<HeaderGroups | null> = signal(null);
+  private readonly place: RowPlace = new RowPlace(this.groups, this.headerGroups, this.nameFolds, this.rows, this.noteRows, this.isReaderAtEnd);
+  protected readonly copyMessages: VirtualCopyMessages = new VirtualCopyMessages(Resources.copyMessagesLoading, Resources.copyMessagesFailed, Resources.copyMessagesTooMany);
+  protected readonly copiedRowOf: (item: Message) => VirtualRowCopy | null = (item: Message) => untracked(() => this.copyRow(item));
   protected readonly groupActivity: GroupActivityService = inject(GroupActivityService);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));
@@ -321,8 +343,7 @@ export class HistoryComponent implements IRowReveal {
     const rows = this.rows();
     if (Object.isNull(rows) || item.id === this.lastRowId() || item.id === this.flashRowId() || !this.isMessageRow(item, rows))
       return null;
-    const row = runInInjectionContext(this.injector, () => new LightMessageRow(this.shownOf(item), this.groups, this.headerGroups, this.nameFolds, this.rows,
-      this.noteRows, this.isReaderAtEnd));
+    const row = runInInjectionContext(this.injector, () => new LightMessageRow(this.shownOf(item), this.place));
     const look = row.look();
     const element = Object.isNull(look) ? null : this.lightRows.draw(look, labelId, this.placeOf(item, rows, previousEnd));
     if (Object.isNull(element))
@@ -335,6 +356,63 @@ export class HistoryComponent implements IRowReveal {
   private isMessageRow(item: Message, rows: SourceRows): boolean {
     return [rows.workLineOf(item), this.usageHandOffOf(item), this.sessionResetOf(item), this.memberSettingsOf(item), this.sessionCompactedOf(item),
       this.waitingOf(item), this.wakeOf(item), this.chatReplyOf(item), this.otherNoteOf(item)].every(t => Object.isNull(t));
+  }
+
+  private copyRow(item: Message): VirtualRowCopy | null {
+    const rows = this.rows();
+    return Object.isNull(rows) || this.isRowCut(item, rows) ? null : new CopiedRow(() => this.copiedPartsOf(item, rows));
+  }
+
+  private isRowCut(item: Message, rows: SourceRows): boolean {
+    const run = rows.workLineOf(item);
+    if (!Object.isNull(run))
+      return this.isCut(run, rows);
+    const shown = this.shownOf(item);
+    return this.isMessageRow(item, rows) && HistoryComponent.isHeldInPart(shown) && !this.copiedMessage(shown).isWhole;
+  }
+
+  private copiedPartsOf(item: Message, rows: SourceRows): readonly CopiedPart[] {
+    const run = rows.workLineOf(item);
+    if (!Object.isNull(run))
+      return this.copyLine(WorkLineComponent, [["run", run], ["headerGroups", this.headerGroups()], ["lines", rows.work], ["rows", rows]]);
+    return this.isMessageRow(item, rows) ? this.copiedMessage(this.shownOf(item)).parts() : this.copyNote(item, rows);
+  }
+
+  private copyNote(item: Message, rows: SourceRows): readonly CopiedPart[] {
+    const [handOff, reset, settings, compacted] = [this.usageHandOffOf(item), this.sessionResetOf(item), this.memberSettingsOf(item), this.sessionCompactedOf(item)];
+    if (!Object.isNull(handOff))
+      return [CopiedPart.block(handOff.text)];
+    if (!Object.isNull(reset))
+      return this.copyLine(SessionResetLineComponent, [["note", reset]]);
+    if (!Object.isNull(settings))
+      return this.copyLine(MemberSettingsLineComponent, [["note", settings]]);
+    if (!Object.isNull(compacted))
+      return this.copyLine(SessionCompactedLineComponent, [["note", compacted]]);
+    const [waiting, wake, answered] = [this.waitingOf(item), this.wakeOf(item), this.chatReplyOf(item)];
+    if (!Object.isNull(waiting))
+      return this.copyLine(WaitingLineComponent, [["note", waiting], ["noteId", item.id], ["historyChatId", this.chatId()]]);
+    if (!Object.isNull(wake))
+      return this.copyLine(WakeLineComponent, [["message", item], ["received", wake], ["state", null], ["alone", true]]);
+    if (!Object.isNull(answered))
+      return answered.replies.flatMap((reply, index) => this.copyLine(ReplyLineComponent, [["message", item], ["received", answered], ["reply", reply], ["replyIndex", index],
+        ["rows", rows], ["replyRow", null], ["counted", false]]));
+    return [this.otherNoteOf(item)].filter(t => !Object.isNull(t)).map(t => CopiedPart.block(t.text));
+  }
+
+  private copyLine(type: Type<ICopiedLine>, inputs: readonly (readonly [string, unknown])[]): readonly CopiedPart[] {
+    return this.copiedLines.of(type, new Map(inputs));
+  }
+
+  private copiedMessage(message: Message): CopiedMessageRow {
+    return runInInjectionContext(this.injector, () => new CopiedMessageRow(message, this.place, this.copiedLines, this.injector));
+  }
+
+  private isCut(run: WorkRun, rows: SourceRows): boolean {
+    return rows.work.isOpen(run) && run.listed.some(t => rows.work.isEntryOpen(t) && HistoryComponent.isHeldInPart(this.shownOf(t.message)));
+  }
+
+  private static isHeldInPart(message: Message): boolean {
+    return message.hasEarlierDetails || message.details.some(t => t.clips.length > 0);
   }
 
   private createSamples(): readonly ComponentRef<unknown>[] {

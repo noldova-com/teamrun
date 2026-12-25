@@ -30,7 +30,9 @@ import {
   ToolCallOutputState
 } from "@noldova/ui.components.angular";
 
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import type { ActivityEntry } from "../../models/activity-entry";
+import { CopiedPart } from "../../models/copied-part";
 import { MessageHeaders } from "../../models/message-headers";
 import type { ModelCatalog } from "../../models/model-catalog";
 import type { ReplyExpansion } from "../../models/reply-expansion";
@@ -42,6 +44,7 @@ import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CheckpointNoteDismissalsService } from "../../services/checkpoint-note-dismissals.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
+import { CopiedLinesService } from "../../services/copied-lines.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyHistoryService } from "../../services/reply-history.service";
@@ -62,17 +65,19 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
   templateUrl: "./reply-history-row.component.html",
   styleUrls: ["../note-line.css", "./reply-history-row.component.css"]
 })
-export class ReplyHistoryRowComponent {
+export class ReplyHistoryRowComponent implements ICopiedLine {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly dismissals: CheckpointNoteDismissalsService = inject(CheckpointNoteDismissalsService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
+  private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, inject(BackgroundTaskStoreService));
   private readonly details: WritableSignal<Message | null> = signal(null);
+  private readonly held: Signal<Message | null> = computed(() => this.details() ?? this.history.shownDetailsOf(this.summary().preview.id));
   private loaded: ReplySummary | null = null;
   private pending: Promise<boolean> | null = null;
   private revision: number = 0;
@@ -97,8 +102,8 @@ export class ReplyHistoryRowComponent {
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly loading: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
-  protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.details() ?? this.summary().preview));
-  protected readonly isPartial: Signal<boolean> = computed(() => Object.isNull(this.details()));
+  protected readonly message: Signal<Message> = computed(() => this.clipped.withLoaded(this.held() ?? this.summary().preview));
+  protected readonly isPartial: Signal<boolean> = computed(() => Object.isNull(this.held()));
   protected readonly isAsking: Signal<boolean> = computed(() => this.headers.isAsking(this.message()));
   protected readonly askers: Signal<ReadonlySet<string | null> | null> = computed(() => this.headers.askersOf(this.message()));
   protected readonly asked: Signal<readonly PermissionPayload[]> = computed(() => this.headers.askedOf(this.message()));
@@ -107,10 +112,9 @@ export class ReplyHistoryRowComponent {
   protected readonly entries: Signal<readonly ActivityEntry[]> = computed(() => this.formatter.activity(this.message()));
   protected readonly activityFiles: Signal<readonly FileChangeSummary[]> = computed(() => this.summary().files.filter(t => !t.commandOutput));
   protected readonly edits: Signal<readonly FileEdit[] | null> = computed(() => {
-    const details = this.details();
-    return Object.isNull(details) ? null : new FileChangeReader().editsOf(this.message());
+    return this.isPartial() ? null : new FileChangeReader().editsOf(this.message());
   });
-  protected readonly clippedChanges: Signal<readonly number[]> = computed(() => Object.isNull(this.details()) ? []
+  protected readonly clippedChanges: Signal<readonly number[]> = computed(() => this.isPartial() ? []
     : this.clipped.changesLeftOf(this.message()));
   protected readonly isClippedFailed: Signal<boolean> = computed(() => this.clipped.stateOf(this.message().id, this.clippedChanges()) === ToolCallOutputState.Failed);
   protected readonly author: Signal<string> = computed(() => this.formatter.authorLabel(this.summary().preview, this.store.kinds(), this.store.providers()));
@@ -144,7 +148,14 @@ export class ReplyHistoryRowComponent {
   protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
   protected readonly isPlanOpen: Signal<boolean> = computed(() => {
     const expansion = this.expansion();
-    return expansion.planChoice() ?? expansion.planFinished() !== true;
+    return expansion.planChoice() ?? !(expansion.planFinished() ?? this.isPlanFinished());
+  });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    if (this.panel() === ReplyPanel.Plan)
+      return this.copiedLines.of(PlanCardComponent, new Map<string, unknown>([["plan", this.plan()], ["open", this.isPlanOpen()], ["author", this.replyAuthor()],
+        ["time", this.time()]]));
+    const head = [this.author(), this.time(), this.stats()].filter(t => !Object.isNull(t)).map(t => CopiedPart.words(t));
+    return [...head, ...this.panel() === ReplyPanel.Activity ? this.copiedActivity() : this.copiedChanges()];
   });
 
   public readonly ensureDetails = (): Promise<boolean> => {
@@ -167,6 +178,7 @@ export class ReplyHistoryRowComponent {
       sizes.disconnect();
       this.revision++;
       this.clipped.release(this);
+      this.history.dropShownDetails(this.details());
     });
     effect(() => {
       const isFinished = this.isPlanFinished();
@@ -236,10 +248,26 @@ export class ReplyHistoryRowComponent {
     void this.ensureDetails();
   }
 
+  private copiedActivity(): readonly CopiedPart[] {
+    return this.copiedLines.of(ActivityBlockComponent, new Map<string, unknown>([["message", this.message()], ["entries", this.entries()], ["rootPath", this.rootPath()],
+      ["teammates", this.teammates()], ["expansion", this.expansion()], ["changedFiles", this.activityFiles()], ["partial", this.isPartial()], ["asking", this.isAsking()],
+      ["askers", this.askers()], ["asked", this.asked()], ["catalog", this.catalog()], ["chatTitleOf", this.chatTitleOf], ["references", this.references()]]));
+  }
+
+  private copiedChanges(): readonly CopiedPart[] {
+    const { files } = this.summary();
+    const tooLarge = this.showsTooLargeNote() ? [Resources.checkpointTooLargeTitle, ...Resources.checkpointTooLargePoints] : [];
+    const edited = files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", files], ["fullEdits", this.edits()],
+      ["rootPath", this.rootPath()], ["expansion", this.expansion()]]));
+    const cut = this.clippedChanges().length === 0 ? [] : [this.isClippedFailed() ? Resources.clippedDiffsNote : Resources.loadingRestLabel];
+    return [...tooLarge.map(t => CopiedPart.words(t)), ...this.changesNotes().map(t => CopiedPart.block(t)), ...edited, ...cut.map(t => CopiedPart.block(t))];
+  }
+
   private drop(): void {
     this.revision++;
     this.pending = null;
     this.loaded = null;
+    this.history.dropShownDetails(this.details());
     this.details.set(null);
     this.loading.set(false);
     this.error.set(null);
@@ -259,6 +287,7 @@ export class ReplyHistoryRowComponent {
       }
       if (revision !== this.revision || Object.isNull(details))
         return false;
+      this.history.keepShownDetails(details);
       this.details.set(details);
       this.loaded = summary;
       return true;
