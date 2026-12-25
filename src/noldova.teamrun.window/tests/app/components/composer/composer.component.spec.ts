@@ -52,6 +52,7 @@ import {
   MethodName,
   NotPutBackList,
   ObservedSettings,
+  OrganizationChat,
   PanelAnsweredParams,
   PanelName,
   PanelOutcome,
@@ -3480,6 +3481,55 @@ describe("ComposerComponent", () => {
     expect([labels().includes(Resources.formatEditTeammate("@Alice")), labels().includes(Resources.answerWithoutTeammateLabel)]).toEqual([true, false]);
   });
 
+  describe("in a teammate's Organization chat", () => {
+    const open = async (responder: ChatResponder | null): Promise<TeammateFixture> => {
+      const data = new TeammateFixture(context);
+      const chat = new Chat("c1", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null, responder,
+        false, null, false, [], false, false, null, new OrganizationChat("mine", "alice"));
+      context.answer(MethodName.ChatList, () => [chat.toJson()]).answer(MethodName.MessageSend, answered);
+      await prepare();
+      await render();
+      return data;
+    };
+
+    it.each([
+      { held: "its teammate", responder: new ChatResponder("alice") },
+      { held: "the default teammate", responder: new ChatResponder(null, new RequestedSettings("codex", null, null), "a1") },
+      { held: "another teammate", responder: new ChatResponder("bob") },
+      { held: "no one", responder: null }
+    ])("starts on and answers with the chat's teammate, with no mentions and no way to answer without it, when the chat holds $held", async ({ responder }) => {
+      await open(responder);
+
+      expect(summary()).toContain("Alice");
+      await choose();
+      expect(labels()).toContain(Resources.formatEditTeammate("@Alice"));
+      expect(labels()).not.toContain(Resources.answerWithoutTeammateLabel);
+      expect(document.querySelectorAll(".nol-teamrun-other-provider")).toHaveLength(0);
+      await userEvent.keyboard("{Escape}");
+      await type("@");
+      await fixture.whenStable();
+      expect(names()).toEqual([]);
+      await type("@Bob, look");
+      await send();
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      expect([sent()[0]?.text, sent()[0]?.mentionedTeammateIds, sent()[0]?.responderTeammateId]).toEqual(["@Bob, look", [], "alice"]);
+      await Wait.until(() => expect(box().value).toBe(""));
+
+      expect(summary()).toContain("Alice");
+      expect(TeammateFixture.respondersSetIn(context, "c1")).toEqual([]);
+    });
+
+    it("keeps the chat's teammate once it left the chat, without setting another", async () => {
+      const data = await open(new ChatResponder("alice"));
+      data.members = [];
+      context.emit(EventName.StateInvalidated, null);
+      await fixture.whenStable();
+
+      expect(summary()).toContain("Alice");
+      expect(TeammateFixture.respondersSetIn(context, "c1")).toEqual([]);
+    });
+  });
+
   it("resolves a written name with spaces to its teammate, shows its initials, and offers it in completion", async () => {
     const data = new TeammateFixture(context);
     data.teammates.push(data.reviewer, new Teammate("code", "Code", null, "a1", Harness.Provider, null, null, "t", "t"));
@@ -5811,6 +5861,25 @@ describe("ComposerComponent", () => {
       await send();
       await Wait.until(() => expect(deliver()).not.toBeNull());
     };
+
+    it.each([
+      { way: "Steer", delivery: MessageDelivery.Steer, options: {} },
+      { way: "Queue", delivery: MessageDelivery.Queue, options: { altKey: true } },
+      { way: "Stop and send", delivery: MessageDelivery.StopAndSend, options: { ctrlKey: true } }
+    ])("sends a message that names the teammate of an Organization chat to that teammate as $way", async ({ delivery, options }) => {
+      const chat = new Chat("c1", null, "Organization · Alice", SampleData.timestamp, SampleData.timestamp, false, null,
+        new ChatResponder(null, new RequestedSettings("codex", null, null), "a1"), false, null, false, [], false, false, null,
+        new OrganizationChat("mine", "alice"));
+      new TeammateFixture(context);
+      context.answer(MethodName.ChatList, () => [chat.toJson()]);
+      await running();
+      await write("@Alice hi", options);
+      await Wait.until(() => expect(added()).toEqual([`${delivery}:c1:@Alice hi`]));
+      const { message } = WaitingMessageAddParams.fromJson(Required.of(context.allParametersOf(MethodName.WaitingMessageAdd)[0]));
+
+      expect([message.responderTeammateId, message.mentionedTeammateIds, message.requested]).toEqual(["alice", [], null]);
+      expect(context.shownNotices(Resources.messageNotSentNotice)).toEqual([]);
+    });
 
     describe("and the models of a teammate the message names still being read", () => {
       const catalog = SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", ["high"], true, null, true)]);

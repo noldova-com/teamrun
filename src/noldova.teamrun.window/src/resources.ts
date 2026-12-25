@@ -2170,6 +2170,9 @@ export class Resources {
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
+  public static readonly namedParameter: RegExp = /\(Parameter '[^']+'\)$/;
+  public static readonly messageRefusedByTeamRun: string =
+    "TeamRun couldn't send the message because of a fault of its own. Your text is still in the message box.";
   public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
   public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
   public static readonly heldMessageTeammatesUnread: string =

@@ -105,6 +105,7 @@ teamrun teamrun send c41a --teammate Reviewer Check the release notes
 - Name the teammate with `@` in the text, or with `--teammate`.
 - With no teammate named, your [default teammate](settings.md#default-teammate) answers.
   Without one, the command says how to name one.
+- In a teammate's Organization chat, a message that names nobody goes to that teammate, also with `--kind`.
 - `--kind` with `--provider`, `--model` and `--effort` choose who answers and how.
 - `-` in place of the text reads the message from standard input, such as a file piped in: `teamrun teamrun send c41a - --teammate Reviewer`.
 
