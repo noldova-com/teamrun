@@ -64,7 +64,9 @@ import { JoinedFileEdit } from "../../models/joined-file-edit";
 import type { ReplyExpansion } from "../../models/reply-expansion";
 import type { ReplyFiles } from "../../models/reply-files";
 import { LightRowLook } from "../../models/light-row-look";
+import { LineHold } from "../../models/line-hold";
 import { LinePlace } from "../../models/line-place";
+import { LiveRun } from "../../models/live-run";
 import { LinkCard } from "../../models/link-card";
 import type { ActivityStep } from "../../models/activity-step";
 import { RowBody } from "../../models/row-body";
@@ -262,13 +264,19 @@ export abstract class MessageRowRules {
   protected readonly cutTitles: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   protected readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
     single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
-  private readonly liveRunSteps: Signal<readonly ActivityEntry[]> = computed(() => {
-    const entries = this.segments().slice(-1).flatMap(t => t.entries);
-    const live = this.liveOwnStep();
-    const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
-      || this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
-    return isOnLine ? entries.filter(t => t.detail.sequence !== live.detail.sequence) : entries;
-  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly liveRunSteps: Signal<readonly ActivityEntry[]> = linkedSignal<LiveRun, readonly ActivityEntry[]>({
+    source: () => {
+      const last = this.segments().at(-1);
+      const key = last?.key ?? null;
+      const live = this.liveOwnStep();
+      const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
+        || this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
+      return new LiveRun(this.message().id, key, last?.entries ?? [], isOnLine ? live.detail.sequence : null,
+        !Object.isNull(key) && this.state().isRunOpen(key, ChatDetails.openFailedSteps()));
+    },
+    computation: (run, previous) => run.stepsAfter(previous?.source ?? null, previous?.value ?? []),
+    equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index])
+  });
   private readonly listsWholeLiveRun: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
@@ -281,6 +289,16 @@ export abstract class MessageRowRules {
   });
   private readonly hasLiveLine: Signal<boolean> = computed(() => this.allowsLiveLine()
     && (this.isFolded() || !(this.runningMember() === this.message() && this.listsWholeLiveRun())));
+  protected readonly holdsLine: Signal<boolean> = linkedSignal<LineHold, boolean>({
+    source: () => {
+      const last = this.segments().at(-1);
+      const key = last?.kind === SegmentKind.Activity ? last.key : null;
+      const canStand = !Object.isNull(key) && !this.isFolded() && this.carriesLine();
+      return new LineHold(this.message().id, key, canStand && this.runningMember() === this.message() && this.hasLiveLine() && this.liveRunSteps().length > 0,
+        canStand && !this.isActive() && !this.state().isRunOpen(key, ChatDetails.openFailedSteps()));
+    },
+    computation: (hold, previous) => hold.isShown || !Object.isUndefined(previous) && previous.value && hold.follows(previous.source)
+  });
   private readonly runningEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || running === this.message())
@@ -983,7 +1001,7 @@ export abstract class MessageRowRules {
   private replyBlocks(): readonly MessageBlock[] {
     const parts = this.contentParts().filter(t => !this.isLeftOut() || MessageRowRules.isFilesCard(t));
     const isHeldBesideText = this.runningMember() === this.message() && this.isLineYielded() && parts.some(t => t.kind === MessageBlockKind.Text);
-    const live = this.hasLiveLine() && this.carriesLine() && !isHeldBesideText ? [new MessageSlot(Resources.liveStepSlot)] : [];
+    const live = this.hasLiveLine() && this.carriesLine() && !isHeldBesideText || this.holdsLine() ? [new MessageSlot(Resources.liveStepSlot)] : [];
     const activity = this.hasWorkLine() && !this.isWorkInFooter() ? [new MessageSlot(Resources.activitySlot)] : [];
     const working = [...activity, ...live];
     const line = this.isFolded() && !this.worksBelow() ? working : [];
@@ -1120,6 +1138,8 @@ export abstract class MessageRowRules {
     this.groupHasActivity();
     this.nameLive();
     this.liveCall();
+    this.liveRunSteps();
+    this.holdsLine();
     this.stepEntries();
     this.ownFiles();
     this.tools.letGoOfEarlierReplies();

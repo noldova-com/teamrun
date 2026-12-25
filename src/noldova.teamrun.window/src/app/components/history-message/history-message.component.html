@@ -245,7 +245,7 @@ LICENSE file in the root directory of this source tree.
         @if (isRunOpen(segment.key)) {
           <nol-teamrun-activity-block #runSteps [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"
-            [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [named]="namedSteps"
+            [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [named]="namedSteps" [lineStep]="isLiveRun(segment.key) ? liveOwnStep() : null"
             [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" [openingHeight]="openingHeightOf(segment.key)"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
@@ -516,7 +516,7 @@ LICENSE file in the root directory of this source tree.
         [runBlocks]="liveRunBlocks()" [runStates]="liveRunStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event, liveCardMessage())" [movesCommands]="false" [bodyOnly]="true" [headline]="liveHeadlineOf(step)" />
     }
   } @else {
-    <p class="activity-step" aria-hidden="true"></p>
+    <p class="activity-step" [class.held]="holdsLine()" aria-hidden="true"></p>
   }
 </ng-template>
 <ng-template #statsPanel>

@@ -434,6 +434,10 @@
   line-height: var(--nol-line-label);
 }
 
+.activity-step.held {
+  height: var(--nol-line-label);
+}
+
 .activity-step-glyph {
   flex: none;
   width: var(--nol-spinner);

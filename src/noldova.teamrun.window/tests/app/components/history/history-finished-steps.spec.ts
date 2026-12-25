@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TestBed } from "@angular/core/testing";
+
 import "@noldova/context.core";
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { Announcer } from "@noldova/ui.components.angular";
 
-import { HistoryView } from "../../../fixtures/history-view.fixture";
+import { DrawnFrames } from "../../../fixtures/drawn-frames.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrderedSteps } from "../../../fixtures/ordered-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -65,18 +68,8 @@ describe("HistoryComponent with the finished steps of a running reply", () => {
     await feed.view.settleAsync();
     const top = (): number => Math.round(feed.view.insideOf(feed.all(".run-toggle")[0]));
     const place = top();
-    const frames: (readonly unknown[])[] = [];
-    let isOver = false;
-    const watchAsync = async (): Promise<void> => {
-      while (!isOver) {
-        await HistoryView.renderedFrameAsync();
-        frames.push([feed.shownTexts(row).join(), titles(), feed.all(live).length, top()]);
-      }
-    };
-    const watching = watchAsync();
-    await feed.putAsync(1, "m0", [...first, ...second, ...third, ...OrderedSteps.runs(6, "Write the notes", 0)], running, 0);
-    isOver = true;
-    await watching;
+    const frames = await DrawnFrames.duringAsync(() => [feed.shownTexts(row).join(), titles(), feed.all(live).length, top()],
+      () => feed.putAsync(1, "m0", [...first, ...second, ...third, ...OrderedSteps.runs(6, "Write the notes", 0)], running, 0));
 
     const listed = isOpened ? ["Check the list", "Open the page", "Try the links"] : [];
     const seen = [...new Set(frames.map(t => JSON.stringify(t)))];
@@ -93,20 +86,11 @@ describe("HistoryComponent with the finished steps of a running reply", () => {
       await feed.clickAsync(".run-toggle");
     await feed.view.settleAsync();
     const height = (): number => Required.of(feed.all("nol-teamrun-history-message").at(-1)).getBoundingClientRect().height;
-    const heights = [height()];
-    let isOver = false;
-    const watchAsync = async (): Promise<void> => {
-      while (!isOver) {
-        await HistoryView.renderedFrameAsync();
-        heights.push(height());
-      }
-    };
-    const watching = watchAsync();
-    await feed.putAsync(1, "m0", [...first, ...OrderedSteps.ran(4, "Try the links", 0), SampleData.detail(6, DetailKind.Text, "All links work.")], running, 0);
-    await Wait.until(() => expect(feed.shownTexts(".nol-markdown-paragraph").join()).toContain("All links work."));
-    await feed.view.settleAsync();
-    isOver = true;
-    await watching;
+    const heights = [height(), ...await DrawnFrames.duringAsync(height, async () => {
+      await feed.putAsync(1, "m0", [...first, ...OrderedSteps.ran(4, "Try the links", 0), OrderedSteps.said(6, "All links work.", 0)], running, 0);
+      await Wait.until(() => expect(feed.shownTexts(".nol-markdown-paragraph").join()).toContain("All links work."));
+      await feed.view.settleAsync();
+    })];
 
     expect(feed.all(live)).toHaveLength(0);
     expect(heights.filter((t, index) => index > 0 && t < Required.of(heights[index - 1]) - 0.5)).toEqual([]);
@@ -119,21 +103,12 @@ describe("HistoryComponent with the finished steps of a running reply", () => {
     await feed.clickAsync(".run-toggle");
     await feed.putAsync(1, "m0", [...first, thought], running, 0);
     await Wait.typed(() => feed.shownTexts(live).join(), thought.text);
-    const frames: string[] = [];
-    let isOver = false;
-    const watchAsync = async (): Promise<void> => {
-      while (!isOver) {
-        await HistoryView.renderedFrameAsync();
-        frames.push(...feed.shownTexts(".call-row .call-title").slice(2));
-      }
-    };
-    const watching = watchAsync();
-    await feed.putAsync(1, "m0", [...first, thought, ...OrderedSteps.runs(6, "Try the links", 0)], running, 0);
-    await Wait.typed(() => feed.shownTexts(live).join(), "Try the links");
-    isOver = true;
-    await watching;
+    const frames = await DrawnFrames.duringAsync(() => feed.shownTexts(".call-row .call-title").slice(2), async () => {
+      await feed.putAsync(1, "m0", [...first, thought, ...OrderedSteps.runs(6, "Try the links", 0)], running, 0);
+      await Wait.typed(() => feed.shownTexts(live).join(), "Try the links");
+    });
 
-    expect(new Set(frames)).toEqual(new Set([thought.text]));
+    expect(new Set(frames.flat())).toEqual(new Set([thought.text]));
   });
 
   it("shows one finished step alone as a single step, and its run as after the reply once it ends", async () => {
@@ -173,5 +148,78 @@ describe("HistoryComponent with the finished steps of a running reply", () => {
 
     expect(seen).toEqual([0, 1]);
     expect(titles()).toEqual(["Check the list", "Run the tests"]);
+  });
+
+  it.each([0, 1])("keeps an older running step the person opened open and in place once a newer one ended first, with %s finished before it", async count => {
+    const before = [...Array(count).keys()].flatMap(t => OrderedSteps.ran(t * 2, `Read part ${t}`, 0));
+    const older = OrderedSteps.runs(count * 2, "Build the app", 0);
+    const sequence = count * 2 + 1;
+    const both = [...before, ...older, ...OrderedSteps.ran(sequence, "Run the tests", 0)];
+    await openAsync([...before, ...older, ...OrderedSteps.runs(sequence, "Run the tests", 0)]);
+    await feed.clickAsync(".run-toggle");
+    if (count > 0)
+      await feed.clickAsync(".call-row", count);
+    const rowBox = (): DOMRect => Required.of(feed.all("nol-teamrun-history-message").at(-1)).getBoundingClientRect();
+    const place = (): number => Math.round(Required.of(feed.all(".call-body")[0]).getBoundingClientRect().top - rowBox().top);
+    const opened = place();
+    const height = rowBox().height;
+    await feed.putAsync(1, "m0", both, running, 0);
+    await Wait.until(() => expect(titles()).toHaveLength(count + 2));
+    const seen = [feed.all(".call-body").length, feed.all(live).length];
+    const listed = titles();
+    const moved = count === 0 ? 0 : place() - opened;
+    const lost = height - rowBox().height;
+    await feed.putAsync(1, "m0", [...both, ...OrderedSteps.runs(sequence + 2, "Try the links", 0)], running, 0);
+    await Wait.typed(() => feed.shownTexts(live).join(), "Try the links");
+
+    expect(seen).toEqual([1, 0]);
+    expect(listed).toEqual([...[...Array(count).keys()].map(t => `Read part ${t}`), "Build the app", "Run the tests"]);
+    expect(moved).toBe(0);
+    expect(lost).toBeLessThanOrEqual(0);
+    expect([titles(), feed.all(".call-body").length]).toEqual([listed, 1]);
+  });
+
+  it("names an older running step on the live line again once the person closed the list", async () => {
+    const older = OrderedSteps.runs(0, "Build the app", 0);
+    await openAsync([...older, ...OrderedSteps.runs(1, "Run the tests", 0)]);
+    await feed.clickAsync(".run-toggle");
+    await feed.putAsync(1, "m0", [...older, ...OrderedSteps.ran(1, "Run the tests", 0)], running, 0);
+    const listed = titles();
+    await feed.clickAsync(".run-toggle");
+    await Wait.typed(() => feed.shownTexts(live).join(), "Build the app");
+
+    expect(listed).toEqual(["Build the app", "Run the tests"]);
+    expect(rows()).toEqual([["Run the tests", "false"]]);
+  });
+
+  it.each([false, true])("says once how the step on the live line ended while the list above it is open, failed: %s", async isFailed => {
+    const first = [...OrderedSteps.ran(0, "Check the list", 0), ...OrderedSteps.ran(2, "Open the page", 0)];
+    const third = [...OrderedSteps.runs(4, "Try the links", 0),
+      new MessageDetail(5, DetailKind.Note, "Done", { toolUseId: "b4", isError: isFailed }, OtherChatsFeed.at(0))];
+    await openAsync([...first, ...OrderedSteps.runs(4, "Try the links", 0)]);
+    const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
+    const said = (): readonly string[] => announce.mock.calls.map(t => t[0]).filter(t => t.startsWith("Try the links"));
+    await feed.clickAsync(".run-toggle");
+    await feed.putAsync(1, "m0", [...first, ...third], running, 0);
+    const ending = said();
+    await feed.putAsync(1, "m0", [...first, ...third, ...OrderedSteps.runs(6, "Write the notes", 0)], running, 0);
+    await Wait.until(() => expect(titles()).toHaveLength(3));
+
+    expect(ending).toHaveLength(1);
+    expect(said()).toEqual(ending);
+  });
+
+  it("gives the live line's place back once the person opens the run of a reply that ended without a text", async () => {
+    const steps = [...OrderedSteps.ran(0, "Check the list", 0), ...OrderedSteps.ran(2, "Open the page", 0)];
+    const lines = ".activity-step";
+    await openAsync([...OrderedSteps.ran(0, "Check the list", 0), ...OrderedSteps.runs(2, "Open the page", 0)]);
+    await feed.putAsync(1, "m0", steps, ended, 0);
+    const seen = [feed.shownTexts(lines)];
+    await feed.clickAsync(".run-toggle");
+    seen.push(feed.shownTexts(lines));
+    await feed.clickAsync(".run-toggle");
+    seen.push(feed.shownTexts(lines));
+
+    expect(seen).toEqual([[""], [], []]);
   });
 });

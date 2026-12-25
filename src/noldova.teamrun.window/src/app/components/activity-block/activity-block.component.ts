@@ -102,6 +102,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
   public readonly named: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
+  public readonly lineStep: InputSignal<ActivityEntry | null> = input<ActivityEntry | null>(null);
   public readonly growing: InputSignal<boolean> = input(false);
   public readonly asking: InputSignal<boolean> = input(false);
   public readonly askers: InputSignal<ReadonlySet<string | null> | null> = input<ReadonlySet<string | null> | null>(null);
@@ -145,10 +146,12 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
     return this.entries().map(t => this.shown(t));
   }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t.detail === b[index]?.detail && t.result === b[index]?.result) });
   protected readonly calls: Signal<readonly ToolCall[]> = computed(() => {
-    const entries = this.shownEntries().filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
-    const isGrowing = this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence));
-    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped,
-      this.roster());
+    const entries = ActivityBlockComponent.calledIn(this.shownEntries());
+    return this.callsOf(entries, this.growing() && !entries.some((t, index) => index === entries.length - 1 && this.expansion().activity().has(t.detail.sequence)));
+  });
+  private readonly lineCalls: Signal<readonly ToolCall[]> = computed(() => {
+    const step = this.lineStep();
+    return Object.isNull(step) || this.entries().includes(step) ? [] : this.callsOf(ActivityBlockComponent.calledIn([step]), this.growing());
   });
   protected readonly shownTitles: Signal<ReadonlyMap<string, string>> = computed(() => {
     this.frame();
@@ -219,7 +222,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
 
   public constructor() {
     effect(() => {
-      const calls = this.calls().flatMap(t => ActivityBlockComponent.treeOf(t));
+      const calls = [...this.calls(), ...this.lineCalls()].flatMap(t => ActivityBlockComponent.treeOf(t));
       const before = this.endedCalls;
       this.endedCalls = new Map(calls.map(t => [t.id, t.hasEnded]));
       untracked(() => calls.filter(t => t.hasEnded && before.get(t.id) === false).forEach(t => this.announcer.announce(Resources.formatStepEnded(t.title, t.status),
@@ -286,6 +289,15 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
       return;
     this.pace.begin(height, () => this.rows().length, () => this.holdNext());
     this.pace.finishOnInput(this.host.ownerDocument, () => this.holdNext());
+  }
+
+  private static calledIn(entries: readonly ActivityEntry[]): readonly ActivityEntry[] {
+    return entries.filter(t => t.detail.kind !== DetailKind.Text && !t.detail.isUnreadable);
+  }
+
+  private callsOf(entries: readonly ActivityEntry[], isGrowing: boolean): readonly ToolCall[] {
+    return this.formatter.callsOf(this.message(), entries, this.rootPath(), isGrowing, this.asking(), this.askers(), this.catalog(), this.asked(), this.clipped,
+      this.roster());
   }
 
   private holdNext(): void {
