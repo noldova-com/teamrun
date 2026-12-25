@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   <p class="summary">{{ summary() }}</p>
 }
 <ol class="calls">
-  @for (row of rows(); track row.key) {
+  @for (row of drawnRows(); track row.key) {
     <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)" [class.call-text]="row.call === null && !row.isUnreadable">
       @if (row.call; as call) {
         @let opens = bodyOnly() || (partial() ? mayOpen(row) : opensBody(call, row));

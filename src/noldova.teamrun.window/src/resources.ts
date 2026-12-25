@@ -424,6 +424,7 @@ export class Resources {
   public static readonly ownPartSelector: string = ":scope > nol-message .nol-message-content:not(.nol-message-part *) > .nol-message-part";
   public static readonly lowestPartHeight: number = 20;
   public static readonly partsPerFrame: number = 20;
+  public static readonly rowsDrawnAtOnce: number = 100;
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";
