@@ -5,6 +5,45 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.40
+
+*December 25, 2026*
+
+Chats open whole at once, a failed check shows its log inside TeamRun, and Rewind takes better care of your files.
+
+- **Chats open with everything in place.**
+  A chat that other chats write to, or one with very long replies, showed a nearly empty view for a second or more.
+  Now its whole view comes at once, also when it opens at the place where you left it.
+  Its text stays in place right after it opens.
+- **See why a check failed.**
+  In the Git view, choose a check of your branch's pull request on GitHub, and TeamRun shows the run's jobs, its steps and each step's log.
+  The failed step is open, and its log stands at the error.
+- **Rewind takes care of your files.**
+  While it works, the window says "Restoring files…" and for how long, and it says whether the next reply still knows what was said before.
+  When TeamRun stopped during a rewind and goes on later, it no longer deletes or overwrites a file you changed since.
+  A file that can't go back to its place is kept in the folder "Files not put back", and a line above the message box takes you there.
+- **Steer a waiting message from another chat.**
+  When a teammate's message waits for its turn, **Steer** gives it to the running reply right away, without stopping anything.
+  It works while Codex, Claude Code, Grok or Pi replies.
+- **Safer work with your apps.**
+  Keys and clicks an agent sends to a web page never paste, copy or cut what you copied or selected.
+  In terminals and code editors, an agent that controls an app clicks only with the left button.
+  On-screen keyboards, and well-known clipboard managers and automation tools, can't be allowed any more.
+- **Waiting for the Keychain.**
+  When the Keychain on a Mac or the keyring on Linux takes long to answer, TeamRun says so and goes on by itself.
+  When a sign-in can't be kept, it says what helps.
+- **Copy a long selection.**
+  A selection over messages the chat has scrolled away from is copied whole, and **Quote** takes all of it too.
+- **A faster first checkpoint.**
+  The first checkpoint of a big project takes about half as long.
+- **Smaller fixes.**
+  A long reply with hundreds of steps stays smoother while a teammate works on it.
+  The line you press to open a step stays under the mouse.
+  While a list scrolls, its rows no longer show through beside a heading that stays in place.
+  A page a teammate shows you keeps its pictures for dark mode.
+  Stopping a command of a local model on Windows no longer takes a minute.
+  The lists on the MCP servers page have no lines any more, and a row says "1 more can use it".
+
 ## 0.0.39
 
 *December 24, 2026*
