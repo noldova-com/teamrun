@@ -40,3 +40,4 @@ Choose **Reset token**: the old token stops working at once, and you give the ag
 A message the old token sent that TeamRun hadn't yet passed to its teammate isn't sent, so no teammate starts and no new chat opens on the old token's behalf after the reset.
 
 On a Linux desktop without a keyring, outside sessions stay off, and the page says so.
+While the Keychain on a Mac, or the keyring on Linux, waits for your password, the page says so, and outside sessions start by themselves once you've answered it.

@@ -35,6 +35,7 @@ Two kinds of package are offered, each for x64 and ARM64:
   Make it executable, then open it.
 
 On Ubuntu, choose the .deb: on Ubuntu 24.04 and later, the AppImage normally runs without Chromium's sandbox, which helps keep web pages away from the rest of your computer, and the .deb keeps it on.
+Without it, TeamRun's browser opens no site, and a notice there says what to do.
 
 Both are signed for TeamRun's update feed with TeamRun's own key, which the app checks before it installs an update; there is no signature to check by hand.
 To check a download, compare it with its `.sha256` file, which sits beside it on the release.
