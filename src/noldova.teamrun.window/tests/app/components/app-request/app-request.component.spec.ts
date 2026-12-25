@@ -52,7 +52,7 @@ describe("AppRequestComponent", () => {
 
     expect(labels.map(t => t.textContent)).toEqual(["App", "Program", "From", "What it can do", "Reason"]);
     expect(values.map(t => t.getBoundingClientRect()).every(t => t.left > edge && t.right <= right)).toBe(true);
-    expect([1, 4].map(t => values[t]).every(t => t !== undefined && t.clientHeight > line * 2 && t.scrollWidth <= t.clientWidth)).toBe(true);
+    expect([1, 4].map(t => values[t]).every(t => !Object.isUndefined(t) && t.clientHeight > line * 2 && t.scrollWidth <= t.clientWidth)).toBe(true);
     expect(labels.every((t, index) => Math.abs(t.getBoundingClientRect().top - (values[index]?.getBoundingClientRect().top ?? 0)) < 1)).toBe(true);
   });
 

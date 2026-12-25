@@ -17,7 +17,7 @@ export class AppAsk {
     return [
       AppAsk.detail("app", "Trail Notes"),
       AppAsk.detail("identity", AppAsk.PROGRAM),
-      ...publisher === null ? [] : [AppAsk.detail("publisher", publisher)],
+      ...Object.isNull(publisher) ? [] : [AppAsk.detail("publisher", publisher)],
       AppAsk.detail("tier", tier),
       new PermissionDetail("reason", PermissionDetailKind.AgentText, reason)
     ];

@@ -9,6 +9,7 @@
 import { ApprovalKind, PermissionDetail, PermissionDetailKind } from "@noldova/teamrun.protocol";
 
 import { AppAsk } from "../../fixtures/app-ask.fixture";
+import { TierWords } from "../../fixtures/tier-words.fixture";
 import { AppRequest } from "../../../src/app/models/app-request";
 
 describe("AppRequest", () => {
@@ -16,11 +17,11 @@ describe("AppRequest", () => {
   const wordsOf = (details: readonly PermissionDetail[]): readonly string[] | undefined => AppRequest.of(AppAsk.approval(details))?.rows.map(t => `${t.label}: ${t.value}`);
 
   it.each([
-    ["ViewOnly", "See it only"],
-    ["ClickOnly", "Click and scroll only"],
-    ["Full", "Click, type and use keys"],
-    ["Later", "Later"]
-  ])("names each part of a request for an app in plain words, and the tier %s as %s", (tier, words) => {
+    new TierWords("ViewOnly", "See it only"),
+    new TierWords("ClickOnly", "Click and scroll only"),
+    new TierWords("Full", "Click, type and use keys"),
+    new TierWords("Later", "Later")
+  ])("names each part of a request for an app in plain words, and the tier $tier as $words", ({ tier, words }) => {
     expect(wordsOf(AppAsk.details(tier, "Example Corp")))
       .toEqual(["App: Trail Notes", `Program: ${AppAsk.PROGRAM}`, "From: Example Corp", `What it can do: ${words}`, "Reason: Read the notes."]);
   });
