@@ -420,6 +420,9 @@ export class Resources {
   public static readonly stepLineSelector: string = ".activity-step";
   public static readonly liveStepCardSelector: string = ".live-step-card";
   public static readonly liveToggleSelector: string = ".step-live-toggle";
+  public static readonly ownPartSelector: string = ":scope > nol-message .nol-message-content:not(.nol-message-part *) > .nol-message-part";
+  public static readonly lowestPartHeight: number = 20;
+  public static readonly partsPerFrame: number = 20;
   public static readonly workingLineSelector: string = ".activity-line";
   public static readonly anyElementSelector: string = "*";
   public static readonly terminalLauncherToken: string = "teamrun.terminalLauncher";

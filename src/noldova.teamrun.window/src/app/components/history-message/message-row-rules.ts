@@ -1069,7 +1069,7 @@ export abstract class MessageRowRules {
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
-      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), null, written.has(segment.key)),
+      return [new MessageText(this.linkedText(segment.key, segment.detail.text), this.textsHiddenClosed().has(segment.key), String(segment.key), written.has(segment.key)),
         ...this.clippedBlocks(segment.detail)];
     if (segment.kind === SegmentKind.Plan)
       return this.planBlocks(segment.key);

@@ -2742,6 +2742,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A chat too short to scroll that far is the one limit: there the line moves down, by only as much as the chat can't scroll, and no empty space is added to hide it.
   The kit's list keeps the pressed reply's top in place, so what opens above the line inside the reply would push the line down.
   When a press on the live step's line opens the steps listed before it, `PressedLine` places the reply higher by as much as the line moved, within the same render, before the list measures its rows and the browser paints.
+- **A long reply opens over several frames.**
+  When a person opens a reply by its line, `OpeningParts` draws the parts that fill the view and every part that was shown while the reply was closed.
+  The rest follows after each paint, below the view and in its place, so nothing in view moves or changes and no part is left out.
+  A jump into the reply, or closing it, ends this at once, and any other way to open a reply draws every part together.
+  Each text gives the kit its own key, so a text on the page keeps its element while others come in before it.
   A style that applies only while a step is open keeps the line's distance from what is above it.
 - An agent's plan is one `Plan` detail per reply, whose payload is a `ReplyPlan`: its steps in order, each with its text, its status (Pending, InProgress or Completed) and the text it shows while in progress when the provider gives one, and the provider's explanation when it gives one.
   Each provider reports the whole plan each time it changes, under the one item id `teamrun-plan`, so Core replaces the reply's plan detail in place rather than adding another, and the plan stays where it first showed.
