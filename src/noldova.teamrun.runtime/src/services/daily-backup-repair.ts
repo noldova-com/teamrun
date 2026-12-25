@@ -23,7 +23,16 @@ export class DailyBackupRepair implements IDailyBackupRepair {
   }
 
   public async repairAsync(backup: string, missing: string, signal: AbortSignal): Promise<void> {
-    using _ = new HeldDatabases(() => [backup]);
+    const held = new HeldDatabases(() => [backup]);
+    try {
+      await this.readAsync(backup, missing, signal);
+    }
+    finally {
+      held[Symbol.dispose]();
+    }
+  }
+
+  private async readAsync(backup: string, missing: string, signal: AbortSignal): Promise<void> {
     const older = new DatabaseSync(backup, { readOnly: true });
     try {
       if (await this.database.bringBackValuesAsync(missing, new BackupContents(older), signal) > 0)
