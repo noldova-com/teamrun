@@ -16,7 +16,7 @@ Linux has no computer use.
   To see the screen, or to use an app, it asks with a card that offers **Allow in this chat**.
   That access then stays for that teammate in that chat; another chat asks again.
 - **The card says what you allow.**
-  It names the app, its program and who it's from: its publisher, **App Store**, or **unknown** when nobody signed it or its signature can't be confirmed.
+  It names the app, its program and who it's from: its publisher, **App Store** or **Microsoft Store** for an app known only by the store it came from, or **unknown** when nobody signed it or its signature can't be confirmed.
   An app that is part of the system has no **From** line.
   **What it can do** is one of **See it only**, **Click and scroll only**, or **Click, type and use keys**.
 - **It always asks.**
