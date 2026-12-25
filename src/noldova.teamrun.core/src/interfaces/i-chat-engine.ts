@@ -51,6 +51,7 @@ import type {
   MessageIdParams,
   MessageIdsParams,
   MessageSendParams,
+  MessageSendOutcome,
   MessageSendResult,
   McpToolCallParams,
   McpToolListParams,
@@ -83,12 +84,13 @@ export interface IChatEngine {
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
+  sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendOutcome>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   steerWaitingAsync(params: MessageIdParams): Promise<Message>;
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   answerPersonAsync(params: PersonAnswerParams): Promise<void>;
-  approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
+  approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome>;
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
   takeUnsentBack(params: ChatIdParams): void;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;

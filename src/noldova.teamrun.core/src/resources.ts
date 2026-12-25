@@ -2150,6 +2150,9 @@ export class Resources {
   public static readonly replyMaybeNotSent: string = "TeamRun stopped before this reply started, and it isn't known whether anyone got the message. Check the chat, then send it again if you still want an answer.";
   public static readonly sendUndoPause: number = 1_000;
   public static readonly slowSendDelay: number = 1_000;
+  public static readonly chatNotFound: string = "The chat does not exist.";
+  public static readonly draftStale: string = "The chat's draft changed since this write read it.";
+  public static readonly noReplyInProgress: string = "No reply or helper was working in the chat.";
   public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
@@ -2972,10 +2975,6 @@ export class Resources {
     return `The draft's file "${name}" does not exist.`;
   }
 
-  public static formatDraftStale(chatId: string): string {
-    return `The draft of the chat "${chatId}" changed since this write read it.`;
-  }
-
   public static formatDraftFilesNotRemoved(chatId: string, reason: string): string {
     return `The draft files of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
   }
@@ -3219,10 +3218,6 @@ export class Resources {
     return `The image file is ${size} bytes, and at most ${maximum} bytes can be read.`;
   }
 
-  public static formatChatNotFound(chatId: string): string {
-    return `The chat "${chatId}" does not exist.`;
-  }
-
   public static formatAttachmentPrompt(text: string, files: readonly string[]): string {
     return `${text}\n\n${Resources.instructionDefaultOf(InstructionKey.Attachments)}\n${files.join("\n")}`;
   }
@@ -3317,8 +3312,8 @@ export class Resources {
     return `A provider of "${kind}" takes no server address.`;
   }
 
-  public static formatMessageNotInChat(messageId: string, chatId: string): string {
-    return `The message "${messageId}" does not belong to the chat "${chatId}".`;
+  public static formatMessageNotInChat(messageId: string, title: string): string {
+    return `The message "${messageId}" does not belong to the chat "${title}".`;
   }
 
   public static formatCheckpointLabel(replyId: string): string {
@@ -4081,8 +4076,8 @@ export class Resources {
     return `The waiting message ${waitingId} doesn't exist.`;
   }
 
-  public static formatWaitingMessageOtherChat(waitingId: string, chatId: string): string {
-    return `The waiting message ${waitingId} waits in another chat than ${chatId}.`;
+  public static formatWaitingMessageOtherChat(waitingId: string): string {
+    return `The waiting message ${waitingId} waits in another chat.`;
   }
 
   public static formatWaitingFilesNotRemoved(waitingId: string, reason: string): string {
@@ -4372,8 +4367,8 @@ export class Resources {
     return `the helper "${description}"`;
   }
 
-  public static formatChatInProject(chatId: string): string {
-    return `The chat "${chatId}" is in a project, which gives it its folder.`;
+  public static formatChatInProject(title: string): string {
+    return `The chat "${title}" is in a project, which gives it its folder.`;
   }
 
   public static formatWorkFolderMissing(path: string): string {
@@ -4412,20 +4407,16 @@ export class Resources {
     return label === kind ? kind : `${label}${Resources.providerSenderSeparator}${kind}`;
   }
 
-  public static formatReplyInProgress(chatId: string): string {
-    return `The chat "${chatId}" already has a reply in progress.`;
+  public static formatReplyInProgress(title: string): string {
+    return `The chat "${title}" already has a reply in progress.`;
   }
 
-  public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string {
-    return `The teammate "${teammateId}" can't leave the chat "${chatId}" while its reply "${messageId}" is in progress.`;
+  public static formatMemberReplyInProgress(title: string): string {
+    return `The teammate can't leave the chat "${title}" while its reply is in progress.`;
   }
 
   public static formatPlanNotAwaitingApproval(messageId: string): string {
     return `The reply "${messageId}" has no plan waiting for approval, or a later message follows it.`;
-  }
-
-  public static formatNoReplyInProgress(chatId: string): string {
-    return `No reply or helper was working in the chat "${chatId}".`;
   }
 
   public static formatUnreadReplyInProgress(chatTitle: string): string {
@@ -4794,16 +4785,16 @@ export class Resources {
     return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string {
-    return `The session ${nativeSessionId} is no longer this teammate's current session in chat ${chatId}, so TeamRun kept the newer one.`;
+  public static formatSessionResetStale(title: string, nativeSessionId: string): string {
+    return `The session ${nativeSessionId} is no longer this teammate's current session in the chat "${title}", so TeamRun kept the newer one.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {
     return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
-  public static formatMemberNotFound(chatId: string, teammateId: string): string {
-    return `Teammate ${teammateId} is not a member of chat ${chatId}.`;
+  public static formatMemberNotFound(title: string): string {
+    return `The teammate is not a member of the chat "${title}".`;
   }
 
   public static memberEntityId(chatId: string, teammateId: string): string {

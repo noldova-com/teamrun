@@ -178,7 +178,7 @@ export class ResourcesTests {
     Assert.areEqual("The computer-use grant \"g\" does not exist or was already revoked.", Resources.formatComputerUseGrantNotFound("g"));
     Assert.areEqual("The task could not be stopped: gone", Resources.formatBackgroundTaskStopFailed("gone"));
     Assert.areEqual("The background task t of a teammate who left could not be stopped: Error.", Resources.formatTeammateTaskStopFailed("t", "Error"));
-    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatChatNotFound("c"));
+    Assert.areEqual("The chat does not exist.", Resources.chatNotFound);
     Assert.areEqual("The draft's file \"a.txt\" does not exist.", Resources.formatDraftFileNotFound("a.txt"));
     Assert.areEqual(12, Resources.loggedIdLength);
     Assert.areEqual("The draft files of the chat ending in \"23456789abcd\" were not removed: EBUSY.",
@@ -238,8 +238,8 @@ export class ResourcesTests {
     Assert.areEqual("The provider \"codex\" is already registered.", Resources.formatKindAlreadyRegistered("codex"));
     Assert.areEqual("The provider \"codex\" is not registered.", Resources.formatKindNotRegistered("codex"));
     Assert.areEqual("The chat \"c\" already has a reply in progress.", Resources.formatReplyInProgress("c"));
-    Assert.areEqual("The teammate \"t\" can't leave the chat \"c\" while its reply \"m\" is in progress.",
-      Resources.formatMemberReplyInProgress("c", "t", "m"));
+    Assert.areEqual("The teammate can't leave the chat \"c\" while its reply is in progress.", Resources.formatMemberReplyInProgress("c"));
+    Assert.areEqual("The teammate is not a member of the chat \"c\".", Resources.formatMemberNotFound("c"));
     Assert.areEqual("The root path \"x\" is not absolute.", Resources.formatRootPathNotAbsolute("x"));
     Assert.areEqual("The provider's turn failed: boom", Resources.formatTurnFailed("boom"));
     Assert.areEqual("The approval \"a\" offers no option \"o\".", Resources.formatUnknownDecisionOption("a", "o"));

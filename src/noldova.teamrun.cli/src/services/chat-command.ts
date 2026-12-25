@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { CliCommandResult, type ICliCommandConsole } from "@noldova/desktop.cli";
 import {
-  ChatIdParams, DetailKind, EventName, Message, MessageDetailsPageParams, MessageSendResult, MethodName
+  ChatIdParams, DetailKind, EventName, Message, MessageDetailsPageParams, MessageSendOutcome, MessageSendResult, MethodName
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
@@ -61,7 +61,14 @@ export class ChatCommand extends TeamRunCommand {
       if (Object.isNull(line) || String.isNullOrWhitespace(line))
         break;
       const params = await this.sender.paramsAsync(values, line, signal);
-      const sent = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
+      const outcome = MessageSendOutcome.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
+      const { result: sent, waiting } = outcome;
+      if (!Object.isNull(waiting))
+        console.writeLine(Resources.formatWaiting(waiting));
+      if (Object.isNull(sent)) {
+        results.push(outcome.toJson());
+        continue;
+      }
       for (const note of sent.sent.details.filter(t => t.kind === DetailKind.Note))
         console.writeLine(note.text);
       const replies = await printer.printAsync(sent.replies.map(t => t.id), signal);

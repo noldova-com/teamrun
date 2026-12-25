@@ -279,7 +279,7 @@ export class ChatsServiceTests {
       activity.leave(rewind);
       const refused = await attaching;
 
-      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.id)}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.title)}`, `${refused.info.name} ${refused.message}`);
       const found = await host.chats.findAsync(chat.id);
       Assert.areEqual(`${project.id} null`, `${found?.projectId} ${found?.attachedFolder}`);
     }
@@ -623,7 +623,7 @@ export class ChatsServiceTests {
     await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]?.id ?? String.empty));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyInProgress(chat.id)}`, `${refused.info.name} ${refused.message}`);
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyInProgress("Meanwhile")}`, `${refused.info.name} ${refused.message}`);
     Assert.isNull((await host.chats.findAsync(chat.id))?.attachedFolder ?? null);
     Assert.areEqual(chat.folder, host.adapter.requests[0]?.workingDirectory);
   }
@@ -738,7 +738,7 @@ export class ChatsServiceTests {
       await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, bob.id));
       const refused = await Assert.throwsAsync(() => host.chats.removeMemberAsync(new ChatMemberParams(chat.id, ann.id)), ServiceException);
 
-      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatMemberReplyInProgress(chat.id, ann.id, reply)}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatMemberReplyInProgress("Work")}`, `${refused.info.name} ${refused.message}`);
       Assert.areEqual(ann.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join(","));
       Assert.areEqual(ann.id, sent.replies[0]?.teammateId);
     }

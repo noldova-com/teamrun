@@ -440,9 +440,9 @@ export class OutsideMessagesTests {
     for (const [chatId, teammateId] of cases)
       refused.push(await Assert.throwsAsync(() => host.engine.sendOutsideAsync(teammateId, "Hello", "Codex", chatId), ServiceException));
 
-    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.formatChatNotFound("missing")], [ErrorCode.NotFound, Resources.formatChatNotFound(gone.id)],
+    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.chatNotFound], [ErrorCode.NotFound, Resources.chatNotFound],
       [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(pair.id)], [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(empty.id)],
-      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.id, alice.id)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
+      [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.title)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
       [ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired]]),
     JSON.stringify(refused.map(t => [t.info.name, t.info.message])));
     Assert.areEqual(0, host.adapter.requests.length);

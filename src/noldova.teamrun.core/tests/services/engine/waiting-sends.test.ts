@@ -29,6 +29,7 @@ import {
   type MessageAttachment,
   MessageAuthor,
   MessageDelivery,
+  MessageIdParams,
   MessageListParams,
   MessageSender,
   MessageSendParams,
@@ -51,6 +52,7 @@ import {
   WaitingMessageAddParams,
   WaitingMessageEditParams,
   WaitingMessageIdParams,
+  WaitingMessagesPayload,
   SteerHold
 } from "@noldova/teamrun.protocol";
 import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
@@ -1282,6 +1284,216 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async queuesASendThatMeetsAReplyStartedJustBeforeItWasSavedInItsPlaceWithItsFilesAndSendsItOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    const prepared = host.engine.prepareAttachment(new AttachmentInput("a.txt", "text/plain", "YQ==", null));
+    const met = await WaitingSendsTests.withFileAsync(host, chat.id, "> Quoted\n\nMet", prepared);
+    WaitingSendsTests.startAtCheck(host, 1, async () => {
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Earlier"), MessageDelivery.Queue));
+    });
+
+    const outcome = await host.engine.sendOrQueueAsync(met);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Later"), MessageDelivery.Queue));
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    const before = await WaitingSendsTests.sentAsync(host, chat.id);
+    release();
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+    const sent = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.User);
+
+    Assert.isNull(outcome.result);
+    Assert.areEqual(`Queue ${chat.id} null`, `${outcome.waiting?.delivery} ${outcome.waiting?.chatId} ${outcome.waiting?.failure}`);
+    Assert.areEqual(outcome.waiting?.id, waiting[1]?.id);
+    Assert.areEqual("Earlier|> Quoted\n\nMet|Later", waiting.map(t => t.message.text).join("|"));
+    Assert.areEqual("Other", before);
+    Assert.areEqual("Other|Earlier|> Quoted\n\nMet|Later", sent.map(t => t.details[0]?.text).join("|"));
+    Assert.areEqual("0,0,1,0", sent.map(t => t.attachments.length).join());
+    Assert.areEqual(4, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async sendsAMessageBeforeAReplyStartsAndQueuesTheNextOneThatMeetsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+
+    const first = await host.engine.sendOrQueueAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    const second = await host.engine.sendOrQueueAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Second"), undefined, true);
+    release();
+    await host.adapter.requested(1);
+    await host.until("the second message", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,Second");
+    for (const reply of (await host.messages.listAsync(new MessageListParams(chat.id, null))).slice(-1))
+      await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("First null", `${first.result?.sent.details[0]?.text} ${String(first.waiting)}`);
+    Assert.areEqual("null Second true", `${String(second.result)} ${second.waiting?.message.text} ${second.waiting?.fromOutside}`);
+  }
+
+  @TestMethod
+  public async sendsAMessageOnceWhenTheReplyItMetEndsBeforeItIsQueued(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+    const addWaitingAsync = host.engine.addWaitingAsync.bind(host.engine);
+    host.engine.addWaitingAsync = async (params, fromOutside, signal) => {
+      release();
+      await host.engine.waitForIdle();
+      return addWaitingAsync(params, fromOutside, signal);
+    };
+
+    const outcome = await host.engine.sendOrQueueAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Met"));
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Met", outcome.waiting?.message.text);
+    Assert.areEqual("Other,Met", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
+  public async queuesNothingForAMessageThePersonTookBackAsItMetAReplyAndRefusesOneThatCantBeSentAtAll(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    const stop = new AbortController();
+    const params = await WaitingSendsTests.paramsAsync(host, chat.id, "Met");
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+    const addWaitingAsync = host.engine.addWaitingAsync.bind(host.engine);
+    host.engine.addWaitingAsync = (added, fromOutside, signal) => {
+      stop.abort();
+      return addWaitingAsync(added, fromOutside, signal);
+    };
+
+    const takenBack = await Assert.throwsAsync(() => host.engine.sendOrQueueAsync(params, stop.signal), ServiceException);
+    const missing = await Assert.throwsAsync(
+      async () => host.engine.sendOrQueueAsync(await WaitingSendsTests.paramsAsync(host, "missing", "Met")), ServiceException);
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.messageTakenBack, takenBack.message);
+    Assert.areEqual(Resources.chatNotFound, missing.message);
+    Assert.areEqual("Other", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+  }
+
+  @TestMethod
+  public async refusesATeammatesSendThatMeetsAReplyStillBeingStartedNamingTheChatByItsTitle(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const [chat, target] = [await host.createChatAsync(), await host.createChatAsync()];
+    const release = WaitingSendsTests.holdFirst(host);
+    const sent = await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+    const token = SenderEnvironment.read(host.adapter.requests[0]?.environment ?? {});
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => chatId === target.id ? sent.replies[0] ?? null : findOpenReplyAsync(chatId, transaction);
+
+    const refused = await Assert.throwsAsync(() => host.engine.sendOrQueueAsync(new MessageSendParams(target.id, "Hello", null, null, [], [], null, token)),
+      ServiceException);
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.formatReplyInProgress(target.title), refused.message);
+    Assert.areEqual(target.id, refused.info.arguments.join());
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(target.id))).messages.length);
+  }
+
+  @TestMethod
+  public async keepsAQueuedMessageWaitingWithoutAFailureWhenAReplyStartsAsItIsSentAndSendsItOnceThatEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const release = WaitingSendsTests.holdFirst(host);
+    WaitingSendsTests.startAtCheck(host, 2, async () => {
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+    });
+
+    const params = await WaitingSendsTests.paramsAsync(host, chat.id, "Queued");
+    const queued = await host.engine.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue));
+    await host.adapter.requested(1);
+    await host.until("the message to wait again", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length === 1
+      && await WaitingSendsTests.sentAsync(host, chat.id) === "Other");
+    release();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const shown = host.listener.events.filter(t => t.name === EventName.WaitingMessagesChanged)
+      .flatMap(t => WaitingMessagesPayload.fromJson(t.payload).messages);
+
+    Assert.areEqual("Other,Queued", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.isTrue(shown.length > 0 && shown.every(t => t.id === queued.id && Object.isNull(t.failure)), JSON.stringify(shown.map(t => t.failure)));
+    Assert.areEqual(0, host.log.lines.filter(t => t.includes(chat.id)).length, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async sendsAnAnswerThatMeetsAReplyStartedAsItIsSentOnceThatEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.questionPosts = [WaitingSendsTests.question()];
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Ask me"));
+    await host.engine.waitForIdle();
+    host.adapter.questionPosts = [];
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => host.adapter.requests.length === 2 ? gate.promise : Promise.resolve();
+    const [question] = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    Assert.isDefined(question);
+    WaitingSendsTests.startAtCheck(host, 2, async () => {
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+    });
+
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
+    await host.adapter.requested(2);
+    gate.resolve();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Ask me,Other,> Which platform?\n\nWeb", await WaitingSendsTests.sentAsync(host, chat.id));
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual(0, host.log.lines.filter(t => t === Resources.formatQuestionReplyNotSent(chat.id, "ServiceException")).length, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async sendsEachWaitingAnswerOnceInOrderWhenTheReplyTheFirstMetEndsBeforeItsRefusalIsHandled(): Promise<void> {
+    for (const given of [["Web", "Phone"], ["Web", "Phone", "Desk"]]) {
+      await using host = await CoreHost.createAsync();
+      const chat = await host.createChatAsync();
+      host.adapter.questionPosts = given.map(t => new QuestionAsk(t, "request_user_input_async",
+        [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption(t, "")], false, true, false)]));
+      const first = Promise.withResolvers<void>();
+      const other = Promise.withResolvers<void>();
+      host.adapter.holdTurn = () => [first.promise, other.promise][host.adapter.requests.length - 1] ?? Promise.resolve();
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Ask me"));
+      await host.until("the posted questions", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === given.length);
+      host.adapter.questionPosts = [];
+      const labels: string[] = [];
+      for (const question of await host.approvals.listAsync(new ChatIdParams(chat.id))) {
+        const chosen = question.questions.flatMap(t => t.options.map(u => u.label));
+        await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", chosen, null)]));
+        labels.push(...chosen);
+      }
+      WaitingSendsTests.meetReplyAtCheck(host, 2, async () => {
+        await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+      }, async () => {
+        other.resolve();
+        await host.until("the other reply's end", () => host.engine.activeRunCount === 0);
+      });
+
+      first.resolve();
+      await host.runsEndAsync();
+
+      Assert.areEqual(["Ask me", "Other", ...labels.map(t => `> Which platform?\n\n${t}`)].join(), await WaitingSendsTests.sentAsync(host, chat.id));
+      Assert.areEqual(given.length + 2, host.adapter.requests.length);
+      Assert.areEqual(0, host.log.lines.filter(t => t.includes(chat.id)).length, host.log.lines.join("\n"));
+    }
+  }
+
+  @TestMethod
   public async logsAWaitingListItCantReadAfterTakingAMessageOffAndStillSendsTheMessage(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2405,6 +2617,31 @@ export class WaitingSendsTests {
     Assert.areEqual("First:|Then hand it to @Reviewer.:", messages.filter(t => t.author === MessageAuthor.User)
       .map(t => `${t.details[0]?.text}:${t.mentions.map(u => u.teammateId).join(",")}`).join("|"));
     Assert.areEqual(`${builder.id},${builder.id}`, messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateId).join(","));
+  }
+
+  private static startAtCheck(host: CoreHost, check: number, startAsync: () => Promise<void>): void {
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    let checks = 0;
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => {
+      const open = await findOpenReplyAsync(chatId, transaction);
+      if (Object.isUndefined(transaction) && ++checks === check)
+        await startAsync();
+      return open;
+    };
+  }
+
+  private static meetReplyAtCheck(host: CoreHost, check: number, startAsync: () => Promise<void>, endAsync: () => Promise<void>): void {
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    let checks = 0;
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => {
+      const meets = Object.isUndefined(transaction) && ++checks === check;
+      if (meets)
+        await startAsync();
+      const open = await findOpenReplyAsync(chatId, transaction);
+      if (meets)
+        await endAsync();
+      return open;
+    };
   }
 
   private static offerSteer(host: CoreHost, steer: (steer: TurnSteer) => Promise<boolean>): () => void {

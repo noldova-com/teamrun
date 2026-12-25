@@ -46,6 +46,7 @@ import {
   MessageAttachment,
   MessageAuthor,
   MessageDelivery,
+  MessageSendOutcome,
   MessageSendParams,
   MessageSendResult,
   MessageStatus,
@@ -5881,6 +5882,26 @@ describe("ComposerComponent", () => {
 
       expect([message.responderTeammateId, message.mentionedTeammateIds, message.requested]).toEqual(["alice", [], null]);
       expect(context.shownNotices(Resources.messageNotSentNotice)).toEqual([]);
+    });
+
+    it("empties the box and shows the message as waiting, with no notice, when Send meets a reply the window doesn't know yet", async () => {
+      context.answer(MethodName.MessageSend, t => {
+        const kept = new WaitingMessage("w1", MessageDelivery.Queue, MessageSendParams.fromJson(t), SampleData.timestamp);
+        context.emit(EventName.MessageCreated, SampleData.reply.toJson());
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", [kept]).toJson());
+        return MessageSendOutcome.ofWaiting(kept).toJson();
+      });
+      await prepare();
+      await render();
+      const before = deliver();
+      await type("ship it");
+      await send();
+      await Wait.until(() => expect(box().value).toBe(""));
+      const shown = root().querySelector("nol-teamrun-waiting-messages")?.textContent;
+
+      expect([before, sent().length, added(), context.shownNotices(Resources.messageNotSentNotice), context.noticeText()]).toEqual([null, 1, [], [], null]);
+      expect(shown).toContain("ship it");
+      expect(ChatStoreService.of(context).waitingOf("c1").map(t => t.id)).toEqual(["w1"]);
     });
 
     describe("and the models of a teammate the message names still being read", () => {

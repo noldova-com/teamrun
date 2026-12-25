@@ -179,7 +179,7 @@ export class ChatScratchService implements IChatScratchService {
 
   private async requireChatAsync(chatId: string): Promise<void> {
     if (Object.isNull(await this.chats.findAsync(chatId)))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
   }
 
   private keptSizeOf(chatId: string): number | null {

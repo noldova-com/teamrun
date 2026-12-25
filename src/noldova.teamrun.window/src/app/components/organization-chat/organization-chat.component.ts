@@ -244,12 +244,18 @@ export class OrganizationChatComponent {
   }
 
   private async sendTo(text: string, settings: ComposerSettings, chatId: string, attachments: readonly AttachmentInput[], teammateId: string): Promise<boolean> {
-    if (Object.isNull(this.store.runningReplyOf(chatId)))
-      return this.store.send(text, settings, chatId, attachments, [], teammateId);
+    if (Object.isNull(this.store.runningReplyOf(chatId))) {
+      const outcome = await this.store.sendMessage(text, settings, chatId, attachments, [], teammateId);
+      this.keepQueued(chatId, outcome?.waiting ?? null);
+      return !Object.isNull(outcome);
+    }
     const waiting = await this.store.addWaitingMessage(text, settings, chatId, MessageDelivery.Queue, attachments, [], teammateId);
-    if (Object.isNull(waiting))
-      return false;
-    this.queued.set(chatId, waiting);
-    return true;
+    this.keepQueued(chatId, waiting);
+    return !Object.isNull(waiting);
+  }
+
+  private keepQueued(chatId: string, waiting: WaitingMessage | null): void {
+    if (!Object.isNull(waiting))
+      this.queued.set(chatId, waiting);
   }
 }

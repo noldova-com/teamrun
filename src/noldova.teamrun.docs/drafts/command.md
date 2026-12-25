@@ -46,6 +46,7 @@ To send a message: `<app command> teamrun send <chatId> <text…>`
 
 `send` sends a message as the window does: `@` mentions name teammates.
 It prints the ids of the message and of the replies it started, without waiting for the replies.
+While a reply runs in the chat, the message waits in its queue instead: `send` prints the waiting message's id, and it goes once that reply ends.
 
 - `--teammate <name>` chooses the teammate who answers.
 - With no teammate named, the default teammate set in [Settings](../src/pages/settings.md#default-teammate) answers, not the one chosen in the chat's composer.

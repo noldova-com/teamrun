@@ -57,6 +57,7 @@ import {
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -420,7 +421,7 @@ export class ChatsService implements IChatsService {
 
   private static requireProjectless(chat: Chat): Chat {
     if (!Object.isNull(chat.projectId))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.title), [chat.id]);
     return chat;
   }
 
@@ -615,7 +616,7 @@ export class ChatsService implements IChatsService {
   public async removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.removeMemberAsync(params, t));
-    await this.requireAsync(params.chatId, transaction);
+    const chat = await this.requireAsync(params.chatId, transaction);
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
       return;
@@ -623,7 +624,7 @@ export class ChatsService implements IChatsService {
     if (!Object.isUndefined(open)) {
       await this.requireReadableAsync(open, params.chatId, transaction);
       const reply = open.readString(Resources.idColumn);
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.chatId, params.teammateId, reply),
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(chat.title),
         [params.chatId, params.teammateId, reply]);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
@@ -709,7 +710,7 @@ export class ChatsService implements IChatsService {
       return this.context.database.connection.runInTransactionAsync(t => this.updateMemberAsync(params, change, t));
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMemberNotFound(params.chatId, params.teammateId),
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMemberNotFound((await this.requireAsync(params.chatId, transaction)).title),
         [params.chatId, params.teammateId]);
     const updated = change(member);
     const json = JSON.stringify(updated.toJson());
@@ -974,7 +975,7 @@ export class ChatsService implements IChatsService {
   private async requireAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat> {
     const chat = await this.findAsync(chatId, transaction);
     if (Object.isNull(chat))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
 
     return chat;
   }
@@ -1000,7 +1001,7 @@ export class ChatsService implements IChatsService {
   private async requireNoOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
     const [open] = await this.table.queryAsync(new MessageQuery(Resources.selectOpenReplyByChat, [chatId], MessageReach.ofChat(chatId)), transaction);
     if (!Object.isUndefined(open))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chatId), [chatId]);
+      throw new ReplyInProgressException(await this.requireAsync(chatId, transaction));
   }
 
   private static parse(record: DataRecord): unknown {
