@@ -128,7 +128,7 @@ export class UnusedFilesService implements IUnusedFilesService {
       if (Object.isNull(path))
         return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable);
       const { outcome, paths, notPutBack } = await checkpoints.finishRestoreAsync(new FinishRestoreRequest(new FolderReference(id, path)));
-      await this.context.notPutBack.removeAllAsync(id);
+      await this.context.notPutBack.removeAsync(id, notPutBack.map(t => t.folder));
       return new UnusedCheckpointsFinishResult(UnusedFilesService.FINISHED.get(outcome), paths, notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
     });
   }
@@ -144,7 +144,7 @@ export class UnusedFilesService implements IUnusedFilesService {
         return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
       const { outcome, notPutBack, leftFolders } = await (givesUpRestore ? this.giveUpAsync(checkpoints, id, path)
         : checkpoints.deleteStorageAsync(new DeleteStorageRequest(id)));
-      await this.context.notPutBack.removeAllAsync(id);
+      await this.context.notPutBack.removeAsync(id, notPutBack.map(t => t.folder));
       return new UnusedCheckpointsDeleteResult(outcome === DeleteFolderOutcome.HeldUp ? UnusedCheckpointsOutcome.HeldUp : UnusedCheckpointsOutcome.Deleted,
         notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)), leftFolders);
     });

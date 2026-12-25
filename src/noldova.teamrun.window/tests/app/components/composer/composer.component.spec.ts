@@ -51,7 +51,6 @@ import {
   MessageStatus,
   MethodName,
   NotPutBackList,
-  NotPutBackNotice,
   ObservedSettings,
   PanelAnsweredParams,
   PanelName,
@@ -148,6 +147,7 @@ import { ResizeStep } from "../../../fixtures/resize-step.fixture";
 import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SampleNotices } from "../../../fixtures/sample-notices.fixture";
 import { SuggestedAnswerDraftCase } from "../../../fixtures/suggested-answer-draft-case.fixture";
 import { SuggestedAnswerReachCase } from "../../../fixtures/suggested-answer-reach-case.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
@@ -2191,7 +2191,7 @@ describe("ComposerComponent", () => {
     it("has the folder of files a restore couldn't put back follow its flags like the next one, with the gap only below the last line", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       onTestFinished(() => AppearanceFixture.reset());
-      const notices = ["Files not put back", "Files not put back 2"].map(t => new NotPutBackNotice("p1", `/work/trail-site/${t}`, t, ["menu.html"]));
+      const notices = ["Files not put back", "Files not put back 2"].map(t => SampleNotices.of(t));
       context.answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson());
       await prepare();
       await render();

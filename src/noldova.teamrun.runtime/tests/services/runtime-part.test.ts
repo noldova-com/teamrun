@@ -152,6 +152,7 @@ import {
   ReplyPage,
   ReplyPlan,
   RequestedSettings,
+  NotPutBackList,
   SharedMcpProviderSetParams,
   SharedMcpServerDefinition,
   SharedMcpTransport,
@@ -236,7 +237,7 @@ export class RuntimePartTests {
   };
 
   @TestMethod
-  public async namesInAChatTheFolderOfFilesARestoreCouldNotPutBackUntilThePartStops(): Promise<void> {
+  public async listsTheFolderOfFilesARestoreCouldNotPutBackUntilThePartStops(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     const checkpoints = new SampleCheckpoints();
@@ -244,16 +245,14 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
-    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Trail site" }));
     mkdirSync(join(directory.path, "Files not put back"));
 
     await Promise.all([...checkpoints.listeners].map(t => t(new FilesNotPutBackEvent(project.id, [new FilesNotPutBack("Files not put back", ["menu.html"])]))));
-    const listed = await RuntimePartTests.callAsync(context, "teamrun.notPutBackList", { chatId: chat.id });
+    const { notices } = NotPutBackList.fromJson(await RuntimePartTests.callAsync(context, "teamrun.notPutBackList", null));
     await part.deactivateAsync();
 
-    Assert.areEqual(JSON.stringify({ notices: [{ identity: project.id, path: join(directory.path, "Files not put back"),
-      folder: "Files not put back", paths: ["menu.html"] }] }),
-      JSON.stringify(listed));
+    Assert.areEqual([project.id, directory.path, join(directory.path, "Files not put back"), "Files not put back", "menu.html"].join(),
+      notices.flatMap(t => [t.identity, t.rootPath, t.path, t.folder, ...t.paths]).join());
     Assert.areEqual(0, checkpoints.listeners.size);
   }
 

@@ -45,6 +45,7 @@ import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
 import { InlineTerminals } from "./services/inline-terminals";
+import { NotPutBackStoreService } from "./services/not-put-back-store.service";
 import { PageEditors } from "./services/page-editors";
 import { PageDocuments } from "./services/pages/page-documents";
 import { PanelRequests } from "./services/panel-requests";
@@ -79,6 +80,7 @@ export class TeamRunWindowPart implements IWindowPart {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     const store = ChatStoreService.watch(context);
     PersonFlagStoreService.of(context);
+    NotPutBackStoreService.of(context);
     PanelRequests.register(context, store);
     SubAgentsBadge.register(context, store);
     OrganizationTabs.register(context, store);
@@ -206,6 +208,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
       PersonFlagStoreService.release(this.activeContext);
+      NotPutBackStoreService.release(this.activeContext);
       ChatPageAction.release(this.activeContext);
       PageDocuments.release(this.activeContext);
       BackgroundTaskStoreService.release(this.activeContext);

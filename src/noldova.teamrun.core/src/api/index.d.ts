@@ -5167,8 +5167,20 @@ export declare class Resources {
   public static readonly notPutBackTable: string;
   /** Keeps such a folder, or what is in it now. */
   public static readonly saveNotPutBack: string;
-  /** Reads an identity's folders, the oldest first. */
+  /** Reads the folders the person hasn't seen, the oldest first. */
   public static readonly selectNotPutBack: string;
+  /** Reads those of an identity's folders the person has seen. */
+  public static readonly selectSeenNotPutBack: string;
+  /** Marks a folder as seen, unless it was named again since. */
+  public static readonly seeNotPutBack: string;
+  /** The column with what a folder's checkpoints are kept under. */
+  public static readonly identityColumn: string;
+  /** The column with the version of a naming. */
+  public static readonly versionColumn: string;
+  /** The column with what `FolderMarks` gave for a seen folder. */
+  public static readonly seenMarkColumn: string;
+  /** The column with a seen folder's full path, empty for one not seen. */
+  public static readonly seenPathColumn: string;
   /** Removes one folder. */
   public static readonly deleteNotPutBack: string;
   /** Removes all of an identity's folders. */
@@ -6574,6 +6586,10 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /**
+   * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds.
+   */
+  public static readonly notPutBackListDeadline: number;
   /**
    * Paths of one reply that a linked-folder listing checks, the rest counting as not folders: 40, as with
    * an attachment's links.
@@ -21125,6 +21141,17 @@ export declare class NotPutBackMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** A folder with files a restore couldn't put back, which the person hasn't seen. */
+export declare class KeptFolder {
+  /** What the restored folder's checkpoints are kept under. */
+  public readonly identity: string;
+  /** The folder's name and the files in it. */
+  public readonly files: FilesNotPutBack;
+  /** Tells this naming from another one of the same folder. */
+  public readonly version: string;
+  public constructor(identity: string, files: FilesNotPutBack, version: string);
+}
+
 /** A folder with files a restore couldn't put back, which the person has seen. */
 export declare class SeenFolder {
   /** The folder's name and the files that were in it. */
@@ -21134,20 +21161,35 @@ export declare class SeenFolder {
   /** What `FolderMarks` gave for it then, or empty when that wasn't known. */
   public readonly mark: string;
   public constructor(files: FilesNotPutBack, path: string, mark: string);
+  /** Tells whether the other one is the same folder, with the same path and mark. */
+  public equals(other: SeenFolder): boolean;
+  /** Tells whether these files are of a folder of the same name, and all of them were in it. */
+  public covers(files: FilesNotPutBack): boolean;
+}
+
+/** What tells a folder from another one at the same path; a Node.js `BigIntStats` is one. */
+export interface IFolderIdentity {
+  /** The folder's file id. */
+  readonly ino: bigint;
+  /** When the folder was made, in nanoseconds. */
+  readonly birthtimeNs: bigint;
 }
 
 /**
  * Tells whether a folder is there, and the same one as before, by its file id and the time it was made. A folder that doesn't answer within
- * `Resources.folderCheckDeadline`, as on a disconnected drive, isn't read again until that read ends.
+ * the deadline, as on a disconnected drive, isn't read again until that read ends.
  */
 export declare class FolderMarks {
   /**
    * @param statAsync Reads a folder's file id and time; the system's own unless another is given.
    * @param timer The timer the deadline runs on, Node's own unless another is given.
    */
-  public constructor(statAsync?: (path: string) => Promise<{ readonly ino: bigint; readonly birthtimeNs: bigint }>, timer?: ITimer);
-  /** Gives the folder's mark, `null` when it is gone, or an empty text when that can't be told. */
-  public readAsync(path: string): Promise<string | null>;
+  public constructor(statAsync?: (path: string) => Promise<IFolderIdentity>, timer?: ITimer);
+  /**
+   * Gives the folder's mark, `null` when it is gone, or an empty text when that can't be told.
+   * @param deadline How long to wait for it, in milliseconds; `Resources.folderCheckDeadline` by default.
+   */
+  public readAsync(path: string, deadline?: number): Promise<string | null>;
 }
 
 /**
@@ -21155,16 +21197,22 @@ export declare class FolderMarks {
  */
 export declare class NotPutBackStore {
   public constructor(context: DatabaseContext);
-  /** Lists an identity's folders the person hasn't seen, the oldest first. */
-  public listAsync(identity: string): Promise<readonly FilesNotPutBack[]>;
-  /** Lists those the person has seen. */
-  public listSeenAsync(identity: string): Promise<readonly SeenFolder[]>;
-  /** Keeps folders as not seen; one with the same name gets the files it has now. */
-  public keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
-  /** Marks a folder as seen, or does nothing when it isn't kept. `mark` is what `FolderMarks` gave for it, or empty when that isn't known. */
-  public seeAsync(identity: string, folder: string, path: string, mark: string): Promise<void>;
+  /** Lists the folders the person hasn't seen, the oldest first. */
+  public listAsync(): Promise<readonly KeptFolder[]>;
+  /** Lists an identity's folders the person has seen. */
+  public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
+  /**
+   * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
+   * @returns Whether any was kept.
+   */
+  public keepAsync(identity: string, folders: readonly FilesNotPutBack[], others: readonly SeenFolder[]): Promise<boolean>;
+  /** Marks a folder as seen, or does nothing when it isn't kept or was named again since the person saw it. */
+  public seeAsync(params: NotPutBackDoneParams): Promise<void>;
+  /** Removes the folders with these names. */
+  public removeAsync(identity: string, folders: readonly string[]): Promise<void>;
   /** Removes all of an identity's folders. */
-  public removeAllAsync(identity: string, transaction?: SqlTransaction): Promise<void>;
+  public removeAllAsync(identity: string, transaction: SqlTransaction): Promise<void>;
 }
 
 /**
@@ -21940,28 +21988,28 @@ export declare class OwedPushes {
   public runAsync(signal: AbortSignal): Promise<void>;
 }
 
-/** The folders a restore made for files it couldn't put back, which a chat of the restored folder names until the person says Done. */
+/** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */
 export interface INotPutBackService {
   /**
-   * Lists those in the folder the chat works in, the oldest first, without one the person has seen or that is gone; one that can't be read in time
-   * stays. There are none for a chat or project that is gone.
+   * Lists those of every project and chat, the oldest first, without one the person has seen or that is gone. One that doesn't answer within
+   * `Resources.notPutBackListDeadline` stays, and `NotPutBackChanged` tells when it turns out to be gone. One whose folder no project or chat
+   * works in is left out.
    */
-  listAsync(params: ChatIdParams): Promise<readonly NotPutBackNotice[]>;
+  listAsync(): Promise<readonly NotPutBackNotice[]>;
   /**
    * Keeps the folders the checkpoints module names for an identity; one named again is kept once. One the person has seen
    * comes back only with files added, or when another folder has its name now. It leaves out an identity TeamRun doesn't give, as another
    * module's folder has.
    */
   keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
-  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more. */
+  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. */
   endAsync(params: NotPutBackDoneParams): Promise<void>;
 }
 
 /** Keeps the folders in the `notPutBack` table and publishes `NotPutBackChanged` after each change. */
 export declare class NotPutBackService implements INotPutBackService {
-  public constructor(context: DatabaseContext, chats: IChatsService, projects: IProjectsService, organization: OrganizationService, events: IEventSink,
-    marks?: FolderMarks);
-  public listAsync(params: ChatIdParams): Promise<readonly NotPutBackNotice[]>;
+  public constructor(context: DatabaseContext, chats: IChatsService, projects: IProjectsService, events: IEventSink, marks?: FolderMarks);
+  public listAsync(): Promise<readonly NotPutBackNotice[]>;
   public keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
   public endAsync(params: NotPutBackDoneParams): Promise<void>;
 }

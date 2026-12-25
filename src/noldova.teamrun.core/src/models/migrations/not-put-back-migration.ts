@@ -21,6 +21,7 @@ export class NotPutBackMigration extends SqlMigration {
       table.addColumn(t => t.identity, Resources.textColumnType);
       table.addColumn(t => t.folder, Resources.textColumnType);
       table.addColumn(Resources.jsonColumn, Resources.textColumnType);
+      table.addColumn(t => t.version, Resources.textColumnType);
       table.addColumn(Resources.seenPathColumn, Resources.textColumnType);
       table.addColumn(Resources.seenMarkColumn, Resources.textColumnType);
     }, constraints => constraints.addPrimaryKey(t => t.identity, t => t.folder));

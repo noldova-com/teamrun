@@ -10,9 +10,10 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FolderMarks } from "@noldova/teamrun.core";
+import { FolderMarks, type IFolderIdentity } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
+import { SampleFolderIdentity } from "../../fixtures/sample-folder-identity.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
@@ -36,7 +37,7 @@ export class FolderMarksTests {
   @TestMethod
   public async waitsForAFolderThatDoesNotAnswerOnlyUntilTheDeadlineAndReadsItOnce(): Promise<void> {
     const timer = new ManualTimer();
-    const answer = Promise.withResolvers<{ readonly ino: bigint; readonly birthtimeNs: bigint }>();
+    const answer = Promise.withResolvers<IFolderIdentity>();
     let reads = 0;
     const marks = new FolderMarks(() => {
       reads++;
@@ -47,7 +48,7 @@ export class FolderMarksTests {
     timer.advance(3_000);
     const late = await first;
     const second = marks.readAsync("/drive/a");
-    answer.resolve({ ino: 7n, birthtimeNs: 9n });
+    answer.resolve(new SampleFolderIdentity(7n, 9n));
 
     Assert.areEqual("", late);
     Assert.areEqual("7:9", await second);

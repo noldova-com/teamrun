@@ -13,7 +13,8 @@ import { NotPutBackList, NotPutBackNotice } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class NotPutBackListTests {
-  private static readonly notice: object = { identity: "p1", path: "/work/trail-site/Files not put back", folder: "Files not put back", paths: ["menu.html"] };
+  private static readonly notice: object = { identity: "p1", rootPath: "/work/trail-site", path: "/work/trail-site/Files not put back",
+    folder: "Files not put back", paths: ["menu.html"], version: "v1", mark: "7:9" };
 
   @TestMethod
   public roundTripsThroughJson(): void {
@@ -24,10 +25,12 @@ export class NotPutBackListTests {
 
   @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
-    Assert.throws(() => new NotPutBackNotice(" ", "/work", "Files", []), ArgumentException);
-    Assert.throws(() => new NotPutBackNotice("p1", " ", "Files", []), ArgumentException);
-    Assert.throws(() => new NotPutBackNotice("p1", "/work", " ", []), ArgumentException);
-    for (const [field, value] of Object.entries({ identity: " ", path: " ", folder: " ", paths: null }))
+    Assert.throws(() => new NotPutBackNotice(" ", "/work", "/work/Files", "Files", [], "v1", ""), ArgumentException);
+    Assert.throws(() => new NotPutBackNotice("p1", " ", "/work/Files", "Files", [], "v1", ""), ArgumentException);
+    Assert.throws(() => new NotPutBackNotice("p1", "/work", " ", "Files", [], "v1", ""), ArgumentException);
+    Assert.throws(() => new NotPutBackNotice("p1", "/work", "/work/Files", " ", [], "v1", ""), ArgumentException);
+    Assert.throws(() => new NotPutBackNotice("p1", "/work", "/work/Files", "Files", [], " ", ""), ArgumentException);
+    for (const [field, value] of Object.entries({ identity: " ", rootPath: " ", path: " ", folder: " ", paths: null, version: " ", mark: null }))
       Assert.areEqual(`$.notices.0.${field}`,
         Assert.throws(() => NotPutBackList.fromJson({ notices: [{ ...NotPutBackListTests.notice, [field]: value }] }), JsonException).path);
   }

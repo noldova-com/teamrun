@@ -3964,6 +3964,10 @@ export class Resources {
     return more > 0 ? `${names} and ${more} more` : names;
   }
 
+  public static formatNotPutBackDescription(paths: readonly string[], action: string): string {
+    return paths.length > 1 ? `${Resources.formatNotPutBackNames(paths)}. ${action}` : action;
+  }
+
   public static formatUnusedDeleted(notPutBack: readonly FilesNotPutBack[], leftFolders: readonly string[]): string {
     const left = leftFolders.length === 0 ? String.empty
       : `TeamRun had moved some of your files aside. They may still be in the ${leftFolders.length === 1 ? "folder" : "folders"} `

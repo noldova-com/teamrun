@@ -1532,11 +1532,18 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - What a restore couldn't put back stays named until the person has seen it.
   The checkpoints module puts such files into a new folder in the project and tells the runtime part through `CheckpointsService.onFilesNotPutBack`, also when a later capture or finish ends a stopped restore.
   `NotPutBackService` keeps each folder and its files as a row of `notPutBack`, under what the folder's checkpoints are kept under, and ignores the folders of other modules' checkpoints; the module tells it again when that failed or the app stopped first.
-  `NotPutBackList` gives those of the folder a chat works in, so every chat of a project shows them, and leaves out a folder that is gone; one that doesn't answer in time stays listed.
-  `NotPutBackDone` marks one as seen for every chat, with its file id and the time it was made (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
+  `NotPutBackList` gives those of every project and chat, each with the restored folder's path, and leaves out a folder that is gone.
+  It waits only a tenth of a second for a folder, so one on a slow drive holds nothing up: it stays listed, and `NotPutBackChanged` tells once it turns out to be gone.
+  Each naming has a version, and `NotPutBackDone` gives back the version the person saw, so it ends nothing that was named again since.
+  It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
   The module can name a folder twice, so a seen one comes back only when files were added, or when it is another folder of that name or that can't be told.
-  The rows go with their project or chat, and with a finish or delete on the page "Files without a chat", which names the folder itself.
-  In the window, `nol-teamrun-not-put-back` shows a line for each right under the chat's flags, as the next lines of one list; a click on the folder's name shows it on the computer.
+  Reading a seen folder's mark takes time, so a row the person ends while the module names it again stays ended.
+  The rows go with their project or chat.
+  A finish or delete on the page "Files without a chat" removes those of the folders it names itself.
+  The module doesn't wait for its listeners, so such a row can also be kept after that; it shows only once that folder is attached to a chat again, while the folder with the files is still there.
+  In the window, `nol-teamrun-not-put-back` shows a line for each right under the chat's flags, as the next lines of one list.
+  `NotPutBackStoreService` reads them all from activation, as the flags' store does, and gives a chat those of the folder it works in, so they stand in the chat's first frame.
+  A click on the folder's name shows it on the computer.
 - A flag is one line a teammate puts in front of the person, for something to decide or look at that can wait while it works on.
   The engine keeps each open flag as a row of `personFlags`, with its chat, teammate, reply and line; it goes with its chat, its message or its teammate, and nothing keeps an ended one.
   Only a running turn raises or removes one, named by its sender token (`PersonFlagAdd`, `PersonFlagRemove`), and only its own; the person ends any with `PersonFlagDone`.

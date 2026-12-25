@@ -26,7 +26,11 @@ export class UsedFolders {
     const connection = context.database.connection;
     if ((await connection.queryAsync(new SqlQuery(Resources.selectUnreadableFolders))).length > 0)
       return null;
-    return new UsedFolders((await connection.queryAsync(new SqlQuery(Resources.selectUsedFolders))).map(t => t.readString(Resources.pathColumn)));
+    return new UsedFolders(await UsedFolders.listAsync(context));
+  }
+
+  public static async listAsync(context: DatabaseContext): Promise<readonly string[]> {
+    return (await context.database.connection.queryAsync(new SqlQuery(Resources.selectUsedFolders))).map(t => t.readString(Resources.pathColumn));
   }
 
   public async namesInAsync(root: string, places: RealPlaces): Promise<ReadonlySet<string> | null> {

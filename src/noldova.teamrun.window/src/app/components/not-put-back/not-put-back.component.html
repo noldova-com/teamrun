@@ -12,8 +12,8 @@ LICENSE file in the root directory of this source tree.
       <div class="row">
         <nol-teamrun-teammate-status aria-hidden="true" [status]="forYou" [chatId]="chatId()" [labelled]="false" />
         <div class="note">
-          <p class="said"><span class="files" [nolTooltip]="resources.formatNotPutBackNames(notice.paths)">{{ resources.formatNotPutBackCount(notice.paths) }} </span
-            ><button type="button" class="folder" [attr.aria-description]="showLabel" [nolTooltip]="showLabel" (click)="showAsync(notice)">“{{ notice.folder }}”</button>.</p>
+          <p class="said"><span class="files" [nolTooltip]="resources.formatNotPutBackNames(notice.paths)" [nolTooltipDisabled]="notice.paths.length === 0">{{ resources.formatNotPutBackCount(notice.paths) }} </span
+            ><button type="button" class="folder" [attr.aria-description]="resources.formatNotPutBackDescription(notice.paths, showLabel)" [nolTooltip]="showLabel" (click)="showAsync(notice)">“{{ notice.folder }}”</button>.</p>
           <div class="actions">
             <button type="button" nol-button class="done" [variant]="text" (click)="endAsync(notice)">{{ resources.doneLabel }}</button>
           </div>

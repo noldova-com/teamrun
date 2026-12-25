@@ -395,7 +395,7 @@ export class RuntimePart implements IRuntimePart {
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
     const checkpoints = context.getService(Resources.checkpointsServiceName, CheckpointsService);
-    const notPutBack = new NotPutBackService(database, chats, projects, organization, events);
+    const notPutBack = new NotPutBackService(database, chats, projects, events);
     this.checkpointsRelease = checkpoints.onFilesNotPutBack(t =>
       notPutBack.keepAsync(t.identity, t.notPutBack.map(u => new FilesNotPutBack(u.folder, u.paths))));
     const engine = new ChatEngine(database, projects, chats, messages, approvals, providers, teammates, registry, events, attachments,

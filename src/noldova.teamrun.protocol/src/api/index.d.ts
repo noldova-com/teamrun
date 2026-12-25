@@ -1502,12 +1502,12 @@ export declare enum MethodName {
    */
   PersonFlagDone = "PersonFlagDone",
   /**
-   * Lists the folders with files a restore couldn't put back in the folder the chat works in, the oldest first: those the person hasn't
-   * said Done to and that are still there. Parameters: `ChatIdParams`. Result: `NotPutBackList`.
+   * Lists the folders with files a restore couldn't put back, of every project and chat, the oldest first: those the person hasn't said
+   * Done to and that are still there. Parameters: `null`. Result: `NotPutBackList`.
    */
   NotPutBackList = "NotPutBackList",
   /**
-   * The person has seen where the files are, so no chat of that folder shows it any more. Publishes `NotPutBackChanged`. Parameters:
+   * The person has seen where the files are, so no chat of that folder shows it any more, unless it was named again since it was listed. Publishes `NotPutBackChanged`. Parameters:
    * `NotPutBackDoneParams`. Result: `null`, also when it isn't listed any more.
    */
   NotPutBackDone = "NotPutBackDone",
@@ -1886,8 +1886,8 @@ export declare enum EventName {
    */
   PersonFlagsChanged = "PersonFlagsChanged",
   /**
-   * A restore made a folder for files it couldn't put back, or the person said Done to one. Payload: `null`; `NotPutBackList` gives a
-   * chat's.
+   * A restore made a folder for files it couldn't put back, the person said Done to one, or one turned out to be gone. Payload: `null`;
+   * `NotPutBackList` gives them.
    */
   NotPutBackChanged = "NotPutBackChanged",
   /**
@@ -3576,6 +3576,10 @@ export declare class Resources {
    * Name of a project's root path field: `rootPath`.
    */
   public static readonly rootPathField: string;
+  /**
+   * Name of the field with what tells a folder from another one at its path: `mark`.
+   */
+  public static readonly markField: string;
   /**
    * Name of the field referencing a project: `projectId`.
    */
@@ -12822,6 +12826,11 @@ export declare class NotPutBackNotice {
   public readonly identity: string;
 
   /**
+   * The full path of the restored folder; a chat that works in it shows the notice.
+   */
+  public readonly rootPath: string;
+
+  /**
    * The full path of the folder made for the files.
    */
   public readonly path: string;
@@ -12837,14 +12846,27 @@ export declare class NotPutBackNotice {
   public readonly paths: readonly string[];
 
   /**
+   * Tells this naming of the folder from another one of the same folder.
+   */
+  public readonly version: string;
+
+  /**
+   * Tells the folder from another one made at its path later; empty when it couldn't be read in time.
+   */
+  public readonly mark: string;
+
+  /**
    * Initializes the notice.
    * @param identity What the restored folder's checkpoints are kept under.
+   * @param rootPath The full path of the restored folder.
    * @param path The full path of the folder made for the files.
    * @param folder That folder's path relative to the restored one.
    * @param paths The files in it, relative to it.
-   * @throws ArgumentException when `identity`, `path` or `folder` is blank.
+   * @param version Tells this naming from another one.
+   * @param mark Tells the folder from another one at its path, or an empty text.
+   * @throws ArgumentException when `identity`, `rootPath`, `path`, `folder` or `version` is blank.
    */
-  public constructor(identity: string, path: string, folder: string, paths: readonly string[]);
+  public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
 
   /**
    * Reads the notice from a JSON reader.
@@ -12862,7 +12884,7 @@ export declare class NotPutBackNotice {
 }
 
 /**
- * The result of `NotPutBackList`: the folders with files a restore couldn't put back in the chat's folder.
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back.
  *
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -12920,13 +12942,25 @@ export declare class NotPutBackDoneParams {
   public readonly path: string;
 
   /**
+   * The version of the notice the person saw.
+   */
+  public readonly version: string;
+
+  /**
+   * Its mark, or an empty text.
+   */
+  public readonly mark: string;
+
+  /**
    * Initializes the value.
    * @param identity What the restored folder's checkpoints are kept under.
    * @param folder The folder made for the files, relative to the restored one.
    * @param path That folder's full path.
-   * @throws ArgumentException when a value is blank.
+   * @param version The version of the notice the person saw.
+   * @param mark Its mark, or an empty text.
+   * @throws ArgumentException when a value other than `mark` is blank.
    */
-  public constructor(identity: string, folder: string, path: string);
+  public constructor(identity: string, folder: string, path: string, version: string, mark: string);
 
   /**
    * Reads the value from untrusted JSON.

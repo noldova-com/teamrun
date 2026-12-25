@@ -18,4 +18,12 @@ export class SeenFolder {
     this.path = path;
     this.mark = mark;
   }
+
+  public equals(other: SeenFolder): boolean {
+    return this.files.folder === other.files.folder && this.path === other.path && this.mark === other.mark;
+  }
+
+  public covers(files: FilesNotPutBack): boolean {
+    return this.files.folder === files.folder && files.paths.every(t => this.files.paths.includes(t));
+  }
 }

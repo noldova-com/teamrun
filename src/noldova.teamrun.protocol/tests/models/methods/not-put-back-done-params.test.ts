@@ -15,18 +15,19 @@ import { NotPutBackDoneParams } from "@noldova/teamrun.protocol";
 export class NotPutBackDoneParamsTests {
   @TestMethod
   public roundTripsThroughJson(): void {
-    const json = { identity: "p1", folder: "Files not put back", path: "/work/Files not put back" };
+    const json = { identity: "p1", folder: "Files not put back", path: "/work/Files not put back", version: "v1", mark: "" };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(NotPutBackDoneParams.fromJson(json).toJson()));
   }
 
   @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
-    Assert.throws(() => new NotPutBackDoneParams(" ", "a", "/a"), ArgumentException);
-    Assert.throws(() => new NotPutBackDoneParams("p1", " ", "/a"), ArgumentException);
-    Assert.throws(() => new NotPutBackDoneParams("p1", "a", " "), ArgumentException);
-    Assert.areEqual("$.identity", Assert.throws(() => NotPutBackDoneParams.fromJson({ identity: " ", folder: "a", path: "/a" }), JsonException).path);
-    Assert.areEqual("$.folder", Assert.throws(() => NotPutBackDoneParams.fromJson({ identity: "p1", folder: " ", path: "/a" }), JsonException).path);
-    Assert.areEqual("$.path", Assert.throws(() => NotPutBackDoneParams.fromJson({ identity: "p1", folder: "a" }), JsonException).path);
+    Assert.throws(() => new NotPutBackDoneParams(" ", "a", "/a", "v1", "7:9"), ArgumentException);
+    Assert.throws(() => new NotPutBackDoneParams("p1", " ", "/a", "v1", "7:9"), ArgumentException);
+    Assert.throws(() => new NotPutBackDoneParams("p1", "a", " ", "v1", "7:9"), ArgumentException);
+    Assert.throws(() => new NotPutBackDoneParams("p1", "a", "/a", " ", "7:9"), ArgumentException);
+    const json = { identity: "p1", folder: "a", path: "/a", version: "v1", mark: "7:9" };
+    for (const [field, value] of Object.entries({ identity: " ", folder: " ", path: " ", version: " ", mark: null }))
+      Assert.areEqual(`$.${field}`, Assert.throws(() => NotPutBackDoneParams.fromJson({ ...json, [field]: value }), JsonException).path);
   }
 }

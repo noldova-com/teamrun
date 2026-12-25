@@ -22,7 +22,6 @@ import {
   MessageStatus,
   MethodName,
   NotPutBackList,
-  NotPutBackNotice,
   type WaitingMessage,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
@@ -38,6 +37,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SampleNotices } from "../../../fixtures/sample-notices.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -134,9 +134,7 @@ describe("ConversationComponent's Jump to latest", () => {
   });
 
   it("leaves the space above a folder of files a restore couldn't put back once a message waits under its line", async () => {
-    const folder = "Files not put back";
-    const notice = new NotPutBackNotice("p1", `/work/trail-site/${folder}`, folder, ["menu.html"]);
-    context.answer(MethodName.NotPutBackList, () => new NotPutBackList([notice]).toJson());
+    context.answer(MethodName.NotPutBackList, () => new NotPutBackList([SampleNotices.of("Files not put back")]).toJson());
     await showAsync();
     await Wait.until(() => expect(boxOf("nol-teamrun-not-put-back").height).toBeGreaterThan(0));
     const above = (): number => boxOf("nol-teamrun-not-put-back").top - boxOf(".nol-teamrun-composer").top;

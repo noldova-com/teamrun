@@ -21,9 +21,9 @@ export class NotPutBackMigrationTests {
     await using context = await TestDatabase.migrateAsync(directory.path);
 
     for (const paths of [["menu.html"], ["menu.html", "map.png"]])
-      await context.notPutBack.keepAsync("p1", [new FilesNotPutBack("Files not put back", paths)]);
+      await context.notPutBack.keepAsync("p1", [new FilesNotPutBack("Files not put back", paths)], []);
 
     Assert.areEqual("20261225040000_NotPutBack", new NotPutBackMigration().id);
-    Assert.areEqual("menu.html,map.png", (await context.notPutBack.listAsync("p1")).map(t => t.paths.join()).join("; "));
+    Assert.areEqual("menu.html,map.png", (await context.notPutBack.listAsync()).map(t => t.files.paths.join()).join("; "));
   }
 }

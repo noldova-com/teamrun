@@ -864,7 +864,7 @@ export class RequestDispatcher {
         await RequestDispatcher.require(this.personFlags, method).endAsync(PersonFlagIdParams.fromJson(payload));
         return null;
       case MethodName.NotPutBackList:
-        return new NotPutBackList(await RequestDispatcher.require(this.notPutBack, method).listAsync(ChatIdParams.fromJson(payload))).toJson();
+        return new NotPutBackList(await RequestDispatcher.require(this.notPutBack, method).listAsync()).toJson();
       case MethodName.NotPutBackDone:
         await RequestDispatcher.require(this.notPutBack, method).endAsync(NotPutBackDoneParams.fromJson(payload));
         return null;
