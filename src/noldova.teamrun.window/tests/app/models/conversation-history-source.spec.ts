@@ -331,6 +331,20 @@ describe("ConversationHistorySource", () => {
     expect([first, ...source.held.map(t => t.sequence)]).toEqual([7, ...range(0, 10).map(t => t.sequence)]);
   });
 
+  it("says of each read whether it's for rows drawn as they come in, for those before a row or for those after one", async () => {
+    const reads: string[] = [];
+    const source = new ConversationHistorySource(page(range(40, 50), 100), (start, end, _abort, read) => {
+      reads.push(read);
+      return Promise.resolve(range(start, end));
+    });
+
+    await source.readAsync(10, 12);
+    await source.readEarlierAsync(38, 40, kept);
+    await source.readLaterAsync(50, 52, kept);
+
+    expect(reads).toEqual(Object.values(HistoryRead));
+  });
+
   it("reads the later rows itself when the read it waited for was left", async () => {
     const first = new DeferredResponse();
     let count = 0;
