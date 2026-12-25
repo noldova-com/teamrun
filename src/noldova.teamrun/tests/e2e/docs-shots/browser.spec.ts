@@ -178,6 +178,8 @@ class Kept {
     new Place("buses", "timetable", "Bus timetable", "#6a1b9a", null),
     new Place("trails", "news", "Trail news", "#2e7d32", null)
   ];
+  public static readonly FAVORITES: readonly Place[] = Kept.PLACES.slice(0, 4);
+  public static readonly CLOSED: readonly Place[] = Kept.PLACES.slice(2);
   private static readonly ICON_PATH: string = "/icon.svg";
   private static readonly BOX: string = "nol-browser-bookmark-box";
 
@@ -203,7 +205,14 @@ class Kept {
     await expect(page.getByRole("treeitem", { name: Kept.FOLDER, exact: true })).toBeVisible();
   }
 
-  public static async keepAsync(page: Page, place: Place): Promise<void> {
+  public static async closeAsync(page: Page, place: Place): Promise<void> {
+    const tab = page.getByRole("tab", { name: place.title, exact: true });
+    await tab.hover();
+    await tab.getByRole("button", { name: `Close ${place.title}`, exact: true }).click();
+    await expect(tab).toHaveCount(0);
+  }
+
+  public static async keepAsync(page: Page, place: Place, isFavorite: boolean = false): Promise<void> {
     await Trails.openAsync(page, place.url, place.title);
     await page.getByRole("button", { name: "Add to bookmarks", exact: true }).filter({ visible: true }).click();
     const box = page.locator(Kept.BOX);
@@ -212,6 +221,10 @@ class Kept {
       await box.locator(".nol-select-button").click();
       await page.getByRole("option", { name: place.folder }).click();
       await expect(box.locator(".nol-select-button")).toContainText(place.folder);
+    }
+    if (isFavorite) {
+      await box.getByText("Show on the new tab page", { exact: true }).click();
+      await expect(box.getByRole("checkbox")).toBeChecked();
     }
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await expect(box).toHaveCount(0);
@@ -401,6 +414,38 @@ test("the browser page's shots of what the person keeps: the bookmarks, in a fol
     await expect(history.locator(".row .title")).toHaveText(Kept.PLACES.map(t => t.title).reverse(), { timeout: 30_000 });
     await expect(history.locator("img.image")).toHaveCount(Kept.PLACES.length, { timeout: 30_000 });
     await DocsShot.takeAsync(page, "browser-history", history);
+    expect(app.unexpectedFailures).toEqual([]);
+  }
+  finally {
+    await LocalServer.closeAsync(server);
+  }
+});
+
+test("the browser page's shot of a new tab: the favorites and the tabs the person closed last", async ({ app }) => {
+  const server = await Kept.serveAsync();
+  try {
+    await StoredFilters.writeAsync(app.dataFolder, News.RULES);
+    const page = await app.openChatAsync({}, [], DocsScene.SHOT_SWITCHES);
+    await app.nameLocalSitesAsync([...new Set(Kept.PLACES.map(t => t.origin))].join(","));
+    await ChatDocks.collapseDockAsync(page, "Left");
+    await ChatDocks.collapseDockAsync(page, "Right");
+    await Kept.addFolderAsync(page);
+    for (const place of Kept.FAVORITES)
+      await Kept.keepAsync(page, place, true);
+    for (const place of Kept.PLACES.filter(t => !Kept.FAVORITES.includes(t)))
+      await Trails.openAsync(page, place.url, place.title);
+    for (const place of Kept.CLOSED)
+      await Kept.closeAsync(page, place);
+
+    await DocsTeam.runCommandAsync(page, "Open browser");
+    const pane = page.locator("nol-browser-page:visible");
+    const start = pane.locator("nol-browser-new-page");
+    await expect(start.locator(".tile .name")).toHaveText(Kept.FAVORITES.map(t => t.title), { timeout: 30_000 });
+    await expect(start.locator(".row .name")).toHaveText(Kept.CLOSED.map(t => t.title).reverse());
+    await expect(start.locator("img.image")).toHaveCount(Kept.FAVORITES.length + Kept.CLOSED.length, { timeout: 30_000 });
+    await DocsWindow.fitColumnAsync(app, pane);
+    await page.mouse.move(0, 0);
+    await DocsShot.takeDownToAsync(app, "browser-new-tab", pane, start.locator("section").last());
     expect(app.unexpectedFailures).toEqual([]);
   }
   finally {

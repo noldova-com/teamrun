@@ -16,4 +16,5 @@ export interface IUrgentSendsCallbacks {
   noteStep(item: ReplyWork): void;
   personGoesFirstAsync(reply: Message, waits: boolean): Promise<boolean>;
   tellUnfinishedAsync(work: readonly ReplyWork[]): Promise<void>;
+  showWaitingAsync(chatId: string): Promise<boolean>;
 }

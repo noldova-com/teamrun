@@ -13,15 +13,17 @@ import { ChatRewindScope } from "@noldova/teamrun.protocol";
 @TestClass
 export class ChatRewindScopeTests {
   @TestMethod
-  public roundTripsHowManyRepliesGoAndWhyTheWholeFolderComesBack(): void {
-    const json = { wholeFolderReason: "A removed reply took no checkpoint.", replies: 3 };
+  public roundTripsWhatARewindRemovesPutsBackAndKeeps(): void {
+    const json = { wholeFolderReason: "A removed reply took no checkpoint.", replies: 3, noRestoreReason: "No copy.", keepsSession: false };
 
     const value = ChatRewindScope.fromJson(json);
 
     Assert.areEqual("A removed reply took no checkpoint.", value.wholeFolderReason);
-    Assert.areEqual(3, value.replies);
+    Assert.areEqual("3 No copy. false", `${value.replies} ${value.noRestoreReason} ${value.keepsSession}`);
     Assert.areEqual(JSON.stringify(json), JSON.stringify(value.toJson()));
-    Assert.areEqual(JSON.stringify({ wholeFolderReason: null, replies: null }), JSON.stringify(ChatRewindScope.fromJson({ wholeFolderReason: null }).toJson()));
+    Assert.areEqual(JSON.stringify({ wholeFolderReason: null, replies: null, noRestoreReason: null, keepsSession: null }),
+      JSON.stringify(ChatRewindScope.fromJson({ wholeFolderReason: null }).toJson()));
+    Assert.isNull(ChatRewindScope.fromJson(new ChatRewindScope(null).toJson()).keepsSession);
   }
 
   @TestMethod
@@ -29,5 +31,7 @@ export class ChatRewindScopeTests {
     Assert.areEqual("$.wholeFolderReason", Assert.throws(() => ChatRewindScope.fromJson({}), JsonException).path);
     Assert.areEqual("$.wholeFolderReason", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: 1 }), JsonException).path);
     Assert.areEqual("$.replies", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: null, replies: "3" }), JsonException).path);
+    Assert.areEqual("$.noRestoreReason", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: null, noRestoreReason: 1 }), JsonException).path);
+    Assert.areEqual("$.keepsSession", Assert.throws(() => ChatRewindScope.fromJson({ wholeFolderReason: null, keepsSession: "yes" }), JsonException).path);
   }
 }

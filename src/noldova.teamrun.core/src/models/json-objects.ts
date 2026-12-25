@@ -12,4 +12,8 @@ export class JsonObjects {
   public static is(value: JsonValue | undefined): value is JsonObject {
     return Object.isObject(value) && !Array.isArray(value);
   }
+
+  public static with(value: JsonValue, field: string, set: JsonValue): JsonObject {
+    return { ...JsonObjects.is(value) ? value : {}, [field]: set };
+  }
 }

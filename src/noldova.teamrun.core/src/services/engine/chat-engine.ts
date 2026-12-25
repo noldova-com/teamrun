@@ -395,6 +395,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       findGroup: chatId => this.findGroup(chatId),
       findOpenReplyAsync: chatId => this.savingSends.findOpenReplyAsync(chatId),
       followUrgent: chatId => this.urgentSends.follow(chatId),
+      steerableIn: chatId => this.urgentSends.steerableIn(chatId),
       requireWorkFolderAsync: (chat, prepare, transaction) => this.workFolders.requireWorkFolderAsync(chat, prepare, transaction),
       stopForSendAsync: (chatId, group) => this.replyStops.stopForSendAsync(group, t => this.track(chatId, t)),
       isIdleAsync: (chatId, held) => this.isIdleAsync(chatId, undefined, held),
@@ -439,7 +440,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.keptReplies = new KeptReplies(services);
     this.savingSends = new SavingSends(services, timer, followReturnAsync);
     this.replyStops = new ReplyStops(services, this.state, callbacks, this.completions, this.followed, this.savingSends, this.keptReplies);
-    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(services, this.wakes, t => this.nameOf(t)), readHopLimit, readTurnLimit);
+    this.teammateHandOffs = new TeammateHandOffs(services, this.state, this.teammateReplies, new UnreachedLines(services, this.wakes, t => this.nameOf(t)), readHopLimit,
+      readTurnLimit, t => this.urgentSends.isOnItsWay(t));
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);
@@ -472,9 +474,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       raisesMode: (item, run) => this.replyTurns.raisesMode(item, run),
       noteStep: item => this.noteStep(item),
       personGoesFirstAsync: (reply, waits) => this.waitingSends.goesFirstAsync(reply, waits),
-      tellUnfinishedAsync: work => this.tellUnfinishedAsync(work)
+      tellUnfinishedAsync: work => this.tellUnfinishedAsync(work),
+      showWaitingAsync: chatId => this.waitingSends.showWaitingAsync(chatId)
     };
     this.urgentSends = new UrgentSends(services, this.state, callbacks, urgent, this.wakes);
+    this.state.watchReplies(t => this.urgentSends.tellSteerable(t));
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
@@ -937,6 +941,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (!Object.isNull(group))
       this.track(cancelled.chatId, this.tellUnfinishedAsync(group));
     return cancelled;
+  }
+
+  public steerWaitingAsync(params: MessageIdParams): Promise<Message> {
+    return this.urgentSends.steerAsync(params);
   }
 
   public async moveCommandAsync(params: CommandMoveParams): Promise<Message> {
@@ -1813,6 +1821,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     finally {
       this.urgentSends.follow(chatId);
+      this.urgentSends.tellSteerable(chatId);
     }
   }
 
@@ -1891,6 +1900,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         t => this.registry.get(requested.kind).sessionOpenedAt?.(t) ?? null));
     this.lastRuns.set(item, run);
     run.guardMode(this.modeGate);
+    run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));
@@ -1918,6 +1928,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (this.state.closing)
       waiting.run.stopForUpdate();
     this.state.follow(waiting);
+    this.urgentSends.resume([waiting]);
     item.end();
   }
 
@@ -1954,6 +1965,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const lease = this.context.projectActivity.enterTurn(folder.path);
     for (const item of work)
       this.state.follow(item);
+    this.urgentSends.resume(work);
     this.runWork(chatId, chatId, work, folder, lease);
   }
 

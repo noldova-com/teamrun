@@ -614,6 +614,7 @@ export class Resources {
   public static readonly hasEarlierField: string = "hasEarlier";
   public static readonly noticesField: string = "notices";
   public static readonly isSendingField: string = "isSending";
+  public static readonly steerableReplyIdsField: string = "steerableReplyIds";
   public static readonly unsentOnlyField: string = "unsentOnly";
   public static readonly isShownField: string = "isShown";
   public static readonly helpersOnlyField: string = "helpersOnly";
@@ -622,6 +623,7 @@ export class Resources {
   public static readonly chatStartedField: string = "chatStarted";
   public static readonly askedReplyIdsField: string = "askedReplyIds";
   public static readonly steeredIntoField: string = "steeredInto";
+  public static readonly steeredField: string = "steered";
   public static readonly answersPersonField: string = "answersPerson";
   public static readonly readByField: string = "readBy";
   public static readonly urgentDeliveryField: string = "urgentDelivery";
@@ -688,6 +690,8 @@ export class Resources {
   public static readonly sessionKeptField: string = "sessionKept";
   public static readonly restoreRefusalField: string = "restoreRefusal";
   public static readonly wholeFolderReasonField: string = "wholeFolderReason";
+  public static readonly noRestoreReasonField: string = "noRestoreReason";
+  public static readonly keepsSessionField: string = "keepsSession";
   public static readonly chatField: string = "chat";
   public static readonly sentField: string = "sent";
   public static readonly approvalIdField: string = "approvalId";

@@ -19,9 +19,10 @@ export class WaitingMessagesPayload {
   public readonly hasLater: boolean;
   public readonly notices: readonly WaitingNotice[];
   public readonly isSending: boolean;
+  public readonly steerableReplyIds: readonly string[];
 
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater: boolean = false,
-    notices: readonly WaitingNotice[] = [], isSending: boolean = false) {
+    notices: readonly WaitingNotice[] = [], isSending: boolean = false, steerableReplyIds: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (messages.some(t => t.chatId !== chatId))
       throw new ArgumentException(Resources.waitingMessageOfAnotherChat, Resources.messagesField);
@@ -31,6 +32,7 @@ export class WaitingMessagesPayload {
     this.hasLater = hasLater;
     this.notices = [...notices];
     this.isSending = isSending;
+    this.steerableReplyIds = [...steerableReplyIds];
   }
 
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload {
@@ -39,12 +41,13 @@ export class WaitingMessagesPayload {
       reader.readObjectArray(Resources.messagesField).map(t => WaitingMessage.fromReader(t)),
       reader.hasField(Resources.hasLaterField) && reader.readBoolean(Resources.hasLaterField),
       reader.hasField(Resources.noticesField) ? reader.readObjectArray(Resources.noticesField).map(t => WaitingNotice.fromReader(t)) : [],
-      reader.hasField(Resources.isSendingField) && reader.readBoolean(Resources.isSendingField));
+      reader.hasField(Resources.isSendingField) && reader.readBoolean(Resources.isSendingField),
+      reader.hasField(Resources.steerableReplyIdsField) ? reader.readStringArray(Resources.steerableReplyIdsField) : []);
   }
 
   public after(id: string | null): WaitingMessagesPayload {
     const index = this.messages.findIndex(t => t.id === id);
-    return new WaitingMessagesPayload(this.chatId, this.messages.slice(index + 1), false, this.notices, this.isSending);
+    return new WaitingMessagesPayload(this.chatId, this.messages.slice(index + 1), false, this.notices, this.isSending, this.steerableReplyIds);
   }
 
   public toJson(): JsonObject {
@@ -53,7 +56,8 @@ export class WaitingMessagesPayload {
       [Resources.messagesField]: this.messages.map(t => t.toJson()),
       ...(this.hasLater ? { [Resources.hasLaterField]: true } : {}),
       ...(this.notices.length > 0 ? { [Resources.noticesField]: this.notices.map(t => t.toJson()) } : {}),
-      ...(this.isSending ? { [Resources.isSendingField]: true } : {})
+      ...(this.isSending ? { [Resources.isSendingField]: true } : {}),
+      ...(this.steerableReplyIds.length > 0 ? { [Resources.steerableReplyIdsField]: [...this.steerableReplyIds] } : {})
     };
   }
 }

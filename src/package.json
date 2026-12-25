@@ -1,6 +1,6 @@
 {
   "name": "@noldova/teamrun.angular",
-  "version": "0.0.38",
+  "version": "0.0.39",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -41,7 +41,7 @@
     "@angular/build": "22.3.2",
     "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.3.4",
-    "@noldova/browser.window": "0.0.20",
+    "@noldova/browser.window": "0.0.21",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "playwright": "1.66.1",

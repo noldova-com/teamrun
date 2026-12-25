@@ -40,6 +40,7 @@ export interface IEngineCallbacks {
   findGroup(chatId: string): ReplyWork[] | null;
   findOpenReplyAsync(chatId: string): Promise<Message | null>;
   followUrgent(chatId: string): void;
+  steerableIn(chatId: string): readonly string[];
   requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
   stopForSendAsync(chatId: string, group: readonly ReplyWork[]): Promise<void>;
   isIdleAsync(chatId: string, held?: boolean): Promise<boolean>;

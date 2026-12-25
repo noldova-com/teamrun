@@ -330,7 +330,7 @@ export class WakeTurns {
     wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,
       item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
-    this.state.replyRuns.set(item, run);
+    this.state.beginReply(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])
       resume();
     try {
