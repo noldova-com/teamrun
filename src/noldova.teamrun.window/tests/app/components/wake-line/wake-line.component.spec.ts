@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Chat, ChatListParams, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName,
-  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import type { JsonObject } from "@noldova/context.json";
+import { Chat, ChatListParams, ContentClip, DetailKind, LinkedFile, LinkedFileReadParams, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus,
+  MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -26,6 +27,7 @@ import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CopiedLine } from "../../../fixtures/copied-line.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -41,6 +43,12 @@ import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
 
 describe("WakeLineComponent", () => {
   const reply = new WakeReply("Alice", MessageStatus.Completed, "Done with the review.");
+  const heldInPart = (woke: JsonObject, clips: readonly ContentClip[], cuts: readonly ContentClip[]): Message => {
+    const payload = { source: ProtocolResources.wakeReceivedSource, ...woke };
+    const detail = new MessageDetail(0, DetailKind.Note, "Woken.", payload, SampleData.timestamp, null, clips, cuts);
+    return new Message("m1", "c1", 0, MessageAuthor.Provider, null, MessageStatus.Completed, [detail], SampleData.provenance, SampleData.timestamp, null,
+      SampleData.timestamp);
+  };
   let part: WakeLinePart;
 
   beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light));
@@ -588,6 +596,34 @@ describe("WakeLineComponent", () => {
       expect(closed[0]).toEqual(closed[1]);
       await Wait.until(() => expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture)), MarkdownWait.coldImport);
     });
+  });
+
+  it("says that it loads the rest of a teammate's words, and says how much it shows, with Retry, once that failed", async () => {
+    const message = heldInPart({ wakeChatId: "c1", wakeReplies: [{ name: "Alice", status: MessageStatus.Completed, text: "Done." }] },
+      [new ContentClip(ContentClip.pathOf(["payload", "wakeReplies", 0, "text"]), 9_000)], []);
+    const first = new DeferredResponse();
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed, "Done.")], null, null), message);
+    part.context.answer(MethodName.MessageContentRead, () => first.promise);
+    const asked = part.context.count(MethodName.MessageContentRead);
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.texts(".clipped-note")).toEqual([Resources.loadingRestLabel]));
+    first.reject(new Error("Gone."));
+    await Wait.until(() => expect(part.texts(".clipped-retry")).toEqual([Resources.retryLabel]));
+
+    expect(asked).toBe(0);
+    expect(part.texts(".clipped-note .nol-teamrun-note-line-text")).toEqual([Resources.formatOutputShown(5, 9_000)]);
+    expect(CopiedLine.isCut(part.fixture)).toBe(true);
+  });
+
+  it("gives no copy while the list of tasks it opened to is held only in part", async () => {
+    const message = heldInPart({ wakeTasks: [{ kind: ProtocolResources.wakeSubAgentTask, name: "Explore", text: "Found it." }] }, [],
+      [new ContentClip(ContentClip.pathOf(["payload", "wakeTasks"]), 90)]);
+    const task = new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found it.");
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, task), message);
+    const closed = CopiedLine.isCut(part.fixture);
+    await part.toggleAsync();
+
+    expect([closed, CopiedLine.isCut(part.fixture)]).toEqual([false, true]);
   });
 
   it("stays closed when its state is open but it has nothing to show", async () => {

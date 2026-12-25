@@ -181,6 +181,10 @@ button.wake-task-row:hover {
   user-select: text;
 }
 
+.clipped-note {
+  align-items: center;
+}
+
 .wake-chats {
   display: flex;
   flex-direction: column;

@@ -9,7 +9,7 @@
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
   ContentClip, ContentRange, DetailKind, FileChangeSummary, MessageAttachment, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
-  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan
+  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
@@ -349,6 +349,8 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
   const line = "nol-teamrun-work-line";
   const joined = (): OtherChatsFeed => readsPages().from("Bob", "Hello.", 1);
   const fileChange = new FileChangeSummary("D:\\repo\\file0.ts", "update", 1, 1, true);
+  const severalTasks = ["All passed.", LineSteps.long].map((text, index) =>
+    ({ kind: ProtocolResources.wakeSubAgentTask, name: `Agent ${index}`, ending: null, text }));
   const cutCases: readonly CutPartCase[] = [
     new CutPartCase("the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")),
     new CutPartCase("a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")),
@@ -356,7 +358,13 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     new CutPartCase("a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")),
     new CutPartCase("a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)),
     new CutPartCase("what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5), true),
-    new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)),
+    new CutPartCase("what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0)
+      .taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5), true),
+    new CutPartCase("what one of several sub-agents that woke a reply brought", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0)
+      .tasksEnded(severalTasks, 2, "m1", [said(1)]).cut(0, "payload", "wakeTasks", 1, "text").own("Then?", 5), true),
+    new CutPartCase("what a sub-agent brought on a row of its own", "nol-teamrun-wake-line", () => readsPages().own("Go.", 0)
+      .woken([], 2, ["The reply was stopped."], { wakeTask: { kind: ProtocolResources.wakeSubAgentTask, name: "Explore", ending: null, text: LineSteps.long } })
+      .cut(0, "payload", "wakeTask", "text").own("Then?", 5), true),
     new CutPartCase("another chat's message on a line", line, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5), true),
     new CutPartCase("a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5)),
     new CutPartCase("a step's output on a line", line, () => joined().replyWith(steps, 1).cut(2, "text").own("Then?", 5)),
@@ -381,25 +389,26 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
   });
 
   const last = "The last words.";
+  const opened = ":is(.work-body, .wake-replies)";
   const answersRest = (): FakeWindowPartContext => feed.context.answer(MethodName.MessageContentRead, t => {
     const rest = MessageContentReadParams.fromJson(t).path.includes("diff") ? `@@ -1 +1 @@\n-Old\n+${last}\n` : `${LineSteps.long} ${last}`;
     return new ContentRange(rest, rest.length, true).toJson();
   });
   const expectWholeAsync = async (): Promise<void> => {
-    await Wait.until(() => expect(feed.all(".work-body").map(t => t.textContent).join("\n")).toContain(last), MarkdownWait.coldImport);
+    await Wait.until(() => expect(feed.all(opened).map(t => t.textContent).join("\n")).toContain(last), MarkdownWait.coldImport);
     await feed.view.settleAsync();
     const copies = (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).map(t => t.text);
     expect(copies).not.toContain("missing");
     expect(copies.join("\n")).toContain(last.replaceAll(" ", String.empty));
   };
-  it.each(cutCases.filter(t => t.part === line))("shows and gives all of $name once it is opened and its rest has loaded", async ({ fill }) => {
+  it.each(cutCases.filter(t => t.part === line || t.hasNote))("shows and gives all of $name once it is opened and its rest has loaded", async ({ fill }) => {
     feed = fill();
     answersRest();
     await feed.openAsync();
     await openAllAsync();
 
     await expectWholeAsync();
-    expect(feed.all(".work-body .clipped-note")).toEqual([]);
+    expect(feed.all(`${opened} .clipped-note`)).toEqual([]);
   });
 
   it.each(cutCases.filter(t => t.hasNote))("says that the rest of $name couldn't be loaded, and shows and gives all of it after Retry", async ({ fill }) => {
@@ -407,14 +416,30 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
     await feed.openAsync();
     await openAllAsync();
-    await Wait.until(() => expect(feed.all(".work-body .clipped-retry")).toHaveLength(1));
+    await Wait.until(() => expect(feed.all(`${opened} .clipped-retry`)).toHaveLength(1));
     const refused = await missingAsync();
     answersRest();
-    await feed.clickAsync(".work-body .clipped-retry");
+    await feed.clickAsync(`${opened} .clipped-retry`);
 
     expect(refused).toHaveLength(1);
     await expectWholeAsync();
-    expect(feed.all(".work-body .clipped-note")).toEqual([]);
+    expect(feed.all(`${opened} .clipped-note`)).toEqual([]);
+  });
+
+  it("gives the closed rows of a wake whose rest couldn't be loaded, and says how much of a task's words it shows once that is opened", async () => {
+    feed = readsPages().own("Go.", 0).reply("Asked.", 0).tasksEnded(severalTasks, 2, "m1", [said(1)]).cut(0, "payload", "wakeTasks", 1, "text").own("Then?", 5);
+    feed.context.fail(MethodName.MessageContentRead, "The runtime is busy.");
+    await feed.openAsync();
+    await feed.clickAsync(".wake-toggle");
+    await Wait.until(() => expect(feed.context.count(MethodName.MessageContentRead)).toBe(1));
+    await feed.view.settleAsync();
+    const listed = [await missingAsync(), feed.all(".wake-replies .clipped-note").length];
+    feed.all(".wake-task-row").at(-1)?.click();
+    await Wait.until(() => expect(feed.all(".wake-replies .clipped-retry")).toHaveLength(1));
+
+    expect(listed).toEqual([[], 0]);
+    expect(feed.shownTexts(".wake-replies .clipped-note .nol-teamrun-note-line-text")).toEqual([Resources.formatOutputShown(LineSteps.long.length, 300_000)]);
+    expect(await missingAsync()).toHaveLength(1);
   });
 
   it("counts the words it shows, not another cut part of the same step", async () => {

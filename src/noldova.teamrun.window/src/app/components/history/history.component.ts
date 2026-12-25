@@ -400,11 +400,11 @@ export class HistoryComponent implements IRowReveal {
       return this.copyLine(MemberSettingsLineComponent, [["note", settings]]);
     if (!Object.isNull(compacted))
       return this.copyLine(SessionCompactedLineComponent, [["note", compacted]]);
-    const [waiting, wake, answered] = [this.waitingOf(item), this.wakeOf(item), this.chatReplyOf(item)];
+    const [waiting, wake, answered] = [this.waitingOf(item), this.wakeOf(this.shownOf(item)), this.chatReplyOf(item)];
     if (!Object.isNull(waiting))
       return this.copyLine(WaitingLineComponent, [["note", waiting], ["noteId", item.id], ["historyChatId", this.chatId()]]);
     if (!Object.isNull(wake))
-      return this.copyLine(WakeLineComponent, [["message", item], ["received", wake], ["state", null], ["alone", true]]);
+      return this.copyLine(WakeLineComponent, [["message", this.shownOf(item)], ["received", wake], ["state", null], ["alone", true]]);
     if (!Object.isNull(answered))
       return answered.replies.flatMap((reply, index) => this.copyLine(ReplyLineComponent, [["message", item], ["received", answered], ["reply", reply], ["replyIndex", index],
         ["rows", rows], ["replyRow", null], ["counted", false]]));
