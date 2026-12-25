@@ -10,6 +10,7 @@ import { type FactoryProvider, inject, signal, type WritableSignal } from "@angu
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileChangeSummary, type Message, MessageContentReadParams,
@@ -42,6 +43,7 @@ export class ClippedContentService {
   private readonly holders: Map<object, string> = new Map();
   private readonly changeHolders: Map<object, readonly string[]> = new Map();
   private readonly requested: Map<string, string> = new Map();
+  private readonly cutOff: Map<string, () => Promise<void>> = new Map();
   private readonly knownFiles: WeakMap<Message, readonly FileChangeSummary[]> = new WeakMap();
 
   private constructor(context: IWindowPartContext) {
@@ -55,6 +57,10 @@ export class ClippedContentService {
     const service = new ClippedContentService(context);
     ClippedContentService.services.set(context, service);
     return service;
+  }
+
+  public static resync(context: IWindowPartContext): void {
+    ClippedContentService.services.get(context)?.readCutOffAgain();
   }
 
   public withLoaded(message: Message): Message {
@@ -164,6 +170,11 @@ export class ClippedContentService {
     this.changeHolders.delete(holder);
   }
 
+  private readCutOffAgain(): void {
+    for (const readAsync of [...this.cutOff.values()])
+      void readAsync();
+  }
+
   private async loadDetailAsync(messageId: string, detail: MessageDetail): Promise<void> {
     const key = Resources.formatClippedDetailKey(messageId, detail.sequence);
     const clips = ClippedContentService.clipsOf(detail);
@@ -171,6 +182,7 @@ export class ClippedContentService {
     if (isLoading || this.loadedSignal().get(key)?.clips === clips)
       return;
     this.requested.set(key, clips);
+    this.cutOff.delete(key);
     this.loadingSignal.update(t => new Set([...t, key]));
     this.failedSignal.update(t => new Set([...t].filter(u => u !== key)));
     let method: MethodName = MethodName.MessageContentRead;
@@ -210,8 +222,11 @@ export class ClippedContentService {
       });
     }
     catch (error) {
-      if (this.requested.get(key) === clips)
+      if (this.requested.get(key) === clips) {
         this.failedSignal.update(t => new Set([...t, key]));
+        if (ClippedContentService.isCutOff(error))
+          this.cutOff.set(key, () => this.loadDetailAsync(messageId, detail));
+      }
       this.log(method, path, error);
     }
     finally {
@@ -285,6 +300,10 @@ export class ClippedContentService {
 
   public static loadsByItself(detail: MessageDetail): boolean {
     return ClippedContentService.SHOWN_KINDS.includes(detail.kind) || ClippedContentService.showsImage(detail);
+  }
+
+  private static isCutOff(error: unknown): boolean {
+    return error instanceof RuntimeRequestException && (error.code === FailureCode.Disconnected || error.code === FailureCode.Unavailable);
   }
 
   private static clipsOf(detail: MessageDetail): string {

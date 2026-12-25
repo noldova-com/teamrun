@@ -11,7 +11,8 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ContentClip,
   ContentRange,
@@ -487,6 +488,27 @@ describe("ClippedContentService", () => {
 
     expect([...counts, context.count(MethodName.MessageContentRead)]).toEqual([1, 1, 2, 3]);
   });
+
+  it.each([FailureCode.Disconnected, FailureCode.Unavailable])("reads a change again once the runtime is back when its read was cut off as %s, and no other failed one",
+    async code => {
+      const whole = "@@ -1 +1 @@\n-one\n+two\n";
+      const reply = JoinedFiles.replyOf(1, "Done.", JoinedFiles.cut("a.ts", whole));
+      const refused = message.withDetails([new MessageDetail(1, DetailKind.Text, "ooo", null, SampleData.timestamp, null, [new ContentClip("$.\"text\"", output.length)])]);
+      const states = (): ToolCallOutputState[] => [service.stateOf(reply.id, [0]), service.stateOf("m1", [1])];
+      context.answer(MethodName.MessageContentRead, t => Promise.reject(new RuntimeRequestException(
+        MessageContentReadParams.fromJson(t).messageId === reply.id ? code : ErrorCode.NotFound, "Gone.")));
+      service.loadNew(reply, [0]);
+      service.loadNew(refused, [1]);
+      await Wait.until(() => expect(states()).toEqual([ToolCallOutputState.Failed, ToolCallOutputState.Failed]));
+      context.answer(MethodName.MessageContentRead, () => new ContentRange(whole, whole.length, true).toJson());
+
+      ClippedContentService.resync(context);
+      await Wait.until(() => expect(states()).toEqual([ToolCallOutputState.Idle, ToolCallOutputState.Failed]));
+      ClippedContentService.resync(context);
+      ClippedContentService.resync(new FakeWindowPartContext());
+
+      expect([context.count(MethodName.MessageContentRead), service.changesLeftOf(service.withLoaded(reply))]).toEqual([3, []]);
+    });
 
   it("applies a live detail that changes no file with the files held, and one that may with the counts last known until it is read", async () => {
     const files = [new FileChangeSummary("a.ts", "update", 7, 2, true)];

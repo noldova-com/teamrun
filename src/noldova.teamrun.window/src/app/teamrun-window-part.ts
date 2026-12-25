@@ -39,6 +39,7 @@ import { ChatPageAction } from "./services/chat-page-action";
 import { ChatPullRequests } from "./services/chat-pull-requests";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
+import { ClippedContentService } from "./services/clipped-content.service";
 import { ComputerUseBorder } from "./services/computer-use-border";
 import { ComposerDefaultService } from "./services/composer-default.service";
 import { DailyBackupNote } from "./services/daily-backup-note";
@@ -172,6 +173,7 @@ export class TeamRunWindowPart implements IWindowPart {
     DailyBackupNote.reload(context);
     EngineResync.request(context);
     PagesViewComponent.resync(context);
+    ClippedContentService.resync(context);
     return ChatStoreService.resync(context).then(t => {
       if (t)
         TitleModelOptions.reload(context);
