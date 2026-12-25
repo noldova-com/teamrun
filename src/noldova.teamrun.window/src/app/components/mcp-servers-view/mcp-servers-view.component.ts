@@ -23,6 +23,10 @@ import {
   ChipComponent,
   ChipKind,
   ChoicePillsComponent,
+  ConfigurationTableComponent,
+  ConfigurationTableDirective,
+  ConfigurationTableFillDirective,
+  ConfigurationTableRowActionsComponent,
   DialogService,
   IconButtonComponent,
   LinkOpenEvent,
@@ -46,8 +50,9 @@ import { SharedMcpServerDialogComponent } from "../shared-mcp-server-dialog/shar
 
 @Component({
   selector: "nol-teamrun-mcp-servers-view",
-  imports: [ButtonComponent, ChipComponent, ChoicePillsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective,
-    NgTemplateOutlet, PanelCardComponent, SwitchComponent, TooltipDirective],
+  imports: [ButtonComponent, ChipComponent, ChoicePillsComponent, ConfigurationTableComponent, ConfigurationTableDirective,
+    ConfigurationTableFillDirective, ConfigurationTableRowActionsComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, NgTemplateOutlet,
+    PanelCardComponent, SwitchComponent, TooltipDirective],
   providers: [ChatStoreService.provider],
   templateUrl: "./mcp-servers-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./mcp-servers-view.component.css"]
