@@ -256,11 +256,11 @@ export class ReplyHistoryRowComponent implements ICopiedLine {
 
   private copiedChanges(): readonly CopiedPart[] {
     const { files } = this.summary();
-    const tooLarge = this.showsTooLargeNote() ? [Resources.checkpointTooLargeTitle, ...Resources.checkpointTooLargePoints] : [];
+    const tooLarge = this.showsTooLargeNote() ? this.copiedLines.of(CheckpointNoteComponent, new Map<string, unknown>()) : [];
     const edited = files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", files], ["fullEdits", this.edits()],
       ["rootPath", this.rootPath()], ["expansion", this.expansion()]]));
     const cut = this.clippedChanges().length === 0 ? [] : [this.isClippedFailed() ? Resources.clippedDiffsNote : Resources.loadingRestLabel];
-    return [...tooLarge.map(t => CopiedPart.words(t)), ...this.changesNotes().map(t => CopiedPart.block(t)), ...edited, ...cut.map(t => CopiedPart.block(t))];
+    return [...tooLarge, ...this.changesNotes().map(t => CopiedPart.block(t)), ...edited, ...cut.map(t => CopiedPart.block(t))];
   }
 
   private drop(): void {

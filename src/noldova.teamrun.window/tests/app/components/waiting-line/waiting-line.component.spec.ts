@@ -9,8 +9,8 @@
 import { TestBed } from "@angular/core/testing";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, Chat, ChatRewoundPayload,
-  ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
+import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, Chat,
+  ChatRewoundPayload, ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { userEvent } from "vitest/browser";
 
@@ -311,6 +311,23 @@ describe("WaitingLineComponent", () => {
     await part.showAsync(approvals.length);
 
     expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture, "[nol-button]"));
+  });
+
+  it.each([
+    ["in one folder", ["/work/trails", "/work/trails"]],
+    ["in two folders", ["/work/trails", "/work/maps"]]
+  ])("copies the requests %s that were answered or expired as they are drawn, folded and open", async (_name, folders) => {
+    const [first, second] = folders.map((t, index) => ask(`a${index}`, ApprovalKind.Command, `npm run ${index}`, { command: `npm run ${index}`, cwd: t }));
+    part = await WaitingLinePart.createAsync(note, [first!.withDecision("allow", later), second!.withRefusal(null, later, ApprovalRefusal.Expired)]);
+    await Wait.until(() => expect(part.root.querySelectorAll(".nol-teamrun-answer-run")).toHaveLength(1));
+    const folded = [CopiedLine.copied(part.fixture), CopiedLine.drawn(part.fixture)];
+    PartReads.one(part.root, ".nol-teamrun-answer-run").click();
+    await part.fixture.whenStable();
+    await Wait.until(() => expect(part.rows().length).toBeGreaterThan(0));
+
+    expect(folded[0]).toEqual(folded[1]);
+    expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture));
+    expect(CopiedLine.copied(part.fixture)).not.toEqual(folded[0]);
   });
 
   it("copies a line of a chat that is gone as it is drawn", async () => {

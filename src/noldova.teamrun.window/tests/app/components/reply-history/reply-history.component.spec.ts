@@ -45,6 +45,7 @@ import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-h
 import { ReplyHistoryComponent } from "../../../../src/app/components/reply-history/reply-history.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
+import { CopiedLinesService } from "../../../../src/app/services/copied-lines.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
@@ -225,6 +226,29 @@ describe("ReplyHistoryComponent", () => {
     expect(toggles.length).toBeGreaterThan(0);
     expect(opened[0]).toEqual(opened[1]);
     expect(opened[0]).not.toEqual(closed[0]);
+  });
+
+  it("copies nothing of an undrawn reply whose opened step isn't read yet, and of a finished plan its header alone", async () => {
+    await create(ActivityViewComponent);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(3));
+    const list = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector;
+    const history = list.get(ReplyHistoryService);
+    const lines = list.get(CopiedLinesService);
+    const unread = Required.of(replies[0]);
+    const rowsOf = async (): Promise<readonly string[]> => (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text);
+    const closed = await rowsOf();
+    const shown = vi.spyOn(history, "shownDetailsOf").mockReturnValue(null);
+    history.expansionOf(unread.id).activity.set(new Set([0]));
+    const waiting = await rowsOf();
+    shown.mockRestore();
+    const plan = reply("r9", 9, [new MessageDetail(0, DetailKind.Plan, "Plan",
+      new ReplyPlan([new PlanStep("Read", PlanStepStatus.Completed, null)], null).toJson(), SampleData.timestamp)]);
+    const folded = lines.of(ReplyHistoryRowComponent, new Map<string, unknown>([["summary", ReplySummary.fromMessage(plan)], ["panel", ReplyPanel.Plan]]));
+
+    expect(closed).not.toContain("missing");
+    expect([waiting[0], waiting.slice(1)]).toEqual(["missing", closed.slice(1)]);
+    expect(folded.map(t => t.text)).not.toContain("Read");
+    expect(folded.length).toBeGreaterThan(0);
   });
 
   it("scrolls the Plan view to the reply whose plan card was opened, to its top, keeping it there as rows are measured until the person scrolls, once its first page arrives, loading older replies to find it and the ten before it, marks only that reply selected, moves the mark to the next one opened and keeps it for a reply it doesn't list", async () => {

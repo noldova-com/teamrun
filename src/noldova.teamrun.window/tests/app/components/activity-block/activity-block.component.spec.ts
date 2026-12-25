@@ -160,6 +160,17 @@ describe("ActivityBlockComponent", () => {
     await Wait.until(() => expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture)), MarkdownWait.coldImport);
   });
 
+  it("copies a text that stands between the steps as it is drawn", async () => {
+    TestBed.configureTestingModule({ providers: [provideMarkdown()] });
+    const fixture = render(new ReplyExpansion());
+    const text = new MessageDetail(5, DetailKind.Text, "I look at the **parser** first.", null, SampleData.timestamp);
+    fixture.componentRef.setInput("entries", [...TestBed.inject(FormatterService).activity(message), new ActivityEntry(text, null)]);
+    fixture.autoDetectChanges();
+
+    await Wait.until(() => expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture)), MarkdownWait.coldImport);
+    expect(CopiedLine.copied(fixture).text).toContain("Ilookattheparserfirst.");
+  });
+
   it.each([320, 900])("shows TeamRun's own note whole, on as many lines as it needs, and an ordinary step on one line, in %i pixels", width => {
     const note = `TeamRun stopped this reply because Claude Code couldn't switch to its Accept edits mode, so it could still be in a mode that allows more: ${"the mode change timed out, ".repeat(6)}as it did before.`;
     AppearanceFixture.apply();

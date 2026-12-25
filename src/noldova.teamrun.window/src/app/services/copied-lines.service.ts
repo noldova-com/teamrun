@@ -16,29 +16,29 @@ import type { CopiedPart } from "../models/copied-part";
 export class CopiedLinesService {
   private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly injector: Injector = inject(Injector);
-  private readonly lines: Map<Type<ICopiedLine>, ComponentRef<ICopiedLine>> = new Map();
+  private readonly lines: Map<Type<ICopiedLine>, Map<string, ComponentRef<ICopiedLine>>> = new Map();
 
   public of(type: Type<ICopiedLine>, inputs: ReadonlyMap<string, unknown>): readonly CopiedPart[] {
     return untracked(() => {
-      const line = this.lineOf(type);
+      const line = this.lineOf(type, [...inputs.keys()].join());
       inputs.forEach((value, name) => line.setInput(name, value));
       return line.instance.copiedParts();
     });
   }
 
   public release(): void {
-    this.lines.forEach(t => t.destroy());
+    this.lines.forEach(t => t.forEach(u => u.destroy()));
     this.lines.clear();
   }
 
-  private lineOf(type: Type<ICopiedLine>): ComponentRef<ICopiedLine> {
-    const known = this.lines.get(type);
+  private lineOf(type: Type<ICopiedLine>, inputs: string): ComponentRef<ICopiedLine> {
+    const known = this.lines.get(type)?.get(inputs);
     if (!Object.isUndefined(known))
       return known;
     if (this.lines.size === 0)
       queueMicrotask(() => this.release());
     const line = createComponent(type, { environmentInjector: this.environment, elementInjector: this.injector });
-    this.lines.set(type, line);
+    this.lines.set(type, (this.lines.get(type) ?? new Map<string, ComponentRef<ICopiedLine>>()).set(inputs, line));
     return line;
   }
 }

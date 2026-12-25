@@ -7,7 +7,7 @@
  */
 
 import {
-  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
   ContentClip, DetailKind, MessageAttachment, MessageDetail, MessageSender, MessageStatus,
   MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan
 } from "@noldova/teamrun.protocol";
@@ -223,6 +223,98 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     requests.asks("Ann", 2, AnsweredRequests.command("ann-1", "npm test", 2), AnsweredRequests.question("ann-2", "Which trail?", 2))
       .asks("Bob", 3, AnsweredRequests.allowed("bob-1", "npm ci", 3), AnsweredRequests.denied("bob-2", "npm publish", 3));
     feed.noted("later", "A note of a later version.", 4, {}).own("Then?", 5);
+
+    await expectSameAsync("nol-teamrun-waiting-line [nol-button]");
+  });
+
+  it.each([true, false])("says who else worked on a line of messages and what waits there, with only the last text shown: %s", async lastOnly => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, lastOnly).own("Check the notes.", 1).reply("The links work.", 1, "Ada").taskWake(".", 2, "m1").taskWake(".", 2, "m1")
+      .reply("Done.", 3, "Ada").own("Then?", 4).reply("The pictures work.", 4, "Ada").from("Bob", "They're new.", 5).replyWith(LineSteps.timed(LineSteps.ran, 5), 5).lasted(40)
+      .reply("Done.", 6, "Ada").own("Go on.", 7).from("Ann", "First.", 8).put(14, "m13", [], MessageStatus.Pending, 8);
+
+    await expectSameAsync(".work-waiting");
+  });
+
+  it("says a line that only works and the files its reply edited", async () => {
+    feed = readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([changed(1), said(1)], 1).taskWake("Fixed.", 2, "m1", [changed(3)]);
+
+    await expectSameAsync(".wrap");
+  });
+
+  it.each([true, false])("says whose work a line holds and the files it edited, with only the last text shown: %s", async lastOnly => {
+    feed = readsPages().set(Resources.showLastTextOnlySetting, lastOnly).set(Resources.emptyRepliesSetting, ["."]).own("Check the notes.", 1).reply("The links work.", 1, "Ada")
+      .taskWake(".", 2, "m1", [changed(1)]).lasted(40).reply("Done.", 3, "Ada").own("Then?", 4);
+
+    await expectSameAsync(".wrap");
+  });
+
+  it("says an empty reply that shows beside its opened message", async () => {
+    feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true)
+      .fromWithNote("Bob", "Ready.", "Bob's message was cut.", 2).thought(".", 3);
+
+    await expectSameAsync();
+    expect(feed.messageIds()).toEqual(["m1"]);
+  });
+
+  it("says the messages that wait on an opened line and that they wait", async () => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Build it.", 0).put(1, "m0", OrderedSteps.runs(0, "Check the list", 1), MessageStatus.Running, 1)
+      .from("Mira", "The patch is ready.", 2).put(3, "m2", [], MessageStatus.Pending, 2).from("Bob", "The map is new.", 3).put(5, "m4", [], MessageStatus.Pending, 3);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all(".work-waiting, .line-waiting").length).toBeGreaterThan(0), MarkdownWait.coldImport);
+    await feed.clickAsync(":is(.work-waiting, .line-waiting)");
+    await Wait.until(() => expect(feed.all(".work-waits").length).toBeGreaterThan(0));
+    await feed.view.settleAsync();
+    const copies = new CopiedRows(feed.view.fixture().debugElement);
+
+    expect(await copies.undrawnAsync()).toEqual(copies.drawn(".work-waiting, .line-waiting, .work-remove, .work-steer"));
+  });
+
+  it("says another chat's reply that failed, with its text and without one, each on a line of its own", async () => {
+    const failure = (text: string | null): OtherChatsFeed => feed.woken(["Ada"], feed.count(), ["The **reply** failed."], { wakeReplies: [{ name: "Ada", status: MessageStatus.Failed, text }] });
+    feed = new OtherChatsFeed().own("Go.", 0).reply("Asked.", 0);
+    failure("Two checks failed.");
+    failure(null).own("Then?", 5);
+
+    await expectSameAsync();
+  });
+
+  it("says a note of a later version that stands below a reply", async () => {
+    feed = new OtherChatsFeed().own("Go.", 0).reply("It **runs**.", 1).noted("later", "A note of a later version.", 1, {}).own("Then?", 5);
+
+    await expectSameAsync();
+  });
+
+  it("says a reply that two messages steered, one of them urgent from this chat, and the pictures a person sent", async () => {
+    feed = readsPages().ownWith("Go.", 0, [new MessageAttachment("trail.png", "image/png", 4, "D:\\repo\\trail.png")])
+      .replyWith([OrderedSteps.said(0, "Before.", 1), OrderedSteps.said(1, "Between.", 4), OrderedSteps.said(2, "After.", 7)], 1)
+      .steer("Look here.", 3, "m1").urgent("Bob", "Stop **now**.", 6, "m1", "c1").own("Then?", 8);
+
+    await expectSameAsync();
+  });
+
+  it("gives the name of a cut picture that stands above the message that steered its reply", async () => {
+    const cut = generated(null, picture.slice(0, 40), [new ContentClip(ContentClip.pathOf(["payload", "imageData"]), picture.length)]);
+    feed = readsPages().own("Go.", 0).replyWith([OrderedSteps.said(0, "Before.", 1), new MessageDetail(cut.sequence, cut.kind, cut.text, cut.payload, OtherChatsFeed.at(1), null, cut.clips),
+      OrderedSteps.said(2, "After.", 7)], 1).steer("Look here.", 3, "m1").own("Then?", 8);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect(await copyOfAsync(1)).toContain(`Before.${Resources.generatedImageName.replaceAll(" ", String.empty)}`);
+  });
+
+  it.each([true, false])("says a running reply's steps while its live step has no line of its own, with only the last text shown: %s", async lastOnly => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, lastOnly).set(Resources.showLiveStepSetting, false).own("Go.", 0)
+      .put(1, "m0", [...OrderedSteps.ran(0, "Check the list", 1), ...OrderedSteps.runs(2, "Open the page", 2)], MessageStatus.Running, 1).own("And then?", 2)
+      .put(3, "m2", OrderedSteps.runs(0, "Try the links", 3), MessageStatus.Running, 3);
+
+    await expectSameAsync();
+  });
+
+  it("says a request of another chat with a name of its own, and of one that is gone", async () => {
+    const requests = new AnsweredRequests("900px", ["Bob"]);
+    feed = requests.feed;
+    requests.from("Ann", "Hello.", 1).asks("Bob", 2, AnsweredRequests.allowed("bob-1", "npm ci", 2)).from("Cleo", "Hi.", 3);
+    requests.asks("Eve", 4, AnsweredRequests.allowed("eve-1", "npm test", 4)).asks("Dan", 5, AnsweredRequests.refused("dan-1", "npm publish", 5, ApprovalRefusal.Expired));
 
     await expectSameAsync("nol-teamrun-waiting-line [nol-button]");
   });

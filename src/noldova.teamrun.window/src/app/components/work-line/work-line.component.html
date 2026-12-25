@@ -125,7 +125,7 @@ LICENSE file in the root directory of this source tree.
               <nol-tool-call class="raw-output" [nolTeamrunOutputStart]="hasFailed(entry)" [call]="call" [views]="viewsOf(call)" [titleTooltip]="null" />
             }
             @if (entry.files.length > 0) {
-              <nol-teamrun-edited-files class="work-files" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
+              <nol-teamrun-edited-files class="work-files" [hasHeader]="false" [edits]="entry.files" [fullEdits]="lines().editsOf(entry.message)" [rootPath]="folder()" [expansion]="expansionOf(entry)" />
             }
             @if (entry.steps.length > 0 && !entry.isThought) {
               <nol-teamrun-activity-block [class.single]="entry.steps.length === 1" [message]="entry.message" [entries]="entry.steps" [hasSummary]="false" [rootPath]="folder()" [teammates]="store.teammates()"

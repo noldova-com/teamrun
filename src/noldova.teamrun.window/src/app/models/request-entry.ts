@@ -34,7 +34,7 @@ export class RequestEntry extends WorkEntry {
   public get said(): string {
     const { answered } = this.row;
     const place = this.source.isNamesOwnChat ? [] : [this.source.chat?.title ?? Resources.waitingChatGone];
-    return [Resources.formatReplyFrom(this.source.name), ...place, ...Object.isNull(answered) ? [] : [answered.said(null)]].join(Resources.titleSeparator);
+    return [Resources.formatReplyFrom(this.source.name), ...place, ...[answered].filter(t => !Object.isNull(t)).map(t => t.said(null))].join(Resources.titleSeparator);
   }
 
   public static tallyOf(entries: readonly RequestEntry[]): string {

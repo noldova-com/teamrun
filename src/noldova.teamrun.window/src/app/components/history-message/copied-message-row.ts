@@ -9,7 +9,7 @@
 import { type Injector, runInInjectionContext, type Type } from "@angular/core";
 import "@noldova/context.core";
 import { ApprovalKind, DetailKind, type Message } from "@noldova/teamrun.protocol";
-import { type MessageBlock, MessageSlot, MessageText } from "@noldova/ui.components.angular";
+import { MessageAuthorKind, type MessageBlock, MessageSlot, MessageText } from "@noldova/ui.components.angular";
 
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { CopiedPart } from "../../models/copied-part";
@@ -50,7 +50,8 @@ export class CopiedMessageRow extends PlacedMessageRow {
   public parts(): readonly CopiedPart[] {
     const slots = this.slots();
     const body = this.blocks().flatMap(t => this.partsOf(t, slots));
-    const own = this.isOwnWords() ? [...body, ...this.header()] : [...this.header(), ...body];
+    const time = this.isInLine() || this.waitsForTurn() || this.isEmptyReply() ? [] : [CopiedPart.words(this.written.time(this.message().createdAt))];
+    const own = this.isOwnWords() ? [...this.header(), ...body, ...time] : [...this.header(), ...time, ...body];
     return [...this.earlierRows().flatMap(t => t.parts()), ...own, ...this.endNotes().map(t => CopiedPart.block(t))];
   }
 
@@ -63,19 +64,18 @@ export class CopiedMessageRow extends PlacedMessageRow {
   }
 
   private header(): readonly CopiedPart[] {
-    if (this.isInLine())
+    if (this.isInLine() || this.author().kind === MessageAuthorKind.Person)
       return [];
-    const name = this.isOwnWords() || this.grouped() ? null : this.author().name;
-    const work = this.hasNameWork() ? `${this.showsWorkDot() ? String.empty : Resources.timeJoint}${this.nameTexts().find(() => true) ?? String.empty}` : null;
+    const name = this.grouped() ? null : this.author().name;
+    const work = this.hasNameWork() ? `${this.showsWorkDot() ? String.empty : Resources.timeJoint}${this.nameTexts().slice(0, 1).join()}` : null;
     return [name, this.senderLine(), work, this.waitsForTurn() ? Resources.waitingTurnWord : null, this.isOutside() ? Resources.outsideSenderChip : null,
-      this.isUrgent() ? Resources.urgentChip : null, this.statusLabel(), this.waitsForTurn() ? null : this.written.time(this.message().createdAt)]
-      .filter(t => !Object.isNull(t)).map(t => CopiedPart.words(t));
+      this.isUrgent() ? Resources.urgentChip : null, this.statusLabel()].filter(t => !Object.isNull(t)).map(t => CopiedPart.words(t));
   }
 
   private partsOf(block: MessageBlock, slots: ReadonlyMap<string, () => readonly CopiedPart[]>): readonly CopiedPart[] {
     if (block instanceof MessageText)
       return [CopiedPart.markdown(block.text)];
-    return block instanceof MessageSlot ? slots.get(block.id)?.() ?? [] : [];
+    return [block].filter(t => t instanceof MessageSlot).flatMap(t => slots.get(t.id)?.() ?? []);
   }
 
   private slots(): ReadonlyMap<string, () => readonly CopiedPart[]> {
@@ -91,7 +91,6 @@ export class CopiedMessageRow extends PlacedMessageRow {
       [Resources.pagesSlot, () => this.pageCards().flatMap(t => this.line(PageCardComponent, [["chatId", this.message().chatId], ["pageId", t.pageId], ["page", t.page], ["byline", this.author().name]]))],
       [Resources.filesSlot, () => this.line(EditedFilesComponent, [["edits", this.edits()], ["fullEdits", this.openEdits()], ["rootPath", this.rootPath()],
         ["expansion", this.filesExpansion()], ["foldable", true]])],
-      [Resources.clippedFilesSlot, () => [CopiedPart.block(Resources.clippedDiffsNote)]],
       [Resources.writtenImagesSlot, () => this.writtenImages().filter(t => !this.isNamedAbove(t)).map(t => CopiedPart.block(t.name))],
       ...this.keyedSlots()
     ]);
@@ -110,7 +109,8 @@ export class CopiedMessageRow extends PlacedMessageRow {
       ...this.missingImages().map(t => [this.imageSlotOf(t.key), () =>
         [CopiedPart.block(t.missing.text), ...CopiedMessageRow.wordsOf(t.missing.reason)]] as const),
       ...Object.isUndefined(plan) ? [] : [[this.planSlotOf(plan.key), () => this.line(PlanCardComponent, [["plan", this.plan()], ["open", this.isPlanOpen()]])] as const],
-      ...this.clippedNotes().map(t => [this.clippedSlotOf(t.sequence), () => CopiedMessageRow.wordsOf(this.clippedImageAt(t.sequence)?.name ?? null)] as const),
+      ...this.clippedNotes().map(t => [this.clippedSlotOf(t.sequence), () =>
+        [this.clippedImageAt(t.sequence)].filter(u => !Object.isNull(u)).map(u => CopiedPart.block(u.name))] as const),
       ...this.approvalGroups().map(t => [this.approvalsSlotOf(t.key), () => this.askedFor(t.ids)] as const),
       ...this.steers().map(t => [Resources.formatSteerSlot(t.id), () => this.steeredBy(t)] as const)
     ];
@@ -150,8 +150,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
     const waiting = WaitingNote.of(note);
     if (!Object.isNull(waiting))
       return this.line(WaitingLineComponent, [["note", waiting], ["noteId", note.id], ["historyChatId", this.message().chatId]]);
-    const detail = NoteRows.noteOf(note);
-    return CopiedMessageRow.wordsOf(detail?.text ?? null);
+    return [NoteRows.noteOf(note)].filter(t => !Object.isNull(t)).map(t => CopiedPart.block(t.text));
   }
 
   private ran(segment: ReplySegment): readonly CopiedPart[] {
@@ -177,11 +176,10 @@ export class CopiedMessageRow extends PlacedMessageRow {
 
   private steeredBy(steer: Message): readonly CopiedPart[] {
     const received = FormatterService.startedElsewhereOf(steer);
-    const rows = this.steerRows();
     if (Object.isNull(received))
       return this.rowOf(steer, this.place.ofSteer(this.message())).parts();
-    return Object.isNull(rows) ? [] : received.replies.flatMap((reply, index) => this.line(ReplyLineComponent, [["message", steer], ["received", received], ["reply", reply],
-      ["replyIndex", index], ["rows", rows], ["replyRow", this.message().sequence], ["counted", !this.fold().isLastTextOnly]]));
+    return [this.steerRows()].filter(t => !Object.isNull(t)).flatMap(rows => received.replies.flatMap((reply, index) => this.line(ReplyLineComponent, [["message", steer],
+      ["received", received], ["reply", reply], ["replyIndex", index], ["rows", rows], ["replyRow", this.message().sequence], ["counted", !this.fold().isLastTextOnly]])));
   }
 
   private static wordsOf(text: string | null): readonly CopiedPart[] {

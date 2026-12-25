@@ -346,7 +346,7 @@ export class WorkLineComponent implements ICopiedLine {
     const text = String.isNullOrEmpty(entry.text) ? [] : [CopiedPart.markdown(this.linked(this.bodyOf(entry, entry.text)))];
     const output = String.isNullOrEmpty(entry.output) ? [] : CopiedPart.call(this.outputOf(entry, entry.output));
     const files = entry.files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", entry.files],
-      ["fullEdits", this.lines().editsOf(entry.message)], ["rootPath", this.folder()], ["expansion", this.expansionOf(entry)], ["foldable", false]]));
+      ["fullEdits", this.lines().editsOf(entry.message)], ["rootPath", this.folder()], ["expansion", this.expansionOf(entry)], ["hasHeader", false]]));
     const steps = entry.steps.length === 0 || entry.isThought ? [] : this.copiedLines.of(ActivityBlockComponent, new Map<string, unknown>([
       ["message", entry.message], ["entries", entry.steps], ["hasSummary", false], ["bodyOnly", entry.steps.length === 1], ["partial", false], ["rootPath", this.folder()],
       ["teammates", this.store.teammates()], ["expansion", this.expansionOf(entry)], ["references", this.references()], ["chatTitleOf", this.chatTitleOf]]));

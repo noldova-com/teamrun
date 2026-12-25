@@ -248,7 +248,7 @@ export class WakeLineComponent implements ICopiedLine {
   private copiedTask(row: WakeTaskRow): readonly CopiedPart[] {
     if (!Object.isNull(row.call))
       return CopiedPart.call(row.call);
-    return String.isNullOrEmpty(row.task.text) ? [] : [CopiedPart.markdown(this.linked(row.task.text))];
+    return [row.task.text].filter(t => !Object.isNull(t)).map(t => CopiedPart.markdown(this.linked(t)));
   }
 
   protected headingOf(reply: WakeReply): string {
