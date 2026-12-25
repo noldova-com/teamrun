@@ -138,8 +138,10 @@ test("a page with a picture for each theme, named beside its file, draws the lig
   const page = await app.openChatAsync();
   const folder = path.join(app.work, "site");
   mkdirSync(folder);
-  for (const [name, color] of [["row", "#ff0000"], ["row-dark", "#0000ff"]])
+  const drawPicture = (name: string, color: string): void =>
     writeFileSync(path.join(folder, `${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="${color}"/></svg>`);
+  drawPicture("row", "#ff0000");
+  drawPicture("row-dark", "#0000ff");
   writeFileSync(path.join(folder, "pictures.html"), "<!doctype html><title>Pictures</title><style>:root { color-scheme: light dark; background: Canvas }</style>"
     + "<picture><source srcset=\"row-dark.svg\" media=\"(prefers-color-scheme: dark)\"><img src=\"row.svg\" alt=\"The row\"></picture>");
   const created = app.run(["teamrun", "new-chat", app.openFolder(folder), "--title", "Onboarding", "--json"]);
