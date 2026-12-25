@@ -117,6 +117,7 @@ import { CodexEnvironment } from "./codex-environment.js";
 import { CodexItemReader } from "./codex-item.reader.js";
 import type { CodexLeftAgents } from "./codex-left-agents.js";
 import { CodexLogin } from "./codex-login.js";
+import { CodexMoveEnds } from "./codex-move-ends.js";
 import { CodexMoves } from "./codex-moves.js";
 import { CodexRequestRouter } from "./codex-request-router.js";
 import { Deadline } from "../deadline.js";
@@ -1057,6 +1058,7 @@ export class CodexAdapter implements IProviderAdapter {
     const moves = Object.isNull(input) || !Object.isNull(review) ? null : this.createMoves(client, turn, tasks, listener, collaboration, edits, signal);
     const moveNotifications = Object.isNull(moves) ? null : client.subscribe(moves, listener);
     const notifications = client.subscribe(turn, listener);
+    const moveEndNotifications = Object.isNull(moves) ? null : client.subscribe(new CodexMoveEnds(moves), listener);
     const exits = client.subscribeExit(CodexAdapter.createExitHandler(client, turn));
     const grace = new AbortTimer(signal, this.timings.interruptGrace);
     const onAbort = (): void => this.interrupt(client, turn, tasks, moves, subAgents);
@@ -1095,6 +1097,7 @@ export class CodexAdapter implements IProviderAdapter {
       await client.settledAsync();
       moves?.close();
       moveNotifications?.[Symbol.dispose]();
+      moveEndNotifications?.[Symbol.dispose]();
       notifications[Symbol.dispose]();
       await turn.flushAsync();
       listener.onSteerable?.(null);

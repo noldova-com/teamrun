@@ -1629,7 +1629,7 @@ export interface ITurnListener {
   /**
    * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload, or by the
    * `toolCallId` of an Agent Client Protocol step's, or by the detail's `providerItemId` when its payload has neither; absent on a listener that takes no move. The adapter withdraws it through
-   * `onCommandSettled` once the command ends or moved on its own.
+   * `onCommandSettled` once the command ends or moved on its own, after its result when both come together, so its step changes once.
    * @param command The command's tool use id and its move.
    */
   onCommandMovable?(command: MovableCommand): void;
