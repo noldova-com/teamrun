@@ -335,6 +335,29 @@ describe("PanelRequests", () => {
     await windowPart.deactivateAsync();
   });
 
+  it("answers that a chat's last page closed, and opens a new tab, when the Browser's settings ask for one then", async () => {
+    const id = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    vi.spyOn(store, "conversation").mockReturnValue(new Chat(id, null, "First", SampleData.timestamp, SampleData.timestamp));
+    const browser = new BrowserPartContext();
+    browser.settings.set("browser.lastTab", "NewTab");
+    vi.spyOn(browser, "requestAsync").mockImplementation(method => method === "browser.claimPage"
+      ? Promise.resolve({ isClaimed: true, isHere: false, record: null, agentName: null }) : Promise.reject(new Error("No answer.")));
+    vi.spyOn(browser, "listOpenDocumentsAsync").mockImplementation(name => Promise.resolve(name === "browser.page" && browser.closedDocuments.length === 0 ? [id] : []));
+    await windowPart.activateAsync(browser);
+    vi.spyOn(context, "runCommandAsync").mockImplementation((name, commandArguments) =>
+      browser.commands.find(t => t.name === name)?.runAsync(commandArguments ?? null) ?? Promise.reject(new Error(`No command ${name}.`)));
+
+    request(PanelName.Page, id, true, "r1");
+    await Wait.until(() => expect(answers()).toHaveLength(1));
+    request(PanelName.Page, id, false, "r2");
+    await Wait.until(() => expect([answers().length, browser.openedDocuments.length]).toEqual([2, 2]));
+
+    expect(answers().map(t => t[2])).toEqual([PanelOutcome.Done, PanelOutcome.Done]);
+    expect(browser.closedDocuments.map(t => t.instance)).toEqual([id]);
+    expect(browser.openedDocuments.map(t => t.instance === id)).toEqual([true, false]);
+    await windowPart.deactivateAsync();
+  });
+
   it("opens and closes a chat's page with arguments the Browser's own commands take, for a chat in a project and one outside projects", async () => {
     const inProject = new Chat("0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", "First", SampleData.timestamp,
       SampleData.timestamp);
