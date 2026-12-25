@@ -355,8 +355,10 @@ export class Resources {
     "SELECT id, branch, chatId, teammateId, commitId FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectPushedBranches: string = "SELECT DISTINCT branch FROM branchPushes WHERE host = ? AND path = ? AND isShared = 0";
   public static readonly selectLostChatPullRequests: string =
-    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    "SELECT json FROM createdPullRequests WHERE chatId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? "
+    + "AND (json_extract(json, '$.path') = ? OR instr(json_extract(json, '$.branch'), ':') > 0) "
+    + "AND substr(json_extract(json, '$.branch'), instr(json_extract(json, '$.branch'), ':') + 1) = ? "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = createdPullRequests.url AND p.chatId = createdPullRequests.chatId AND p.isShared = 0)";
   public static readonly selectUntiedPush: string =
     "SELECT id FROM branchPushes WHERE host = ? AND path = ? AND branch = ? AND isShared = 0 "
@@ -364,8 +366,10 @@ export class Resources {
   public static readonly insertPullRequestPush: string = "INSERT OR IGNORE INTO pullRequestPushes (url, pushId) VALUES (?, ?)";
   public static readonly deleteCreatedPullRequest: string = "DELETE FROM createdPullRequests WHERE chatId = ? AND url = ?";
   public static readonly deleteLostTeammatePullRequests: string =
-    "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? "
-    + "AND json_extract(json, '$.branch') = ? AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
+    "DELETE FROM teammatePullRequests WHERE teammateId = ? AND isMatched = 1 AND json_extract(json, '$.host') = ? "
+    + "AND (json_extract(json, '$.path') = ? OR instr(json_extract(json, '$.branch'), ':') > 0) "
+    + "AND substr(json_extract(json, '$.branch'), instr(json_extract(json, '$.branch'), ':') + 1) = ? "
+    + "AND NOT EXISTS (SELECT 1 FROM pullRequestPushes m JOIN branchPushes p ON p.id = m.pushId "
     + "WHERE m.url = teammatePullRequests.url AND p.teammateId = teammatePullRequests.teammateId AND p.isShared = 0)";
   public static readonly insertTeammatePullRequest: string =
     "INSERT INTO teammatePullRequests (teammateId, url, json, createdAt, isMatched) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teammates WHERE id = ?) "

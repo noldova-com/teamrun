@@ -3099,6 +3099,10 @@ export class Resources {
     return `${host}/${path}`;
   }
 
+  public static formatForkBranchPrefix(path: string): string {
+    return `${path}:`;
+  }
+
   public static formatPullRequestBranchKey(repository: string, branch: string): string {
     return `${repository}:${branch}`;
   }

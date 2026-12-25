@@ -8,7 +8,7 @@
 
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHeads, HostReference, HostSignIn,
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn,
   PullRequestHeadsQuery, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIdParams, TeammatePullRequestList } from "@noldova/teamrun.protocol";
 
@@ -31,6 +31,7 @@ describe("TeammateOpenPullRequests", () => {
   const headsMethod = "git-github.readPullRequestHeads";
   const branchMethod = "git-github.readBranchPullRequest";
   const referenceMethod = "git-github.readReference";
+  const originMethod = "git-github.readRepositoryOrigin";
   const app = new PushedRepository("github.com", "noldova-com/app");
   const lib = new PushedRepository("github.com", "noldova-com/lib");
   const signedIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"]));
@@ -63,6 +64,7 @@ describe("TeammateOpenPullRequests", () => {
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule(signInMethod, () => signIn.toJson())
       .answerModule(headsMethod, t => (heads.get(PullRequestHeadsQuery.fromJson(t).path) ?? new HostPullRequestHeads([], false)).toJson())
+      .answerModule(originMethod, PullRequestSamples.noFork)
       .answerModule(referenceMethod, () => null)
       .answerModule(branchMethod, t => (answers.get(BranchQuery.fromJson(t).branch) ?? new BranchPullRequest(null, [])).toJson());
     context.changeDependency("git", true);
@@ -91,6 +93,20 @@ describe("TeammateOpenPullRequests", () => {
     expect(context.requestCount(headsMethod)).toBe(2);
     expect(context.requests.filter(t => t.method === branchMethod).map(t => BranchQuery.fromJson(t.parameters).branch).sort())
       .toEqual(["five", "four", "one", "six", "three", "two"]);
+  });
+
+  it("says when the repository a teammate's fork was made from can't be read, though the fork has no pull request", async () => {
+    record = new TeammatePullRequestList([], [lib], []);
+    context.answerModule(originMethod, () => new HostRepositoryOrigin("noldova-com/lib", "upstream/lib").toJson());
+    context.answerModule(headsMethod, t => {
+      if (PullRequestHeadsQuery.fromJson(t).path === "upstream/lib")
+        throw PullRequestSamples.failure("offline");
+      return PullRequestSamples.heads("lib", []).toJson();
+    });
+    const list = lists.follow("t1");
+
+    await Wait.until(() => expect(list().failures)
+      .toEqual(["Couldn't read the open pull requests of upstream/lib for the pushed branches: offline"]));
   });
 
   it("knows nothing of a teammate it doesn't follow", () => {

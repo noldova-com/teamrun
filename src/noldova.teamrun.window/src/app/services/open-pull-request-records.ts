@@ -136,7 +136,8 @@ export class OpenPullRequestRecords {
     const items: ChatPullRequest[] = [];
     const numbered: NumberedPullRequest[] = [];
     let isPending = false;
-    const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))];
+    const repositories = [...record.repositories.map(t => this.pushed.readsOf(t)), ...record.pullRequests.map(t => this.repositoryOf(t))]
+      .flatMap(t => Object.isNull(t.original) ? [t] : [t, t.original]);
     for (const reads of new Set(repositories)) {
       if (!Object.isNull(reads.failure))
         failures.push(new SourceFailure(Resources.formatFailureKey(Resources.repositoryFailureSource, reads.repository.path), reads.failure,
