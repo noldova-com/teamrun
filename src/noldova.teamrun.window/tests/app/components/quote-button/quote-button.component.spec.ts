@@ -159,6 +159,18 @@ describe("QuoteButtonComponent", () => {
     expect([quoted.length, quoted[0]?.startsWith("it today."), quoted[0]?.endsWith("Then")]).toEqual([1, true, true]);
   });
 
+  it.each([["What the **list** holds", ["What the **list** holds"]], ["", []]])("quotes what the messages' list answers a copy with, '%s', instead of the page's text", async (answer, expected) => {
+    area.addEventListener("copy", event => {
+      event.clipboardData?.setData(Resources.copiedMarkdownType, answer);
+      event.preventDefault();
+    });
+    select("#first", 5, "#second", 4);
+    await appears();
+    Required.of(button()).click();
+
+    expect(quoted).toEqual(expected);
+  });
+
   it("quotes nothing when the selection is gone by the press", async () => {
     select("#first", 0, "#first", 4);
     await appears();

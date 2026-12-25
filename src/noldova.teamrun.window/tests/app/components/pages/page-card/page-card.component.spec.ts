@@ -20,6 +20,7 @@ import { PageCardComponent } from "../../../../../src/app/components/pages/page-
 import { ChatPages } from "../../../../../src/app/services/pages/chat-pages";
 import { PagesClock } from "../../../../../src/app/services/pages/pages-clock";
 import { AccessibilityFixture } from "../../../../fixtures/accessibility.fixture";
+import { CopiedLine } from "../../../../fixtures/copied-line.fixture";
 import { CutTooltip } from "../../../../fixtures/cut-tooltip.fixture";
 import { EmulatedMediaFixture } from "../../../../fixtures/emulated-media.fixture";
 import { FocusRing } from "../../../../fixtures/focus-ring.fixture";
@@ -158,6 +159,21 @@ describe("PageCardComponent", () => {
     await other.whenStable();
     expect((other.nativeElement as HTMLElement).querySelector(".title")?.getAttribute("aria-label")).toBe("Onboarding options, Page · v1 · Made by Opus · just now");
     other.destroy();
+  });
+
+  it("copies its title and what stands beside it as they are drawn, edited or not, and nothing while its page isn't known", async () => {
+    await create({ pageId: "p9", page: null }, [options]);
+    const unknown = CopiedLine.copied(fixture).text;
+    context.emitModule(SamplePages.shown, SamplePages.page("p9", "Launch checklist", 2, 0, SamplePages.sol).toJson());
+    await fixture.whenStable();
+    const known = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture)];
+    editors.set(new Map([["p9", "Sol"]]));
+    await fixture.whenStable();
+
+    expect(unknown).toBe("");
+    expect(known[0]).toEqual(known[1]);
+    expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture, "nol-spinner"));
+    expect(CopiedLine.copied(fixture)).not.toEqual(known[0]);
   });
 
   it("finds a running edit's page in the chat's list by its id, and shows nothing until the list has it", async () => {

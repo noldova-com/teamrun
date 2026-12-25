@@ -25,6 +25,7 @@ import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -568,6 +569,25 @@ describe("WakeLineComponent", () => {
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null), noted);
 
     expect([part.text(".wake-toggle"), part.texts(".wake-note")]).toEqual(["Alice", []]);
+  });
+
+  describe.each([true, false])("standing alone: %s", alone => {
+    it.each([
+      ["the chats a restart cut", new WakeReceived(null, [], ProtocolResources.wakeLostEnd, null, [new WakeChat("c1", 2, ProtocolResources.wakeLostEnd),
+        new WakeChat("c-gone", 1, ProtocolResources.wakeChatDeletedEnd)])],
+      ["a chat that is gone", new WakeReceived("c-gone", [], ProtocolResources.wakeChatDeletedEnd, null)],
+      ["replies, one with no text", new WakeReceived("c1", [reply, new WakeReply("Bob", MessageStatus.Failed, null)], null, null)],
+      ["a sub-agent's result", new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", "ended as completed", "Found **three** files."))],
+      ["a command with no output", new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", null))]
+    ])("copies %s as it is drawn, closed and open", async (_name, received) => {
+      part = await WakeLinePart.createAsync(received, SampleData.userMessage, alone);
+      const closed = [CopiedLine.copied(part.fixture), CopiedLine.drawn(part.fixture)];
+      if (!Object.isNull(part.root.querySelector(".wake-toggle")))
+        await part.toggleAsync();
+
+      expect(closed[0]).toEqual(closed[1]);
+      await Wait.until(() => expect(CopiedLine.copied(part.fixture)).toEqual(CopiedLine.drawn(part.fixture)), MarkdownWait.coldImport);
+    });
   });
 
   it("stays closed when its state is open but it has nothing to show", async () => {

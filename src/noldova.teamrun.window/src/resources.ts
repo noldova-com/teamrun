@@ -1422,6 +1422,11 @@ export class Resources {
   public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
   public static readonly markdownQuoteMarkPattern: RegExp = /^[ \t]*>\s?/;
   public static readonly markdownQuoteMark: string = ">";
+  public static readonly markdownCellMark: string = "|";
+  public static readonly markdownEscapedCellMark: string = "\\|";
+  public static readonly markdownCellPattern: RegExp = /(?<!\\)\|/;
+  public static readonly markdownRowEdgePattern: RegExp = /^\||(?<!\\)\|$/g;
+  public static readonly markdownTableRulePattern: RegExp = /^(?=.*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   public static readonly markdownFenceOpenPattern: RegExp = /^[ \t]*(`{3,}|~{3,})/;
   public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
@@ -2522,6 +2527,14 @@ export class Resources {
   public static readonly hideTokenLabel: string = "Hide";
   public static readonly copyLabel: string = "Copy";
   public static readonly copiedLabel: string = "Copied";
+  public static readonly copyMessagesLoading: string = "Nothing was copied yet, since some messages are still loading. Try again in a moment.";
+  public static readonly copyMessagesFailed: string = "Nothing was copied, since some messages couldn't be loaded.";
+  public static readonly copyMessagesTooMany: string = "Nothing was copied, since too many messages are selected.";
+  public static readonly copyEvent: string = "copy";
+  public static readonly copiedMarkdownType: string = "text/markdown";
+  public static readonly copiedInputLabel: string = "Input";
+  public static readonly copiedOutputLabel: string = "Output";
+  public static readonly copiedWordGap: string = " ";
   public static readonly copyFailed: string = "TeamRun couldn't copy to the clipboard.";
   public static readonly resetTokenLabel: string = "Reset token";
   public static readonly readingOutside: string = "Reading how outside agents connect…";
@@ -3630,6 +3643,10 @@ export class Resources {
 
   public static formatAnsweredWith(label: string): string {
     return `You chose "${label}"`;
+  }
+
+  public static formatChangeCounts(additions: number, deletions: number): string {
+    return `+${additions} -${deletions}`;
   }
 
   public static formatAnsweredFolder(folder: string): string {

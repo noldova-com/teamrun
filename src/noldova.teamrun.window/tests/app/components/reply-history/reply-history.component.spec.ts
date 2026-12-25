@@ -18,6 +18,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   ChatIdParams,
   ChatRewoundPayload,
+  ContentClip,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -45,11 +46,14 @@ import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-h
 import { ReplyHistoryComponent } from "../../../../src/app/components/reply-history/reply-history.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
+import { CopiedLinesService } from "../../../../src/app/services/copied-lines.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { CopiedRows } from "../../../fixtures/copied-rows.fixture";
+import { CopiedViewCase } from "../../../fixtures/copied-view-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
@@ -205,6 +209,105 @@ describe("ReplyHistoryComponent", () => {
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(element().querySelectorAll(current)).toHaveLength(0);
     expect(element().querySelector("nol-teamrun-activity-block, nol-teamrun-edited-files, .nol-teamrun-reply-header")).toBeNull();
+  });
+
+  it.each([ActivityViewComponent, ChangesViewComponent, PlanViewComponent])("gives the copy of a reply that isn't drawn the words it is drawn with, closed and opened, in %o", async view => {
+    replies = [reply("r1", 1, [command(0), outsideNote(1)]), reply("r2", 3, [edit(0, "D:\\repo\\a.ts"), outsideNote(1)]),
+      reply("r3", 5, [planText(0, "Second **plan**"), checklist(1, "Read", "Fix")])];
+    await create(view);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row").length).toBeGreaterThan(0), MarkdownWait.coldImport);
+    await settle();
+    const copies = new CopiedRows(fixture.debugElement);
+    const closed = [await copies.undrawnAsync(), copies.drawn()];
+    const toggles = [...element().querySelectorAll<HTMLElement>("nol-teamrun-reply-history-row button[aria-expanded]:not(.arrow)")];
+    toggles.forEach(t => t.click());
+    await settle();
+    const opened = [await copies.undrawnAsync(), copies.drawn()];
+
+    expect(closed[0]).toEqual(closed[1]);
+    expect(toggles.length).toBeGreaterThan(0);
+    expect(opened[0]).toEqual(opened[1]);
+    expect(opened[0]).not.toEqual(closed[0]);
+  });
+
+  it.each([
+    new CopiedViewCase("Activity", ActivityViewComponent, (index: number): MessageDetail => new MessageDetail(0, DetailKind.Command, `> ls\nout-${index}.`, { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ".call-row", "out-1."),
+    new CopiedViewCase("Edited files", ChangesViewComponent, (index: number): MessageDetail => edit(0, `D:\\repo\\f${index}.ts`), "nol-teamrun-edited-files button.name", "+b")
+  ])("copies the words of a reply opened in $name once its row is gone", async ({ view, detail, toggle, words }) => {
+    replies = Array.from({ length: 40 }, (_unused, index) => reply(`r${index}`, index * 2, [detail(index)]));
+    await create(view);
+    element().style.display = "block";
+    element().style.height = "300px";
+    await settle();
+    const viewport = Required.of(element().querySelector<HTMLElement>(".nol-virtual-list-viewport"));
+    const slot = (row: number): HTMLElement | null => element().querySelector<HTMLElement>(`[data-nol-row='${row}']`);
+    await scrollAsReader(viewport, 0);
+    await Wait.until(() => expect(slot(1)?.querySelector(toggle)).toBeTruthy());
+    Required.of(slot(1)?.querySelector<HTMLElement>(toggle)).click();
+    await Wait.until(() => expect(slot(1)?.textContent).toContain(words));
+    const selection = Required.of(getSelection());
+    const first = Required.of(slot(0));
+    const isFollowed = new Promise<void>(resolve => document.addEventListener("selectionchange", () => resolve(), { once: true }));
+    selection.setBaseAndExtent(first, 0, first, first.childNodes.length);
+    await isFollowed;
+    await settle();
+    await scrollAsReader(viewport, viewport.scrollHeight);
+    await Wait.until(() => expect(slot(39)).toBeTruthy());
+    const last = Required.of(slot(39));
+    selection.setBaseAndExtent(Required.of(selection.anchorNode), selection.anchorOffset, last, last.childNodes.length);
+    await settle();
+    await Wait.until(() => expect(slot(1)).toBeNull());
+
+    let text = "";
+    await Wait.until(() => {
+      const event = new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+      viewport.dispatchEvent(event);
+      text = event.clipboardData?.getData("text/plain") ?? "";
+      expect(text).not.toBe("");
+    });
+    selection.removeAllRanges();
+
+    expect(text.split(words)).toHaveLength(2);
+  });
+
+  it("copies nothing of a reply whose opened step is held only in part, and its words once the step is closed", async () => {
+    const long = new MessageDetail(0, DetailKind.Command, "> ls\nout", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp, null,
+      [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
+    replies = [reply("r1", 1, [long])];
+    await create(ActivityViewComponent);
+    await Wait.until(() => expect(element().querySelector(".call-row")).toBeTruthy());
+    const toggle = (): void => Required.of(element().querySelector<HTMLElement>("button.call-row")).click();
+    toggle();
+    await Wait.until(() => expect(element().querySelector("button.call-row")?.getAttribute("aria-expanded")).toBe("true"));
+    await settle();
+    const opened = (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text === "missing");
+    toggle();
+    await settle();
+
+    expect([opened, (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text === "missing")]).toEqual([[true], [false]]);
+  });
+
+  it("copies nothing of an undrawn reply whose opened step isn't read yet, and of a finished plan its header alone", async () => {
+    await create(ActivityViewComponent);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-reply-history-row")).toHaveLength(3));
+    const list = fixture.debugElement.query(By.directive(ReplyHistoryComponent)).injector;
+    const history = list.get(ReplyHistoryService);
+    const lines = list.get(CopiedLinesService);
+    const unread = Required.of(replies[0]);
+    const rowsOf = async (): Promise<readonly string[]> => (await new CopiedRows(fixture.debugElement).undrawnAsync()).map(t => t.text);
+    const closed = await rowsOf();
+    const shown = vi.spyOn(history, "shownDetailsOf").mockReturnValue(null);
+    history.expansionOf(unread.id).activity.set(new Set([0]));
+    const waiting = await rowsOf();
+    shown.mockRestore();
+    const plan = reply("r9", 9, [new MessageDetail(0, DetailKind.Plan, "Plan",
+      new ReplyPlan([new PlanStep("Read", PlanStepStatus.Completed, null)], null).toJson(), SampleData.timestamp)]);
+    const folded = lines.of(ReplyHistoryRowComponent, new Map<string, unknown>([["summary", ReplySummary.fromMessage(plan)], ["panel", ReplyPanel.Plan]]));
+
+    expect(closed).not.toContain("missing");
+    expect([waiting[0], waiting.slice(1)]).toEqual(["missing", closed.slice(1)]);
+    expect(folded.map(t => t.text)).not.toContain("Read");
+    expect(folded.length).toBeGreaterThan(0);
   });
 
   it("scrolls the Plan view to the reply whose plan card was opened, to its top, keeping it there as rows are measured until the person scrolls, once its first page arrives, loading older replies to find it and the ten before it, marks only that reply selected, moves the mark to the next one opened and keeps it for a reply it doesn't list", async () => {

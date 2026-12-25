@@ -20,6 +20,7 @@ import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
+import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
@@ -395,7 +396,7 @@ export class AcpTasksTests {
   public async stopsACommandGrokMovedToTheBackground(): Promise<void> {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
-    const turn = AcpTasksTests.adapter(host).runTurn(host.request("movable"), listener, new AbortController().signal);
+    const turn = AcpTasksTests.treeAdapter(host).runTurn(host.request("movable"), listener, new AbortController().signal);
     await host.programs.untilAsync(() => listener.movables.length === 1, "Grok's command was not offered.");
     const moved = await listener.movables[0]?.move();
     await turn;
@@ -583,8 +584,9 @@ export class AcpTasksTests {
     await host.programs.untilAsync(() => LimitWaits.are(host.idleTimer, [host.timings.silenceLimit]), "The silence limit did not start for the task.");
     host.idleTimer.advance(host.timings.silenceLimit);
     await host.programs.endedAt(1);
+    await Wait.reachAsync(() => listener.taskEnds.length > 0, "The task did not end.");
 
-    Assert.areEqual(1, listener.taskEnds.length);
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(listener.taskEnds.map(t => t.status)));
     Assert.areEqual(1, host.programs.started.length);
   }
 
@@ -1210,7 +1212,7 @@ export class AcpTasksTests {
   @TestMethod
   public async stopsTheTaskAndEndsTheTurnsGrokStartsOrWillStartWhenTheAdapterShutsDown(): Promise<void> {
     await using host = new GrokTestHost();
-    const adapter = AcpTasksTests.adapter(host);
+    const adapter = AcpTasksTests.treeAdapter(host);
     const running = new RecordingTurnListener();
     await adapter.runTurn(host.request("background"), running, new AbortController().signal);
     const tree = await AcpTasksTests.tree(host);
@@ -1245,7 +1247,7 @@ export class AcpTasksTests {
     await using host = new GrokTestHost();
     const listener = new RecordingTurnListener();
 
-    await AcpTasksTests.adapter(host).runTurn(host.request("background"), listener, new AbortController().signal);
+    await AcpTasksTests.treeAdapter(host).runTurn(host.request("background"), listener, new AbortController().signal);
     const tree = await AcpTasksTests.tree(host);
     const running = tree.every(t => AcpTasksTests.runs(t));
     await listener.taskStarts[0]?.stop();
@@ -1416,9 +1418,12 @@ export class AcpTasksTests {
 
   private static adapter(host: GrokTestHost, idleTimer: ITimer = host.elapsedIdleTimer, environment: NodeJS.ProcessEnv = host.environment,
     log: RecordingLog | null = null): GrokAdapter {
-    return host.createAdapter(environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator),
-      new ProcessTree(process.platform, new CommandRunner(host.programs.wrap(host.starter)), process.env, Resources.processListTimeout,
-      host.timer, host.timings.stopGrace), host.timer, log, idleTimer);
+    return host.createAdapter(environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator), new SettledProcessTree(),
+      host.timer, log, idleTimer);
+  }
+
+  private static treeAdapter(host: GrokTestHost): GrokAdapter {
+    return host.createAdapter(host.environment, host.command, host.terminator, host.timings, new NodeProcessStarter(host.terminator), host.realTree(), host.holding());
   }
 
   private static async tree(host: GrokTestHost): Promise<number[]> {
