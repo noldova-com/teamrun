@@ -3966,6 +3966,22 @@ describe("ProjectsViewComponent", () => {
       expect([before, teammateTooltip("Agy")]).toEqual([["D:/grok", SampleData.project.rootPath, "Agy"], "D:/org"]);
     });
 
+    it("marks a teammate's row as waiting while the default teammate's reply asks in its Organization chat, though a later reply of its own runs", async () => {
+      const reply = (id: string, teammateId: string | null, status: MessageStatus): Message => new Message(id, grokChat.id, 1, MessageAuthor.Provider, null, status, [],
+        SampleData.provenance, at, at, null, [], teammateId, teammateId);
+      const mark = (): string | null | undefined => teammateRow("Grok").querySelector("nol-teamrun-teammate-status [role='img']")?.getAttribute("aria-label");
+      conversations = [SampleData.conversation, grokChat];
+      await createOrganization();
+      context.emit(EventName.MessageCreated, reply("r2", "grok", MessageStatus.Running).toJson());
+      await Wait.until(() => expect(mark()).toBe("Working"));
+
+      context.emit(EventName.MessageCreated, reply("r1", null, MessageStatus.AwaitingApproval).toJson());
+      await Wait.until(() => expect([mark(), context.waitingMarks.map(t => t.instance)]).toEqual(["Waiting for you", [grokChat.id]]));
+      context.emit(EventName.MessageUpdated, reply("r1", null, MessageStatus.Running).toJson());
+
+      await Wait.until(() => expect([mark(), context.waitingMarks]).toEqual(["Working", []]));
+    });
+
     it("offers a teammate's row the chat's folder actions, opening its Organization chat first when it has none", async () => {
       conversations = [SampleData.conversation, grokInFolder, opusInProject];
       await createOrganization(t => t.answer(MethodName.OrganizationChatOpen, () => organizationChatOf("o7", agy).toJson())

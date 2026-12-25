@@ -41,6 +41,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { FlowLine } from "../../../fixtures/flow-line.fixture";
 import { NarrowChatHeights } from "../../../fixtures/narrow-chat-heights.fixture";
 import { NarrowedViewCase } from "../../../fixtures/narrowed-view-case.fixture";
+import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
@@ -545,6 +546,24 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(saves).toHaveLength(1));
 
     await Wait.until(() => expect([all(".now", card("Alice")), now("Bob"), clock.running]).toEqual([[], ["pause_circle", "Nothing running"], 0]));
+  });
+
+  it("waits on a teammate's card and in its folded department while the default teammate's reply asks in its Organization chat", async () => {
+    const reply = (status: MessageStatus): Message => new Message("r1", OrganizationChats.alice.id, 1, MessageAuthor.Provider, null, status, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, null);
+    const summary = (): string[] => texts(":scope > .department .department-summary", department("Design"));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [OrganizationChats.alice.toJson()] : []));
+    const before = [shows("Alice").at(0), ...summary()];
+
+    context.emit(EventName.MessageCreated, reply(MessageStatus.AwaitingApproval).toJson());
+    await Wait.until(() => expect([shows("Alice").at(0), ...summary()]).toEqual(["Waiting for you", "1 waiting for you · 1 idle"]));
+    one(":scope > .department .department-toggle", department("Design")).click();
+    await Wait.until(() => expect(own(department("Design"), ".hidden")).toHaveLength(1));
+    const folded = summary();
+    context.emit(EventName.MessageUpdated, reply(MessageStatus.Running).toJson());
+    await Wait.until(() => expect(summary()).toEqual(["2 idle"]));
+
+    expect([before, folded]).toEqual([["Idle", "2 idle"], ["1 waiting for you · 1 idle"]]);
   });
 
   it("says on a card the last thing its teammate said, in at most two lines, and follows each reply it finishes", async () => {
