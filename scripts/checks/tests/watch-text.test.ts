@@ -76,6 +76,12 @@ describe("WatchText", () => {
     assert.deepEqual(WatchText.stacksOf(alone.join("\n")), ["  (code without a name)"]);
   });
 
+  it("says so when it found threads but none of their calls", () => {
+    const ended = ".  0  Id: 41c.70c Suspend: 1\n   1  Id: 41c.990 Suspend: 1 Teb: 00000059`1454a000 Unfrozen\n";
+
+    assert.deepEqual(WatchText.stackLinesOf(new ToolReading(ended, true)), ["None of its threads' calls could be read; it may have ended before."]);
+  });
+
   it("reads no stack from a text without one", () => {
     assert.deepEqual(WatchText.stacksOf("Access is denied. C:\\Users\\someone"), []);
   });

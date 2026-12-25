@@ -14,4 +14,5 @@ export interface IWatchTools {
   readStacksAsync(pid: number, signal: AbortSignal): Promise<ToolReading>;
   readLoadAsync(signal: AbortSignal): Promise<ToolReading>;
   readScansAsync(signal: AbortSignal): Promise<ToolReading>;
+  readShellsAsync(signal: AbortSignal): Promise<ToolReading>;
 }

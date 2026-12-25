@@ -29,9 +29,32 @@ class PendingDelay {
   }
 }
 
+class ShellSample {
+  public readonly name: string;
+  public readonly pid: number;
+  public readonly seconds: number;
+
+  public constructor(name: string, pid: number, seconds: number) {
+    this.name = name;
+    this.pid = pid;
+    this.seconds = seconds;
+  }
+
+  public static readingOf(shells: readonly ShellSample[]): ToolReading {
+    const names = shells.flatMap(t => ["ID Process", "Elapsed Time", "% Processor Time"].map(u => `"\\\\HOST\\Process(${t.name})\\${u}"`));
+    const values = shells.flatMap(t => [t.pid, t.seconds, 3].map(u => `"${u}"`));
+    return new ToolReading(`"(PDH-CSV 4.0)",${names.join(",")}\n"12/20/2026 19:00:00.000",${values.join(",")}\n`, true);
+  }
+}
+
 class Bench implements IWatchTools, IDelays {
+  private static readonly LOOK: number = 5_000;
+
   public readonly shells: PromiseWithResolvers<boolean>[] = [];
   public readonly delays: PendingDelay[] = [];
+  public readonly looks: PendingDelay[] = [];
+  public running: ToolReading = new ToolReading("", true);
+  public stackReads: number = 0;
   public readonly loadTimes: number[] = [];
   public readonly heldLoads: number[] = [];
   public readonly heldStacks: PromiseWithResolvers<ToolReading>[] = [];
@@ -54,6 +77,7 @@ class Bench implements IWatchTools, IDelays {
   }
 
   public readStacksAsync(_: number, signal: AbortSignal): Promise<ToolReading> {
+    this.stackReads++;
     if (!this.holdsStacks)
       return Promise.resolve(this.stacks);
     return this.hold(this.heldStacks, signal);
@@ -68,12 +92,16 @@ class Bench implements IWatchTools, IDelays {
     return new ToolReading("", true);
   }
 
+  public async readShellsAsync(): Promise<ToolReading> {
+    return this.running;
+  }
+
   public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
     if (signal.aborted)
       return Promise.reject(new Error("stopped"));
     const waiting = Promise.withResolvers<void>();
     signal.addEventListener("abort", () => waiting.reject(new Error("stopped")), { once: true });
-    this.delays.push(new PendingDelay(milliseconds, waiting));
+    (milliseconds === Bench.LOOK ? this.looks : this.delays).push(new PendingDelay(milliseconds, waiting));
     return waiting.promise;
   }
 
@@ -96,6 +124,12 @@ class Bench implements IWatchTools, IDelays {
     await this.settleAsync();
   }
 
+  public async lookAsync(...shells: readonly ShellSample[]): Promise<void> {
+    this.running = ShellSample.readingOf(shells);
+    this.looks.at(-1)?.waiting.resolve();
+    await this.settleAsync();
+  }
+
   private hold(held: PromiseWithResolvers<ToolReading>[], signal: AbortSignal): Promise<ToolReading> {
     const reading = Promise.withResolvers<ToolReading>();
     held.push(reading);
@@ -108,33 +142,38 @@ const load = "The processes' load couldn't be read.\nDefender's log names no sca
 const stack = "Thread 0\n  ntdll!NtWaitForSingleObject+0x14";
 
 describe("PowershellWatch", () => {
-  it("writes nothing while each PowerShell gets ready, starts the next one 15 s after it, and stops them all", async () => {
+  it("writes nothing while each PowerShell gets ready, starts the next one 15 s after it, stops them all, and says at the end how long they took", async () => {
     const bench = new Bench();
     const result = await bench.create().watchAsync(async () => {
+      bench.time += 300;
       bench.shells[0]?.resolve(true);
       await bench.settleAsync();
       bench.delays.at(-1)?.waiting.resolve();
       await bench.settleAsync();
+      bench.time += 2_000;
       bench.shells[1]?.resolve(true);
       await bench.settleAsync();
       return "passed";
     }, bench.output);
 
-    assert.deepEqual([result, bench.text, bench.shells.length, bench.stops, bench.delays.map(t => t.milliseconds)], ["passed", "", 2, 2, [10_000, 15_000, 10_000, 15_000]]);
+    assert.deepEqual([result, bench.text, bench.shells.length, bench.stops, bench.delays.map(t => t.milliseconds)], ["passed", `New PowerShells of the watch that got ready: 2, after a median of 0.3 s and at most 2.0 s, at ${Bench.at(100.3)} (#1385)\n`, 2, 2, [10_000, 15_000, 10_000, 15_000]]);
   });
 
-  it("records a standing PowerShell once, then how long it took to come back, and starts no other one", async () => {
+  it("records a standing PowerShell once, then how long it took to come back, and goes on with the next one", async () => {
     const bench = new Bench();
     await bench.create().watchAsync(async () => {
       await bench.standAsync();
       bench.time += 35_000;
       bench.shells[0]?.resolve(true);
       await bench.settleAsync();
+      await bench.standAsync(15);
+      bench.shells[1]?.resolve(true);
+      await bench.settleAsync();
     }, bench.output);
 
     assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
-      + `::group::The PowerShell came back after 45.0 s (#1385)\n${load}\n::endgroup::\n`);
-    assert.deepEqual([bench.shells.length, bench.stops], [1, 1]);
+      + `::group::The PowerShell came back after 45.0 s (#1385)\n${load}\n::endgroup::\nNew PowerShells of the watch that got ready: 2, after a median of 0.0 s and at most 45.0 s, at ${Bench.at(100)} (#1385)\n`);
+    assert.deepEqual([bench.shells.length, bench.stops], [2, 2]);
   });
 
   it("counts the time from when these tests started, not from when the standing PowerShell did, and gives the UTC time", async () => {
@@ -163,7 +202,7 @@ describe("PowershellWatch", () => {
     }
 
     assert.equal(reasons[0], `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\nIts stacks couldn't be read.\n::endgroup::\n`
-      + `::group::The PowerShell ended without an answer after 10.0 s (#1385)\n${load}\n::endgroup::\n`);
+      + `::group::The PowerShell ended without an answer after 10.0 s (#1385)\n${load}\n::endgroup::\nThe watch saw no new PowerShell get ready (#1385)\n`);
     assert.deepEqual(reasons.slice(1).map(t => /Its stacks.*/u.exec(t)?.[0]), ["Its stacks couldn't be read: the debugger failed.", "Its stacks couldn't be read: the debugger didn't finish within 60 s."]);
   });
 
@@ -183,7 +222,7 @@ describe("PowershellWatch", () => {
     }, bench.output);
 
     assert.equal(bench.text, `::group::A new PowerShell isn't ready after 10.0 s, 10.0 s after these tests started, at ${Bench.at(110)} (#1385)\n${load}\n${stack}\n::endgroup::\n`
-      + `::group::The PowerShell came back after 12.0 s (#1385)\n${load}\n::endgroup::\n`);
+      + `::group::The PowerShell came back after 12.0 s (#1385)\n${load}\n::endgroup::\nNew PowerShells of the watch that got ready: 1, after a median of 12.0 s and at most 12.0 s, at ${Bench.at(100)} (#1385)\n`);
   });
 
   it("ends with the tests while the stacks are read and the PowerShell still stands, and says so", async () => {
@@ -194,7 +233,7 @@ describe("PowershellWatch", () => {
       bench.time += 50_000;
     }, bench.output);
 
-    assert.match(bench.text, /\nIts stacks couldn't be read: the tests ended before the debugger finished\.\n::endgroup::\nThe PowerShell still wasn't ready when the tests ended, after 60\.0 s \(#1385\)\n$/u);
+    assert.match(bench.text, /\nIts stacks couldn't be read: the tests ended before the debugger finished\.\n::endgroup::\nThe PowerShell still wasn't ready when the tests ended, after 60\.0 s \(#1385\)\nThe watch saw no new PowerShell get ready \(#1385\)\n$/u);
     assert.deepEqual([bench.stops, bench.loadTimes.length], [1, 1]);
   });
 
@@ -208,32 +247,65 @@ describe("PowershellWatch", () => {
       await bench.settleAsync();
     }, bench.output);
 
-    assert.match(bench.text, /::group::The PowerShell came back after 15\.0 s \(#1385\)\nThe processes' load couldn't be read: the tests ended before typeperf finished\.\nDefender's log names no scan\.\n::endgroup::\n$/u);
+    assert.match(bench.text, /::group::The PowerShell came back after 15\.0 s \(#1385\)\nThe processes' load couldn't be read: the tests ended before typeperf finished\.\nDefender's log names no scan\.\n::endgroup::\nNew PowerShells of the watch that got ready: 1, [^\n]+\n$/u);
   });
 
-  it("writes one record for both passes of a run that reruns its failed tests, and keeps each pass's result", async () => {
-    const bothStand = new Bench();
-    const watch = bothStand.create();
-    const both = [await watch.watchAsync(async () => {
-      await bothStand.standAsync();
-      return "first";
-    }, bothStand.output), await watch.watchAsync(async () => {
-      await bothStand.standAsync();
-      return "second";
-    }, bothStand.output)];
-    const laterStands = new Bench();
-    const later = laterStands.create();
-    const quietFirst = [await later.watchAsync(async () => {
-      laterStands.shells[0]?.resolve(true);
-      await laterStands.settleAsync();
-      return false;
-    }, laterStands.output), await later.watchAsync(async () => {
-      await laterStands.standAsync();
-      return true;
-    }, laterStands.output)];
+  it("goes on in the second pass of a run that reruns its failed tests, keeps each pass's result, and reads the stacks of three standing PowerShells at most", async () => {
+    const bench = new Bench();
+    const watch = bench.create();
+    const passes: string[] = [];
+    for (const pass of ["first", "second"])
+      passes.push(await watch.watchAsync(async () => {
+        await bench.standAsync();
+        bench.shells.at(-1)?.resolve(true);
+        await bench.settleAsync();
+        await bench.standAsync(15);
+        await bench.standAsync();
+        return pass;
+      }, bench.output));
 
-    assert.deepEqual([both, bothStand.shells.length, bothStand.text.split("isn't ready").length - 1], [["first", "second"], 1, 1]);
-    assert.deepEqual([quietFirst, laterStands.shells.length, laterStands.text.split("isn't ready").length - 1], [[false, true], 2, 1]);
+    assert.deepEqual([passes, bench.shells.length, bench.stops, bench.stackReads], [["first", "second"], 4, 4, 3]);
+    assert.deepEqual([bench.text.split("isn't ready after").length - 1, bench.text.split(stack).length - 1, bench.text.split("still wasn't ready").length - 1], [4, 3, 2]);
+  });
+
+  it("records once each PowerShell the tests have had running for 15 s, but neither its own nor one that has just started", async () => {
+    const bench = new Bench();
+    await bench.create().watchAsync(async () => {
+      const own = new ShellSample("powershell", 7, 20);
+      await bench.lookAsync(own, new ShellSample("powershell#1", 8, 14.9), new ShellSample("pwsh", 9, 16.2));
+      await bench.lookAsync(own, new ShellSample("powershell#1", 8, 20.1), new ShellSample("pwsh", 9, 21.3));
+    }, bench.output);
+
+    const records = bench.text.split("\n").filter(t => t.includes("the tests started has"));
+    assert.deepEqual(records, [`::group::A pwsh the tests started has been running for 16.2 s, processor 3%, at ${Bench.at(100)} (#1385)`,
+      `::group::A powershell the tests started has been running for 20.1 s, processor 3%, at ${Bench.at(100)} (#1385)`]);
+    assert.equal(bench.text.split(stack).length - 1, 2);
+  });
+
+  it("records a later PowerShell with an ended one's number, and takes none for ended when the reading failed", async () => {
+    const bench = new Bench();
+    const shell = new ShellSample("pwsh", 9, 16);
+    await bench.create().watchAsync(async () => {
+      await bench.lookAsync(shell);
+      bench.running = new ToolReading("", false);
+      bench.looks.at(-1)?.waiting.resolve();
+      await bench.settleAsync();
+      await bench.lookAsync(shell);
+      assert.equal(bench.stackReads, 1);
+      await bench.lookAsync();
+      await bench.lookAsync(shell);
+    }, bench.output);
+
+    assert.equal(bench.stackReads, 2);
+  });
+
+  it("reads the stacks of four of the tests' PowerShells, names up to 40, and then looks no more", async () => {
+    const bench = new Bench();
+    await bench.create().watchAsync(async () => {
+      await bench.lookAsync(...Array.from({ length: 40 }, (_, index) => new ShellSample(`pwsh#${index}`, 100 + index, 20)));
+    }, bench.output);
+
+    assert.deepEqual([bench.stackReads, bench.text.split("the tests started has").length - 1, bench.looks.length], [4, 40, 1]);
   });
 
   it("leaves the tests' own failure as it is, and never fails them itself", async () => {

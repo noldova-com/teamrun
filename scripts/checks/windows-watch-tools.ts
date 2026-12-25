@@ -23,6 +23,7 @@ export class WindowsWatchTools implements IWatchTools {
   private static readonly DEBUGGER: string = "C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe";
   private static readonly DEBUGGER_COMMANDS: string = "~*kn 30;lmt;.loadby sos clr;~*e !clrstack;q";
   private static readonly COUNTERS: readonly string[] = ["\\Process(*)\\% Processor Time", "\\Process(*)\\IO Data Bytes/sec"];
+  private static readonly SHELL_COUNTERS: readonly string[] = ["\\Process(*)\\ID Process", "\\Process(*)\\Elapsed Time", "\\Process(*)\\% Processor Time"];
   private static readonly DEFENDER_LOG: string = "Microsoft-Windows-Windows Defender/Operational";
   private static readonly SCANS: string = "/q:*[System[(EventID=1000 or EventID=1001 or EventID=1002)]]";
   private static readonly LIMIT_MILLISECONDS: number = 60_000;
@@ -51,11 +52,19 @@ export class WindowsWatchTools implements IWatchTools {
   }
 
   public readLoadAsync(signal: AbortSignal): Promise<ToolReading> {
-    return this.readAsync(path.join(this.system, "typeperf.exe"), [...WindowsWatchTools.COUNTERS, "-sc", "1", "-si", "1"], signal);
+    return this.readCountersAsync(WindowsWatchTools.COUNTERS, signal);
+  }
+
+  public readShellsAsync(signal: AbortSignal): Promise<ToolReading> {
+    return this.readCountersAsync(WindowsWatchTools.SHELL_COUNTERS, signal);
   }
 
   public readScansAsync(signal: AbortSignal): Promise<ToolReading> {
     return this.readAsync(path.join(this.system, "wevtutil.exe"), ["qe", WindowsWatchTools.DEFENDER_LOG, WindowsWatchTools.SCANS, "/c:1", "/rd:true", "/f:text"], signal);
+  }
+
+  private readCountersAsync(counters: readonly string[], signal: AbortSignal): Promise<ToolReading> {
+    return this.readAsync(path.join(this.system, "typeperf.exe"), [...counters, "-sc", "1", "-si", "1"], signal);
   }
 
   private readAsync(file: string, commandArguments: readonly string[], signal: AbortSignal): Promise<ToolReading> {
