@@ -2,3 +2,5 @@
 
 - **Waiting for the keyring:** a reply that needs a saved secret, the API keys page and the Outside sessions page say after two seconds that they wait for the Keychain on a Mac, or the keyring on Linux, and go on by themselves once you've answered it (#2626).
   Stop ends such a reply at once.
+- **Saved sign-ins on websites:** when the Keychain on a Mac, or the keyring on Linux, stays locked, the browser keeps your saved sign-ins for a later start (#2626).
+  Until then sites open without them, and a line above the page says so.
