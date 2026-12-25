@@ -62,7 +62,8 @@
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.teamrun.noldova.com/",
       "about": {
-        "website": "https://teamrun.noldova.com/"
+        "website": "https://teamrun.noldova.com/",
+        "releases": "https://github.com/noldova-com/downloads/releases"
       },
       "permissionsModule": "teamrun",
       "hideMacLayoutButton": true,
