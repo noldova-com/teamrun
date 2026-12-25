@@ -22,18 +22,6 @@ export class Deadline {
     this.elapsed = elapsed;
   }
 
-  public static async withinAsync<T>(work: Promise<T>, timer: ITimer, limit: number, late: T): Promise<T> {
-    const passed = Promise.withResolvers<T>();
-    const deadline = new Deadline(timer, limit, () => passed.resolve(late));
-    deadline.start();
-    try {
-      return await Promise.race([work, passed.promise]);
-    }
-    finally {
-      deadline.end();
-    }
-  }
-
   public get isRunning(): boolean {
     return !Object.isNull(this.wait);
   }

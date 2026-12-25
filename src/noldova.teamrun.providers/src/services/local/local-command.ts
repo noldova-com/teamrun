@@ -127,15 +127,24 @@ export class LocalCommand {
   }
 
   private async endTreeAsync(): Promise<void> {
-    const processId = this.child.pid;
-    if (!Object.isUndefined(processId))
-      await Deadline.withinAsync(this.endProcessesAsync(processId), this.sources.timer, Resources.commandTreeWait, undefined);
+    const ending = this.endProcessesAsync();
+    if (this.sources.platform === LocalResources.windowsPlatform)
+      void ending.catch(() => undefined);
+    else
+      await ending;
     this.child.kill();
-    await Deadline.withinAsync(this.ended, this.sources.timer, LocalResources.stopWait, undefined);
+    const passed = Promise.withResolvers<void>();
+    const deadline = new Deadline(this.sources.timer, LocalResources.stopWait, passed.resolve);
+    deadline.start();
+    await Promise.race([this.ended, passed.promise]);
+    deadline.end();
     this.end(null, null);
   }
 
-  private async endProcessesAsync(processId: number): Promise<void> {
+  private async endProcessesAsync(): Promise<void> {
+    const processId = this.child.pid;
+    if (Object.isUndefined(processId))
+      return;
     if (!this.child.hasExited && !Object.isNull(this.spawnedBy))
       await this.sources.tree.endOwnTree(processId, this.spawnedBy);
     await this.sources.tree.endLeftovers(processId, this.launched, this.child.endedAt ?? Date.now());

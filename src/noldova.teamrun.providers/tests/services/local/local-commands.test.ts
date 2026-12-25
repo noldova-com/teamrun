@@ -831,27 +831,36 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
-  public async stopsACommandItselfOnceItsTreesEndTakesTooLongAsync(): Promise<void> {
+  @TestData("win32", ["endOwnTree", "stop"], ["endOwnTree", "stop", "endLeftovers"])
+  @TestData("linux", ["endOwnTree"], ["endOwnTree", "endLeftovers", "stop"])
+  public async stopsACommandWithoutWaitingForTheListOfItsTreeOnlyOnWindowsAsync(platform: string, held: readonly string[], listed: readonly string[]): Promise<void> {
     const tree = new SettledProcessTree();
     const listing = Promise.withResolvers<boolean>();
-    tree.endOwnTree = () => listing.promise;
-    await using chat = await SharedChat.startWithTreeAsync(tree, LocalCommandsTests.run("begun", "finished", { background: true }), { text: "Waiting." });
+    tree.endOwnTree = () => {
+      tree.asked.push("endOwnTree");
+      return listing.promise;
+    };
+    await using chat = await SharedChat.startOnAsync(platform, tree, SharedChat.call("run_command", { command: "stay", background: true }), { text: "Waiting." });
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = Promise.withResolvers<void>().promise;
 
     await chat.runAsync([], { mode: "allow-all" });
-    const shell = chat.starter.processes[0];
-    await chat.starter.untilAsync(0, () => !Object.isUndefined(shell?.pid), "The shell didn't start.");
+    const [shell] = chat.starter.processes;
+    Assert.isDefined(shell);
+    shell.attachInput(7, new PassThrough(), () => {
+      tree.asked.push("stop");
+      shell.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
     const stopping = chat.listener.taskStarts[0]?.stop();
-    await Wait.reachAsync(() => chat.timer.pendingWithin(Resources.commandTreeWait) > 0, "The stop waits for its tree without a limit.");
-    const isRunning = shell?.hasExited === false;
-    chat.timer.advance(Resources.commandTreeWait);
+    if (platform === "win32")
+      await stopping;
+    const whileHeld = [...tree.asked];
+    listing.resolve(true);
     await stopping;
-    const before = [...tree.asked];
-    listing.resolve(false);
-    await Wait.reachAsync(() => tree.asked.length > 0, "What the command left was never looked for.");
+    await Wait.reachAsync(() => tree.asked.length === listed.length, "The stop didn't look for what the command left.");
 
-    Assert.isTrue(isRunning);
-    Assert.areEqual(JSON.stringify([[], ["endLeftovers"]]), JSON.stringify([before, tree.asked]));
-    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(chat.listener.taskEnds.map(t => t.status)));
+    Assert.areEqual(JSON.stringify([held, listed]), JSON.stringify([whileHeld, tree.asked]));
   }
 
   @TestMethod

@@ -24,7 +24,6 @@ import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
 import { TailOutput } from "../../models/tail-output.js";
 import { Resources } from "../../resources.js";
-import { Deadline } from "../deadline.js";
 import { FailureDescriber } from "../failure-describer.js";
 import type { StartedProcess } from "../process/started-process.js";
 import { SavedImageFile } from "../saved-image-file.js";
@@ -240,13 +239,17 @@ export class AcpTerminals {
     if (!Object.isNull(terminal.exit))
       return;
     terminal.stopping = true;
-    const processId = terminal.process.pid;
-    if (Object.isUndefined(processId) || !await Deadline.withinAsync(this.endProcessesAsync(terminal, processId), this.timer, Resources.commandTreeWait, false))
+    const ending = this.endProcessesAsync(terminal);
+    void ending.catch(() => undefined);
+    if (this.platform === Resources.windowsPlatform || !await ending)
       await terminal.process.stopAsync();
     await this.exitedAsync(terminal.process);
   }
 
-  private async endProcessesAsync(terminal: IAcpTerminal, processId: number): Promise<boolean> {
+  private async endProcessesAsync(terminal: IAcpTerminal): Promise<boolean> {
+    const processId = terminal.process.pid;
+    if (Object.isUndefined(processId))
+      return false;
     if (!Object.isNull(terminal.startedBy) && await this.tree.endOwnTree(processId, terminal.startedBy))
       return true;
     await this.tree.endLeftovers(processId, terminal.launched, terminal.process.endedAt ?? this.timer.now());

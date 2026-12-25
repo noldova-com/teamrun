@@ -1707,7 +1707,6 @@ export class Resources {
   public static readonly interruptTimeout: number = 20_000;
   public static readonly interruptGrace: number = 30_000;
   public static readonly stopGrace: number = 3_000;
-  public static readonly commandTreeWait: number = 7_000;
   public static readonly claudeAbortGrace: number = 8_000;
   public static readonly modelCheckWait: number = 3_000;
   public static readonly acpCommandsWait: number = 3_000;
