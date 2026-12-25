@@ -1459,6 +1459,41 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async sendsEachWaitingAnswerOnceInOrderWhenTheReplyTheFirstMetEndsBeforeItsRefusalIsHandled(): Promise<void> {
+    for (const given of [["Web", "Phone"], ["Web", "Phone", "Desk"]]) {
+      await using host = await CoreHost.createAsync();
+      const chat = await host.createChatAsync();
+      host.adapter.questionPosts = given.map(t => new QuestionAsk(t, "request_user_input_async",
+        [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption(t, "")], false, true, false)]));
+      const first = Promise.withResolvers<void>();
+      const other = Promise.withResolvers<void>();
+      host.adapter.holdTurn = () => [first.promise, other.promise][host.adapter.requests.length - 1] ?? Promise.resolve();
+      await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Ask me"));
+      await host.until("the posted questions", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === given.length);
+      host.adapter.questionPosts = [];
+      const labels: string[] = [];
+      for (const question of await host.approvals.listAsync(new ChatIdParams(chat.id))) {
+        const chosen = question.questions.flatMap(t => t.options.map(u => u.label));
+        await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", chosen, null)]));
+        labels.push(...chosen);
+      }
+      WaitingSendsTests.meetReplyAtCheck(host, 2, async () => {
+        await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "Other"));
+      }, async () => {
+        other.resolve();
+        await host.until("the other reply's end", () => host.engine.activeRunCount === 0);
+      });
+
+      first.resolve();
+      await host.runsEndAsync();
+
+      Assert.areEqual(["Ask me", "Other", ...labels.map(t => `> Which platform?\n\n${t}`)].join(), await WaitingSendsTests.sentAsync(host, chat.id));
+      Assert.areEqual(given.length + 2, host.adapter.requests.length);
+      Assert.areEqual(0, host.log.lines.filter(t => t.includes(chat.id)).length, host.log.lines.join("\n"));
+    }
+  }
+
+  @TestMethod
   public async logsAWaitingListItCantReadAfterTakingAMessageOffAndStillSendsTheMessage(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -2591,6 +2626,20 @@ export class WaitingSendsTests {
       const open = await findOpenReplyAsync(chatId, transaction);
       if (Object.isUndefined(transaction) && ++checks === check)
         await startAsync();
+      return open;
+    };
+  }
+
+  private static meetReplyAtCheck(host: CoreHost, check: number, startAsync: () => Promise<void>, endAsync: () => Promise<void>): void {
+    const findOpenReplyAsync = host.messages.findOpenReplyAsync.bind(host.messages);
+    let checks = 0;
+    host.messages.findOpenReplyAsync = async (chatId, transaction) => {
+      const meets = Object.isUndefined(transaction) && ++checks === check;
+      if (meets)
+        await startAsync();
+      const open = await findOpenReplyAsync(chatId, transaction);
+      if (meets)
+        await endAsync();
       return open;
     };
   }

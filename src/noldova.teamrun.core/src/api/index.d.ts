@@ -20,7 +20,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   FinishRestoreRequest, FinishRestoreResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
-import type { ServiceResponseInfo } from "@noldova/teamrun.services";
+import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus,
   ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
@@ -779,6 +779,17 @@ export declare class OutsideDataFolderException extends CoreException {
    * Initializes the exception, with `Resources.outsideDataFolder` as its message.
    */
   public constructor();
+}
+
+/**
+ * The refusal of a send into a chat whose reply hasn't ended, which tells it from any other conflict, so that the message can wait in the chat's queue.
+ */
+export declare class ReplyInProgressException extends ServiceException {
+  /**
+   * Initializes the exception.
+   * @param chat The chat whose reply hasn't ended.
+   */
+  public constructor(chat: Chat);
 }
 
 /**
