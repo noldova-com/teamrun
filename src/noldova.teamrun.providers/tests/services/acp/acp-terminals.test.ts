@@ -258,6 +258,26 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
+  public async stopsATerminalWhoseProcessHasNotStartedOnceItStarts(): Promise<void> {
+    const started = new StartedProcess();
+    const tree = new SettledProcessTree();
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, new ManualTimer(),
+      process.cwd(), () => ({}), null, tree, "win32");
+    terminals.begin("s", () => undefined, () => undefined, () => Promise.resolve(true));
+    await terminals.request("r", "terminal/create", JsonReader.fromValue({ sessionId: "s", command: process.execPath }));
+
+    const stopping = terminals.stopAll();
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => {
+      tree.asked.push("stop");
+      started.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+    await stopping;
+
+    Assert.areEqual(JSON.stringify(["stop"]), JSON.stringify(tree.asked));
+  }
+
+  @TestMethod
   public async answersAKillOnceItsExitWaitHasPassedWhenTheEndedProcessShowsNoExit(): Promise<void> {
     const timer = new ManualTimer();
     const started = new StartedProcess();

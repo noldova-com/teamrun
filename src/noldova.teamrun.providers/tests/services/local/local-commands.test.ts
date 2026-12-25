@@ -864,6 +864,27 @@ export class LocalCommandsTests {
   }
 
   @TestMethod
+  public async stopsACommandOnWindowsThoughTheListOfItsTreeFailsAsync(): Promise<void> {
+    const tree = new SettledProcessTree();
+    tree.endOwnTree = () => Promise.reject(new Error("The list failed."));
+    await using chat = await SharedChat.startOnAsync("win32", tree, SharedChat.call("run_command", { command: "stay", background: true }), { text: "Waiting." });
+    chat.starter.endsCommands = true;
+    chat.starter.heldCommands = Promise.withResolvers<void>().promise;
+
+    await chat.runAsync([], { mode: "allow-all" });
+    const [shell] = chat.starter.processes;
+    Assert.isDefined(shell);
+    shell.attachInput(7, new PassThrough(), () => {
+      tree.asked.push("stop");
+      shell.end(null, "SIGTERM");
+      return Promise.resolve();
+    });
+    await chat.listener.taskStarts[0]?.stop();
+
+    Assert.areEqual(JSON.stringify(["stop"]), JSON.stringify(tree.asked));
+  }
+
+  @TestMethod
   public async tellsEveryEndWithItsIdAndExitCodeInASmallContextAsync(): Promise<void> {
     const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
     await using chat = await SharedChat.startAsync(
