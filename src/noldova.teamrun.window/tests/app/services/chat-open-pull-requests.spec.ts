@@ -40,6 +40,7 @@ describe("ChatOpenPullRequests", () => {
       .answer(MethodName.CreatedPullRequestList, () => new CreatedPullRequestList(created).toJson())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork)
       .answerModule("git-github.readPullRequestHeads", () => PullRequestSamples.heads("app", [1, 2, 3]).toJson())
       .answerModule("git-github.readBranchPullRequest", t => {
         const number = Number(BranchQuery.fromJson(t).branch.slice(1));

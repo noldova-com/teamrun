@@ -3025,7 +3025,17 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Within that minute it still looks again where it could have missed something: a folder whose time changed or that was missing is listed again and gains the clones that came, keeping those that went; the checkout a folder is in, and each clone found, is looked up again each time, so one that took another's place counts and one that went away stays; a clone whose `.git` folder is another one than before has its logs listed again; and a log that is gone has its clone's logs listed again once.
   The engine can't call the Git module's methods, so each window asks a pushed repository's host once for its open pull requests and sends them with `PullRequestsMatch`; the engine matches them against every recorded push each time, so one opened long after the push or reopened is found, and the same ones from two windows are kept once.
   When the host has more than its list of 100, the window also asks by branch about the unmatched ones, at most 20 a read, and each read goes on after the branch last answered.
-  A window lists the repositories again when the engine's state changes and stops asking about one that nobody's push names any more.
+  A fork's pull requests are open in the repository it was made from, so after a repository's read the window asks once where it comes from (`readRepositoryOrigin`), and again at the next read when GitHub doesn't tell; for a fork it reads that original repository too, after each push to the fork.
+  It sends the original's pull requests from the fork a second time, with the path that was pushed to as `forkPath`: the engine matches them with the fork's pushes and keeps them under the original, with the branch as `owner/repository:branch`.
+  It tells them by the fork's name at GitHub today, never by the remote's address, which may still hold a name from before a rename.
+  A push is matched only in the fork and in the repository it was made from, not in one further up.
+  When that repository is a fork itself, the window reads its original too, since the engine's list doesn't say whether someone pushed to the one in the middle.
+  A record from a fork is followed by its number (`PullRequestBranch.recorded`), since `readPullRequestBatch` finds nothing for a branch named `owner/repository:branch`.
+  A chat that has a fork's branch checked out follows that branch in the original too: `RepositoryOrigins` asks once where each checked-out repository comes from, and keeps the answer until the sign-in changes.
+  It follows that branch beside the pull requests recorded from it, so a new one shows after a merged one, and the list counts as still being read until the original is known.
+  When GitHub doesn't tell, it asks again at the chat's next read, after 5 minutes at the earliest.
+  Without a number, such a branch is read with `readBranchPullRequest`, at the pace of a GitHub Enterprise server's branches.
+  A window lists the repositories again when the engine's state changes and stops asking about one that nobody's push names any more, unless it is the original of a fork that one names.
   A window asks after a push, at its start and after a sign-in, and after a reply at most every 5 minutes, or every 30 for a repository whose one list comes back full, at 100, since that answer can take megabytes.
   A pull request `git_github_pr_create` opened goes to the teammate whose session called the tool.
   It keeps them in `createdPullRequests` for the chat and in `teammatePullRequests` for a named teammate: deleting a chat drops its rows and leaves the teammate's, and deleting the teammate drops those; the default teammate's go with the chat.

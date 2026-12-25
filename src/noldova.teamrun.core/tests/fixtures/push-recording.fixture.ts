@@ -74,11 +74,13 @@ export class PushRecording {
     return await PushRecording.matchAfterAsync(host, path, null, ...opened);
   }
 
+  public static async matchForkAsync(host: CoreHost, path: string, forkPath: string, ...opened: readonly PullRequestCommits[]): Promise<PullRequestsMatch> {
+    return await PushRecording.sendAsync(host, new PullRequestsMatchParams("github.com", path, opened, null, forkPath));
+  }
+
   public static async matchAfterAsync(host: CoreHost, path: string, after: string | null,
     ...opened: readonly PullRequestCommits[]): Promise<PullRequestsMatch> {
-    const answer = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch,
-      new PullRequestsMatchParams("github.com", path, opened, after).toJson()));
-    return PullRequestsMatch.fromJson(answer.payload);
+    return await PushRecording.sendAsync(host, new PullRequestsMatchParams("github.com", path, opened, after));
   }
 
   public static openedOf(number: number, branch: string, headCommit: string = PushedClone.commit): PullRequestCommits {
@@ -92,5 +94,9 @@ export class PushRecording {
   public static async owedAsync(host: CoreHost): Promise<string> {
     return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT messageId FROM owedPushes ORDER BY messageId")))
       .map(t => t.readString("messageId")).join();
+  }
+
+  private static async sendAsync(host: CoreHost, params: PullRequestsMatchParams): Promise<PullRequestsMatch> {
+    return PullRequestsMatch.fromJson((await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsMatch, params.toJson()))).payload);
   }
 }

@@ -389,6 +389,7 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly forkBranchSeparator: string = ":";
   public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
   public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
   public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
@@ -668,6 +669,7 @@ export class Resources {
   public static readonly writtenFailureSource: string = "written";
   public static readonly folderFailureSource: string = "folder";
   public static readonly headFailureSource: string = "head";
+  public static readonly originFailureSource: string = "origin";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -3064,6 +3066,10 @@ export class Resources {
     return `Couldn't read the Git repository of ${folder}: ${reason}`;
   }
 
+  public static formatForkOriginUnread(path: string, reason: string): string {
+    return `Couldn't read which repository ${path} was forked from: ${reason}`;
+  }
+
   public static formatChatBranchUnread(repository: string, reason: string): string {
     return `Couldn't read the branch of ${repository}: ${reason}`;
   }
@@ -3115,6 +3121,14 @@ export class Resources {
 
   public static formatPullRequestRepositoryKey(host: string, path: string): string {
     return `${host}/${path}`;
+  }
+
+  public static formatForkBranchPrefix(path: string): string {
+    return `${path}${Resources.forkBranchSeparator}`;
+  }
+
+  public static formatNumberedBranchKey(branch: string, number: number): string {
+    return `${branch}#${number}`;
   }
 
   public static formatPullRequestBranchKey(repository: string, branch: string): string {

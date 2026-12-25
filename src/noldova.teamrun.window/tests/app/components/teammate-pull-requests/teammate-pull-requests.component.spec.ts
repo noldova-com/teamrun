@@ -72,6 +72,7 @@ describe("TeammatePullRequestsComponent", () => {
     context = PullRequestBatches.serve(SampleData.createContext())
       .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answerModule("git-github.readSignIn", () => signIn.toJson())
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork)
       .answerModule("git-github.readPullRequestHeads", () => heads.toJson())
       .answerModule("git-github.readBranchPullRequest", t => (answers.get(BranchQuery.fromJson(t).branch) ?? new BranchPullRequest(null, [])).toJson());
     context.changeDependency("git", true);
