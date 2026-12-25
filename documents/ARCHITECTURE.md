@@ -881,7 +881,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ApiKeyCreate`, `ApiKeyRename`, `ApiKeyRemove` and `ProviderApiKeySet` come only from the app's main process, as `SharedMcpSecretSet` does, so an agent's tool or the command line can't point a provider at a key, rename one or remove one.
   Removing a key clears it from every provider that used it, then deletes its row and its secret; a secret that can't be removed is logged by the key's name.
   Saving or removing a key waits as long as the system's keyring does, and after 2 seconds the API keys page says that it waits for the Keychain on macOS or the keyring on Linux.
-- A turn waits for a saved secret through its listener's `ISecretWait`: a key, the stored keys Claude Code's output is checked for, and a shared MCP server's saved value or sign-in.
+- A turn waits for a saved secret through its listener's `ISecretWait`: a key, the stored keys Claude Code's output is checked for, a shared MCP server's saved value or sign-in, and a local ACP command's saved values.
   After `Resources.secretWaitDelay`, 2 seconds, `SecretWaitNotice` puts one note into the reply that names the window to answer; a sub-agent's wait says so in its parent's reply.
   Reading or writing the summary a chat goes on with on another account, and TeamRun's own compaction on `/compact`, wait the same way, with the note in the reply they are for: `EarlyNotes` saves it before that reply's run exists.
   A summary read after a usage limit has ended a reply can be stopped but adds no note, since that reply has already ended.
@@ -3256,6 +3256,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A local ACP command keeps its name, command, arguments and, for each variable, the name and a saved secret's reference.
   The window saves each value through `context.secrets` before it sends the command, sends references only, and removes what it saved when the add fails.
   `LocalAcpCommand.toJson` writes those references, never a value; the values are read before the agent's first start (`IAcpAgent.prepareAsync`), not while TeamRun starts, when the app isn't connected yet and can't give a secret.
+  In a turn that read says after two seconds what it waits for and ends at Stop, as a provider's API key does, and a value that comes after the stop starts nothing.
   A value that's gone or can't be read refuses that start with its reason, and the next start reads it again.
 - `GeneralAcpAgent` runs every added agent: modes, models and effort come from the session's `mode`, `model` and `thought_level` options, images and MCP transports from `initialize`, and resume, list and close from `sessionCapabilities`.
   Sign-in comes from `initialize`'s `authMethods`: an `agent` method goes through `authenticate`, and for a `terminal` method `ProviderSignInCommand` gives the window the agent's program and the method's arguments to run in a terminal, with the program's folder first on the `PATH`.
