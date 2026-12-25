@@ -15,6 +15,7 @@ import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type App
 
 import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import { PermissionAnswer } from "../../enums/permission-answer.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -282,7 +283,10 @@ export class PermissionAsks {
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }, async (error: unknown) => {
-      this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
+      if (error instanceof ReplyInProgressException)
+        this.answers.set(chatId, [next, ...this.answers.get(chatId) ?? []]);
+      else
+        this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
       await this.sendAnswersAsync(chatId);
       await this.sendWaitingAsync(chatId);
     }));

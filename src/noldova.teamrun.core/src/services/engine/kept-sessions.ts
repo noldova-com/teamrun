@@ -12,6 +12,7 @@ import { ChatIdParams, ChatRewindScope, type Chat, ChatMemberParams, type ChatRe
   DetailKind, ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, MessageStatus, PlainReplyReader, type Project } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -76,7 +77,7 @@ export class KeptSessions {
     const chat = await this.requireChatAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
+      throw new ReplyInProgressException(chat);
     const target = await this.requireTargetAsync(chat, params.messageId);
 
     const projectLease = this.context.projectActivity.enter(folder.path);
@@ -238,7 +239,7 @@ export class KeptSessions {
     if (Object.isNull(target))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(messageId), [messageId]);
     if (target.chatId !== chat.id)
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInChat(target.id, chat.id), [target.id, chat.id]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInChat(target.id, chat.title), [target.id, chat.id]);
     return target;
   }
 

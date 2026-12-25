@@ -172,7 +172,7 @@ export class DraftsService implements IDraftsService {
   private async nextRevisionAsync(params: DraftSaveParams | DraftDiscardParams, transaction: SqlTransaction): Promise<number> {
     const revision = await this.revisionOfAsync(params.chatId, transaction);
     if (!Object.isNull(params.revision) && params.revision !== revision)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatDraftStale(params.chatId), [params.chatId]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.draftStale, [params.chatId]);
     return revision + 1;
   }
 
@@ -198,6 +198,6 @@ export class DraftsService implements IDraftsService {
   private async requireChatAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatById, [chatId]));
     if (Object.isUndefined(record))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
   }
 }
