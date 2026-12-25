@@ -40,6 +40,10 @@ export class SampleCheckpoints extends CheckpointsService {
     throw new Error("An update sample does not use listAsync.");
   }
 
+  public onFilesNotPutBack(): never {
+    throw new Error("An update sample does not use onFilesNotPutBack.");
+  }
+
   public previewRestoreAsync(): Promise<never> {
     throw new Error("An update sample does not use previewRestoreAsync.");
   }
