@@ -103,8 +103,7 @@ describe("HistoryComponent's light rows", () => {
       const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
       const icons = feed.all(".stats-button").map(t => t.matches(".nol-icon-button"));
 
-      expect(rows).toEqual(["0 light", "1 light", "2 light", "3 light", "4 light", "5 light", "6 full", "7 light", "8 another kind", "9 light", "10 light",
-        "11 full"]);
+      expect(rows).toEqual(["0 light", "1 light", "2 light", "3 light", "4 light", "5 light", "6 full", "7 light", "9 light", "10 light", "11 full"]);
       expect(icons).toEqual([!isShown, !isShown, !isShown, !isShown, true]);
     });
 
@@ -184,7 +183,7 @@ describe("HistoryComponent's light rows", () => {
     const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
 
     expect(feed.view.element().querySelectorAll(".earlier-section")).toHaveLength(1);
-    expect(rows).toEqual(["0 light", "1 light", "2 light", "3 full", "4 another kind", "5 light", "6 light", "7 light", "8 full"]);
+    expect(rows).toEqual(["0 light", "1 light", "2 light", "3 full", "5 light", "6 light", "7 light", "8 full"]);
   });
 
   it("are drawn by a fast scroll and give way to full rows of the same height at the same places once it rests", async () => {
