@@ -8,6 +8,7 @@
 
 import { getDebugNode } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -185,6 +186,26 @@ describe("NotPutBackComponent", () => {
     const label = FolderShowLabel.ofFolder(navigator.platform);
     expect(tips).toEqual(["images/map.png, menu.html", label, `${many.slice(0, 20).join(", ")} and 2 more`, label, null, label, "menu.html", label]);
     expect(descriptions).toEqual([`images/map.png, menu.html. ${label}`, `${many.slice(0, 20).join(", ")} and 2 more. ${label}`, label, label]);
+  });
+
+  it("names the files to the keyboard too: Tab reaches the sentence before its folder, and passes one without names", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    kept = [map, SampleNotices.of("Some", [])];
+    await render("c1", 2);
+    const [sentence, folder] = [Required.of(element().querySelector(".files")), Required.of(element().querySelector(".folder"))];
+
+    await userEvent.tab();
+    await Wait.until(() => expect(PartReads.text(document, "nol-tooltip")).toBe("images/map.png, menu.html"));
+    const ring = getComputedStyle(sentence).outlineStyle;
+    const reached = [document.activeElement];
+    for (let press = 0; press < 3; press++) {
+      await userEvent.tab();
+      reached.push(document.activeElement);
+    }
+
+    expect(ring).toBe("solid");
+    expect(reached).toEqual([sentence, folder, element().querySelector(".done"), [...element().querySelectorAll(".folder")][1]]);
   });
 
   it("reads the lines again after a folder couldn't be shown, so a deleted one goes", async () => {
