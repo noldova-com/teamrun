@@ -45,6 +45,7 @@
   "fixture-bounds.spec.ts": { "darwin": 2, "linux": 2, "win32": 2 },
   "fixture-crash.spec.ts": { "darwin": 15, "linux": 10, "win32": 20 },
   "fixture-environment.spec.ts": { "darwin": 1, "linux": 1, "win32": 1 },
+  "fixture-hanging-start.spec.ts": { "darwin": 14, "linux": 2, "win32": 1 },
   "fixture-leftovers.spec.ts": { "darwin": 45, "linux": 41, "win32": 61 },
   "fixture-machine.spec.ts": { "darwin": 2, "linux": 2, "win32": 1 },
   "fixture-trace.spec.ts": { "darwin": 23, "linux": 17, "win32": 65 },

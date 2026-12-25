@@ -28,6 +28,7 @@ export interface IBackgroundTasksService {
   readAsync(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
   stop(params: BackgroundTaskIdParams): Promise<BackgroundTask>;
   listRunning(): readonly BackgroundTask[];
+  ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
   clearFinishedAsync(params: BackgroundTaskClearParams): Promise<BackgroundTasksClearedPayload>;
   forget(chatIds: readonly string[]): void;
   stopTeammate(teammateId: string, chatId: string | null): void;

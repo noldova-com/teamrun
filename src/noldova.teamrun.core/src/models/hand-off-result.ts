@@ -13,13 +13,11 @@ import type { ReplyWork } from "./reply-work.js";
 export class HandOffResult {
   public readonly stored: Message;
   public readonly pending: readonly ReplyWork[];
-  public readonly waiting: readonly ReplyWork[];
   public readonly joined: boolean;
 
-  public constructor(stored: Message, pending: readonly ReplyWork[], waiting: readonly ReplyWork[], joined: boolean) {
+  public constructor(stored: Message, pending: readonly ReplyWork[], joined: boolean) {
     this.stored = stored;
     this.pending = pending;
-    this.waiting = waiting;
     this.joined = joined;
   }
 }

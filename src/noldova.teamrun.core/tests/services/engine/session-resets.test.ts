@@ -125,10 +125,12 @@ export class SessionResetsTests {
     await host.engine.waitForIdle();
     host.adapter.holdUntilAbort = false;
 
+    const scope = await host.engine.rewindScopeAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
     const rewound = await host.engine.rewindAsync(new ChatRewindParams(chat.id, stopped.sent.id, false));
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Plan the release", settings, provider));
     await host.engine.waitForIdle();
 
+    Assert.isNull(scope.keepsSession);
     Assert.isFalse(rewound.sessionKept);
     Assert.isNull(rewound.chat.forkedSession);
     Assert.isTrue(rewound.chat.sessionReset);

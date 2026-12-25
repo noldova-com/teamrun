@@ -27,6 +27,7 @@ export class TurnState {
   public readonly agentStops: AgentStops = new AgentStops();
   private isClosing: boolean = false;
   private closesForUpdate: boolean = false;
+  private replyChanged: ((chatId: string) => void) | null = null;
 
   public get closing(): boolean {
     return this.isClosing;
@@ -43,6 +44,25 @@ export class TurnState {
     this.runs.set(item.message.id, item.run);
     if (this.isClosing)
       item.run.closeFor(this.closesForUpdate, missedNote);
+    this.noteReplies(item.message.chatId);
+  }
+
+  public watchReplies(changed: (chatId: string) => void): void {
+    this.replyChanged = changed;
+  }
+
+  public noteReplies(chatId: string): void {
+    this.replyChanged?.(chatId);
+  }
+
+  public beginReply(item: ReplyWork, run: ReplyRun): void {
+    this.replyRuns.set(item, run);
+    this.noteReplies(item.message.chatId);
+  }
+
+  public endReply(item: ReplyWork): void {
+    this.replyRuns.delete(item);
+    this.noteReplies(item.message.chatId);
   }
 
   public join(group: ReplyWork[], items: readonly ReplyWork[], before: ReplyWork | null = null): void {

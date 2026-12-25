@@ -9,11 +9,12 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect } from "playwright/test";
+import { type Page, expect } from "playwright/test";
 
 import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
+import { GitRepository } from "../fixtures/git-repository.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
 
 class Git {
@@ -29,25 +30,33 @@ class Git {
   public static readonly BRANCH: string = "https://github.com/octocat/hello-world/tree/fix-greeting";
   public static readonly WHERE: string = "Where is the greeting fix?";
   public static readonly THERE: string = `It's on [its own branch](${Git.BRANCH}), ready to merge.`;
+  public static readonly REMOTE: string = "https://github.com/octocat/hello-world.git";
+  public static readonly TITLE: string = "Site work";
+  public static readonly FAILED_CHECK: string = "Test";
+
+  public static async signInAsync(app: TeamRunApp, scene: DocsScene): Promise<Page> {
+    const log = path.join(app.work, "github.log");
+    const variables = { ...scene.variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
+    const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SHOT_SWITCHES);
+    await app.electronApp.evaluate(({ shell }) => {
+      shell.openExternal = (): Promise<void> => Promise.resolve();
+    });
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await TeamRunApp.chooseSettingsPageAsync(page, "Accounts and hosts");
+    await page.locator(Git.ACCOUNT).getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
+    const section = page.getByRole("dialog", { name: "Sign in to GitHub" }).locator(".nol-git-github-setting");
+    await section.getByRole("button", { name: "Sign in to GitHub", exact: true }).click({ timeout: 30_000 });
+    await expect(section.locator(".nol-git-github-code")).toHaveText(Git.CODE, { timeout: 30_000 });
+    writeFileSync(`${log}.approved`, "");
+    await expect(section.getByRole("heading", { name: "Octo E2E", exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press("Escape");
+    return page;
+  }
 }
 
 test("the git page's shots: a reply's pull request chip, then a run's, a commit's and a branch's chips, each with its card open", async ({ app }) => {
-  const log = path.join(app.work, "github.log");
   const scene = new DocsScene().reply(Git.ASK, `I opened [the greeting fix](${Git.PULL}) for review.`).reply(Git.CHECK, Git.CHECKED).reply(Git.WHERE, Git.THERE);
-  const variables = { ...scene.variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
-  const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SHOT_SWITCHES);
-  await app.electronApp.evaluate(({ shell }) => {
-    shell.openExternal = (): Promise<void> => Promise.resolve();
-  });
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await TeamRunApp.chooseSettingsPageAsync(page, "Accounts and hosts");
-  await page.locator(Git.ACCOUNT).getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
-  const section = page.getByRole("dialog", { name: "Sign in to GitHub" }).locator(".nol-git-github-setting");
-  await section.getByRole("button", { name: "Sign in to GitHub", exact: true }).click({ timeout: 30_000 });
-  await expect(section.locator(".nol-git-github-code")).toHaveText(Git.CODE, { timeout: 30_000 });
-  writeFileSync(`${log}.approved`, "");
-  await expect(section.getByRole("heading", { name: "Octo E2E", exact: true })).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press("Escape");
+  const page = await Git.signInAsync(app, scene);
   await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
 
   await app.sendAsync(Git.ASK);
@@ -97,5 +106,25 @@ test("the git page's shots: a reply's pull request chip, then a run's, a commit'
     await expect(card).toContainText("Fix the greeting");
   };
   await DocsShot.takeAsync(page, "git-branch-card", null, showBranchAsync);
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("the git page's shot of a failed check's page: the run's jobs, the failed job's steps and the failed step's log at its error", async ({ app }) => {
+  const page = await Git.signInAsync(app, new DocsScene());
+  const repository = GitRepository.create(app.work);
+  repository.git("remote", "add", "origin", Git.REMOTE);
+  repository.git("switch", "--quiet", "--create", "fix-greeting");
+  app.run(["teamrun", "new-chat", app.openFolder(repository.folder), "--title", Git.TITLE, "--json"]);
+  await ChatDocks.showChatAsync(page, Git.TITLE);
+  await TeamRunApp.showTabAsync(page, "Git");
+
+  await page.locator("nol-git-github-host-row .check.failed").getByRole("button", { name: Git.FAILED_CHECK, exact: true }).click({ timeout: 60_000 });
+  const run = page.locator("nol-git-github-run").filter({ visible: true });
+  await expect(run.locator(".job.on .name")).toHaveText(Git.FAILED_CHECK, { timeout: 60_000 });
+  await expect(run.locator("nol-git-github-run-log")).toContainText("Process completed with exit code 1.", { timeout: 60_000 });
+  await ChatDocks.collapseDockAsync(page, "Left");
+  await ChatDocks.collapseDockAsync(page, "Right");
+  await page.mouse.move(0, 0);
+  await DocsShot.takeAsync(page, "git-check-log", run);
   expect(app.unexpectedFailures).toEqual([]);
 });

@@ -92,6 +92,7 @@ export class WakeTurns {
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
+  private readonly taskOwnersOf: IEngineCallbacks["taskOwnersOf"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -140,6 +141,7 @@ export class WakeTurns {
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
+    this.taskOwnersOf = callbacks.taskOwnersOf;
     this.sharedOfAsync = callbacks.sharedOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -193,7 +195,8 @@ export class WakeTurns {
       ...Object.isNull(wake.taskId) ? {} : { [ProtocolResources.taskIdField]: wake.taskId },
       ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
       ...wake.isSubAgent ? { [ProtocolResources.kindField]: ProtocolResources.wakeSubAgentTask } : {},
-      ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description }
+      ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description },
+      ...ChatWakes.startedByOf(source.id, Object.isNull(reminder) ? this.taskOwnersOf(source.chatId, wake.endedTaskIds) : [reminder.setByMessageId])
     };
     const text = wake.compaction ? Resources.idleCompactionNote : !Object.isNull(reminder) ? Resources.reminderNote
       : Resources.formatWakeNote(wake.description, wake.command, wake.isSubAgent);
@@ -327,7 +330,7 @@ export class WakeTurns {
     wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,
       item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
-    this.state.replyRuns.set(item, run);
+    this.state.beginReply(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])
       resume();
     try {
@@ -363,7 +366,8 @@ export class WakeTurns {
             ChatWakeState.Waiting, null, step.hop, new Date().toISOString());
           await this.wakes.addAsync(kept, transaction);
           await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, Resources.formatStoppedTaskWake(name, taskId, edits, ending), step.hop, step.turns,
-            ChatWakes.taskViewOf(isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null)), transaction);
+            { ...ChatWakes.taskViewOf(isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, name, ending, null),
+              ...ChatWakes.startedByOf(source.id, this.taskOwnersOf(source.chatId, [taskId])) }), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);

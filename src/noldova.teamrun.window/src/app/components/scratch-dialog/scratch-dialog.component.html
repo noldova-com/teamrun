@@ -25,33 +25,35 @@ LICENSE file in the root directory of this source tree.
       @if (rows().length === 0) {
         <p class="nol-teamrun-scratch-empty">{{ resources.scratchEmpty }}</p>
       } @else {
-        <div class="nol-teamrun-scratch-list" role="group" [attr.aria-label]="contents().title">
-          <div class="nol-teamrun-scratch-row nol-teamrun-scratch-head">
-            <nol-checkbox class="nol-teamrun-scratch-all" [checked]="chosen().length === rows().length" [disabled]="isBusy()" [label]="resources.scratchChooseAllLabel"
-              (checkedChange)="pickAll($event)" />
-            <span class="nol-teamrun-scratch-summary">{{ summary() }}</span>
-            <span class="nol-teamrun-scratch-size">{{ resources.scratchSizeColumn }}</span>
-            <span class="nol-teamrun-scratch-changed">{{ resources.scratchChangedColumn }}</span>
-          </div>
-          @for (row of shown(); track row.name) {
-            <div #item class="nol-teamrun-scratch-row nol-teamrun-scratch-item" (mousedown)="hold($event)" (click)="press(item, $event)">
-              <nol-checkbox [checked]="isPicked(row)" [disabled]="isBusy()" [label]="row.label" (checkedChange)="pick(row, $event)" />
-              <span class="nol-teamrun-scratch-name">
-                <span class="nol-teamrun-scratch-icon"><nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" /></span>
-                <span class="nol-teamrun-scratch-text">
-                  <span class="nol-teamrun-scratch-label" [nolTooltip]="row.label" [nolTooltipTruncated]="true">{{ row.label }}</span>
-                  @if (row.shortcut; as shortcut) {
-                    <span class="nol-teamrun-scratch-line nol-teamrun-scratch-shortcut" [nolTooltip]="row.place">{{ shortcut }}</span>
-                  }
-                  @if (refused().has(row.name)) {
-                    <span class="nol-teamrun-scratch-line nol-teamrun-scratch-refused">{{ resources.scratchItemRefused }}</span>
-                  }
-                </span>
-              </span>
-              <span class="nol-teamrun-scratch-size" [class.nol-teamrun-scratch-muted]="row.isLink || row.size === null">{{ sizeOf(row) }}</span>
-              <span class="nol-teamrun-scratch-changed">{{ changeOf(row) }}</span>
+        <div class="nol-teamrun-scratch-frame">
+          <div class="nol-teamrun-scratch-list" role="group" [attr.aria-label]="contents().title">
+            <div class="nol-teamrun-scratch-row nol-teamrun-scratch-head">
+              <nol-checkbox class="nol-teamrun-scratch-all" [checked]="chosen().length === rows().length" [disabled]="isBusy()" [label]="resources.scratchChooseAllLabel"
+                (checkedChange)="pickAll($event)" />
+              <span class="nol-teamrun-scratch-summary">{{ summary() }}</span>
+              <span class="nol-teamrun-scratch-size">{{ resources.scratchSizeColumn }}</span>
+              <span class="nol-teamrun-scratch-changed">{{ resources.scratchChangedColumn }}</span>
             </div>
-          }
+            @for (row of shown(); track row.name) {
+              <div #item class="nol-teamrun-scratch-row nol-teamrun-scratch-item" (mousedown)="hold($event)" (click)="press(item, $event)">
+                <nol-checkbox [checked]="isPicked(row)" [disabled]="isBusy()" [label]="row.label" (checkedChange)="pick(row, $event)" />
+                <span class="nol-teamrun-scratch-name">
+                  <span class="nol-teamrun-scratch-icon"><nol-file-badge [fileName]="row.name" [isFolder]="row.isFolder" /></span>
+                  <span class="nol-teamrun-scratch-text">
+                    <span class="nol-teamrun-scratch-label" [nolTooltip]="row.label" [nolTooltipTruncated]="true">{{ row.label }}</span>
+                    @if (row.shortcut; as shortcut) {
+                      <span class="nol-teamrun-scratch-line nol-teamrun-scratch-shortcut" [nolTooltip]="row.place">{{ shortcut }}</span>
+                    }
+                    @if (refused().has(row.name)) {
+                      <span class="nol-teamrun-scratch-line nol-teamrun-scratch-refused">{{ resources.scratchItemRefused }}</span>
+                    }
+                  </span>
+                </span>
+                <span class="nol-teamrun-scratch-size" [class.nol-teamrun-scratch-muted]="row.isLink || row.size === null">{{ sizeOf(row) }}</span>
+                <span class="nol-teamrun-scratch-changed">{{ changeOf(row) }}</span>
+              </div>
+            }
+          </div>
         </div>
         @if (rows().length > shown().length) {
           <button type="button" nol-button class="nol-teamrun-scratch-more" [variant]="text" (click)="showMore()">{{ resources.formatShowMore(rows().length - shown().length) }}</button>

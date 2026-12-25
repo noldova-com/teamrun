@@ -128,7 +128,7 @@
 }
 
 .nol-teamrun-shared-mcp-row {
-  grid-template-columns: 0.5rem minmax(9rem, 1fr) minmax(11rem, 1.2fr) var(--nol-icon);
+  grid-template-columns: 0.5rem minmax(0, 1fr) minmax(min(11rem, 55%), 1.2fr) var(--nol-icon);
   cursor: pointer;
 }
 
@@ -202,7 +202,7 @@
 }
 
 .nol-teamrun-own-mcp-row {
-  grid-template-columns: minmax(8rem, 0.8fr) minmax(12rem, 1.4fr) var(--nol-switch-width);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) var(--nol-switch-width);
   padding-block: max(var(--nol-space-2), (3.25rem - 1lh) / 2);
 }
 
@@ -231,6 +231,10 @@
 .nol-teamrun-mcp-row-note > .nol-teamrun-mcp-note {
   flex: auto;
   min-width: 0;
+}
+
+.nol-teamrun-mcp-row-note > .nol-teamrun-retry-shared {
+  margin-block: calc((var(--nol-line-panel) - var(--nol-button-height)) / 2);
 }
 
 .nol-teamrun-mcp-link {

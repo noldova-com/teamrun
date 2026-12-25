@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
@@ -13,22 +14,30 @@ import { Resources } from "../../resources.js";
 export class ChatRewindScope {
   public readonly wholeFolderReason: string | null;
   public readonly replies: number | null;
+  public readonly noRestoreReason: string | null;
+  public readonly keepsSession: boolean | null;
 
-  public constructor(wholeFolderReason: string | null, replies: number | null = null) {
+  public constructor(wholeFolderReason: string | null, replies: number | null = null, noRestoreReason: string | null = null, keepsSession: boolean | null = null) {
     this.wholeFolderReason = wholeFolderReason;
     this.replies = replies;
+    this.noRestoreReason = noRestoreReason;
+    this.keepsSession = keepsSession;
   }
 
   public static fromJson(value: unknown, path?: string): ChatRewindScope {
     const reader = JsonReader.fromValue(value, path);
     return new ChatRewindScope(reader.readNullableString(Resources.wholeFolderReasonField),
-      reader.hasField(Resources.repliesField) ? reader.readNullableInteger(Resources.repliesField) : null);
+      reader.hasField(Resources.repliesField) ? reader.readNullableInteger(Resources.repliesField) : null,
+      reader.hasField(Resources.noRestoreReasonField) ? reader.readNullableString(Resources.noRestoreReasonField) : null,
+      Object.isNullOrUndefined(reader.toJson()[Resources.keepsSessionField]) ? null : reader.readBoolean(Resources.keepsSessionField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.wholeFolderReasonField]: this.wholeFolderReason,
-      [Resources.repliesField]: this.replies
+      [Resources.repliesField]: this.replies,
+      [Resources.noRestoreReasonField]: this.noRestoreReason,
+      [Resources.keepsSessionField]: this.keepsSession
     };
   }
 }

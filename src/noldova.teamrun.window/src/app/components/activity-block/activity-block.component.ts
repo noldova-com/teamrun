@@ -182,6 +182,8 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   protected readonly sentRows: Signal<ReadonlyMap<string, SentRow>> = computed(() =>
     new Map(this.formatter.sentOf(this.message(), this.entries()).map(t => [String(t.sequence),
       new SentRow(Resources.formatSentNames(t.recipientsIn(this.teammates())), WorkLines.firstWords(t.text), t.text, this.rowBody().isWholeMessage(t.text))] as const)));
+  public readonly endsInClosedCall: Signal<boolean> = computed(() => !this.bodyOnly()
+    && this.rows().slice(-1).some(t => !Object.isNull(t.call) && (this.partial() || !this.opensBody(t.call, t) || !t.views.isExpanded(t.call))));
   private readonly openedCalls: WritableSignal<ReadonlySet<number>> = signal(new Set());
   private readonly cutRows: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   private readonly cutTitles: WritableSignal<ReadonlySet<string>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });

@@ -753,6 +753,8 @@ export class RequestDispatcher {
         return (await this.engine.moveCommandAsync(CommandMoveParams.fromJson(payload))).toJson();
       case MethodName.MessageCancel:
         return (await this.engine.cancelAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.MessageSteer:
+        return (await this.engine.steerWaitingAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel: {

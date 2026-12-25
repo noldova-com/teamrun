@@ -40,6 +40,7 @@ export interface IEngineCallbacks {
   findGroup(chatId: string): ReplyWork[] | null;
   findOpenReplyAsync(chatId: string): Promise<Message | null>;
   followUrgent(chatId: string): void;
+  steerableIn(chatId: string): readonly string[];
   requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
   stopForSendAsync(chatId: string, group: readonly ReplyWork[]): Promise<void>;
   isIdleAsync(chatId: string, held?: boolean): Promise<boolean>;
@@ -74,6 +75,7 @@ export interface IEngineCallbacks {
   createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message?: Message, handed?: RequestedSettings): ReplyRun;
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
+  taskOwnersOf(chatId: string, taskIds: readonly string[]): readonly string[];
   resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
   restrictionEpochOf(chatId: string): number;
 }

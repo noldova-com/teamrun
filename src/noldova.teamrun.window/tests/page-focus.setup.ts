@@ -6,4 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-beforeEach(() => window.focus());
+import { userEvent } from "vitest/browser";
+
+beforeEach(async () => {
+  window.focus();
+  await userEvent.keyboard("{Shift}");
+});

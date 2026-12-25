@@ -136,6 +136,17 @@ export class WaitingMessageTests {
   }
 
   @TestMethod
+  public namesTheWaitingRepliesWhoseMessageCanGoInAndKeepsThemInALaterPart(): void {
+    const payload = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", [], false, [], false, ["reply-1", "reply-2"]).toJson());
+
+    Assert.areEqual("reply-1,reply-2", payload.after(null).steerableReplyIds.join(","));
+    Assert.isFalse(Object.hasOwn(new WaitingMessagesPayload("chat-1", []).toJson(), "steerableReplyIds"));
+    Assert.areEqual(0, WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [] }).steerableReplyIds.length);
+    Assert.areEqual("$.steerableReplyIds.0", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [], steerableReplyIds: [1] }),
+      JsonException).path);
+  }
+
+  @TestMethod
   public saysOnlyWhileAMessageThatLeftTheQueueWaitsLongThatItSends(): void {
     const sending = new WaitingMessagesPayload("chat-1", [], false, [], true);
 

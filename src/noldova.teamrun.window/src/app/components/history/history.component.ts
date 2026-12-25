@@ -226,22 +226,7 @@ export class HistoryComponent implements IRowReveal {
       rows.shape();
       untracked(() => this.holdReader(rows));
     });
-    effect(() => {
-      const rows = this.rows();
-      if (Object.isNull(rows))
-        return;
-      rows.shape();
-      untracked(() => this.keepRequestFocus(rows));
-    });
     RequestReads.follow(this.store, () => this.waitingNotes());
-    effect(() => {
-      const rows = this.rows();
-      const folds = this.nameFolds();
-      if (Object.isNull(rows) || Object.isNull(folds))
-        return;
-      rows.source.revision();
-      untracked(() => this.keepLineFocus(rows, folds));
-    });
     effect(() => {
       if (this.list()?.isSettled() === true)
         this.isOpening.set(false);
@@ -305,8 +290,18 @@ export class HistoryComponent implements IRowReveal {
     this.groupActivity.isFocusVisible.set(target instanceof Element && target.matches(Resources.focusVisibleSelector));
   }
 
+  protected leaveFocus(event: FocusEvent, rows: SourceRows): void {
+    this.approachFocus(event.relatedTarget);
+    this.keepRequestFocus(event.target, rows);
+    this.keepLineFocus(event.target, rows);
+  }
+
   private messageIdAt(target: EventTarget | null): string | null {
-    return target instanceof Element ? target.closest(Resources.messageIdSelector)?.getAttribute(Resources.messageIdAttribute) ?? null : null;
+    return HistoryComponent.partAt(target, Resources.messageIdSelector)?.getAttribute(Resources.messageIdAttribute) ?? null;
+  }
+
+  private static partAt(target: EventTarget | null, selector: string): Element | null {
+    return target instanceof Element ? target.closest(selector) : null;
   }
 
   protected placeOf(item: Message, rows: SourceRows, previousEnd: string | null): readonly string[] {
@@ -544,8 +539,8 @@ export class HistoryComponent implements IRowReveal {
     }
   }
 
-  private keepLineFocus(rows: SourceRows, folds: NameFolds): void {
-    const button = this.host.querySelector<HTMLElement>(Resources.focusedLineSelector);
+  private keepLineFocus(left: EventTarget | null, rows: SourceRows): void {
+    const button = HistoryComponent.partAt(left, Resources.lineButtonSelector);
     if (Object.isNull(button))
       return;
     const index = Number(button.closest(Resources.listRowSelector)?.getAttribute(Resources.listRowAttribute));
@@ -553,7 +548,7 @@ export class HistoryComponent implements IRowReveal {
     afterNextRender(() => {
       if (Object.isNull(message) || button.isConnected || !this.isFocusLost())
         return;
-      const buttons = [folds.closedNameOver(message), rows.work.runOf(message)?.host].filter(t => !Object.isNullOrUndefined(t))
+      const buttons = [this.nameFolds()?.closedNameOver(message), rows.work.runOf(message)?.host].filter(t => !Object.isNullOrUndefined(t))
         .map(t => this.host.querySelector<HTMLElement>(Resources.formatGroupButtonSelector(t.sequence)));
       const next = [...this.host.querySelectorAll<HTMLElement>(Resources.listArticleSelector)]
         .find(t => Number(t.parentElement?.getAttribute(Resources.listRowAttribute)) > index);
@@ -561,9 +556,8 @@ export class HistoryComponent implements IRowReveal {
     }, { injector: this.injector });
   }
 
-  private keepRequestFocus(rows: SourceRows): void {
-    const line = this.host.querySelector(Resources.focusedRequestLineSelector);
-    const id = line?.getAttribute(Resources.waitingNoteAttribute) ?? null;
+  private keepRequestFocus(left: EventTarget | null, rows: SourceRows): void {
+    const id = HistoryComponent.partAt(left, Resources.requestLineSelector)?.getAttribute(Resources.waitingNoteAttribute) ?? null;
     const note = Object.isNull(id) ? null : rows.source.find(id);
     const run = Object.isNull(note) ? null : rows.work.runOf(note);
     if (Object.isNull(run) || Object.isNull(note))

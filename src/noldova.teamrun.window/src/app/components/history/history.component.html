@@ -21,7 +21,7 @@ LICENSE file in the root directory of this source tree.
     [readAhead]="resources.historyReadAhead"
     (positionChange)="remember($event)" (jumped)="jumpToLatest($event)"
     (pointerover)="approachPointer($event.target)" (pointerleave)="approachPointer(null)"
-    (focusin)="approachFocus($event.target)" (focusout)="approachFocus($event.relatedTarget)">
+    (focusin)="approachFocus($event.target)" (focusout)="leaveFocus($event, rows)">
     <ng-template [nolVirtualRow]="source" [nolVirtualRowHidden]="isRowHidden" [nolVirtualRowLight]="lightRowOf" [nolVirtualRowCopied]="copiedRowOf" let-item let-labelId="labelId" let-previousEnd="previousEnd">
       @if (rows.workLineOf(item); as run) {
         <nol-teamrun-work-line [run]="run" [headerGroups]="headerGroups()" [lines]="rows.work" [rows]="rows" [labelId]="labelId" [flashedEntry]="flashedEntryOf(run)" [flashStart]="flashStart()" (flashReady)="startFlash()" [class.in-run]="headerGroups()?.spans(run) === true"

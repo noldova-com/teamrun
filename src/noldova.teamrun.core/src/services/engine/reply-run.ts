@@ -198,6 +198,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private yielded: boolean = false;
   private gated: ModeGateItem | null = null;
   private leftPlan: boolean = false;
+  private levelChanged: (() => void) | null = null;
   private leaveGrant: number;
   private returnedToPlan: boolean = false;
   private readonly helpersLeftPlan: Set<string> = new Set();
@@ -565,10 +566,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanReturned(): void {
     this.returnedToPlan = true;
     this.leftPlan = false;
+    this.levelChanged?.();
   }
 
   public onWorkingMode(mode: string): void {
     this.ceiling.noteMode(mode, this.leaveGrant);
+    this.levelChanged?.();
   }
 
   public onPlanLeft(helper: string | null = null): void {
@@ -576,6 +579,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.leftPlan = true;
     else
       this.helpersLeftPlan.add(helper);
+    this.levelChanged?.();
+  }
+
+  public watchLevel(changed: () => void): void {
+    this.levelChanged = changed;
   }
 
   public trackHelper(helper: ITrackedSubAgent): void {
@@ -862,6 +870,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public onPlanLeftAsync(mode: string): Promise<void> {
     this.ceiling.leavePlan(mode, this.leaveGrant);
+    this.levelChanged?.();
     return Promise.resolve();
   }
 

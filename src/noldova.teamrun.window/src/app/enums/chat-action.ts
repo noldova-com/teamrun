@@ -29,6 +29,7 @@ export enum ChatAction {
   DiscardDraft = "DiscardDraft",
   StopReply = "StopReply",
   StopReplies = "StopReplies",
+  SteerMessage = "SteerMessage",
   Answer = "Answer",
   ApprovePlan = "ApprovePlan",
   MoveCommand = "MoveCommand",

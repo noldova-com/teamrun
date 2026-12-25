@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod, Timeout } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { type MessageSendResult, MessageStatus, UrgentDelivery } from "@noldova/teamrun.protocol";
 
 import { GateStep } from "../fixtures/gate-step.fixture.js";
+import { GrokTestHost } from "../fixtures/grok-test-host.fixture.js";
 import { MessageStateStep } from "../fixtures/message-state-step.fixture.js";
+import { PiTestHost } from "../fixtures/pi-test-host.fixture.js";
 import { SteeredClaude } from "../fixtures/steered-claude.fixture.js";
 import { SteeredTool } from "../fixtures/steered-tool.fixture.js";
 import { UrgentChats } from "../fixtures/urgent-chats.fixture.js";
@@ -21,14 +23,16 @@ import { WaitForInputStep } from "../fixtures/wait-for-input-step.fixture.js";
 export class UrgentMessagesTests {
   @TestMethod
   @Timeout(120_000)
-  public async goIntoARunningCodexReplyOnceAndWakeTheirSenderOnce(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async goIntoARunningCodexReplyOnceAndWakeTheirSenderOnce(isUrgent: boolean): Promise<void> {
     await using chats = await UrgentChats.createAsync(null);
     await chats.startAsync();
 
-    const sent = await chats.sendUrgentAsync("Stop the build");
+    const sent = await (isUrgent ? chats.sendUrgentAsync("Stop the build") : chats.sendSteeredAsync("Stop the build"));
     await chats.endAsync();
 
-    Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
+    Assert.areEqual(isUrgent ? UrgentDelivery.Handing : null, sent.urgentDelivery);
     await UrgentMessagesTests.assertReadAsync(chats);
     UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", await chats.codexInputsAsync());
   }
@@ -64,7 +68,9 @@ export class UrgentMessagesTests {
 
   @TestMethod
   @Timeout(120_000)
-  public async goIntoARunningClaudeReplyOnceAsATeammatesAndWakeTheirSenderOnce(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async goIntoARunningClaudeReplyOnceAsATeammatesAndWakeTheirSenderOnce(isUrgent: boolean): Promise<void> {
     await using claude = new SteeredClaude([
       ...SteeredClaude.begin(),
       ...SteeredClaude.uses([new SteeredTool("tu-1", "Bash")]),
@@ -78,10 +84,10 @@ export class UrgentMessagesTests {
     await using chats = await UrgentChats.createAsync(claude.adapter);
     await chats.startAsync();
 
-    const sent = await chats.sendUrgentAsync("Stop the build");
+    const sent = await (isUrgent ? chats.sendUrgentAsync("Stop the build") : chats.sendSteeredAsync("Stop the build"));
     await chats.endAsync();
 
-    Assert.areEqual(UrgentDelivery.Handing, sent.urgentDelivery);
+    Assert.areEqual(isUrgent ? UrgentDelivery.Handing : null, sent.urgentDelivery);
     await UrgentMessagesTests.assertReadAsync(chats);
     Assert.areEqual("none,next", claude.priorities());
     Assert.isTrue(Object.isUndefined(claude.query.inputs[1]?.origin));
@@ -115,6 +121,34 @@ export class UrgentMessagesTests {
     Assert.areEqual(UrgentDelivery.Waiting, sent.urgentDelivery);
     await UrgentMessagesTests.assertAnsweredAsync(chats);
     UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(claude.query.inputs));
+  }
+
+  @TestMethod
+  @Timeout(120_000)
+  public async goIntoARunningGrokReplyOnceWhenThePersonSteersThem(): Promise<void> {
+    await using host = new GrokTestHost();
+    await using chats = await UrgentChats.createAsync(host.createAdapter(), false, "cancel");
+    await chats.startAsync();
+
+    const sent = await chats.sendSteeredAsync("Stop the build");
+    await chats.endAsync();
+
+    await UrgentMessagesTests.assertReadAsync(chats);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", (await chats.codexInputsAsync()).split(",\"content\":")[0] ?? "");
+  }
+
+  @TestMethod
+  @Timeout(120_000)
+  public async goIntoARunningPiReplyOnceWhenThePersonSteersThem(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold-working" });
+    await using chats = await UrgentChats.createAsync(host.createAdapter());
+    await chats.startAsync();
+
+    const sent = await chats.sendSteeredAsync("Stop the build");
+    await chats.endAsync();
+
+    await UrgentMessagesTests.assertReadAsync(chats);
+    UrgentMessagesTests.assertGivenOnce(chats, sent, "Stop the build", JSON.stringify(host.commands("steer").map(t => t["message"])));
   }
 
   private static assertGivenOnce(chats: UrgentChats, sent: MessageSendResult, text: string, inputs: string): void {

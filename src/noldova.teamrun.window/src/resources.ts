@@ -41,6 +41,8 @@ export class Resources {
   public static readonly removeFromQueueLabel: string = "Remove from queue";
   public static readonly workRunning: string = "Running";
   public static readonly workWaits: string = " · waiting";
+  public static readonly workSteers: string = " · steering";
+  public static readonly steeringNote: string = "Goes in as soon as the running reply can take it";
   public static readonly waitingNamesShown: number = 2;
   public static readonly workEmptyReply: string = "Empty reply";
   public static readonly foldersField: string = "folders";
@@ -401,7 +403,7 @@ export class Resources {
   public static readonly listRowAttribute: string = "data-nol-row";
   public static readonly listRowSelector: string = "[data-nol-row]";
   public static readonly listArticleSelector: string = "[data-nol-row] > [role='article']";
-  public static readonly focusedLineSelector: string = "nol-teamrun-work-line .work-open:focus";
+  public static readonly lineButtonSelector: string = "nol-teamrun-work-line .work-open";
   public static readonly lostFocusSelector: string = ".nol-virtual-list-viewport, [role='article']";
   public static readonly messageIdAttribute: string = "data-message-id";
   public static readonly messageIdSelector: string = "[data-message-id]";
@@ -807,11 +809,14 @@ export class Resources {
   };
   public static readonly rewindTitle: string = "Rewind the chat";
   public static readonly rewoundWithoutFilesTitle: string = "Rewound the chat, but not its files";
-  public static readonly rewindWithinSessionAction: string = "rewind within its session";
-  public static readonly rewindRemovedText: string = "This message and everything after it will be removed.";
-  public static readonly rewindKeptText: string =
-    "The next reply keeps the provider session when it can; otherwise it starts a fresh session that is told what was said before.";
-  public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (when a snapshot exists)";
+  public static readonly rewindRemovedText: string = "This removes this message and everything after it.";
+  public static readonly rewindKeepsSessionText: string = "The next reply still knows what was said before.";
+  public static readonly rewindFreshSessionText: string = "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
+  public static readonly restoreFilesLabel: string = "Also put the files back as they were before this message";
+  public static readonly restoringFilesLabel: string = "Restoring files…";
+  public static readonly rewindingLabel: string = "Rewinding…";
+  public static readonly rewindProgressDelay: number = 500;
+  public static readonly rewindProgressSecondsDelay: number = 3_000;
   public static readonly rewindConfirmLabel: string = "Rewind";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
@@ -934,6 +939,13 @@ export class Resources {
   public static readonly noConversationText: string = "Choose or create a chat.";
   public static readonly activitySlot: string = "activity";
   public static readonly liveStepSlot: string = "live-step";
+  public static readonly cardSlotKind: string = "card";
+  public static readonly imageSlotKind: string = "image";
+  public static readonly imagesSlotKind: string = "images";
+  public static readonly errorSlotKind: string = "error";
+  public static readonly stoppedSlotKind: string = "stopped";
+  public static readonly approvalsSlotKind: string = "approvals";
+  public static readonly steeredSlotKind: string = "steered";
   public static readonly foldedRowEnd: string = "folded";
   public static readonly lineRowEnd: string = "line";
   public static readonly nothingSlot: string = "nothing";
@@ -1572,7 +1584,7 @@ export class Resources {
   public static readonly answerLineFolder: string = "Folder";
   public static readonly answerLineRunSuffix: string = "-run";
   public static readonly waitingNoteAttribute: string = "data-nol-teamrun-note";
-  public static readonly focusedRequestLineSelector: string = `[${Resources.waitingNoteAttribute}]:focus-within`;
+  public static readonly requestLineSelector: string = `[${Resources.waitingNoteAttribute}]`;
   public static readonly answeredRunAttribute: string = "data-nol-teamrun-run";
   public static readonly answerLineFolderSuffix: string = "-folder";
   public static readonly answerLineOpenGlyph: IconName = "keyboard_arrow_down";
@@ -2170,6 +2182,7 @@ export class Resources {
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
     [ChatAction.ApprovePlan]: "Couldn't approve the plan",
+    [ChatAction.SteerMessage]: "Couldn't steer the message",
     [ChatAction.MoveCommand]: "Couldn't move the command to the background",
     [ChatAction.ShowInFolder]: "Couldn't show the file in its folder",
     [ChatAction.OpenAttachment]: "Couldn't open the attached file",
@@ -3411,14 +3424,6 @@ export class Resources {
     return `refused:${name}`;
   }
 
-  public static formatForkRefused(refusal: string): string {
-    return `${refusal} The next reply starts a fresh one that is told what was said before.`;
-  }
-
-  public static formatForkUnavailable(displayName: string): string {
-    return `${displayName} can't fork a session, so the next reply starts a fresh one that is told what was said before.`;
-  }
-
   public static formatShellRunUnknown(language: string): string {
     return `TeamRun doesn't know which shell runs a code block marked ${language}, so it didn't run.`;
   }
@@ -4529,7 +4534,7 @@ export class Resources {
   public static formatRewindRemoved(replies: number): string {
     if (replies === 0)
       return Resources.rewindRemovedText;
-    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+    return `This removes this message and everything after it, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
   }
 
   public static formatReplyCount(count: number): string {
@@ -5282,16 +5287,17 @@ export class Resources {
     return `Sign in to ${server}`;
   }
 
-  public static formatSharedMcpRow(server: string, state: string): string {
-    return `${server}, ${state}`;
+  public static formatSharedMcpRow(server: string, state: string, on: readonly string[], canUse: string | null): string {
+    return [server, state, ...on.length === 0 ? [] : [`on for ${on.join(Resources.sharedMcpNameSeparator)}`], ...Object.isNull(canUse) ? [] : [canUse]]
+      .join(Resources.sharedMcpNameSeparator);
   }
 
   public static formatSharedMcpUnset(variables: readonly string[]): string {
     return `${variables.join(Resources.sharedMcpNameSeparator)} not set`;
   }
 
-  public static formatSharedMcpCanCount(count: number): string {
-    return `+ ${count} can`;
+  public static formatSharedMcpCanUse(count: number, isOn: boolean): string {
+    return isOn ? `${count} more can use it` : `${count} ${count === 1 ? "provider" : "providers"} can use it`;
   }
 
   public static formatSharedMcpCantTake(count: number): string {

@@ -83,13 +83,13 @@ export class OtherChatsFeed {
     return this.add(MessageAuthor.User, [SampleData.detail(0, DetailKind.Text, text)], minute, null, new MessageSender(chatId, name.toLowerCase(), name));
   }
 
-  public fromWith(name: string, details: readonly MessageDetail[], minute: number): this {
-    return this.add(MessageAuthor.User, details, minute, null, new MessageSender("c2", name.toLowerCase(), name));
+  public fromWith(name: string, details: readonly MessageDetail[], minute: number, chatId: string = "c2"): this {
+    return this.add(MessageAuthor.User, details, minute, null, new MessageSender(chatId, name.toLowerCase(), name));
   }
 
-  public urgent(name: string, text: string, minute: number, into: string | null): this {
+  public urgent(name: string, text: string, minute: number, into: string | null, chatId: string = "c2"): this {
     const payload = Object.isNull(into) ? { urgent: true } : { urgent: true, steeredInto: into };
-    return this.fromWith(name, [new MessageDetail(0, DetailKind.Text, text, payload, OtherChatsFeed.at(minute))], minute);
+    return this.fromWith(name, [new MessageDetail(0, DetailKind.Text, text, payload, OtherChatsFeed.at(minute))], minute, chatId);
   }
 
   public count(): number {
@@ -335,6 +335,17 @@ export class OtherChatsFeed {
       status === MessageStatus.Pending ? null : at, endedAt, [], name.toLowerCase(), name, [], null, false, null, false, this.isChatStarted(origin));
     this.messages[sequence] = this.awaited.has(message.id) ? message.withAwaited() : message;
     return this;
+  }
+
+  public change(index: number, facts: JsonObject): this {
+    this.messages[index] = Message.fromJson({ ...this.messageAt(index).toJson(), ...facts });
+    return this;
+  }
+
+  public async changeMessageAsync(index: number, facts: JsonObject): Promise<void> {
+    this.change(index, facts);
+    this.context.emit(EventName.MessageUpdated, this.messageAt(index).toJson());
+    await this.view.settleAsync();
   }
 
   public async putAsync(sequence: number, origin: string, details: readonly MessageDetail[], status: MessageStatus, minute: number,

@@ -43,7 +43,7 @@ LICENSE file in the root directory of this source tree.
     <nol-panel-card class="nol-teamrun-mcp-list nol-teamrun-shared-mcp-list">
       @for (listing of shared() ?? []; track listing.server.id) {
         @let ready = isReady(listing);
-        @let canCount = canCountOf(listing);
+        @let canUse = canUseOf(listing);
         <button type="button" class="nol-teamrun-mcp-row nol-teamrun-shared-mcp-row" [attr.data-server]="listing.server.id" [class.nol-teamrun-mcp-row-chosen]="isChosen(listing)"
           [attr.aria-current]="isChosen(listing)" [attr.aria-controls]="resources.sharedMcpDetailsId" [attr.aria-label]="rowLabelOf(listing)" (click)="choose(listing)">
           <span class="nol-teamrun-status-dot" [class.nol-teamrun-status-dot-connected]="ready" [class.nol-teamrun-status-dot-warning]="!ready" aria-hidden="true"></span>
@@ -55,8 +55,8 @@ LICENSE file in the root directory of this source tree.
             @for (provider of onFor(listing); track provider.id) {
               <nol-chip [kind]="on">{{ groupName(provider) }}</nol-chip>
             }
-            @if (canCount > 0) {
-              <nol-chip class="nol-teamrun-shared-mcp-can" [kind]="key">{{ resources.formatSharedMcpCanCount(canCount) }}</nol-chip>
+            @if (canUse !== null) {
+              <nol-chip class="nol-teamrun-shared-mcp-can" [kind]="key">{{ canUse }}</nol-chip>
             }
           </span>
           <span class="nol-teamrun-mcp-chevron material-symbols-rounded" aria-hidden="true">{{ resources.collapsedIcon }}</span>
