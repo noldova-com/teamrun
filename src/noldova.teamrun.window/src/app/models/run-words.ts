@@ -24,9 +24,13 @@ export class RunWords {
 
   public of(message: Message, key: number, entries: readonly ActivityEntry[], teammates: readonly Teammate[]): string {
     const before = this.kept.get(key);
-    const words = before?.isOf(entries) === true ? before
-      : new KeptRunWords(entries, entries.some(t => !Object.isNull(SentMessage.of(t))) ? null : this.formatter.activitySummary(entries));
+    if (before?.isOf(entries) === true && before.names(message, teammates))
+      return before.text;
+    const hasSent = entries.some(t => !Object.isNull(SentMessage.of(t)));
+    const words = hasSent
+      ? new KeptRunWords(entries, this.formatter.activitySummary(entries, null, this.formatter.sentOf(message, entries), teammates), message, teammates)
+      : new KeptRunWords(entries, this.formatter.activitySummary(entries));
     this.kept.set(key, words);
-    return words.text ?? this.formatter.activitySummary(entries, null, this.formatter.sentOf(message, entries), teammates);
+    return words.text;
   }
 }

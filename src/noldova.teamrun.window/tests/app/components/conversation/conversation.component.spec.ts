@@ -499,8 +499,8 @@ describe("ConversationComponent", () => {
         await settle();
       };
       const openSteps = async (): Promise<void> => {
-        await Wait.until(() => expect(element().querySelector(".activity-toggle, .run-toggle, .step-live-toggle")).not.toBeNull());
-        for (const selector of [".activity-toggle[aria-expanded=false]", ".step-live-toggle[aria-expanded=false]", ".run-toggle[aria-expanded=false]", ".call-row[aria-expanded=true]"])
+        await Wait.until(() => expect(element().querySelector(".activity-toggle, .run-toggle")).not.toBeNull());
+        for (const selector of [".activity-toggle[aria-expanded=false]", ".run-toggle[aria-expanded=false]", ".call-row[aria-expanded=true]"])
           await pressIfShown(selector);
         await Wait.until(() => expect(element().querySelectorAll(".call-title").length).toBeGreaterThan(1));
         await settle();
@@ -600,7 +600,7 @@ describe("ConversationComponent", () => {
         const above = MessageGlyphs.capsMiddleOf(Required.of(waitingNames().at(0))) - MessageGlyphs.capsMiddleOf(lastOf(waiting.last));
         await showPersonWaiting();
         const withPerson = await placesAsync();
-        for (const toggle of element().querySelectorAll<HTMLElement>(":is(.activity-toggle, .step-live-toggle, .run-toggle)[aria-expanded=false]")) {
+        for (const toggle of element().querySelectorAll<HTMLElement>(":is(.activity-toggle, .run-toggle)[aria-expanded=false]")) {
           toggle.click();
           await settle();
         }

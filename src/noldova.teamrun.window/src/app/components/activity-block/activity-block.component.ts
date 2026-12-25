@@ -101,6 +101,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly streaming: InputSignal<boolean> = input(false);
   public readonly entering: InputSignal<boolean> = input(false);
+  public readonly named: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set());
   public readonly growing: InputSignal<boolean> = input(false);
   public readonly asking: InputSignal<boolean> = input(false);
   public readonly askers: InputSignal<ReadonlySet<string | null> | null> = input<ReadonlySet<string | null> | null>(null);
@@ -231,7 +232,7 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
     });
     effect(() => this.follow(this.entries(), this.streaming(), !this.motion.reduced()));
     effect(() => {
-      this.titleReveal.follow(this.titles(), this.initialTitles, this.streaming(), !this.motion.reduced());
+      this.titleReveal.follow(this.titles(), new Set([...this.initialTitles, ...this.named()]), this.streaming(), !this.motion.reduced());
       this.frame.update(t => t + 1);
     });
     effect(() => {
@@ -504,7 +505,8 @@ export class ActivityBlockComponent implements OnInit, ICopiedLine {
       this.texts.set(detail.sequence, text);
       let reveal = this.reveals.get(detail.sequence);
       if (Object.isUndefined(reveal)) {
-        reveal = new TextReveal(streaming && !this.initial.has(detail.sequence) ? 0 : text.count, () => this.frame.update(t => t + 1));
+        reveal = new TextReveal(streaming && !this.initial.has(detail.sequence) && !this.named().has(String(detail.sequence)) ? 0 : text.count,
+          () => this.frame.update(t => t + 1));
         this.reveals.set(detail.sequence, reveal);
       }
       reveal.follow(text.count, !streaming, motionAllowed && (streaming || this.wasStreaming || text === known));

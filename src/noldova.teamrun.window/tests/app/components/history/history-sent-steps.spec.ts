@@ -88,7 +88,7 @@ describe("HistoryComponent's steps that sent a message", () => {
       expect(calls()).not.toEqual([toTeammate]);
     });
 
-    it("counts a running send in the reply's steps, listed from the live line that stands for them, moves nothing above it, and keeps the line that says the teammate works", async () => {
+    it("counts a send above the live line once the next step runs, moves nothing above it, and keeps the line that says the teammate works", async () => {
       for (let minute = 0; minute < 8; minute++)
         feed.reply("A long answer. ".repeat(60), 0).own("Go.", 0);
       feed.put(17, "m16", [listed, call], running, 0);
@@ -107,24 +107,28 @@ describe("HistoryComponent's steps that sent a message", () => {
 
       const shown = isLastTextOnly ? 0 : 1;
 
-      expect([before, after, summary]).toEqual([[shown, 1], [shown, 1], isLastTextOnly ? `${Resources.formatWorkingFor("1s")} · 1 message to a teammate` : undefined]);
+      expect([before, after, summary]).toEqual([[shown, 1], [shown, 1],
+        isLastTextOnly ? `${Resources.formatWorkingFor("1s")} · 1 message to a teammate` : "Ran a command"]);
       expect(shifts).toEqual(parts.map(t => `${t.name} 0 px`));
       expect(feed.all(".activity-step")).toHaveLength(1);
       if (isLastTextOnly)
         return;
-      await feed.clickAsync(".step-live-toggle");
-      await Wait.until(() => expect(feed.shownTexts(summaries).at(-1)).toBe("Ran 2 commands, sent 1 message to a teammate"));
+      expect(feed.shownTexts(summaries).at(-1)).toBe("Ran 1 command, sent 1 message to a teammate");
+      await feed.clickAsync(".run-toggle");
+      await Wait.until(() => expect(calls()).toEqual(["Ran a command", toTeammate]));
     });
   });
 
-  it("keeps the title of a thought in a run opened from its live line once the send after it becomes its step to the teammate", async () => {
+  it("keeps the title of a thought in its open row once the send after it joins it as its step to the teammate", async () => {
     const thought = SampleData.detail(0, DetailKind.Reasoning, "First idea.\n\nSecond idea.");
     feed.set(Resources.showLastTextOnlySetting, false).put(1, "m0", [thought, call], running, 0);
     await feed.openAsync();
-    await Wait.until(() => expect([feed.all(".run-toggle"), feed.all(".step-live-toggle")].map(t => t.length)).toEqual([0, 1]));
-    await feed.clickAsync(".step-live-toggle");
-    await Wait.until(() => expect(calls()).toEqual(["First idea.", "Sending a message"]));
-    await feed.putAsync(1, "m0", [thought, ...sent], running, 0);
+    await Wait.until(() => expect([feed.shownTexts(".run-toggle .run-text"), feed.shownTexts(".activity-step-title")])
+      .toEqual([["First idea."], ["Sending a message"]]));
+    await feed.clickAsync(".run-toggle");
+    await feed.putAsync(1, "m0", [thought, ...sent,
+      new MessageDetail(4, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b4" }, SampleData.timestamp)],
+      running, 0);
 
     await Wait.until(() => expect([calls()[0], calls()[1]?.endsWith("Please check it."), calls().length]).toEqual(["First idea.", true, 2]));
     expect(feed.all(".run-toggle").map(t => t.getAttribute("aria-expanded"))).toEqual(["true"]);

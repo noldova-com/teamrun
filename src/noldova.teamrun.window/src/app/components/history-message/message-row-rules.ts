@@ -262,17 +262,25 @@ export abstract class MessageRowRules {
   protected readonly cutTitles: WritableSignal<ReadonlySet<number>> = signal(new Set(), { equal: (a, b) => [...a].join() === [...b].join() });
   protected readonly openTitles: Signal<readonly number[]> = computed(() => [...this.singleSteps()].flatMap(([key, single]) =>
     single.opensWhenCut && this.isShownOpen(key) ? [key] : []), { equal: (a, b) => a.join() === b.join() });
-  private readonly isLiveRunOpen: Signal<boolean> = computed(() => {
+  private readonly liveRunSteps: Signal<readonly ActivityEntry[]> = computed(() => {
+    const entries = this.segments().slice(-1).flatMap(t => t.entries);
+    const live = this.liveOwnStep();
+    const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
+      || this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
+    return isOnLine ? entries.filter(t => t.detail.sequence !== live.detail.sequence) : entries;
+  }, { equal: (a, b) => a.length === b.length && a.every((t, index) => t === b[index]) });
+  private readonly listsWholeLiveRun: Signal<boolean> = computed(() => {
     const last = this.segments().at(-1);
 
-    return last?.kind === SegmentKind.Activity && last.entries.length > 1 && this.state().isRunOpen(last.key, ChatDetails.openFailedSteps());
+    return last?.kind === SegmentKind.Activity && last.entries.length > 1 && this.liveRunSteps().length === last.entries.length
+      && this.state().isRunOpen(last.key, ChatDetails.openFailedSteps());
   });
   private readonly allowsLiveLine: Signal<boolean> = computed(() => {
     const running = this.runningMember();
     return !this.isInLine() && !Object.isNull(running) && this.active().some(t => t.id === running.id) && ChatDetails.liveStep();
   });
   private readonly hasLiveLine: Signal<boolean> = computed(() => this.allowsLiveLine()
-    && (this.isFolded() || !(this.runningMember() === this.message() && this.isLiveRunOpen())));
+    && (this.isFolded() || !(this.runningMember() === this.message() && this.listsWholeLiveRun())));
   private readonly runningEntries: Signal<readonly ActivityEntry[]> = computed(() => {
     const running = this.runningMember();
     if (Object.isNull(running) || running === this.message())
@@ -587,8 +595,8 @@ export abstract class MessageRowRules {
       return this.activitySegments().some(t => this.stepsIn(t).some(u => u.detail.sequence === sequence)
         && (!Object.isNull(this.singleStepIn(t.key)) || this.isRunOpen(t.key)));
     const live = this.liveCardMessage();
-    return this.formatter.segments(live).filter(t => t.entries.some(u => u.detail.sequence === sequence)).some(({ key, entries }) => entries.length > 1
-      ? this.liveControls().isRunOpen(key, ChatDetails.openFailedSteps()) : !entries.some(t => this.formatter.isStepRunning(live, t)));
+    return this.formatter.segments(live).filter(t => t.entries.some(u => u.detail.sequence === sequence && !this.formatter.isStepRunning(live, u)))
+      .some(({ key, entries }) => entries.length === 1 || this.liveControls().isRunOpen(key, ChatDetails.openFailedSteps()));
   });
   protected readonly liveControls: Signal<MessageControlState> = computed(() => {
     const message = this.liveCardMessage();
@@ -933,7 +941,7 @@ export abstract class MessageRowRules {
   }
 
   protected stepsIn(segment: ReplySegment): readonly ActivityEntry[] {
-    return this.isLiveRun(segment.key) && !this.isLiveRunOpen() ? this.entriesAboveLiveLine(segment) : segment.entries;
+    return this.isLiveRun(segment.key) ? this.liveRunSteps() : segment.entries;
   }
 
   protected runSummaryOf(segment: ReplySegment): string {
@@ -960,13 +968,6 @@ export abstract class MessageRowRules {
       .map(t => new SingleStep(sequence, Object.isNull(t.note) ? title : `${title}${Resources.workSeparator}${t.note}`, String.empty, t.status, Resources.formatStepEnding(t.status, t.error),
         kind === DetailKind.Reasoning ? !this.rowBody().isWholeThought(text, title) : FormatterService.hasBody(t), kind === DetailKind.Reasoning,
         this.formatter.isWrittenNote(entry.detail))));
-  }
-
-  protected entriesAboveLiveLine(segment: ReplySegment): readonly ActivityEntry[] {
-    const live = this.liveOwnStep();
-    const isOnLine = !Object.isNull(live) && (this.formatter.isStepRunning(this.message(), live)
-      || this.carriesLine() && !this.formatter.stepOf(live, this.rootPath()).isFailed);
-    return isOnLine && segment.entries.includes(live) ? [] : segment.entries;
   }
 
   protected isShownOpen(key: number): boolean {

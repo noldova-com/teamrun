@@ -1023,6 +1023,10 @@ span.sender-place {
   min-height: 0;
 }
 
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-guttered > :where(.nol-message-main) > .nol-message-several-parts[data-nol-ends="text"] > .nol-message-part-last-shown > nol-message-run {
+  min-height: 1cap;
+}
+
 :host(.nol-teamrun-column:not(.name-active, .waits-for-turn)) ::ng-deep nol-message.nol-message-guttered:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="line"]:not(.nol-message-several-parts):has(> :where(.nol-message-part) > .run-toggle, > :where(.nol-message-part) > .activity-label, > :where(.nol-message-part) > :where(.activity-line) > .activity-label) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])),
 :host(.nol-teamrun-column:is(.name-active, .waits-for-turn):not(.folds-line)) ::ng-deep nol-message.nol-message-guttered:not(.opens-live-step).shows-live-step:not(.nol-message-continuation) > :where(.nol-message-main) > .nol-message-content[data-nol-ends="line"]:not(.nol-message-several-parts) ~ .nol-message-footer:not(:has(> [nolMessageFooterStart], > .nol-message-footer-end > [data-nol-placement="End"])) {
   margin-top: calc(var(--nol-space-2) + var(--nol-space-half) - var(--nol-line-label) / 2 + 0.727 * (var(--nol-text-message) - var(--nol-text-label)));

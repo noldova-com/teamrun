@@ -166,11 +166,12 @@ describe("RequestOutOfSightComponent", () => {
     const last = requests.work(60);
     requests.feed.set(Resources.showLastTextOnlySetting, false);
     await requests.feed.openWithComposerAsync();
+    await requests.growAsync(last, 3);
     await requests.askLaterAsync(index, "npm test", 61);
     await requests.shownAsync(true);
     expect(requests.room()).toBe(0);
 
-    await requests.growAsync(last, 3);
+    await requests.growAsync(last, 4);
     expect(requests.room()).toBeGreaterThan(0);
     expect(requests.feed.view.fromEnd()).toBeLessThan(1);
   });
@@ -182,6 +183,7 @@ describe("RequestOutOfSightComponent", () => {
     const last = requests.work(60);
     requests.feed.set(Resources.showLastTextOnlySetting, false);
     await open();
+    await requests.growAsync(last, 3);
     const room = requests.room();
     expect(room).toBeGreaterThan(0);
 
@@ -192,10 +194,10 @@ describe("RequestOutOfSightComponent", () => {
     expect(places).toHaveLength(1);
     expect(requests.room()).toBe(room);
 
-    const grown = await requests.feed.view.paintedAsync(() => requests.growAsync(last, 3), lastRow);
+    const grown = await requests.feed.view.paintedAsync(() => requests.growAsync(last, 4), lastRow);
     expect(Math.max(...grown.places) - Math.min(...grown.places)).toBeLessThanOrEqual(1);
     expect(requests.room()).toBeLessThan(room);
-    for (let i = 4; i < 10; i++)
+    for (let i = 5; i < 11; i++)
       await requests.growAsync(last, i);
     expect(requests.room()).toBe(0);
     expect(requests.feed.view.fromEnd()).toBeLessThan(1);
