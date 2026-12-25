@@ -14,7 +14,7 @@ Chats open whole at once, a failed check shows its log inside TeamRun, and Rewin
 - **Chats open with everything in place.**
   A chat that other chats write to, or one with very long replies, showed a nearly empty view for a second or more.
   Now its whole view comes at once, also when it opens at the place where you left it.
-  Nothing moves right after a chat opens.
+  Its text stays in place right after it opens.
 - **See why a check failed.**
   In the Git view, choose a check of your branch's pull request on GitHub, and TeamRun shows the run's jobs, its steps and each step's log.
   The failed step is open, and its log stands at the error.
@@ -24,8 +24,9 @@ Chats open whole at once, a failed check shows its log inside TeamRun, and Rewin
   A file that can't go back to its place is kept in the folder "Files not put back", and a line above the message box takes you there.
 - **Steer a waiting message from another chat.**
   When a teammate's message waits for its turn, **Steer** gives it to the running reply right away, without stopping anything.
+  It works while Codex, Claude Code, Grok or Pi replies.
 - **Safer work with your apps.**
-  Nothing an agent does in a web page pastes, copies or cuts what you copied or selected.
+  Keys and clicks an agent sends to a web page never paste, copy or cut what you copied or selected.
   In terminals and code editors, an agent that controls an app clicks only with the left button.
   On-screen keyboards, and well-known clipboard managers and automation tools, can't be allowed any more.
 - **Waiting for the Keychain.**
