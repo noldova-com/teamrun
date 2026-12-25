@@ -191,6 +191,8 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly opening: OpeningParts = new OpeningParts(this.host, this.pacer, this.injector);
   protected readonly drawnBlocks: Signal<readonly MessageBlock[]> = computed(() => this.opening.drawnOf(this.blocks()));
+  private readonly pressedRun: WritableSignal<number | null> = signal(null);
+  private readonly pressedHeight: WritableSignal<number | null> = signal(null);
   private backupSearches: number = 0;
   private shownApprovals: readonly string[] = [];
   private focusedApprovalId: string | null = null;
@@ -766,11 +768,17 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
   protected toggleRun(key: number): void {
     const isOpen = !this.isRunOpen(key);
     const single = this.singleStepIn(key);
+    this.pressedRun.set(isOpen ? key : null);
+    this.pressedHeight.set(this.host.closest(Resources.listViewportSelector)?.clientHeight ?? null);
     this.state().chooseRun(key, isOpen ? RunChoice.Opened : RunChoice.Closed);
     if (!Object.isNull(single)) {
       this.state().expansion.noteOpening(single.sequence, isOpen);
       this.state().chooseStep(single.sequence, isOpen);
     }
+  }
+
+  protected openingHeightOf(key: number): number | null {
+    return this.pressedRun() === key ? this.pressedHeight() : null;
   }
 
   protected liveHeadlineOf(step: ActivityStep): string | null {

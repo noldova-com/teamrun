@@ -2753,6 +2753,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When the reader has already gone past the missing parts, the first part after them stays in its place while they come in.
   Each text gives the kit its own key, so a text on the page keeps its element while others come in before it.
   No group ends on a text that was hidden while the reply was closed, since the kit would join it with the shown text after the missing parts and then draw that one again.
+- **A line of many commands opens the same way.**
+  When a person presses the line, `ActivityBlockComponent` draws the rows that fill the view and adds the rest after each paint, at the pace both share (`OpeningPace`).
+  A line of up to 100 steps (`Resources.rowsDrawnAtOnce`) draws them all in one frame, since that frame is short enough.
+  The person's first scroll, key or press draws the rest at once, so nobody reaches a part that isn't there yet.
+  A copy takes every step's words from the reply's data, so it is whole while rows are still missing.
+  A jump to a step draws every row at once, and so does a chat that opens with the line already open.
 - An agent's plan is one `Plan` detail per reply, whose payload is a `ReplyPlan`: its steps in order, each with its text, its status (Pending, InProgress or Completed) and the text it shows while in progress when the provider gives one, and the provider's explanation when it gives one.
   Each provider reports the whole plan each time it changes, under the one item id `teamrun-plan`, so Core replaces the reply's plan detail in place rather than adding another, and the plan stays where it first showed.
   Codex's plan comes from `turn/plan/updated`, its explanation included; an ACP agent's from a `session/update` of kind `plan`, its entries' priority unused.

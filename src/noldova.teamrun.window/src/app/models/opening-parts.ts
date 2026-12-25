@@ -6,25 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, type Injector, signal, type WritableSignal } from "@angular/core";
+import { afterNextRender, type Injector } from "@angular/core";
 import { type MessageBlock, MessageSlot, MessageText } from "@noldova/ui.components.angular";
 
 import "@noldova/context.core";
 
 import { Resources } from "../../resources";
 import type { PaintPacerService } from "../services/paint-pacer.service";
+import { OpeningPace } from "./opening-pace";
 
 export class OpeningParts {
   private readonly row: HTMLElement;
-  private readonly pacer: PaintPacerService;
+  private readonly pace: OpeningPace;
   private readonly injector: Injector;
-  private readonly limit: WritableSignal<number> = signal(Number.POSITIVE_INFINITY);
   private shownSlots: ReadonlySet<string> = new Set();
-  private stopWaiting: () => void = () => undefined;
 
   public constructor(row: HTMLElement, pacer: PaintPacerService, injector: Injector) {
     this.row = row;
-    this.pacer = pacer;
+    this.pace = new OpeningPace(pacer);
     this.injector = injector;
   }
 
@@ -34,10 +33,9 @@ export class OpeningParts {
   }
 
   public begin(closed: readonly MessageBlock[], viewport: HTMLElement, blocks: () => readonly MessageBlock[], hold: (part: Element) => void): void {
-    this.stopWaiting();
     this.shownSlots = new Set(closed.flatMap(t => t instanceof MessageSlot ? [t.id] : []));
-    this.limit.set(Math.ceil(viewport.clientHeight / Resources.lowestPartHeight));
-    this.drawMore(viewport, blocks, hold);
+    this.pace.begin(viewport.clientHeight, () => blocks().length, () =>
+      this.partsAfter(blocks()).slice(0, 1).filter(t => t.getBoundingClientRect().top < viewport.getBoundingClientRect().bottom).forEach(hold));
     afterNextRender({
       read: () => {
         if (this.leavesRoomIn(viewport, blocks()))
@@ -47,19 +45,7 @@ export class OpeningParts {
   }
 
   public finish(): void {
-    this.stopWaiting();
-    this.limit.set(Number.POSITIVE_INFINITY);
-  }
-
-  private drawMore(viewport: HTMLElement, blocks: () => readonly MessageBlock[], hold: (part: Element) => void): void {
-    this.stopWaiting = this.pacer.afterPaint(() => {
-      this.partsAfter(blocks()).slice(0, 1).filter(t => t.getBoundingClientRect().top < viewport.getBoundingClientRect().bottom).forEach(hold);
-      this.limit.update(t => t + Resources.partsPerFrame);
-      if (this.limit() < blocks().length)
-        this.drawMore(viewport, blocks, hold);
-      else
-        this.finish();
-    });
+    this.pace.finish();
   }
 
   private leavesRoomIn(viewport: HTMLElement, blocks: readonly MessageBlock[]): boolean {
@@ -79,7 +65,7 @@ export class OpeningParts {
   }
 
   private firstOf(blocks: readonly MessageBlock[]): number {
-    const limit = this.limit();
+    const limit = this.pace.limit();
     return limit >= blocks.length ? blocks.length : blocks.slice(0, limit).findLastIndex(t => !OpeningParts.isHiddenClosed(t)) + 1;
   }
 
