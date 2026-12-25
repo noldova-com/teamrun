@@ -47,6 +47,10 @@ export class StatementTrap implements Disposable {
     return this.statements.filter(t => t.startsWith(start)).length;
   }
 
+  public static matches(statement: SqlQuery, start: string, words: readonly string[]): boolean {
+    return statement.text.startsWith(start) && (words.length === 0 || statement.parameters.some(t => typeof t === "string" && words.every(u => t.includes(u))));
+  }
+
   public [Symbol.dispose](): void {
     this.connection.executeAsync = this.connectionExecute;
     this.connection.queryAsync = this.connectionQuery;

@@ -3532,6 +3532,21 @@ export interface IChatEngine {
   cancelAsync(params: MessageIdParams): Promise<Message>;
 
   /**
+   * Gives a waiting message from another chat to the running reply of its teammate, as an urgent message goes in: nothing is stopped, the message shows
+   * inside that reply where it was read, and its own waiting reply never runs. Until the reply takes it, its text's payload holds
+   * `Resources.steeredField` of the protocol as true, also after a restart. The person's messages and earlier urgent or steered ones go in first. A reply
+   * that refuses it leaves it waiting for its turn, without the mark; one nobody knows to have read it fails with `Resources.urgentUncertain` and isn't
+   * sent again. A message already on its way is returned as it is.
+   * @param params The waiting reply's id.
+   * @returns The message the waiting reply answers, with its mark.
+   * @throws ServiceException named `ErrorCode.NotFound` when the reply does not exist, and `ErrorCode.Conflict` when it no longer waits, or when its
+   * message can't go in: `Resources.messageNotSteerable` when it is the person's or a wake's, is urgent, names several teammates, or no reply of its teammate
+   * runs that takes messages; `Resources.steerJoinedByHandOff` when a hand-off joined it; `Resources.steerOnlyAtReplyEnd` when that reply takes
+   * none before its end; and `Resources.steerNeedsPermission` when that reply may do more than the message's sender.
+   */
+  steerWaitingAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
    * Moves one command a running reply waits on to the background, through the provider's move for it: the reply carries on, the command
    * turns into a background task whose end wakes its teammate, and the reply notes "You moved the command to the background.".
    * @param params The reply and the sequence of its command detail.
@@ -8044,6 +8059,14 @@ export declare class Resources {
    * leaves the message out, since the provider already has it.
    */
   public static readonly steeredIntoField: string;
+  /** The message of a steer refused because the waiting message can't go into the running reply. */
+  public static readonly messageNotSteerable: string;
+  /** The message of a steer refused because a hand-off joined the waiting message's reply, which answers both. */
+  public static readonly steerJoinedByHandOff: string;
+  /** The message of a steer refused because the running reply takes no message before its end, as on an older Claude Code. */
+  public static readonly steerOnlyAtReplyEnd: string;
+  /** The message of a steer refused because the message's sender may do less than the running reply. */
+  public static readonly steerNeedsPermission: string;
   /** The note on a waiting reply that never ran, because a running reply read its urgent message. */
   public static readonly urgentReadNote: string;
   /** The error of an urgent message whose reading is unknown, which is never sent again. */
@@ -9382,6 +9405,11 @@ export declare class Resources {
    * Composes the note of a command moved to the background: "{by} moved the command to the background.", "You" for the person.
    */
   public static formatCommandMoved(by: string | null): string;
+
+  /**
+   * Composes the message for a reply that has started, ended or left the queue, so that its message can't be steered.
+   */
+  public static formatReplyNotWaiting(messageId: string): string;
 
   /**
    * Composes the message for a reply that isn't running.
@@ -17710,6 +17738,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onPlanLeft(helper?: string | null): void;
 
   /**
+   * Tells each change of `workLevel` as the turn leaves its plan, returns to it or works in another mode.
+   * @param changed Called after each change; it may be called when the level stayed the same.
+   */
+  public watchLevel(changed: () => void): void;
+
+  /**
    * Tells whether a turn that planned may now work: it left its plan mode, its tools no longer only read, the gate still allows its mode, and Plan
    * first wasn't turned on after its plan was approved.
    * @param helper The id of the helper whose turn it is, or `null` (the default) for the reply's own turn.
@@ -18343,6 +18377,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public steerWaitingAsync(params: MessageIdParams): Promise<Message>;
 
   /**
    * @inheritdoc
@@ -22583,12 +22622,33 @@ export declare class ReplyWork {
   public renumber(moved: MovedMessages): void;
 
   /**
+   * Takes the new details of the message it answers, as when the person steers it while it waits.
+   * @param details The message's details.
+   */
+  public markTrigger(details: readonly MessageDetail[]): void;
+
+  /**
    * Joins a hand-off from another teammate's reply before this reply starts, so that it answers both, and keeps the longer chain.
    * @param handOff The handing reply, with its mentions.
    * @param hop The hand-off's chain length: the handing reply's `hop` and one.
    * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
   public join(handOff: Message, hop: number, turns?: number): void;
+
+  /**
+   * Whether another teammate's reply that is being saved is about to join this one, so that its message can't go into a running reply any more.
+   */
+  public get expectsHandOff(): boolean;
+
+  /**
+   * Records that a reply that is being saved hands its work to this one, until `endHandOff`.
+   */
+  public expectHandOff(): void;
+
+  /**
+   * Ends one `expectHandOff`, once the hand-off has joined or its save failed.
+   */
+  public endHandOff(): void;
 
   /**
    * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in
