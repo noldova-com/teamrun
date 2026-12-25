@@ -42,7 +42,7 @@
     "parse5": "8.1.1"
   },
   "peerDependencies": {
-    "@noldova/checkpoints": "0.0.22",
+    "@noldova/checkpoints": "0.0.23",
     "@noldova/context.core": ">=0.0.20 <0.1.0",
     "@noldova/context.data": ">=0.0.19 <0.1.0",
     "@noldova/context.data.sql": ">=0.0.19 <0.1.0",
