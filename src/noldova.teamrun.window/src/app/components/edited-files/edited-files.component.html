@@ -20,7 +20,7 @@ LICENSE file in the root directory of this source tree.
     <ng-container [ngTemplateOutlet]="summary" />
     <span class="chevron material-symbols-rounded" aria-hidden="true">{{ isListOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
   </button>
-} @else {
+} @else if (hasHeader()) {
   <header class="header">
     <ng-container [ngTemplateOutlet]="summary" />
   </header>

@@ -460,12 +460,12 @@ export class ReplySustainTests {
     const deciding = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
     const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
-    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+    host.messages.findWindowTokensAsync = async (providerId, model) => {
       if (providerId === spare.id) {
         deciding.resolve();
         await gate.promise;
       }
-      return findWindowTokensAsync(providerId, model, transaction);
+      return findWindowTokensAsync(providerId, model);
     };
     const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
     await deciding.promise;
@@ -501,10 +501,10 @@ export class ReplySustainTests {
     const { work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
     const findWindowTokensAsync = host.messages.findWindowTokensAsync.bind(host.messages);
-    host.messages.findWindowTokensAsync = async (providerId, model, transaction) => {
+    host.messages.findWindowTokensAsync = async (providerId, model) => {
       if (providerId === spare.id)
         throw new Error("The window's tokens can't be read.");
-      return findWindowTokensAsync(providerId, model, transaction);
+      return findWindowTokensAsync(providerId, model);
     };
     const handle = await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
     await Assert.throwsAsync(() => host.engine.waitForIdle(), Error);

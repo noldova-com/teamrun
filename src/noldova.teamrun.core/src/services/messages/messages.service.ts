@@ -344,9 +344,9 @@ export class MessagesService implements IMessagesService {
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
   }
 
-  public async findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null> {
-    const [record] = await this.table.queryAsync(new MessageQuery(Resources.selectWindowTokens, [providerId, model], MessageReach.all), transaction);
-    return Object.isUndefined(record) ? null : record.readInteger(Resources.windowTokensColumn);
+  public async findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null> {
+    const [provider] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderKind, [providerId]));
+    return Object.isUndefined(provider) ? null : this.table.windows.findAsync(provider.readString(Resources.kindColumn), model);
   }
 
   public async findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null> {

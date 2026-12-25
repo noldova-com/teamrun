@@ -4,8 +4,8 @@
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.23", "terminal": "0.0.29" },
-  "optionalDependencies": { "browser": "0.0.22", "computer-use": "0.0.10", "git": "0.0.69", "git-github": "0.0.69" },
+  "dependencies": { "checkpoints": "0.0.25", "terminal": "0.0.29" },
+  "optionalDependencies": { "browser": "0.0.22", "computer-use": "0.0.10", "git": "0.0.70", "git-github": "0.0.70" },
   "noldovaDesktop": ">=0.0.77 <0.1.0",
   "contributes": {
     "methods": [
@@ -16,11 +16,12 @@
       "teamrun.providerListModels", "teamrun.providerModelCatalog", "teamrun.providerKindInstallationList", "teamrun.providerKindInstallationCheck", "teamrun.providerKindInstall",
       "teamrun.providerKindInstallCancel", "teamrun.providerToolList", "teamrun.providerList", "teamrun.providerCreate", "teamrun.providerUpdate", "teamrun.providerSetEnabled", "teamrun.providerCheck",
       "teamrun.providerSignIn", "teamrun.providerSignInCancel", "teamrun.providerSignInList", "teamrun.providerSignInCommand", "teamrun.acpAgentList", "teamrun.acpAgentIcon", "teamrun.acpAgentAdd", "teamrun.acpLocalCommandAdd", "teamrun.acpAgentRemove", "teamrun.providerSignOut", "teamrun.providerProfileDiscover", "teamrun.providerDelete", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.projectOpen", "teamrun.projectForget", "teamrun.projectCheckpointCount", "teamrun.projectsLayoutRead", "teamrun.projectsLayoutSave", "teamrun.composerDefaultRead", "teamrun.composerDefaultSave", "teamrun.chatList",
-      "teamrun.chatListEmpty", "teamrun.chatCreate", "teamrun.chatRename", "teamrun.chatTouch", "teamrun.chatResponderSet", "teamrun.chatMove", "teamrun.chatPlace", "teamrun.chatSessionReset", "teamrun.chatDelete", "teamrun.chatFolderCount", "teamrun.chatFolderAttach", "teamrun.chatFolderDetach", "teamrun.chatFolderAdd", "teamrun.chatFolderRemove", "teamrun.chatFolderCheck", "teamrun.chatRewind", "teamrun.chatRewindScope", "teamrun.chatScratchList", "teamrun.chatScratchRead", "teamrun.chatScratchMeasure", "teamrun.chatScratchClean", "teamrun.scratchRulesRead", "teamrun.scratchRulesSave", "teamrun.scratchRulesPlan", "teamrun.scratchRulesRun", "teamrun.unusedFilesRead", "teamrun.unusedFilesClean", "teamrun.unusedCheckpointsList", "teamrun.unusedCheckpointsDelete",
+      "teamrun.chatListEmpty", "teamrun.chatCreate", "teamrun.chatRename", "teamrun.chatTouch", "teamrun.chatResponderSet", "teamrun.chatMove", "teamrun.chatPlace", "teamrun.chatSessionReset", "teamrun.chatDelete", "teamrun.chatFolderCount", "teamrun.chatFolderAttach", "teamrun.chatFolderDetach", "teamrun.chatFolderAdd", "teamrun.chatFolderRemove", "teamrun.chatFolderCheck", "teamrun.chatRewind", "teamrun.chatRewindScope", "teamrun.chatScratchList", "teamrun.chatScratchRead", "teamrun.chatScratchMeasure", "teamrun.chatScratchClean", "teamrun.scratchRulesRead", "teamrun.scratchRulesSave", "teamrun.scratchRulesPlan", "teamrun.scratchRulesRun", "teamrun.unusedFilesRead", "teamrun.unusedFilesClean", "teamrun.unusedCheckpointsList", "teamrun.unusedCheckpointsDelete", "teamrun.unusedCheckpointsFinish",
       "teamrun.chatSearch", "teamrun.messageList", "teamrun.messageListOpen", "teamrun.messagePage", "teamrun.messageActivityPage",
       "teamrun.messageChangesPage", "teamrun.messagePlanPage", "teamrun.messageSubAgentsPage", "teamrun.messageSummary", "teamrun.messageDetails", "teamrun.messageSend", "teamrun.messageCancel", "teamrun.messageSteer", "teamrun.messageApprovePlan", "teamrun.messageCommandMove",
       "teamrun.chatCancel", "teamrun.runningRepliesStop", "teamrun.reminderList", "teamrun.reminderCancel", "teamrun.approvalList", "teamrun.approvalListPending", "teamrun.approvalContentRead", "teamrun.approvalDecide", "teamrun.planUsageList",
       "teamrun.planUsageRead", "teamrun.usageResetUse", "teamrun.teammateUsageList", "teamrun.teammateChatSettingsList", "teamrun.chatReplySettingsList", "teamrun.runningSettingsRead", "teamrun.teammateLastReplyList", "teamrun.backgroundTaskList", "teamrun.backgroundTaskStop", "teamrun.chatFind", "teamrun.chatWrittenFolders", "teamrun.createdPullRequestList", "teamrun.pushedRepositoryList", "teamrun.pullRequestsMatch", "teamrun.teammatePullRequestList", "teamrun.messageSearch", "teamrun.subAgentStart", "teamrun.subAgentStop", "teamrun.subAgentWait", "teamrun.commandStart", "teamrun.personFlagList", "teamrun.personAnswer", "teamrun.personFlagAdd", "teamrun.personFlagRemove", "teamrun.personFlagDone",
+      "teamrun.notPutBackList", "teamrun.notPutBackDone",
       "teamrun.backgroundTaskClearFinished", "teamrun.planClearFinished", "teamrun.backgroundTaskRead", "teamrun.windowFocused", "teamrun.windowClosed", "teamrun.windowReload",
       "teamrun.panelAnswered", "teamrun.providerOwnMcpServerList", "teamrun.sharedMcpServerList", "teamrun.sharedMcpServerCreate", "teamrun.sharedMcpServerUpdate",
       "teamrun.sharedMcpServerDelete", "teamrun.sharedMcpProviderSet", "teamrun.sharedMcpTeammateSet", "teamrun.sharedMcpSecretSet",
@@ -41,7 +42,8 @@
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.remindersChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.messagesMoved", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
-      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged"
+      "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged",
+      "teamrun.notPutBackChanged"
     ],
     "commands": [
       "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",

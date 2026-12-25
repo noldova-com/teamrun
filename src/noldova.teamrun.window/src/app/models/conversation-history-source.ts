@@ -388,11 +388,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       return;
     const newest = this.length() - Resources.messagePageSize;
     const drawn = this.drawnRows();
+    const selections = [...this.views].map(t => t.selected).filter(t => t.length > 0);
     for (const { sequence } of this.rows.all)
       if (sequence < newest && this.distanceOf(sequence) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, this.landedStart, this.landedEnd) > Resources.historyHeldRows
         && ConversationHistorySource.distance(sequence, start, end) > Resources.historyHeldRows
-        && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows))
+        && drawn.every(t => Math.abs(sequence - t) > Resources.historyHeldRows)
+        && selections.every(t => ConversationHistorySource.distance(sequence, Math.min(...t), Math.max(...t) + 1) > 0))
         this.rows.drop(sequence);
     if (this.rows.size < before)
       this.cutStretches();

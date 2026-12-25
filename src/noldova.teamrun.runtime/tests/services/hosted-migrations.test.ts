@@ -61,7 +61,8 @@ export class HostedMigrationsTests {
       "20261222210000-sessionreminders",
       "20261222220000-providerupdates",
       "20261222230000-keptreplies",
-      "20261224040000-writtenfolders"
+      "20261224040000-writtenfolders",
+      "20261225040000-notputback"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }

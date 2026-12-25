@@ -17,3 +17,16 @@
 .nol-teamrun-scratch-chat-place {
   overflow-wrap: anywhere;
 }
+
+.nol-teamrun-unused-noted {
+  margin-block-end: 0;
+}
+
+.nol-teamrun-unused-stopped {
+  color: var(--nol-warning);
+}
+
+.nol-teamrun-unused-status {
+  margin: var(--nol-space-2) 0 0;
+  color: var(--nol-text-muted);
+}

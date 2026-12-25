@@ -495,6 +495,20 @@ export class Resources {
   public static readonly deletePersonFlag: string = "DELETE FROM personFlags WHERE id = ?";
   public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
+  public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
+  public static readonly notPutBackTable: string = "notPutBack";
+  public static readonly saveNotPutBack: string =
+    "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
+    + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, version = excluded.version, seenPath = '', seenMark = ''";
+  public static readonly selectNotPutBack: string = "SELECT identity, json, version FROM notPutBack WHERE seenPath = '' ORDER BY rowid";
+  public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
+  public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ? AND version = ?";
+  public static readonly identityColumn: string = "identity";
+  public static readonly versionColumn: string = "version";
+  public static readonly seenMarkColumn: string = "seenMark";
+  public static readonly seenPathColumn: string = "seenPath";
+  public static readonly deleteNotPutBack: string = "DELETE FROM notPutBack WHERE identity = ? AND folder = ?";
+  public static readonly deleteAllNotPutBack: string = "DELETE FROM notPutBack WHERE identity = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
   public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
   public static readonly instructionEditsTable: string = "instructionEdits";
@@ -1209,10 +1223,13 @@ export class Resources {
   public static readonly maximumReplySequence: number = Number.MAX_SAFE_INTEGER;
   public static readonly nativeSessionIdColumn: string = "nativeSessionId";
   public static readonly windowTokensColumn: string = "windowTokens";
-  public static readonly selectWindowTokens: string =
-    `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') AS windowTokens FROM messages `
-    + `WHERE json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = (SELECT kind FROM providers WHERE id = ?) AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.model') IS ? `
-    + `AND json_type(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') = 'integer' ORDER BY json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') DESC LIMIT 1`;
+  public static readonly windowStepMessages: number = 64;
+  public static readonly selectProviderKind: string = "SELECT kind FROM providers WHERE id = ?";
+  public static readonly selectReportedWindows: string =
+    "SELECT place, iif(json_extract(stored, '$.provenance.requested.kind') = ? AND json_extract(stored, '$.provenance.requested.model') IS ? "
+    + "AND json_type(stored, '$.provenance.usage.context.windowTokens') = 'integer', json_extract(stored, '$.provenance.usage.context.windowTokens'), NULL) AS windowTokens, "
+    + "iif(json_type(stored, '$.endedAt') = 'text', json_extract(stored, '$.endedAt'), NULL) AS endedAt "
+    + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
   public static readonly selectResumableSession: string =
     `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.providerId') IS ? `
@@ -1291,6 +1308,7 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly notPutBackListDeadline: number = 100;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";

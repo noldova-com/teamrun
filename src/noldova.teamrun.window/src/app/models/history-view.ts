@@ -9,4 +9,8 @@
 export class HistoryView {
   public constructor(public readonly drawn: () => readonly number[], public readonly hasSelection: () => boolean) {
   }
+
+  public get selected(): readonly number[] {
+    return this.hasSelection() ? this.drawn() : [];
+  }
 }

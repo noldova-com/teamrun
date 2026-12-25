@@ -1267,9 +1267,16 @@ export declare enum MethodName {
   UnusedCheckpointsList = "UnusedCheckpointsList",
   /**
    * Deletes the checkpoints of one folder for good, checked again right before it that nothing TeamRun knows uses them. Nothing in the folder
-   * itself is read or changed. Only the app's window may ask. Parameters: `UnusedCheckpointsDeleteParams`. Result: `UnusedCheckpointsDeleteResult`.
+   * itself is read or changed, unless the parameters give up a restore that stopped partway there: its files that were moved aside then go into a
+   * folder of their own first. Only the app's window may ask. Parameters: `UnusedCheckpointsDeleteParams`. Result: `UnusedCheckpointsDeleteResult`.
    */
   UnusedCheckpointsDelete = "UnusedCheckpointsDelete",
+  /**
+   * Finishes a restore that stopped partway in the folder of checkpoints that nothing TeamRun knows uses, or undoes it when it can't be finished.
+   * The checkpoints stay. No reply, rewind or move starts in the folder meanwhile. Only the app's window may ask.
+   * Parameters: `UnusedCheckpointsFinishParams`. Result: `UnusedCheckpointsFinishResult`. Fails with `Conflict` while a reply runs in the folder.
+   */
+  UnusedCheckpointsFinish = "UnusedCheckpointsFinish",
   /**
    * Finds chats whose title or message texts contain a text, case-insensitively for ASCII, one hit per
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
@@ -1494,6 +1501,16 @@ export declare enum MethodName {
    * also when the flag isn't open any more.
    */
   PersonFlagDone = "PersonFlagDone",
+  /**
+   * Lists the folders with files a restore couldn't put back, of every project and chat, the oldest first: those the person hasn't said
+   * Done to and that are still there. Parameters: `null`. Result: `NotPutBackList`.
+   */
+  NotPutBackList = "NotPutBackList",
+  /**
+   * The person has seen where the files are, so no chat of that folder shows it any more, unless it was named again since it was listed. Publishes `NotPutBackChanged`. Parameters:
+   * `NotPutBackDoneParams`. Result: `null`, also when it isn't listed any more.
+   */
+  NotPutBackDone = "NotPutBackDone",
   /**
    * A TeamRun window was focused, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
@@ -1868,6 +1885,11 @@ export declare enum EventName {
    * chat's open flags, the oldest first.
    */
   PersonFlagsChanged = "PersonFlagsChanged",
+  /**
+   * A restore made a folder for files it couldn't put back, the person said Done to one, or one turned out to be gone. Payload: `null`;
+   * `NotPutBackList` gives them.
+   */
+  NotPutBackChanged = "NotPutBackChanged",
   /**
    * An organization changed: it was created, renamed or given another folder, a department was created, renamed, moved or deleted,
    * a leader was set or cleared, a teammate changed department, or a deleted teammate left its department. Payload: `Organization`,
@@ -3558,6 +3580,10 @@ export declare class Resources {
    * Name of a project's root path field: `rootPath`.
    */
   public static readonly rootPathField: string;
+  /**
+   * Name of the field with what tells a folder from another one at its path: `mark`.
+   */
+  public static readonly markField: string;
   /**
    * Name of the field referencing a project: `projectId`.
    */
@@ -12363,6 +12389,48 @@ export declare enum UnusedCheckpointsOutcome {
 }
 
 /**
+ * How finishing a restore that stopped partway ended.
+ */
+export declare enum UnusedCheckpointsFinishOutcome {
+  /**
+   * All files are put back.
+   */
+  Finished = "Finished",
+  /**
+   * It couldn't be finished, so what it had started is undone.
+   */
+  Undone = "Undone",
+  /**
+   * No restore had stopped, or another operation ended it meanwhile.
+   */
+  NotStopped = "NotStopped",
+  /**
+   * Another program uses files it has to put back; the result names them.
+   */
+  Blocked = "Blocked",
+  /**
+   * The files are put back or as before, but the restore's own folder can't be removed; the result names it.
+   */
+  OwnFolderLeft = "OwnFolderLeft",
+  /**
+   * The folder isn't there.
+   */
+  FolderMissing = "FolderMissing",
+  /**
+   * Another folder has the folder's path.
+   */
+  OtherFolder = "OtherFolder",
+  /**
+   * The record of the restore, or of its folder, can't be read.
+   */
+  Unreadable = "Unreadable",
+  /**
+   * Nothing was tried: a project, a chat or an organization uses the checkpoints by then, or that can't be told.
+   */
+  Kept = "Kept"
+}
+
+/**
  * Where in TeamRun's data folder files that belong to no chat are.
  */
 export declare enum UnusedFilesKind {
@@ -12570,19 +12638,24 @@ export declare class UnusedCheckpoints {
    * The space they take, in bytes.
    */
   public readonly size: number;
+  /**
+   * Whether a restore stopped partway in the folder and waits to be finished or given up.
+   */
+  public readonly isRestoreStopped: boolean;
 
   /**
    * Initializes the checkpoints.
    * @param id What the checkpoints are kept under.
    * @param path The folder's path when its last checkpoint was made, or `null` when it isn't known.
    * @param size The space they take, in bytes.
+   * @param isRestoreStopped Whether a restore stopped partway in the folder; `false` by default.
    * @throws ArgumentException when the id is blank.
    */
-  public constructor(id: string, path: string | null, size: number);
+  public constructor(id: string, path: string | null, size: number, isRestoreStopped?: boolean);
 
   /**
    * Reads the checkpoints from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`, `path`, `size`.
+   * @param value The untrusted value, expected to carry `id`, `path`, `size`, `isRestoreStopped`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The checkpoints.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -12604,17 +12677,22 @@ export declare class UnusedCheckpointsDeleteParams {
    * What the checkpoints are kept under, as `UnusedCheckpoints` gives it.
    */
   public readonly id: string;
+  /**
+   * Whether to delete them also while a restore that stopped partway can't be finished or undone. The wire form holds it only when it is `true`.
+   */
+  public readonly givesUpRestore: boolean;
 
   /**
    * Initializes the parameters.
    * @param id What the checkpoints are kept under.
+   * @param givesUpRestore Whether to give up a stopped restore; `false` by default.
    * @throws ArgumentException when the id is blank.
    */
-  public constructor(id: string);
+  public constructor(id: string, givesUpRestore?: boolean);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`.
+   * @param value The untrusted value, expected to carry `id` and, to give up a stopped restore, `givesUpRestore`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -12636,16 +12714,26 @@ export declare class UnusedCheckpointsDeleteResult {
    * What came of it.
    */
   public readonly outcome: UnusedCheckpointsOutcome;
+  /**
+   * The folders that giving up a stopped restore made for files it couldn't put in their place; nearly always none.
+   */
+  public readonly notPutBack: readonly FilesNotPutBack[];
+  /**
+   * The `.~…` folders that may still hold what a stopped restore had moved aside, as its record couldn't be read; nearly always none.
+   */
+  public readonly leftFolders: readonly string[];
 
   /**
    * Initializes the result.
    * @param outcome What came of it.
+   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   * @param leftFolders The folders that may still hold what the restore had moved aside; none by default.
    */
-  public constructor(outcome: UnusedCheckpointsOutcome);
+  public constructor(outcome: UnusedCheckpointsOutcome, notPutBack?: readonly FilesNotPutBack[], leftFolders?: readonly string[]);
 
   /**
    * Reads the result from untrusted JSON.
-   * @param value The untrusted value, expected to carry `outcome`.
+   * @param value The untrusted value, expected to carry `outcome`, `notPutBack`, `leftFolders`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
    * @throws JsonException when the field is missing or invalid; the exception names the field's path.
@@ -12654,6 +12742,281 @@ export declare class UnusedCheckpointsDeleteResult {
 
   /**
    * Renders the result as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `UnusedCheckpointsFinish`.
+ */
+export declare class UnusedCheckpointsFinishParams {
+  /**
+   * What the checkpoints are kept under, as `UnusedCheckpoints` gives it.
+   */
+  public readonly id: string;
+
+  /**
+   * Initializes the parameters.
+   * @param id What the checkpoints are kept under.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `id`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when the field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedCheckpointsFinishParams;
+
+  /**
+   * Renders the parameters as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `UnusedCheckpointsFinish`.
+ */
+export declare class UnusedCheckpointsFinishResult {
+  /**
+   * How it ended.
+   */
+  public readonly outcome: UnusedCheckpointsFinishOutcome;
+  /**
+   * The files in the way when it is `Blocked`, or the restore's own folder when it is `OwnFolderLeft`, relative to the folder; otherwise none.
+   */
+  public readonly paths: readonly string[];
+  /**
+   * The folders the restore made for files it couldn't put in their place; nearly always none.
+   */
+  public readonly notPutBack: readonly FilesNotPutBack[];
+
+  /**
+   * Initializes the result.
+   * @param outcome How it ended.
+   * @param paths The files in the way, or the restore's own folder; none by default.
+   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   */
+  public constructor(outcome: UnusedCheckpointsFinishOutcome, paths?: readonly string[], notPutBack?: readonly FilesNotPutBack[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `outcome`, `paths`, `notPutBack`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromJson(value: unknown, path?: string): UnusedCheckpointsFinishResult;
+
+  /**
+   * Renders the result as JSON.
+   * @returns The JSON object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now. The person hasn't said Done yet.
+ *
+ * @remarks
+ * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackNotice {
+  /**
+   * What the restored folder's checkpoints are kept under.
+   */
+  public readonly identity: string;
+
+  /**
+   * The full path of the restored folder; a chat that works in it shows the notice.
+   */
+  public readonly rootPath: string;
+
+  /**
+   * The full path of the folder made for the files.
+   */
+  public readonly path: string;
+
+  /**
+   * That folder's path relative to the restored one.
+   */
+  public readonly folder: string;
+
+  /**
+   * The files in it, relative to it; none when it couldn't be listed.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * Tells this naming of the folder from another one of the same folder.
+   */
+  public readonly version: string;
+
+  /**
+   * Tells the folder from another one made at its path later; empty when it couldn't be read in time.
+   */
+  public readonly mark: string;
+
+  /**
+   * Initializes the notice.
+   * @param identity What the restored folder's checkpoints are kept under.
+   * @param rootPath The full path of the restored folder.
+   * @param path The full path of the folder made for the files.
+   * @param folder That folder's path relative to the restored one.
+   * @param paths The files in it, relative to it.
+   * @param version Tells this naming from another one.
+   * @param mark Tells the folder from another one at its path, or an empty text.
+   * @throws ArgumentException when `identity`, `rootPath`, `path`, `folder` or `version` is blank.
+   */
+  public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
+
+  /**
+   * Reads the notice from a JSON reader.
+   * @param reader The reader, at the notice's object.
+   * @returns The notice.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): NotPutBackNotice;
+
+  /**
+   * Renders the JSON object `fromReader` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackList {
+  /**
+   * The folders, the oldest first.
+   */
+  public readonly notices: readonly NotPutBackNotice[];
+
+  /**
+   * Initializes the value.
+   * @param notices The folders, possibly none.
+   */
+  public constructor(notices: readonly NotPutBackNotice[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): NotPutBackList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `NotPutBackDone`: the folder the person has seen.
+ *
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class NotPutBackDoneParams {
+  /**
+   * What the restored folder's checkpoints are kept under.
+   */
+  public readonly identity: string;
+
+  /**
+   * The folder made for the files, relative to the restored one.
+   */
+  public readonly folder: string;
+
+  /**
+   * That folder's full path.
+   */
+  public readonly path: string;
+
+  /**
+   * The version of the notice the person saw.
+   */
+  public readonly version: string;
+
+  /**
+   * Its mark, or an empty text.
+   */
+  public readonly mark: string;
+
+  /**
+   * Initializes the value.
+   * @param identity What the restored folder's checkpoints are kept under.
+   * @param folder The folder made for the files, relative to the restored one.
+   * @param path That folder's full path.
+   * @param version The version of the notice the person saw.
+   * @param mark Its mark, or an empty text.
+   * @throws ArgumentException when a value other than `mark` is blank.
+   */
+  public constructor(identity: string, folder: string, path: string, version: string, mark: string);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): NotPutBackDoneParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A folder a restore made for files it couldn't put in their place, since another program changed what is there.
+ */
+export declare class FilesNotPutBack {
+  /**
+   * The folder's path, relative to the restored folder.
+   */
+  public readonly folder: string;
+  /**
+   * The files in it, relative to it; none when it can't be listed.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * Initializes the folder.
+   * @param folder The folder's path, relative to the restored folder.
+   * @param paths The files in it, relative to it.
+   * @throws ArgumentException when the folder is blank.
+   */
+  public constructor(folder: string, paths: readonly string[]);
+
+  /**
+   * Reads the folder from a JSON reader.
+   * @param reader The reader, at the folder's object.
+   * @returns The folder.
+   * @throws JsonException when a field is missing or invalid; the exception names the field's path.
+   */
+  public static fromReader(reader: JsonReader): FilesNotPutBack;
+
+  /**
+   * Renders the folder as JSON.
    * @returns The JSON object.
    */
   public toJson(): JsonObject;

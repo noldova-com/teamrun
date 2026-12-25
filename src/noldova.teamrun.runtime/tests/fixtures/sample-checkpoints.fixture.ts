@@ -7,10 +7,13 @@
  */
 
 import { CheckpointsService } from "@noldova/checkpoints/runtime";
-import { CaptureMode, CaptureOutcome, type CaptureRequest, CaptureResult, Checkpoint, CompareOutcome, CompareResult } from "@noldova/checkpoints.protocol";
+import { CaptureMode, CaptureOutcome, type CaptureRequest, CaptureResult, Checkpoint, CompareOutcome, CompareResult,
+  type FilesNotPutBackEvent } from "@noldova/checkpoints.protocol";
 import { Guid } from "@noldova/teamrun.core";
 
 export class SampleCheckpoints extends CheckpointsService {
+  public readonly listeners: Set<(event: FilesNotPutBackEvent) => void | Promise<void>> = new Set();
+
   public static services(): ReadonlyMap<string, object> {
     return new Map([["checkpoints.service", new SampleCheckpoints()]]);
   }
@@ -32,8 +35,17 @@ export class SampleCheckpoints extends CheckpointsService {
     throw new Error("An update sample does not use deleteStorageAsync.");
   }
 
+  public finishRestoreAsync(): Promise<never> {
+    throw new Error("An update sample does not use finishRestoreAsync.");
+  }
+
   public listAsync(): Promise<never> {
     throw new Error("An update sample does not use listAsync.");
+  }
+
+  public onFilesNotPutBack(listener: (event: FilesNotPutBackEvent) => void | Promise<void>): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
   }
 
   public previewRestoreAsync(): Promise<never> {

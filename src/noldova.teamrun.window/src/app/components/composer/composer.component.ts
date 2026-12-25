@@ -138,6 +138,7 @@ import { ContextGaugeComponent } from "../context-gauge/context-gauge.component"
 import { ImageDialogComponent } from "../image-dialog/image-dialog.component";
 import { ProviderDialogComponent } from "../provider-dialog/provider-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { NotPutBackComponent } from "../not-put-back/not-put-back.component";
 import { PersonFlagsComponent } from "../person-flags/person-flags.component";
 import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.component";
 
@@ -160,6 +161,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
     MenuTriggerDirective,
     SplitTextButtonComponent,
     TooltipDirective,
+    NotPutBackComponent,
     PersonFlagsComponent,
     WaitingMessagesComponent
   ],

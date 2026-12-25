@@ -17,6 +17,7 @@ import type { LoggedSave } from "../models/logged-save.js";
 import { PendingSave } from "../models/pending-save.js";
 import { Resources } from "../resources.js";
 import { DiskWaits } from "./disk-waits.js";
+import { HeldRuntime } from "./held-runtime.js";
 import { ModuleDatabaseSession } from "./module-database-session.js";
 import { ModuleDatabaseTransaction } from "./module-database-transaction.js";
 import { SaveLog } from "./save-log.js";
@@ -31,10 +32,10 @@ export class ModuleDatabaseConnection extends SqlConnection {
   private asking: LoggedSave | null = null;
 
   public constructor(dataSource: DataSource, database: IModuleDatabase, waits: DiskWaits = new DiskWaits(new NodeTimer()),
-    log: SaveLog = new SaveLog()) {
+    log: SaveLog = new SaveLog(), held: HeldRuntime = new HeldRuntime()) {
     database.run(Resources.foreignKeysStatement);
     database.run(Resources.secureDeleteStatement);
-    const statements = new ModuleDatabaseSession(database, log);
+    const statements = new ModuleDatabaseSession(database, log, held);
     super(dataSource, statements);
 
     this.saves = database.backgroundSaves;

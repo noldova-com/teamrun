@@ -20,6 +20,11 @@ export class LineSteps {
   public static readonly ran: readonly MessageDetail[] = [LineSteps.thought, LineSteps.command, LineSteps.output];
   public static readonly all: readonly MessageDetail[] = [...LineSteps.ran, ...SendSteps.sent(3, "Dan")];
 
+  public static readonly long: string = "I'll compare each link with the release files. ".repeat(20).trim();
+  public static readonly longRan: readonly MessageDetail[] = [SampleData.detail(0, DetailKind.Reasoning, LineSteps.long), LineSteps.command, LineSteps.output];
+  public static readonly longSent: readonly MessageDetail[] = [SendSteps.call(0, "teamrun_send_message", { chat_id: "c2", text: LineSteps.long }),
+    SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c2", [], ["Dan"]).toJson()))];
+
   public static at(details: readonly MessageDetail[], at: string): readonly MessageDetail[] {
     return details.map(t => new MessageDetail(t.sequence, t.kind, t.text, t.payload, at, t.parentSequence));
   }

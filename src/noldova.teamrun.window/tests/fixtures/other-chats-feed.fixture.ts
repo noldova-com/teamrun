@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Chat, ChatSearchHit, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
+  Chat, ChatSearchHit, ContentClip, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
   MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, type PictureSize, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
@@ -158,6 +158,13 @@ export class OtherChatsFeed {
 
   public sized(pictures: readonly PictureSize[]): this {
     this.messages.push(...this.messages.splice(-1).map(t => Message.fromJson({ ...t.toJson(), pictureSizes: pictures.map(u => u.toJson()) })));
+    return this;
+  }
+
+  public cut(sequence: number, ...path: readonly (string | number)[]): this {
+    const clip = new ContentClip(ContentClip.pathOf(path), 300_000);
+    this.messages.push(...this.messages.splice(-1).map(t => t.withDetails(t.details.map(u => u.sequence !== sequence ? u
+      : new MessageDetail(u.sequence, u.kind, u.text, u.payload, u.createdAt, u.parentSequence, [clip]))).withFiles(t.files)));
     return this;
   }
 

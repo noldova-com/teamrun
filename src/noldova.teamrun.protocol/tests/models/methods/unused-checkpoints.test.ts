@@ -13,7 +13,7 @@ import { UnusedCheckpoints } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class UnusedCheckpointsTests {
-  private static readonly json: object = { id: "p1", path: "/work/shop", size: 300 };
+  private static readonly json: object = { id: "p1", path: "/work/shop", size: 300, isRestoreStopped: true };
 
   @TestMethod
   public roundTripsThroughJson(): void {
@@ -23,7 +23,8 @@ export class UnusedCheckpointsTests {
   @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
     Assert.throws(() => new UnusedCheckpoints(" ", null, 1), ArgumentException);
-    for (const [field, value, path] of [["id", " ", "$.id"], ["path", 1, "$.path"], ["size", null, "$.size"]] as const)
+    for (const [field, value, path] of [["id", " ", "$.id"], ["path", 1, "$.path"], ["size", null, "$.size"],
+      ["isRestoreStopped", null, "$.isRestoreStopped"]] as const)
       Assert.areEqual(path, Assert.throws(() => UnusedCheckpoints.fromJson({ ...UnusedCheckpointsTests.json, [field]: value }), JsonException).path);
   }
 }

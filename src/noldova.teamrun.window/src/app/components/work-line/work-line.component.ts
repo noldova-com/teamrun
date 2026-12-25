@@ -11,7 +11,7 @@ import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef, type Signal, signal, untracked, viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
-import { AbilityAnswer, ContentClip, DetailKind, type Message, MessageDelivery, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AbilityAnswer, DetailKind, type Message, MessageDelivery, type MessageDetail, ProviderAbility, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, IconButtonComponent, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, OverlayAlignment, OverlaySide, PopoverTriggerDirective, ToolCall, ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus,
   ToolCallViews, TooltipDirective
@@ -22,8 +22,10 @@ import { Resources } from "../../../resources";
 import { WorkEntryKind } from "../../enums/work-entry-kind";
 import { ChatLinks } from "../../models/chat-links";
 import { ClippedNote } from "../../models/clipped-note";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import { CopiedMoment } from "../../models/copied-moment";
+import { CopiedPart } from "../../models/copied-part";
 import { DrawnRow } from "../../models/drawn-row";
 import { RequestEntry } from "../../models/request-entry";
 import type { ReplyExpansion } from "../../models/reply-expansion";
@@ -49,6 +51,7 @@ import { BackgroundTaskStoreService } from "../../services/background-task-store
 import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
+import { CopiedLinesService } from "../../services/copied-lines.service";
 import { GroupActivityService } from "../../services/group-activity.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
@@ -77,12 +80,13 @@ import { TextClickDirective } from "../text-click.directive";
     "../running-dot.css", "./work-line.component.css"],
   host: { class: "nol-teamrun-column", "[class.opened]": "isOpen()", "[class.has-work]": "needsWorkRow()", "[class.only-stops]": "onlyStops()", "[class.crowded]": "isCrowded()", "[style.--nol-teamrun-reply-flash-delay.ms]": "flashDelay()" }
 })
-export class WorkLineComponent {
+export class WorkLineComponent implements ICopiedLine {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly headers: MessageHeaders = new MessageHeaders(this.store, this.formatter, this.tasks);
   private readonly state: LiveState = new LiveState(this.store, this.formatter);
+  private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
   protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
@@ -152,6 +156,8 @@ export class WorkLineComponent {
     || this.runningKinds() > 0 && this.waiting().length > 0);
   protected readonly shown: Signal<readonly WorkEntry[]> = computed(() => [...this.isOpen() ? this.run().listed : [],
     ...this.lines().isWaitingShown(this.run()) ? this.run().waiting.flatMap(t => t.entries) : []]);
+  private readonly loadedEntries: Signal<ReadonlyMap<string, WorkEntry>> = computed(() => new Map(this.shown().filter(t => this.isEntryOpen(t))
+    .map(t => [t.key, this.lines().loadedOf(t, this.clipped.withLoaded(t.message))])));
   private readonly waitingKeys: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.run().waiting.filter(t => t.waitsByName).flatMap(t => t.entries).map(t => t.key)));
   private readonly liveRow: Signal<WorkEntry | null> = computed(() => {
@@ -247,6 +253,8 @@ export class WorkLineComponent {
     this.waiting().length, Object.isNull(this.part()), ...this.runningWork(), this.needsWorkRow()].join());
   private readonly cut: WritableSignal<ReadonlySet<string | undefined>> = signal(new Set(),
     { equal: (a, b) => a.size === b.size && [...a].every(t => b.has(t)) });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
+    [...this.run().entries.length > 0 ? this.copiedHead() : [], ...this.showsWork() ? this.copiedWork() : [], ...this.shown().flatMap(t => this.copiedEntry(t))]);
 
   public constructor() {
     effect(onCleanup => {
@@ -284,8 +292,15 @@ export class WorkLineComponent {
       this.copied.dispose();
     });
     effect(() => {
-      for (const entry of this.shown().filter(t => t.kind === WorkEntryKind.From && this.isEntryOpen(t)))
-        untracked(() => this.clipped.loadShown(this, entry.message, false));
+      const open = this.shown().filter(t => this.isEntryOpen(t));
+      const files = new Map(open.map(t => [t, this.expansionOf(t).openOf(t.files)]));
+      untracked(() => {
+        this.clipped.holdChanges(this, open.map(t => t.message));
+        for (const [entry, opened] of files)
+          void this.clipped.loadAsync(entry.message, [...this.cutsIn(entry).map(t => t.sequence),
+            ...entry.steps.map(t => t.detail).filter(t => ClippedContentService.loadsByItself(t)).map(t => t.sequence),
+            ...opened.flatMap(t => this.clipped.changesLeftOf(entry.message, t.path))]);
+      });
     });
     effect(() => {
       const joined = new Set(this.shown().filter(t => t.steps.length > 1).map(t => t.key));
@@ -321,6 +336,55 @@ export class WorkLineComponent {
       const render = untracked(() => afterNextRender(() => this.revealFlashed(), { injector: this.injector }));
       onCleanup(() => render.destroy());
     });
+  }
+
+  private copiedHead(): readonly CopiedPart[] {
+    const [names = String.empty] = this.names();
+    const from = this.run().received > 0 ? Resources.groupedFrom : String.empty;
+    return [CopiedPart.words(this.namesFirst() ? this.worker() : String.empty, this.count(), from, names,
+      ...this.namesWork() ? [Resources.workSeparator, this.worker()] : [], this.joint(), this.work()), CopiedPart.words(this.time())];
+  }
+
+  private copiedWork(): readonly CopiedPart[] {
+    return this.copiedLines.of(LineWorkComponent, new Map<string, unknown>([["replies", this.working()], ["counted", this.counted()], ["isListed", this.isListed()]]));
+  }
+
+  private copiedEntry(entry: WorkEntry): readonly CopiedPart[] {
+    const request = this.requestOf(entry);
+    const loaded = Object.isNull(request) ? this.loadedOf(entry) : null;
+    const isOpened = !Object.isNull(loaded);
+    const isReplaced = isOpened && !Object.isNull(entry.text);
+    const lead = `${entry.lead}${this.waits(entry) ? this.waitWordOf(entry) : String.empty}${this.urgentOf(entry)}`;
+    const words = Object.isNull(request) ? [lead, ...isReplaced ? [] : [entry.rest]].filter(t => t.length > 0).join(Resources.workSeparator) : request.said;
+    const said = isOpened && this.isNote(entry) ? []
+      : [CopiedPart.words(words), ...Object.isNull(request) && entry.isRunning ? [CopiedPart.words(Resources.workRunning)] : []];
+    return [...this.saysTime(entry) ? [CopiedPart.words(this.timeOf(entry))] : [], ...said, ...!Object.isNull(loaded) ? this.copiedBody(entry, loaded) : []];
+  }
+
+  private copiedBody(entry: WorkEntry, loaded: WorkEntry): readonly CopiedPart[] {
+    const text = String.isNullOrEmpty(loaded.text) ? [] : [CopiedPart.markdown(this.linked(this.bodyOf(loaded, loaded.text)))];
+    const output = String.isNullOrEmpty(loaded.output) ? [] : CopiedPart.call(this.outputOf(entry, loaded.output));
+    const files = entry.files.length === 0 ? [] : this.copiedLines.of(EditedFilesComponent, new Map<string, unknown>([["edits", entry.files],
+      ["fullEdits", this.lines().editsOf(loaded.message)], ["rootPath", this.folder()], ["expansion", this.expansionOf(entry)], ["hasHeader", false]]));
+    const steps = entry.steps.length === 0 || entry.isThought ? [] : this.copiedLines.of(ActivityBlockComponent, new Map<string, unknown>([
+      ["message", loaded.message], ["entries", loaded.steps], ["hasSummary", false], ["bodyOnly", entry.steps.length === 1], ["partial", false], ["rootPath", this.folder()],
+      ["teammates", this.store.teammates()], ["expansion", this.expansionOf(entry)], ["references", this.references()], ["chatTitleOf", this.chatTitleOf]]));
+    const isCut = this.cutsIn(loaded).length > 0 || this.hasCutFile(loaded);
+    return [...text, ...output, ...files, ...steps, ...isCut ? [CopiedPart.missing] : []];
+  }
+
+  private cutsIn(entry: WorkEntry): readonly MessageDetail[] {
+    const { kind, message, output, step, text, wakeKind } = entry;
+    if (Object.isNull(text ?? output))
+      return [];
+    const wake = kind === WorkEntryKind.From || !Object.isNull(wakeKind) ? FormatterService.wakeDetailOf(message) : null;
+    return message.details.filter(t => t.isPartial
+      && (t === wake || (kind === WorkEntryKind.From ? t.kind === DetailKind.Text : t.sequence === step || t.text === text)));
+  }
+
+  private hasCutFile(entry: WorkEntry): boolean {
+    const { message } = entry;
+    return this.expansionOf(entry).openOf(entry.files).some(t => message.hasEarlierDetails || this.clipped.changesLeftOf(message, t.path).length > 0);
   }
 
   private revealFlashed(): void {
@@ -392,22 +456,25 @@ export class WorkLineComponent {
       entry.steps.forEach(t => this.expansionOf(entry).noteOpening(t.detail.sequence, this.isEntryOpen(entry)));
   }
 
-  protected bodyOf(entry: WorkEntry, text: string): string {
-    const loaded = this.clipped.withLoaded(entry.message);
-    if (entry.kind !== WorkEntryKind.From || loaded === entry.message)
-      return text;
-    const wake = FormatterService.wakeReceivedOf(loaded);
-    return Object.isNull(wake) ? loaded.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator)
-      : wake.replies.filter((_, index) => entry.sourceKey === `${entry.message.id}:from:${String(index)}`).map(t => t.words).join(String.empty);
+  protected loadedOf(entry: WorkEntry): WorkEntry | null {
+    return this.loadedEntries().get(entry.key) ?? null;
   }
 
-  protected clipOf(entry: WorkEntry): ClippedNote | null {
-    if (entry.kind !== WorkEntryKind.From)
-      return null;
-    for (const detail of this.clipped.withLoaded(entry.message).details.filter(t => t.kind === DetailKind.Text)) {
-      const clip = detail.clips.find(t => t.path === ContentClip.pathOf([ProtocolResources.textField]));
-      if (!Object.isUndefined(clip))
-        return new ClippedNote(detail.sequence, Resources.formatOutputShown(detail.text.length, clip.length));
+  protected bodyOf(loaded: WorkEntry, text: string): string {
+    if (loaded.kind !== WorkEntryKind.From || !Object.isNull(FormatterService.wakeReceivedOf(loaded.message)))
+      return text;
+    return loaded.message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator);
+  }
+
+  protected clipOf(loaded: WorkEntry): ClippedNote | null {
+    const body = String.isNullOrEmpty(loaded.text) ? loaded.output : this.bodyOf(loaded, loaded.text);
+    for (const detail of this.cutsIn(loaded)) {
+      const item = detail.toJson();
+      for (const clip of detail.clips) {
+        const value = clip.valueIn(item);
+        if (Object.isString(value) && body?.includes(value.trim()) === true)
+          return new ClippedNote(detail.sequence, Resources.formatOutputShown(value.length, clip.length));
+      }
     }
     return null;
   }
