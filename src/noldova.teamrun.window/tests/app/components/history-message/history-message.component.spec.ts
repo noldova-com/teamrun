@@ -149,6 +149,7 @@ import { StatRow } from "../../../fixtures/stat-row.fixture";
 import { StatusMark } from "../../../fixtures/status-mark.fixture";
 import { SteadyFrame } from "../../../fixtures/steady-frame.fixture";
 import { StepTextCase } from "../../../fixtures/step-text-case.fixture";
+import { StyleSelectors } from "../../../fixtures/style-selectors.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { SamplePages } from "../../../fixtures/sample-pages.fixture";
@@ -4845,7 +4846,6 @@ describe("HistoryMessageComponent", () => {
   it("names no part of a text after a :has(), which would make the browser style the whole text again with each word a reply adds", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.")]));
     await fixture.whenStable();
-    const selectorsOf = (rules: CSSRuleList): string[] => [...rules].flatMap(t => t instanceof CSSStyleRule ? [t.selectorText] : t instanceof CSSGroupingRule ? selectorsOf(t.cssRules) : []);
     const partsOf = (list: string): string[] => {
       const parts = [String.empty];
       let depth = 0;
@@ -4867,7 +4867,7 @@ describe("HistoryMessageComponent", () => {
       }
       return String.empty;
     };
-    const selectors = [...document.styleSheets].flatMap(t => selectorsOf(t.cssRules)).filter(t => t.includes("nol-message")).flatMap(partsOf);
+    const selectors = StyleSelectors.naming("nol-message").flatMap(partsOf);
 
     expect(selectors.filter(t => afterHas(t) !== String.empty).length).toBeGreaterThan(0);
     expect(selectors.filter(t => /\.nol-markdown-(paragraph|heading|list|item|quote|plain|table)|\bt[dh]\b/.test(afterHas(t)))).toEqual([]);
@@ -4876,8 +4876,7 @@ describe("HistoryMessageComponent", () => {
   it("names the part in each rule that asks for a part's place among the others, since a rule for any element there styles the whole reply again with each new note", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Done.")]));
     await fixture.whenStable();
-    const selectorsOf = (rules: CSSRuleList): string[] => [...rules].flatMap(t => t instanceof CSSStyleRule ? [t.selectorText] : t instanceof CSSGroupingRule ? selectorsOf(t.cssRules) : []);
-    const selectors = [...document.styleSheets].flatMap(t => selectorsOf(t.cssRules)).filter(t => t.includes("nol-message"));
+    const selectors = StyleSelectors.naming("nol-message");
 
     expect(selectors.filter(t => t.includes("nol-teamrun-column") && t.includes("~")).length).toBeGreaterThan(0);
     expect(selectors.filter(t => /[~+]\s*\*/.test(t)), "A rule that ends in ~ * or + * makes the browser style the whole reply again with each part put before another: name the part's class instead of *.").toEqual([]);
