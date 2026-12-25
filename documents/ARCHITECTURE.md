@@ -1834,6 +1834,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The summary turn's prompt carries the previous compaction's summary and the chat since it, in a budget of the window less a quarter of it and the prompt's own text, and leaves out the `/compact` message.
   The window is the turn's reported `windowTokens`, which the Local models adapter takes from the model server's own context length before the chosen one, else the teammate's chosen context window; the used tokens are the reported ones, else four characters per token of the previous summary and the chat since it, with whole tool outputs.
   `/compact` takes the window the provider last reported for the model, through `MessagesService.findWindowTokensAsync`, else the chosen one.
+  That answer comes from `ReportedWindows`, which reads the messages from the last saved back to the first that names a window for the kind and model, 64 at a time with a turn for other work between, only the first time a kind and model is asked for.
+  Then it keeps the answer, also that no reply named one, and `MessageTable.saveFactsAsync` brings it the window of each reply saved after, so a running reply's newest is in it too.
   The compaction runs in the background as a `PendingCompaction` keyed by chat and teammate, the default teammate included, and the chat and teammate's next turn waits on it until it ends or that turn is stopped.
   A turn that ends while the teammate's compaction still runs starts no second one.
   `ChatEngine` stops a chat's compactions before a session reset or a rewind writes anything and in `forgetAsync`, stops and waits for all of them on `shutdown`, and `waitForIdle` waits for them; a stopped compaction posts nothing.

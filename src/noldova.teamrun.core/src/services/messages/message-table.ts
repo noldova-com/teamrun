@@ -29,6 +29,7 @@ import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
 import { DamagedSteps } from "./damaged-steps.js";
 import { DatabaseDamage } from "./database-damage.js";
+import { ReportedWindows } from "./reported-windows.js";
 import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
 import { UnreadableSteps } from "./unreadable-steps.js";
@@ -36,6 +37,7 @@ import { UnreadableSteps } from "./unreadable-steps.js";
 export class MessageTable {
   public readonly reader: StoredMessageReader;
   public readonly stored: StoredValues;
+  public readonly windows: ReportedWindows;
   private readonly context: DatabaseContext;
   private readonly saved: Map<string, SavedReply> = new Map();
   private readonly stepped: Map<string, SteppedReply> = new Map();
@@ -46,6 +48,7 @@ export class MessageTable {
     this.context = context;
     this.reader = new StoredMessageReader(log);
     this.stored = stored;
+    this.windows = new ReportedWindows(this);
   }
 
   public async runInTransactionAsync<T>(action: (transaction: SqlTransaction) => Promise<T>): Promise<T> {
@@ -154,6 +157,7 @@ export class MessageTable {
   }
 
   public async saveFactsAsync(message: Message, transaction: SqlTransaction): Promise<void> {
+    this.windows.note(message);
     const facts = new MessageFacts(message);
     await transaction.executeAsync(new SqlQuery(Resources.saveMessageFacts, facts.values));
     if (facts.isOpen) {

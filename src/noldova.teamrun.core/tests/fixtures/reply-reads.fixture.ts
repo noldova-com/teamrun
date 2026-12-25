@@ -18,7 +18,7 @@ export class ReplyReads {
     "summary", "activity", "changes", "plan", "subAgents", "openReply", "lastReply", "session", "window", "attachment", "refusal", "usage", "folders", "folder", "open",
     "agents", "search"];
 
-  public static readonly SAVED_FACTS: readonly string[] = ["folders", "folder"];
+  public static readonly SAVED_FACTS: readonly string[] = ["folders", "folder", "window"];
 
   private readonly host: CoreHost;
   private readonly reply: Message;
