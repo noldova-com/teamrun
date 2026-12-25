@@ -2574,6 +2574,7 @@ export class Resources {
   public static readonly apiKeyRemoving: string = "Removing the API key…";
   public static readonly keyringWaitDelay: number = 2_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
+  public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
   public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
   public static readonly outsideSetupTitle: string = "Settings for the outside agent";
   public static readonly outsideSetupHint: string = "Set the environment variable TEAMRUN_TOKEN to the token where the agent runs, then add TeamRun "

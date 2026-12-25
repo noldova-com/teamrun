@@ -394,6 +394,7 @@ export { ReadProgress } from "../models/read-progress.js";
 export { ProjectActivity } from "../services/projects/project-activity.js";
 export { ProjectsService } from "../services/projects/projects.service.js";
 export { ProvidersService } from "../services/providers/providers.service.js";
+export { ModelListWaits } from "../services/provider-kinds/model-list-waits.js";
 export { ProviderKindRegistry } from "../services/provider-kinds/provider-kind-registry.js";
 export { ProviderKindsService } from "../services/provider-kinds/provider-kinds.service.js";
 export { ProviderUseGate } from "../services/provider-kinds/provider-use-gate.js";

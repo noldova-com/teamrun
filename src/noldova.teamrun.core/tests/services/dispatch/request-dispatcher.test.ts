@@ -1477,6 +1477,13 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async dispatchesTheProvidersWhoseModelListWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    Assert.areEqual("[]", JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.ModelListWaitList, null)));
+  }
+
+  @TestMethod
   public async readsNoPageOfMessagesWhenItsRequestIsCancelled(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

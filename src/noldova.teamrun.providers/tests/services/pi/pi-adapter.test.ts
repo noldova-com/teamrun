@@ -321,6 +321,24 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async saysThatAModelListWaitsForTheKeyring(): Promise<void> {
+    await using host = new PiTestHost();
+    const keys = new NamedApiKeys();
+    const gate = new GateStep();
+    keys.beforeRead = () => gate.opened;
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, keys);
+    const held = new HeldSecretWait();
+
+    const listing = adapter.listModels(host.createProvider().withApiKey("k1"), false, null, held.wait);
+    await host.programs.untilAsync(() => held.pending === 1, "The key read did not begin.");
+    await held.tellAsync();
+    gate.open();
+
+    Assert.isTrue((await listing).models.length > 0);
+    Assert.areEqual(1, held.told.length);
+  }
+
+  @TestMethod
   public async leavesANewKeysEntryAloneWhenAnUnkeyedCheckReleasedWhileItReadsPisVersionResumes(): Promise<void> {
     await using host = new PiTestHost();
     const provider = host.createProvider();

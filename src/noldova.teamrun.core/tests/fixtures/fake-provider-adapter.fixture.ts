@@ -106,6 +106,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
+  public listModelsSecret: Promise<void> | null = null;
   public readonly refreshes: boolean[] = [];
   public signedIn: boolean | null = true;
   public detailTexts: readonly string[] = ["Working"];
@@ -245,7 +246,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
     return this.modeIds[0] ?? null;
   }
 
-  public listModels(_provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
+  public listModels(_provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
     this.refreshes.push(refresh);
     this.listedFolders.push(workingDirectory);
     ChangeSignal.notify();
@@ -257,6 +259,11 @@ export class FakeProviderAdapter implements IProviderAdapter {
       return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},
         this.movingIds[id] ?? []);
     }), this.signedIn, false, null, false, this.modes, this.defaultMode, false, null, this.listModelsPartial);
+    if (!Object.isNull(this.listModelsSecret)) {
+      const read = wait?.awaitAsync(this.listModelsSecret) ?? this.listModelsSecret;
+      ChangeSignal.notify();
+      return read.then(() => list);
+    }
     return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);
   }
 

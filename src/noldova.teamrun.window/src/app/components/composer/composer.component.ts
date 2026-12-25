@@ -104,6 +104,7 @@ import { ComposerSettings } from "../../models/composer-settings";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { FoldWidths } from "../../models/fold-widths";
 import { ImageViewerData } from "../../models/image-viewer-data";
+import { KeyringWait } from "../../models/keyring-wait";
 import type { MembersReads } from "../../models/members-reads";
 import { MessageQuote } from "../../models/message-quote";
 import { ModelCatalog } from "../../models/model-catalog";
@@ -235,7 +236,8 @@ export class ComposerComponent {
   private shownConversationId: string = String.empty;
   private draft: IComposerDraft = new ClosedDraft();
   private sending: IComposerDraft | null = null;
-  private leaveWait: (() => void) | null = null;
+  private readonly leaveWait: WritableSignal<(() => void) | null> = signal(null);
+  private isTakenBack: boolean = false;
   private isComposing: boolean = false;
   private isArriving: boolean = false;
 
@@ -283,6 +285,7 @@ export class ComposerComponent {
   protected readonly runningReply: Signal<Message | null>;
   protected readonly stopping: Signal<boolean>;
   protected readonly canStop: Signal<boolean>;
+  protected readonly secretWaiting: Signal<string | null>;
   protected readonly activeResponderId: Signal<string | null>;
   protected readonly addressed: Signal<readonly Teammate[]>;
   protected readonly several: Signal<boolean>;
@@ -388,6 +391,13 @@ export class ComposerComponent {
     this.runningReply = computed(() => store.runningReplyOf(this.conversationId()));
     this.stopping = computed(() => this.fanOut()?.stopping() ?? store.isStopping(this.conversationId()));
     this.canStop = computed(() => this.fanOut()?.running() ?? store.canStop(this.conversationId()));
+    this.secretWaiting = computed(() => {
+      if (Object.isNull(this.leaveWait()) || !this.sendHolds().includes(SendHold.ReadsModels))
+        return null;
+      const waits = store.modelListWaits();
+      const asked = [this.chosenProvider(), ...this.recipients().map(t => t.providerId)];
+      return asked.some(t => !Object.isNull(t) && waits.has(t)) ? KeyringWait.textOf(navigator.platform, Resources.secretWaiting) : null;
+    });
     this.activeResponderId = computed(() => {
       const id = this.responderId();
       return Object.isNull(id) || Object.isNull(store.teammate(id)) ? null : id;
@@ -834,7 +844,7 @@ export class ComposerComponent {
       untracked(() => afterNextRender(() => this.refold(), { injector: this.injector }));
     });
     inject(DestroyRef).onDestroy(() => {
-      this.leaveWait?.();
+      this.leaveWait()?.();
       this.fitObserver.disconnect();
       this.catalogReads.release();
       this.chosenCatalogRead.release();
@@ -886,7 +896,7 @@ export class ComposerComponent {
       this.cancelEditing();
       return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() || this.stopping())
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !this.canStop() && Object.isNull(this.secretWaiting()) || this.stopping())
       return;
     event.preventDefault();
     void this.stop();
@@ -1132,6 +1142,11 @@ export class ComposerComponent {
   protected async stop(): Promise<void> {
     this.box().nativeElement.focus();
     const fanOut = this.fanOut();
+    if (!this.canStop()) {
+      this.isTakenBack = true;
+      this.leaveWait()?.();
+      return;
+    }
     if (Object.isNull(fanOut))
       await this.store.stopRunning(this.conversationId());
     else
@@ -1740,7 +1755,8 @@ export class ComposerComponent {
     try {
       const heldBack = this.isReading() ? await this.waitForReads() : null;
       if (!Object.isNull(heldBack)) {
-        this.store.reportHeldBack(conversationId, heldBack);
+        if (!this.isTakenBack)
+          this.store.reportHeldBack(conversationId, heldBack);
         return;
       }
       const settings = new ComposerSettings(kind, this.model(), this.effort(), this.ownProvider(), this.responderId(), this.speed(), this.mode());
@@ -1835,12 +1851,13 @@ export class ComposerComponent {
           resolve(false);
         }
       }));
-      this.leaveWait = (): void => {
+      this.isTakenBack = false;
+      this.leaveWait.set(() => {
         isLeft = true;
         resolve(false);
-      };
+      });
     });
-    this.leaveWait = null;
+    this.leaveWait.set(null);
     for (const unwatch of watches)
       unwatch();
     if (isLeft || this.conversationId() !== conversationId)

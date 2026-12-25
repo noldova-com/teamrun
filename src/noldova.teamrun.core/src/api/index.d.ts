@@ -984,9 +984,10 @@ export interface IProviderAdapter {
    * @param provider The provider, or `null` for the provider's default profile.
    * @param refresh Whether the person asked to refresh, so an adapter that keeps its list drops it first.
    * @param workingDirectory The folder a chat runs in, for a provider whose project configuration can name its defaults.
+   * @param wait Told of each read of a saved secret the list waits for; none by default.
    * @returns The models, with whether the same answer says the provider is signed in.
    */
-  listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Runs one turn: delivers the prompt, reports progress through the listener, waits for approval
@@ -3355,6 +3356,9 @@ export interface IProviderKindsService extends IKnownModels {
    * answer says it is signed in.
    */
   modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /** The ids of the providers whose `modelCatalogAsync` has waited for a saved secret for `Resources.secretWaitDelay` or longer. */
+  listModelListWaits(): readonly string[];
 
   /**
    * The exact id to save for a chosen model: when the last catalog read has no model under that id, or the id can move, reads the provider's catalog now and takes the
@@ -15533,6 +15537,21 @@ export declare class ProviderUpdates implements Disposable, IUnaskedUpdate {
 }
 
 /**
+ * The providers whose model list waits for a saved secret, such as while the system's keyring asks for the person's password.
+ */
+export declare class ModelListWaits {
+  /**
+   * @param events Where `ModelListWaitsChanged` is published when a provider starts to wait and when its last read ends.
+   * @param timer Counts `Resources.secretWaitDelay`; a `NodeTimer` by default.
+   */
+  public constructor(events: IEventSink, timer?: ITimer);
+  /** The ids of the providers that wait now. */
+  public list(): readonly string[];
+  /** The wait to give the provider's adapter while it lists its models: it follows each read and stops none. */
+  public waitOf(providerId: string): ISecretWait;
+}
+
+/**
  * `IProviderKindsService` over the registry, the providers and the event sink.
  */
 export declare class ProviderKindsService implements IProviderKindsService {
@@ -15546,10 +15565,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * @param teammates Whose speeds `modelCatalogAsync` clears when the catalog no longer lists them; none by default.
    * @param log Where `listAsync` writes a kind whose `refreshDescriptorAsync` failed, with the kind of failure; none by default.
    * @param keepSetting Saves the exact model in a setting that names one, given a provider's id and its catalog; none by default.
+   * @param listWaits Follows the saved secrets `modelCatalogAsync` waits for; a `ModelListWaits` on `events` by default.
    */
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
     planUsage?: IPlanUsageService, teammates?: ITeammatesService | null, log?: ILog | null,
-    keepSetting?: ((providerId: string, list: ProviderModelList) => void) | null);
+    keepSetting?: ((providerId: string, list: ProviderModelList) => void) | null, listWaits?: ModelListWaits);
 
   /**
    * Lists the registered kinds, each saying whether it can name a chat: whether its adapter has `askIsolated`.
@@ -15573,6 +15593,11 @@ export declare class ProviderKindsService implements IProviderKindsService {
    * A choice saved under a name that can move, such as `opus`, is saved again as the exact model the catalog lists for it.
    */
   public modelCatalogAsync(params: ProviderListModelsParams): Promise<ProviderModelList>;
+
+  /**
+   * @inheritdoc
+   */
+  public listModelListWaits(): readonly string[];
 
   /**
    * See {@link IKnownModels.knownModelsOf}.
@@ -20013,11 +20038,11 @@ export declare class SharedMcpValues {
 }
 
 /**
- * How a turn waits for a saved secret, whose read lasts until the system's keyring answers, such as for the person's password.
+ * How a turn, or a provider's model list, waits for a saved secret, whose read lasts until the system's keyring answers, such as for the person's password.
  */
 export interface ISecretWait {
   /**
-   * Says what the turn waits for once the read has lasted `Resources.secretWaitDelay`, unless the turn was stopped by then.
+   * Says what the turn or the list waits for once the read has lasted `Resources.secretWaitDelay`, unless the turn was stopped by then.
    * @param read The read, whose end or failure stays its owner's to handle.
    */
   watch(read: Promise<unknown>): void;

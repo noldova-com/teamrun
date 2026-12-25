@@ -10,7 +10,8 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
+import { ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatResponder, ChatResponderParams, ComposerDefaultSaveParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
   ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
   TeammateCreateParams, TeammateFallback, TeammateUpdateParams, UsageReset, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
@@ -104,6 +105,31 @@ export class ProviderKindsServiceTests {
       [["opus-5", "plan", true], ["opus-5", "plan", true], ["opus-5", "plan", true], ["opus", "plan", true]], "opus-5", "opus-5"]), first);
     Assert.areEqual(first, await saved());
     Assert.areEqual("1,1", [told, host.listener.count(EventName.StateInvalidated)].join(","));
+  }
+
+  @TestMethod
+  public async namesAProviderWhileItsModelListWaitsForASavedSecret(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const timer = new ManualTimer();
+    const kinds = new ProviderKindsService(host.registry, host.providers, host.events, new FakeToolUpdateChecks(true), undefined, null, null, null,
+      new ModelListWaits(host.events, timer));
+    const secret = Promise.withResolvers<void>();
+    host.adapter.listModelsSecret = secret.promise;
+
+    const reading = kinds.modelCatalogAsync(new ProviderListModelsParams("fake", provider.id));
+    const usual = kinds.modelCatalogAsync(new ProviderListModelsParams("fake", null));
+    await host.until("the wait for the secret", () => timer.pending === 1, new BoundingWork("the model list", reading));
+    const early = kinds.listModelListWaits().length;
+    timer.advance(Resources.secretWaitDelay);
+    await host.until("the event of the wait", () => host.listener.count(EventName.ModelListWaitsChanged) === 1);
+    const during = kinds.listModelListWaits().join();
+    secret.resolve();
+    const models = [(await reading).models.length, (await usual).models.length];
+    await host.until("the event of the wait's end", () => host.listener.count(EventName.ModelListWaitsChanged) === 2);
+
+    Assert.areEqual(`0 ${provider.id} 0`, `${early} ${during} ${kinds.listModelListWaits().length}`);
+    Assert.areEqual("2,2", models.join());
   }
 
   @TestMethod

@@ -297,7 +297,7 @@ describe("ChatStoreService", () => {
       "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.composerDefaultUpdated", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
-      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.notPutBackChanged",
+      "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
@@ -315,7 +315,7 @@ describe("ChatStoreService", () => {
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.defaultTeammateRead", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.defaultTeammateRead", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatList", "teamrun.chatList", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
   });
 
@@ -4666,6 +4666,24 @@ describe("ChatStoreService", () => {
     context.answer(MethodName.ProviderSignInList, () => ({ providerIds: [7] }));
     expect(await store.resync()).toBe(false);
     expect(context.noticeText()).not.toBeNull();
+  });
+
+  it("knows the providers whose model list waits for a saved secret when it loads and as they change, also during the load", async () => {
+    const listed = new DeferredResponse();
+    context.answer(MethodName.ModelListWaitList, () => ["a1"]);
+    await store.initialize();
+
+    const loaded = [...store.modelListWaits()];
+    context.emit(EventName.ModelListWaitsChanged, ["a2"]);
+    const changed = [...store.modelListWaits()];
+    context.answer(MethodName.ModelListWaitList, () => listed.promise);
+    const loading = store.resync();
+    await Wait.until(() => expect(context.count(MethodName.ModelListWaitList)).toBe(2));
+    context.emit(EventName.ModelListWaitsChanged, []);
+    listed.resolve(["a2"]);
+    await loading;
+
+    expect([loaded, changed, [...store.modelListWaits()]]).toEqual([["a1"], ["a2"], []]);
   });
 
   it("finds the provider added in a kind's usual folder, in any case on Windows and without its end's separator", async () => {

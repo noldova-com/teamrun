@@ -155,12 +155,13 @@ export class PiAdapter implements IProviderAdapter {
     return Promise.reject(new SignInException(Resources.piSignInUnavailable));
   }
 
-  public async listModels(provider: Provider | null, refresh: boolean = false): Promise<ProviderModelList> {
+  public async listModels(provider: Provider | null, refresh: boolean = false, _workingDirectory: string | null = null,
+    wait: ISecretWait | null = null): Promise<ProviderModelList> {
     const key = provider?.profileDir ?? this.usualFolder;
     const kept = refresh ? undefined : this.models.get(key);
     if (!Object.isUndefined(kept))
       return this.modelList(kept);
-    const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
+    const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments], null, wait);
     try {
       const listed = await client.request(Resources.piGetModelsCommand, {}, this.timings.requestTimeout);
       const defaults = await this.readDefaults(client, PiAdapter.settingsTimeOf(key));

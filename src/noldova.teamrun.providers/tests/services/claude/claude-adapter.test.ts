@@ -5024,6 +5024,28 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async saysThatAModelListWaitsForTheKeyring(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new FixedApiKeys();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
+    const held = new HeldSecretWait();
+    const keyRead = Promise.withResolvers<void>();
+    keys.beforeRead = () => keyRead.promise;
+
+    const listing = adapter.listModels(host.createProvider("acc-1", "keyed").withApiKey("k1"), false, null, held.wait);
+    await Wait.reachAsync(() => held.pending === 1, "The key read did not begin.");
+    await held.tellAsync();
+    keyRead.resolve();
+    const listed = (await listing).models.length;
+    await adapter.shutdown();
+
+    Assert.areEqual(1, held.told.length);
+    Assert.isTrue(listed > 0);
+  }
+
+  @TestMethod
   public async startsNothingWhenTheTurnIsCancelledWhileTheKeyIsRead(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

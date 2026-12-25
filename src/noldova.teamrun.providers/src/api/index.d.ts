@@ -9976,7 +9976,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Each model offers context windows from `Resources.claudeAutoCompactWindowMinimum` up to the window its last result reported, or with no
    * maximum before one did, with the presets that fit; none when that window is below the minimum.
    */
-  public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, _refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Lists the user's MCP servers that Claude Code's `.claude.json` names, in the profile folder, or for the default profile in
@@ -12165,7 +12165,7 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @throws AppServerUnavailableException when the app-server cannot start or answer.
    * @throws AppServerException when the server answers with an error.
    */
-  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Reads the provider's plan use now.
@@ -16049,7 +16049,7 @@ export declare class PiAdapter implements IProviderAdapter {
    * Pi's `get_available_models` as `provider/id` models, kept for each profile folder until `refresh`; a reasoning model takes the thinking levels
    * off to high, and Pi's current model is the default.
    */
-  public listModels(provider: Provider | null, refresh?: boolean): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Runs an isolated turn, a chat's title or a handover summary: a Pi started with `--no-session`, `--no-tools` and `--no-extensions`, keeping only Pi's built-in
@@ -18137,7 +18137,7 @@ export declare class AcpAdapter implements IProviderAdapter {
    * refuses with `-32000`, and otherwise signed in, with the values of its `model` config option, if any, each with the descriptor's efforts.
    * Every list names the agent's modes and default mode.
    */
-  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
 
   /**
    * Adds the agent's modes and default mode to a list of its models.

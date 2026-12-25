@@ -1688,7 +1688,12 @@ export declare enum MethodName {
    * Finds when the newest checked backup was made that TeamRun's damaged database can be restored from. Parameters: none. Result: that time as an
    * ISO 8601 date and time, or `null` while no read found damage, when no backup passed its check or when Noldova Desktop can't restore.
    */
-  RestorableBackupRead = "RestorableBackupRead"
+  RestorableBackupRead = "RestorableBackupRead",
+  /**
+   * Lists the providers whose model list has waited for a saved secret for two seconds or longer, such as while the system's keyring asks for the
+   * person's password. Parameters: none. Result: the `Provider` ids, an array of strings.
+   */
+  ModelListWaitList = "ModelListWaitList"
 }
 
 /**
@@ -1916,7 +1921,12 @@ export declare enum EventName {
    */
   MessageSendAbandoned = "MessageSendAbandoned",
   /** A try to make the daily backup ended, so `DailyBackupRead` can answer something else. Payload: none. */
-  DailyBackupChanged = "DailyBackupChanged"
+  DailyBackupChanged = "DailyBackupChanged",
+  /**
+   * A provider's model list has waited for a saved secret for two seconds, or the secret's read ended. Payload: the ids of every provider that waits
+   * now, as `ModelListWaitList` answers.
+   */
+  ModelListWaitsChanged = "ModelListWaitsChanged"
 }
 
 /**

@@ -274,6 +274,7 @@ export class ChatStoreService {
   private readonly installStops: Map<string, () => Promise<void>> = new Map();
   private readonly leavingProviders: Set<string> = new Set();
   private readonly runningSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly modelListWaitsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
   private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private foundKindSearches: number = 0;
@@ -442,6 +443,7 @@ export class ChatStoreService {
     return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
   });
   public readonly instructions: Signal<readonly Instruction[] | null> = this.instructionsSignal.asReadonly();
+  public readonly modelListWaits: Signal<ReadonlySet<string>> = this.modelListWaitsSignal.asReadonly();
   public readonly signingIn: Signal<ReadonlySet<string>> = computed(() => new Set([...this.signingInSignal(), ...this.runningSignInsSignal()]));
   public readonly installations: Signal<ReadonlyMap<string, ProviderKindInstallation>> = this.installationsSignal.asReadonly();
   public readonly tools: Signal<ReadonlyMap<string, ProviderTool>> = this.toolsSignal.asReadonly();
@@ -2983,6 +2985,12 @@ export class ChatStoreService {
         this.runningSignInsSignal.set(new Set(signIns.providerIds));
         break;
       }
+      case EventName.ModelListWaitsChanged: {
+        const waits = ChatStoreService.readArray(event.payload, String);
+        this.captureEvent(event, JSON.stringify([EventName.ModelListWaitsChanged]));
+        this.modelListWaitsSignal.set(new Set(waits));
+        break;
+      }
       case EventName.ProviderKindInstallationChanged: {
         const installation = ProviderKindInstallation.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.ProviderKindInstallationChanged, installation.kind]));
@@ -3283,7 +3291,9 @@ export class ChatStoreService {
       const signIns = ProviderSignIns.fromJson(await this.request(MethodName.ProviderSignInList, null));
       const teammates = ChatStoreService.readArray(await this.request(MethodName.TeammateList, null), Teammate.fromJson);
       const preferred = await this.request(MethodName.DefaultTeammateRead, null);
-      const [listed, listedAttached] = await Promise.all([this.request(MethodName.ProjectList, null), this.request(MethodName.AttachedFolderList, null)]);
+      const [listed, listedAttached, listedWaits] = await Promise.all([this.request(MethodName.ProjectList, null), this.request(MethodName.AttachedFolderList, null),
+        this.request(MethodName.ModelListWaitList, null)]);
+      const waits = ChatStoreService.readArray(listedWaits, String);
       const listings = ChatStoreService.readArray(listed, ProjectListing.fromJson);
       const attached = ChatStoreService.readArray(listedAttached, AttachedFolderState.fromJson);
       const projects = listings.map(t => t.project);
@@ -3301,6 +3311,7 @@ export class ChatStoreService {
         return;
       this.setProviders(providers);
       this.runningSignInsSignal.set(new Set(signIns.providerIds));
+      this.modelListWaitsSignal.set(new Set(waits));
       if (!Object.isNull(installations))
         this.installationsSignal.set(ChatStoreService.keyed(installations, t => t.kind));
       this.setTeammates(teammates);

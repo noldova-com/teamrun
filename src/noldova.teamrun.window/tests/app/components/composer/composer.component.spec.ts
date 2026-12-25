@@ -103,6 +103,7 @@ import { ComposerAttachment } from "../../../../src/app/models/composer-attachme
 import { ComposerBar } from "../../../../src/app/models/composer-bar";
 import { ComposerChoices } from "../../../../src/app/models/composer-choices";
 import { ComposerSettings } from "../../../../src/app/models/composer-settings";
+import { KeyringWait } from "../../../../src/app/models/keyring-wait";
 import { TeammateModelSettings } from "../../../../src/app/models/teammate-model-settings";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../../src/app/services/clock.service";
@@ -3722,6 +3723,13 @@ describe("ComposerComponent", () => {
       box().dispatchEvent(new Event("input", { bubbles: true }));
     };
     const submitBy = async (way: string): Promise<void> => way === "Enter" ? key("Enter") : click(Required.of(sendButton()));
+    const waitingNote = (): Element | null => root().querySelector(".nol-teamrun-composer-secret-waiting");
+    const isFaded = (): boolean => !Object.isNull(root().querySelector(".nol-teamrun-composer-idle"));
+    const heldStop = (): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
+    const escape = async (): Promise<void> => {
+      box().addEventListener("keydown", t => fixture.componentInstance.stopOnEscape(t), { once: true });
+      await key("Escape");
+    };
     const unsentReasons = (): readonly (string | null)[] => context.shownNotices(Resources.messageNotSentNotice).map(t => t.text);
     const listTwoChats = (members: readonly ChatMember[]): void => void context
       .answer(MethodName.ChatList, () => [SampleData.conversation, new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp)].map(t => t.toJson()))
@@ -3796,6 +3804,64 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(box().value).toBe(""));
 
       expect([before, during, sent()[0]?.text, box().readOnly]).toEqual([[SendHold.ReadsModels, false], ["hello", true, true, 0], "hello", false]);
+    });
+
+    it("says that a message waits for the keyring only while its provider's list waits for a saved key, and sends it afterwards", async () => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      const waits = async (ids: readonly string[]): Promise<string | undefined> => {
+        context.emit(EventName.ModelListWaitsChanged, [...ids]);
+        await fixture.whenStable();
+        return waitingNote()?.textContent;
+      };
+
+      const unsent = await waits(["a1"]);
+      await waits([]);
+      await submitBy("Enter");
+      const said = [await waits([]), await waits(["a2"]), await waits(["a1"]), await waits([])];
+      await waits(["a1"]);
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+      await Wait.until(() => expect(waitingNote()).toBeNull());
+
+      const words = KeyringWait.textOf(navigator.platform, Resources.secretWaiting);
+      expect([unsent, ...said]).toEqual([undefined, undefined, undefined, words, undefined]);
+      expect(sent()[0]?.text).toBe("hello");
+    });
+
+    it.each(["Stop", "Escape"])("gives a message that waits for the keyring back at once, without a reason, for %s", async way => {
+      const reading = new DeferredResponse();
+      context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderModelCatalog, () => reading.promise);
+      await prepare();
+      remember(new ComposerSettings("codex", null, null, "a1"));
+      await render();
+      await type("hello");
+      await submitBy("Enter");
+      await escape();
+      const before = [heldStop(), box().readOnly, isFaded()];
+      context.emit(EventName.ModelListWaitsChanged, ["a1"]);
+      await fixture.whenStable();
+      const isFadedWithWords = isFaded();
+
+      if (way === "Stop")
+        await click(Required.of(heldStop()));
+      else
+        await escape();
+      await Wait.until(() => expect(box().readOnly).toBe(false));
+      const back = [box().value, sent().length, unsentReasons(), waitingNote(), heldStop()];
+      await submitBy("Enter");
+      const again = box().readOnly;
+      reading.resolve(models());
+      await Wait.until(() => expect(sent()).toHaveLength(1));
+
+      expect(before).toEqual([null, true, true]);
+      expect(isFadedWithWords).toBe(false);
+      expect(back).toEqual(["hello", 0, [], null, null]);
+      expect(again).toBe(true);
     });
 
     it.each(["Enter", "a click on Send"])("sends once the models of every teammate the message names are read, for %s that came during the read", async way => {
