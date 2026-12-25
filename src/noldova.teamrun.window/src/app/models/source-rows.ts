@@ -132,7 +132,7 @@ export class SourceRows {
   }
 
   public hides(message: Message): boolean {
-    return this.isWork(message) && this.work.hides(message) && !this.isShownEmptyReply(message);
+    return !Object.isNull(this.work.holderOf(message)) || this.isWork(message) && this.work.hides(message) && !this.isShownEmptyReply(message);
   }
 
   public isFolded(message: Message): boolean {

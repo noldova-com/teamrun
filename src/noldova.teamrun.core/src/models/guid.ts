@@ -26,6 +26,10 @@ export class Guid {
     return Number.parseInt(this.text.charAt(Resources.guidVersionCharacterIndex), Resources.hexadecimalRadix);
   }
 
+  public get timestamp(): number {
+    return Number.parseInt(this.text.slice(0, Resources.guidTimestampLength).replace(Resources.guidGroupSeparator, String.empty), Resources.hexadecimalRadix);
+  }
+
   public static newGuid(): Guid {
     const bytes = crypto.getRandomValues(new Uint8Array(Resources.guidByteCount));
     Guid.markVersion(new DataView(bytes.buffer), Resources.guidVersion4Marker);

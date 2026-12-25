@@ -41,6 +41,15 @@ LICENSE file in the root directory of this source tree.
         } @else if (shown && isThought(row)) {
           <nol-markdown-view class="call-body call-thought opened-thought" [text]="linked(thoughtOf(row, call))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
             (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+          @if (clippedNotes().get(row.key); as clip) {
+            @let clipState = clipStateOf(clip);
+            <p class="call-body clipped-note nol-teamrun-note-line" role="status">
+              <span class="nol-teamrun-note-line-text">{{ clipState === loadingOutput ? resources.loadingRestLabel : clip.text }}</span>
+              @if (clipState === failedOutput) {
+                <button type="button" nol-button class="clipped-retry" [variant]="text" [size]="smallButton" (click)="retryClip(clip)">{{ resources.retryLabel }}</button>
+              }
+            </p>
+          }
         } @else if (shown) {
         <nol-tool-call class="call-body raw-output" [class.titled-error]="ending.length > 0" [nolTeamrunOutputStart]="call.status === failedCall" [call]="call" [views]="row.views" [childrenStep]="resources.activityChildrenStep" [shownTitles]="row.titles" [titleTooltip]="null" [stateAfterTitle]="true" (viewsChange)="remember(call, $event)"
           (outputRequest)="loadOutput($event)">

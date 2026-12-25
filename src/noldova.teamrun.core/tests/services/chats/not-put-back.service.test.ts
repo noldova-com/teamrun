@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 
 import { FilesNotPutBack as CheckpointFilesNotPutBack, FinishRestoreOutcome, FinishRestoreResult, FolderUsage } from "@noldova/checkpoints.protocol";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { FolderState, NotPutBackService, WorkFolder } from "@noldova/teamrun.core";
+import { FolderState, NotPutBackService, NotPutBackStore, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatCreateParams, ChatFolderAttachParams, ChatIdParams, EventName, FilesNotPutBack, MethodName, NotPutBackDoneParams, NotPutBackList,
   type NotPutBackNotice,
@@ -101,6 +101,38 @@ export class NotPutBackServiceTests {
   }
 
   @TestMethod
+  public async countsALaterNamingAsTheNewerOneWithinOneMillisecondAndAfterTheClockIsSetBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const moment = Date.UTC(2026, 11, 25);
+    const versions: string[] = [];
+    for (const time of [...Array.from({ length: 12 }, () => moment), moment - 3_600_000, moment - 7_200_000]) {
+      await new NotPutBackStore(host.context, () => time).keepAsync(project.id, [NotPutBackServiceTests.left("menu.html")], []);
+      versions.push(...(await host.context.notPutBack.listAsync()).map(t => t.version));
+    }
+
+    Assert.areEqual(14, new Set(versions).size);
+    Assert.areEqual([...versions].sort().join(), versions.join());
+  }
+
+  @TestMethod
+  public async endsNoNamingThatCameAfterTheShownOneWentAndTheClockWasSetBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(join(project.rootPath, NotPutBackServiceTests.FOLDER));
+    const moment = Date.UTC(2026, 11, 25);
+    await new NotPutBackStore(host.context, () => moment).keepAsync(project.id, [NotPutBackServiceTests.left("menu.html")], []);
+    const [shown] = await host.notPutBack.listAsync();
+    Assert.isDefined(shown);
+    await host.context.notPutBack.removeAsync(project.id, [NotPutBackServiceTests.FOLDER]);
+    await new NotPutBackStore(host.context, () => moment - 3_600_000).keepAsync(project.id, [NotPutBackServiceTests.left("map.png")], []);
+
+    await host.notPutBack.endAsync(NotPutBackServiceTests.doneOf(shown));
+
+    Assert.areEqual("map.png", await NotPutBackServiceTests.keptAsync(host, project.id));
+  }
+
+  @TestMethod
   public async leavesAFolderSeenWhenDoneComesWhileItStillReadsTheMarks(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -186,9 +218,6 @@ export class NotPutBackServiceTests {
       const newer = older === attached ? project.id : attached;
       mkdirSync(folder);
       await host.notPutBack.keepAsync(older, [NotPutBackServiceTests.left("menu.html"), new FilesNotPutBack(NotPutBackServiceTests.SECOND, ["harbour.png"])]);
-      const named = Date.now();
-      while (Date.now() === named)
-        await Promise.resolve();
       rmSync(folder, { recursive: true });
       mkdirSync(folder);
       await host.notPutBack.keepAsync(newer, [NotPutBackServiceTests.left("map.png")]);

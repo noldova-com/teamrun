@@ -18,9 +18,11 @@ import type { DatabaseContext } from "../database-context.js";
 
 export class NotPutBackStore {
   private readonly context: DatabaseContext;
+  private readonly now: () => number;
 
-  public constructor(context: DatabaseContext) {
+  public constructor(context: DatabaseContext, now: () => number = Date.now) {
     this.context = context;
+    this.now = now;
   }
 
   public async listAsync(): Promise<readonly KeptFolder[]> {
@@ -35,7 +37,7 @@ export class NotPutBackStore {
       const added = folders.filter(t => !seen.some(u => u.covers(t)));
       for (const folder of added)
         await transaction.executeAsync(new SqlQuery(Resources.saveNotPutBack,
-          [identity, folder.folder, JSON.stringify(folder.toJson()), Guid.createVersion7().toString()]));
+          [identity, folder.folder, JSON.stringify(folder.toJson()), (await this.nextVersionAsync(transaction)).toString()]));
       return added.length > 0;
     });
   }
@@ -46,8 +48,8 @@ export class NotPutBackStore {
         t.readString(Resources.seenMarkColumn)));
   }
 
-  public async seeAsync({ identity, folder, path, version, mark }: NotPutBackDoneParams): Promise<void> {
-    await this.context.database.connection.executeAsync(new SqlQuery(Resources.seeNotPutBack, [path, mark, identity, folder, version]));
+  public async seeAsync({ identity, folder, path, version, mark }: NotPutBackDoneParams): Promise<boolean> {
+    return await this.context.database.connection.executeAsync(new SqlQuery(Resources.seeNotPutBack, [path, mark, identity, folder, version])) > 0;
   }
 
   public async removeAsync(identity: string, folders: readonly string[]): Promise<void> {
@@ -59,5 +61,11 @@ export class NotPutBackStore {
 
   public async removeAllAsync(identity: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteAllNotPutBack, [identity]));
+  }
+
+  private async nextVersionAsync(transaction: SqlTransaction): Promise<Guid> {
+    const [newest] = await transaction.queryAsync(new SqlQuery(Resources.selectNewestNotPutBack));
+    const now = this.now();
+    return Guid.createVersion7(Object.isUndefined(newest) ? now : Math.max(now, Guid.parse(newest.readString(Resources.versionColumn)).timestamp + 1));
   }
 }

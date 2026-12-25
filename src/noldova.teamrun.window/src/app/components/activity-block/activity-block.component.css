@@ -150,6 +150,10 @@ button.call-row:hover :is(.call-sent, .call-ending) {
   min-width: 0;
 }
 
+.clipped-note {
+  align-items: center;
+}
+
 .opened-thought {
   margin-block-start: calc((var(--nol-icon-button-target) - 1lh) / 2);
 }
