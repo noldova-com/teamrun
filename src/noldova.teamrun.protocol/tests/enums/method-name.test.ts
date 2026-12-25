@@ -70,6 +70,7 @@ export class MethodNameTests {
     Assert.areEqual("UnusedFilesClean", MethodName.UnusedFilesClean);
     Assert.areEqual("UnusedCheckpointsList", MethodName.UnusedCheckpointsList);
     Assert.areEqual("UnusedCheckpointsDelete", MethodName.UnusedCheckpointsDelete);
+    Assert.areEqual("UnusedCheckpointsFinish", MethodName.UnusedCheckpointsFinish);
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
