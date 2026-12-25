@@ -21,6 +21,7 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 describe("HistoryComponent opening a line of many commands", () => {
   const commands = 120;
   const last = "The parser reads each row once.";
+  const findings = [last, ...Array.from({ length: 80 }, (_, index) => `Finding ${index} of the check.`)];
   let feed: OtherChatsFeed;
   let paints: HeldPaints;
 
@@ -49,6 +50,14 @@ describe("HistoryComponent opening a line of many commands", () => {
   const moveByAsync = async (distance: number): Promise<void> => {
     Required.of(feed.view.viewport()).scrollTop += distance;
     await feed.view.settleAsync();
+  };
+  const read = (): HTMLElement => Required.of(feed.all(".nol-markdown-paragraph").find(t => t.textContent.trim() === findings[40]));
+  const readLongTextAsync = async (): Promise<void> => {
+    const at = feed.count() - 1;
+    await feed.putAsync(at, `m${at - 1}`, [...steps(commands), SampleData.detail(commands, DetailKind.Text, findings.join("\n\n"))], MessageStatus.Completed, 1);
+    await feed.scrollByAsync(feed.view.insideOf(line()) - 100);
+    await pressAsync();
+    await moveByAsync(feed.view.insideOf(read()) - 200);
   };
   const paintAllAsync = async (): Promise<void> => {
     while (paints.held.length > 0)
@@ -132,13 +141,7 @@ describe("HistoryComponent opening a line of many commands", () => {
   });
 
   it("keeps the text after the list in place when the view stands in it while rows are missing", async () => {
-    const at = feed.count() - 1;
-    const long = [last, ...Array.from({ length: 80 }, (_, index) => `Finding ${index} of the check.`)];
-    await feed.putAsync(at, `m${at - 1}`, [...steps(commands), SampleData.detail(commands, DetailKind.Text, long.join("\n\n"))], MessageStatus.Completed, 1);
-    const read = (): HTMLElement => Required.of(feed.all(".nol-markdown-paragraph").find(t => t.textContent.trim() === long[40]));
-    await feed.scrollByAsync(feed.view.insideOf(line()) - 100);
-    await pressAsync();
-    await moveByAsync(feed.view.insideOf(read()) - 200);
+    await readLongTextAsync();
     const place = feed.view.insideOf(read());
     const places: number[] = [];
     while (paints.held.length > 0) {
@@ -162,14 +165,14 @@ describe("HistoryComponent opening a line of many commands", () => {
   });
 
   it("keeps the text after the list in place when a key draws the rest", async () => {
-    await pressAsync();
-    await moveByAsync(feed.view.insideOf(lastText()) - 200);
-    const place = feed.view.insideOf(lastText());
-    lastText().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await readLongTextAsync();
+    const place = feed.view.insideOf(read());
+    read().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     await feed.view.settleAsync();
 
     expect(rows()).toHaveLength(commands);
-    expect(Math.round(feed.view.insideOf(lastText()) - place)).toBe(0);
+    expect(Math.round(place)).toBe(200);
+    expect(Math.round(feed.view.insideOf(read()) - place)).toBe(0);
   });
 
   it("draws every row at once for a jump to a command that is still missing", async () => {
