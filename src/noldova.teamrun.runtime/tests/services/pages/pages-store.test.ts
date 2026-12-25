@@ -714,6 +714,19 @@ export class PagesStoreTests {
   }
 
   @TestMethod
+  public async countsThePictureOfATagTheParserOpensAgainInTheNextParagraphOnce(): Promise<void> {
+    using pages = new PagesHarness();
+    const image = Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2);
+    pages.file("half.png", image);
+    pages.file("page.html", "<p><b style=\"background: url(half.png)\">1<p>2</b></p>");
+
+    const page = await pages.callAsync(PagesHarness.show, { path: "page.html", title: "P" });
+
+    Assert.isTrue(readFileSync(pages.copyOf("c1", page.readNonBlankString("id")), "utf8")
+      === `<p><b style="background: url(${PagesStoreTests.dataOf("half.png", image)})">1<p>2</b></p>`);
+  }
+
+  @TestMethod
   public async stopsAtTheSizeLimitWhenAPageRepeatsAnImageThatFitsOnceBeforeItLooksForTheNext(): Promise<void> {
     using pages = new PagesHarness();
     pages.file("half.png", Buffer.alloc(PagesStoreTests.MAXIMUM_BYTES / 2));
