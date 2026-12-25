@@ -1644,6 +1644,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           await handing;
           continue;
         }
+        const stopping = [...asking].filter(([t]) => t.run.isCancelled).map(([, t]) => t);
+        if (!Object.isUndefined(item) && stopping.length > 0) {
+          await Promise.race([...stopping, joined.promise]);
+          continue;
+        }
         const isOpen = work.some(t => !t.isEnded && !t.run.isCancelled && (!started.has(t) || asking.has(t)));
         if (isOpen && await this.joinEarlierAsync(work, item ?? null, busy))
           continue;

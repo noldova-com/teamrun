@@ -11,9 +11,9 @@ import { setImmediate } from "node:timers/promises";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, Resources, UsageLimit } from "@noldova/teamrun.core";
-import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, MessageDelivery, MessageIdParams, MessageSendParams,
-  MessageStatus, OrganizationChat, OrganizationParent, ProviderEnabledParams, RequestedSettings, SenderEnvironment, TeammateFallback, TeammatePlaceParams,
-  TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, MessageAuthor, MessageDelivery, MessageIdParams,
+  MessageSendParams, MessageStatus, OrganizationChat, OrganizationParent, ProviderEnabledParams, RequestedSettings, SenderEnvironment, TeammateFallback,
+  TeammatePlaceParams, TeammateUpdateParams, WaitingMessageAddParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -469,19 +469,116 @@ export class ReplyOrderTests {
   }
 
   @TestMethod
-  public async stopsEveryReplyForStopAndSendWhichGoesBeforeThePersonsOtherMessages(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async stopsOnlyTheRunningReplyForStopAndSendAndAnswersTheWaitingMessagesOfOtherChatsAfterThePersons(isQueuedFirst: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     chat.hold("first");
+    const first = Listed.at((await chat.startAsync("first")).replies, 0);
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    await chat.sendFromOtherAsync("two", chat.bob, true);
+    await chat.sendFromOtherAsync("three");
+    await chat.writeAsync("mine");
+    const now = await chat.writeAsync("now", isQueuedFirst ? MessageDelivery.Queue : MessageDelivery.StopAndSend);
+    if (isQueuedFirst)
+      await host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(now.id));
+    const order = await chat.endsAsync(6);
+    const replies = (await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider);
+
+    Assert.areEqual("first,now,mine,one,two,three", order);
+    Assert.areEqual(first.id, replies.filter(t => t.status !== MessageStatus.Completed).map(t => t.id).join());
+    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(first.id))?.status);
+    Assert.areEqual("", (await chat.toldAsync()).filter(t => t.includes("before it read")).join());
+  }
+
+  @TestMethod
+  public async answersAMessageThatComesWhileStopAndSendStopsTheRunningReplyAfterThePersons(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const stopping = Promise.withResolvers<void>();
+    chat.duringTurn = label => label === "first" ? stopping.promise : Promise.resolve();
     await chat.startAsync("first");
     await chat.startOutsiderAsync();
-    const one = Listed.at((await chat.sendFromOtherAsync("one")).replies, 0);
-    await chat.writeAsync("mine");
+    await chat.sendFromOtherAsync("one");
     await chat.writeAsync("now", MessageDelivery.StopAndSend);
-    const order = await chat.endsAsync(3);
+    await chat.sendFromOtherAsync("two", chat.bob);
+    const during = chat.order().join();
+    stopping.resolve();
+    const order = await chat.endsAsync(4);
 
-    Assert.areEqual("first,now,mine", order);
-    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(one.id))?.status);
+    Assert.areEqual("first", during);
+    Assert.areEqual("first,now,one,two", order);
+    Assert.areEqual(MessageStatus.Completed, (await chat.replyToAsync("one")).status);
+    Assert.areEqual(MessageStatus.Completed, (await chat.replyToAsync("two")).status);
+  }
+
+  @TestMethod
+  public async keepsAWaitingMessageBehindThePersonsWhileAReplyThatAskedThePersonIsStillStopping(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const stopping = Promise.withResolvers<void>();
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [ReplyOrderTests.accept]);
+    const reply = Listed.at((await chat.startAsync("first")).replies, 0);
+    await host.until("Ada's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1);
+    host.adapter.approvalAsk = null;
+    const updateAsync = host.messages.updateAsync.bind(host.messages);
+    host.messages.updateAsync = async (message, transaction) => {
+      if (message.id === reply.id && message.status === MessageStatus.Cancelled)
+        await stopping.promise;
+      await updateAsync(message, transaction);
+    };
+    await chat.startOutsiderAsync();
+    chat.hold("one");
+    await chat.sendFromOtherAsync("one", chat.bob);
+    await chat.startedAsync("one");
+    await chat.sendFromOtherAsync("two", chat.bob);
+    await chat.writeAsync("now", MessageDelivery.StopAndSend);
+    await chat.goOnAsync();
+    const during = chat.order().join();
+    stopping.resolve();
+    const order = await chat.endsAsync(4);
+
+    Assert.areEqual("first,one", during);
+    Assert.areEqual("first,one,now,two", order);
+    Assert.areEqual(MessageStatus.Completed, (await chat.replyToAsync("two")).status);
+  }
+
+  @TestMethod
+  public async sendsAStopAndSendMessageBeforeOneFromAnotherChatThatWaitsForResumeAndKeepsThatOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await host.engine.stopAgentsAsync();
+    await chat.startOutsiderAsync();
+    await chat.sendFromOtherAsync("one");
+    await chat.goOnAsync();
+    const held = chat.order().join();
+    await chat.writeAsync("now", MessageDelivery.StopAndSend);
+    await chat.startedAsync("now");
+    await chat.goOnAsync();
+    const stopped = [chat.order().join(), (await chat.replyToAsync("one")).status].join("|");
+    await host.engine.resumeAgentsAsync();
+    const order = await chat.endsAsync(2);
+
+    Assert.areEqual("", held);
+    Assert.areEqual(`now|${MessageStatus.Pending}`, stopped);
+    Assert.areEqual("now,one", order);
+  }
+
+  @TestMethod
+  public async stopsTheRestOfThePersonsOwnMessageForStopAndSend(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    chat.hold("first");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.home.id, "@Ada @Bob #first", null, null, [], [chat.ada.id, chat.bob.id]));
+    await chat.startedAsync("first");
+    await chat.writeAsync("now", MessageDelivery.StopAndSend);
+    const order = await chat.endsAsync(2);
+    const statuses = await Promise.all(sent.replies.map(async t => (await host.messages.findAsync(t.id))?.status));
+
+    Assert.areEqual("first,now", order);
+    Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Cancelled].join(), statuses.join());
   }
 
   @TestMethod
