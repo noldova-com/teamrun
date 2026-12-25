@@ -7,7 +7,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { type DefaultTreeAdapterTypes, html as names, parse } from "parse5";
+import { type DefaultTreeAdapterTypes, html as names, parse, type Token } from "parse5";
 
 import "@noldova/context.core";
 
@@ -19,17 +19,21 @@ export class PageMarkup {
   private readonly html: string;
   private readonly dataOf: (source: string) => string | null;
   private readonly refuseMerged: (source: string) => null;
+  private readonly refuseFile: (source: string) => null;
   private readonly checkAddress: (source: string) => void;
   private readonly edits: Map<number, MarkupEdit> = new Map();
 
-  private constructor(html: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null, checkAddress: (source: string) => void) {
+  private constructor(html: string, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null, refuseFile: (source: string) => null,
+    checkAddress: (source: string) => void) {
     this.html = html;
     this.dataOf = dataOf;
     this.refuseMerged = refuseMerged;
+    this.refuseFile = refuseFile;
     this.checkAddress = checkAddress;
   }
 
-  public static embed(page: string, check: (source: string) => null, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null): string {
+  public static embed(page: string, check: (source: string) => null, dataOf: (source: string) => string | null, refuseMerged: (source: string) => null,
+    refuseFile: (source: string) => null): string {
     if (!page.includes(PagesResources.elementStart))
       return page;
     const html = page.replace(PagesResources.byteOrderMark, String.empty);
@@ -40,15 +44,15 @@ export class PageMarkup {
       return address + mark.slice(address.length);
     });
     const document = parse(masked, { sourceCodeLocationInfo: true });
-    new PageMarkup(masked, check, check, check).readAll(document);
-    const images = new PageMarkup(html, dataOf, refuseMerged, () => undefined);
+    new PageMarkup(masked, check, check, check, check).readAll(document);
+    const images = new PageMarkup(html, dataOf, refuseMerged, refuseFile, () => undefined);
     images.readAll(document, originals);
     return page.slice(0, page.length - html.length) + images.text;
   }
 
   public static checkAddresses(html: string, check: (source: string) => null): void {
     if (html.includes(PagesResources.elementStart))
-      new PageMarkup(html, check, check, check).readAll(parse(html, { sourceCodeLocationInfo: true }));
+      new PageMarkup(html, check, check, check, check).readAll(parse(html, { sourceCodeLocationInfo: true }));
   }
 
   private readAll(document: DefaultTreeAdapterTypes.Document, originals: ReadonlyMap<string, string> = new Map()): void {
@@ -93,30 +97,58 @@ export class PageMarkup {
     for (const attribute of element.attrs.filter(t => PagesResources.addressListAttributes.has(t.name)))
       for (const listed of attribute.value.matchAll(PagesResources.listedAddress))
         this.checkAddress(String(listed[1]));
-    if (element.tagName === PagesResources.imageElement)
-      this.readAttribute(element, PagesResources.sourceAttribute, this.dataOf);
-    this.readAttribute(element, PagesResources.styleName, t => PageStyles.embed(t, this.dataOf));
-    if (PagesResources.mergedElements.has(element.tagName))
-      this.readMerged(element);
+    for (const attribute of element.attrs)
+      this.readAttribute(element, attribute);
     if (element.tagName === PagesResources.styleName)
       for (const child of element.childNodes)
         this.readStyles(child, element.namespaceURI === names.NS.HTML);
   }
 
-  private readAttribute(element: DefaultTreeAdapterTypes.Element, name: string, change: (value: string) => string | null): void {
-    const value = element.attrs.find(t => t.name === name)?.value;
+  private readAttribute(element: DefaultTreeAdapterTypes.Element, attribute: Token.Attribute): void {
+    const name = Object.isUndefined(attribute.prefix) ? attribute.name : `${attribute.prefix}:${attribute.name}`;
     const place = element.sourceCodeLocation?.attrs?.[name];
-    if (Object.isUndefined(value) || Object.isUndefined(place) || this.edits.has(place.startOffset))
+    if (Object.isUndefined(place)) {
+      if (PagesResources.mergedElements.has(element.tagName))
+        this.changedOf(element, attribute, this.refuseMerged);
       return;
-    const changed = change(value);
-    if (!Object.isNull(changed) && changed !== value)
+    }
+    if (this.edits.has(place.startOffset))
+      return;
+    const changed = this.changedOf(element, attribute, this.dataOf);
+    if (!Object.isNull(changed) && changed !== attribute.value)
       this.edits.set(place.startOffset, new MarkupEdit(place.startOffset, place.endOffset, PagesResources.formatAttribute(name, changed)));
   }
 
-  private readMerged(element: DefaultTreeAdapterTypes.Element): void {
-    const style = element.attrs.find(t => t.name === PagesResources.styleName);
-    if (!Object.isUndefined(style) && Object.isUndefined(element.sourceCodeLocation?.attrs?.[PagesResources.styleName]))
-      PageStyles.embed(style.value, this.refuseMerged);
+  private changedOf(element: DefaultTreeAdapterTypes.Element, { name, value }: Token.Attribute, dataOf: (source: string) => string | null): string | null {
+    const isDrawing = element.namespaceURI === names.NS.SVG;
+    if (name === PagesResources.styleName || isDrawing && PagesResources.drawingStyles.has(name))
+      return PageStyles.embed(value, dataOf, this.refuseFile);
+    if (PagesResources.pictureLists.get(element.tagName) === name)
+      return value.replace(PagesResources.listedAddress, (listed: string, source: string) => (dataOf(source) ?? source) + listed.slice(source.length));
+    if (PagesResources.pictureAttributes.get(element.tagName) === name)
+      return dataOf(value);
+    if (PagesResources.fileAttributes.get(element.tagName) === name)
+      return this.refuseFile(value);
+    if (name === PagesResources.framedPageAttribute)
+      return this.framedPageOf(value);
+    if (name !== PagesResources.linkAttribute)
+      return null;
+    if (isDrawing)
+      return element.tagName === PagesResources.anchorElement ? null : this.refuseFile(value);
+    return element.tagName === PagesResources.linkElement ? this.linkedOf(element, value) : null;
+  }
+
+  private framedPageOf(html: string): string {
+    const page = new PageMarkup(html, this.dataOf, this.refuseMerged, this.refuseFile, this.checkAddress);
+    page.readAll(parse(html, { sourceCodeLocationInfo: true }));
+    return page.text;
+  }
+
+  private linkedOf(element: DefaultTreeAdapterTypes.Element, source: string): string | null {
+    const words = element.attrs.filter(t => PagesResources.linkKindAttributes.has(t.name)).flatMap(t => t.value.toLowerCase().split(PagesResources.wordBreaks));
+    if (words.some(t => PagesResources.pictureLinks.has(t)))
+      return this.dataOf(source);
+    return words.some(t => PagesResources.fileLinks.has(t)) ? this.refuseFile(source) : null;
   }
 
   private readStyles(child: DefaultTreeAdapterTypes.ChildNode, isRaw: boolean): void {
@@ -124,7 +156,7 @@ export class PageMarkup {
     if (!("value" in child) || Object.isNullOrUndefined(place))
       return;
     const css = isRaw ? this.html.slice(place.startOffset, place.endOffset) : child.value;
-    const changed = PageStyles.embed(css, this.dataOf);
+    const changed = PageStyles.embed(css, this.dataOf, this.refuseFile);
     if (changed !== css)
       this.edits.set(place.startOffset, new MarkupEdit(place.startOffset, place.endOffset, isRaw ? changed : PagesResources.formatText(changed)));
   }

@@ -10,13 +10,14 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskStart, TurnReminder, TurnWake } from "@noldova/teamrun.core";
-import { CommandStartParams, type Message, MessageSendParams, MessageStatus, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
+import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskStart, TurnDetail, TurnOutcome, TurnReminder, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { CommandStartParams, DetailKind, type Message, MessageSendParams, MessageStatus, ObservedSettings, SenderEnvironment, SubAgentStartParams } from "@noldova/teamrun.protocol";
 
 import { AskedAcross } from "../../fixtures/asked-across.fixture.js";
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { SteeredChat } from "../../fixtures/steered-chat.fixture.js";
 import { WokenAcross } from "../../fixtures/woken-across.fixture.js";
 
 @TestClass
@@ -252,6 +253,73 @@ export class ReplySendersTests {
     Assert.areEqual(0, messages.filter(t => t.teammateId === chat.bob.id).length);
     Assert.areEqual(1, messages.filter(t => t.details[0]?.text.startsWith("Your last reply had a line for Bob, and") === true).length);
     Assert.areEqual("a,a>,p,p>,u,u>", (await chat.rowsAsync()).split(",").slice(0, 6).join());
+  }
+
+  @TestMethod
+  public async knowsTheSenderOfAMessageThatKeptItsPlaceOverARestartAndWasTakenInByTheReplyToThePersonsLaterOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredChat.createAsync(host);
+    const [releaseBob, release, releasePerson] = [chat.hold("t"), chat.hold("a"), chat.hold("p")];
+    await host.engine.sendAsync(new MessageSendParams(chat.other.id, "@Bob #t", null, null, [], [chat.bob.id]));
+    await chat.startedAsync("t");
+    await chat.startAsync("a");
+    await host.engine.sendAsync(new MessageSendParams(chat.home.id, "@Ada #s", null, null, [], [chat.ada.id], null, SenderEnvironment.read(chat.requestOf("t").environment)));
+    await SteeredChat.steerAsync(host, chat, "s");
+    await chat.writeAsync("p");
+    releaseBob();
+    host.engine.prepareUpdate();
+    release();
+    await host.engine.shutdown();
+    chat.steer = () => Promise.resolve(true);
+    const restarted = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
+    await restarted.reconcileAsync();
+    await chat.startedAsync("p");
+    await host.until("the steered message", async () => (await chat.replyToAsync("s")).status === MessageStatus.Completed);
+    releasePerson();
+    await restarted.waitForIdle();
+    const taken = (await chat.messagesAsync()).find(t => t.details[0]?.text.endsWith("#s"));
+    const reader = await chat.replyToAsync("p");
+
+    const turn = await ReplySendersTests.listenerOf(host).onWakeAsync(new TurnWake(null, null));
+    Assert.isNotNull(turn);
+    await turn.onDetailAsync(new TurnDetail(DetailKind.Text, "@Bob it is in.", null, null));
+    turn.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await restarted.waitForIdle();
+    await restarted.shutdown();
+
+    const messages = await chat.messagesAsync();
+    Assert.areEqual(JSON.stringify({ steered: true, steeredInto: reader.id }), JSON.stringify(taken?.details[0]?.payload));
+    Assert.isTrue((await chat.rowsAsync()).startsWith("a,a>,s,s>,p,p>"), await chat.rowsAsync());
+    Assert.areEqual(0, messages.filter(t => t.teammateId === chat.bob.id).length);
+    Assert.areEqual(1, messages.filter(t => t.details[0]?.text.startsWith("Your last reply had a line for Bob, and") === true).length);
+  }
+
+  @TestMethod
+  public async startsNoReplyOfTheSenderOfAMessageSteeredIntoTheReplyThatHasALineForThemAndTellsItsWriter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await SteeredChat.createAsync(host);
+    host.adapter.turnTexts = [["Working."], ["@Bob it is in."], ["Nothing needs to arrive."]];
+    const [releaseBob, release] = [chat.hold("t"), chat.hold("a")];
+    chat.steer = () => Promise.resolve(true);
+    await host.engine.sendAsync(new MessageSendParams(chat.other.id, "@Bob #t", null, null, [], [chat.bob.id]));
+    await chat.startedAsync("t");
+    await chat.startAsync("a");
+    await host.engine.sendAsync(new MessageSendParams(chat.home.id, "@Ada #s", null, null, [], [chat.ada.id], null, SenderEnvironment.read(chat.requestOf("t").environment)));
+    const steered = await SteeredChat.steerAsync(host, chat, "s");
+    await host.until("the steered message", async () => (await chat.replyToAsync("s")).status === MessageStatus.Completed);
+    const reader = await chat.replyToAsync("a");
+
+    release();
+    releaseBob();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const messages = await chat.messagesAsync();
+    Assert.isNull(steered.info);
+    Assert.areEqual(JSON.stringify({ steered: true, steeredInto: reader.id }), JSON.stringify(messages.find(t => t.details[0]?.text.endsWith("#s"))?.details[0]?.payload));
+    Assert.areEqual(0, messages.filter(t => t.teammateId === chat.bob.id).length);
+    Assert.areEqual(1, messages.filter(t => t.details[0]?.text.startsWith("Your last reply had a line for Bob, and") === true).length);
+    Assert.areEqual(3, host.adapter.requests.length);
   }
 
   @TestMethod

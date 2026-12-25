@@ -13,6 +13,7 @@ import { commands, page } from "vitest/browser";
 import ownSizeShots from "../../../noldova.teamrun.docs/src/own-size-shots.json";
 import { DocsEdge } from "./docs-edge.fixture.js";
 import { DocsLook } from "./docs-look.fixture.js";
+import { DrawnFrames } from "./drawn-frames.fixture";
 import { HistoryView } from "./history-view.fixture";
 import { Resources } from "../../src/resources";
 
@@ -43,6 +44,7 @@ export class DocsShot {
   private static readonly LAST_SIDE: string = "bottom";
   private static readonly SPACE: number = 12;
   private static readonly LEAST_TEXT_SPACE: number = 6;
+  private static readonly NOTHING: string = "nothing";
   private static readonly JUMP_SHOWN: string = ".nol-virtual-list-jump-shown";
 
   public static showColumn(): void {
@@ -62,17 +64,20 @@ export class DocsShot {
   public static async stillAsync(isAtEnd: boolean = false): Promise<void> {
     const focused = document.activeElement;
     await commands.teamrunPointerAway();
-    await expect.poll(() => document.querySelector(":hover"), { message: "what the pointer is over" }).toBeNull();
+    await DrawnFrames.untilAsync(() => document.querySelector(":hover")?.localName ?? DocsShot.NOTHING, DocsShot.NOTHING, "what the pointer is over");
     await Promise.all(document.getAnimations().filter(t => !DocsShot.isEndless(t)).map(t => t.finished.catch(() => t)));
-    await expect.poll(() => {
+    await DrawnFrames.untilAsync(() => {
       const jump = isAtEnd ? document.querySelector<HTMLElement>(DocsShot.JUMP_SHOWN) : null;
       jump?.click();
       const hasMoved = document.activeElement !== focused;
       if (hasMoved)
         DocsShot.focusAgain(focused);
       document.getAnimations().filter(t => DocsShot.isEndless(t)).forEach(t => t.cancel());
-      return [!Object.isNull(jump), hasMoved, document.getAnimations().some(t => t.playState === "running")];
-    }, { message: "the list's button to its latest message shows, the focus moved, and something still moves" }).toEqual([false, false, false]);
+      const isMoving = document.getAnimations().some(t => t.playState === "running");
+      const found = [Object.isNull(jump) ? null : "the list's button to its latest message", hasMoved ? "a moved focus" : null, isMoving ? "a running animation" : null]
+        .filter(t => !Object.isNull(t));
+      return found.length === 0 ? DocsShot.NOTHING : found.join(" and ");
+    }, DocsShot.NOTHING, "what keeps the page from being still");
   }
 
   public static async takeAsync(name: string, element: HTMLElement, isAtEnd: boolean = false, checkAsync: () => Promise<void> = () => Promise.resolve()): Promise<void> {
@@ -133,13 +138,12 @@ export class DocsShot {
   private static async widenAsync(name: string, element: HTMLElement, frame: HTMLElement): Promise<void> {
     if (window.innerWidth < DocsShot.WINDOW_WIDTH)
       await DocsShot.growAsync(DocsShot.WINDOW_WIDTH, window.innerHeight);
-    await expect.poll(async () => {
-      await HistoryView.renderedFrameAsync();
+    await DrawnFrames.untilAsync(() => {
       const { width } = element.getBoundingClientRect();
       if (Math.round(width) !== DocsShot.FULL_WIDTH)
         frame.style.width = `${Number.parseFloat(getComputedStyle(frame).width) + (DocsShot.FULL_WIDTH - width) / frame.currentCSSZoom}px`;
-      return Math.round(width);
-    }, { message: `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json` }).toBe(DocsShot.FULL_WIDTH);
+      return String(Math.round(width));
+    }, String(DocsShot.FULL_WIDTH), `${name}'s width; what has a size of its own is named with its reason in own-size-shots.json`);
   }
 
   private static giveSpace(element: HTMLElement): void {
@@ -218,7 +222,7 @@ export class DocsShot {
   }
 
   private static async drawnAsync(look: DocsLook, isAtEnd: boolean): Promise<void> {
-    await expect.poll(() => getComputedStyle(document.documentElement).colorScheme, { message: `the page drawn in ${look.mode}` }).toBe(look.scheme);
+    await DrawnFrames.untilAsync(() => getComputedStyle(document.documentElement).colorScheme, look.scheme, `the page's color scheme in ${look.mode}`);
     await document.fonts.ready;
     await DocsShot.stillAsync(isAtEnd);
   }

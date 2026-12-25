@@ -2466,6 +2466,16 @@ export interface IMessagesService {
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
+   * Lists a conversation's messages that the replies took in while they ran, in sequence order, wherever each stands.
+   * @param chatId The conversation's id.
+   * @param replyIds The replies' ids.
+   * @param since A time no later than the first of the replies' starts: a message is saved when a reply takes it in, so only those saved since then are read.
+   * @param transaction The transaction to read in, or none.
+   * @returns The messages with their details.
+   */
+  listTakenInAsync(chatId: string, replyIds: readonly string[], since: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
    * Lists which of the replies asked a question or for a permission, answered or not.
    * @param replyIds The replies' ids.
    * @param transaction The transaction to read in, or none.
@@ -14684,6 +14694,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public listTakenInAsync(chatId: string, replyIds: readonly string[], since: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc

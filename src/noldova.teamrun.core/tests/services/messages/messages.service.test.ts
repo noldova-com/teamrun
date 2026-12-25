@@ -890,6 +890,24 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async listsTheMessagesThatRepliesTookInWhereverTheyStandWithoutReadingThoseSavedBefore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const add = async (chatId: string, sequence: number, steeredInto: string | null): Promise<void> => host.messages.insertAsync(new Message(`${chatId}-${sequence}`, chatId, sequence, MessageAuthor.User, null,
+      MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "\"steeredInto\"", Object.isNull(steeredInto) ? null : { steered: true, steeredInto }, "t")], null, `2026-12-24T10:0${sequence}:00.000Z`, null, "t"));
+    for (const [sequence, into] of ["one", "two", null, "three", "one"].entries())
+      await add(chat.id, sequence, into);
+    await add(other.id, 0, "one");
+    const listAsync = async (replyIds: readonly string[], since: number): Promise<string> =>
+      (await host.messages.listTakenInAsync(chat.id, replyIds, `2026-12-24T10:0${since}:00.000Z`)).map(t => `${t.sequence}:${t.details.length}`).join();
+
+    Assert.areEqual("0:1,1:1,4:1", await listAsync(["one", "two"], 0));
+    Assert.areEqual("4:1", await listAsync(["one", "two"], 2));
+    Assert.areEqual(String.empty, await listAsync(["four"], 0));
+  }
+
+  @TestMethod
   public async pagesTheNewestMessagesAndAroundACursor(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

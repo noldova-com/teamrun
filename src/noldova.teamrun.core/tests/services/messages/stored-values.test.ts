@@ -393,6 +393,25 @@ export class StoredValuesTests {
   }
 
   @TestMethod
+  public async findsAMessageAReplyTookInWhenItIsStoredShort(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const message = new Message("taken", chat.id, 1, MessageAuthor.User, null, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Text, StoredValuesTests.ANSWER, { steered: true, [ProtocolResources.steeredIntoField]: "reply-1" }, StoredValuesTests.TIME),
+      new MessageDetail(1, DetailKind.Command, "a build", { output: StoredValuesTests.OUTPUT }, StoredValuesTests.TIME)
+    ], null, StoredValuesTests.TIME, null, StoredValuesTests.TIME);
+    await host.messages.insertAsync(message);
+    await host.context.messageShortening.whenEndedAsync();
+
+    const taken = await host.messages.listTakenInAsync(chat.id, ["reply-1"], StoredValuesTests.TIME);
+    const others = await host.messages.listTakenInAsync(chat.id, ["reply-2"], StoredValuesTests.TIME);
+
+    Assert.isTrue(StoredValues.isStored(await StoredValuesTests.readJsonAsync(host, message.id)));
+    Assert.areEqual(JSON.stringify([message.toJson()]), JSON.stringify(taken.map(t => t.toJson())));
+    Assert.areEqual(0, others.length);
+  }
+
+  @TestMethod
   public async findsTheSamePushesDocumentsAndFoldersInShortMessagesAsInWholeOnes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const running = await OpenReply.createAsync(host);
