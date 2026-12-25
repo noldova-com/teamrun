@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonValue } from "@noldova/context.json";
 import {
   StatusBarItem, type CommandContribution, type DocumentContribution, type SettingsPageContribution, type SettingsRow, type StatusBarItemContribution,
   type IWindowWebViews
@@ -15,6 +16,12 @@ import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 import { RecordingWindowPartContext } from "./recording-window-part-context.fixture";
 
 export class BrowserPartContext extends RecordingWindowPartContext {
+  public readonly settings: Map<string, JsonValue> = new Map<string, JsonValue>([
+    ["browser.startTabs", "LastTabs"],
+    ["browser.startPage", ""],
+    ["browser.lastTab", "NoTab"],
+    ["browser.pageZoom", "100"]
+  ]);
   private readonly pageViews: FakeWindowWebViews = new FakeWindowWebViews();
 
   public constructor() {
@@ -54,6 +61,10 @@ export class BrowserPartContext extends RecordingWindowPartContext {
     return () => {
       this.documentClosedListeners.delete(listener);
     };
+  }
+
+  public override readSetting(name: string): JsonValue | undefined {
+    return this.settings.has(name) ? this.settings.get(name) : super.readSetting(name);
   }
 
   public override provideSettingCheck(): () => void {
