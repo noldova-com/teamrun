@@ -546,7 +546,7 @@ export abstract class MessageRowRules {
       .map(t => `${label}${Resources.workSeparator}${Resources.formatSentCount(sent.length)}${t}${told}`);
     const unnamed = named.slice(0, 1).flatMap(() => requests.map(t => `${label}${Resources.workSeparator}${Resources.formatSentTotal(sent.length)}${Resources.workSeparator}${t}`));
     const answered = !isTimed ? requests : times.map(t => `${t}${told}`).filter(() => requests.length > 0);
-    return [...named, ...unnamed, ...counts.length > 0 ? counted.map(t => `${t}${told}`) : answered, ...isTimed ? times : []];
+    return [...named, ...unnamed, ...counted.map(t => `${t}${told}`), ...answered, ...isTimed ? times : []];
   });
   protected readonly besideName: Signal<string> = computed(() => [...this.runningWork(), this.statusLabel(), this.waiting().length, this.canStop()].join());
   protected readonly minimumWords: Signal<readonly string[]> = computed(() =>

@@ -235,6 +235,66 @@ describe("HistoryComponent with requests answered while a reply runs", () => {
     await Wait.until(() => expect(names()).toEqual([`Worked for 7m 1s · ${words}`]));
   });
 
+  it("leaves out the messages from other chats before the requests, as the top line gets narrower", async () => {
+    requests.feed.put(1, "m0", [...work(), said(4, "All done.", 9)], MessageStatus.Completed, 2, "Lead", 9).urgent("Dan", "The map moved.", 5, "m1");
+    requests.asks("Bob", 5, allowed("b-1", "npm test", 5));
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(names()).toEqual(["Worked for 7m 1s · 1 message from Dan · 1 request allowed"]));
+    const shown = new Set<string>();
+    for (let width = 700; width >= 400; width -= 20) {
+      requests.feed.view.element().style.width = `${width}px`;
+      await requests.feed.view.settleAsync();
+      names().forEach(t => shown.add(t));
+    }
+
+    expect([...shown]).toContain("Worked for 7m 1s · 1 request allowed");
+    expect([...shown].filter(t => !t.endsWith("1 request allowed"))).toEqual([]);
+  });
+
+  it.each([true, false])("shares them between the parts of a reply the person wrote into, with only a reply's last text shown %s", async isLastOnly => {
+    setLastOnly(isLastOnly);
+    requests.feed.replyWith(work(), 2, MessageStatus.Running);
+    requests.asks("Bob", 4, allowed("b-1", "npm test", 4));
+    requests.feed.steer("Keep it short.", 6, "m1");
+    requests.asks("Cleo", 8, denied("c-1", "npm run deploy", 8));
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(names()).toEqual([expect.stringMatching(/ · 1 request allowed$/u), expect.stringMatching(/ · 1 request denied$/u)]));
+    const fromBob = expect.stringMatching(/^From Bob · npm test/u);
+    const fromCleo = expect.stringMatching(/^From Cleo · npm run deploy/u);
+    const before = requests.rows();
+    if (isLastOnly) {
+      await requests.feed.clickAsync(".name-work .activity-toggle");
+      await Wait.until(() => expect(requests.rows()).toEqual([fromBob]));
+      await requests.feed.clickAsync(".name-work .activity-toggle", 1);
+    }
+
+    await Wait.until(() => expect(requests.rows()).toEqual([fromBob, fromCleo]));
+    expect(before).toHaveLength(isLastOnly ? 0 : 2);
+  });
+
+  it("counts one in the top line of the reply above, up to the person's message into the reply that follows it", async () => {
+    requests.feed.reply("Done.", 1).put(2, "m0", work(), MessageStatus.Running, 2);
+    requests.asks("Bob", 4, allowed("b-1", "npm test", 4));
+    requests.feed.steer("Keep it short.", 6, "m2");
+    requests.asks("Cleo", 8, denied("c-1", "npm run deploy", 8));
+    await requests.feed.openAsync();
+
+    await Wait.until(() => expect(names()).toEqual([expect.stringMatching(/ · 1 request allowed$/u), expect.stringMatching(/ · 1 request denied$/u)]));
+    expect([waitingLines(), requests.heads()]).toEqual([0, []]);
+  });
+
+  it("stands them among the messages other chats sent into the reply, by their times", async () => {
+    setLastOnly(false);
+    requests.feed.replyWith(work(), 2, MessageStatus.Running);
+    requests.asks("Cleo", 6, denied("c-1", "npm run deploy", 6));
+    requests.feed.urgent("Dan", "The map moved.", 5, "m1");
+    requests.asks("Bob", 4, allowed("b-1", "npm test", 4));
+    await requests.feed.openAsync();
+    await Wait.until(() => expect(requests.rows()).toHaveLength(2));
+
+    expect(requests.feed.all(".nol-message-part").flatMap(t => /From (?:Bob|Cleo|Dan)/u.exec(t.textContent)?.[0] ?? [])).toEqual(["From Bob", "From Dan", "From Cleo"]);
+  });
+
   it.each([true, false])("stands them 25 px apart in the opened reply, as its other lines and texts, with only a reply's last text shown %s", async isLastOnly => {
     setLastOnly(isLastOnly);
     requests.feed.replyWith([said(0, "I'm looking into it now.", 2), ...SendSteps.sent(1, "Bob", OtherChatsFeed.at(3)), said(3, "The tests come next.", 8), step(4, 9)], 2, MessageStatus.Running);
