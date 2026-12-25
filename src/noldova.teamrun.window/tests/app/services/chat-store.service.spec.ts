@@ -195,7 +195,8 @@ describe("ChatStoreService", () => {
     const before = params.beforeSequence;
     const after = params.afterSequence;
     const listed = messages.filter(t => t.chatId === params.chatId);
-    const slice = !Object.isNull(before) ? listed.filter(t => t.sequence < before).slice(-params.limit)
+    const slice = params.isAround ? listed.filter(t => t.sequence <= Number(after) + 2)
+      : !Object.isNull(before) ? listed.filter(t => t.sequence < before).slice(-params.limit)
       : !Object.isNull(after) ? listed.filter(t => t.sequence > after).slice(0, 2) : listed.slice(-2);
     const first = slice[0];
     const last = slice.at(-1);
@@ -953,7 +954,7 @@ describe("ChatStoreService", () => {
     const earlier = SampleData.detail(1, DetailKind.Text, "part 1, from its event");
     const firsts = new Map<string, DeferredResponse>();
     context.answer(MethodName.MessagePage, () => new MessagePage([CutContent.finished("m2", 2, details, true), CutContent.finished("m3", 3, details, true)],
-      false, false, 2).toJson())
+      true, false, 4).toJson())
       .answer(MethodName.MessageDetailsPage, t => {
         const params = MessageDetailsPageParams.fromJson(t);
         const first = new DeferredResponse();
@@ -965,14 +966,15 @@ describe("ChatStoreService", () => {
       });
     await store.initialize();
     await store.selectConversation("c1");
-    await Wait.until(() => expect(firsts.size).toBe(2));
+    await Wait.until(() => expect([...firsts.keys()]).toEqual(["m3"]));
 
-    context.emit(EventName.DetailUpdated, new DetailEventPayload("m2", earlier).toJson());
     context.emit(EventName.DetailUpdated, new DetailEventPayload("m3", earlier).toJson());
-    const waiting = messages().map(t => CutContent.sequencesOf(t));
-    Required.of(firsts.get("m2")).resolve(CutContent.finished("m2", 2, details, false).withDetails(details.slice(2, 4), true).toJson());
     Required.of(firsts.get("m3")).reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is restarting."));
     await Wait.until(() => expect(store.hasUnreadRest("m3")).toBe(true));
+    await Wait.until(() => expect([...firsts.keys()]).toEqual(["m3", "m2"]));
+    context.emit(EventName.DetailUpdated, new DetailEventPayload("m2", earlier).toJson());
+    const waiting = messages().map(t => CutContent.sequencesOf(t));
+    Required.of(firsts.get("m2")).resolve(CutContent.finished("m2", 2, details, false).withDetails(details.slice(2, 4), true).toJson());
     store.retryRest(Required.of(messages().at(-1)));
     await Wait.until(() => expect(messages().map(t => CutContent.sequencesOf(t))).toEqual(["false [0,1,2,3,4]", "false [0,1,2,3,4]"]));
 
@@ -2366,6 +2368,95 @@ describe("ChatStoreService", () => {
       new MessagePageParams("c1", 2, null, 2, true).toJson(), new MessagePageParams("c1", 1, null, 1, true).toJson()]);
   });
 
+  it("reads the messages around a kept place as one page that fills the view, and those just before or after held ones in such pages too", async () => {
+    const answers: DeferredResponse[] = [];
+    const asked: JsonValue[] = [];
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c2");
+    context.answer(MethodName.MessagePage, t => {
+      asked.push(t);
+      const answer = new DeferredResponse();
+      answers.push(answer);
+      return answer.promise;
+    });
+    store.rememberPosition("c1", new ReadingPosition("m2", 2, 40));
+
+    const opening = store.selectConversation("c1");
+    await Wait.until(() => expect(asked).toHaveLength(1));
+    Listed.at(answers, 0).resolve(new MessagePage(numbered.slice(1, 4), true, true, 5).toJson());
+    await opening;
+    const source = Required.of(store.history());
+    const opened = source.held.map(t => t.sequence);
+    const earlier = source.readEarlierAsync(0, 1, new AbortController().signal);
+    await Wait.until(() => expect(asked).toHaveLength(2));
+    Listed.at(answers, 1).resolve(new MessagePage(numbered.slice(0, 1), false, true, 5).toJson());
+    await earlier;
+    const later = source.readLaterAsync(4, 5, new AbortController().signal);
+    await Wait.until(() => expect(asked).toHaveLength(3));
+    Listed.at(answers, 2).resolve(new MessagePage(numbered.slice(4), true, false, 5).toJson());
+    await later;
+
+    expect(asked).toEqual([new MessagePageParams("c1", 3, 2, Resources.joinedRepliesReach, false, true).toJson(),
+      new MessagePageParams("c1", 1, null, 1, false, true).toJson(), new MessagePageParams("c1", null, 3, 1, false, true).toJson()]);
+    expect([opened, source.held.map(t => t.sequence)]).toEqual([[1, 2, 3], [0, 1, 2, 3, 4]]);
+  });
+
+  it("leaves the earlier steps of a reply that a folded line holds unread until they're shown, and asks for nothing without a reply or an open chat", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const reads: string[] = [];
+    const [folded, shown] = [CutContent.finished("m1", 1, details, true), CutContent.finished("m2", 2, details, true)];
+    const held = Message.fromJson({ ...folded.toJson(), awaited: true, chatStarted: true });
+    context.answer(MethodName.MessagePage, () => new MessagePage([held, shown], true, false, 3).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const id = MessageDetailsPageParams.fromJson(t).messageId;
+        reads.push(id);
+        return (id === "m1" ? folded : shown).withDetails(details.slice(0, 1)).toJson();
+      });
+    await store.initialize();
+    store.completeShown([held]);
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1]"));
+    const opened = [...reads, CutContent.sequencesOf(messages()[0])];
+
+    store.completeShown([]);
+    store.completeShown(messages().slice(0, 1));
+    await Wait.until(() => expect(CutContent.sequencesOf(messages()[0])).toBe("false [0,1]"));
+
+    expect([opened, reads]).toEqual([["m2", "true [1]"], ["m2", "m1"]]);
+  });
+
+  it("asks once for the earlier steps of each reply on a line, however often the line asks while they're read", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const folded = [1, 2, 3].map(t => Message.fromJson({ ...CutContent.finished(`m${String(t)}`, t, details, true).toJson(), awaited: true, chatStarted: true }));
+    const answers: DeferredResponse[] = [];
+    const reads: string[] = [];
+    context.answer(MethodName.MessagePage, () => new MessagePage(folded, true, false, 4).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const answer = new DeferredResponse();
+        answers.push(answer);
+        reads.push(MessageDetailsPageParams.fromJson(t).messageId);
+        return answer.promise;
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const compared = vi.spyOn(Required.of(store.history()), "distanceOf");
+    const counts: number[] = [];
+
+    for (let index = 0; index < folded.length; index++) {
+      for (let times = 0; times < 5; times++)
+        store.completeShown(messages());
+      await Wait.until(() => expect(reads).toHaveLength(index + 1));
+      counts.push(compared.mock.calls.length);
+      Listed.at(answers, index).resolve(CutContent.finished(Listed.at(reads, index), 0, details, false).withDetails(details.slice(0, 1)).toJson());
+      await Wait.until(() => expect(messages().filter(t => t.hasEarlierDetails)).toHaveLength(folded.length - index - 1));
+    }
+
+    expect(reads).toEqual(["m3", "m2", "m1"]);
+    expect(Listed.at(counts, 2) - Listed.at(counts, 0)).toBe(2);
+  });
+
   it("cancels a running read once its place is left, and starts no earlier read that was left while it waited", async () => {
     const [left, unread] = [new AbortController(), new AbortController()];
     const block = new DeferredResponse();
@@ -2833,7 +2924,7 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
 
     expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)).map(t => MessagePageParams.fromJson(t.parameters))
-      .filter(t => t.chatId === "c1")).toEqual([new MessagePageParams("c1", null, null, Resources.messagePageSize)]);
+      .filter(t => t.chatId === "c1")).toEqual([new MessagePageParams("c1", null, null, Resources.joinedRepliesReach, false, true)]);
     expect(store.history()?.length()).toBe(5);
     expect(store.pendingPosition()).toBeNull();
   });
@@ -2866,7 +2957,7 @@ describe("ChatStoreService", () => {
       expect([ids(), store.history()?.length(), store.history()?.holdsNewest(), store.pendingPosition()])
         .toEqual([["m0", "m1", "m2", "m3", "m4", "m5"], 6, true, null]);
       expect(MessagePageParams.fromJson(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)).at(-1)?.parameters))
-        .toEqual(new MessagePageParams("c1", null, null, Resources.messagePageSize));
+        .toEqual(new MessagePageParams("c1", null, null, Resources.joinedRepliesReach, false, true));
     });
 
     it("waits for a reload under way, as a resync's, before it reads the newest page, so the reload still reads the chat's approvals", async () => {
@@ -2889,7 +2980,7 @@ describe("ChatStoreService", () => {
       expect(await showing).toBe(true);
       expect(store.pendingApprovals()).toEqual([]);
       expect(MessagePageParams.fromJson(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessagePage)).at(-1)?.parameters))
-        .toEqual(new MessagePageParams("c1", null, null, Resources.messagePageSize));
+        .toEqual(new MessagePageParams("c1", null, null, Resources.joinedRepliesReach, false, true));
     });
 
     it("reads no newest page once a reload under way leaves the chat holding it", async () => {

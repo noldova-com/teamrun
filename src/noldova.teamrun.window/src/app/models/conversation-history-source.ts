@@ -13,6 +13,7 @@ import type { Message, MessagePage } from "@noldova/teamrun.protocol";
 import { VirtualListSource } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { HistoryRead } from "../enums/history-read";
 import { HistoryReadException } from "../exceptions/history-read.exception";
 import { EarlierPageRead } from "./earlier-page-read";
 import { HeldMessages } from "./held-messages";
@@ -23,7 +24,7 @@ import { ToldSignals } from "./told-signals";
 
 export class ConversationHistorySource extends VirtualListSource<Message> {
   private readonly rows: HeldMessages = new HeldMessages();
-  private readonly reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>;
+  private readonly reader: (start: number, end: number, abort: AbortSignal, read: HistoryRead) => Promise<readonly Message[]>;
   private readonly kept: (messages: readonly Message[]) => void;
   private readonly revisionSignal: WritableSignal<number> = signal(0);
   private earlierRead: EarlierPageRead | null = null;
@@ -52,11 +53,13 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   public readonly stretches: Signal<readonly HeldStretch[]> = this.stretchesSignal.asReadonly();
   private laterRead: Promise<void> | null = null;
 
-  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, isWhole: boolean) => Promise<readonly Message[]>,
+  public constructor(page: MessagePage, reader: (start: number, end: number, abort: AbortSignal, read: HistoryRead) => Promise<readonly Message[]>,
     kept: (messages: readonly Message[]) => void = () => undefined) {
     super(page.count, Resources.historyEstimate);
     this.reader = reader;
     this.kept = kept;
+    this.wantedStart = Math.max(0, page.count - Resources.messagePageSize);
+    this.wantedEnd = page.count;
     this.hold(page);
   }
 
@@ -327,14 +330,14 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
       let last = first + 1;
       while (last < end && !rows.has(last))
         last++;
-      read.push(...this.holdRead(await this.reader(first, last, abort, true), first, last));
+      read.push(...this.holdRead(await this.reader(first, last, abort, HistoryRead.Block), first, last));
       first = last;
     }
   }
 
   private async readPageBeforeAsync(read: EarlierPageRead): Promise<void> {
     const { start, before } = read;
-    const messages = await this.reader(start, before, read.abort, false);
+    const messages = await this.reader(start, before, read.abort, HistoryRead.Earlier);
     const first = Math.min(before - 1, Math.max(start, before - messages.length));
     this.holdRead(messages, first, before);
     this.forget(first, before);
@@ -421,16 +424,11 @@ export class ConversationHistorySource extends VirtualListSource<Message> {
   }
 
   private async readPageAfterAsync(start: number, end: number, left: AbortSignal): Promise<void> {
-    for (let stop = end; stop > start;) {
-      const messages = await this.reader(start, stop, left, false);
-      const read = messages.filter(t => t.sequence >= start && t.sequence < stop);
-      const first = read[0]?.sequence;
-      if (Object.isUndefined(first))
-        return;
-      this.holdRead(read, first, first + read.length);
-      this.forget(first, first + read.length);
-      this.tellKept(read);
-      stop = first;
-    }
+    const read = (await this.reader(start, end, left, HistoryRead.Later)).filter(t => t.sequence < end);
+    if (read.length === 0)
+      return;
+    this.holdRead(read, start, start + read.length);
+    this.forget(start, start + read.length);
+    this.tellKept(read);
   }
 }

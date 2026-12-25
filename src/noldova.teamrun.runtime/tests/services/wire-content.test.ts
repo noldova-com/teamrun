@@ -196,6 +196,25 @@ export class WireContentTests {
   }
 
   @TestMethod
+  public letsThePageThatFillsAViewHoldMoreTextsAndShortensItsSteps(): void {
+    const texts = Array.from({ length: 10 }, (_, index) => new MessageDetail(index, DetailKind.Text, "w".repeat(4_000), null, "t"));
+    const steps = Array.from({ length: 10 }, (_, index) => new MessageDetail(index + 10, DetailKind.Command, "npm test", { output: "o".repeat(4_000) }, "t"));
+    const pageOf = (length: number): MessagePage => new MessagePage(Array.from({ length }, (_, index) => WireItems.message(index, [...texts, ...steps])), false, false, length);
+    const read = (page: MessagePage, params: MessagePageParams): MessagePage =>
+      MessagePage.fromJson(WireContent.replyOf(MethodName.MessagePage, params.toJson(), page.toJson()));
+    const asked = new MessagePageParams("c1", null, null, 950, false, true);
+
+    const [filled, cut] = [read(pageOf(40), asked), read(pageOf(150), asked)];
+    const plain = read(pageOf(40), new MessagePageParams("c1", null, null, 50, true));
+
+    Assert.areEqual("40 false", `${String(filled.messages.length)} ${String(filled.hasEarlier)}`);
+    Assert.isTrue(filled.messages.some(t => t.details.some(u => u.isPartial) || t.hasEarlierDetails));
+    Assert.isTrue(filled.messages.every(t => t.details.filter(u => u.kind === DetailKind.Text).length === texts.length));
+    Assert.isTrue(plain.messages.length < 40 && plain.hasEarlier);
+    Assert.isTrue(cut.messages.length > 40 && cut.messages.length < 150 && cut.hasEarlier);
+  }
+
+  @TestMethod
   public shortensStepsNoFurtherThanAPageNeedsAndLeavesAPageThatFitsAsItIs(): void {
     const small = new MessagePage([WireContentTests.stepped(0)], false, false, 1);
     const many = new MessagePage(Array.from({ length: 10 }, (_, index) => WireItems.message(index, Array.from({ length: 200 }, (_, step) =>

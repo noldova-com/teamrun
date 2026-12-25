@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, untracked } from "@angular/core";
+import { afterNextRender, afterRenderEffect, DestroyRef, Directive, ElementRef, inject, input, type InputSignal, type OnInit, untracked } from "@angular/core";
 import "@noldova/context.core";
 
 import type { ICutLine } from "../interfaces/i-cut-line";
@@ -14,7 +14,7 @@ import { Resources } from "../../resources";
 import { LineFitService } from "../services/line-fit.service";
 
 @Directive({ selector: "[nolTeamrunCutNames]" })
-export class CutNamesDirective implements ICutLine {
+export class CutNamesDirective implements ICutLine, OnInit {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly fits: LineFitService = inject(LineFitService);
@@ -43,6 +43,10 @@ export class CutNamesDirective implements ICutLine {
     afterNextRender(() => this.watch());
   }
 
+  public ngOnInit(): void {
+    this.writeFirst();
+  }
+
   public isCutFor(rowSize: DOMRect): boolean {
     return this.cutAt.width === rowSize.width && this.lineHeight === this.measureLine();
   }
@@ -54,7 +58,7 @@ export class CutNamesDirective implements ICutLine {
     for (const attribute of [Resources.timeWrappedAttribute, Resources.namesLeftOutAttribute, Resources.countLeftOutAttribute])
       heading?.removeAttribute(attribute);
     heading?.querySelectorAll<HTMLElement>(Resources.workerWordsSelector).forEach(t => t.style.removeProperty("max-width"));
-    this.texts().slice(0, 1).forEach(t => this.writeText(t));
+    this.writeFirst();
   }
 
   public cut(): void {
@@ -66,6 +70,10 @@ export class CutNamesDirective implements ICutLine {
       requestAnimationFrame(() => this.placeStep());
     else if (this.isTimeCut())
       this.placeStep();
+  }
+
+  private writeFirst(): void {
+    this.texts().slice(0, 1).forEach(t => this.writeText(t));
   }
 
   private placeStep(): void {

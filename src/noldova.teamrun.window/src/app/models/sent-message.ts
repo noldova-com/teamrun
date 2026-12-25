@@ -112,6 +112,12 @@ export class SentMessage {
     }
   }
 
+  public static staysInLine(message: Message): boolean {
+    const words = message.details.findLast(t => t.kind === DetailKind.Text)?.text;
+    return message.isChatStarted && !Object.isNull(message.endedAt)
+      && (message.isAwaited || String.isNullOrWhitespace(words) || !Object.isNull(SentMessage.returnedBy(message)));
+  }
+
   public static of(entry: ActivityEntry): SentMessage | null {
     const fields = SentMessage.readerOf(entry.detail.payload);
     if (Object.isNull(fields))

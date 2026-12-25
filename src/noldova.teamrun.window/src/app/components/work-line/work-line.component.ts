@@ -278,6 +278,15 @@ export class WorkLineComponent implements ICopiedLine {
       onCleanup(() => left.abort());
       untracked(() => void this.tools.readLaterAsync(left.signal));
     });
+    let wasOpen = false;
+    effect(() => {
+      const isOpen = this.isOpen();
+      const cut = isOpen ? this.run().replies.filter(t => t.hasEarlierDetails) : [];
+      const isOpened = isOpen && !wasOpen;
+      wasOpen = isOpen;
+      if (cut.length > 0)
+        untracked(() => this.store.completeShown(cut, isOpened));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.clipped.release(this);
       this.copied.dispose();

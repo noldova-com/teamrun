@@ -12,40 +12,43 @@ import { describe, it } from "node:test";
 import { OpeningChat } from "../opening-chat.ts";
 import { OpeningTable } from "../opening-table.ts";
 import { ProfileException } from "../profile.exception.ts";
+import { OpeningSight } from "./fixtures/opening-sight.fixture.ts";
 import { OpeningTableFixture } from "./fixtures/opening-table.fixture.ts";
 
 describe("OpeningTable", () => {
   it("shows both versions for each chat and action", () => {
     const lines = String(OpeningTableFixture.with(OpeningChat.HEAVY, OpeningTable.AGAIN, 200, 210)).split("\n");
-    assert.equal(lines.length, 11);
-    assert.equal(lines[0], "| Chat | Median (slowest) of | 0.0.37 | this version | |");
+    assert.equal(lines.length, 33);
+    assert.equal(lines[0], "| Chat | Median (slowest, or most) of | 0.0.37 | this version | |");
     assert.equal(lines[2], "| 26500 messages | first opening | 0.20 s (0.20 s) | 0.21 s (0.21 s) |  |");
+    assert.equal(lines[3], "| 26500 messages | first opening, last change | 0.20 s (0.20 s) | 0.21 s (0.21 s) |  |");
+    assert.equal(lines[4], "| 26500 messages | first opening, changes after it shows | 0 (0) | 0 (0) |  |");
   });
 
   it("lets the release go when nothing is clearly slower", () => {
     const table = OpeningTableFixture.with(OpeningChat.HEAVY, OpeningTable.AGAIN, 200, 210);
     assert.equal(table.isHoldingRelease, false);
-    assert.equal(table.verdict, "Nothing that was compared is clearly slower.");
+    assert.equal(table.verdict, "Nothing that was compared is clearly slower or changes more often.");
   });
 
   it("holds the release for what is clearly slower, and names only that", () => {
     const table = OpeningTableFixture.with(OpeningChat.HEAVY, OpeningTable.AGAIN, 200, 400);
     assert.equal(table.isHoldingRelease, true);
-    assert.equal(table.verdict, "Clearly slower, so it holds the release: 2700 messages, opening again.");
+    assert.equal(table.verdict, "Clearly slower, so it holds the release: 2700 messages, opening again; 2700 messages, opening again, last change.");
     assert.match(String(table), /\| 2700 messages \| opening again \| 0\.20 s \(0\.20 s\) \| 0\.40 s \(0\.40 s\) \| clearly slower \|/u);
   });
 
   for (const action of [OpeningTable.FIRST, OpeningTable.AGAIN])
-    it(`holds the release when neither version showed a chat's newest message on its ${action}`, () => {
+    it(`holds the release when neither version showed a chat's message on its ${action}`, () => {
       const table = OpeningTableFixture.with(OpeningChat.SMALL, action, null, null);
       assert.equal(table.isHoldingRelease, true);
-      assert.equal(table.verdict, `Not measured, since neither version showed the newest message, so it holds the release: 50 messages, ${action}.`);
+      assert.equal(table.verdict, `Not measured, since neither version showed the message, so it holds the release: 50 messages, ${action}.`);
     });
 
   it("names a jump that neither version finished, which holds nothing", () => {
     const table = OpeningTableFixture.with(OpeningChat.HEAVY, OpeningTable.JUMP, null, null);
     assert.equal(table.isHoldingRelease, false);
-    assert.equal(table.verdict, "Nothing that was compared is clearly slower.\n"
+    assert.equal(table.verdict, "Nothing that was compared is clearly slower or changes more often.\n"
       + "Not compared, since neither version reached the first message in time: 2700 messages, jump to the first message.");
     assert.match(String(table), /\| 2700 messages \| jump to the first message \| not reached \| not reached \| not compared \|/u);
   });
@@ -55,7 +58,21 @@ describe("OpeningTable", () => {
     assert.equal(OpeningTableFixture.with(OpeningChat.HEAVY, OpeningTable.JUMP, null, 200).isHoldingRelease, false);
   });
 
+  it("holds the release for an opening that shows as early but goes on changing for longer", () => {
+    const table = OpeningTableFixture.withSights(OpeningChat.FOLDED, OpeningTable.KEPT, new OpeningSight(200, 300, 2), new OpeningSight(200, 900, 2));
+    assert.equal(table.isHoldingRelease, true);
+    assert.equal(table.verdict, "Clearly slower, so it holds the release: 600 messages, opening at a kept place, last change.");
+  });
+
+  it("holds the release for an opening that changes more often once it shows, not for one that changes as often or less", () => {
+    const table = (released: number, current: number): OpeningTable => OpeningTableFixture.withSights(OpeningChat.FOLDED, OpeningTable.FIRST,
+      new OpeningSight(200, 300, released), new OpeningSight(200, 300, current));
+    assert.equal(table(1, 2).verdict, "Changes more often after it shows, so it holds the release: 600 messages, first opening.");
+    assert.match(String(table(1, 2)), /\| 600 messages \| first opening, changes after it shows \| 1 \(1\) \| 2 \(2\) \| more changes \|/u);
+    assert.deepEqual([table(1, 2), table(2, 2), table(2, 1)].map(t => t.isHoldingRelease), [true, false, false]);
+  });
+
   it("refuses an action it has no row for", () => {
-    assert.throws(() => new OpeningTable("0.0.37").add(true, OpeningChat.SMALL, "closing", 1), new ProfileException("The table has no row for \"closing\"."));
+    assert.throws(() => new OpeningTable("0.0.37").add(true, OpeningChat.SMALL, "closing", new OpeningSight(1, 1, 0)), new ProfileException("The table has no row for \"the release, small, closing\"."));
   });
 });

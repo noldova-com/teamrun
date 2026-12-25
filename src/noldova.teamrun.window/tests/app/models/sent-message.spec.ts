@@ -7,8 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
-import { DetailKind, Harness, MessageDetail, MessageSender, MessageSendResult, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { DetailKind, Harness, Message, MessageDetail, MessageSender, MessageSendResult, MessageStatus, Teammate } from "@noldova/teamrun.protocol";
 
 import { ActivityEntry } from "../../../src/app/models/activity-entry";
 import { SentMessage } from "../../../src/app/models/sent-message";
@@ -252,6 +252,17 @@ describe("SentMessage", () => {
       throw new RangeError("The store failed.");
     });
     expect(() => SentMessage.returnedBy(reply)).toThrow(RangeError);
+  });
+
+  it("leaves an ended reply that another chat started in its line when it answers that chat, says nothing or was awaited", () => {
+    const sender = new MessageSender("c2", "bob", "Bob").toJson();
+    const said = SampleData.detail(0, DetailKind.Text, "Done.");
+    const of = (details: readonly MessageDetail[], facts: JsonObject = {}, status: MessageStatus = MessageStatus.Completed): boolean =>
+      SentMessage.staysInLine(Message.fromJson({ ...SampleData.withStatus(SampleData.reply, status, details).toJson(), chatStarted: true, ...facts }));
+
+    expect([of([]), of([SampleData.detail(0, DetailKind.Text, " ")]), of([said], { awaited: true }), of([new MessageDetail(0, DetailKind.Text, "Done.", { replyTo: sender }, SampleData.timestamp)])])
+      .toEqual([true, true, true, true]);
+    expect([of([said]), of([], { chatStarted: false }), of([], {}, MessageStatus.Running)]).toEqual([false, false, false]);
   });
 
   it("reads an answer that is JSON but no result as it reads a plain failure", () => {
