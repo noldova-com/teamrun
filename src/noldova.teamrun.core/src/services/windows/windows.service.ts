@@ -89,7 +89,7 @@ export class WindowsService implements IWindowsService {
     if ([PanelName.Chat, PanelName.Page].includes(panel) === Object.isNull(chatId))
       throw new ArgumentException(ProtocolResources.panelChatMismatch, ProtocolResources.chatIdField);
     if (!Object.isNull(chatId) && Object.isNull(await this.chats.findAsync(chatId)))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
     for (let windowId = this.choose(callerChatId); !Object.isNull(windowId); windowId = this.choose(callerChatId)) {
       const outcome = await this.askAsync(new PanelRequestedPayload(Guid.createVersion7().toString(), windowId, panel, chatId, open), withdrawn);
       if (outcome === PanelOutcome.Done)
