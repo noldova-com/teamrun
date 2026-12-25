@@ -552,6 +552,10 @@ export class Resources {
   public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
+  public static readonly notPutBackField: string = "notPutBack";
+  public static readonly leftFoldersField: string = "leftFolders";
+  public static readonly restoreStoppedField: string = "isRestoreStopped";
+  public static readonly givesUpRestoreField: string = "givesUpRestore";
   public static readonly scopeField: string = "scope";
   public static readonly displayNameField: string = "displayName";
   public static readonly effortLevelsField: string = "effortLevels";

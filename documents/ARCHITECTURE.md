@@ -1365,6 +1365,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A folder with something in it that can't be read isn't listed, nor is a file in `attachments` whose name TeamRun didn't give, such as `.DS_Store`.
   `UnusedCheckpointsDelete` deletes one folder's checkpoints for good through the checkpoints module's `deleteStorage`, which gets only what they're kept under, never a path, so nothing in the folder changes.
   It asks the database right before it whether a project, a chat or an organization uses them again, and keeps them then or when that can't be told; the module keeps them while an interrupted restore of the folder needs them, and the page says why they stay.
+  The list says for which folders a restore stopped partway, and `UnusedCheckpointsFinish` ends one through the module's `finishRestore`, after the same question to the database.
+  It holds the folder in `ProjectActivity` meanwhile, as a rewind does, so it fails while a reply runs there and no reply, rewind or move starts there until it ends; a folder that isn't there needs no such hold.
+  Its answer says how the restore ended, or what is in the way, and the checkpoints stay either way.
+  Only when the parameters set `givesUpRestore`, which the page does after a finish that failed and a second question, a delete goes through `deleteFolder` with the folder's last known path, under the same hold: the module then moves the files the restore had moved aside into a folder of their own before it deletes the checkpoints.
+  When it can't read its record of the restore it moves none, and the result's `leftFolders` names the `.~…` folders that may still hold them, which the page says.
+  When that path isn't known, the delete names TeamRun's data folder instead; the module finds that it isn't the restore's folder and changes nothing in it, so the files moved aside stay where they are.
   Other modules keep checkpoints in the same storage under identities of their own, such as Git's copy of discarded changes, which its Undo puts back.
   TeamRun can't tell which of those are still needed, so they always count as used: only identities TeamRun gives itself, a project's or a chat's id or an attached folder's, are listed or deleted.
   A detached folder's checkpoints count as used while a reply still has one of them, since a rewind works again once the folder is attached again.

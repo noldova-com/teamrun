@@ -1997,6 +1997,7 @@ export class RuntimePartTests {
     const answer = await RuntimePartTests.callAsync(context, "teamrun.unusedFilesClean", clean, ShellClients.mainProcess);
     const listed = await RuntimePartTests.callAsync(context, "teamrun.unusedCheckpointsList", null);
     const refusedDelete = await RuntimePartTests.failureCodeAsync(context, "teamrun.unusedCheckpointsDelete", { id: goneId }, ShellClients.commandLine);
+    const refusedFinish = await RuntimePartTests.failureCodeAsync(context, "teamrun.unusedCheckpointsFinish", { id: goneId }, ShellClients.commandLine);
     const deleted = await RuntimePartTests.callAsync(context, "teamrun.unusedCheckpointsDelete", { id: goneId }, ShellClients.mainProcess);
     await part.deactivateAsync();
 
@@ -2005,7 +2006,8 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify({ moved: [], refused: [] }), JSON.stringify(answer));
     Assert.areEqual("[]", JSON.stringify(listed));
     Assert.areEqual(FailureCode.Unauthorized, refusedDelete);
-    Assert.areEqual(JSON.stringify({ outcome: "Deleted" }), JSON.stringify(deleted));
+    Assert.areEqual(FailureCode.Unauthorized, refusedFinish);
+    Assert.areEqual(JSON.stringify({ outcome: "Deleted", notPutBack: [], leftFolders: [] }), JSON.stringify(deleted));
     Assert.areEqual(0, context.trash.callsOf("moveAsync").length);
   }
 

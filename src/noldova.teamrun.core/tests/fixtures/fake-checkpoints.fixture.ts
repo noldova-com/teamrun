@@ -27,6 +27,10 @@ import {
   type DeleteFolderRequest,
   DeleteFolderResult,
   type DeleteStorageRequest,
+  FinishRestoreOutcome,
+  type FinishRestoreRequest,
+  FinishRestoreResult,
+  type FilesNotPutBack,
   type FolderUsage,
   type ListRequest,
   PathKind,
@@ -58,6 +62,11 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
 
   public readonly stored: FolderUsage[] = [];
   public onStorage: (() => Promise<void>) | null = null;
+  public readonly finishes: FinishRestoreRequest[] = [];
+  public finished: FinishRestoreResult = new FinishRestoreResult(FinishRestoreOutcome.Restored, [], []);
+  public onFinish: (() => Promise<void>) | null = null;
+  public notPutBack: readonly FilesNotPutBack[] = [];
+  public leftFolders: readonly string[] = [];
   public readonly captures: CaptureRequest[] = [];
   public readonly compares: CompareRequest[] = [];
   public readonly reads: ReadRequest[] = [];
@@ -245,6 +254,12 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
     return new StorageList(this.stored);
   }
 
+  public async finishRestoreAsync(request: FinishRestoreRequest): Promise<FinishRestoreResult> {
+    this.finishes.push(request);
+    await this.onFinish?.();
+    return this.finished;
+  }
+
   public deleteStorageAsync(request: DeleteStorageRequest): Promise<DeleteFolderResult> {
     this.storageDeletes.push(request);
     return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
@@ -258,7 +273,7 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
       return this.holdAsync(signal);
     if (!Object.isNull(this.deleteError))
       return Promise.reject(this.deleteError);
-    return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
+    return Promise.resolve(new DeleteFolderResult(this.deleteOutcome, this.notPutBack, this.leftFolders));
   }
 
   public releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void> {

@@ -97,6 +97,7 @@ import {
   ScratchRules,
   ScratchRulesRunParams,
   UnusedCheckpointsDeleteParams,
+  UnusedCheckpointsFinishParams,
   UnusedFilesCleanParams,
   UnusedFilesParams,
   DataFolder,
@@ -695,6 +696,8 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.unusedFiles, method).cleanAsync(UnusedFilesCleanParams.fromJson(payload))).toJson();
       case MethodName.UnusedCheckpointsList:
         return (await RequestDispatcher.require(this.unusedFiles, method).listCheckpointsAsync(signal)).map(t => t.toJson());
+      case MethodName.UnusedCheckpointsFinish:
+        return (await RequestDispatcher.require(this.unusedFiles, method).finishCheckpointsAsync(UnusedCheckpointsFinishParams.fromJson(payload))).toJson();
       case MethodName.UnusedCheckpointsDelete:
         return (await RequestDispatcher.require(this.unusedFiles, method).deleteCheckpointsAsync(UnusedCheckpointsDeleteParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:

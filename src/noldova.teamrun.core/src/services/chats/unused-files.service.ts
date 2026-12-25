@@ -6,15 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 
-import { DeleteFolderOutcome, DeleteStorageRequest } from "@noldova/checkpoints.protocol";
+import { DeleteFolderOutcome, DeleteFolderRequest, type DeleteFolderResult, DeleteStorageRequest, FinishRestoreOutcome, FinishRestoreRequest,
+  FolderReference, type FolderUsage } from "@noldova/checkpoints.protocol";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatScratchCleanResult, ErrorCode, ScratchItemKind, UnusedCheckpoints, type UnusedCheckpointsDeleteParams, UnusedCheckpointsDeleteResult,
-  UnusedCheckpointsOutcome, UnusedFiles, type UnusedFilesCleanParams, UnusedFilesKind, type UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
+import { ChatScratchCleanResult, ErrorCode, FilesNotPutBack, ScratchItemKind, UnusedCheckpoints, type UnusedCheckpointsDeleteParams,
+  UnusedCheckpointsDeleteResult, UnusedCheckpointsFinishOutcome, type UnusedCheckpointsFinishParams, UnusedCheckpointsFinishResult, UnusedCheckpointsOutcome,
+  UnusedFiles, type UnusedFilesCleanParams, UnusedFilesKind, type UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
 
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import { ScratchTrashOutcome } from "../../enums/scratch-trash-outcome.js";
@@ -40,6 +43,16 @@ export class UnusedFilesService implements IUnusedFilesService {
     [UnusedFilesKind.Scratch]: OwedRemovalKind.Scratch,
     [UnusedFilesKind.Pages]: OwedRemovalKind.Pages
   };
+
+  private static readonly FINISHED: ReadonlyMap<FinishRestoreOutcome, UnusedCheckpointsFinishOutcome> = new Map([
+    [FinishRestoreOutcome.Restored, UnusedCheckpointsFinishOutcome.Finished],
+    [FinishRestoreOutcome.RolledBack, UnusedCheckpointsFinishOutcome.Undone],
+    [FinishRestoreOutcome.HeldUp, UnusedCheckpointsFinishOutcome.Blocked],
+    [FinishRestoreOutcome.CleanupHeldUp, UnusedCheckpointsFinishOutcome.OwnFolderLeft],
+    [FinishRestoreOutcome.FolderMissing, UnusedCheckpointsFinishOutcome.FolderMissing],
+    [FinishRestoreOutcome.OtherFolder, UnusedCheckpointsFinishOutcome.OtherFolder],
+    [FinishRestoreOutcome.RecordUnreadable, UnusedCheckpointsFinishOutcome.Unreadable]
+  ]);
 
   private readonly context: DatabaseContext;
   private readonly trash: IScratchTrash | null;
@@ -96,16 +109,60 @@ export class UnusedFilesService implements IUnusedFilesService {
       return [];
     const { folders } = await this.checkpoints.storageAsync(signal);
     const unused = await this.unusedIdentitiesAsync(folders.map(t => t.identity));
-    return folders.filter(t => unused.has(t.identity)).map(t => new UnusedCheckpoints(t.identity, t.path, t.bytes));
+    return folders.filter(t => unused.has(t.identity)).map(t => new UnusedCheckpoints(t.identity, t.path, t.bytes, t.isRestoreStopped));
   }
 
-  public async deleteCheckpointsAsync({ id }: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult> {
-    if (Object.isNull(this.checkpoints))
+  public async finishCheckpointsAsync({ id }: UnusedCheckpointsFinishParams): Promise<UnusedCheckpointsFinishResult> {
+    const checkpoints = this.checkpoints;
+    if (Object.isNull(checkpoints))
+      return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Kept);
+    const folder = await UnusedFilesService.folderOfAsync(checkpoints, id);
+    if (Object.isUndefined(folder))
+      return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.NotStopped);
+    const { path } = folder;
+    return await this.aloneAsync(path, async () => {
+      if (!(await this.unusedIdentitiesAsync([id])).has(id))
+        return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Kept);
+      if (Object.isNull(path))
+        return new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable);
+      const { outcome, paths, notPutBack } = await checkpoints.finishRestoreAsync(new FinishRestoreRequest(new FolderReference(id, path)));
+      const finished = UnusedFilesService.FINISHED.get(outcome);
+      return new UnusedCheckpointsFinishResult(Object.isUndefined(finished) ? UnusedCheckpointsFinishOutcome.NotStopped : finished, paths,
+        notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)));
+    });
+  }
+
+  public async deleteCheckpointsAsync({ id, givesUpRestore }: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult> {
+    const checkpoints = this.checkpoints;
+    if (Object.isNull(checkpoints))
       return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
-    if (!(await this.unusedIdentitiesAsync([id])).has(id))
-      return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
-    const { outcome } = await this.checkpoints.deleteStorageAsync(new DeleteStorageRequest(id));
-    return new UnusedCheckpointsDeleteResult(outcome === DeleteFolderOutcome.HeldUp ? UnusedCheckpointsOutcome.HeldUp : UnusedCheckpointsOutcome.Deleted);
+    const folder = givesUpRestore ? await UnusedFilesService.folderOfAsync(checkpoints, id) : undefined;
+    const path = Object.isUndefined(folder) ? null : folder.path;
+    return await this.aloneAsync(path, async () => {
+      if (!(await this.unusedIdentitiesAsync([id])).has(id))
+        return new UnusedCheckpointsDeleteResult(UnusedCheckpointsOutcome.Kept);
+      const { outcome, notPutBack, leftFolders } = await (givesUpRestore ? this.giveUpAsync(checkpoints, id, path)
+        : checkpoints.deleteStorageAsync(new DeleteStorageRequest(id)));
+      return new UnusedCheckpointsDeleteResult(outcome === DeleteFolderOutcome.HeldUp ? UnusedCheckpointsOutcome.HeldUp : UnusedCheckpointsOutcome.Deleted,
+        notPutBack.map(t => new FilesNotPutBack(t.folder, t.paths)), leftFolders);
+    });
+  }
+
+  private giveUpAsync(checkpoints: ICheckpointStorage, id: string, path: string | null): Promise<DeleteFolderResult> {
+    const folder = Object.isNull(path) ? this.context.dataDirectory : path;
+    return checkpoints.deleteFolderAsync(new DeleteFolderRequest(new FolderReference(id, folder), true));
+  }
+
+  private async aloneAsync<T>(path: string | null, actAsync: () => Promise<T>): Promise<T> {
+    if (Object.isNull(path) || !existsSync(path))
+      return await actAsync();
+    const lease = this.context.projectActivity.enter(path);
+    try {
+      return await actAsync();
+    }
+    finally {
+      this.context.projectActivity.leave(lease);
+    }
   }
 
   private async unusedIdentitiesAsync(identities: readonly string[]): Promise<ReadonlySet<string>> {
@@ -193,6 +250,10 @@ export class UnusedFilesService implements IUnusedFilesService {
 
   private async idsAsync(statement: string): Promise<ReadonlySet<string>> {
     return new Set((await this.context.database.connection.queryAsync(new SqlQuery(statement))).map(t => t.readString(Resources.idColumn)));
+  }
+
+  private static async folderOfAsync(checkpoints: ICheckpointStorage, id: string): Promise<FolderUsage | undefined> {
+    return (await checkpoints.storageAsync()).folders.find(t => t.identity === id);
   }
 
   private static isAttachment(name: string): boolean {

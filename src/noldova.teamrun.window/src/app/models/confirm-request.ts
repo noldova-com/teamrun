@@ -9,11 +9,11 @@
 export class ConfirmRequest {
   public readonly title: string;
   public readonly text: string;
-  public readonly confirmLabel: string;
+  public readonly confirmLabel: string | null;
   public readonly otherLabel: string | null;
   public readonly danger: boolean;
 
-  public constructor(title: string, text: string, confirmLabel: string, otherLabel: string | null = null, danger: boolean = false) {
+  public constructor(title: string, text: string, confirmLabel: string | null, otherLabel: string | null = null, danger: boolean = false) {
     this.title = title;
     this.text = text;
     this.confirmLabel = confirmLabel;

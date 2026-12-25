@@ -16,7 +16,8 @@ import { type Change, DataRecord, type DataValue, DbContext, type DbContextOptio
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, DeleteStorageRequest, ListRequest,
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, DeleteStorageRequest,
+  FinishRestoreRequest, FinishRestoreResult, ListRequest,
   PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult,
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
@@ -56,6 +57,8 @@ import type {
   UnusedCheckpoints,
   UnusedCheckpointsDeleteParams,
   UnusedCheckpointsDeleteResult,
+  UnusedCheckpointsFinishParams,
+  UnusedCheckpointsFinishResult,
   UnusedFiles,
   UnusedFilesCleanParams,
   UnusedFilesKind,
@@ -21669,6 +21672,10 @@ export declare class CountedFiles {
 export interface ICheckpointStorage {
   /** Lists every folder that has checkpoints, the largest first. */
   storageAsync(signal?: AbortSignal): Promise<StorageList>;
+  /** Finishes a restore that stopped partway in a folder, or undoes it, and tells how that ended. */
+  finishRestoreAsync(request: FinishRestoreRequest, signal?: AbortSignal): Promise<FinishRestoreResult>;
+  /** Deletes a folder's checkpoints; one whose request gives up a stopped restore first moves the files it had moved aside into a folder of their own. */
+  deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   /** Deletes a folder's checkpoints by what they are kept under, without reading or changing the folder. */
   deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
 }
@@ -21681,7 +21688,12 @@ export interface IUnusedFilesService {
   cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   /** Lists the checkpoints that belong to no project, chat or folder TeamRun knows, the largest first. */
   listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
-  /** Deletes the checkpoints of one folder for good, only while nothing TeamRun knows uses them. */
+  /**
+   * Finishes a restore that stopped partway in the folder of checkpoints that nothing TeamRun knows uses, or undoes it, and keeps the checkpoints.
+   * No reply, rewind or move starts in the folder meanwhile; while one runs there, it fails with `Conflict`.
+   */
+  finishCheckpointsAsync(params: UnusedCheckpointsFinishParams): Promise<UnusedCheckpointsFinishResult>;
+  /** Deletes the checkpoints of one folder for good, only while nothing TeamRun knows uses them, and despite a stopped restore only when told to. */
   deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 
@@ -21717,6 +21729,7 @@ export declare class UnusedFilesService implements IUnusedFilesService {
   public readAsync(params: UnusedFilesParams, signal?: AbortSignal): Promise<UnusedFiles>;
   public cleanAsync(params: UnusedFilesCleanParams): Promise<ChatScratchCleanResult>;
   public listCheckpointsAsync(signal?: AbortSignal): Promise<readonly UnusedCheckpoints[]>;
+  public finishCheckpointsAsync(params: UnusedCheckpointsFinishParams): Promise<UnusedCheckpointsFinishResult>;
   public deleteCheckpointsAsync(params: UnusedCheckpointsDeleteParams): Promise<UnusedCheckpointsDeleteResult>;
 }
 

@@ -11,7 +11,8 @@ import { page } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ErrorCode, MethodName, UnusedCheckpoints, UnusedCheckpointsOutcome, UnusedFilesCleanParams, UnusedFilesKind } from "@noldova/teamrun.protocol";
+import { ErrorCode, FilesNotPutBack, MethodName, UnusedCheckpoints, UnusedCheckpointsFinishOutcome, UnusedCheckpointsFinishResult,
+  UnusedCheckpointsOutcome, UnusedFilesCleanParams, UnusedFilesKind } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -44,6 +45,28 @@ describe("UnusedFilesComponent", () => {
   const confirmDeleteAsync = async (index: number): Promise<ConfirmDialogPart> => {
     deleteButton(index).focus();
     deleteButton(index).click();
+    const question = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    return question;
+  };
+  const actionButton = (index: number = 0): HTMLButtonElement =>
+    PartReads.buttonOf([...element().querySelectorAll(".nol-teamrun-scratch-chat-action button")][index] ?? null);
+  const settleAsync = async (): Promise<void> => {
+    await Wait.until(() => expect(element().querySelector("[aria-disabled=true]")).toBeNull());
+    await fixture.whenStable();
+  };
+  const noteOf = (index: number = 0): string | undefined =>
+    PartReads.text(PartReads.one(element(), `.nol-teamrun-unused-row:nth-child(${index + 1})`), ".nol-teamrun-unused-note");
+  const createStoppedAsync = async (path: string | null = "/work/trail-site"): Promise<void> => {
+    create(() => {
+      chat.checkpoints = [new UnusedCheckpoints("p1", path, 212 * ScratchChat.megabyte, true)];
+    });
+    await Wait.until(() => expect(rows().length).toBe(1));
+  };
+  const finishAsync = async (result: UnusedCheckpointsFinishResult): Promise<ConfirmDialogPart> => {
+    chat.finished = result;
+    actionButton().focus();
+    actionButton().click();
     const question = await ConfirmDialogPart.openedAsync();
     await ConfirmDialogPart.answerAsync(true);
     return question;
@@ -194,6 +217,127 @@ describe("UnusedFilesComponent", () => {
 
     expect(unknown.text).toContain("This deletes 200 B of checkpoints for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
     expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | "]);
+  });
+
+  it("says where a restore stopped, finishes it once the person agrees, and tells on the row how it ended", async () => {
+    const held = new HeldCall();
+    create(() => {
+      chat.holdAsync = name => name === "p1" ? held.promise : Promise.resolve();
+      chat.checkpoints = [new UnusedCheckpoints("p1", "/work/trail-site", 300, true), new UnusedCheckpoints("p2", "/work/old-trail-site", 200)];
+    });
+    await Wait.until(() => expect(rows().length).toBe(2));
+    const before = [noteOf(0), noteOf(1), actionButton(0).textContent?.trim(), actionButton(1).textContent?.trim()];
+
+    const question = await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Finished));
+    await Wait.until(() => expect(actionButton(0).getAttribute("aria-disabled")).toBe("true"));
+    actionButton(0).click();
+    const isAskedAgain = ConfirmDialogPart.isOpen;
+    held.release();
+    await settleAsync();
+
+    expect(before).toEqual(["TeamRun stopped while putting files back here", undefined, "Finish…", "Delete…"]);
+    expect([question.title, question.confirmLabel, question.otherLabel, question.isOpenedOnCancel])
+      .toEqual(["Finish putting files back?", "Finish", undefined, true]);
+    expect(question.text).toContain("TeamRun stopped while putting files back in the folder “trail-site”. Some files there may be missing or old. TeamRun can put back the rest now. If it can't, it undoes what it had started. Files you changed since then stay as they are.");
+    expect(isAskedAgain).toBe(false);
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsFinish)).toEqual([{ id: "p1" }]);
+    expect([noteOf(0), noteOf(1)]).toEqual(["All files are put back. You can delete these checkpoints now.", undefined]);
+    expect(actionButton(0).textContent?.trim()).toBe("Delete…");
+    expect(document.activeElement).toBe(actionButton(0));
+  });
+
+  it("tells an undone restore, one that ended meanwhile, a folder in use again and a busy one apart", async () => {
+    await createStoppedAsync();
+    await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Kept));
+    await settleAsync();
+    const kept = [read(".nol-teamrun-unused-notice"), noteOf()];
+    context.refuse(MethodName.UnusedCheckpointsFinish, ErrorCode.Conflict, "A reply is still running in /work/trail-site.");
+    await finishAsync(chat.finished);
+    await settleAsync();
+    const busy = read(".nol-teamrun-unused-notice");
+    chat.answerOn(context);
+    await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.NotStopped));
+    await settleAsync();
+    const ended = [read(".nol-teamrun-unused-notice"), noteOf(), actionButton().textContent?.trim()];
+    fixture.destroy();
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    await createStoppedAsync();
+    await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Undone, [], [new FilesNotPutBack("Files not put back", ["menu.html"])]));
+    await settleAsync();
+
+    expect(kept).toEqual(["TeamRun didn't finish putting files back in the folder “trail-site”. A project or a chat may use it now.",
+      Resources.unusedRestoreStopped]);
+    expect(busy).toBe("A reply is still running in /work/trail-site.");
+    expect(ended).toEqual([undefined, undefined, "Delete…"]);
+    expect(noteOf()).toBe("TeamRun couldn't put back all files, so it undid what it had started. Another version of menu.html is in the folder “Files not put back”. You can delete these checkpoints now.");
+    expect(ConfirmDialogPart.isOpen).toBe(false);
+  });
+
+  it("says why it couldn't finish, tries again, and deletes anyway only after a second question", async () => {
+    await createStoppedAsync();
+    chat.notPutBack = [new FilesNotPutBack("Files not put back", ["menu.html", "images/map.png"])];
+
+    await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Blocked, ["menu.html", "images/map.png"]));
+    const blocked = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    const again = await ConfirmDialogPart.openedAsync();
+    ConfirmDialogPart.answerOther();
+    await Wait.until(() => expect(PartReads.text(document, ".nol-dialog-title")).toBe(Resources.unusedGiveUpTitle));
+    const question = await ConfirmDialogPart.openedAsync();
+    const deletedBefore = context.allParametersOf(MethodName.UnusedCheckpointsDelete).length;
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(rows()).toEqual([]));
+
+    expect([blocked.title, blocked.confirmLabel, blocked.otherLabel, blocked.isOpenedOnCancel])
+      .toEqual(["TeamRun couldn't finish", "Try again", "Delete anyway…", true]);
+    expect(again.text).toBe(blocked.text);
+    expect([question.confirmLabel, question.otherLabel, question.isOpenedOnCancel]).toEqual(["Delete", undefined, true]);
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsFinish).length).toBe(2);
+    expect(deletedBefore).toBe(0);
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsDelete)).toEqual([{ id: "p1", givesUpRestore: true }]);
+    expect(read(".nol-teamrun-unused-status")).toBe("Checkpoints deleted. Other versions of menu.html and images/map.png are in the folder “Files not put back”.");
+  });
+
+  it("names the folders that may still hold what was moved aside, once checkpoints with notes it can't read are deleted", async () => {
+    const texts: (string | undefined)[] = [];
+    for (const leftFolders of [[".~0123456789abcdef"], [".~0123456789abcdef", ".~fedcba9876543210"]]) {
+      await createStoppedAsync();
+      chat.leftFolders = leftFolders;
+      await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable));
+      await ConfirmDialogPart.openedAsync();
+      ConfirmDialogPart.answerOther();
+      await Wait.until(() => expect(PartReads.text(document, ".nol-dialog-title")).toBe(Resources.unusedGiveUpTitle));
+      await ConfirmDialogPart.openedAsync();
+      await ConfirmDialogPart.answerAsync(true);
+      await Wait.until(() => expect(rows()).toEqual([]));
+      texts.push(read(".nol-teamrun-unused-status"));
+      fixture.destroy();
+      ChatStoreService.release(context);
+      TestBed.resetTestingModule();
+    }
+
+    expect(texts).toEqual(["Checkpoints deleted. TeamRun had moved some of your files aside. They may still be in the folder “.~0123456789abcdef”.",
+      "Checkpoints deleted. TeamRun had moved some of your files aside. They may still be in the folders “.~0123456789abcdef” and “.~fedcba9876543210”."]);
+  });
+
+  it("offers only to delete when it can't read its notes, and asks nothing once the page is left", async () => {
+    await createStoppedAsync(null);
+    await finishAsync(new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Unreadable));
+    const unreadable = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const held = new HeldCall();
+    chat.holdAsync = () => held.promise;
+    await finishAsync(chat.finished);
+    fixture.destroy();
+    held.release();
+    await held.promise;
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+    expect([unreadable.confirmLabel, unreadable.otherLabel]).toEqual([undefined, "Delete anyway…"]);
+    expect(unreadable.text).toContain("TeamRun can't read its notes about this folder, so it can't finish.");
+    expect(ConfirmDialogPart.isOpen).toBe(false);
+    expect(context.allParametersOf(MethodName.UnusedCheckpointsDelete)).toEqual([]);
   });
 
   it("keeps the focus on a row's button while its checkpoints are deleted, then moves it to the next row's, and says when none is left", async () => {
