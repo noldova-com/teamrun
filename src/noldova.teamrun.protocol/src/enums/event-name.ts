@@ -50,6 +50,7 @@ export enum EventName {
   WindowReloadRequested = "WindowReloadRequested",
   WaitingMessagesChanged = "WaitingMessagesChanged",
   PersonFlagsChanged = "PersonFlagsChanged",
+  NotPutBackChanged = "NotPutBackChanged",
   OrganizationChanged = "OrganizationChanged",
   OrganizationRemoved = "OrganizationRemoved",
   OrganizationLayoutUpdated = "OrganizationLayoutUpdated",

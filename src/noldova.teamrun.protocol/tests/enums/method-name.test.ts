@@ -83,6 +83,8 @@ export class MethodNameTests {
     Assert.areEqual("PersonFlagAdd", MethodName.PersonFlagAdd);
     Assert.areEqual("PersonFlagRemove", MethodName.PersonFlagRemove);
     Assert.areEqual("PersonFlagDone", MethodName.PersonFlagDone);
+    Assert.areEqual("NotPutBackList", MethodName.NotPutBackList);
+    Assert.areEqual("NotPutBackDone", MethodName.NotPutBackDone);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
     Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);

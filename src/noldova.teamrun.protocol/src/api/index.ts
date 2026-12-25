@@ -109,6 +109,9 @@ export { UnusedCheckpointsFinishOutcome } from "../enums/unused-checkpoints-fini
 export { UnusedCheckpointsFinishParams } from "../models/methods/unused-checkpoints-finish-params.js";
 export { UnusedCheckpointsFinishResult } from "../models/methods/unused-checkpoints-finish-result.js";
 export { FilesNotPutBack } from "../models/files-not-put-back.js";
+export { NotPutBackNotice } from "../models/not-put-back-notice.js";
+export { NotPutBackList } from "../models/methods/not-put-back-list.js";
+export { NotPutBackDoneParams } from "../models/methods/not-put-back-done-params.js";
 export { UnusedCheckpointsOutcome } from "../enums/unused-checkpoints-outcome.js";
 export { UnusedFiles } from "../models/methods/unused-files.js";
 export { UnusedFilesCleanParams } from "../models/methods/unused-files-clean-params.js";

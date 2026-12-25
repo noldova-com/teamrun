@@ -56,6 +56,7 @@ export class EventNameTests {
     Assert.areEqual("MessageSending", EventName.MessageSending);
     Assert.areEqual("MessageSendAbandoned", EventName.MessageSendAbandoned);
     Assert.areEqual("PersonFlagsChanged", EventName.PersonFlagsChanged);
+    Assert.areEqual("NotPutBackChanged", EventName.NotPutBackChanged);
     Assert.areEqual("DailyBackupChanged", EventName.DailyBackupChanged);
   }
 

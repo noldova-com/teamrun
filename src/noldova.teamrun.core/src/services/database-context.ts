@@ -24,6 +24,7 @@ import type { ITimer } from "../interfaces/i-timer.js";
 import { VacuumRoom } from "../models/vacuum-room.js";
 import { Resources } from "../resources.js";
 import { ChatFolders } from "./chats/chat-folders.js";
+import { NotPutBackStore } from "./chats/not-put-back-store.js";
 import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
 import { ScratchActivity } from "./chats/scratch-activity.js";
 import { DiskRoom } from "./disk-room.js";
@@ -55,6 +56,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatScratch: ChatScratchFolders;
   public readonly instructionEdits: InstructionEditStore;
   public readonly personFlags: PersonFlagStore;
+  public readonly notPutBack: NotPutBackStore;
   public readonly branchPushes: BranchPushStore;
   public readonly providerUpdates: ProviderUpdateStore;
   public readonly owedRemovals: OwedRemovalStore;
@@ -79,6 +81,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
+    this.notPutBack = new NotPutBackStore(this);
     this.branchPushes = new BranchPushStore(this);
     this.providerUpdates = new ProviderUpdateStore(this);
     this.owedRemovals = new OwedRemovalStore(this);

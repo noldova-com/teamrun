@@ -9,7 +9,7 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, MethodName, NotPutBackList } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -21,6 +21,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { SampleNotices } from "../../../fixtures/sample-notices.fixture";
 import { ShortChat } from "../../../fixtures/short-chat.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -86,6 +87,18 @@ describe("ConversationComponent's height", () => {
 
     ShortChat.expectSendInside(element());
     expect([element().querySelector(".elsewhere-more"), scrolls(".elsewhere")]).toEqual([null, true]);
+  });
+
+  it("keeps them there with the lines of many folders a restore couldn't put files back in, and scrolls those", async () => {
+    const notices = Array.from({ length: 12 }, (_, t) => SampleNotices.of(`Files not put back ${t + 2}`));
+    context.answer(MethodName.NotPutBackList, () => new NotPutBackList(notices).toJson());
+    await show(smallestWindow);
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-not-put-back .row")).toHaveLength(notices.length));
+    await fixture.whenStable();
+    const lines = Required.of(element().querySelector("nol-teamrun-not-put-back .flags"));
+
+    ShortChat.expectSendInside(element());
+    expect([lines.scrollHeight > lines.clientHeight, lines.clientHeight > 0]).toEqual([true, true]);
   });
 
   it("gives an open list its eight and a half lines where the chat has room", async () => {

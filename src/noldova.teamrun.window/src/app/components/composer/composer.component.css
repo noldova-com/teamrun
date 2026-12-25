@@ -28,7 +28,7 @@
   padding: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half))) var(--nol-teamrun-box-side) var(--nol-space-6);
 }
 
-.nol-teamrun-composer > :not(nol-teamrun-person-flags) {
+.nol-teamrun-composer > :not(nol-teamrun-person-flags, nol-teamrun-not-put-back) {
   flex: none;
 }
 
