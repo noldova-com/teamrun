@@ -9,6 +9,7 @@
 import { chmodSync, mkdirSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { HeldDatabases } from "@noldova/teamrun.core";
 import { InstructionFile, PersonInstructions } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
@@ -157,5 +158,19 @@ export class PersonInstructionsTests {
     catch {
       return false;
     }
+  }
+
+  @TestMethod
+  public readsNoneFromADatabaseTheAppHoldsOpen(): void {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("CLAUDE.md");
+    writeFileSync(path, "own");
+    const held = new HeldDatabases(() => [path]);
+
+    const during = PersonInstructions.read(path, null);
+    held[Symbol.dispose]();
+
+    Assert.isNull(during);
+    Assert.areEqual("own", PersonInstructions.read(path, null)?.content);
   }
 }

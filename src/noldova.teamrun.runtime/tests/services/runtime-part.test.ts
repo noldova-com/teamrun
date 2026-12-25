@@ -58,6 +58,7 @@ import {
   DraftsService,
   DriveList,
   type ForkRequest,
+  HeldDatabases,
   type IAcpAgentCatalog,
   type ILog,
   type IProviderAdapter,
@@ -276,6 +277,25 @@ export class RuntimePartTests {
 
     Assert.areEqual("true,false", started.join());
     Assert.areEqual(1, lines.length);
+  }
+
+  @TestMethod
+  public async holdsTheAppsDatabasesUntilItEnds(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const folder = join(directory.path, "modules", "teamrun");
+    const file = join(directory.path, "modules", "terminal", "terminal.sqlite");
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(dirname(file));
+    writeFileSync(file, "a");
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+
+    await part.activateAsync(new RecordingPartContext(folder, database, folder, checkpoints.services));
+    const during = HeldDatabases.includes(file);
+    await part.deactivateAsync();
+
+    Assert.areEqual("true,false", [during, HeldDatabases.includes(file)].join());
   }
 
   @TestMethod

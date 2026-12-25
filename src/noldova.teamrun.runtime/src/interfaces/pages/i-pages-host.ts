@@ -20,6 +20,8 @@ export interface IPagesHost {
 
   findOwnFiles(dataDirectory: string, names: readonly string[]): string | null;
 
+  isHeld(path: string): boolean;
+
   hasChatAsync(chatId: string): Promise<boolean>;
 
   deletedChatsAsync(): Promise<readonly string[]>;

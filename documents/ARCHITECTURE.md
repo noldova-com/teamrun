@@ -58,6 +58,15 @@ While the log starts over, new changes wait for it in the connection's turn, and
 A read in a transaction, such as a page of a chat's messages, waits for it too, since it may first write a running reply whole; a single read, such as the list of chats, doesn't wait.
 A write to the log that itself blocks still holds the runtime.
 
+On Linux and macOS, a process that closes any open file of a database loses every lock it holds on it, SQLite's included.
+So nothing in the runtime opens one of the app's databases by its path: what reads or writes a path that a person, a teammate, a provider or a program chose asks Core's `HeldDatabases` first.
+It knows a database, and the `-wal`, `-shm` and `-journal` files beside it, by device and file number, so a link to one counts too.
+The runtime part holds `AppDatabaseFiles`' list from before it uses its database until after it is closed: the ownership database, Noldova Desktop's, the backups' guard and each module's `.sqlite` files, open or not; `DailyBackupRepair` adds the older backup while it reads it.
+A held file is treated as one that can't be read, on every system: a picture has no size, a linked file no lines, a command's write no text, and a local model's file tool, an attachment, a page and the move of a chat's folder are refused.
+Every other file in the data directory is read as before.
+Pages asks through its host, `IPagesHost.isHeld`, and the move of a chat's folder reads one file after another without holding the runtime.
+Git's own files in a repository, the providers' session, memory and profile files, and the model files in the models folder are opened without asking, since the app or the provider names them, not a person or a teammate.
+
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
 The build copies every declarations file in a package's `src/api/` beside its compiled entries, so the testing entry needs only its export and its place in `files` in Core's `package.json`.
@@ -817,6 +826,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An entry opened on a line of work loads the cut words it shows the same way, a thought, a text, a sent or received message, what woke a teammate, and an opened file's change, and is drawn and copied from the loaded message through `WorkLines.loadedOf`; under its words, and under an opened thought or sent message among its steps, the same line says how much shows and offers Retry.
   Under an entry's files, one line says that the rest of an opened file's change is loading, or that it couldn't be loaded, with Retry, also while the reply's earlier steps are unread; a step's card says it of its own output.
   Copy on a reply or a person's message whose text is cut gives the kit's `copySource`, which loads the rest first and copies the whole text, or copies nothing and says it couldn't copy when the load fails, so nothing is copied cut either.
+  What woke a teammate loads its rest the same way when it is opened in the reply's own row or on a row of its own, with the line under each cut text, or under all of it when the list itself is cut; a load that failed starts again only with Retry, and a copy is refused while a text that is open, or the list, is held in part.
   `ClippedContentService` is one per window part, found by the part's context like `ChatStoreService`, since Noldova Desktop provides the context only in each part's own injector; a service provided in the root can't reach it.
   A failed load marks its value before it writes the log line, so Retry shows even when the line can't be written.
   A load cut off because the runtime went away, or refused because it prepares an update, is read again by itself once the window has the runtime back (`TeamRunWindowPart.reconnectAsync`); any other failed one waits for Retry or for new clips.

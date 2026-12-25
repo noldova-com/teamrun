@@ -8,10 +8,11 @@
 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { mock } from "node:test";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { AttachmentStore, ChatsService, DatabaseContext, DraftsService, Resources as CoreResources } from "@noldova/teamrun.core";
+import { AttachmentStore, ChatsService, DatabaseContext, DraftsService, HeldDatabases, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
   ChatCreateParams,
   DetailKind,
@@ -63,5 +64,23 @@ export class DailyBackupRepairTests {
     Assert.areEqual("", found.stderr);
     Assert.areEqual(expected, events.events.filter(t => t.name === EventName.StateResyncRequested).length);
     Assert.areEqual(expected, record?.readInteger(CoreResources.countColumn));
+  }
+
+  @TestMethod
+  public async holdsTheOlderBackupOnlyWhileItIsRead(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const older = join(directory.path, "older.sqlite");
+    await using context = await DatabaseContext.openAsync(directory.path);
+    await context.database.connection.executeAsync(new SqlQuery("VACUUM INTO ?", [older]));
+    const held: boolean[] = [];
+    const bringBack = mock.method(context, "bringBackValuesAsync", async () => {
+      held.push(HeldDatabases.includes(older));
+      return 0;
+    });
+
+    await new DailyBackupRepair(context, new RecordingEventSink()).repairAsync(older, "", new AbortController().signal);
+
+    Assert.areEqual(1, bringBack.mock.callCount());
+    Assert.areEqual("true,false", [...held, HeldDatabases.includes(older)].join());
   }
 }

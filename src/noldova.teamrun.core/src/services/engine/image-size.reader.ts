@@ -15,6 +15,7 @@ import { type ImageHeader, ImageHeaderReader } from "@noldova/teamrun.protocol";
 import { ImageFileChunk } from "../../models/image-file-chunk.js";
 import { ImageFileChunks } from "../../models/image-file-chunks.js";
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 
 export class ImageSizeReader {
   private static readonly READ_CHUNK: number = 64 * 1024;
@@ -33,6 +34,8 @@ export class ImageSizeReader {
   }
 
   public static readFile(path: string): ImageHeader | null {
+    if (HeldDatabases.includes(path))
+      return null;
     const file = openSync(path, Resources.nonBlockingReadFlags);
     try {
       let start = 0;

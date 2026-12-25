@@ -54,6 +54,9 @@ LICENSE file in the root directory of this source tree.
             [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
             (linkOpen)="openLink($event)" (linkMenu)="fileMenu.open($event)" (fileActivate)="openFile($event)" />
         }
+        @if (clipOf(row.task.text); as clip) {
+          <ng-container [ngTemplateOutlet]="rest" [ngTemplateOutletContext]="{ $implicit: clip }" />
+        }
       </ng-template>
       @if (taskRows().length === 1) {
         <ng-container [ngTemplateOutlet]="left" />
@@ -81,9 +84,23 @@ LICENSE file in the root directory of this source tree.
           [text]="linked(text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
           [references]="replyReferences()" (linkOpen)="openReplyLink($event)" (linkMenu)="replyMenu.open($event)" (fileActivate)="openReplyFile($event)" />
       }
+      @if (clipOf(reply.text); as clip) {
+        <ng-container [ngTemplateOutlet]="rest" [ngTemplateOutletContext]="{ $implicit: clip }" />
+      }
+    }
+    @if (otherCut(); as clip) {
+      <ng-container [ngTemplateOutlet]="rest" [ngTemplateOutletContext]="{ $implicit: clip }" />
     }
   </div>
 }
+<ng-template #rest let-clip>
+  <p class="clipped-note nol-teamrun-note-line" role="status">
+    <span class="nol-teamrun-note-line-text">{{ restStateOf(clip) === loading ? resources.loadingRestLabel : clip.text }}</span>
+    @if (restStateOf(clip) === failed) {
+      <button type="button" nol-button class="clipped-retry" [variant]="textVariant" [size]="compact" (click)="loadRest(clip)">{{ resources.retryLabel }}</button>
+    }
+  </p>
+</ng-template>
 @for (note of notes(); track $index) {
   <p class="wake-note">{{ note }}</p>
 }

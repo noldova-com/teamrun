@@ -7,13 +7,13 @@
  */
 
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, type Message, MessageAuthor, type MessageDetail, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import {
-  type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall, ToolCallComponent, ToolCallKind,
-    ToolCallStatus, ToolCallViews, TooltipDirective
+  ButtonComponent, ButtonSize, ButtonVariant, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, ToolCall,
+    ToolCallComponent, ToolCallKind, ToolCallOutputState, ToolCallStatus, ToolCallViews, TooltipDirective
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -23,6 +23,7 @@ import { KeepsTabDirective } from "../keeps-tab.directive";
 import { OutputStartDirective } from "../output-start.directive";
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { ChatLinks } from "../../models/chat-links";
+import { ClippedNote } from "../../models/clipped-note";
 import { CopiedPart } from "../../models/copied-part";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
@@ -34,6 +35,7 @@ import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { WakeTaskRow } from "../../models/wake-task-row";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClippedContentService } from "../../services/clipped-content.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
 import { ImageViewerService } from "../../services/image-viewer.service";
@@ -44,16 +46,18 @@ import { TimeFormatService } from "../../services/time-format.service";
 
 @Component({
   selector: "nol-teamrun-wake-line",
-  imports: [FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent, TooltipDirective],
+  imports: [ButtonComponent, FileMenuComponent, KeepsTabDirective, MarkdownViewComponent, NgTemplateOutlet, OutputStartDirective, ToolCallComponent,
+    TooltipDirective],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
-  styleUrls: ["../column.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
+  styleUrls: ["../column.css", "../note-line.css", "../fold-line.css", "../raw-output.css", "../thought-text.css", "./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()", "[class.nol-teamrun-column]": "alone()" }
 })
 export class WakeLineComponent implements ICopiedLine {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly clipped: ClippedContentService = ClippedContentService.of(this.context);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
 
@@ -67,6 +71,10 @@ export class WakeLineComponent implements ICopiedLine {
 
   protected readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
   protected readonly resources: typeof Resources = Resources;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
+  protected readonly textVariant: ButtonVariant = ButtonVariant.Text;
+  protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
+  protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
     const rootPath = this.folder();
@@ -159,6 +167,25 @@ export class WakeLineComponent implements ICopiedLine {
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
   });
   protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? (this.isFromChat() && ChatDetails.otherChatsOpen()));
+  private readonly cut: Signal<MessageDetail | null> = computed(() => {
+    const detail = FormatterService.wakeDetailOf(this.message());
+    return detail?.isPartial === true ? detail : null;
+  });
+  private readonly clips: Signal<ReadonlyMap<string, ClippedNote>> = computed(() => {
+    const detail = this.cut();
+    if (Object.isNull(detail))
+      return new Map();
+    const item = detail.toJson();
+    return new Map(detail.clips.flatMap(t => [t.valueIn(item)].filter(u => Object.isString(u))
+      .map(u => [u, new ClippedNote(detail.sequence, Resources.formatOutputShown(u.length, t.length))] as const)));
+  });
+  protected readonly otherCut: Signal<ClippedNote | null> = computed(() => {
+    const detail = this.cut();
+    const { replies } = this.received();
+    if (Object.isNull(detail) || detail.cuts.length === 0 && (replies.length === 0 || replies.some(t => !Object.isNull(this.clipOf(t.text)))))
+      return null;
+    return new ClippedNote(detail.sequence, Resources.clippedWakeNote);
+  });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
   public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
@@ -170,6 +197,17 @@ export class WakeLineComponent implements ICopiedLine {
   });
 
   public constructor() {
+    inject(DestroyRef).onDestroy(() => this.clipped.release(this));
+    effect(() => {
+      const message = this.message();
+      const isShown = this.isOpen() && this.expandable();
+      const cut = this.cut();
+      untracked(() => {
+        this.clipped.holdChanges(this, isShown ? [message] : []);
+        if (isShown && !Object.isNull(cut))
+          this.clipped.loadNew(message, [cut.sequence]);
+      });
+    });
     effect(onCleanup => {
       const message = this.message();
       const controls = this.controls();
@@ -187,6 +225,18 @@ export class WakeLineComponent implements ICopiedLine {
 
   protected toggle(): void {
     this.controls().wakeChoice.set(!this.isOpen());
+  }
+
+  protected clipOf(text: string | null): ClippedNote | null {
+    return Object.isNull(text) ? null : this.clips().get(text) ?? null;
+  }
+
+  protected restStateOf(clip: ClippedNote): ToolCallOutputState {
+    return this.clipped.stateOf(this.message().id, [clip.sequence]);
+  }
+
+  protected loadRest(clip: ClippedNote): void {
+    void this.clipped.loadAsync(this.message(), [clip.sequence]);
   }
 
   protected chatLabelOf(chat: Chat): string {
@@ -243,14 +293,18 @@ export class WakeLineComponent implements ICopiedLine {
       : rows.flatMap((t, index) => [CopiedPart.words(t.label), ...t.isOpenable && this.controls().wakeTasks().has(index) ? this.copiedTask(t) : []]);
     return [...Object.isNull(text) ? [] : [CopiedPart.block(text)],
       ...this.received().chats.map(t => CopiedPart.words(this.chatOf(t.chatId)?.title ?? Resources.wakeChatGone, Resources.copiedWordGap, this.noteOf(t))),
-      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)), ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))]]),
-      ...FormatterService.isWakeCut(this.message()) ? [CopiedPart.missing] : []];
+      ...tasks, ...this.received().replies.flatMap(t => [CopiedPart.block(this.headingOf(t)),
+        ...String.isNullOrEmpty(t.body) ? [] : [CopiedPart.markdown(this.linked(t.body))], ...this.missingOf(t.text)]), ...Object.isNull(this.otherCut()) ? [] : [CopiedPart.missing]];
   }
 
   private copiedTask(row: WakeTaskRow): readonly CopiedPart[] {
-    if (!Object.isNull(row.call))
-      return CopiedPart.call(row.call);
-    return [row.task.text].filter(t => !Object.isNull(t)).map(t => CopiedPart.markdown(this.linked(t)));
+    const words = !Object.isNull(row.call) ? CopiedPart.call(row.call)
+      : [row.task.text].filter(t => !Object.isNull(t)).map(t => CopiedPart.markdown(this.linked(t)));
+    return [...words, ...this.missingOf(row.task.text)];
+  }
+
+  private missingOf(text: string | null): readonly CopiedPart[] {
+    return Object.isNull(this.clipOf(text)) ? [] : [CopiedPart.missing];
   }
 
   protected headingOf(reply: WakeReply): string {

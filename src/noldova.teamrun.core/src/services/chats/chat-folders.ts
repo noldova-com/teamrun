@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChatFolderEntry } from "../../models/chat-folder-entry.js";
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 import { OwnFiles } from "../removals/own-files.js";
 
 export class ChatFolders {
@@ -63,6 +64,9 @@ export class ChatFolders {
     if (clashes.length > 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatMoveClash(clashes), clashes);
     const folder = this.pathOf(chatId);
+    const database = await HeldDatabases.findInAsync(entries.filter(t => !t.isDirectory && !t.isLink).map(t => join(folder, t.path)));
+    if (!Object.isNull(database))
+      throw new ServiceException(ErrorCode.Conflict, Resources.heldDatabaseRefused, [relative(folder, database)]);
     const links: string[] = [];
     for (const entry of entries)
       if (entry.isLink && await ChatFolders.breaksOnMoveAsync(folder, entry.path))

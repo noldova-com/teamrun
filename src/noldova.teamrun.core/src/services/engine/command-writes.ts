@@ -21,6 +21,7 @@ import { FileSnapshot } from "../../models/file-snapshot.js";
 import { ReplyEvidence } from "../../models/reply-evidence.js";
 import { WorkingTreeChange } from "../../models/working-tree-change.js";
 import { Resources } from "../../resources.js";
+import { HeldDatabases } from "../held-databases.js";
 import { ToolPaths } from "./tool-paths.js";
 
 export class CommandWrites {
@@ -159,7 +160,7 @@ export class CommandWrites {
         return FileSnapshot.missing;
       if (!stat.isFile())
         return new FileSnapshot(true, false, 0, stat.mtimeMs, null);
-      if (stat.size > Math.min(Resources.maximumDiffBytes, this.budget))
+      if (stat.size > Math.min(Resources.maximumDiffBytes, this.budget) || HeldDatabases.includes(target))
         return new FileSnapshot(true, true, stat.size, stat.mtimeMs, null);
       const content = readFileSync(target);
       this.budget -= content.length;

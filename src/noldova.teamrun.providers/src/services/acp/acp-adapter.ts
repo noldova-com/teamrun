@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import "@noldova/context.core";
@@ -52,6 +51,7 @@ import { ProcessOrigin } from "../../models/process-origin.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
 import { ServedEndpoint } from "../../models/served-endpoint.js";
 import { Resources } from "../../resources.js";
+import { AttachmentFile } from "../attachment-file.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ReadOnlyMcpTools } from "../mcp/read-only-mcp-tools.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
@@ -824,7 +824,8 @@ export class AcpAdapter implements IProviderAdapter {
   private async blocksOf(text: string, attachments: readonly MessageAttachment[]): Promise<JsonValue[]> {
     const blocks: JsonValue[] = [{ type: Resources.textInputType, text }];
     for (const attachment of attachments.filter(t => t.isImage))
-      blocks.push({ type: Resources.imageInputType, mimeType: attachment.mediaType, data: (await readFile(attachment.path)).toString(Resources.acpBase64Encoding) });
+      blocks.push({ type: Resources.imageInputType, mimeType: attachment.mediaType,
+        data: (await AttachmentFile.readAsync(attachment)).toString(Resources.acpBase64Encoding) });
     if (this.agent.sendsResourceLinks) {
       for (const attachment of attachments.filter(t => !t.isImage))
         blocks.push({ type: Resources.acpResourceLinkType, uri: pathToFileURL(attachment.path).href, name: attachment.name,

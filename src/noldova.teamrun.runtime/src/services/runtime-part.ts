@@ -51,6 +51,7 @@ import {
   type EventSubscription,
   FolderCheckTimings,
   FolderProbe,
+  HeldDatabases,
   type ILog,
   type ITimer,
   KnownDrives,
@@ -87,6 +88,7 @@ import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind
 import { Resources } from "../resources.js";
 import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
 import { AnswerPersonTool } from "./answer-person-tool.js";
+import { AppDatabaseFiles } from "./app-database-files.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
@@ -197,6 +199,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly productVersion: string | null;
   private readonly commands: TeammateCommandFolder;
   private database: DatabaseContext | null = null;
+  private heldDatabases: HeldDatabases | null = null;
   private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
@@ -327,6 +330,8 @@ export class RuntimePart implements IRuntimePart {
         }
         finally {
           this.database = null;
+          this.heldDatabases?.[Symbol.dispose]();
+          this.heldDatabases = null;
           this.engine = null;
           this.registry = null;
           this.providers = null;
@@ -359,6 +364,8 @@ export class RuntimePart implements IRuntimePart {
     this.held = held;
     const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer), held);
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
+    const databaseFiles = new AppDatabaseFiles(context.moduleFolder);
+    this.heldDatabases = new HeldDatabases(() => databaseFiles.list());
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log, this.databaseTimer);
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
