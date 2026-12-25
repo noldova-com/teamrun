@@ -40,7 +40,7 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-button class="nol-teamrun-add-shared-mcp" (click)="editShared(null)">{{ resources.addSharedMcpServerLabel }}</button>
       </div>
     </div>
-    <nol-panel-card class="nol-teamrun-mcp-list nol-teamrun-shared-mcp-list">
+    <div class="nol-teamrun-mcp-list nol-teamrun-shared-mcp-list">
       @for (listing of shared() ?? []; track listing.server.id) {
         @let ready = isReady(listing);
         @let canUse = canUseOf(listing);
@@ -73,7 +73,7 @@ LICENSE file in the root directory of this source tree.
           }
         </div>
       }
-    </nol-panel-card>
+    </div>
     @if (chosen(); as listing) {
       @let refused = refusers(listing);
       @let exceptions = exceptionsOf(listing);
@@ -198,7 +198,7 @@ LICENSE file in the root directory of this source tree.
         <p class="nol-teamrun-mcp-hint">{{ resources.ownMcpServersHint }}</p>
       </div>
     </div>
-    <nol-panel-card class="nol-teamrun-mcp-list nol-teamrun-own-mcp-list">
+    <nol-configuration-table class="nol-teamrun-own-mcp-list" [label]="resources.ownMcpServersTitle">
       <ng-template #ownServers let-provider>
         @let listing = listingOf(provider);
         <span class="nol-teamrun-own-mcp-servers">
@@ -219,44 +219,58 @@ LICENSE file in the root directory of this source tree.
           }
         </span>
       </ng-template>
-      @for (provider of ownShown(); track provider.id) {
-        <div class="nol-teamrun-mcp-row nol-teamrun-own-mcp-row">
-          <span class="nol-teamrun-item-name nol-teamrun-own-mcp-name">{{ groupName(provider) }}</span>
-          <ng-container [ngTemplateOutlet]="ownServers" [ngTemplateOutletContext]="{ $implicit: provider }" />
-          <nol-switch class="nol-teamrun-own-mcp-switch" [attr.id]="switchId(provider)" [checked]="provider.ownMcpServers" [disabled]="store.isBusy()"
-            [label]="resources.formatOwnMcpServersSwitch(groupName(provider))" (checkedChange)="switch(provider, $event)" />
-        </div>
-      }
-      @for (provider of ownListedHeld(); track provider.id) {
-        <div class="nol-teamrun-mcp-row nol-teamrun-own-mcp-row nol-teamrun-own-mcp-listed">
-          <span class="nol-teamrun-item-name nol-teamrun-own-mcp-name">{{ groupName(provider) }}</span>
-          <ng-container [ngTemplateOutlet]="ownServers" [ngTemplateOutletContext]="{ $implicit: provider }" />
-        </div>
-      }
-      @if (ownHeld().length > 0) {
-        <div class="nol-teamrun-mcp-row nol-teamrun-own-mcp-row nol-teamrun-own-mcp-held">
-          <span class="nol-teamrun-mcp-sub nol-teamrun-own-mcp-name">{{ ownHeldNames() }}</span>
-          <span class="nol-teamrun-own-mcp-servers">
-            <span class="nol-teamrun-mcp-sub">{{ resources.ownMcpServersHeld }}
-              <button type="button" nol-button class="nol-teamrun-mcp-link nol-teamrun-own-mcp-why" [variant]="text" [attr.aria-expanded]="whyShown()"
-                [attr.aria-controls]="whyShown() ? resources.ownMcpHeldReasonsId : null" (click)="whyShown.set(!whyShown())">{{ whyShown() ? resources.hideReasonsLabel : resources.whyLabel }}</button>
-            </span>
-            @if (whyShown()) {
-              <ul class="nol-teamrun-mcp-reasons" [id]="resources.ownMcpHeldReasonsId">
-                @for (provider of ownHeld(); track provider.id) {
-                  <li class="nol-teamrun-mcp-reason">{{ unavailableReason(provider) }}</li>
-                }
-              </ul>
-            }
-          </span>
-        </div>
-      }
-      @if (store.providers().length === 0) {
-        <div class="nol-teamrun-mcp-row nol-teamrun-mcp-row-note">
-          <span class="nol-teamrun-mcp-note nol-teamrun-mcp-no-providers">{{ resources.noProvidersForMcpServers }}</span>
-        </div>
-      }
-    </nol-panel-card>
+      <table nolConfigurationTable>
+        <tbody>
+          @for (provider of ownShown(); track provider.id) {
+            <tr class="nol-teamrun-own-mcp-row">
+              <th scope="row" class="nol-teamrun-item-name nol-teamrun-own-mcp-name">{{ groupName(provider) }}</th>
+              <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="resources.ownMcpServersMinWidth">
+                <ng-container [ngTemplateOutlet]="ownServers" [ngTemplateOutletContext]="{ $implicit: provider }" />
+              </td>
+              <td nolConfigurationTableRowActions>
+                <nol-switch class="nol-teamrun-own-mcp-switch" [attr.id]="switchId(provider)" [checked]="provider.ownMcpServers" [disabled]="store.isBusy()"
+                  [label]="resources.formatOwnMcpServersSwitch(groupName(provider))" (checkedChange)="switch(provider, $event)" />
+              </td>
+            </tr>
+          }
+          @for (provider of ownListedHeld(); track provider.id) {
+            <tr class="nol-teamrun-own-mcp-row nol-teamrun-own-mcp-listed">
+              <th scope="row" class="nol-teamrun-item-name nol-teamrun-own-mcp-name">{{ groupName(provider) }}</th>
+              <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="resources.ownMcpServersMinWidth">
+                <ng-container [ngTemplateOutlet]="ownServers" [ngTemplateOutletContext]="{ $implicit: provider }" />
+              </td>
+              <td nolConfigurationTableRowActions></td>
+            </tr>
+          }
+          @if (ownHeld().length > 0) {
+            <tr class="nol-teamrun-own-mcp-row nol-teamrun-own-mcp-held">
+              <th scope="row" class="nol-teamrun-mcp-sub nol-teamrun-own-mcp-name">{{ ownHeldNames() }}</th>
+              <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="resources.ownMcpServersMinWidth">
+                <span class="nol-teamrun-own-mcp-servers">
+                  <span class="nol-teamrun-mcp-sub">{{ resources.ownMcpServersHeld }}
+                    <button type="button" nol-button class="nol-teamrun-mcp-link nol-teamrun-own-mcp-why" [variant]="text" [attr.aria-expanded]="whyShown()"
+                      [attr.aria-controls]="whyShown() ? resources.ownMcpHeldReasonsId : null" (click)="whyShown.set(!whyShown())">{{ whyShown() ? resources.hideReasonsLabel : resources.whyLabel }}</button>
+                  </span>
+                  @if (whyShown()) {
+                    <ul class="nol-teamrun-mcp-reasons" [id]="resources.ownMcpHeldReasonsId">
+                      @for (provider of ownHeld(); track provider.id) {
+                        <li class="nol-teamrun-mcp-reason">{{ unavailableReason(provider) }}</li>
+                      }
+                    </ul>
+                  }
+                </span>
+              </td>
+              <td nolConfigurationTableRowActions></td>
+            </tr>
+          }
+          @if (store.providers().length === 0) {
+            <tr>
+              <td colspan="3" class="nol-teamrun-mcp-note nol-teamrun-mcp-no-providers">{{ resources.noProvidersForMcpServers }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </nol-configuration-table>
   </div>
   <div class="nol-teamrun-muted nol-teamrun-notice">{{ resources.namesNotice }}</div>
 </div>
