@@ -241,6 +241,33 @@ describe("DocsShot", () => {
       expect(pictures.sizes).toEqual(["1472x100", "1472x100"]);
     });
 
+    it("widens the view also when frames come so slowly that the layouts it goes through take longer than a second", async () => {
+      const observer = new ResizeObserver(() => {
+        framed.style.marginInline = view.clientWidth > 400 ? "30px" : "10px";
+      });
+      observer.observe(view);
+      let slowLooks = 3;
+      const frameAsync = HistoryView.renderedFrameAsync.bind(HistoryView);
+      vi.spyOn(HistoryView, "renderedFrameAsync").mockImplementation(async () => {
+        for (let left = slowLooks > 0 ? 40 : 1; left > 0; left--)
+          await frameAsync();
+        slowLooks--;
+      });
+
+      await DocsShot.takeAsync("late-layout", framed);
+      observer.disconnect();
+
+      expect(pictures.sizes).toEqual(["1472x100", "1472x100"]);
+    });
+
+    it("fails for a width that can't be reached, naming each width it saw and the number of frames", async () => {
+      framed.style.maxWidth = "300px";
+
+      await expect(DocsShot.takeAsync("capped-view", framed)).rejects.toThrow(
+        "capped-view's width; what has a size of its own is named with its reason in own-size-shots.json: expected 1472, but 62 drawn frames showed 360, 600 (61 frames).");
+      expect(pictures.sizes).toEqual([]);
+    });
+
     it("leaves what has a reason for a size of its own as wide as it is", async () => {
       await DocsShot.takeAsync("permissions-menu", framed);
 
