@@ -389,6 +389,7 @@ export class Resources {
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
   public static readonly gitHubReferenceHost: string = "github.com";
+  public static readonly forkBranchSeparator: string = ":";
   public static readonly gitHubUnavailable: string = "GitHub gave no usable answer.";
   public static readonly gitHubRateLimited: string = "GitHub's rate limit is used up.";
   public static readonly gitHubSignedOut: string = "Sign in to GitHub to see it.";
@@ -3100,7 +3101,11 @@ export class Resources {
   }
 
   public static formatForkBranchPrefix(path: string): string {
-    return `${path}:`;
+    return `${path}${Resources.forkBranchSeparator}`;
+  }
+
+  public static formatNumberedBranchKey(branch: string, number: number): string {
+    return `${branch}#${number}`;
   }
 
   public static formatPullRequestBranchKey(repository: string, branch: string): string {

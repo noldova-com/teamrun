@@ -46,6 +46,8 @@ export class PullRequestBatches {
   }
 
   private static async branchAsync(context: FakeWindowPartContext, branch: RepositoryBranch): Promise<HostPullRequestBatchEntry> {
+    if (branch.branch.includes(":"))
+      return HostPullRequestBatchEntry.answered(new BranchPullRequest(null, []));
     return HostPullRequestBatchEntry.answered(BranchPullRequest.fromJson(await context.requestAsync("git-github.readBranchPullRequest",
       new BranchQuery(branch.host, branch.path, branch.branch, null).toJson())));
   }

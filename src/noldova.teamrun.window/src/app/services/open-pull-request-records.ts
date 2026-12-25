@@ -119,7 +119,7 @@ export class OpenPullRequestRecords {
       const isListed = open?.has(t.head.number) === true;
       if (Object.isNull(open) || !isListed && isWhole)
         return [];
-      const branch = new PullRequestBranch(t.host, t.path, t.head.branch);
+      const branch = PullRequestBranch.recorded(t.host, t.path, t.head.branch, t.head.number);
       return [new FollowedPullRequest(t.head, branch, this.watch.follow(branch, t.head.number), isListed)];
     }));
     for (const followed of previous)

@@ -269,7 +269,7 @@ export class ChatPullRequests {
         branches.set(branch.key, branch);
     }
     for (const created of this.created.get(entry.chatId) ?? []) {
-      const branch = new PullRequestBranch(created.host, created.path, created.branch);
+      const branch = PullRequestBranch.recorded(created.host, created.path, created.branch, created.number);
       branches.set(branch.key, branch);
     }
     if (reading !== entry.reading)

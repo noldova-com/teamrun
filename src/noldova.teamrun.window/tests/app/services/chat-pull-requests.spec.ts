@@ -9,7 +9,7 @@
 
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostItem, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostItem, HostReference, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList,
   EventName } from "@noldova/teamrun.protocol";
@@ -101,6 +101,18 @@ describe("ChatPullRequests", () => {
     expect(context.requests.filter(t => t.method === scanMethod).map(t => GitFolderParams.fromJson(t.parameters).folder))
       .toEqual([agent, `${app}/src`, `${site}/pages`]);
     expect(context.requests.filter(t => t.method === pullRequestMethod).map(t => BranchQuery.fromJson(t.parameters).branch).sort()).toEqual(["feature", "fix"]);
+  });
+
+  it("lists each pull request a chat opened from one branch of a fork, by its number", async () => {
+    created = [PullRequestSamples.created("c1", "lib", 3, "dev/lib:fix"), PullRequestSamples.created("c1", "lib", 4, "dev/lib:fix")];
+    context.answerModule("git-github.readReference", t => {
+      const { number } = HostReference.fromJson(t);
+      return PullRequestSamples.item("lib", number, number === 3 ? ReferenceState.Merged : ReferenceState.Open, number).toJson();
+    });
+    const list = lists.follow("c1");
+
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["lib 4", "app 7", "lib 3"]));
+    expect(failureOf(list)).toBeNull();
   });
 
   it("reads a branch two chats share once, and stops reading it once no chat follows it", async () => {

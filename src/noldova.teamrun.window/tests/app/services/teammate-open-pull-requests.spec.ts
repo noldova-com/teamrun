@@ -14,6 +14,7 @@ import { EventName, MethodName, PullRequestsMatch, PushedRepository, TeammateIdP
 
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
 import type { OpenPullRequestList } from "../../../src/app/models/open-pull-request-list";
+import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
@@ -107,6 +108,17 @@ describe("TeammateOpenPullRequests", () => {
 
     await Wait.until(() => expect(list().failures)
       .toEqual(["Couldn't read the open pull requests of upstream/lib for the pushed branches: offline"]));
+  });
+
+  it("finds a teammate's pull request from a fork by the branch and number its chat follows", async () => {
+    record = new TeammatePullRequestList([PullRequestSamples.recorded("app", 1, "dev/app:one"),
+      PullRequestSamples.recorded("app", 2, "dev/app:one")], [app], []);
+    context.answerModule(referenceMethod, t => PullRequestSamples.item("app", HostReference.fromJson(t).number, ReferenceState.Open).toJson());
+    const list = lists.follow("t1");
+    await Wait.until(() => expect([...names(list)].sort()).toEqual(["app 1", "app 2"]));
+
+    const { key } = PullRequestBranch.recorded("github.com", "noldova-com/app", "dev/app:one", 2);
+    expect(lists.listOn("t1", new Set([key])).items.map(t => t.item.reference.number)).toEqual([2]);
   });
 
   it("knows nothing of a teammate it doesn't follow", () => {

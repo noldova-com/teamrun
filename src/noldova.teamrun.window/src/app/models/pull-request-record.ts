@@ -35,7 +35,8 @@ export class PullRequestRecord {
   }
 
   public on(branches: ReadonlySet<string>): PullRequestRecord {
-    return new PullRequestRecord(this.pullRequests.filter(t => branches.has(new PullRequestBranch(t.host, t.path, t.head.branch).key)), [], []);
+    return new PullRequestRecord(this.pullRequests.filter(t =>
+      branches.has(PullRequestBranch.recorded(t.host, t.path, t.head.branch, t.head.number).key)), [], []);
   }
 
   public without(isLeftOut: (url: string) => boolean): PullRequestRecord {

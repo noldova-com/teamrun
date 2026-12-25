@@ -105,6 +105,7 @@ TeamRun knows a teammate's push when its command names the push or shows it in i
 It also reads the pushes of your earlier chats, in the background.
 It can miss a push that a script makes without showing it, and one from a clone that is gone.
 A push to a fork counts too: TeamRun looks for its pull request in the fork and in the repository the fork was made from, but not in any other.
+It shows in the chat that pushed it, not yet in another chat that has the same branch checked out.
 It leaves out the repository's default branch, unless the clone doesn't make clear which one that is: then a pull request from it can show too.
 Your own pushes don't count.
 
