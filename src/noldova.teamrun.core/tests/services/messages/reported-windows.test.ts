@@ -11,6 +11,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ReportedWindows, Resources, StepPace } from "@noldova/teamrun.core";
 import { ContextUsage, Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, ReplyUsage, RequestedSettings } from "@noldova/teamrun.protocol";
 
+import { BoundedWait } from "../../fixtures/bounded-wait.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { OpenReply } from "../../fixtures/open-reply.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
@@ -41,9 +42,12 @@ export class ReportedWindowsTests {
     const windows = new ReportedWindows(host.context.messageTable);
     using trap = new StatementTrap(host.context.database.connection);
     const seen: number[] = [];
+    let isEnded = false;
 
-    const looking = Promise.all([windows.findAsync("fake", "never"), windows.findAsync("fake", "never")]);
-    while (trap.statements.length < 4) {
+    const looking = BoundedWait.endAsync(Promise.all([windows.findAsync("fake", "never"), windows.findAsync("fake", "never")])).finally(() => {
+      isEnded = true;
+    });
+    while (!isEnded) {
       if (seen.at(-1) !== trap.statements.length)
         seen.push(trap.statements.length);
       await StepPace.yieldAsync();
