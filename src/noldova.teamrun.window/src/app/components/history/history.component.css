@@ -31,6 +31,31 @@ nol-virtual-list {
   isolation: isolate;
 }
 
+nol-virtual-list::after {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: start;
+  height: var(--nol-space-1);
+  margin-block-start: calc(-1 * var(--nol-border-width));
+  margin-inline-end: var(--nol-scrollbar-size);
+  background-color: var(--nol-panel);
+  pointer-events: none;
+  content: "";
+}
+
+nol-virtual-list:has(> .nol-virtual-list-viewport:focus-visible:not(.nol-virtual-list-pointer-focus))::after {
+  margin-inline-start: var(--nol-border-width);
+  background-image: linear-gradient(var(--nol-accent), var(--nol-accent));
+  background-position: 0 var(--nol-border-width);
+  background-size: 100% var(--nol-border-width);
+  background-repeat: no-repeat;
+
+  @media (forced-colors: active) {
+    box-sizing: border-box;
+    border-block-start: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
 nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows {
   isolation: isolate;
 }
