@@ -274,6 +274,7 @@ export class AcpAgentCatalogTests {
 
       Assert.areEqual("local-mine", adapter.descriptor.id);
       Assert.isNull(opened.installations[0]);
+      await opened.agent(0).prepareAsync();
       const launch = opened.agent(0).launch(null, null);
       Assert.areEqual("value|node|agent.js", [launch.environment["KEY"], launch.command.executable, launch.command.arguments.join(",")].join("|"));
     });
@@ -290,8 +291,34 @@ export class AcpAgentCatalogTests {
       await AcpAgentCatalogTests.catalog(server, directory, missing).openAsync(stored, async () => undefined);
       await AcpAgentCatalogTests.catalog(server, directory, unreadable, undefined, locked).openAsync(stored, async () => undefined);
 
-      Assert.areEqual(Resources.formatLocalAcpSecretMissing("Command mine", "KEY"), Assert.throws(() => missing.agents.at(0)?.launch(null, null), AgentLaunchException).message);
-      Assert.areEqual(Resources.formatLocalAcpSecretUnreadable("Command mine", "KEY", "The store is locked."), Assert.throws(() => unreadable.agents.at(0)?.launch(null, null), AgentLaunchException).message);
+      Assert.areEqual(Resources.formatLocalAcpSecretMissing("Command mine", "KEY"), (await Assert.throwsAsync(() => missing.agent(0).prepareAsync(), AgentLaunchException)).message);
+      Assert.areEqual(Resources.formatLocalAcpSecretUnreadable("Command mine", "KEY", "The store is locked."), (await Assert.throwsAsync(() => unreadable.agent(0).prepareAsync(), AgentLaunchException)).message);
+    });
+  }
+
+  @TestMethod
+  public readsALocalCommandsValuesOnlyBeforeALaunchAndAgainUntilAllOfThemAreRead(): Promise<void> {
+    return AcpAgentCatalogTests.withServer(async (server, directory) => {
+      const opened = new Opened();
+      const read: string[] = [];
+      let isConnected = false;
+      const secrets: ISharedMcpSecrets = { removeAsync: () => Promise.resolve(), isSetAsync: () => Promise.resolve(true), readAsync: name => {
+        read.push(name);
+        return isConnected ? Promise.resolve("value") : Promise.reject(new Error("The app isn't connected."));
+      } };
+
+      await AcpAgentCatalogTests.catalog(server, directory, opened, undefined, secrets).openAsync(AcpAgentCatalogTests.local("mine", [new SharedMcpSecret("KEY", KEY)]), async () => undefined);
+      const agent = opened.agent(0);
+      Assert.isUndefined(agent.launch(null, null).environment["KEY"]);
+      Assert.areEqual(0, read.length);
+      const refused = await Assert.throwsAsync(() => agent.prepareAsync(), AgentLaunchException);
+      isConnected = true;
+      await agent.prepareAsync();
+      await agent.prepareAsync();
+
+      Assert.areEqual(Resources.formatLocalAcpSecretUnreadable("Command mine", "KEY", "The app isn't connected."), refused.message);
+      Assert.areEqual([KEY, KEY].join(","), read.join(","));
+      Assert.areEqual("value", agent.launch(null, null).environment["KEY"]);
     });
   }
 

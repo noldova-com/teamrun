@@ -42,6 +42,7 @@ export class GeneralAcpAgent implements IAcpAgent {
   private readonly program: () => string | null;
   private readonly variables: () => Readonly<Record<string, string>>;
   private readonly launchDirectory: string;
+  private readonly prepare: (() => Promise<void>) | null;
   private learnedModes: readonly ProviderMode[] = [];
   private learnedDefault: string | null = null;
 
@@ -83,7 +84,7 @@ export class GeneralAcpAgent implements IAcpAgent {
 
   public constructor(id: string, displayName: string, command: ProcessCommand | null, variables: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>),
     environment: NodeJS.ProcessEnv, launchDirectory: string, locate: () => ProcessCommand | null = CommandSource.none,
-    program: () => string | null = () => command?.executable ?? null) {
+    program: () => string | null = () => command?.executable ?? null, prepare: (() => Promise<void>) | null = null) {
     this.descriptor = new ProviderKind(id, displayName, true, true, null, null, true, null, false,
       Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true);
     this.command = command;
@@ -92,6 +93,7 @@ export class GeneralAcpAgent implements IAcpAgent {
     this.variables = Object.isFunction(variables) ? variables : () => variables;
     this.baseEnvironment = environment;
     this.launchDirectory = launchDirectory;
+    this.prepare = prepare;
     this.toolTitle = Resources.formatGeneralAcpToolTitle(displayName);
     this.signInUnavailable = Resources.formatGeneralAcpSignInUnavailable(displayName);
   }
@@ -102,6 +104,10 @@ export class GeneralAcpAgent implements IAcpAgent {
 
   public get defaultMode(): string | null {
     return this.learnedDefault;
+  }
+
+  public async prepareAsync(): Promise<void> {
+    await this.prepare?.();
   }
 
   public launch(_provider: Provider | null, _requested: RequestedSettings | null, workingDirectory: string | null = null,

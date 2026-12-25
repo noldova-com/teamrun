@@ -3248,7 +3248,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   On Windows an agent's command named without a folder is found the same way, only in the absolute folders `PATH` lists, never in the chat's folder the agent starts in, and refused with the reason when `PATH` doesn't hold it.
 - A local ACP command keeps its name, command, arguments and, for each variable, the name and a saved secret's reference.
   The window saves each value through `context.secrets` before it sends the command, sends references only, and removes what it saved when the add fails.
-  `LocalAcpCommand.toJson` writes those references, never a value; the values are read each time the kind opens, and a value that's gone or can't be read refuses the agent's start with its reason.
+  `LocalAcpCommand.toJson` writes those references, never a value; the values are read before the agent's first start (`IAcpAgent.prepareAsync`), not while TeamRun starts, when the app isn't connected yet and can't give a secret.
+  A value that's gone or can't be read refuses that start with its reason, and the next start reads it again.
 - `GeneralAcpAgent` runs every added agent: modes, models and effort come from the session's `mode`, `model` and `thought_level` options, images and MCP transports from `initialize`, and resume, list and close from `sessionCapabilities`.
   Sign-in comes from `initialize`'s `authMethods`: an `agent` method goes through `authenticate`, and for a `terminal` method `ProviderSignInCommand` gives the window the agent's program and the method's arguments to run in a terminal, with the program's folder first on the `PATH`.
   A method whose program or arguments aren't plain words gives no command, since a terminal types its command into whatever shell it has.
