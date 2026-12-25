@@ -4231,6 +4231,18 @@ export declare class Resources {
    */
   public static readonly emptyReplyLength: number;
   /**
+   * The status of a tool step that ended well: `completed`.
+   */
+  public static readonly completedToolStatus: string;
+  /**
+   * The names, with or without their server, of TeamRun's tools whose finished call shows a page's or canvas's card in the reply.
+   */
+  public static readonly shownPageTool: RegExp;
+  /**
+   * TeamRun's tools that send a message, each with the arguments that name where it goes, so a later call can be told to repeat a failed one.
+   */
+  public static readonly sendTargets: ReadonlyMap<string, readonly string[]>;
+  /**
    * Selects a conversation's newest messages, newest first, up to a limit and to `messageReadLength`, and always at least one.
    */
   public static readonly selectNewestMessagesByChat: string;

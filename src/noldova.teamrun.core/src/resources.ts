@@ -1953,6 +1953,11 @@ export class Resources {
   public static readonly textLineLength: number = 130;
   public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
   public static readonly emptyReplyLength: number = 100;
+  public static readonly completedToolStatus: string = "completed";
+  public static readonly shownPageTool: RegExp =
+    /^(?:(?:mcp__)?teamrun(?:__|[.:/]))?teamrun_(?:(?:show|edit)_page|canvas_(?:create|add_artboard|revise_artboard|arrange))$/;
+  public static readonly sendTargets: ReadonlyMap<string, readonly string[]> = new Map([
+    ["teamrun_send_message", ["chat_id"]], ["teamrun_message_report", ["teammate_id", "organization_id"]]]);
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");

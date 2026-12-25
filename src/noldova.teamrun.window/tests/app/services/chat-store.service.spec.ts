@@ -2410,6 +2410,36 @@ describe("ChatStoreService", () => {
     expect([opened, reads]).toEqual([["m2", "true [1]"], ["m2", "m1"]]);
   });
 
+  it("asks once for the earlier steps of each reply on a line, however often the line asks while they're read", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const folded = [1, 2, 3].map(t => Message.fromJson({ ...CutContent.finished(`m${String(t)}`, t, details, true).toJson(), awaited: true, chatStarted: true }));
+    const answers: DeferredResponse[] = [];
+    const reads: string[] = [];
+    context.answer(MethodName.MessagePage, () => new MessagePage(folded, true, false, 4).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const answer = new DeferredResponse();
+        answers.push(answer);
+        reads.push(MessageDetailsPageParams.fromJson(t).messageId);
+        return answer.promise;
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    const compared = vi.spyOn(Required.of(store.history()), "distanceOf");
+    const counts: number[] = [];
+
+    for (let index = 0; index < folded.length; index++) {
+      for (let times = 0; times < 5; times++)
+        store.completeShown(messages());
+      await Wait.until(() => expect(reads).toHaveLength(index + 1));
+      counts.push(compared.mock.calls.length);
+      Listed.at(answers, index).resolve(CutContent.finished(Listed.at(reads, index), 0, details, false).withDetails(details.slice(0, 1)).toJson());
+      await Wait.until(() => expect(messages().filter(t => t.hasEarlierDetails)).toHaveLength(folded.length - index - 1));
+    }
+
+    expect(reads).toEqual(["m3", "m2", "m1"]);
+    expect(Listed.at(counts, 2) - Listed.at(counts, 0)).toBe(2);
+  });
+
   it("cancels a running read once its place is left, and starts no earlier read that was left while it waited", async () => {
     const [left, unread] = [new AbortController(), new AbortController()];
     const block = new DeferredResponse();

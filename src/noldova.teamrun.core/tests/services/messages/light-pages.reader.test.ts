@@ -8,10 +8,12 @@
 
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  DetailKind, MessageAttachment, type MessageDetail, type MessagePage, MessagePageParams, MessageSender, MessageStatus, Resources as ProtocolResources
+  Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, type Message, MessageAttachment, type MessageDetail,
+  type MessagePage, MessagePageParams, MessageSender, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -30,12 +32,13 @@ export class LightPagesReaderTests {
     const answered = LightReply.ran("Done.", LightReply.answer);
     const picture = new MessageAttachment("picture.png", "image/png", 10, "picture.png").toJson();
 
-    await LightPagesReaderTests.areShownAsync("1,2+ 1,2+ 1,2+ 1,2+ 1,2+", [new LightReply(answered, started), new LightReply(LightReply.ran("Done."), awaited),
+    await LightPagesReaderTests.areShownAsync("1,2+ 1,2+ 1,2+ 1,2+ 1,2,3+", [new LightReply(answered, started), new LightReply(LightReply.ran("Done."), awaited),
       new LightReply(LightReply.ran(" "), started), new LightReply([...LightReply.ran("Done.").slice(0, 2), LightReply.step(2, DetailKind.Command)], started),
-      new LightReply(answered, started, MessageStatus.Cancelled)]);
-    await LightPagesReaderTests.areShownAsync("0,1,2 0,1,2 0,1,2 0,1,2 0,1,2,3 0,1,2,3", [new LightReply(LightReply.ran("Done."), started),
+      new LightReply([...answered, LightReply.step(3, DetailKind.Plan, { steps: [], explanation: null, text: null })], started)]);
+    await LightPagesReaderTests.areShownAsync("0,1,2 0,1,2 0,1,2 0,1,2 0,1,2 0,1,2,3 0,1,2,3", [new LightReply(LightReply.ran("Done."), started),
+      new LightReply(answered, started, MessageStatus.Cancelled),
       new LightReply(answered), new LightReply(answered, started, MessageStatus.Failed), new LightReply(answered, { ...started, attachments: [picture] }),
-      new LightReply([...answered, LightReply.step(3, DetailKind.Plan)], started),
+      new LightReply([...answered, LightReply.step(3, DetailKind.Plan, { steps: [], explanation: null, text: "Build it." })], started),
       new LightReply([...answered, LightReply.step(3, DetailKind.Note, { source: "usageHandOff" })], started)]);
   }
 
@@ -46,16 +49,80 @@ export class LightPagesReaderTests {
     const tree = { source: "workingTree", changes: [] };
     const thought = (sequence: number): MessageDetail => LightReply.step(sequence, DetailKind.Reasoning);
 
-    await LightPagesReaderTests.areShownAsync("0,1 1,2+ 1,2,3+ 0,2+ 1,3,5,6+ 0,2,3+ 1,2+", [
+    await LightPagesReaderTests.areShownAsync("0,1 1,2+ 1,2,3,5+ 0,2+ 1,3,5,6+ 0,2,3+ 1,2+", [
       new LightReply([LightReply.step(0, DetailKind.Command), ...said(1)], started),
       new LightReply([thought(0), thought(1), ...said(2)], started),
-      new LightReply([LightReply.step(0, DetailKind.Command), LightReply.step(1, DetailKind.Text), LightReply.step(2, DetailKind.SubAgent), ...said(3)], started),
+      new LightReply([LightReply.step(0, DetailKind.Command), LightReply.step(1, DetailKind.Text), LightReply.step(2, DetailKind.SubAgent),
+        LightReply.step(3, DetailKind.SubAgent), LightReply.step(4, DetailKind.SubAgent, null, 3), ...said(5)], started),
       new LightReply([LightReply.step(0, DetailKind.Command), LightReply.step(1, DetailKind.Command, null, 0), ...said(2)], started),
       new LightReply([LightReply.step(0, DetailKind.FileChange, tree), LightReply.step(1, DetailKind.FileChange, tree),
         LightReply.step(2, DetailKind.FileChange, { ...tree, scratchRoot: "s" }), LightReply.step(3, DetailKind.FileChange, { ...tree, scratchRoot: "s" }),
         LightReply.step(4, DetailKind.Command), LightReply.step(5, DetailKind.Note, { tool: "Read" }), ...said(6)], started),
       new LightReply([LightReply.step(0, DetailKind.Note, { source: "wake" }), LightReply.step(1, DetailKind.Command), LightReply.step(2, DetailKind.Command), ...said(3)]),
       new LightReply([LightReply.step(0, DetailKind.Command), LightReply.step(1, DetailKind.Command, "a value"), ...said(2)], started)]);
+  }
+
+  @TestMethod
+  public async bringsTheStepsOfAReplyThatShowsAsARowOfItsOwn(): Promise<void> {
+    const called = { toolUseId: "t3" };
+    const page = (payload: JsonObject): LightReply =>
+      LightPagesReaderTests.endingWith([LightReply.step(3, DetailKind.Note, { tool: "mcp__teamrun__teamrun_show_page", ...payload })]);
+    const send = (sequence: number, payload: JsonObject, target: JsonObject = { chat_id: "c3" }): MessageDetail => LightReply.step(sequence, DetailKind.Note,
+      { tool: "mcp__teamrun__teamrun_send_message", servedTool: "teamrun_send_message", servedInput: { text: "Look.", ...target }, ...payload });
+    const report = (sequence: number, isError: boolean, target: JsonObject): MessageDetail =>
+      send(sequence, { servedTool: "teamrun_message_report", isError }, { teammate_id: "bob", ...target });
+    const failed = send(3, { isError: true });
+    const { endingWith } = LightPagesReaderTests;
+
+    await LightPagesReaderTests.areShownAsync(Array.from({ length: 12 }, () => "whole").join(" "), [
+      endingWith([LightReply.step(3, DetailKind.Error)]), endingWith([LightReply.step(3, DetailKind.Command, { itemType: "imageGeneration" })]),
+      endingWith([LightReply.step(3, DetailKind.Note, { source: "handOff" })]), page({}), page({ server: "teamrun", status: "completed" }),
+      endingWith([failed]), endingWith([send(3, { denied: true })]), endingWith([send(3, called)]), endingWith([send(3, { status: "declined" })]),
+      endingWith([send(3, {}), send(4, { isError: true })]), endingWith([failed, send(4, {}, { chat_id: "c4" }), report(5, false, {})]),
+      endingWith([report(3, true, {}), report(4, false, {})])], LightPagesReaderTests.partOf);
+    await LightPagesReaderTests.areShownAsync(Array.from({ length: 9 }, () => "part").join(" "), [
+      page({ server: "other" }), page({ isError: true }), page(called), endingWith([LightReply.step(3, DetailKind.Command, { itemType: "imageGeneration" }, 1)]),
+      endingWith([failed, send(4, {})]), endingWith([send(3, called), LightReply.step(4, DetailKind.Note, { ...called, isError: false })]),
+      endingWith([send(3, { ...called, output: "Sent." })]), endingWith([LightReply.step(3, DetailKind.Note, { servedTool: "teamrun_send_message", isError: true })]),
+      endingWith([report(3, true, { organization_id: "o1" }), report(4, false, { organization_id: "o1" })])], LightPagesReaderTests.partOf);
+  }
+
+  @TestMethod
+  public async bringsTheStepsOfAReplyThatAskedForAPermission(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    for (let sequence = 0; sequence < 2; sequence++)
+      await host.messages.insertAsync(LightPagesReaderTests.endingWith([]).messageOf(id, sequence));
+    await host.approvals.insertAsync(new Approval("a1", `${id}-1`, ApprovalKind.Tool, "Bash", "Run", null, [new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved,
+      ApprovalScope.Once)], ApprovalStatus.Pending, null, "t", null));
+
+    const page = await LightPagesReaderTests.pageAsync(host, id);
+
+    Assert.areEqual("part whole", page.messages.map(t => LightPagesReaderTests.partOf(t)).join(" "));
+    Assert.areEqual(`${id}-1`, page.askedReplyIds.join());
+  }
+
+  @TestMethod
+  @TestData(null, null)
+  @TestData(null, 0)
+  @TestData(2, 1)
+  public async bringsTheStepsOfTheRepliesThePersonSteered(before: number | null, after: number | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    const { bob, endingWith } = LightPagesReaderTests;
+    const steer = (sequence: number, into: number, sender: MessageSender | null): Message =>
+      LightReply.asked(id, sequence, sender, [LightReply.step(1, DetailKind.Text, { steeredInto: `${id}-${into}` }, null, "Also this.")]);
+    await host.messages.insertAsync(LightReply.asked(id, 0, bob));
+    for (let sequence = 1; sequence < 6; sequence++)
+      await host.messages.insertAsync(endingWith([]).messageOf(id, sequence));
+    for (let sequence = 6; sequence < 70; sequence++)
+      await host.messages.insertAsync(LightReply.asked(id, sequence, bob));
+    for (const [index, sender] of [null, new MessageSender(id, "lead", "Lead"), new MessageSender("outside", null, "a program", true), bob].entries())
+      await host.messages.insertAsync(steer(70 + index, index + 1, sender));
+
+    const { messages } = await LightPagesReaderTests.pageAsync(host, id, before, after);
+
+    Assert.areEqual("whole whole whole part part", messages.filter(t => t.sequence > 0 && t.sequence < 6).map(t => LightPagesReaderTests.partOf(t)).join(" "));
   }
 
   @TestMethod
@@ -175,12 +242,21 @@ export class LightPagesReaderTests {
     Assert.areEqual("1 0", `${trap.count(Resources.selectNewestMessagesByChat)} ${trap.count(Resources.selectMessagesBeforeSequence)}`);
   }
 
-  private static async areShownAsync(expected: string, replies: readonly LightReply[]): Promise<void> {
+  private static endingWith(details: readonly MessageDetail[]): LightReply {
+    return new LightReply([...LightReply.ran("Done.", LightReply.answer), ...details], { chatStarted: true });
+  }
+
+  private static partOf(message: Message): string {
+    return message.hasEarlierDetails ? "part" : "whole";
+  }
+
+  private static async areShownAsync(expected: string, replies: readonly LightReply[],
+    shownOf: (message: Message) => string = t => LightReply.shownOf(t)): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     for (const [sequence, reply] of replies.entries())
       await host.messages.insertAsync(reply.messageOf(chat.id, sequence));
-    Assert.areEqual(expected, (await LightPagesReaderTests.pageAsync(host, chat.id)).messages.map(t => LightReply.shownOf(t)).join(" "));
+    Assert.areEqual(expected, (await LightPagesReaderTests.pageAsync(host, chat.id)).messages.map(t => shownOf(t)).join(" "));
   }
 
   private static async fillAsync(host: CoreHost): Promise<string> {

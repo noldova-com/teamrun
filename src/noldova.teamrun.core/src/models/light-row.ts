@@ -15,6 +15,7 @@ import {
 
 import { Resources } from "../resources.js";
 import { ExpandedRecord } from "./expanded-record.js";
+import { ReplyCalls } from "./reply-calls.js";
 
 export class LightRow {
   private static readonly STEP_KINDS: readonly DetailKind[] = [DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent];
@@ -22,6 +23,7 @@ export class LightRow {
   private static readonly WAKE_SOURCES: readonly string[] = [ProtocolResources.wakeSource, ProtocolResources.wakeReceivedSource];
   private static readonly changes: FileChangeReader = new FileChangeReader();
 
+  public readonly id: string;
   public readonly isFolded: boolean;
   public readonly closesLine: boolean;
   public readonly length: number;
@@ -32,20 +34,22 @@ export class LightRow {
   private readonly isWhole: boolean;
   private kept: ReadonlySet<JsonObject> | null = null;
 
-  public constructor(record: DataRecord) {
+  public constructor(record: DataRecord, isAsked: boolean) {
     const message = LightRow.parse(record.readString(Resources.jsonColumn));
     const details = message[ProtocolResources.detailsField];
+    this.id = record.readString(Resources.idColumn);
     this.record = record;
     this.message = message;
     this.details = Array.isArray(details) ? details.filter(t => LightRow.isObject(t)) : [];
     this.isWhole = Array.isArray(details) && details.length === this.details.length;
     const isElsewhere = this.isElsewhere();
     const isQuiet = LightRow.QUIET_STATUSES.some(t => t === message[ProtocolResources.statusField]);
-    const words = this.lastText();
-    const answersChat = message[ProtocolResources.awaitedField] === true || !Object.isUndefined(LightRow.fieldOf(words, ProtocolResources.replyToField));
-    const said = String(words?.[ProtocolResources.textField] ?? String.empty).trim();
+    const texts = this.details.filter(t => t[ProtocolResources.kindField] === DetailKind.Text);
+    const answersChat = message[ProtocolResources.awaitedField] === true || message[ProtocolResources.statusField] === MessageStatus.Completed
+      && !Object.isUndefined(LightRow.fieldOf(texts.at(-1), ProtocolResources.replyToField));
+    const said = texts.filter(t => !LightRow.isNested(t)).map(t => String(t[ProtocolResources.textField]).trim()).findLast(t => t.length > 0) ?? String.empty;
     const isReply = message[ProtocolResources.authorField] === MessageAuthor.Provider;
-    this.isFolded = isReply && isElsewhere && isQuiet && (answersChat || said.length === 0) && !this.showsSomething();
+    this.isFolded = isReply && isElsewhere && isQuiet && (answersChat || said.length === 0) && !isAsked && !this.showsSomething();
     this.closesLine = !isElsewhere && message[ProtocolResources.authorField] !== MessageAuthor.TeamRun
       || isReply && this.hasEnded() && !this.isFolded && said.length > Resources.emptyReplyLength;
     this.height = Resources.rowHeight + Resources.textLineHeight * said.split(Resources.lineSeparator)
@@ -90,7 +94,8 @@ export class LightRow {
     const evidence = own.filter(t => LightRow.fieldOf(t, ProtocolResources.sourceField) === ProtocolResources.workingTreeSource);
     const isScratch = (t: JsonObject): boolean => !Object.isUndefined(LightRow.fieldOf(t, ProtocolResources.scratchRootField));
     const step = own.findLast(t => !evidence.includes(t) && LightRow.isCall(t)) ?? own.findLast(t => t[ProtocolResources.kindField] === DetailKind.Reasoning);
-    const kept = [step, evidence.findLast(t => isScratch(t)), evidence.findLast(t => !isScratch(t))];
+    const kept = [step, evidence.findLast(t => isScratch(t)), evidence.findLast(t => !isScratch(t)),
+      ...own.filter(t => t[ProtocolResources.kindField] === DetailKind.SubAgent)];
     return new Set(this.details.filter(t => !left.includes(t) || kept.includes(t)));
   }
 
@@ -113,12 +118,16 @@ export class LightRow {
 
   private showsSomething(): boolean {
     const attachments = this.message[ProtocolResources.attachmentsField];
-    return Array.isArray(attachments) && attachments.length > 0
-      || this.details.some(t => t[ProtocolResources.kindField] === DetailKind.Plan && !LightRow.isNested(t));
+    const own = this.details.filter(t => !LightRow.isNested(t));
+    return Array.isArray(attachments) && attachments.length > 0 || own.some(t => LightRow.showsItself(t)) || new ReplyCalls(own).showsSomething;
   }
 
-  private lastText(): JsonObject | undefined {
-    return this.details.findLast(t => t[ProtocolResources.kindField] === DetailKind.Text);
+  private static showsItself(detail: JsonObject): boolean {
+    const kind = detail[ProtocolResources.kindField];
+    const plan = kind === DetailKind.Plan ? LightRow.fieldOf(detail, ProtocolResources.textField) ?? String.empty : String.empty;
+    return kind === DetailKind.Error || String(plan).trim().length > 0
+      || LightRow.fieldOf(detail, ProtocolResources.itemTypeField) === ProtocolResources.imageGenerationItemType
+      || LightRow.fieldOf(detail, ProtocolResources.sourceField) === ProtocolResources.handOffSource;
   }
 
   private static parse(json: string): JsonObject {

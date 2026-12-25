@@ -12,6 +12,7 @@ import { describe, it } from "node:test";
 import { OpeningChat } from "../opening-chat.ts";
 import { OpeningTable } from "../opening-table.ts";
 import { ProfileException } from "../profile.exception.ts";
+import { OpeningSight } from "./fixtures/opening-sight.fixture.ts";
 import { OpeningTableFixture } from "./fixtures/opening-table.fixture.ts";
 
 describe("OpeningTable", () => {
@@ -58,20 +59,20 @@ describe("OpeningTable", () => {
   });
 
   it("holds the release for an opening that shows as early but goes on changing for longer", () => {
-    const table = OpeningTableFixture.withSights(OpeningChat.FOLDED, OpeningTable.KEPT, { shown: 200, last: 300, changes: 2 }, { shown: 200, last: 900, changes: 2 });
+    const table = OpeningTableFixture.withSights(OpeningChat.FOLDED, OpeningTable.KEPT, new OpeningSight(200, 300, 2), new OpeningSight(200, 900, 2));
     assert.equal(table.isHoldingRelease, true);
     assert.equal(table.verdict, "Clearly slower, so it holds the release: 600 messages, opening at a kept place, last change.");
   });
 
   it("holds the release for an opening that changes more often once it shows, not for one that changes as often or less", () => {
     const table = (released: number, current: number): OpeningTable => OpeningTableFixture.withSights(OpeningChat.FOLDED, OpeningTable.FIRST,
-      { shown: 200, last: 300, changes: released }, { shown: 200, last: 300, changes: current });
+      new OpeningSight(200, 300, released), new OpeningSight(200, 300, current));
     assert.equal(table(1, 2).verdict, "Changes more often after it shows, so it holds the release: 600 messages, first opening.");
     assert.match(String(table(1, 2)), /\| 600 messages \| first opening, changes after it shows \| 1 \(1\) \| 2 \(2\) \| more changes \|/u);
     assert.deepEqual([table(1, 2), table(2, 2), table(2, 1)].map(t => t.isHoldingRelease), [true, false, false]);
   });
 
   it("refuses an action it has no row for", () => {
-    assert.throws(() => new OpeningTable("0.0.37").add(true, OpeningChat.SMALL, "closing", { shown: 1, last: 1, changes: 0 }), new ProfileException("The table has no row for \"closing\"."));
+    assert.throws(() => new OpeningTable("0.0.37").add(true, OpeningChat.SMALL, "closing", new OpeningSight(1, 1, 0)), new ProfileException("The table has no row for \"the release, small, closing\"."));
   });
 });

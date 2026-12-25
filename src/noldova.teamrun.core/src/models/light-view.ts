@@ -14,6 +14,7 @@ import type { LightRow } from "./light-row.js";
 
 export class LightView {
   public readonly messages: Message[] = [];
+  public readonly folded: Set<string> = new Set();
   private readonly light: Set<LightRow> = new Set();
   private readonly fewest: number;
   private readonly isFilledBefore: boolean;
@@ -58,6 +59,8 @@ export class LightView {
     this.length += row.isFolded ? 0 : row.length;
     if (row.mayBeLight && (row.isFolded || this.length > Resources.wholeStepsLength))
       this.light.add(row);
+    if (row.isFolded && row.length <= Resources.wholeStepsLength)
+      this.folded.add(row.id);
     this.filled += row.closesLine ? row.height : this.isInLine ? 0 : Resources.rowHeight;
     this.isInLine = !row.closesLine;
     this.hasClosed ||= row.closesLine;

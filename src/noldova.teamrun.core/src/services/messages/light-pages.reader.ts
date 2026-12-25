@@ -8,33 +8,50 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Message, MessagePageParams } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, type MessagePageParams, ReplyDivision } from "@noldova/teamrun.protocol";
 
+import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { LightRow } from "../../models/light-row.js";
 import { LightView } from "../../models/light-view.js";
 import { MessagePageRead } from "../../models/message-page-read.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import { StepPace } from "../step-pace.js";
 import type { MessageTable } from "./message-table.js";
 
 export class LightPagesReader {
   private readonly table: MessageTable;
+  private readonly listAskedAsync: IMessagesService["listAskedAsync"];
 
-  public constructor(table: MessageTable) {
+  public constructor(table: MessageTable, listAskedAsync: IMessagesService["listAskedAsync"]) {
     this.table = table;
+    this.listAskedAsync = listAskedAsync;
   }
 
   public async readAsync(params: MessagePageParams, transaction: SqlTransaction, signal: AbortSignal): Promise<readonly Message[]> {
     const { chatId, beforeSequence, afterSequence, limit } = params;
     if (!params.isAround) {
-      const { messages } = await this.readOnAsync(chatId, beforeSequence, afterSequence, limit, new LightView(), transaction, signal);
-      return Object.isNull(afterSequence) ? messages.toReversed() : messages;
+      const { messages, folded } = await this.readOnAsync(chatId, beforeSequence, afterSequence, limit, new LightView(), transaction, signal);
+      return this.withSteeredAsync(Object.isNull(afterSequence) ? messages.toReversed() : messages, folded, transaction, signal);
     }
     const kept = Math.min(Resources.fewestLightAbove, Math.ceil(limit / 2));
     const below = await this.readOnAsync(chatId, null, afterSequence, limit - kept, new LightView(), transaction, signal);
     const above = await this.readOnAsync(chatId, beforeSequence, null, limit - below.messages.length,
       new LightView(kept, below.height), transaction, signal);
-    return [...above.messages.toReversed(), ...below.messages];
+    return this.withSteeredAsync([...above.messages.toReversed(), ...below.messages], new Set([...above.folded, ...below.folded]), transaction, signal);
+  }
+
+  private async withSteeredAsync(messages: readonly Message[], folded: ReadonlySet<string>, transaction: SqlTransaction,
+    signal: AbortSignal): Promise<readonly Message[]> {
+    const steered = messages.filter(t => LightPagesReader.isPersonsMessage(t)).map(t => ReplyDivision.steeredIntoOf(t))
+      .filter(t => !Object.isNull(t) && folded.has(t));
+    if (steered.length === 0)
+      return messages;
+    const query = new MessageQuery(Resources.selectMessagesByIds, [JSON.stringify(steered)], MessageReach.none);
+    const records = await this.table.queryAsync(query, transaction, signal);
+    const whole = new Map(this.table.reader.readAll(records).map((t): [string, Message] => [t.id, t]));
+    return messages.map(t => whole.get(t.id) ?? t);
   }
 
   private async readOnAsync(chatId: string, before: number | null, after: number | null, limit: number, view: LightView, transaction: SqlTransaction,
@@ -44,10 +61,11 @@ export class LightPagesReader {
       await StepPace.hearStopAsync(signal);
       const size = Math.min(Resources.lightBlockLength, limit - view.messages.length);
       const query = new MessagePageRead(chatId, beforeSequence, afterSequence, size, Resources.lightReadLength).query;
-      const rows = (await this.table.queryStoredAsync(query, transaction, signal)).map(t => new LightRow(t));
-      if (rows.length === 0)
+      const stored = await this.table.queryStoredAsync(query, transaction, signal);
+      if (stored.length === 0)
         break;
-      const chosen = view.choose(rows);
+      const asked = new Set(await this.listAskedAsync(stored.map(t => t.readString(Resources.idColumn)), transaction));
+      const chosen = view.choose(stored.map(t => new LightRow(t, asked.has(t.readString(Resources.idColumn)))));
       const records = await this.table.stored.expandAsync(chosen.map(t => view.isLight(t) ? t.lightRecord() : t.record), transaction, signal);
       records.forEach((record, index) => {
         const message = this.table.reader.read(record);
@@ -55,10 +73,15 @@ export class LightPagesReader {
         if (!Object.isNull(message) && !Object.isUndefined(row))
           view.messages.push(view.isLight(row) ? row.lightOf(message) : message);
       });
-      const last = chosen.at(-1)?.record.readInteger(Resources.sequenceColumn) ?? null;
-      beforeSequence = Object.isNull(after) ? last : null;
-      afterSequence = Object.isNull(after) ? null : last;
+      const places = chosen.map(t => t.record.readInteger(Resources.sequenceColumn));
+      beforeSequence = Object.isNull(after) ? Math.min(...places) : null;
+      afterSequence = Object.isNull(after) ? null : Math.max(...places);
     }
     return view;
+  }
+
+  private static isPersonsMessage(message: Message): boolean {
+    const { author, chatId, sender } = message;
+    return author === MessageAuthor.User && (Object.isNull(sender) || sender.outside || sender.chatId === chatId);
   }
 }

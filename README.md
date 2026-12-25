@@ -125,7 +125,7 @@ Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 26 minutes there, 7 of them for building both versions and tidying up.
+Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 35 minutes there, 7 of them for building both versions and tidying up.
 
 ## Providers
 

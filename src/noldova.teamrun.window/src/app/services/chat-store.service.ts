@@ -1967,7 +1967,7 @@ export class ChatStoreService {
   }
 
   public retryRest(message: Message): void {
-    this.unreadRestsSignal.update(t => new Set([...t].filter(u => u !== message.id)));
+    this.forgetUnreadRests(t => t === message.id);
     this.completeLater(message);
   }
 
@@ -3877,12 +3877,18 @@ export class ChatStoreService {
     return this.windowOf(message.chatId)?.history()?.find(message.id) ?? this.workingSignal().get(message.id) ?? null;
   }
 
-  public completeShown(messages: readonly Message[]): void {
+  public completeShown(messages: readonly Message[], isAgain: boolean = false): void {
+    if (isAgain)
+      this.forgetUnreadRests(t => messages.some(u => u.id === t));
     const [first] = messages;
     const window = Object.isUndefined(first) ? null : this.windowOf(first.chatId);
     const source = window?.history() ?? null;
     if (!Object.isNull(window) && !Object.isNull(source))
-      void this.completeRestsInTurnAsync(window, source, messages.filter(t => !this.hasUnreadRest(t.id)));
+      void this.completeRestsInTurnAsync(window, source, messages.filter(t => !this.hasUnreadRest(t.id) && !this.completingMessages.has(t.id)));
+  }
+
+  private forgetUnreadRests(isForgotten: (messageId: string) => boolean): void {
+    this.unreadRestsSignal.update(t => new Set([...t].filter(u => !isForgotten(u))));
   }
 
   private completeRests(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): void {
@@ -3890,7 +3896,8 @@ export class ChatStoreService {
   }
 
   private async completeRestsInTurnAsync(window: ConversationWindow, source: ConversationHistorySource, messages: readonly Message[]): Promise<void> {
-    window.rests.push(...messages.filter(t => t.hasEarlierDetails));
+    const waiting = new Set(window.rests.map(t => t.id));
+    window.rests.push(...messages.filter(t => t.hasEarlierDetails && !waiting.has(t.id)));
     if (window.isReadingRests)
       return;
     window.isReadingRests = true;
@@ -3968,6 +3975,7 @@ export class ChatStoreService {
       window.history.set(source);
     else {
       window.pendingPosition.set(null);
+      this.forgetUnreadRests(t => window.holds(t));
       history.refresh(page);
     }
     this.completeRests(window, source, page.messages);

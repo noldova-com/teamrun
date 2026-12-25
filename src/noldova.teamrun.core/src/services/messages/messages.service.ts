@@ -66,7 +66,7 @@ export class MessagesService implements IMessagesService {
     this.pace = pace;
     this.table = context.messageTable;
     this.pages = new MessagePagesReader(context);
-    this.lightPages = new LightPagesReader(this.table);
+    this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
