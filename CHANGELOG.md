@@ -7,6 +7,94 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.39
+
+### Added
+
+- **Your own MCP servers with fx:** fx's teammates can use the servers you set up in fx: turn on fx's switch in Settings, on the MCP servers page (#18).
+- **Reminders in Background tasks:** the panel shows the reminders Claude teammates set in the chat, with the teammate, the time, whether they repeat and their text (#2025).
+  **Cancel** removes one at once, and it never starts a reply.
+- **Fold Running and Reminders:** in Background tasks they now fold like **Finished**, each with its count, and TeamRun remembers it (#2025).
+- **Files without a chat:** Settings, Scratch folders lists the files in TeamRun's folder that no chat uses, with their size and last change (#2057).
+  You can look at them and move them to the trash; TeamRun never removes them by itself.
+  Checkpoints that belong to no project can be deleted there too, and your files as they are now don't change.
+- **Codex's free resets:** when Codex gives your account a free reset, its row in **Your providers** shows it, such as "1 free reset, use it by Dec 25" (#2304).
+  Press **Use it** to get your limits back.
+  TeamRun asks first, because you can't undo it.
+  With several, you see each one with the name Codex gives it, and choose which one to use.
+- **Links to a branch on GitHub:** a link to a branch shows as a chip, and its card shows the branch's latest commit and its newest open pull request in the same repository (#2475).
+- **Suggestions in Command Prompt on Windows:** as in the other shells, it shows the rest of an earlier command in gray, colors the command you type and offers a list when you press Tab (#2475).
+  This works with the default prompt; if you set a `PROMPT` of your own, it stays as it is, without suggestions.
+- **Bookmarks in the browser:** the star in the address field keeps a page, and a Bookmarks page holds them all, with folders and a search (#2485).
+  The address field's list shows the bookmarks that match what you type.
+  TeamRun gives teammates no tool that reads or changes them.
+- **History in the browser:** TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only, and a History page finds them again (#2485).
+  You can remove one page, a site or everything, or turn off **Save history** in Settings.
+  Pages a teammate opened aren't kept, and TeamRun gives teammates no tool that reads the history.
+- **Favorites on a new browser tab:** a new tab of your own shows the bookmarks you marked for it and the tabs you closed last (#2505).
+  Ctrl+Shift+T, on macOS Cmd+Shift+T, opens the tab you closed last again.
+  Nothing is loaded from the web for it, and **Show favorites on a new tab** in Settings turns it off.
+
+### Changed
+
+- **Docs for updates, network folders and Codex's requests:** the pages now say that background tasks go on through an update of Claude Code, when TeamRun leaves a folder or file on a network share alone on Windows, and who answers Codex's requests (#1144).
+- **Docs for retries, checkpoints and Claude Code's variables:** the providers page says what a Claude Code reply shows while it retries, when a refused API key or sign-in stops it, and which of your environment variables a chat keeps.
+  The projects page and the command line say forgetting a project deletes its checkpoints (#1144).
+- **Docs for teammates and their tools:** the pages now say how to change a teammate's model and effort for one chat, that teammates can change their organization, and which servers a teammate gets as a read-only sub-agent (#1144).
+- **Docs for GitHub:** the Git page says a message that is only a link to an issue or a pull request shows its card, and that the Work view names a repository your sign-in can't see (#1144).
+- **Cancel:** the button that leaves a question or a form without doing anything now says Cancel instead of Close (#2389).
+  While a provider installs, its window's own button says Close, since the install goes on, and only the install's button says Cancel.
+- **Long last replies show their end first:** a chat that opens at its end shows the end of a very long last reply first and fills in the rest above it, while the lines you read stay in place (#2465).
+- **Buttons in one order:** the app's own questions show Cancel or Close first and the main button last, at the right (#2475).
+- **Large chats show sooner:** a chat that opens draws the messages you see first and those above and below them right after, and the first chat you open no longer waits for the part that reads Markdown (#2495).
+- **Shortcuts in a scratch folder say where they go:** each shows the end of its path, with the whole path in its tooltip, and says when that file or folder is gone.
+  In a row with two lines, everything stands on the first (#2506).
+- **No check beside a line's time:** a line that folds messages, a finished sub-agent or a finished background task no longer shows a green check when a reply in it said nothing; open the line to see what is in it (#2519).
+- **A teammate hears that its message reached no one:** when a teammate answers someone from another chat with an `@Name` line that can't get there, TeamRun tells it, so it can send a message instead (#2521).
+  The chat shows a line such as "Told Bob that its message didn't reach Alice".
+
+### Fixed
+
+- **Faster drags of a large chat's scrollbar:** more messages are drawn in their quick form while the chat flies past, also when no other message like them is in view (#1036).
+- **Faster drags through stopped and failed replies:** replies that were stopped, that failed or that have no text are drawn in their quick form too while a large chat's scrollbar is dragged, and still say what happened to them (#1036).
+- **Shorter drags of a large chat's scrollbar:** when messages load or one changes, TeamRun works out again only how the messages around them are grouped and folded, instead of the whole chat's (#1036).
+- **Activity, Changes, Plan and Sub-agents show what they can when TeamRun's database is damaged:** each panel lists the replies TeamRun can still read, and one line says that it can't read some messages of the chat (#2017).
+  Before, one unreadable message left the whole panel empty, with a Retry that didn't help.
+- **Restore the backup from the reply:** a reply that failed because TeamRun's database is damaged offers **Restore the backup** under its error, while there is a backup that passed its check (#2017).
+- **Pull request icons come soon after the start:** TeamRun now keeps the folders each reply worked in, so it no longer reads every chat's replies again at each start, and one very large chat no longer holds up the icons of the others.
+  After the update, it does this once more for each chat (#2306, #2326).
+- **Unreadable steps come back:** when TeamRun can't read a step of a message, it brings the step back from the older daily backup by itself, as it does for other lost parts (#2356).
+- **Long runs of replies:** a new reply shows up to three times as fast in a chat where hundreds of replies stand under one name (#2416).
+- **A long sub-agent result holds the window up less when it opens:** a result of more than about 12 KB shows its first part at once and the rest right below it, as only very long ones did until now (#2419).
+- **A chat with one very long text opens again:** a message that held several megabytes without a space, such as a picture written into its text, could keep the whole chat from opening (#2421).
+  Such a text can no longer stop TeamRun from reading a command's output or a message's mentions either.
+- **A chat with Codex that works all day no longer takes more and more memory:** TeamRun kept every finished reply until the chat had been quiet for 30 minutes, and now lets each one go as soon as it and everything it started have ended (#2423).
+- **The text you read in an opened live step stays in place when the next step starts:** it moved by about a row, since the opened step moves into the reply's list of steps then (#2425).
+- **A sent message's buttons can be pressed again:** when you move from a message you sent to its Copy button in the gap below, the buttons stay, whatever stands under the message (#2469).
+- **Only the message under the mouse shows its buttons:** a message you sent while a teammate was replying no longer shows the reply's buttons too, and a button you clicked doesn't keep another message's buttons in sight (#2469).
+- **A page in the Browser no longer crashes** when an address is opened, or on back, forward and reload, while an earlier page is still loading after a teammate worked in it (#2475).
+- **A merged pull request no longer stays "Open" in a chat:** the chips of pull requests, issues and unfinished runs are read again when you come back to the window (#2475).
+- **Apps you opened from a terminal stay open on Windows:** the first start after a crash no longer ends them, which could lose unsaved work (#2475).
+- **A branch shows only its own pull request:** one from a fork whose branch has the same name no longer takes its place, and **Switch to branch** is off for a pull request from a fork (#2475).
+- **Programs in Command Prompt on Windows count as work:** an update or a quit asks before it ends one, as it does in the other shells (#2475).
+- **Checking for updates on Windows:** a check that the system refuses for a moment is tried again instead of failing (#2475).
+- **Cards of GitHub Enterprise items open on your server:** no link of such a card opens on github.com any more (#2479).
+- **A shortcut pressed in a page's full screen works as anywhere else:** its command runs once the page has left full screen, so what it opens or focuses stays in front (#2479).
+- **TeamRun quits cleanly when you log out or shut down on Linux:** it no longer crashes when the system stops all of its processes at once (#2479).
+- **Clicks in a Browser page are no longer lost:** a click, a double click or a drag now reaches a page that has just moved in the window while the window is busy (#2479).
+- **A page's pop-up no longer stays open and empty in a tab a teammate works in:** it closes when it moves on to a site the tab may not open (#2479).
+- **The Browser tells you each time a page may not download a file:** a second try within a second of the first no longer goes unnoticed (#2479).
+- **A setting that couldn't be saved as TeamRun quit is told at the next start:** the notification "Couldn't save a setting" names it (#2479).
+  Before, TeamRun started with the old value without a word.
+- **Ad blocking keeps its last good list:** when the connection breaks while a filter list downloads, TeamRun no longer takes the half list for the whole one (#2485).
+- **A tab of yours opens any site again sooner:** after a teammate worked in it, the tab stays with the sites you allow until you go on in it yourself, and now a link you press to one of those sites counts as that (#2485).
+- **A double-click always keeps the tab:** a double-click on a chat in the left menu, on a chat's name or link in a reply, or on a question from another chat keeps its tab also on a slow computer, where it could stay a preview (#2492).
+- **A very long text without a space no longer freezes the window:** a message or a text you write that holds one, such as a picture pasted as text, shows and takes your typing at once (#2495).
+- **A right-click menu stays where you scrolled it:** it no longer jumps back when the window changes size as the menu opens (#2495).
+- **One-line rows read as plain words:** the row of a message from another chat, a teammate's last words on its organization card and other one-line previews no longer show `**` and other Markdown marks when bold, italic or linked words contain code (#2500).
+- **The Quote button is easy to read in the dark theme:** the button beside selected text has a solid background, so the text under it no longer shows through (#2509).
+- **Work handed to a teammate that can't answer:** when its provider is turned off, signed out or deleted, the chat now says why nobody answers, and the teammate that handed the work over is told too (#2527).
+
 ## 0.0.38
 
 ### Added
