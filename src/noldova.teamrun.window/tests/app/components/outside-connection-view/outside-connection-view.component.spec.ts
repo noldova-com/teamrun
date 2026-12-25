@@ -10,6 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { MethodName, OutsideConnection } from "@noldova/teamrun.protocol";
 import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
@@ -260,7 +261,7 @@ describe("OutsideConnectionViewComponent", () => {
   });
 
   it("says after two seconds what the system waits for, then goes on by itself once the token is read", async () => {
-    let answer: (value: unknown) => void = () => undefined;
+    let answer: (value: JsonValue) => void = () => undefined;
     await create(t => t.answer(MethodName.OutsideConnectionRead, () => new Promise(resolve => answer = resolve)), clipboard, false);
     clock.advance(1999);
     await fixture.whenStable();
