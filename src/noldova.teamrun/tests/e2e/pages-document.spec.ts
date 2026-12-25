@@ -134,6 +134,48 @@ test("a page a teammate shows opens as its own document with the page in its vie
     expect(app.unexpectedFailures).toEqual([]);
   });
 
+test("a page with a picture for each theme, named beside its file, draws the light one in the light theme and the dark one in the dark theme", async ({ app }, testInfo) => {
+  const page = await app.openChatAsync();
+  const folder = path.join(app.work, "site");
+  mkdirSync(folder);
+  const drawPicture = (name: string, color: string): void =>
+    writeFileSync(path.join(folder, `${name}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="${color}"/></svg>`);
+  drawPicture("row", "#ff0000");
+  drawPicture("row-dark", "#0000ff");
+  writeFileSync(path.join(folder, "pictures.html"), "<!doctype html><title>Pictures</title><style>:root { color-scheme: light dark; background: Canvas }</style>"
+    + "<picture><source srcset=\"row-dark.svg\" media=\"(prefers-color-scheme: dark)\"><img src=\"row.svg\" alt=\"The row\"></picture>");
+  const created = app.run(["teamrun", "new-chat", app.openFolder(folder), "--title", "Onboarding", "--json"]);
+  const chatId = /"id":"([0-9a-f-]{36})"/.exec(created)?.[1];
+  expect(chatId, created).toBeDefined();
+  await page.getByRole("treeitem", { name: /Onboarding/ }).first().click({ timeout: 60_000 });
+  await expect(page.getByRole("tabpanel", { name: "Onboarding", exact: true }).getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
+  await app.submitAsync(`${CodexDouble.PAGE_PREFIX}pictures.html`);
+  const drawIn = (theme: string): Promise<void> => app.electronApp.evaluate(async ({ webContents }, value) => {
+    const contents = webContents.getAllWebContents().find(t => t.getTitle() === "Pictures" && !t.isLoading());
+    if (contents?.debugger.isAttached() === false)
+      contents.debugger.attach("1.3");
+    await contents?.debugger.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+  }, theme);
+  const drawn = (): Promise<string> => app.electronApp.evaluate(async ({ webContents }) => String(await webContents.getAllWebContents()
+    .find(t => t.getTitle() === "Pictures" && !t.isLoading())?.executeJavaScript(`(() => {
+      const picture = document.querySelector("img");
+      if (!picture.complete || picture.naturalWidth === 0)
+        return "no picture";
+      const context = document.createElement("canvas").getContext("2d");
+      context.drawImage(picture, 0, 0);
+      return [...context.getImageData(40, 40, 1, 1).data].join();
+    })()`) ?? "no page"));
+
+  await expect.poll(drawn, TeamRunApp.pollOf(60_000)).not.toBe("no page");
+  await drawIn("light");
+  await expect.poll(drawn, TeamRunApp.pollOf(30_000)).toBe("255,0,0,255");
+  await drawIn("dark");
+
+  await expect.poll(drawn, TeamRunApp.pollOf(30_000)).toBe("0,0,255,255");
+  await testInfo.attach("page-dark-picture", { body: await page.screenshot(), contentType: "image/png" });
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
 test("a page that stops answering is covered and comes back as it was once it answers, and Reload starts a hanging one afresh", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
   const folder = path.join(app.work, "site");
