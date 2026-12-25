@@ -641,7 +641,7 @@ describe("ScratchDialogComponent", () => {
     it("leaves a clear and a ticked box as it is after three clicks on the name that come faster than the page is drawn", async () => {
       await openItemsAsync();
       const box = ScratchDialogPart.box("photos");
-      const label = PartReads.one(box.closest<HTMLElement>(".nol-teamrun-scratch-item")!, ".nol-teamrun-scratch-label");
+      const label = PartReads.one(Required.of(box.closest<HTMLElement>(".nol-teamrun-scratch-item")), ".nol-teamrun-scratch-label");
       const click = (detail: number): void =>
         ["mousedown", "click"].forEach(t => label.dispatchEvent(new MouseEvent(t, { bubbles: true, detail })));
 
@@ -649,7 +649,7 @@ describe("ScratchDialogComponent", () => {
         await AccessibilityFixture.framesAsync(2);
         click(1);
         click(2);
-        getSelection()!.selectAllChildren(label);
+        Required.of(getSelection()).selectAllChildren(label);
         click(3);
         await AccessibilityFixture.framesAsync(2);
 
