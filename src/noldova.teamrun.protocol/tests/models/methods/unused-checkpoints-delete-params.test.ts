@@ -16,11 +16,15 @@ export class UnusedCheckpointsDeleteParamsTests {
   @TestMethod
   public roundTripsThroughJson(): void {
     Assert.areEqual(JSON.stringify({ id: "p1" }), JSON.stringify(UnusedCheckpointsDeleteParams.fromJson({ id: "p1" }).toJson()));
+    Assert.areEqual(JSON.stringify({ id: "p1", givesUpRestore: true }),
+      JSON.stringify(UnusedCheckpointsDeleteParams.fromJson({ id: "p1", givesUpRestore: true }).toJson()));
+    Assert.isFalse(UnusedCheckpointsDeleteParams.fromJson({ id: "p1", givesUpRestore: false }).givesUpRestore);
   }
 
   @TestMethod
   public rejectsABlankIdWithItsPath(): void {
     Assert.throws(() => new UnusedCheckpointsDeleteParams(" "), ArgumentException);
     Assert.areEqual("$.id", Assert.throws(() => UnusedCheckpointsDeleteParams.fromJson({ id: " " }), JsonException).path);
+    Assert.areEqual("$.givesUpRestore", Assert.throws(() => UnusedCheckpointsDeleteParams.fromJson({ id: "p1", givesUpRestore: 1 }), JsonException).path);
   }
 }

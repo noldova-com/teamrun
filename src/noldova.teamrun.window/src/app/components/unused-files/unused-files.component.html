@@ -31,7 +31,11 @@ LICENSE file in the root directory of this source tree.
               <td nolConfigurationTableFill>
                 <span class="nol-teamrun-scratch-chat-title">{{ row.label }}</span>
                 @if (row.path; as path) {
-                  <span class="nol-teamrun-scratch-chat-place">{{ path }}</span>
+                  <span class="nol-teamrun-scratch-chat-place" [class.nol-teamrun-unused-noted]="row.note !== null">{{ path }}</span>
+                }
+                @if (row.note; as note) {
+                  <span class="nol-teamrun-scratch-chat-place nol-teamrun-unused-note"
+                    [class.nol-teamrun-unused-stopped]="row.checkpoints?.isRestoreStopped">{{ note }}</span>
                 }
               </td>
               <td class="nol-teamrun-scratch-chat-size">{{ resources.formatFileSize(row.size) }}</td>
@@ -42,8 +46,8 @@ LICENSE file in the root directory of this source tree.
                     (click)="open(kind)">{{ resources.scratchShowContentsLabel }}</button>
                 }
                 @if (row.checkpoints; as checkpoints) {
-                  <button type="button" nol-button [variant]="secondary" attr.aria-label="{{ resources.unusedCheckpointsDeleteLabel }} {{ row.label }} {{ row.path }}"
-                    [attr.aria-disabled]="deleting().has(row.id)" (click)="askDelete(checkpoints)">{{ resources.unusedCheckpointsDeleteLabel }}</button>
+                  <button type="button" nol-button [variant]="secondary" attr.aria-label="{{ labelOf(checkpoints) }} {{ row.label }} {{ row.path }}"
+                    [attr.aria-disabled]="busy().has(row.id)" (click)="ask(checkpoints)">{{ labelOf(checkpoints) }}</button>
                 }
               </td>
             </tr>
@@ -58,6 +62,9 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   </section>
+}
+@if (status(); as message) {
+  <p class="nol-teamrun-unused-status" role="status">{{ message }}</p>
 }
 @if (notice(); as message) {
   <div class="nol-teamrun-error nol-teamrun-unused-notice" role="alert">

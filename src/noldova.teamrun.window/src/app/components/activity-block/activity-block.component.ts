@@ -21,11 +21,13 @@ import {
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ActivityRow } from "../../models/activity-row";
 import { ChatLinks } from "../../models/chat-links";
+import { CopiedPart } from "../../models/copied-part";
 import type { ActivityStep } from "../../models/activity-step";
 import { KeptRows } from "../../models/kept-rows";
 import type { ModelCatalog } from "../../models/model-catalog";
@@ -54,7 +56,7 @@ import { RowWords } from "../row-words";
   templateUrl: "./activity-block.component.html",
   styleUrls: ["../note-line.css", "../raw-output.css", "../running-dot.css", "../thought-text.css", "./activity-block.component.css"]
 })
-export class ActivityBlockComponent implements OnInit {
+export class ActivityBlockComponent implements OnInit, ICopiedLine {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
@@ -192,6 +194,8 @@ export class ActivityBlockComponent implements OnInit {
   private readonly hasMeasuredRows: Signal<boolean> = computed(() => this.measuredRows().length > 0);
   private readonly thoughts: Signal<ReadonlySet<string>> = computed(() =>
     new Set(this.entries().filter(t => t.detail.kind === DetailKind.Reasoning).map(t => String(t.detail.sequence))));
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() =>
+    [...this.hasSummary() ? [CopiedPart.words(this.summary())] : [], ...this.rows().flatMap(t => this.copiedStep(t))]);
 
   public constructor() {
     effect(() => {
@@ -327,6 +331,29 @@ export class ActivityBlockComponent implements OnInit {
     if (isPlain)
       row.tabIndex = -1;
     row.focus({ preventScroll: true });
+  }
+
+  private copiedStep(row: ActivityRow): readonly CopiedPart[] {
+    const { call } = row;
+    if (Object.isNull(call))
+      return [row.isUnreadable ? CopiedPart.block(row.text) : CopiedPart.markdown(row.text), ...this.missingIn(row)];
+    const sent = this.sentRows().get(row.key);
+    const isShown = this.bodyOnly() || !this.partial() && this.opensBody(call, row) && row.views.isExpanded(call);
+    const words = Object.isUndefined(sent)
+      ? [row.titles.get(call.id) ?? call.title, call.note ?? String.empty, Resources.formatStepEnding(call.status, call.error)].filter(t => t.length > 0)
+      : [sent.lead, ...isShown ? [] : [sent.words]];
+    const state = Object.isUndefined(sent) && call.status === this.runningCall ? [CopiedPart.words(Resources.workRunning)] : [];
+    return [...this.bodyOnly() ? [] : [CopiedPart.words(words.join(Resources.workSeparator)), ...state], ...isShown ? this.copiedBody(row, call, sent) : []];
+  }
+
+  private copiedBody(row: ActivityRow, call: ToolCall, sent: SentRow | undefined): readonly CopiedPart[] {
+    if (!Object.isUndefined(sent))
+      return [CopiedPart.markdown(this.linked(sent.text)), ...this.missingIn(row)];
+    return this.isThought(row) ? [CopiedPart.markdown(this.linked(this.thoughtOf(row, call))), ...this.missingIn(row)] : CopiedPart.call(call);
+  }
+
+  private missingIn(row: ActivityRow): readonly CopiedPart[] {
+    return this.entries().some(t => String(t.detail.sequence) === row.key && t.detail.isPartial) ? [CopiedPart.missing] : [];
   }
 
   private rowOf(key: string): HTMLElement | null {

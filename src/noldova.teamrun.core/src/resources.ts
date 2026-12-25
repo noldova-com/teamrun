@@ -1211,10 +1211,13 @@ export class Resources {
   public static readonly maximumReplySequence: number = Number.MAX_SAFE_INTEGER;
   public static readonly nativeSessionIdColumn: string = "nativeSessionId";
   public static readonly windowTokensColumn: string = "windowTokens";
-  public static readonly selectWindowTokens: string =
-    `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') AS windowTokens FROM messages `
-    + `WHERE json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = (SELECT kind FROM providers WHERE id = ?) AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.model') IS ? `
-    + `AND json_type(${Resources.formatStoredJson(null)}, '$.provenance.usage.context.windowTokens') = 'integer' ORDER BY json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') DESC LIMIT 1`;
+  public static readonly windowStepMessages: number = 64;
+  public static readonly selectProviderKind: string = "SELECT kind FROM providers WHERE id = ?";
+  public static readonly selectReportedWindows: string =
+    "SELECT place, iif(json_extract(stored, '$.provenance.requested.kind') = ? AND json_extract(stored, '$.provenance.requested.model') IS ? "
+    + "AND json_type(stored, '$.provenance.usage.context.windowTokens') = 'integer', json_extract(stored, '$.provenance.usage.context.windowTokens'), NULL) AS windowTokens, "
+    + "iif(json_type(stored, '$.endedAt') = 'text', json_extract(stored, '$.endedAt'), NULL) AS endedAt "
+    + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
   public static readonly selectResumableSession: string =
     `SELECT json_extract(${Resources.formatStoredJson(null)}, '$.provenance.nativeSessionId') AS nativeSessionId FROM messages WHERE chatId = ? `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.requested.kind') = ? AND json_extract(${Resources.formatStoredJson(null)}, '$.provenance.providerId') IS ? `

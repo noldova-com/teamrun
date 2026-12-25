@@ -12,7 +12,9 @@ import { type LinkOpenEvent, MarkdownLinkSchemes } from "@noldova/ui.components.
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { ChatLinks } from "../../models/chat-links";
+import { CopiedPart } from "../../models/copied-part";
 import { MessageControlState } from "../../models/message-control-state";
 import type { SessionCompactedNote } from "../../models/session-compacted-note";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -28,7 +30,7 @@ import { TimeFormatService } from "../../services/time-format.service";
   styleUrls: ["../column.css", "../thought-text.css", "./session-compacted-line.component.css"],
   host: { class: "nol-teamrun-column" }
 })
-export class SessionCompactedLineComponent {
+export class SessionCompactedLineComponent implements ICopiedLine {
   public readonly note: InputSignal<SessionCompactedNote> = input.required<SessionCompactedNote>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
@@ -50,6 +52,11 @@ export class SessionCompactedLineComponent {
       return Resources.formatSessionCompactionFailedLine(note.text, time);
     const through = Object.isNull(note.throughAt) ? null : this.times.timeOn(note.throughAt, note.createdAt);
     return Resources.formatSessionCompactedLine(note.teammateName, through, time, note.newSession);
+  });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const { summary } = this.note();
+    return [CopiedPart.block(this.text()), ...Object.isNull(summary) ? [] : [CopiedPart.block(Resources.sessionCompactedSummaryLabel),
+      ...this.isOpen() ? [CopiedPart.markdown(this.linked(summary))] : []]];
   });
 
   public constructor() {

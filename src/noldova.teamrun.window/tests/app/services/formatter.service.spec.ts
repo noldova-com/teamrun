@@ -105,6 +105,17 @@ describe("FormatterService", () => {
     expect(FormatterService.plainTextOf(text)).toBe("const a = *b*;\n- kept\nDone\nQuoted twice\nNested item\nkeeps `code` and *marks*");
   });
 
+  it.each([
+    new PlainWordsCase("a table", "Before\n| a | **b** |\n| --- | :-: |\n| 1 | `x \\| y` |\n| | 2 |\n\nAfter | all", "Before\na\tb\n1\tx | y\n\t2\n\nAfter | all"),
+    new PlainWordsCase("a table without marks at its edges", "a | b\n--- | ---\n1 | 2 \\|", "a\tb\n1\t2 |"),
+    new PlainWordsCase("a table that a code block ends", "> | a |\n> | - |\n> ```\n> |c|\n> ```\n> |d|", "a\n|c|\n|d|"),
+    new PlainWordsCase("a line of dashes under one that is no row", "one\n| --- |\ntwo", "one\n| --- |\ntwo"),
+    new PlainWordsCase("a second line of dashes in a table", "|a|\n|-|\n|-|", "a\n-"),
+    new PlainWordsCase("a row of dashes after a code block whose language holds the mark", "```a|b\ncode\n```\n|-|", "code\n|-|")
+  ])("reads $kind as plain words, its cells a tab apart and its marks gone", ({ text, plain }) => {
+    expect(FormatterService.plainTextOf(text)).toBe(plain);
+  });
+
   it("keeps a literal quote mark in unquoted code, takes off only the quotes around quoted code, and closes a fence only on one as long or longer", () => {
     const text = "````sh\ncat a > output.txt\n> kept\n```\n``\n~~~~\n````\n> > ~~~\n> > > inner\n> > ~~\n> > ~~~\nAfter";
 

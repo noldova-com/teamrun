@@ -34,7 +34,7 @@ export interface IMessagesService {
   findLastUseAsync(chatId: string): Promise<string | null>;
   findLastReplyAsync(chatId: string, teammateId: string | null, beforeSequence: number, transaction?: SqlTransaction): Promise<Message | null>;
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
-  findWindowTokensAsync(providerId: string, model: string | null, transaction?: SqlTransaction): Promise<number | null>;
+  findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
   findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;

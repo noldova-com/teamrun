@@ -61,6 +61,15 @@ export class PageCardComponent {
       ...page.version > 1 && edited !== this.byline() && edited !== made ? [ChatPagesResources.formatEditedBy(edited)] : []];
     return parts.length === 0 ? null : parts.join(ChatPagesResources.separator);
   });
+  public readonly copiedParts: Signal<readonly string[]> = computed(() => {
+    const page = this.current();
+    if (Object.isNull(page))
+      return [];
+    const editor = this.editor();
+    const version = ChatPagesResources.formatVersion(page.version);
+    const words = Object.isNull(editor) ? [page.title, version, this.people(), this.sinceOf(page)] : [page.title, ChatPagesResources.formatEditor(editor), version];
+    return words.filter(t => !Object.isNull(t));
+  });
 
   public constructor() {
     effect(() => this.store.watch(this.chatId()));

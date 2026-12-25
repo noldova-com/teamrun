@@ -1725,6 +1725,30 @@ export declare class Resources {
   public static readonly diskRetryPause: number;
   /** How long a save may take before the log names it, in milliseconds. */
   public static readonly longSaveDelay: number;
+  /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds; the line gives a hold as a range this wide. */
+  public static readonly heldCheckPause: number;
+  /** For how long the runtime may have been held, at most, to get a line in the log, in milliseconds. */
+  public static readonly heldRuntimeLimit: number;
+  /** From how long on a hold without any measured work counts as the computer's sleep, in milliseconds. */
+  public static readonly sleepLimit: number;
+  /** How many pieces of work the line about a held runtime names at most. */
+  public static readonly heldNameCount: number;
+  public static readonly microsecondsPerMillisecond: number;
+  /**
+   * Names a statement by its verb and its table, such as `UPDATE messages`; a single word stays as it is.
+   * @param statement The statement's text.
+   * @returns The name, which holds no value.
+   */
+  public static nameStatement(statement: string): string;
+  /**
+   * Formats the line about a runtime that was held.
+   * @param held For how long, in milliseconds.
+   * @param processor How much of that its thread ran on the processor; the rest it waited, such as for the disk.
+   * @param times The time of each measured piece of work, by name.
+   * @param requests The names of the requests that were being answered meanwhile.
+   * @returns The line.
+   */
+  public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -1753,6 +1777,7 @@ export declare class Resources {
   public static readonly scratchCleanWork: string;
   public static readonly unusedCleanWork: string;
   public static readonly unusedCheckpointsWork: string;
+  public static readonly unusedFinishWork: string;
   public static readonly installWork: string;
   public static readonly signInWork: string;
   public static readonly discoverWork: string;
@@ -3564,8 +3589,9 @@ export declare class DispatchedMethod implements IMethodHandler {
    * Initializes the method.
    * @param method TeamRun's name for the method.
    * @param dispatcher The chat engine's dispatcher.
+   * @param held Measures its replies and names its statements; by default nothing does.
    */
-  public constructor(method: string, dispatcher: RequestDispatcher);
+  public constructor(method: string, dispatcher: RequestDispatcher, held?: HeldRuntime);
 
   /**
    * Answers a request with the dispatcher's payload, made fit for one frame by `WireContent.replyOf`.
@@ -3699,8 +3725,9 @@ export declare class EventForwarder implements IEventListener {
    * Initializes the forwarder.
    * @param channels The channel for each of TeamRun's event names.
    * @param log The log that names an event too large to send.
+   * @param held Measures the events; by default nothing does.
    */
-  public constructor(channels: ReadonlyMap<string, EventChannel>, log: ILog);
+  public constructor(channels: ReadonlyMap<string, EventChannel>, log: ILog, held?: HeldRuntime);
 
   /**
    * Publishes the event's payload on its channel, made fit for one frame by `WireContent.eventOf`; an event without a channel is
@@ -4428,6 +4455,76 @@ export declare class SaveLog {
 }
 
 /**
+ * One piece of work that `HeldRuntime` measured, with the time it took in all.
+ */
+export declare class HeldPart {
+  /**
+   * Initializes the piece of work, without any time yet.
+   * @param request The request it belongs to, or null for work no request asked for.
+   * @param work The method's or event's name, or the statement's text.
+   */
+  public constructor(request: string | null, work: string);
+
+  /**
+   * The request's name and the work's, a statement only by its verb and its table.
+   */
+  public get name(): string;
+
+  /**
+   * How long it took so far, in milliseconds.
+   */
+  public get time(): number;
+
+  /**
+   * Adds the time of one more run.
+   * @param milliseconds The time.
+   */
+  public add(milliseconds: number): void;
+}
+
+/**
+ * Writes into the log what held the runtime's thread for `Resources.heldRuntimeLimit` or longer, since every request waits meanwhile: for how long,
+ * how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered. It names
+ * only methods, events, and statements by their verb and table.
+ */
+export declare class HeldRuntime implements Disposable {
+  /**
+   * Initializes the watch, which begins with `start`.
+   * @param log Takes the lines; by default none are written and nothing is measured.
+   * @param timer Times the looks.
+   * @param clock Times the holds and the work.
+   * @param readProcessor Reads how long the thread has run on the processor, in milliseconds; by default the current thread's.
+   */
+  public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock, readProcessor?: () => number);
+
+  /**
+   * Begins to watch, unless it watches already or has no log.
+   */
+  public start(): void;
+
+  /**
+   * Notes that a request is being answered, and names the statements it runs meanwhile after it; work it started that runs on has no request.
+   * @param request The request's method.
+   * @param work Answers it.
+   * @returns The answer.
+   */
+  public answerAsync<T>(request: string, work: () => Promise<T>): Promise<T>;
+
+  /**
+   * Measures a piece of work that keeps the thread to itself.
+   * @param name The method's or event's name, or the statement's text, of which the log shows only the verb and the table.
+   * @param work The work.
+   * @returns The work's own result.
+   */
+  public measure<T>(name: string, work: () => T): T;
+
+  /**
+   * Ends the watch.
+   */
+  public [Symbol.dispose](): void;
+}
+
+/**
  * The chat engine's SQL connection over the module's database.
  * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
  * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
@@ -4443,8 +4540,9 @@ export declare class ModuleDatabaseConnection extends SqlConnection {
    * @param database The module's database.
    * @param waits Follows the changes that wait for the disk, and asks it again when it fails; by default without a notice.
    * @param log Follows each save for the log; by default without lines.
+   * @param held Measures each statement; by default nothing does.
    */
-  public constructor(dataSource: DataSource, database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog);
+  public constructor(dataSource: DataSource, database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog, held?: HeldRuntime);
 
   /**
    * The SQLite dialect.
@@ -4497,8 +4595,9 @@ export declare class ModuleDatabaseSession extends SqlSession {
    * Initializes the session.
    * @param database The module's database.
    * @param log Told of each statement; by default none.
+   * @param held Measures each statement; by default nothing does.
    */
-  public constructor(database: IModuleDatabase, log?: SaveLog | null);
+  public constructor(database: IModuleDatabase, log?: SaveLog | null, held?: HeldRuntime);
 
   /**
    * How many rows the database's connection has changed since it opened, to tell whether a piece of work changed any.
@@ -4547,8 +4646,9 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
    * @param database The module's database.
    * @param waits What its connections follow their waits for the disk with; by default without a notice.
    * @param log What its connections follow their saves with for the log; by default without lines.
+   * @param held What its connections measure their statements with; by default nothing does.
    */
-  public constructor(database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog);
+  public constructor(database: IModuleDatabase, waits?: DiskWaits, log?: SaveLog, held?: HeldRuntime);
 
   /**
    * Opens a connection over the module's database.

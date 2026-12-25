@@ -107,6 +107,7 @@ import { EventForwarder } from "./event-forwarder.js";
 import { FittedTools } from "./fitted-tools.js";
 import { FileShareMethod } from "./file-share-method.js";
 import { GrantedAttachmentMethod } from "./granted-attachment-method.js";
+import { HeldRuntime } from "./held-runtime.js";
 import { HopLimitSetting } from "./hop-limit-setting.js";
 import { IdleCompactionSetting } from "./idle-compaction-setting.js";
 import { TitleModelSetting } from "./title-model-setting.js";
@@ -174,12 +175,13 @@ export class RuntimePart implements IRuntimePart {
     [MethodName.ScratchRulesRun, Resources.scratchCleanWork],
     [MethodName.UnusedFilesClean, Resources.unusedCleanWork],
     [MethodName.UnusedCheckpointsDelete, Resources.unusedCheckpointsWork],
+    [MethodName.UnusedCheckpointsFinish, Resources.unusedFinishWork],
     [MethodName.ProviderKindInstall, Resources.installWork],
     [MethodName.ProviderSignIn, Resources.signInWork],
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun,
-    MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete]);
+    MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete, MethodName.UnusedCheckpointsFinish]);
   private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
@@ -188,7 +190,8 @@ export class RuntimePart implements IRuntimePart {
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
-    MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete]);
+    MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete,
+    MethodName.UnusedCheckpointsFinish]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
   private readonly registries: IProviderKindRegistryFactory;
@@ -202,6 +205,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly databaseTimer: ITimer;
   private readonly drives: KnownDrives;
   private diskWaits: DiskWaits | null = null;
+  private held: HeldRuntime | null = null;
   private endpoint: McpHttpEndpoint | null = null;
   private outside: OutsideSessions | null = null;
   private pages: Pages | null = null;
@@ -257,6 +261,8 @@ export class RuntimePart implements IRuntimePart {
   public async deactivateAsync(): Promise<void> {
     this.diskWaits?.close();
     this.diskWaits = null;
+    this.held?.[Symbol.dispose]();
+    this.held = null;
     this.providers?.stopChecks();
     this.sweepStop?.abort();
     for (const method of this.awaited)
@@ -350,7 +356,9 @@ export class RuntimePart implements IRuntimePart {
     const events = new EventHub(context.log);
     const diskWaits = new DiskWaits(this.databaseTimer, new DiskWaitNotice(context));
     this.diskWaits = diskWaits;
-    const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer));
+    const held = new HeldRuntime(context.log);
+    this.held = held;
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer), held);
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const databaseFiles = new AppDatabaseFiles(context.moduleFolder);
     this.heldDatabases = new HeldDatabases(() => databaseFiles.list());
@@ -418,7 +426,7 @@ export class RuntimePart implements IRuntimePart {
     await drafts.sweepAsync();
     endpoint.serve(engine);
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
-    this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
+    this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log, held)));
     await planUsage.restoreAsync(new AccountLimits(database), await providers.listAsync());
     const scratch = new ChatScratchService(database, chats, messages, engine, new RuntimeScratchTrash(context.trash), context.log);
     const scratchRules = new ScratchRulesService(database, scratch, context.log);
@@ -463,7 +471,7 @@ export class RuntimePart implements IRuntimePart {
       scratch, scratchRules, new UnusedFilesService(database, new RuntimeScratchTrash(context.trash),
         context.getService(Resources.checkpointsServiceName, CheckpointsService), performance.timeOrigin, context.log));
     const methods = new Map<string, IMethodHandler>();
-    const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
+    const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher, held), windows);
     context.onClientClosed(t => clients.close(t));
     context.onWindowKeys(t => drafts.sweepWritesAsync(t));
     const outside = new OutsideSessions(context.settings, context.secrets, engine, events, new NodeTimer(),
@@ -479,7 +487,7 @@ export class RuntimePart implements IRuntimePart {
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
       const name = Resources.formatQualifiedName(context.moduleId, method);
       const handler = this.handlerOf(context, engine, providers, database, method,
-        method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher));
+        method === MethodName.WindowFocused ? clients : new DispatchedMethod(method, dispatcher, held));
       context.registerMethod(name, handler);
       methods.set(name, handler);
     }
@@ -510,6 +518,7 @@ export class RuntimePart implements IRuntimePart {
     this.backupRelease = DailyBackupSetting.follow(context.settings, context.dailyBackup, events);
     void lasting.refresh();
     void waiting.refresh();
+    held.start();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

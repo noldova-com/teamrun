@@ -86,6 +86,8 @@ export { ProviderUpdateMethod } from "../services/provider-update-method.js";
 export { DiskWaitNotice } from "../services/disk-wait-notice.js";
 export { DiskWaits } from "../services/disk-waits.js";
 export { SaveLog } from "../services/save-log.js";
+export { HeldRuntime } from "../services/held-runtime.js";
+export { HeldPart } from "../models/held-part.js";
 export { ModuleDatabaseConnection } from "../services/module-database-connection.js";
 export { ModuleDatabaseSession } from "../services/module-database-session.js";
 export { ModuleDatabaseTransaction } from "../services/module-database-transaction.js";

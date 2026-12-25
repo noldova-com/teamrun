@@ -80,6 +80,13 @@ describe("ConfirmDialogComponent", () => {
     expect(answers).toEqual(["other"]);
   });
 
+  it("shows no confirm button when the request has no label for it", () => {
+    const { element } = create(new ConfirmRequest("TeamRun couldn't finish", "TeamRun can't read its notes.", null, "Delete anyway…"));
+
+    expect(element.querySelector(".nol-teamrun-confirm")).toBeNull();
+    expect(element.querySelector(".nol-teamrun-other")?.textContent?.trim()).toBe("Delete anyway…");
+  });
+
   describe.each([
     { look: "light", mode: ThemeMode.Light },
     { look: "dark", mode: ThemeMode.Dark }

@@ -11,6 +11,8 @@ import "@noldova/context.core";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../resources";
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
+import { CopiedPart } from "../../models/copied-part";
 import type { MemberSettingsNote } from "../../models/member-settings-note";
 import { TimeFormatService } from "../../services/time-format.service";
 
@@ -20,7 +22,7 @@ import { TimeFormatService } from "../../services/time-format.service";
   styleUrls: ["../column.css", "./member-settings-line.component.css"],
   host: { class: "nol-teamrun-column" }
 })
-export class MemberSettingsLineComponent {
+export class MemberSettingsLineComponent implements ICopiedLine {
   public readonly note: InputSignal<MemberSettingsNote> = input.required<MemberSettingsNote>();
   public readonly labelId: InputSignal<string | null> = input<string | null>(null);
 
@@ -36,4 +38,5 @@ export class MemberSettingsLineComponent {
       values.push(`${Resources.speedValueName} ${note.speed}`);
     return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, this.times.time(note.createdAt));
   });
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => [CopiedPart.block(this.text())]);
 }

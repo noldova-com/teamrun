@@ -12,5 +12,7 @@ LICENSE file in the root directory of this source tree.
   @if (request().otherLabel; as label) {
     <button type="button" nol-button nolDialogAction class="nol-teamrun-other" [variant]="secondary" (click)="other.emit()">{{ label }}</button>
   }
-  <button type="button" nol-button nolDialogAction class="nol-teamrun-confirm" [danger]="request().danger" (click)="answered.emit(true)">{{ request().confirmLabel }}</button>
+  @if (request().confirmLabel; as label) {
+    <button type="button" nol-button nolDialogAction class="nol-teamrun-confirm" [danger]="request().danger" (click)="answered.emit(true)">{{ label }}</button>
+  }
 </nol-dialog>
