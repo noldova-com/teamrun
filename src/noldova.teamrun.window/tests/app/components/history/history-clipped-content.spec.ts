@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageContentReadParams, MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+import { ContentClip, ContentRange, DetailKind, ErrorCode, MessageContentReadParams, MessageDetail, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
 import { ClippedCase } from "../../../fixtures/clipped-case.fixture";
@@ -93,6 +93,29 @@ describe("HistoryComponent with content the runtime cut, in a part that alone ho
     expect(lines).toEqual([Resources.formatClippedContentUnread(MethodName.MessageContentRead, path, ErrorCode.NotFound, "Gone.")]);
     expect([feed.all(sample.retry).length, feed.all(sample.loading).length]).toEqual([0, 0]);
     expect(feed.context.count(MethodName.MessageContentRead)).toBe(2);
+  });
+
+  it.each([
+    ["a thought", thought],
+    ["a message a reply sent", sent]
+  ])("shows the rest of %s opened on the live line of an earlier reply under the same name, and says when it couldn't be loaded", async (_, detail) => {
+    const first = new DeferredResponse();
+    answerWith(first, whole);
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp);
+    await feed.set(Resources.showLastTextOnlySetting, true).own("Go.", 0).put(1, "m0", [step], MessageStatus.Running, 0)
+      .put(2, "m1", [detail], MessageStatus.Running, 0).openAsync();
+    await Wait.until(() => expect(feed.all("[data-message-id=m1] .step-live-toggle")).toHaveLength(1));
+    await feed.clickAsync(".step-live-toggle");
+    await Wait.until(() => expect(shownText(".live-step-card .clipped-note")).toBe(Resources.loadingRestLabel));
+
+    first.reject(new RefusedError("Gone.", ErrorCode.NotFound, "m2"));
+    await Wait.until(() => expect(feed.all(".live-step-card .clipped-retry")).toHaveLength(1));
+    const isWhole = shownText(".live-step-card").includes("Paragraph 39");
+    await feed.clickAsync(".live-step-card .clipped-retry");
+    await Wait.until(() => expect(shownText(".live-step-card")).toContain("Paragraph 39 of the answer."), MarkdownWait.coldImport);
+
+    expect(isWhole).toBe(false);
+    expect(feed.all(".clipped-note")).toEqual([]);
   });
 
   it("loads the rest of a long message from another chat opened on its line, says when that failed, and loads it once Retry is pressed", async () => {
