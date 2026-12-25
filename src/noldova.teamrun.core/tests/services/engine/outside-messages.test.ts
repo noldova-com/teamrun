@@ -418,7 +418,7 @@ export class OutsideMessagesTests {
 
     Assert.areEqual(`${alice.id},${alice.id}`, replies.map(t => t.teammateId ?? "default").join());
     Assert.areEqual(`${alice.id},${alice.id}`, listed.join());
-    Assert.areEqual(Resources.formatMemberNotFound(chat.id, bob.id), refused instanceof ServiceException ? refused.message : String(refused));
+    Assert.areEqual(Resources.formatMemberNotFound(chat.title), refused instanceof ServiceException ? refused.message : String(refused));
   }
 
   @TestMethod
