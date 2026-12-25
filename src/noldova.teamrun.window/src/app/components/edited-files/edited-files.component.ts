@@ -12,6 +12,8 @@ import "@noldova/context.core";
 import { type DiffLine, DiffLineKind, type FileChangeSummary, type FileEdit } from "@noldova/teamrun.protocol";
 import { FileBadgeComponent, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
+import { CopiedPart } from "../../models/copied-part";
 import { EditedFilesSummary } from "../../models/edited-files-summary";
 import { JoinedFileEdit } from "../../models/joined-file-edit";
 import { ReplyExpansion } from "../../models/reply-expansion";
@@ -24,7 +26,7 @@ import { Resources } from "../../../resources";
   templateUrl: "./edited-files.component.html",
   styleUrl: "./edited-files.component.css"
 })
-export class EditedFilesComponent {
+export class EditedFilesComponent implements ICopiedLine {
   public readonly edits: InputSignal<readonly (FileEdit | FileChangeSummary)[]> =
     input.required<readonly (FileEdit | FileChangeSummary)[]>();
   public readonly fullEdits: InputSignal<readonly FileEdit[] | null> = input<readonly FileEdit[] | null>(null);
@@ -32,6 +34,7 @@ export class EditedFilesComponent {
   public readonly beforeExpand: InputSignal<(() => Promise<boolean>) | null> = input<(() => Promise<boolean>) | null>(null);
   public readonly rootPath: InputSignal<string | null> = input<string | null>(null);
   public readonly foldable: InputSignal<boolean> = input(false);
+  public readonly hasHeader: InputSignal<boolean> = input(true);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly added: DiffLineKind = DiffLineKind.Added;
@@ -41,6 +44,12 @@ export class EditedFilesComponent {
   protected readonly totals: Signal<EditedFilesSummary> = computed(() => new EditedFilesSummary(this.edits(), this.formatter));
   protected readonly shown: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.expansion().allFiles() ? this.edits() : this.edits().slice(0, Resources.shownFileCount));
   protected readonly hidden: Signal<number> = computed(() => this.edits().length - this.shown().length);
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const totals = this.totals();
+    const counts = totals.hasTotals ? [Resources.copiedWordGap, Resources.formatChangeCounts(totals.additions, totals.deletions)] : [];
+    const more = this.hidden() > 0 ? [CopiedPart.words(Resources.formatShowMoreFiles(this.hidden()))] : [];
+    return [...this.hasHeader() ? [CopiedPart.words(totals.title, ...counts)] : [], ...this.isListOpen() ? [...this.shown().flatMap(t => this.copiedFile(t)), ...more] : []];
+  });
 
   protected isListOpen(): boolean {
     return !this.foldable() || this.expansion().fileList();
@@ -104,6 +113,13 @@ export class EditedFilesComponent {
       default:
         return String.empty;
     }
+  }
+
+  private copiedFile(edit: FileEdit | FileChangeSummary): readonly CopiedPart[] {
+    const counts = edit.additions + edit.deletions > 0 ? [Resources.copiedWordGap, Resources.formatChangeCounts(edit.additions, edit.deletions)] : [];
+    const lines = this.isOpen(edit) ? this.linesOf(edit.path).map(t => `${this.prefixOf(t.kind)}${t.text}`) : [];
+    return [CopiedPart.words(this.relativeOf(edit.path), Resources.copiedWordGap, this.formatter.fileChangeLabel(edit.kind), ...counts),
+      ...lines.length === 0 ? [] : [CopiedPart.block(lines.join(Resources.lineSeparator))]];
   }
 
   private shownEditOf(path: string): FileEdit | FileChangeSummary | undefined {

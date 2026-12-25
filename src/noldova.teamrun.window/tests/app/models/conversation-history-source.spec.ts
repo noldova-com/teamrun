@@ -513,6 +513,21 @@ describe("ConversationHistorySource", () => {
     expect(["m4949", "m4950", "m5999"].map(t => source.find(t)?.sequence)).toEqual([undefined, 4950, 5999]);
   });
 
+  it("keeps every row between the ends of a view's selection while messages keep coming, until the selection goes", async () => {
+    const source = new ConversationHistorySource(page(range(9950, 10_000), 10_000), (start, end) => Promise.resolve(range(start, end)));
+    let isSelected = true;
+    source.keepAround(() => [100, 5000], () => isSelected);
+    for (let start = 0; start < 6000; start += 50)
+      await source.readAsync(start, start + 50);
+    const heldOf = (): readonly (number | undefined)[] => ["m100", "m2500", "m3999", "m5000"].map(t => source.find(t)?.sequence);
+    source.upsert(message(10_000));
+    const whileSelected = heldOf();
+    isSelected = false;
+    source.upsert(message(10_001));
+
+    expect([whileSelected, heldOf()]).toEqual([[100, 2500, 3999, 5000], [100, undefined, undefined, 5000]]);
+  });
+
   it("keeps the rows around each row a view draws while messages keep coming, until the view lets them go", async () => {
     const source = new ConversationHistorySource(page(range(4950, 5000), 5000), (start, end) => Promise.resolve(range(start, end)));
     const release = source.keepAround(() => [100, 1200]);

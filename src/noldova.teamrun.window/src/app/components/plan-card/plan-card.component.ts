@@ -12,7 +12,9 @@ import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, type LinkO
   ShellRunOutputDirective, type ShellRunState, TooltipDirective } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
+import { CopiedPart } from "../../models/copied-part";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { FormatterService } from "../../services/formatter.service";
 import { Resources } from "../../../resources";
@@ -25,7 +27,7 @@ import { InlineTerminalComponent } from "../inline-terminal/inline-terminal.comp
   templateUrl: "./plan-card.component.html",
   styleUrl: "./plan-card.component.css"
 })
-export class PlanCardComponent {
+export class PlanCardComponent implements ICopiedLine {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
@@ -60,6 +62,14 @@ export class PlanCardComponent {
   protected readonly progress: Signal<string | null> = computed(() => this.formatter.planProgress(this.plan()));
   protected readonly checklist: Signal<Plan | null> = computed(() => this.formatter.checklistOf(this.plan()));
   protected readonly isOpen: Signal<boolean> = computed(() => !this.collapsible() || this.open());
+  public readonly copiedParts: Signal<readonly CopiedPart[]> = computed(() => {
+    const author = this.author();
+    const progress = this.progress();
+    const steps = (this.checklist()?.steps ?? []).map(t => CopiedPart.words(t.text));
+    return [CopiedPart.words(author?.name ?? this.title()), ...Object.isNull(author) ? [] : [CopiedPart.words(this.time() ?? String.empty)],
+      ...Object.isNull(progress) ? [] : [CopiedPart.words(progress)],
+      ...this.isOpen() ? [CopiedPart.markdown(this.plan().text ?? String.empty), ...steps] : []];
+  });
 
   public constructor() {
     effect(onCleanup => {

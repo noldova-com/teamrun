@@ -164,6 +164,8 @@ export class FormatterService {
     const lines: string[] = [];
     let fence = String.empty;
     let depth = 0;
+    let header = String.empty;
+    let isInTable = false;
     for (const line of text.split(Resources.lineSeparator)) {
       if (fence.length > 0) {
         const code = FormatterService.unquotedOf(line, depth);
@@ -177,7 +179,16 @@ export class FormatterService {
       }
       const unmarked = line.replace(Resources.markdownBlockMarkPattern, String.empty);
       const opening = Resources.markdownFenceOpenPattern.exec(unmarked);
-      if (Object.isNull(opening))
+      if (Object.isNull(opening) && !isInTable && header.includes(Resources.markdownCellMark) && Resources.markdownTableRulePattern.test(unmarked)) {
+        lines.splice(-1, 1, FormatterService.cellsOf(header));
+        isInTable = true;
+        continue;
+      }
+      isInTable &&= Object.isNull(opening) && !String.isNullOrWhitespace(unmarked);
+      header = Object.isNull(opening) ? unmarked : String.empty;
+      if (isInTable)
+        lines.push(FormatterService.cellsOf(unmarked));
+      else if (Object.isNull(opening))
         lines.push(FormatterService.plainOf(unmarked));
       else {
         fence = String(opening[1]);
@@ -185,6 +196,11 @@ export class FormatterService {
       }
     }
     return lines.join(Resources.lineSeparator);
+  }
+
+  private static cellsOf(row: string): string {
+    return row.trim().replace(Resources.markdownRowEdgePattern, String.empty).split(Resources.markdownCellPattern)
+      .map(t => FormatterService.plainOf(t.trim().replaceAll(Resources.markdownEscapedCellMark, Resources.markdownCellMark))).join(Resources.tabCharacter);
   }
 
   private static unquotedOf(line: string, depth: number): string {
@@ -204,9 +220,12 @@ export class FormatterService {
       : message.details.find(t => t.kind === DetailKind.Note) ?? null;
   }
 
+  public static isWakeCut(message: Message): boolean {
+    return FormatterService.wakeDetailOf(message)?.isPartial === true;
+  }
+
   public static wakeReceivedOf(message: Message): WakeReceived | null {
-    const source = message.author === MessageAuthor.User ? ProtocolResources.chatWakeSource : ProtocolResources.wakeReceivedSource;
-    const detail = message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === source) ?? null;
+    const detail = FormatterService.wakeDetailOf(message);
     const payload = Object.isNull(detail) ? null : FormatterService.payloadOf(detail);
     if (Object.isNull(detail) || Object.isNull(payload))
       return null;
@@ -1295,6 +1314,11 @@ export class FormatterService {
 
   public static isMovable(detail: MessageDetail | undefined): boolean {
     return detail?.kind === DetailKind.Command && FormatterService.payloadOf(detail)?.[Resources.movableField] === true;
+  }
+
+  public static wakeDetailOf(message: Message): MessageDetail | null {
+    const source = message.author === MessageAuthor.User ? ProtocolResources.chatWakeSource : ProtocolResources.wakeReceivedSource;
+    return message.details.find(t => FormatterService.payloadOf(t)?.[Resources.sourceField] === source) ?? null;
   }
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {

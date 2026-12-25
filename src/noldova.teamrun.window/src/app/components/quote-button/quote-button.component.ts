@@ -67,7 +67,19 @@ export class QuoteButtonComponent {
   protected quote(): void {
     const range = this.selected();
     if (!Object.isNull(range))
-      CommandTargetsService.of(this.context).quote(this.conversationId(), MarkdownSelection.textOf(range));
+      this.quoteText(this.textOf(range));
+  }
+
+  private quoteText(text: string): void {
+    if (text.length > 0)
+      CommandTargetsService.of(this.context).quote(this.conversationId(), text);
+  }
+
+  private textOf(range: Range): string {
+    const { commonAncestorContainer: node } = range;
+    const copied = new DataTransfer();
+    const copy = new ClipboardEvent(Resources.copyEvent, { clipboardData: copied, bubbles: true, cancelable: true });
+    return node.dispatchEvent(copy) ? MarkdownSelection.textOf(range) : copied.getData(Resources.copiedMarkdownType);
   }
 
   private follow(): void {

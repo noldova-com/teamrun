@@ -28,11 +28,13 @@ import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { CopiedLinesService } from "../../../../src/app/services/copied-lines.service";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { CallRows } from "../../../fixtures/call-rows.fixture";
+import { CopiedLine } from "../../../fixtures/copied-line.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
@@ -137,7 +139,8 @@ describe("ReplyHistoryRowComponent", () => {
     context = SampleData.createContext();
     store = new ChatStoreService(context);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, CopiedLinesService, ReplyHistoryService,
+        provideMarkdown()]
     });
     history = TestBed.inject(ReplyHistoryService);
   });
@@ -610,15 +613,21 @@ describe("ReplyHistoryRowComponent", () => {
     await create(new Map([["r1", () => Promise.resolve(reply.toJson())]]), reply);
     await click("nol-teamrun-edited-files button.name");
     await Wait.until(() => expect(element().querySelector(".clipped-note")?.textContent?.trim()).toBe(Resources.loadingRestLabel));
+    const whileLoading = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture)];
+    const cut = [CopiedLine.isCut(fixture)];
 
     content.reject(new Error("Gone."));
     await Wait.until(() => expect(element().querySelector(".clipped-note .nol-teamrun-note-line-text")?.textContent?.trim()).toBe(Resources.clippedDiffsNote));
+    const whenFailed = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture, ".clipped-retry")];
+    cut.push(CopiedLine.isCut(fixture));
     const retry = within(element(), ".clipped-retry");
     const look = [retry.textContent?.trim(), retry.classList.contains("nol-button-text")];
     await click(".clipped-retry");
 
     await Wait.until(() => expect(element().querySelector(".diff")?.textContent ?? "").toContain("+late"));
     expect(look).toEqual([Resources.retryLabel, true]);
+    expect([whileLoading[0], whenFailed[0]]).toEqual([whileLoading[1], whenFailed[1]]);
+    expect([...cut, CopiedLine.isCut(fixture)]).toEqual([true, true, false]);
     expect(element().querySelector(".clipped-note")).toBeNull();
   });
 
@@ -997,6 +1006,16 @@ describe("ReplyHistoryRowComponent", () => {
       expect(TooLargeNoteCase.cardsIn(element())).toBe(0);
     });
 
+    it("gives a copy the card's words and the reply's other notes, and only the notes once the card is dismissed", async () => {
+      await create(new Map(), TooLargeNoteCase.reply("r1", false));
+      const shown = [CopiedLine.copied(fixture), CopiedLine.drawn(fixture, "button")];
+      await click(".nol-teamrun-checkpoint-note-dismiss");
+
+      expect(shown[0]).toEqual(shown[1]);
+      expect(CopiedLine.copied(fixture)).toEqual(CopiedLine.drawn(fixture));
+      expect(CopiedLine.copied(fixture)).not.toEqual(shown[0]);
+    });
+
     it("hides a dismissed card for good, the reply's other notes staying, and still shows another reply's", async () => {
       await create(new Map(), TooLargeNoteCase.reply("r1", false));
       within(element(), ".nol-teamrun-checkpoint-note-dismiss").click();
@@ -1007,7 +1026,8 @@ describe("ReplyHistoryRowComponent", () => {
       fixture.destroy();
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, ReplyHistoryService, provideMarkdown()]
+        providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ChatStoreService, useValue: store }, CopiedLinesService, ReplyHistoryService,
+          provideMarkdown()]
       });
       history = TestBed.inject(ReplyHistoryService);
       await create(new Map(), TooLargeNoteCase.reply("r1", false));
