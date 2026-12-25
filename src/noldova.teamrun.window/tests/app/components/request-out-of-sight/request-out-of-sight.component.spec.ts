@@ -8,8 +8,11 @@
 
 import { TestBed } from "@angular/core/testing";
 
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { OldRequests } from "../../../fixtures/old-requests.fixture";
+import type { RequestFrame } from "../../../fixtures/request-frame.fixture";
 import { Required } from "../../../fixtures/required.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("RequestOutOfSightComponent", () => {
@@ -20,6 +23,11 @@ describe("RequestOutOfSightComponent", () => {
     await requests.waitingAsync(1);
   };
   const lastRow = (): Element | null => requests.feed.all("nol-teamrun-history-message").at(-1) ?? null;
+  const expectUnmoved = (frames: readonly RequestFrame[], isShown: boolean): void => {
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.filter(t => t.isShown !== isShown || t.covered > 1)).toEqual([]);
+    expect([...new Set(frames.map(t => t.end))]).toHaveLength(1);
+  };
   const bottomOf = (element: Element): number => element.getBoundingClientRect().bottom;
 
   beforeEach(() => {
@@ -54,14 +62,56 @@ describe("RequestOutOfSightComponent", () => {
 
   it("shows no row at any moment while a chat opens with its request in view", async () => {
     requests.talk(20, 0).ask("npm test", 20);
-    const cards: Element[] = [];
-    const watch = new MutationObserver(entries => cards.push(...entries.flatMap(t => [...t.addedNodes]).filter(t => t instanceof Element)
-      .filter(t => t.matches("nol-teamrun-request-out-of-sight > .card"))));
-    watch.observe(document.body, { childList: true, subtree: true });
-    await open();
-    watch.disconnect();
+    expectUnmoved(await requests.framesAsync(open), false);
+    expect(requests.room()).toBe(0);
+  });
 
-    expect([cards, requests.row(), requests.room()]).toEqual([[], null, 0]);
+  it("shows the row from the first frame, and covers nothing, when a reply taller than the view comes after the request", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talkLong(21);
+    expectUnmoved(await requests.framesAsync(open), true);
+    expect(requests.room()).toBeGreaterThan(0);
+  });
+
+  it("shows no row at any moment when a reply taller than the view ends with its request", async () => {
+    requests.feed.set(Resources.showLastTextOnlySetting, false);
+    requests.talk(4, 0).askAfterLongText("npm test", 20);
+    const drawnHeight = (): number => Required.of(lastRow()).getBoundingClientRect().height;
+    expectUnmoved(await requests.framesAsync(open), false);
+    expect(requests.room()).toBe(0);
+    expect(drawnHeight()).toBeGreaterThan(Required.of(requests.feed.view.viewport()).clientHeight);
+  });
+
+  it("counts only the requests out of view from the first frame", async () => {
+    requests.talk(4, 0).ask("npm test", 20);
+    requests.talkLong(21).ask("npm run lint", 30);
+    expectUnmoved(await requests.framesAsync(async () => {
+      await requests.feed.openWithComposerAsync();
+      await requests.waitingAsync(2);
+    }), true);
+    expect(requests.words()).toContain("npm test");
+    expect(requests.words()).not.toContain("more wait");
+  });
+
+  it("shows no row for the next chat's request over the rows of the chat before, while the next chat is still read", async () => {
+    requests.talk(20, 0).ask("npm test", 20);
+    const read = requests.holdChat("c2");
+    await requests.feed.view.showAsync("c2");
+    await requests.feed.view.settleAsync();
+    const shown = requests.feed.view.showAsync("c1");
+    await Wait.until(() => expect(requests.waitingCount()).toBe(1));
+    await HistoryView.renderedFrameAsync();
+    await HistoryView.renderedFrameAsync();
+    expect(requests.feed.all("nol-teamrun-history-message")).toHaveLength(1);
+    expect(requests.row()).toBeNull();
+
+    const frames = await requests.framesAsync(async () => {
+      read();
+      await shown;
+      await Wait.until(() => expect(requests.feed.all("nol-teamrun-history-message").length).toBeGreaterThan(1));
+      await requests.feed.view.settleAsync();
+    });
+    expectUnmoved(frames, false);
   });
 
   it("names the chat's default teammate by its provider", async () => {
@@ -83,11 +133,7 @@ describe("RequestOutOfSightComponent", () => {
   it("moves nothing in the chat while it opens at its end", async () => {
     requests.talk(4, 0).ask("npm test", 20);
     requests.talk(30, 21);
-    await requests.feed.openWithComposerAsync();
-    const { places } = await requests.feed.view.paintedAsync(() => requests.waitingAsync(1), lastRow);
-
-    expect(requests.row()).not.toBeNull();
-    expect(places).toHaveLength(1);
+    expectUnmoved(await requests.framesAsync(open), true);
   });
 
   it("stays away while the request is in view, and moves nothing as the reader scrolls to it and away again", async () => {

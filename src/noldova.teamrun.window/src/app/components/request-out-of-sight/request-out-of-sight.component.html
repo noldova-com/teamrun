@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @for (request of shown(); track request.approvalId) {
-  <section #card class="card" [attr.aria-label]="resources.requestOutOfSightLabel">
+  <section #card class="card" [class.unplaced]="isUnplaced()" [attr.aria-label]="resources.requestOutOfSightLabel">
     <nol-teamrun-waiting-line [note]="request.note" [noteId]="request.approvalId" [approvalId]="request.approvalId" [others]="request.others" [historyChatId]="chatId()" />
   </section>
 }

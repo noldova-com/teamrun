@@ -12,7 +12,6 @@ import { Resources } from "../../resources";
 
 export class RequestRoom {
   private readonly host: HTMLElement;
-  private readonly viewport: HTMLElement;
   private readonly follows: () => boolean;
   private readonly growth: MutationObserver = new MutationObserver(() => this.grow());
   private readonly moved: () => void = () => this.fit(false);
@@ -26,6 +25,8 @@ export class RequestRoom {
   private isWatching: boolean = false;
   private keyed: readonly HTMLElement[] = [];
 
+  public readonly viewport: HTMLElement;
+
   public constructor(host: HTMLElement, viewport: HTMLElement, follows: () => boolean) {
     this.host = host;
     this.viewport = viewport;
@@ -33,13 +34,28 @@ export class RequestRoom {
   }
 
   public want(height: number, isFree: boolean): void {
+    this.lower();
     this.wanted = Math.ceil(height);
     this.fit(isFree);
   }
 
+  public lift(height: number): void {
+    if (!this.follows())
+      return;
+    const rest = Math.ceil(height) - this.given;
+    this.viewport.style.translate = `0 ${-rest}px`;
+    this.viewport.style.clipPath = `inset(${rest}px 0 0)`;
+  }
+
   public stop(): void {
+    this.lower();
     this.unwatch();
     this.give(0);
+  }
+
+  private lower(): void {
+    this.viewport.style.translate = String.empty;
+    this.viewport.style.clipPath = String.empty;
   }
 
   private fit(isFree: boolean, grown: number = 0): void {

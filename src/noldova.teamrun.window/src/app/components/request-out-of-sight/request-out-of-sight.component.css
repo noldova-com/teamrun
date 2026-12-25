@@ -30,6 +30,10 @@
   pointer-events: auto;
 }
 
+.card.unplaced {
+  visibility: hidden;
+}
+
 nol-teamrun-waiting-line {
   flex: none;
 }

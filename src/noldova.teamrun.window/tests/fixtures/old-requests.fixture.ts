@@ -7,7 +7,8 @@
  */
 
 import {
-  Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, EventName, MessageStatus, MethodName
+  Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, EventName, Message, MessageDetail,
+  MessageStatus, MethodName
 } from "@noldova/teamrun.protocol";
 
 import { MessageFocus } from "../../src/app/models/message-focus";
@@ -16,6 +17,7 @@ import { Resources } from "../../src/resources";
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { LineSteps } from "./line-steps.fixture";
 import { OtherChatsFeed } from "./other-chats-feed.fixture";
+import { RequestFrame } from "./request-frame.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -23,6 +25,7 @@ import { Wait } from "./wait.fixture";
 export class OldRequests {
   private static readonly options: readonly ApprovalOption[] = [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
     new ApprovalOption("no", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)];
+  private static readonly long: string = Array.from({ length: 30 }, (_, index) => `Part ${index + 1} of the guide reads well, and each of its links works.`).join("\n\n");
   private readonly approvals: Map<string, Approval> = new Map<string, Approval>();
 
   public readonly feed: OtherChatsFeed;
@@ -53,6 +56,20 @@ export class OldRequests {
       this.feed.change(index, { teammateId: null, teammateName: null });
     this.request(`ap${index}`, index, command, minute, kind);
     return `ap${index}`;
+  }
+
+  public talkLong(minute: number): this {
+    this.feed.own("Please check the whole guide.", minute).reply(OldRequests.long, minute);
+    return this;
+  }
+
+  public askAfterLongText(command: string, minute: number): this {
+    const steps = LineSteps.timed([SampleData.detail(0, DetailKind.Text, OldRequests.long),
+      ...LineSteps.ran.map(t => new MessageDetail(t.sequence + 1, t.kind, t.text, t.payload, t.createdAt))], minute);
+    this.feed.own("Please check the whole guide, then run the tests.", minute).replyWith(steps, minute, MessageStatus.AwaitingApproval);
+    const index = this.feed.count() - 1;
+    this.request(`ap${index}`, index, command, minute, ApprovalKind.Command);
+    return this;
   }
 
   public work(minute: number): number {
@@ -86,7 +103,7 @@ export class OldRequests {
   }
 
   public row(): HTMLElement | null {
-    return this.feed.all("nol-teamrun-request-out-of-sight .card")[0] ?? null;
+    return this.feed.all("nol-teamrun-request-out-of-sight .card:not(.unplaced)")[0] ?? null;
   }
 
   public words(): string | null {
@@ -114,14 +131,62 @@ export class OldRequests {
       .map(t => ApprovalDecideParams.fromJson(t.parameters)).map(t => `${t.approvalId} ${t.optionId}`);
   }
 
+  public holdChat(otherId: string): () => void {
+    return this.feed.holdOtherThan(Message.fromJson({ ...this.feed.messageAt(0).toJson(), id: "o0", chatId: otherId }));
+  }
+
+  public async framesAsync(change: () => Promise<void>): Promise<readonly RequestFrame[]> {
+    const frames: RequestFrame[] = [];
+    const tick = document.body.appendChild(document.createElement("div"));
+    tick.style.cssText = "position: absolute; height: 1px; width: 1px";
+    const observers: ResizeObserver[] = [];
+    const watch = (): void => {
+      observers.pop()?.disconnect();
+      const observer = new ResizeObserver(() => this.look(t => frames.push(t)));
+      observer.observe(tick);
+      observers.push(observer);
+      next = requestAnimationFrame(watch);
+    };
+    let next = requestAnimationFrame(watch);
+    try {
+      await change();
+    } finally {
+      cancelAnimationFrame(next);
+      observers.pop()?.disconnect();
+      tick.remove();
+    }
+    return frames;
+  }
+
   public async shownAsync(isShown: boolean): Promise<void> {
     await Wait.until(() => expect(Object.isNull(this.row())).toBe(!isShown));
     await this.feed.view.settleAsync();
   }
 
+  public waitingCount(): number {
+    return ChatStoreService.of(this.feed.context).pendingApprovals().length;
+  }
+
   public async waitingAsync(count: number): Promise<void> {
-    await Wait.until(() => expect(ChatStoreService.of(this.feed.context).pendingApprovals()).toHaveLength(count));
+    await Wait.until(() => expect(this.waitingCount()).toBe(count));
     await this.feed.view.settleAsync();
+  }
+
+  private look(found: (frame: RequestFrame) => void): void {
+    const last = this.feed.all(`[data-message-id=m${this.feed.count() - 1}]`).at(-1);
+    const viewport = this.feed.all(".nol-virtual-list-viewport")[0];
+    if (Object.isUndefined(last) || Object.isUndefined(viewport))
+      return;
+    const history = Required.of(viewport.closest("nol-virtual-list")?.parentElement);
+    const card = this.feed.all("nol-teamrun-request-out-of-sight .card")[0];
+    const seen = new IntersectionObserver(entries => {
+      seen.disconnect();
+      const boxOf = (part: Element | undefined): DOMRectReadOnly | undefined => entries.find(t => t.target === part)?.boundingClientRect;
+      const row = card?.matches(".unplaced") === true ? undefined : boxOf(card);
+      const [end, bottom] = [Required.of(boxOf(last)).bottom, Required.of(boxOf(history)).bottom];
+      found(new RequestFrame(Math.round(end - bottom), Math.max(0, Math.round(end - (row?.top ?? bottom))), !Object.isUndefined(row)));
+    });
+    [last, history, card].filter(t => !Object.isUndefined(t)).forEach(t => seen.observe(t));
   }
 
   private request(id: string, index: number, command: string, minute: number, kind: ApprovalKind): void {
