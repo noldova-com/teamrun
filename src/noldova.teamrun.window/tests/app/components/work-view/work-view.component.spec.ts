@@ -126,6 +126,7 @@ describe("WorkViewComponent", () => {
         return totals.toJson();
       })
       .answerModule("git-github.readSignIn", () => signIn)
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork)
       .answerModule("git-github.readPullRequestHeads", t => {
         const repository = PullRequestHeadsQuery.fromJson(t).path.replace("noldova-com/", "");
         const numbers = [...pullRequests].filter(([key]) => key.startsWith(`noldova-com/${repository}:`)).map(([, u]) => u.pullRequest)

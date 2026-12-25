@@ -9,7 +9,8 @@
 
 import type { Signal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostItem, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostItem, HostReference, HostRepositoryOrigin, HostSignIn,
+  ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList,
   EventName } from "@noldova/teamrun.protocol";
@@ -35,6 +36,7 @@ describe("ChatPullRequests", () => {
   const signInMethod = "git-github.readSignIn";
   const writtenMethod = "teamrun.chatWrittenFolders";
   const createdMethod = "teamrun.createdPullRequestList";
+  const originMethod = "git-github.readRepositoryOrigin";
   const agent = "/work/agent";
   const app = "/work/agent/app";
   const site = "/work/agent/site";
@@ -101,6 +103,90 @@ describe("ChatPullRequests", () => {
     expect(context.requests.filter(t => t.method === scanMethod).map(t => GitFolderParams.fromJson(t.parameters).folder))
       .toEqual([agent, `${app}/src`, `${site}/pages`]);
     expect(context.requests.filter(t => t.method === pullRequestMethod).map(t => BranchQuery.fromJson(t.parameters).branch).sort()).toEqual(["feature", "fix"]);
+  });
+
+  it("lists each pull request a chat opened from one branch of a fork, by its number", async () => {
+    created = [PullRequestSamples.created("c1", "lib", 3, "dev/lib:fix"), PullRequestSamples.created("c1", "lib", 4, "dev/lib:fix")];
+    context.answerModule("git-github.readReference", t => {
+      const { number } = HostReference.fromJson(t);
+      return PullRequestSamples.item("lib", number, number === 3 ? ReferenceState.Merged : ReferenceState.Open, number).toJson();
+    });
+    const list = lists.follow("c1");
+
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["lib 4", "app 7", "lib 3"]));
+    expect(failureOf(list)).toBeNull();
+  });
+
+  it("lists the original repository's pull request of a fork's checked-out branch, and asks once a sign-in where the fork comes from", async () => {
+    context.answerModule(originMethod, () => new HostRepositoryOrigin("dev/app", "upstream/app").toJson());
+    pullRequests.set("upstream/app:dev/app:feature", PullRequestSamples.item("original", 9, ReferenceState.Open, 3));
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["original 9", "app 7"]));
+    expect(list().branches.map(t => [t.key, t.isBatched])).toEqual([["github.com/noldova-com/app:feature", true],
+      ["github.com/upstream/app:dev/app:feature", false]]);
+
+    context.emitModule("git.changed", new GitChanged(app).toJson());
+    await Wait.until(() => expect(context.requestCount(statusMethod)).toBe(2));
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["original 9", "app 7"]));
+    expect(context.requestCount(originMethod)).toBe(1);
+    context.emitModule("git-github.signInChanged", signedIn);
+    await Wait.until(() => expect(context.requestCount(originMethod)).toBe(2));
+  });
+
+  it("shows a new pull request of a fork's checked-out branch beside the merged one the chat opened from it", async () => {
+    context.answerModule(originMethod, () => new HostRepositoryOrigin("dev/app", "noldova-com/lib").toJson());
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("lib", 3, ReferenceState.Merged, 3).toJson());
+    pullRequests.set("noldova-com/lib:dev/app:feature", PullRequestSamples.item("lib", 9, ReferenceState.Open, 4));
+    created = [PullRequestSamples.created("c2", "lib", 3, "dev/app:feature")];
+    const list = lists.follow("c2");
+
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["lib 9", "app 7", "lib 3"]));
+    pullRequests.set("noldova-com/lib:dev/app:feature", PullRequestSamples.item("lib", 3, ReferenceState.Merged, 3));
+    watch.readAll();
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7", "lib 3"]));
+  });
+
+  it("says once when it can't read where two clones of a repository come from, reads it again on retry, and lets other faults through", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule(statusMethod, t => new GitStatus(branches.get(GitFolderParams.fromJson(t).folder) ?? "next", "a".repeat(40), null, [],
+        false, "f", null, new GitRemote("origin", "github.com", "noldova-com/app", RemoteTransport.Https)).toJson());
+      context.answerModule(originMethod, () => {
+        throw PullRequestSamples.failure("offline");
+      });
+      const list = lists.follow("c1");
+      const second = lists.follow("c2");
+      const other = lists.follow("c3");
+      await Wait.until(() => expect(failureOf(list)).toBe("Couldn't read which repository noldova-com/app was forked from: offline"));
+      expect([PullRequestSamples.names(list()), context.requestCount(originMethod)]).toEqual([["app 7", "lib 3"], 1]);
+
+      context.answerModule(originMethod, PullRequestSamples.noFork);
+      list().failures[0]?.retry?.();
+      await Wait.until(() => expect([failureOf(list), failureOf(second)]).toEqual([null, null]));
+      expect(context.requestCount(originMethod)).toBe(2);
+      expect([other().state, failureOf(other)]).toEqual([TeammateSourceState.Shown, null]);
+      context.answerModule(originMethod, PullRequestSamples.fault);
+      context.emitModule("git-github.signInChanged", signedIn);
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true, true]));
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("shows a chat's pull requests before it knows where its repository comes from, and drops an answer that comes after the chat closed", async () => {
+    const origin = new DeferredResponse();
+    context.answerModule(originMethod, () => origin.promise);
+    const list = lists.follow("c2");
+    await Wait.until(() => expect(PullRequestSamples.names(list())).toEqual(["app 7"]));
+    expect(list().isPending).toBe(true);
+    lists.unfollow("c2");
+
+    origin.resolve(new HostRepositoryOrigin("dev/app", "upstream/app").toJson());
+    await origin.promise;
+    const again = lists.follow("c2");
+    await Wait.until(() => expect([again().branches.length, again().isPending]).toEqual([2, false]));
+    expect([list().branches, context.requestCount(originMethod)]).toEqual([[], 1]);
   });
 
   it("reads a branch two chats share once, and stops reading it once no chat follows it", async () => {

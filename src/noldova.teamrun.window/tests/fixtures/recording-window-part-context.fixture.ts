@@ -75,6 +75,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly productName: string = "TeamRun";
   public windowKey: string = "main";
   public readonly isElevated: boolean = false;
+  public readonly isBrowserApp: boolean = false;
   public readonly settingOptions: Map<string, (values: JsonObject) => readonly SettingOption[] | null> = new Map();
   public readonly refreshedSettings: string[] = [];
   private static readonly readSettings: readonly string[] = [Resources.timeFormatSetting, Resources.dateTimeFormatSetting, Resources.showLiveStepSetting,

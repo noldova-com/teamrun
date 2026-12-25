@@ -21724,7 +21724,7 @@ export declare class BranchPushStore {
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
    * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
-   * be used again for other work.
+   * be used again for other work. One from a fork is matched with the fork's pushes and kept under the repository it is open in.
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;

@@ -44,6 +44,20 @@ describe("PullRequestReads", () => {
       .toEqual([[["noldova-com/app#7", null]], [["GitHub.com", "noldova-com/app", "feature"], ["GitHub.com", "noldova-com/app", "feature"]]]);
   });
 
+  it("asks github.com for a fork's pull request by its number, and another host by its branch", async () => {
+    const fork = PullRequestBranch.recorded("github.com", "noldova-com/app", "dev/app:feature", 7);
+    answer([answered], []);
+    context.answerModule("git-github.readBranchPullRequest", () => new BranchPullRequest(PullRequestSamples.item("app", 8, ReferenceState.Open), []).toJson());
+
+    const cloud = await reads.readBranchAsync(fork);
+    const own = await reads.readBranchAsync(PullRequestBranch.recorded("github.example.com", "noldova-com/app", "dev/app:feature", 8));
+
+    expect([cloud?.item.reference.number, own?.item.reference.number]).toEqual([7, 8]);
+    expect(PullRequestBatches.sizes(context)).toEqual([[0, 1]]);
+    expect([fork.key, PullRequestBranch.recorded("github.com", "noldova-com/app", "feature", 7).key])
+      .toEqual(["github.com/noldova-com/app:dev/app:feature#7", "github.com/noldova-com/app:feature"]);
+  });
+
   it("sends as many requests as the batch's limit needs", async () => {
     context.answerModule(PullRequestBatches.method, t => new HostPullRequestBatch([], PullRequestBatchQuery.fromJson(t).branches.map(() => answered)).toJson());
     const all = await Promise.all(Array.from({ length: PullRequestBatchQuery.maximumCount + 1 }, () => reads.readBranchAsync(branch)));

@@ -21172,7 +21172,8 @@ export declare class TeammatePullRequestList {
 }
 
 /**
- * Parameters of `PullRequestsMatch`: open pull requests of one repository, as its host listed them.
+ * Parameters of `PullRequestsMatch`: open pull requests of one repository, as its host listed them. They come from branches of the repository itself
+ * or, with a `forkPath`, from branches of that one fork.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -21182,20 +21183,26 @@ export declare class PullRequestsMatchParams {
   public readonly host: string;
   /** The repository's path on the host, as `owner/repository`. */
   public readonly path: string;
-  /** The open pull requests whose branch is in the repository itself, with the commits known of each. */
+  /** The open pull requests, with the commits known of each; one from a fork names its branch as `owner/repository:branch`. */
   public readonly pullRequests: readonly PullRequestCommits[];
   /** The branch last asked about, after which the answer's unmatched branches go on, or `null` to start with the first. */
   public readonly afterBranch: string | null;
+  /** The path the fork was pushed to, whose pushes these pull requests are matched with, or `null` for the repository's own pushes. */
+  public readonly forkPath: string | null;
 
   /**
    * Initializes it.
    * @param host The host's name, such as `github.com`.
    * @param path The repository's path on the host, as `owner/repository`.
-   * @param pullRequests The open pull requests whose branch is in the repository itself, with the commits known of each.
+   * @param pullRequests The open pull requests, with the commits known of each; one from a fork names its branch as `owner/repository:branch`.
    * @param afterBranch The branch last asked about, after which the answer's unmatched branches go on; `null`, the default, starts with the first.
+   * @param forkPath The path the fork was pushed to, whose pushes these pull requests are matched with; `null`, the default, for the repository's own pushes.
    * @throws ArgumentException when a text is blank.
    */
-  public constructor(host: string, path: string, pullRequests: readonly PullRequestCommits[], afterBranch?: string | null);
+  public constructor(host: string, path: string, pullRequests: readonly PullRequestCommits[], afterBranch?: string | null, forkPath?: string | null);
+
+  /** The path of the repository whose pushes the pull requests are matched with: the fork's, or else the repository's own. */
+  public get pushedPath(): string;
 
   /**
    * Reads it from untrusted JSON.
@@ -21204,6 +21211,9 @@ export declare class PullRequestsMatchParams {
    * @throws JsonException when a field is missing or invalid.
    */
   public static fromJson(value: unknown, path?: string): PullRequestsMatchParams;
+
+  /** The branch a pull request was pushed to, without the fork's name. */
+  public pushedBranchOf(pullRequest: PullRequestCommits): string;
 
   /** Renders the JSON object `fromJson` accepts. */
   public toJson(): JsonObject;
