@@ -16,7 +16,7 @@ import { MachineState } from "./machine-state.ts";
 
 export default class MachineReporter implements Reporter {
   private static readonly FILE: string = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..", "_build", "e2e", "machine-over-time.txt");
-  private static readonly INTERVAL: number = 30_000;
+  private static readonly INTERVAL: number = 5_000;
 
   private timer: NodeJS.Timeout | null = null;
 
@@ -24,6 +24,7 @@ export default class MachineReporter implements Reporter {
     try {
       const state = await MachineState.readAsync();
       mkdirSync(path.dirname(file), { recursive: true });
+      process.stdout.write(`PROBE state ${state.length}\n`);
       appendFileSync(file, `${new Date().toISOString()}\n${state}\n\n`);
     }
     catch (error: unknown) {
