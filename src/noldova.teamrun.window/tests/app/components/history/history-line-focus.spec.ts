@@ -13,6 +13,7 @@ import { VirtualListAlign } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../../src/resources";
 import { FocusFrames } from "../../../fixtures/focus-frames.fixture";
+import { InactiveWindow } from "../../../fixtures/inactive-window.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -22,12 +23,15 @@ import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 
 describe("HistoryComponent with the focus on a line's button", () => {
   let feed: OtherChatsFeed;
+  let inactive: InactiveWindow;
 
   beforeEach(() => {
+    inactive = new InactiveWindow();
     feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, true).set(Resources.emptyRepliesSetting, ["."]);
   });
 
   afterEach(() => {
+    inactive.release();
     SizedChat.paint(TextSizeCase.default);
     feed.release();
   });
@@ -97,6 +101,20 @@ describe("HistoryComponent with the focus on a line's button", () => {
     await feed.view.settleAsync();
 
     expect([isDrawn, focusedWords(), document.activeElement?.matches(".work-open")]).toEqual([false, expect.stringContaining("2 messages from Bob, Cy"), true]);
+  });
+
+  it("moves the focus to that line also when it took the focused one in while the window wasn't active, once the window is active again", async () => {
+    feed.set(Resources.showLastTextOnlySetting, false);
+    await chat(MessageStatus.Completed).reply("Noted, Cy.", 9).openAsync();
+    await feed.scrollToEndAsync();
+    const button = focusLine();
+    inactive.leave();
+
+    await feed.putAsync(13, "m12", saying("It starts"), MessageStatus.Running, 9);
+    const meanwhile = [button.isConnected, document.activeElement === document.body];
+    inactive.return();
+
+    expect([meanwhile, focusedWords(), document.activeElement?.matches(".work-open")]).toEqual([[false, true], expect.stringContaining("2 messages from Bob, Cy"), true]);
   });
 
   it("moves the focus to the button of a line that an earlier page made longer, once that line takes the focused one in", async () => {
