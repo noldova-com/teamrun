@@ -127,7 +127,7 @@ export class OutsideMessages implements IOutsideMessages {
     if (Object.isNull(teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(chat.id), [chat.id]);
     if (!members.some(t => t.id === teammate.id))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
     return teammate;
   }
 

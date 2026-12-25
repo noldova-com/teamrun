@@ -310,7 +310,7 @@ export class ChildRuns {
       const saved = await tasks.startAsync(chatId, turn.message.id, turn.provenance.requested.kind,
         new TaskStart(run.key, params.command, () => this.stopCommand(run), null, true, params.description), turn.message.teammateId);
       if (Object.isNull(saved))
-        throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+        throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
       task = saved;
       try {
         await this.requireLaunchAsync(turn, open, folder);

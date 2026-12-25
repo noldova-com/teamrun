@@ -10,9 +10,9 @@ import type { JsonObject } from "@noldova/context.json";
 import {
   type Approval, type ChatMemberSettings, type ChatReplySettings, type ContentClip, type ContentRange, type Chat,
   type ChatRewindResult, type ChatSearchHit, type ChatStoppedReply, type CutRange, DetailKind, type LimitPool, type Message, type MessageSender,
-  type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
+  type MessageSendOutcome, type MessageSendResult, MessageStatus, type PersonFlag, type PlanUsage, type Project, type Provider,
   ProviderContextWindows, ProviderIdentity, type ProviderModel, RequestedSettings, type RunningSettings, type Teammate, type TeammateUsage,
-  type UsageResets
+  type UsageResets, type WaitingMessage
 } from "@noldova/teamrun.protocol";
 
 import { NamedSetting } from "./models/named-setting.js";
@@ -409,6 +409,15 @@ export class Resources {
     const sent = `Sent message ${result.sent.id}; replies: ${Resources.formatIds(result.replies.map(t => t.id))}`;
     const notes = result.sent.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
     return [sent, ...notes].join(Resources.lineSeparator);
+  }
+
+  public static formatOutcome({ result, waiting }: MessageSendOutcome): string {
+    return [...Object.isNull(result) ? [] : [Resources.formatSent(result)], ...Object.isNull(waiting) ? [] : [Resources.formatWaiting(waiting)]]
+      .join(Resources.lineSeparator);
+  }
+
+  public static formatWaiting(waiting: WaitingMessage): string {
+    return `Message ${waiting.id} waits; it goes once the running reply ends.`;
   }
 
   public static formatStopped(replies: readonly ChatStoppedReply[]): string {

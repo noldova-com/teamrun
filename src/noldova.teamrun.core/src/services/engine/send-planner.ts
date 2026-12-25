@@ -19,6 +19,7 @@ import { AuthStatus, type Chat, type ChatMember, ChatMemberParams, ChatResponder
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
+import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -245,7 +246,7 @@ export class SendPlanner {
         const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) && Object.isNull(place) ? null : this.findGroup(chat.id);
         if (busy && Object.isNull(joining))
-          throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
+          throw new ReplyInProgressException(chat);
         if (!Object.isNull(origin) && (Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
           throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
         if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
@@ -466,7 +467,7 @@ export class SendPlanner {
     const group = this.findGroup(chat.id);
     const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(group);
     if (busy && (Object.isNull(group) || (Object.isNull(sender) && Object.isNull(place))))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
+      throw new ReplyInProgressException(chat);
 
     const fixedTo = Object.isNull(sender) && Object.isNull(outside) ? chat.organizationChat?.teammateId ?? null : null;
     const mentions: Teammate[] = [];
@@ -491,7 +492,7 @@ export class SendPlanner {
     const answersItself = !Object.isNull(responder) && responder.id === sender?.teammateId;
     if (called.length === 0 && !Object.isNull(responder) && !answersItself
       && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chat.id, responder.id), transaction)))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, responder.id), [chat.id, responder.id]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, responder.id]);
     const byChoice = called.length === 0 && !Object.isNull(sender) && Object.isNull(responder)
       && (Object.isNull(params.requested) || !Object.isNull(chat.organizationChat));
     const usable = byChoice ? await this.usableResponderOfAsync(chat, sender, transaction) : null;
