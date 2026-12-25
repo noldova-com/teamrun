@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   <p class="summary">{{ summary() }}</p>
 }
 <ol class="calls">
-  @for (row of rows(); track row.key) {
+  @for (row of drawnRows(); track row.key) {
     <li class="call" [attr.data-step]="row.key" [class.sub-agent-step]="subAgentSteps().has(row.key)" [class.call-note]="notes().has(row.key)" [class.call-text]="row.call === null && !row.isUnreadable">
       @if (row.call; as call) {
         @let opens = bodyOnly() || (partial() ? mayOpen(row) : opensBody(call, row));
@@ -33,14 +33,7 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-button class="step-move call-move" [variant]="text" [size]="smallButton" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
             (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
         }
-        @if (sentRows().get(row.key); as sent) {
-          @if (shown) {
-            <nol-markdown-view class="call-body call-thought" [text]="linked(sent.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
-              (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
-          }
-        } @else if (shown && isThought(row)) {
-          <nol-markdown-view class="call-body call-thought opened-thought" [text]="linked(thoughtOf(row, call))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
-            (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+        <ng-template #clippedNote>
           @if (clippedNotes().get(row.key); as clip) {
             @let clipState = clipStateOf(clip);
             <p class="call-body clipped-note nol-teamrun-note-line" role="status">
@@ -50,6 +43,17 @@ LICENSE file in the root directory of this source tree.
               }
             </p>
           }
+        </ng-template>
+        @if (sentRows().get(row.key); as sent) {
+          @if (shown) {
+            <nol-markdown-view class="call-body call-thought" [text]="linked(sent.text)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+              (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+            <ng-container [ngTemplateOutlet]="clippedNote" />
+          }
+        } @else if (shown && isThought(row)) {
+          <nol-markdown-view class="call-body call-thought opened-thought" [text]="linked(thoughtOf(row, call))" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
+            (linkOpen)="linkOpen.emit($event)" (linkMenu)="linkMenu.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+          <ng-container [ngTemplateOutlet]="clippedNote" />
         } @else if (shown) {
         <nol-tool-call class="call-body raw-output" [class.titled-error]="ending.length > 0" [nolTeamrunOutputStart]="call.status === failedCall" [call]="call" [views]="row.views" [childrenStep]="resources.activityChildrenStep" [shownTitles]="row.titles" [titleTooltip]="null" [stateAfterTitle]="true" (viewsChange)="remember(call, $event)"
           (outputRequest)="loadOutput($event)">

@@ -265,6 +265,67 @@ export class BranchPushStoreTests {
     Assert.areEqual("1,", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
   }
 
+  @TestMethod
+  public async givesAForksPullRequestInItsOriginalRepositoryToWhoPushedItsCommitsToTheFork(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const bob = await PushRecording.teammateAsync(host, "Bob");
+    const clone = new PushedClone(join(project.rootPath, "app"));
+    await PushRecording.recorderOf(host).recordAsync(await PushRecording.askAsync(host, chat, "@Bob push", bob,
+      PushRecording.ended("git push origin one reused late", "a"), () => {
+        for (const name of ["one", "reused", "late"])
+          clone.push(name, new Date().toISOString());
+      }));
+    const heads = [PushRecording.openedOf(1, "dev/app-today:one"), PushRecording.openedOf(2, "dev/app-today:reused", "bbbbbbbbbb")];
+
+    await PushRecording.matchAsync(host, "upstream/app", ...heads);
+    const before = await BranchPushStoreTests.numbersAsync(host, [bob]);
+    const match = await PushRecording.matchForkAsync(host, "upstream/app", "noldova-com/app", ...heads);
+    const given = await host.context.branchPushes.listOfTeammateAsync(bob.id);
+
+    Assert.areEqual("", before);
+    Assert.areEqual("upstream/app 1 dev/app-today:one", given.map(t => `${t.path} ${t.head.number} ${t.head.branch}`).join());
+    Assert.areEqual("upstream/app 1", (await host.chats.listPullRequestsAsync()).pullRequests.map(t => `${t.path} ${t.number}`).join());
+    Assert.areEqual("https://github.com/pull/2 late", `${match.undecided.join()} ${match.unmatchedBranches.join()}`);
+    Assert.areEqual("noldova-com/app,upstream/app", (await host.context.branchPushes.listRepositoriesAsync()).map(t => t.path).toSorted().join());
+  }
+
+  @TestMethod
+  public async takesAForksPullRequestFromTheOtherChatWhenTheClonesMainChatClaimsItsPushButNotOneAnotherOfItsPushesGives(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const home = await host.openProjectAsync("app");
+    const root = await host.openProjectAsync("root");
+    const [mine, hers] = [await host.createChatAsync(home), await host.createChatAsync(root)];
+    const [bob, alice] = [await PushRecording.teammateAsync(host, "Bob"), await PushRecording.teammateAsync(host, "Alice")];
+    const clone = new PushedClone(home.rootPath);
+    const other = new PushedClone(join(root.rootPath, "other"));
+    const recorder = PushRecording.recorderOf(host);
+    const details = PushRecording.ended(`git -C "${home.rootPath}" push origin lost; git push origin lost`, "a");
+    const first = await PushRecording.askAsync(host, hers, "@Alice push", alice, details, () => {
+      const now = new Date().toISOString();
+      clone.push("lost", now);
+      other.push("lost", now);
+    });
+    const second = await PushRecording.askAsync(host, mine, "@Bob push", bob, details);
+    const matchAsync = async (): Promise<void> => {
+      await PushRecording.matchForkAsync(host, "upstream/app", "noldova-com/app", PushRecording.openedOf(1, "noldova-com/app:lost"));
+      await PushRecording.matchForkAsync(host, "upstream/other", "noldova-com/other", PushRecording.openedOf(2, "noldova-com/other:lost"));
+    };
+
+    await recorder.recordAsync(PushRecording.startedWith(first, first));
+    await matchAsync();
+    const before = await BranchPushStoreTests.numbersAsync(host, [alice, bob]);
+    await recorder.recordAsync(PushRecording.startedWith(second, first));
+    await matchAsync();
+    const kept = (await host.chats.listPullRequestsAsync()).pullRequests;
+
+    Assert.areEqual("2+1,", before);
+    Assert.areEqual("2,1", await BranchPushStoreTests.numbersAsync(host, [alice, bob]));
+    Assert.areEqual("2", kept.filter(t => t.chatId === hers.id).map(t => t.number).join());
+    Assert.areEqual("1", kept.filter(t => t.chatId === mine.id).map(t => t.number).join());
+  }
+
   private static async numbersAsync(host: CoreHost, teammates: readonly Teammate[]): Promise<string> {
     const lists = await Promise.all(teammates.map(t => host.context.branchPushes.listOfTeammateAsync(t.id)));
     return lists.map(t => t.map(p => p.head.number).join("+")).join();

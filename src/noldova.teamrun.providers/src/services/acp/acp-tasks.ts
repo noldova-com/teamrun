@@ -50,9 +50,9 @@ export class AcpTasks {
   }
 
   public async handleAsync(method: string, params: JsonReader): Promise<boolean> {
-    if (!params.hasField(Resources.sessionIdField) || params.readValue(Resources.sessionIdField) !== this.sessionId || !params.hasField(Resources.acpUpdateField))
+    const update = this.updateOf(params);
+    if (Object.isNull(update))
       return false;
-    const update = params.readObject(Resources.acpUpdateField);
     if (Resources.xaiTaskBackgroundedMethods.includes(method)) {
       await this.startAsync(update);
       return true;
@@ -82,6 +82,12 @@ export class AcpTasks {
     return true;
   }
 
+  public noteReported(method: string, params: JsonReader): void {
+    const update = method === Resources.acpSessionUpdate ? this.updateOf(params) : null;
+    if (update?.readOptionalString(Resources.acpSessionUpdateField) === Resources.acpToolUpdate && AcpTasks.hasEnded(update.toJson()))
+      this.settle(update.readNonBlankString(Resources.acpToolCallIdField), false);
+  }
+
   public async stopAll(): Promise<void> {
     await Promise.all([...this.running.keys()].map(t => this.stop(t).catch(() => undefined)));
   }
@@ -96,11 +102,18 @@ export class AcpTasks {
     }
   }
 
-  private followCommand(toolCallId: string, update: JsonObject): void {
+  private updateOf(params: JsonReader): JsonReader | null {
+    return !params.hasField(Resources.sessionIdField) || params.readValue(Resources.sessionIdField) !== this.sessionId || !params.hasField(Resources.acpUpdateField)
+      ? null : params.readObject(Resources.acpUpdateField);
+  }
+
+  private static hasEnded(update: JsonObject): boolean {
     const status = update[Resources.statusField];
-    if (status === Resources.acpCompletedStatus || status === Resources.acpFailedStatus)
-      this.settle(toolCallId, false);
-    else if (status === Resources.acpInProgressStatus && !this.foreground.has(toolCallId)
+    return status === Resources.acpCompletedStatus || status === Resources.acpFailedStatus;
+  }
+
+  private followCommand(toolCallId: string, update: JsonObject): void {
+    if (update[Resources.statusField] === Resources.acpInProgressStatus && !this.foreground.has(toolCallId)
       && UsageValues.fieldOf(update, Resources.acpRawOutputField, Resources.typeField) === Resources.xaiCommandOutput)
       this.offer(toolCallId);
   }

@@ -833,6 +833,24 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async withdrawsACommandsOfferOnceItsResultIsReported(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    try {
+      await adapter.runTurn(host.createRequest("complete"), listener, new AbortController().signal);
+
+      Assert.areEqual("item-1", listener.movables.map(t => t.toolUseId).join());
+      Assert.areEqual("item-1", listener.settledCommands.join());
+      Assert.areEqual(JSON.stringify(["item-1", "completed"]),
+        JSON.stringify(listener.settledAfter.flatMap(t => [t?.providerItemId, JsonReader.fromValue(t?.payload ?? {}).toJson()["status"]])));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async runsAPersistentTurnWithNoTimerArmedShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });

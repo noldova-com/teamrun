@@ -13090,7 +13090,7 @@ export declare class CodexMoves implements INotificationHandler {
   public get waitedOn(): readonly string[];
 
   /**
-   * Follows the thread's items, polls and token counts.
+   * Follows the thread's started items, polls and token counts.
    * @param method The notification method.
    * @param params The notification parameters.
    * @returns A resolved promise.
@@ -13098,9 +13098,34 @@ export declare class CodexMoves implements INotificationHandler {
   public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
 
   /**
+   * Follows an item's end once the turn has reported it, so a command's offer is withdrawn after its result and both make one change of its step.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   */
+  public noteReported(method: string, params: JsonReader): void;
+
+  /**
    * Withdraws every offer for good, as when the turn ended; a move that still waits for the turn's other work moves nothing.
    */
   public close(): void;
+}
+
+/**
+ * Passes each notification to `CodexMoves` a second time, after the turn handled it.
+ */
+export declare class CodexMoveEnds implements INotificationHandler {
+  /**
+   * @param moves The offers of the turn's commands.
+   */
+  public constructor(moves: CodexMoves);
+
+  /**
+   * Tells the moves that the turn has reported the notification.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   * @returns A resolved promise.
+   */
+  public handleNotificationAsync(method: string, params: JsonReader): Promise<void>;
 }
 
 /**
@@ -21041,6 +21066,13 @@ export declare class AcpTasks {
    * @returns Whether the notification belonged to a task, so no turn shows it.
    */
   public handleAsync(method: string, params: JsonReader): Promise<boolean>;
+
+  /**
+   * Withdraws a command's offer once the reply has its call's end, so the end and the withdrawal make one change of its step.
+   * @param method The notification method.
+   * @param params The notification parameters.
+   */
+  public noteReported(method: string, params: JsonReader): void;
 
   /**
    * Stops every running task it can, through its Stop, ignoring refusals.

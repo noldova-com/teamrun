@@ -12,7 +12,7 @@ LICENSE file in the root directory of this source tree.
     [flashedSteerId]="flashedSteerId()" [revealsStep]="targetStep()" [revealsPlan]="revealsPlan()"
     [flashStart]="flashedSteerId() !== null || targetStep() !== null || revealsPlan() ? flashStart() : null" />
 }
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="drawnBlocks()" [status]="status()" [key]="rowKey()" [labelId]="labelId()" [layout]="layout()" [hanging]="true" [actionsShown]="showsFooter()" [footer]="drawsFooter()" [copyable]="copyable()" [continuation]="grouped() && !isInLine()" [flashStart]="ownFlashStart()"
   [class.holds-name-work]="hasNameWork()" [class.holds-copy]="drawsFooter() && copyable()" [class.holds-stats]="drawsFooter() && holdsStats()" [class.is-urgent]="isUrgent()"
   [class.shows-live-step]="showsLiveStep()" [class.opens-live-step]="showsLiveStep() && isLiveStepOpen()" [class.holds-live-line]="holdsLiveLine()" [class.ends-in-closed-call]="endsInClosedCall()"
   [fromEnd]="beginsAtEnd()" [nolVirtualRowEnd]="rowEnd()"
@@ -246,7 +246,7 @@ LICENSE file in the root directory of this source tree.
           <nol-teamrun-activity-block #runSteps [message]="callSource()" [entries]="stepsIn(segment)" [hasSummary]="false" [bodyOnly]="single !== null" [headline]="headlineOf(segment.key)" [rootPath]="rootPath()" [teammates]="teammates()"
             [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
-            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
+            [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" [openingHeight]="openingHeightOf(segment.key)"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
             [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()"
             (commandMove)="moveCommand($event)" />

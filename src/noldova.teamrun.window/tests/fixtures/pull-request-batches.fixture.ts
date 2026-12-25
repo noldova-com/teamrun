@@ -13,12 +13,14 @@ import { BranchPullRequest, BranchQuery, HostingNames, HostItem, HostPullRequest
   PullRequestReadFailure, type RepositoryBranch } from "@noldova/git.hosting.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { PullRequestSamples } from "./pull-request-samples.fixture";
 
 export class PullRequestBatches {
   public static readonly method: string = "git-github.readPullRequestBatch";
 
   public static serve(context: FakeWindowPartContext): FakeWindowPartContext {
-    return context.answerModule(PullRequestBatches.method, t => PullRequestBatches.answerAsync(context, PullRequestBatchQuery.fromJson(t)));
+    return context.answerModule(PullRequestBatches.method, t => PullRequestBatches.answerAsync(context, PullRequestBatchQuery.fromJson(t)))
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork);
   }
 
   public static sizes(context: FakeWindowPartContext): readonly (readonly number[])[] {
@@ -46,6 +48,8 @@ export class PullRequestBatches {
   }
 
   private static async branchAsync(context: FakeWindowPartContext, branch: RepositoryBranch): Promise<HostPullRequestBatchEntry> {
+    if (branch.branch.includes(":"))
+      return HostPullRequestBatchEntry.answered(new BranchPullRequest(null, []));
     return HostPullRequestBatchEntry.answered(BranchPullRequest.fromJson(await context.requestAsync("git-github.readBranchPullRequest",
       new BranchQuery(branch.host, branch.path, branch.branch, null).toJson())));
   }

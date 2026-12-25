@@ -1398,8 +1398,11 @@ export class AcpTasksTests {
     }, 1000);
   }
 
-  private static commandAsync(tasks: AcpTasks, toolCallId: string, update: JsonObject): Promise<boolean> {
-    return tasks.handleAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } }));
+  private static async commandAsync(tasks: AcpTasks, toolCallId: string, update: JsonObject): Promise<boolean> {
+    const params = JsonReader.fromValue({ sessionId: "s", update: { sessionUpdate: "tool_call_update", toolCallId, ...update } });
+    const isHandled = await tasks.handleAsync("session/update", params);
+    tasks.noteReported("session/update", params);
+    return isHandled;
   }
 
   private static async startedAsync(tasks: AcpTasks, toolCallId: string, rawOutput: JsonObject): Promise<void> {

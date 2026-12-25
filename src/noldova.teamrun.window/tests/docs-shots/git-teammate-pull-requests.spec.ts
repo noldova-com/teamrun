@@ -63,6 +63,7 @@ describe("the git page's docs shot of the teammates' open pull requests", () => 
     context.answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
       .answer(MethodName.TeammatePullRequestList, t => listOf(own.get(TeammateIdParams.fromJson(t).teammateId) ?? []).toJson())
       .answerModule("git-github.readSignIn", () => HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson())
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork)
       .answerModule("git-github.readPullRequestHeads", t => {
         const repository = PullRequestHeadsQuery.fromJson(t).path.replace("noldova-com/", "");
         const numbers = [...answers.values()].flatMap(u => u.pullRequest ?? []).filter(u => u.reference.repository === repository).map(u => u.reference.number);

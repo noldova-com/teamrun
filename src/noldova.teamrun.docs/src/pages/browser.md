@@ -78,10 +78,32 @@ Choose one of them, or type an address or a search as before.
   The page shows the first 12, in the order of your Bookmarks page.
 - **Recently closed** shows the last 8 tabs you closed.
   Choose one to open its address again, or press Ctrl+Shift+T, on macOS Cmd+Shift+T, to open the last one in a tab of its own.
-  The list is empty after TeamRun restarts, and clearing the history, or the browsing data in a tab of your own, empties it too.
+  After TeamRun restarts the list is empty, unless it [starts with one tab only](#choose-what-opens-at-the-start).
+  Clearing the history, or the browsing data in a tab of your own, empties it too.
 
 TeamRun loads nothing from the web for this page and gives teammates no tool that reads it.
 To start with an empty tab instead, turn off **Show favorites on a new tab** in Settings, on the **Browser** page.
+
+### Choose what opens at the start
+
+In Settings, on the **Browser** page, you choose which of your own tabs the browser has.
+The tabs of your chats and teammates stay as they are.
+
+- **When the app starts** opens your tabs from last time.
+  You can also choose those and a new tab, only a new tab, only an empty tab, or a page of your own.
+  Give that page's address in **Page to start with**; while it's empty, a new tab opens.
+- With only one tab at the start, your tabs from last time are under **Recently closed** on a new tab, until you quit TeamRun.
+  That list shows 8 tabs; Ctrl+Shift+T, on macOS Cmd+Shift+T, opens them all again one by one.
+- **When the last tab closes** shows no tab, or opens a new one.
+  With **Open a new tab**, the browser also starts with a new tab when no other tab opens.
+
+### Zoom
+
+Ctrl+= and Ctrl+-, on macOS Cmd+= and Cmd+-, make the page larger or smaller, and so does **Zoom** in the tab's **More** menu.
+Ctrl+0, on macOS Cmd+0, goes back to the usual size.
+
+**Zoom**, in Settings on the **Browser** page, sets that usual size, from 50% to 200%: pages open at it.
+A page you zoomed yourself keeps its own size.
 
 ### Find a page you visited
 

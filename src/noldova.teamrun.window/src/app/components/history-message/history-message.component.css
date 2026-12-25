@@ -925,15 +925,15 @@ span.sender-place {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2);
 }
 
-:host(.nol-teamrun-column:not(.in-work-line)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > :is(.reply-image, .reply-plan) {
+:host(.nol-teamrun-column:not(.in-work-line)) ::ng-deep nol-message:not(.nol-message-continuation) .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) > :is(.reply-image, .reply-plan) {
   margin-block-start: 0;
 }
 
-:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-image-missing, .pages, .written-images) {
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) > :is(.reply-plan, .reply-files, .link-card, .reply-image, .reply-image-missing, .pages, .written-images) {
   margin-block-start: 0;
 }
 
-:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .reply-error:not(.reply-image-missing) {
+:host(.nol-teamrun-column.in-work-line) ::ng-deep nol-message .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) > .reply-error:not(.reply-image-missing) {
   margin-block-start: calc((1cap - 1lh) / 2);
 }
 
@@ -1161,7 +1161,7 @@ span.sender-place {
   padding-top: var(--nol-space-1);
 }
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) {
   margin-block-start: 0;
 }
 
@@ -1173,15 +1173,15 @@ span.sender-place {
   padding-top: calc(var(--nol-message-text-gap) - (var(--nol-line-label) - 1cap) / 2);
 }
 
-:host(.nol-teamrun-column.earlier-section.follows-text) ::ng-deep nol-message.nol-message-continuation:where(.nol-message-holder):has(> :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ *) > .steered-message) {
+:host(.nol-teamrun-column.earlier-section.follows-text) ::ng-deep nol-message.nol-message-continuation:where(.nol-message-holder):has(> :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) > .steered-message) {
   padding-top: 0;
 }
 
-:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *) {
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)) {
   margin-block-start: var(--nol-message-line-trim);
 }
 
-:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ *):has(> :where(.activity-step) > .step-live-end) {
+:host(.nol-teamrun-column.follows-text) ::ng-deep nol-message.nol-message-continuation .nol-message-content > .nol-message-part-line:not(.nol-message-part:not(:empty) ~ :where(.nol-message-part)):has(> :where(.activity-step) > .step-live-end) {
   margin-block-start: calc(var(--nol-teamrun-part-gap) - var(--nol-teamrun-text-gap));
 }
 
@@ -1203,12 +1203,12 @@ span.sender-place {
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, [data-nol-part="steered"]):not(.nol-message-part:not(:empty, [data-nol-part="steered"]) ~ *) {
+  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, [data-nol-part="steered"]):not(.nol-message-part:not(:empty, [data-nol-part="steered"]) ~ :where(.nol-message-part)) {
   anchor-name: --nol-teamrun-first-line;
 }
 
 :host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-continuation
-  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, [data-nol-part="steered"]):not(.nol-message-part:not(:empty, [data-nol-part="steered"]) ~ *) :is(
+  > :where(.nol-message-main) > .nol-message-content > .nol-message-part:not(:empty, [data-nol-part="steered"]):not(.nol-message-part:not(:empty, [data-nol-part="steered"]) ~ :where(.nol-message-part)) :is(
   .run-toggle, .run-note, .activity-step, .activity-line, .reply-error > .reply-error-glyph, :is(.reply-files, .reply-plan) > .header,
   nol-teamrun-wake-line > .wake-line, nol-teamrun-request-line > .request-row, :is(nol-teamrun-sent-message, nol-teamrun-reply-line) > .sent-line, .open-steps > .calls > .call:first-child > .call-row) {
   anchor-name: --nol-teamrun-first-line, --nol-teamrun-first-row;

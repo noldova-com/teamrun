@@ -84,6 +84,16 @@ describe("ChatPullRequestIconsComponent", () => {
     await Wait.until(() => expect(cards.querySelectorAll(".fallback")).toHaveLength(4));
   });
 
+  it("shows an icon for a pull request from a fork", async () => {
+    created = [PullRequestSamples.created("c1", "lib", 3, "dev/lib:fix")];
+    pullRequests.clear();
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("lib", 3, ReferenceState.Open).toJson());
+    const shown = await PullRequestViewPage.renderAsync(IconsHostComponent, context);
+    page = shown;
+
+    await Wait.until(() => expect(shown.groups()).toEqual(["Open"]));
+  });
+
   it("follows the chats it's given, and shows nothing for a chat without pull requests", async () => {
     const shown = await PullRequestViewPage.renderAsync(IconsHostComponent, context);
     page = shown;

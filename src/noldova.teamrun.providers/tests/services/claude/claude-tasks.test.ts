@@ -10,7 +10,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
-import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
+import { BackgroundTaskStatus, DetailKind } from "@noldova/teamrun.protocol";
 import { ClaudeTasks, TaskOutputReader } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
@@ -261,6 +261,31 @@ export class ClaudeTasksTests {
       Assert.areEqual(JSON.stringify([["slow", "Build the app"]]), JSON.stringify(listener.taskStarts.map(start => [start.taskId, start.command])));
       Assert.areEqual(0, listener.taskOutputs.length);
       Assert.areEqual(JSON.stringify([["slow", BackgroundTaskStatus.Completed]]), JSON.stringify(listener.taskEnds.map(end => [end.taskId, end.status])));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async withdrawsAForegroundCommandsOfferAtItsEndAndReportsItsResultAsAStepOfItsOwn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([
+      SdkMessages.init("s-9", "none", null, []),
+      SdkMessages.assistant("99999999-9999-9999-9999-999999999999", [SdkMessages.toolUse("tool-9", "Bash", { command: "npm test" })], "claude-opus-5"),
+      SdkMessages.taskStarted("s-9", "task-9", "tool-9", false, "Run the tests"),
+      SdkMessages.taskNotification("s-9", "task-9", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.user(undefined, [SdkMessages.toolResult("tool-9", "All passed")]),
+      SdkMessages.success("s-9", "ok")
+    ]);
+    const listener = new RecordingTurnListener();
+
+    try {
+      await adapter.runTurn(host.createRequest("Test"), listener, new AbortController().signal);
+
+      Assert.areEqual("tool-9", listener.settledCommands.join());
+      Assert.areEqual(JSON.stringify([DetailKind.Command]), JSON.stringify(listener.settledAfter.map(t => t?.kind)));
+      Assert.areEqual(1, listener.details.filter(t => t.kind === DetailKind.Command).length);
+      Assert.areEqual(1, listener.details.filter(t => t.kind === DetailKind.Note && t.text === "All passed").length);
     }
     finally { await adapter.shutdown(); }
   }

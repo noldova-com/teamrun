@@ -392,6 +392,21 @@ export class ReplyRunTests {
     Assert.isTrue(withError.every(t => t.status === MessageStatus.Failed), withError.map(t => t.status).join());
   }
 
+  private static async startMovableAsync(host: CoreHost): Promise<ReplyRun> {
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    run.onCommandMovable(new MovableCommand("call-1", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolCallId: "call-1", status: "in_progress" }, "item-1"));
+    return run;
+  }
+
+  private static changesIn(host: CoreHost): readonly JsonValue[] {
+    return host.listener.events.filter(t => t.name === EventName.DetailUpdated).map(t => DetailEventPayload.fromJson(t.payload).detail.payload);
+  }
+
   private static startAsk(listener: ITurnListener): StartedAsk {
     const asked = listener.onApprovalRequested(ReplyRunTests.ask("late"));
     void asked.catch(() => undefined);
@@ -1814,6 +1829,36 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify({ kind: DetailKind.Note, text: "You moved the command to the background.",
       payload: { source: "commandMoved", movedToolUseId: "tu1", byName: null } }),
       JSON.stringify({ kind: stored?.details[2]?.kind, text: stored?.details[2]?.text, payload: stored?.details[2]?.payload }));
+  }
+
+  @TestMethod
+  @TestData({ toolCallId: "call-1", status: "completed" })
+  @TestData({ toolCallId: "call-1", isError: false })
+  public async changesACommandsStepOnceWhenItsResultComesBeforeItIsSettled(ended: JsonObject): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const run = await ReplyRunTests.startMovableAsync(host);
+    const before = host.listener.count(EventName.DetailUpdated);
+
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", ended, "item-1"));
+    run.onCommandSettled("call-1");
+    await run.endStoppedAsync();
+
+    Assert.areEqual(1, host.listener.count(EventName.DetailUpdated) - before);
+    Assert.areEqual(JSON.stringify([ended]), JSON.stringify(ReplyRunTests.changesIn(host).slice(before)));
+    Assert.areEqual(JSON.stringify(ended), JSON.stringify((await host.messages.findAsync("moving-reply"))?.details[0]?.payload));
+  }
+
+  @TestMethod
+  public async takesTheMarkOffACommandAtOnceWhenItIsSettledWithoutAResult(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const run = await ReplyRunTests.startMovableAsync(host);
+    const before = host.listener.count(EventName.DetailUpdated);
+
+    run.onCommandSettled("call-1");
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Next", null, null));
+    await run.endStoppedAsync();
+
+    Assert.areEqual(JSON.stringify([{ toolCallId: "call-1", status: "in_progress" }]), JSON.stringify(ReplyRunTests.changesIn(host).slice(before)));
   }
 
   @TestMethod
