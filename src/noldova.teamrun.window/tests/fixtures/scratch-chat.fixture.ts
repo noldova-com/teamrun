@@ -8,10 +8,11 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, LinkTarget,
+import { ChatIdParams, ChatScratch, ChatScratchCleanParams, ChatScratchCleanResult, ChatScratchMeasureParams, ChatScratchSize, type FilesNotPutBack, LinkTarget,
   LinkTargetKind, MethodName, ScratchItem,
-  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, type UnusedCheckpoints, UnusedCheckpointsDeleteParams,
-  UnusedCheckpointsDeleteResult, UnusedCheckpointsOutcome, UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
+  ScratchItemKind, ScratchRules, ScratchRulesResult, ScratchRulesRunParams, UnusedCheckpoints, UnusedCheckpointsDeleteParams,
+  UnusedCheckpointsDeleteResult, UnusedCheckpointsFinishOutcome, UnusedCheckpointsFinishParams, UnusedCheckpointsFinishResult, UnusedCheckpointsOutcome,
+  UnusedFiles, UnusedFilesCleanParams, UnusedFilesKind,
   UnusedFilesParams, UnusedItem } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -20,6 +21,9 @@ export class ScratchChat {
   public static readonly megabyte: number = 1024 * 1024;
   public static readonly usedAt: string = "2026-03-05T10:00:00";
   public static readonly path: string = "/home/ada/.noldova/scratch/c1";
+
+  private static readonly ended: ReadonlySet<UnusedCheckpointsFinishOutcome> = new Set([UnusedCheckpointsFinishOutcome.Finished,
+    UnusedCheckpointsFinishOutcome.Undone, UnusedCheckpointsFinishOutcome.NotStopped]);
 
   public readonly refused: Set<string> = new Set();
   public readonly counted: string[] = [];
@@ -32,6 +36,9 @@ export class ScratchChat {
   public unused: ReadonlyMap<UnusedFilesKind, readonly UnusedItem[]> = new Map();
   public checkpoints: readonly UnusedCheckpoints[] = [];
   public deleteOutcome: UnusedCheckpointsOutcome = UnusedCheckpointsOutcome.Deleted;
+  public notPutBack: readonly FilesNotPutBack[] = [];
+  public leftFolders: readonly string[] = [];
+  public finished: UnusedCheckpointsFinishResult = new UnusedCheckpointsFinishResult(UnusedCheckpointsFinishOutcome.Finished);
   public readonly unusedReads: UnusedFilesKind[] = [];
   public readonly ran: (readonly string[])[] = [];
   public uses: ReadonlyMap<string, string> = new Map();
@@ -72,7 +79,14 @@ export class ScratchChat {
         await this.holdAsync(id);
         if (this.deleteOutcome === UnusedCheckpointsOutcome.Deleted)
           this.checkpoints = this.checkpoints.filter(u => u.id !== id);
-        return new UnusedCheckpointsDeleteResult(this.deleteOutcome).toJson();
+        return new UnusedCheckpointsDeleteResult(this.deleteOutcome, this.notPutBack, this.leftFolders).toJson();
+      })
+      .answer(MethodName.UnusedCheckpointsFinish, async t => {
+        const { id } = UnusedCheckpointsFinishParams.fromJson(t);
+        await this.holdAsync(id);
+        if (ScratchChat.ended.has(this.finished.outcome))
+          this.checkpoints = this.checkpoints.map(u => u.id === id ? new UnusedCheckpoints(id, u.path, u.size) : u);
+        return this.finished.toJson();
       })
       .answer(MethodName.ScratchRulesRead, () => this.rules.toJson())
       .answer(MethodName.ScratchRulesSave, t => {

@@ -7,6 +7,81 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.40
+
+### Added
+
+- **Finish putting files back in a folder no chat uses:** when TeamRun stopped while putting files back, **Settings › Scratch folders › Files without a chat** says so and offers **Finish…** (#2482).
+  It puts back the rest or undoes what it had started, and says what is in the way when it can do neither.
+  Then you can also delete the checkpoints anyway.
+- **See why a check failed:** in the Git view, choose a check of your branch's pull request on GitHub, and TeamRun opens a page with the run's jobs, its steps and each step's log (#2497).
+  The failed step is open, and its log stands at the error.
+  Before, a check always opened in your browser.
+  A check that isn't a GitHub Actions job still does.
+- **Steer a waiting message from another chat:** a message from a teammate that waits for its turn has a **Steer** button, which gives it to the running reply right away without stopping anything (#2499).
+  It then shows inside that reply, where the teammate read it.
+  The button shows only on a message that can go in, while a reply of Codex, Claude Code, Grok or Pi runs.
+- **TeamRun names the folder with files it couldn't put back:** when another program changes a file during a rewind, both versions are kept, and a line above the message box names the folder with the other one, "Files not put back" (#2570).
+  A click on the folder's name shows it, and the line stays until you choose **Done**, also after a restart.
+
+### Changed
+
+- **The first checkpoint of a big project is faster:** it takes about half as long (#2497).
+  For 1,000 MiB of text, it took 5 seconds instead of 10 on macOS, 10 instead of 17 on Windows, and 5 instead of 12 on Linux.
+  A new project's checkpoints can take more disk space at first, until TeamRun cleans them up in the background.
+- **A clearer Rewind window:** while it restores files, it says "Restoring files…" and for how long (#2515).
+  It says whether the next reply still knows what was said before, and it turns the box for the files off, with the reason, when they can't go back.
+- **MCP servers:** a server's row says how many more providers can use it, such as "1 more can use it", instead of "+ 1 can" (#2540).
+  A screen reader hears that too, and which providers the server is on for.
+- **MCP servers:** both lists have the look of the other tables in Settings, without a frame or lines between their rows (#2562).
+- **Only left clicks in terminals and code editors:** an agent that controls an app clicks there only with the left button (#2565).
+  A right or middle click is refused with a clear message, and nothing is sent.
+
+### Fixed
+
+- **Smoother chats while a teammate works on a long reply:** in a reply with hundreds of steps, the browser spends less than half the time on its styles when a step comes (#1374).
+- **Files you changed stay when a stopped rewind goes on:** when TeamRun stopped during a rewind and finishes or undoes it later, it no longer deletes or overwrites a file you edited, replaced or added since (#2482).
+  A version that can't go back to its place is in the folder "Files not put back".
+  A project folder you deleted meanwhile no longer comes back.
+- **The Work panel leaves TeamRun's own data alone:** on macOS and Linux, it no longer opens TeamRun's own database files when they are in a project (#2482).
+- **What to do when a sign-in can't be kept:** when your computer can't keep a GitHub or Azure DevOps sign-in, TeamRun now says what helps (#2497).
+  It also says so when it can't keep a change to your list of accounts.
+  Before, such a change was lost after a restart, and nothing told you.
+- **Waiting for the Keychain:** when the Keychain on a Mac, or the keyring on Linux, takes long to answer, TeamRun says so, and goes on by itself once it does (#2497).
+  Before, it could say that you're signed out of GitHub or Azure DevOps, and its start waited for the answer.
+- **The line you press stays in place:** when you open a running step in a chat, its line no longer jumps down as the earlier steps appear above it (#2512).
+  In a chat too short to scroll, it moves only as far as the chat can't scroll.
+- **No slivers of a row above a heading that stays in place:** while a list scrolls, thin lines of its rows no longer show at the edge beside the row that stays (#2513).
+  This covers the heading of a chat's temporary files, a reply's name line in the chat, and the end of the waiting messages.
+- **A teammate stays in its own chat:** when a command, a sub-agent or a reminder starts a teammate's next turn, an `@Name` line for the one who asked from another chat no longer brings them into this chat (#2535).
+  TeamRun tells the teammate that the line reached no one, as it does in the first reply.
+- **Copying a long selection gets every message:** a selection that runs over messages the chat has scrolled away from is now copied whole, as text and as Markdown, and Quote puts all of it into the message box (#2537).
+  When messages of the selection are still loading, couldn't be loaded or are too many, the chat says so at its top and copies nothing instead of leaving some out.
+  The Activity, Changes and Plan panels do the same.
+- **What is opened on a line of work shows all of it:** a long step, thought, text, sent message or file change, and what a sub-agent or command that woke a teammate brought, stayed shortened there (#2537).
+  The line now loads the rest when it is opened, and says so with Retry when a text's rest couldn't be loaded.
+- **The keyboard's place when a request is answered elsewhere:** the focus moves from the request to the line it goes into also while the chat is still opening, instead of getting lost (#2545).
+- **A long chat's text stays in place as it appears:** it no longer creeps up by about a pixel right after the chat is opened (#2548).
+- **The space above a line stays the same:** a line right under another line, such as a reply's under "From Bob", now has the same space above it from the first time a long chat is opened (#2548).
+  Before, it stood closer until the chat was opened again.
+- **A browser tab keeps its title:** when its page fails to load, the tab still shows the title it had, and it drops it once the address changes (#2552).
+- **The keyboard's place when a request is answered while you're in another window:** back in TeamRun, the focus is on the line the request went into, instead of getting lost (#2554).
+- **Teammates in several chats:** when work a teammate started for another chat's teammate ends after TeamRun restarted for an update, a line for that teammate no longer brings them into the chat, and its writer is told that it reached no one (#2555).
+- **MCP servers:** in a narrow page, a server's row no longer runs past the right edge (#2557).
+  A provider's name that doesn't fit ends with "…", with the full name in a tooltip, and the row's arrow and a provider's switch stay in sight.
+- **Pages:** a page keeps every picture it names, also those for dark mode or a larger screen, which were missing before (#2574).
+  When a page names a file it can't keep, such as a script or a video beside it, the teammate is told which one instead of showing a page without it.
+- **Stop on Windows:** stopping a command of a local model or an added ACP agent no longer waits a minute or longer when Windows is slow to list its processes (#2589).
+- **Long history:** a compaction, a summary or a hand-over no longer holds TeamRun for a second or more in a large database while it looks up the size of the model's context (#2592).
+- **Chats open with everything in place:** a chat that other chats write to, or one with long replies, showed a nearly empty view for a second or more before its messages came; now the whole view comes at once, also when the chat opens at the place you left (#2599).
+
+### Security
+
+- **More programs an agent can never control:** on-screen keyboards, and well-known clipboard managers, launchers, text expanders and automation tools, can't be allowed any more, also when you allowed them before (#2565).
+  The list can't be complete.
+- **An agent leaves what you copied alone in web pages:** input an agent sends to a page in the browser never pastes, copies or cuts what you copied or selected (#2571).
+  The agent is told to type the text instead.
+
 ## 0.0.39
 
 ### Added

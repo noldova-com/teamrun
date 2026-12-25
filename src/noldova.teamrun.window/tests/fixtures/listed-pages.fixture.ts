@@ -10,7 +10,10 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type Message, MessageAuthor, MessagePage, MessagePageParams } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../src/resources";
+
 export class ListedPages {
+  public static readonly fewestAbove: number = 10;
   private readonly messages: () => readonly Message[];
   private readonly asked: ReadonlySet<string>;
 
@@ -23,9 +26,12 @@ export class ListedPages {
     const params = MessagePageParams.fromJson(parameters);
     const before = params.beforeSequence;
     const after = params.afterSequence;
+    const limit = params.foldsReplies && (Object.isNull(before) || params.isAround) ? Math.min(params.limit, Resources.messagePageSize) : params.limit;
     const listed = this.messages().filter(t => t.chatId === params.chatId);
-    const slice = !Object.isNull(before) ? listed.filter(t => t.sequence < before).slice(-params.limit)
-      : !Object.isNull(after) ? listed.filter(t => t.sequence > after).slice(0, params.limit) : listed.slice(-params.limit);
+    const slice = !Object.isNull(before) && !Object.isNull(after)
+      ? [...listed.filter(t => t.sequence < before).slice(-ListedPages.fewestAbove), ...listed.filter(t => t.sequence > after).slice(0, limit)]
+      : !Object.isNull(before) ? listed.filter(t => t.sequence < before).slice(-limit)
+      : !Object.isNull(after) ? listed.filter(t => t.sequence > after).slice(0, limit) : listed.slice(-limit);
     const first = slice[0];
     const last = slice.at(-1);
 

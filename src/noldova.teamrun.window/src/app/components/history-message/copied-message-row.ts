@@ -108,6 +108,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
       ...this.clippedNotes().map(t => [this.clippedSlotOf(t.sequence), () =>
         [this.clippedImageAt(t.sequence)].map(u => Object.isNull(u) ? CopiedPart.missing : CopiedPart.block(u.name))] as const),
       ...this.approvalGroups().map(t => [this.approvalsSlotOf(t.key), () => this.askedFor(t.ids)] as const),
+      ...this.requests().map(t => [Resources.formatRequestSlot(t.key), () => [CopiedPart.words(t.said)]] as const),
       ...this.steers().map(t => [Resources.formatSteerSlot(t.id), () => this.steeredBy(t)] as const)
     ];
   }

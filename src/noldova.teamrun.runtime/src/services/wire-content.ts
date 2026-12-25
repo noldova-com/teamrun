@@ -31,8 +31,10 @@ export class WireContent {
       return WireContent.cutRangeOf(MessageContentReadParams.fromJson(payload), result);
     if (WireContent.DETAILS_PAGES.includes(method))
       return WireContent.detailsPageOf(method, payload, result);
-    const shortens = method === MethodName.MessagePage && WireContent.isObject(result) && MessagePageParams.fromJson(payload).shortensSteps;
-    const clipped = WireContent.clippedOf(shortens ? WireContent.shortenedPageOf(result) : result);
+    const asked = method === MethodName.MessagePage ? MessagePageParams.fromJson(payload) : null;
+    const most = asked?.foldsReplies === true ? Resources.foldedPageLength : ProtocolResources.messagePageLength;
+    const shortens = WireContent.isObject(result) && (asked?.shortensSteps === true || asked?.foldsReplies === true);
+    const clipped = WireContent.clippedOf(shortens ? WireContent.shortenedPageOf(result, most) : result);
     if (WireContent.LISTS.includes(method) && WireContent.isArray(clipped))
       return WireContent.fittedOf(clipped);
     if (method === MethodName.MessageListOpen && WireContent.isArray(clipped))
@@ -49,7 +51,7 @@ export class WireContent {
     const isBackward = Object.isNull(MessagePageParams.fromJson(payload).afterSequence);
     const flag = isBackward ? Resources.wireHasEarlierField : Resources.wireHasLaterField;
     return method === MethodName.MessagePage
-      ? WireContent.pageOf(clipped, Resources.wireMessagesField, isBackward, flag) : WireContent.pageOf(clipped, Resources.wireRepliesField, !isBackward, flag);
+      ? WireContent.pageOf(clipped, Resources.wireMessagesField, isBackward, flag, most) : WireContent.pageOf(clipped, Resources.wireRepliesField, !isBackward, flag);
   }
 
   public static eventOf(payload: JsonValue): JsonValue {
@@ -127,7 +129,7 @@ export class WireContent {
     return WireContent.isObject(page) ? Object.fromEntries(Object.entries(page).filter(([key]) => key !== ProtocolResources.filesField)) : page;
   }
 
-  private static shortenedPageOf(page: JsonObject): JsonObject {
+  private static shortenedPageOf(page: JsonObject, most: number): JsonObject {
     const read = page[Resources.wireMessagesField];
     const total = WireContent.lengthOf(page);
     if (!WireContent.isArray(read) || total <= ProtocolResources.messagePageLength)
@@ -147,14 +149,14 @@ export class WireContent {
       if (WireContent.lengthOf(shown) <= ProtocolResources.messagePageLength)
         return shown;
     }
-    return WireContent.foldedPageOf({ ...page, [Resources.wireMessagesField]: shortened }, shortened);
+    return WireContent.foldedPageOf({ ...page, [Resources.wireMessagesField]: shortened }, shortened, most);
   }
 
-  private static foldedPageOf(page: JsonObject, messages: readonly JsonValue[]): JsonObject {
+  private static foldedPageOf(page: JsonObject, messages: readonly JsonValue[], most: number): JsonObject {
     const folds = messages.flatMap(t => WireContent.foldsOf(t));
     const flagLength = WireContent.lengthOf({ [Resources.wireHasEarlierDetailsField]: true });
     const shown = folds.reduce((sum, t) => sum - t.length + flagLength, WireContent.lengthOf(page));
-    const share = WireContent.shareOf(folds.map(t => t.length), ProtocolResources.messagePageLength - shown);
+    const share = WireContent.shareOf(folds.map(t => t.length), most - shown);
     const folded = new Map<JsonValue, JsonObject>(folds.filter(t => t.length > share).map(t => [t.message, WireContent.foldedOf(t, share)]));
     return { ...page, [Resources.wireMessagesField]: messages.map(t => {
       const found = folded.get(t);
@@ -225,19 +227,19 @@ export class WireContent {
       Object.entries(value).forEach(([key, entry]) => WireContent.collectStrings(entry, [...segments, key], least, strings));
   }
 
-  private static pageOf(page: JsonObject, field: string, fromEnd: boolean, flag: string): JsonObject {
+  private static pageOf(page: JsonObject, field: string, fromEnd: boolean, flag: string, most: number = ProtocolResources.messagePageLength): JsonObject {
     const items = page[field];
     if (!WireContent.isArray(items))
       return page;
-    const shown = WireContent.fittedOf(fromEnd ? items.toReversed() : items);
+    const shown = WireContent.fittedOf(fromEnd ? items.toReversed() : items, most);
     return shown.length === items.length ? page : { ...page, [field]: fromEnd ? shown.toReversed() : shown, [flag]: true };
   }
 
-  private static fittedOf(messages: readonly JsonValue[]): JsonValue[] {
+  private static fittedOf(messages: readonly JsonValue[], most: number = ProtocolResources.messagePageLength): JsonValue[] {
     let length = 0;
     const over = messages.findIndex(t => {
       length += WireContent.lengthOf(t);
-      return length > ProtocolResources.messagePageLength;
+      return length > most;
     });
     return over < 0 ? [...messages] : messages.slice(0, Math.max(1, over));
   }

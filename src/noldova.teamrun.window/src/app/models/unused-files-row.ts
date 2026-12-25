@@ -17,9 +17,10 @@ export class UnusedFilesRow {
   public readonly files: number;
   public readonly changed: string | null;
   public readonly checkpoints: UnusedCheckpoints | null;
+  public readonly note: string | null;
 
   public constructor(id: string, kind: UnusedFilesKind | null, label: string, path: string | null, size: number, files: number, changed: string | null,
-    checkpoints: UnusedCheckpoints | null) {
+    checkpoints: UnusedCheckpoints | null, note: string | null = null) {
     this.id = id;
     this.kind = kind;
     this.label = label;
@@ -28,5 +29,6 @@ export class UnusedFilesRow {
     this.files = files;
     this.changed = changed;
     this.checkpoints = checkpoints;
+    this.note = note;
   }
 }

@@ -47,6 +47,7 @@
   "fixture-environment.spec.ts": { "darwin": 1, "linux": 1, "win32": 1 },
   "fixture-hanging-start.spec.ts": { "darwin": 14, "linux": 2, "win32": 1 },
   "fixture-leftovers.spec.ts": { "darwin": 45, "linux": 41, "win32": 61 },
+  "fixture-live-folder.spec.ts": { "darwin": 1, "linux": 1, "win32": 1 },
   "fixture-machine.spec.ts": { "darwin": 2, "linux": 2, "win32": 1 },
   "fixture-trace.spec.ts": { "darwin": 23, "linux": 17, "win32": 65 },
   "git-teammate-commit.spec.ts": { "darwin": 13, "linux": 7, "win32": 17 },

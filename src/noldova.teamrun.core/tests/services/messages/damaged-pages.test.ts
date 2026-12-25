@@ -48,6 +48,18 @@ export class DamagedPagesTests {
   }
 
   @TestMethod
+  public async showsTheMessagesFromAKeptPlaceOnWhenOneOfThemIsDamaged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id: chatId } = await host.createChatAsync();
+    await DamagedPagesTests.addAsync(host, chatId, 6);
+    await DamagedPages.breakAsync(host, "messages", "text 2 ");
+
+    const page = await host.messages.pageAsync(new MessagePageParams(chatId, 2, 1, 20, false, true));
+
+    Assert.areEqual("1,-,3,4,5 true false", `${DamagedPagesTests.shownIn(page)} ${String(page.hasEarlier)} ${String(page.hasLater)}`);
+  }
+
+  @TestMethod
   public async listsTheReadableMessagesWithTheTimeTheDamagedOneWasSentAndNamesItInTheLogOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id: chatId } = await host.createChatAsync();

@@ -154,6 +154,7 @@ export class Resources {
   public static readonly wireMessageField: string = "message";
   public static readonly wirePayloadField: string = "payload";
   public static readonly wirePathField: string = "path";
+  public static readonly foldedPageLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly wireStepPreviewLengths: readonly number[] = [ProtocolResources.contentPreviewLength, 1_024,
     ProtocolResources.contentShortPreviewLength, 0];
   public static readonly frameMargin: number = 65_536;
@@ -210,6 +211,7 @@ export class Resources {
   public static readonly scratchCleanWork: string = `Scratch files are moving to the ${ProtocolResources.trashNameOf(process.platform)}.`;
   public static readonly unusedCleanWork: string = "Files that no chat uses are being moved.";
   public static readonly unusedCheckpointsWork: string = "Checkpoints that no project uses are being deleted.";
+  public static readonly unusedFinishWork: string = "Files are being put back in a folder.";
   public static readonly installWork: string = "A provider is installing.";
   public static readonly signInWork: string = "A sign-in is running.";
   public static readonly discoverWork: string = "A search for providers is running.";

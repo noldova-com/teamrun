@@ -471,6 +471,7 @@ export class Resources {
   public static readonly userNameField: string = "userName";
   public static readonly accountNotReported: string = "Account not reported";
   public static readonly rootPathField: string = "rootPath";
+  public static readonly markField: string = "mark";
   public static readonly folderField: string = "folder";
   public static readonly foldersField: string = "folders";
   public static readonly documentsField: string = "documents";
@@ -552,6 +553,10 @@ export class Resources {
   public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
+  public static readonly notPutBackField: string = "notPutBack";
+  public static readonly leftFoldersField: string = "leftFolders";
+  public static readonly restoreStoppedField: string = "isRestoreStopped";
+  public static readonly givesUpRestoreField: string = "givesUpRestore";
   public static readonly scopeField: string = "scope";
   public static readonly displayNameField: string = "displayName";
   public static readonly effortLevelsField: string = "effortLevels";
@@ -632,8 +637,9 @@ export class Resources {
   public static readonly hasUnreadableField: string = "hasUnreadable";
   public static readonly countField: string = "count";
   public static readonly maximumPageSize: number = 500;
+  public static readonly maximumFoldedPageSize: number = 1_000;
   public static readonly maximumSubAgentWaitSeconds: number = 50;
-  public static readonly pageCursorsMismatch: string = "A page starts before a sequence or after one, not both.";
+  public static readonly pageCursorsMismatch: string = "A page starts before a sequence or after one, not both, unless it fills a view around one.";
   public static readonly sequencesField: string = "sequences";
   public static readonly maximumChangedSequences: number = 1_000;
   public static readonly invalidChangedSequences: string = "Changed sequences are an array of at most 1,000 numbers.";
@@ -666,6 +672,7 @@ export class Resources {
   public static readonly queryField: string = "query";
   public static readonly limitField: string = "limit";
   public static readonly shortensStepsField: string = "shortensSteps";
+  public static readonly foldsRepliesField: string = "foldsReplies";
   public static readonly hitsField: string = "hits";
   public static readonly cappedField: string = "capped";
   public static readonly modelsField: string = "models";

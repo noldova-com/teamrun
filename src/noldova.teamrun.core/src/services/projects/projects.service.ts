@@ -175,6 +175,7 @@ export class ProjectsService implements IProjectsService {
       await this.chats.deleteAsync(new ChatIdParams(chat.id), transaction);
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
+    await this.context.notPutBack.removeAllAsync(project.id, transaction);
     await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);
     await this.context.oweReclaimAsync(transaction);
     return deleted;

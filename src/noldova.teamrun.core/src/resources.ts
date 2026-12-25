@@ -40,6 +40,7 @@ export class Resources {
   public static readonly guidTextInvalid: string = "The text is not a Guid in the hyphenated form of thirty-two hexadecimal digits.";
   public static readonly timestampParameterName: string = "timestamp";
   public static readonly guidTimestampInvalid: string = "The timestamp must be an integer number of milliseconds since the Unix epoch that fits in 48 bits.";
+  public static readonly guidTimestampLength: number = 13;
   public static readonly guidTimestampLowByteIndex: number = 4;
   public static readonly guidTimestampLowRange: number = 65536;
   public static readonly guidTimestampMaximum: number = 281474976710655;
@@ -495,6 +496,21 @@ export class Resources {
   public static readonly deletePersonFlag: string = "DELETE FROM personFlags WHERE id = ?";
   public static readonly deleteMessagePersonFlags: string = "DELETE FROM personFlags WHERE messageId = ?";
   public static readonly deleteChatPersonFlags: string = "DELETE FROM personFlags WHERE chatId = ?";
+  public static readonly notPutBackMigrationId: string = "20261225040000_NotPutBack";
+  public static readonly notPutBackTable: string = "notPutBack";
+  public static readonly saveNotPutBack: string =
+    "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
+    + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, version = excluded.version, seenPath = '', seenMark = ''";
+  public static readonly selectNotPutBack: string = "SELECT identity, json, version FROM notPutBack WHERE seenPath = '' ORDER BY rowid";
+  public static readonly selectNewestNotPutBack: string = "SELECT version FROM notPutBack ORDER BY version DESC LIMIT 1";
+  public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
+  public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ? AND version = ?";
+  public static readonly identityColumn: string = "identity";
+  public static readonly versionColumn: string = "version";
+  public static readonly seenMarkColumn: string = "seenMark";
+  public static readonly seenPathColumn: string = "seenPath";
+  public static readonly deleteNotPutBack: string = "DELETE FROM notPutBack WHERE identity = ? AND folder = ?";
+  public static readonly deleteAllNotPutBack: string = "DELETE FROM notPutBack WHERE identity = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
   public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
   public static readonly instructionEditsTable: string = "instructionEdits";
@@ -1294,6 +1310,7 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly notPutBackListDeadline: number = 100;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";
@@ -1947,6 +1964,20 @@ export class Resources {
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
   public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
+  public static readonly lightBlockLength: number = 50;
+  public static readonly fewestLightAbove: number = 10;
+  public static readonly lightReadLength: number = 4 * ProtocolResources.messagePageLength;
+  public static readonly tallViewHeight: number = 1_600;
+  public static readonly rowHeight: number = 40;
+  public static readonly textLineHeight: number = 20;
+  public static readonly textLineLength: number = 130;
+  public static readonly wholeStepsLength: number = 8 * ProtocolResources.messagePageLength;
+  public static readonly emptyReplyLength: number = 100;
+  public static readonly completedToolStatus: string = "completed";
+  public static readonly shownPageTool: RegExp =
+    /^(?:(?:mcp__)?teamrun(?:__|[.:/]))?teamrun_(?:(?:show|edit)_page|canvas_(?:create|add_artboard|revise_artboard|arrange))$/;
+  public static readonly sendTargets: ReadonlyMap<string, readonly string[]> = new Map([
+    ["teamrun_send_message", ["chat_id"]], ["teamrun_message_report", ["teammate_id", "organization_id"]]]);
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");

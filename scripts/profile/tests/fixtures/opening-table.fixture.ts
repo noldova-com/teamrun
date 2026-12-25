@@ -6,19 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IOpeningSight } from "../../interfaces/i-opening-sight.ts";
 import { OpeningChat } from "../../opening-chat.ts";
 import { OpeningTable } from "../../opening-table.ts";
+import { OpeningSight } from "./opening-sight.fixture.ts";
 
 export class OpeningTableFixture {
-  private static readonly ACTIONS: readonly string[] = [OpeningTable.FIRST, OpeningTable.AGAIN, OpeningTable.JUMP];
-
   public static with(chat: OpeningChat, action: string, released: number | null, current: number | null): OpeningTable {
+    return OpeningTableFixture.withSights(chat, action, new OpeningSight(released), new OpeningSight(current));
+  }
+
+  public static withSights(chat: OpeningChat, action: string, released: IOpeningSight, current: IOpeningSight): OpeningTable {
     const table = new OpeningTable("0.0.37");
     for (const each of OpeningChat.ALL)
-      for (const t of OpeningTableFixture.ACTIONS) {
+      for (const t of OpeningTable.actionsOf(each)) {
         const isChosen = each === chat && t === action;
-        table.add(true, each, t, isChosen ? released : 200);
-        table.add(false, each, t, isChosen ? current : 210);
+        table.add(true, each, t, isChosen ? released : new OpeningSight(200));
+        table.add(false, each, t, isChosen ? current : new OpeningSight(210));
       }
     return table;
   }

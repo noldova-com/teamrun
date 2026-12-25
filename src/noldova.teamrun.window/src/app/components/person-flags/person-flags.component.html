@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (newest() !== null || elsewhere().length > 0) {
-  <section class="flags" [attr.aria-label]="title">
+  <section class="flags" [class.followed]="followed()" [attr.aria-label]="title">
     @if (newest(); as first) {
       @if (isOpen()) {
         <div class="others">
