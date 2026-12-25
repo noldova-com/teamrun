@@ -182,7 +182,7 @@ export class RuntimePart implements IRuntimePart {
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
-    MethodName.MessageCommandMove, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
+    MethodName.MessageCommandMove, MethodName.MessageSteer, MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,

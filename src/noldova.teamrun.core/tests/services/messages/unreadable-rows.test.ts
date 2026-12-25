@@ -106,7 +106,7 @@ export class UnreadableRowsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual([0, 1, 2, 3, 4, 5].map(t => t === 2 * broken + 1 ? "broken" : MessageStatus.Completed).join(), answered.join());
-    Assert.areEqual(broken === 1, scope.wholeFolderReason === Resources.wholeFolderPartialEvidenceReason);
+    Assert.areEqual(broken === 1, scope.wholeFolderReason === Resources.wholeFolderReason);
     Assert.areEqual(sent.slice(2).join(), result.removedMessageIds.join());
     Assert.areEqual("null", String(result.restoreRefusal));
     Assert.areEqual("first\n", restored);

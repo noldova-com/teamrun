@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ChangeDetectorRef } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -196,8 +197,9 @@ export class HistoryView {
   }
 
   public async settleAsync(): Promise<void> {
-    for (; this.framesToOpen > 0; this.framesToOpen--)
+    for (; this.framesToOpen > 0 && !this.isDrawnWhole(); this.framesToOpen--)
       await HistoryView.renderedFrameAsync();
+    this.framesToOpen = 0;
     await this.host().whenStable();
     let last = this.shape();
     for (let pass = 0; pass < 10; pass++) {
@@ -272,6 +274,10 @@ export class HistoryView {
     return this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get<VirtualListComponent<Message>>(VirtualListComponent);
   }
 
+  public drawListFirst(): void {
+    this.host().debugElement.query(By.directive(VirtualListComponent)).injector.get(ChangeDetectorRef).detectChanges();
+  }
+
   public rowRevealedAsync(): Promise<void> {
     const shown = this.list();
     const reveal = shown.reveal.bind(shown);
@@ -320,6 +326,11 @@ export class HistoryView {
   public async showAsync(conversationId: string): Promise<void> {
     this.host().componentRef.setInput("chatId", conversationId);
     await this.openAsync(conversationId);
+  }
+
+  private isDrawnWhole(): boolean {
+    const view = this.viewport();
+    return !Object.isNull(view) && view.querySelectorAll("[data-nol-row]").length === this.list().source().length();
   }
 
   private static imageIn(container: () => Element | null): HTMLImageElement | null {

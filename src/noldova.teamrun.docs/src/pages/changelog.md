@@ -5,6 +5,55 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.39
+
+*December 24, 2026*
+
+Bookmarks and history in the browser, a way back from a damaged database, and long chats that stay quick all day.
+
+- **Bookmarks, history and a new tab page in the browser.**
+  The star in the address field keeps a page, and a Bookmarks page holds them all, with folders and a search.
+  A History page finds the pages you visited in your own tabs; they stay on your computer for 90 days, and you can remove any of them or turn it off.
+  A new tab shows your favorites and the tabs you closed last, and Ctrl+Shift+T, on macOS Cmd+Shift+T, opens the last one again.
+  TeamRun gives teammates no tool that reads any of it.
+- **Restore the backup.**
+  When a reply fails because the database is damaged, **Restore the backup** stands right under it.
+  Activity, Changes, Plan and Sub-agents show what they can still read, and an unreadable step comes back from the daily backup by itself.
+- **Long chats stay quick.**
+  A chat shows its newest messages sooner when you open it, and a very long last reply shows its end first.
+  A chat that works all day no longer takes more and more memory.
+  Dragging a large chat's scrollbar shows more messages, sooner.
+  A chat with one very long text opens again.
+- **Reminders in Background tasks.**
+  The panel shows the reminders Claude teammates set, and **Cancel** removes one.
+  Running, Reminders and Finished all fold, each with its count.
+- **Codex's free resets.**
+  When Codex gives your account a free reset, its row in **Your providers** shows it, and **Use it** gets your limits back.
+  With several, you choose which one to use.
+- **Files without a chat.**
+  Settings › Scratch folders lists the files that no chat uses, and the checkpoints that belong to no project.
+  You can look at them and delete them; TeamRun never removes them by itself.
+  In a chat's scratch folder, a shortcut says where it goes.
+- **GitHub in your chats.**
+  A link to a branch shows a card with its latest commit and its open pull request.
+  The chips of pull requests, issues and runs are read again when you come back to the window, so a merged one no longer stays "Open".
+- **Command Prompt on Windows.**
+  It suggests the rest of an earlier command and colors what you type, as the other shells do.
+- **No lost messages between teammates.**
+  When a teammate answers someone in another chat and the answer reaches no one, TeamRun tells it, so it can send a message instead.
+  When a teammate can't start because its provider is turned off, signed out or deleted, the chat says why.
+- **Clearer buttons.**
+  The button that leaves a question without doing anything says **Cancel**, and the main button always stands last, at the right.
+- **Buttons that stay under the mouse.**
+  The Copy button of a message you sent can be pressed again, and only the message under the mouse shows its buttons.
+  A double-click on a chat always keeps its tab.
+- **Smaller fixes.**
+  A page in the browser no longer crashes when you open an address while it still loads, and clicks in a page are no longer lost.
+  After a crash on Windows, apps you opened from a terminal stay open.
+  TeamRun quits cleanly when you log out or shut down on Linux.
+  The **Quote** button is easy to read in the dark theme.
+  A folded line no longer shows a green check beside its time.
+
 ## 0.0.38
 
 *December 24, 2026*

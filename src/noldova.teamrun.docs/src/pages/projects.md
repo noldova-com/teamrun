@@ -161,11 +161,14 @@ The card shows once per chat until its reason changes; its close button dismisse
 Rewinding takes a chat back to before one of your messages, and can put your files back too: a way to undo a reply you don't want.
 
 1. On one of your own messages, choose **Rewind to here**.
-2. In **Rewind the chat**, leave **Also put the project's files back to before this message (when a snapshot exists)** ticked to restore the files, or untick it to keep them as they are.
+2. In **Rewind the chat**, leave **Also put the files back as they were before this message** ticked to restore the files, or untick it to keep them as they are.
    It works in folders without Git too.
+   When TeamRun knows that no files can go back, the box is off and the dialog says why: TeamRun saved no copy, the chat's folder has changed since, or there is no reply to undo.
 3. Choose **Rewind**.
 
 ![The Rewind the chat dialog, with the box that also puts the files back ticked](/screenshots/projects-rewind.png)
+
+Restoring a large folder takes seconds: the dialog then says **Restoring files…** and, after three seconds, for how long.
 
 The dialog says how many of the replies you see go.
 A reply to a background task that shows nothing isn't counted, but Rewind goes back over it too.
@@ -175,15 +178,15 @@ If the box already held a draft, TeamRun asks whether to replace it.
 The restore covers only the paths the removed replies changed.
 A file changed by something else, such as a pull or your own edit, stays as it is.
 When TeamRun can't be sure a reply listed every file it changed, the whole folder is restored instead.
-That also undoes your own edits since that reply, so the rewind dialog says so under the box, and why, before you choose **Rewind**.
+That also undoes your own edits since that reply, so the rewind dialog says so under the box before you choose **Rewind**.
 
 When TeamRun can't restore the files, the rewind says why, such as another program having changed them, or the chat having moved to another folder since.
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
 
 The chat's default teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
-The others can't, and the rewind dialog says so.
-Then the next reply starts a fresh session that is told what was said before.
+The others can't: then the next reply starts a fresh session that is told what was said before; in a long chat, only the latest part.
+The rewind dialog says which of the two it is.
 A named teammate always starts a fresh session the same way.
 
 ## Git and GitHub in a chat

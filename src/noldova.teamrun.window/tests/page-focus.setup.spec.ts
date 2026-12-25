@@ -28,4 +28,21 @@ describe("The page's focus at a test's start", () => {
 
     expect(document.activeElement).toBe(frame);
   });
+
+  it.each(["first", "second"])("counts a focus set by a script as the keyboard's, though the test before clicked with the mouse, the %s time", async () => {
+    const button = document.createElement("button");
+    button.textContent = "Open";
+    document.body.append(button);
+    onTestFinished(() => button.remove());
+
+    button.focus();
+
+    expect(button.matches(":focus-visible")).toBe(true);
+    button.blur();
+    await userEvent.click(button);
+    button.blur();
+    button.focus();
+
+    expect(button.matches(":focus-visible")).toBe(false);
+  });
 });

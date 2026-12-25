@@ -463,7 +463,7 @@ export class ChildRuns {
   }
 
   public async forgetChildrenAsync(turn: ReplyWork): Promise<void> {
-    this.state.replyRuns.delete(turn);
+    this.state.endReply(turn);
     this.changeWork();
     const children = this.subAgentsOf(turn, []);
     const commands = [...this.commands.values()].filter(t => t.turn === turn);

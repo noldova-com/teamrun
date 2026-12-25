@@ -1319,6 +1319,17 @@ describe("McpServersViewComponent", () => {
         AppearanceFixture.expectPixels(ownWhy.left, ownText.left);
       });
 
+      it("stands Retry on the first line of why the shared servers can't be read", async () => {
+        await create(t => t.answer(MethodName.SharedMcpServerList, () => {
+          throw new Error("The runtime is restarting. ".repeat(12).trim());
+        }));
+        await Wait.until(() => expect(element().querySelector(".nol-teamrun-retry-shared")).not.toBeNull());
+        const row = part(element(), ".nol-teamrun-shared-mcp-list .nol-teamrun-mcp-row-note");
+
+        expect(rect(part(row, ".nol-teamrun-mcp-unread")).height).toBeGreaterThan(rem(1.5));
+        FirstLine.expectButtonOn(row, ".nol-teamrun-mcp-unread", ".nol-teamrun-retry-shared");
+      });
+
       it("starts a held provider's listed row's name and servers in the own rows' columns, with no switch", async () => {
         providers = [SampleData.provider, personal, office, desk];
         servers.set("a6", own("docs", "linear"));

@@ -240,7 +240,7 @@ export class ReplyCheckpointsTests {
     const afterReplace = await host.engine.rewindAsync(new ChatRewindParams(replaced.id, first.sent.id, true));
     const afterDetach = await host.engine.rewindAsync(new ChatRewindParams(detached.id, other.sent.id, true));
 
-    Assert.isNull(scope.wholeFolderReason);
+    Assert.areEqual("null The chat's folder has changed since this message.", `${scope.wholeFolderReason} ${scope.noRestoreReason}`);
     Assert.areEqual(2, host.checkpoints.captures.length);
     Assert.areEqual(`null ${Resources.checkpointFolderChangedRefusal}`, `${afterReplace.restoredFiles} ${afterReplace.restoreRefusal}`);
     Assert.areEqual(`null ${Resources.checkpointFolderChangedRefusal}`, `${afterDetach.restoredFiles} ${afterDetach.restoreRefusal}`);

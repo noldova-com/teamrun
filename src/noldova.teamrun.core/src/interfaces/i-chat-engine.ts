@@ -84,6 +84,7 @@ export interface IChatEngine {
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
+  steerWaitingAsync(params: MessageIdParams): Promise<Message>;
   moveCommandAsync(params: CommandMoveParams): Promise<Message>;
   moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
   answerPersonAsync(params: PersonAnswerParams): Promise<void>;

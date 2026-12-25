@@ -87,6 +87,7 @@ export class WaitingSends {
   private readonly slow: Set<string> = new Set();
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly followUrgent: IEngineCallbacks["followUrgent"];
+  private readonly steerableIn: IEngineCallbacks["steerableIn"];
   private readonly stopForSendAsync: IEngineCallbacks["stopForSendAsync"];
   private readonly isIdleAsync: IEngineCallbacks["isIdleAsync"];
   private readonly beginSending: IEngineCallbacks["beginSending"];
@@ -114,6 +115,7 @@ export class WaitingSends {
     this.refuseRaisedModeAsync = callbacks.refuseRaisedModeAsync;
     this.findGroup = callbacks.findGroup;
     this.followUrgent = callbacks.followUrgent;
+    this.steerableIn = callbacks.steerableIn;
     this.stopForSendAsync = callbacks.stopForSendAsync;
     this.isIdleAsync = callbacks.isIdleAsync;
     this.beginSending = callbacks.beginSending;
@@ -587,7 +589,7 @@ export class WaitingSends {
 
   private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
     return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId),
-      this.slow.has(chatId));
+      this.slow.has(chatId), this.steerableIn(chatId));
   }
 
   private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
