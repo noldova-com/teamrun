@@ -67,6 +67,22 @@ A bookmark opens in a new tab of your own.
 
 Only you add or change bookmarks, and TeamRun gives teammates no tool that reads them.
 
+### Start from a new tab
+
+A new tab of your own shows your favorites and the tabs you closed last, as soon as there is one of either.
+Choose one of them, or type an address or a search as before.
+
+![A new tab: four favorites, Trail closures, Ridge weather for the weekend, Lake Hut bookings and Bus timetable, and below them three recently closed tabs with their sites](/screenshots/browser-new-tab.png)
+
+- **Favorites** are the bookmarks you marked with **Show on the new tab page**, in the star's box or when you edit a bookmark.
+  The page shows the first 12, in the order of your Bookmarks page.
+- **Recently closed** shows the last 8 tabs you closed.
+  Choose one to open its address again, or press Ctrl+Shift+T, on macOS Cmd+Shift+T, to open the last one in a tab of its own.
+  The list is empty after TeamRun restarts, and clearing the history, or the browsing data in a tab of your own, empties it too.
+
+TeamRun loads nothing from the web for this page and gives teammates no tool that reads it.
+To start with an empty tab instead, turn off **Show favorites on a new tab** in Settings, on the **Browser** page.
+
 ### Find a page you visited
 
 TeamRun keeps the pages you visit in tabs of your own for 90 days, on your computer only.
