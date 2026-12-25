@@ -489,7 +489,7 @@ describe("ClippedContentService", () => {
     expect([...counts, context.count(MethodName.MessageContentRead)]).toEqual([1, 1, 2, 3]);
   });
 
-  it.each([FailureCode.Disconnected, FailureCode.Unavailable])("reads a change again once the runtime is back when its read was cut off as %s, and no other failed one",
+  it.each([FailureCode.Disconnected, FailureCode.Unavailable, FailureCode.Updating])("reads a change again once the runtime is back when its read was cut off as %s, and no other failed one",
     async code => {
       const whole = "@@ -1 +1 @@\n-one\n+two\n";
       const reply = JoinedFiles.replyOf(1, "Done.", JoinedFiles.cut("a.ts", whole));

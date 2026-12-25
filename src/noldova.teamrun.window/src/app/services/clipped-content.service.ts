@@ -32,6 +32,7 @@ export class ClippedContentService {
 
   private static readonly services: WeakMap<IWindowPartContext, ClippedContentService> = new WeakMap();
   private static readonly SHOWN_KINDS: readonly DetailKind[] = [DetailKind.Text, DetailKind.Reasoning, DetailKind.Plan, DetailKind.SubAgent, DetailKind.Error];
+  private static readonly CUT_OFF_CODES: readonly string[] = [FailureCode.Disconnected, FailureCode.Unavailable, FailureCode.Updating];
   private static readonly changes: FileChangeReader = new FileChangeReader();
 
   private readonly context: IWindowPartContext;
@@ -303,7 +304,7 @@ export class ClippedContentService {
   }
 
   private static isCutOff(error: unknown): boolean {
-    return error instanceof RuntimeRequestException && (error.code === FailureCode.Disconnected || error.code === FailureCode.Unavailable);
+    return error instanceof RuntimeRequestException && ClippedContentService.CUT_OFF_CODES.includes(error.code);
   }
 
   private static clipsOf(detail: MessageDetail): string {
