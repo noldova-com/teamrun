@@ -366,10 +366,11 @@ export class HistoryComponent implements IRowReveal {
 
   private copyRow(item: Message): VirtualRowCopy | null {
     const rows = this.rows();
-    if (Object.isNull(rows))
-      return null;
-    const row = new CopiedRow(() => this.copiedPartsOf(item, rows));
-    return this.messagesIn(item, rows).some(t => HistoryComponent.isHeldInPart(this.shownOf(t))) && row.isCut ? null : row;
+    return Object.isNull(rows) || this.isRowCut(item, rows) ? null : new CopiedRow(() => this.copiedPartsOf(item, rows));
+  }
+
+  private isRowCut(item: Message, rows: SourceRows): boolean {
+    return this.messagesIn(item, rows).some(t => HistoryComponent.isHeldInPart(this.shownOf(t))) && new CopiedRow(() => this.copiedPartsOf(item, rows)).isCut;
   }
 
   private messagesIn(item: Message, rows: SourceRows): readonly Message[] {

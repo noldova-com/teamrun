@@ -338,31 +338,42 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
       await feed.view.settleAsync();
     }
   };
-  const isMissingAsync = async (): Promise<boolean> => (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).some(t => t.text === "missing");
+  const missingAsync = async (): Promise<readonly string[]> =>
+    (await new CopiedRows(feed.view.fixture().debugElement).undrawnAsync()).filter(t => t.text === "missing").map(t => t.row);
+  const rowsWith = (part: string): readonly string[] =>
+    feed.all(".nol-virtual-list-slot").filter(t => !Object.isNull(t.querySelector(part))).map(t => Required.of(t.dataset["nolRow"]));
   const steps = LineSteps.timed(LineSteps.longRan, 1);
-  const cutCases: readonly (readonly [string, boolean, () => OtherChatsFeed])[] = [
-    ["the output of a reply's step", false, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")],
-    ["a reply's thought", false, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")],
-    ["a text among a reply's steps", true, () => readsPages().own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")],
-    ["a message a reply sent", false, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")],
-    ["what another chat answered", false, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5)],
-    ["what woke a reply", false, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)],
-    ["another chat's message on a line", false, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5)],
-    ["a thought on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps, said(3)], 1).cut(0, "text").own("Then?", 5)],
-    ["a step's output on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps, said(3)], 1).cut(2, "text").own("Then?", 5)],
-    ["a message sent on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text").own("Then?", 5)],
-    ["a file's change on a line", false, () => readsPages().from("Bob", "Hello.", 1).shortened([changed(1), said(1)], 1, [new FileChangeSummary("D:\\repo\\file0.ts", "update", 1, 1, true)]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
-    ["a thought alone on a line", false, () => readsPages().from("Bob", "Hello.", 1).replyWith([...steps.slice(0, 1), said(1)], 1).cut(0, "text").own("Then?", 5)],
-    ["a reply's text on a line", true, () => readsPages().from("Bob", "Hello.", 1).replyWith([said(0, LineSteps.long), said(1)], 1).cut(0, "text").own("Then?", 5)]
+  const reply = "nol-teamrun-history-message";
+  const line = "nol-teamrun-work-line";
+  const joined = (): OtherChatsFeed => readsPages().from("Bob", "Hello.", 1);
+  const fileChange = new FileChangeSummary("D:\\repo\\file0.ts", "update", 1, 1, true);
+  const cutCases: readonly (readonly [string, string, () => OtherChatsFeed])[] = [
+    ["the output of a reply's step", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(2, "text")],
+    ["a reply's thought", reply, () => readsPages().own("Go.", 0).replyWith([...steps, said(3)], 1).cut(0, "text")],
+    ["a text among a reply's steps", reply, () => readsPages().set(Resources.showLastTextOnlySetting, true).own("Go.", 0).replyWith([...OrderedSteps.worked], 1).cut(2, "text")],
+    ["a message a reply sent", reply, () => readsPages().own("Go.", 0).replyWith([...LineSteps.longSent, said(2)], 1).cut(0, "payload", "servedInput", "text")],
+    ["a file's change in a reply", reply, () => readsPages().own("Go.", 0).shortened([changed(1), said(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
+    ["what another chat answered", line, () => readsPages().own("Go.", 0).reply("Asked.", 0).woken(["Ada"], 1, [], { wakeReplies: [{ name: "Ada", status: MessageStatus.Completed, text: LineSteps.long }] }).cut(0, "payload", "wakeReplies", 0, "text").own("Then?", 5)],
+    ["what woke a reply", reply, () => readsPages().own("Go.", 0).reply("Asked.", 0).taskWake("Read.", 2, "m1").cut(0, "payload", "wakeTask", "text").own("Then?", 5)],
+    ["another chat's message on a line", line, () => readsPages().own("Go.", 0).from("Bob", LineSteps.long, 1).cut(0, "text").own("Then?", 5)],
+    ["a thought on a line", line, () => joined().replyWith(steps, 1).cut(0, "text").own("Then?", 5)],
+    ["a step's output on a line", line, () => joined().replyWith(steps, 1).cut(2, "text").own("Then?", 5)],
+    ["a message sent on a line", line, () => joined().replyWith(LineSteps.longSent, 1).cut(0, "payload", "servedInput", "text").own("Then?", 5)],
+    ["a file's change on a line", line, () => joined().shortened([changed(1)], 1, [fileChange]).cut(0, "payload", "changes", 0, "diff").own("Then?", 5)],
+    ["a thought alone on a line", line, () => joined().replyWith(steps.slice(0, 1), 1).cut(0, "text").own("Then?", 5)],
+    ["a text among the steps of a reply on a line", line, () => joined().awaits("m1").put(1, "m0", [said(0, LineSteps.long), said(1)], MessageStatus.Completed, 1).cut(0, "text").own("Then?", 5)]
   ];
-  it.each(cutCases)("gives nothing while %s is opened and held only in part, and the row's words while it is closed", async (_, lastOnly, fill) => {
-    feed = fill().set(Resources.showLastTextOnlySetting, lastOnly);
+  it.each(cutCases)("gives nothing while %s is opened and held only in part, and the row's words while it is closed", async (_, part, fill) => {
+    feed = fill();
     await feed.openAsync();
     await feed.view.settleAsync();
-    const closed = await isMissingAsync();
+    const closed = await missingAsync();
     await openAllAsync();
+    const opened = await missingAsync();
 
-    expect([closed, await isMissingAsync()]).toEqual([false, true]);
+    expect(closed).toEqual([]);
+    expect(opened).toHaveLength(1);
+    expect(rowsWith(part)).toEqual(expect.arrayContaining([...opened]));
   });
 
   it("gives nothing for a reply whose earlier steps can't be read", async () => {
@@ -371,7 +382,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await openAllAsync();
 
     expect(feed.all("nol-teamrun-history-message").length).toBeGreaterThan(0);
-    expect(await isMissingAsync()).toBe(true);
+    expect(await missingAsync()).toHaveLength(1);
   });
 
   it("gives an opened entry's words beside a long step of the same reply that nobody opened, and nothing once that step is opened too", async () => {
@@ -388,7 +399,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await feed.view.settleAsync();
 
     expect(beside).toContain(LineSteps.long.replaceAll(" ", String.empty));
-    expect(await isMissingAsync()).toBe(true);
+    expect(await missingAsync()).toHaveLength(1);
   });
 
   it("gives the exact text and Markdown of a reply with an edited file and of an opened line, with their spaces and line breaks", async () => {
