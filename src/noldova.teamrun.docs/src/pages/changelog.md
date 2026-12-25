@@ -5,6 +5,25 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.42
+
+*December 25, 2026*
+
+A small update: your commit message stays while you look at files, and long replies open more smoothly.
+
+- **Your commit message stays.**
+  Opening a file in the Git view no longer clears a message you typed.
+  Each repository keeps its own message until you commit it or clear the field, also after a restart.
+- **The list of changes stays open.**
+  It no longer folds when you open a file from it.
+- **Long lists of commands open smoothly.**
+  When you open a line with hundreds of commands, the ones in view are there at once, and the rest follow within a moment.
+- **Less work for your computer.**
+  With Codex, Grok or a local model, the window updates once instead of twice when a command ends.
+  A chat with many work steps opens with a little less delay.
+- **Safer Stop.**
+  Right before TeamRun ends a program, it checks again that it's the right one.
+
 ## 0.0.41
 
 *December 25, 2026*
