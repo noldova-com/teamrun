@@ -452,18 +452,19 @@ export class ReplyOrderTests {
       await host.context.database.connection.executeAsync(
         new SqlQuery("UPDATE waitingMessages SET json = json_set(json, '$.message.responderTeammateId', NULL) WHERE id = ?", [added.id]));
     const stored = Listed.at((await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages, 0).message.responderTeammateId;
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(home.id, "#last", requested, providerId), MessageDelivery.Queue));
     await chat.goOnAsync();
     const during = chat.order().join();
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(home.id))).messages.map(t => t.message.text).join();
     const [ask] = await host.approvals.listPendingAsync(reply.id);
     Assert.isDefined(ask);
     await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
-    const order = await chat.endsAsync(2);
+    const order = await chat.endsAsync(3);
 
     Assert.areEqual(fromAnEarlierVersion ? null : chat.ada.id, stored);
     Assert.areEqual("first", during);
-    Assert.areEqual("#next", waiting);
-    Assert.areEqual("first,next", order);
+    Assert.areEqual("#next,#last", waiting);
+    Assert.areEqual("first,next,last", order);
     Assert.areEqual(chat.ada.id, reply.teammateId);
   }
 
