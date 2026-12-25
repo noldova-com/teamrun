@@ -1066,7 +1066,7 @@ describe("HistoryComponent", () => {
       expect(steering.steered()?.classList.contains("nol-message-column")).toBe(true);
       expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()),
         SteeredMessage.isAbove(steering.steered(), steering.replyHost()?.querySelector(".nol-message-footer:not(.steered-message *, .earlier-section *)"))]).toEqual([true, true]);
-      expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
+      expect([steering.ownRow("s1"), steering.ownRow("s2")]).toEqual([steering.replyHost(), null]);
       expect([...feed.element().querySelectorAll(".nol-markdown-view")].filter(t => t.textContent?.trim() === "Keep it short." && t.getClientRects().length > 0))
         .toHaveLength(1);
 
@@ -1090,7 +1090,7 @@ describe("HistoryComponent", () => {
         SteeredMessage.isAbove(steering.partOf("Second part."), steering.replyHost()?.querySelector(".nol-message-footer:not(.steered-message *, .earlier-section *)")),
         SteeredMessage.isAbove(steering.replyHost(), thanksRow)])
         .toEqual([true, true, true]);
-      expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
+      expect([steering.ownRow("s1"), steering.ownRow("s2")]).toEqual([steering.replyHost(), null]);
     });
 
     it("shows an urgent message from another chat where the reply read it, not where it was sent, as a line with its sender and Urgent, and hides the reply that waited for it", async () => {
