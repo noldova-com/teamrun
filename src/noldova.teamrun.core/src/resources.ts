@@ -40,6 +40,7 @@ export class Resources {
   public static readonly guidTextInvalid: string = "The text is not a Guid in the hyphenated form of thirty-two hexadecimal digits.";
   public static readonly timestampParameterName: string = "timestamp";
   public static readonly guidTimestampInvalid: string = "The timestamp must be an integer number of milliseconds since the Unix epoch that fits in 48 bits.";
+  public static readonly guidTimestampLength: number = 13;
   public static readonly guidTimestampLowByteIndex: number = 4;
   public static readonly guidTimestampLowRange: number = 65536;
   public static readonly guidTimestampMaximum: number = 281474976710655;
@@ -501,6 +502,7 @@ export class Resources {
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
     + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, version = excluded.version, seenPath = '', seenMark = ''";
   public static readonly selectNotPutBack: string = "SELECT identity, json, version FROM notPutBack WHERE seenPath = '' ORDER BY rowid";
+  public static readonly selectNewestNotPutBack: string = "SELECT version FROM notPutBack ORDER BY version DESC LIMIT 1";
   public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
   public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ? AND version = ?";
   public static readonly identityColumn: string = "identity";

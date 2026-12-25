@@ -60,6 +60,11 @@ export class GuidTests {
   }
 
   @TestMethod
+  public tellsTheTimestampOfAVersion7Identifier(): void {
+    Assert.areEqual("0,1766620800123,281474976710655", [0, 1_766_620_800_123, 2 ** 48 - 1].map(t => Guid.createVersion7(t).timestamp).join());
+  }
+
+  @TestMethod
   public createVersion7RejectsInvalidTimestamps(): void {
     const failure = Assert.throws(() => Guid.createVersion7(-1), ArgumentOutOfRangeException);
 

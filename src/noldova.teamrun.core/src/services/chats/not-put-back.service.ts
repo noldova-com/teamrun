@@ -60,9 +60,9 @@ export class NotPutBackService implements INotPutBackService {
   }
 
   public async endAsync(params: NotPutBackDoneParams): Promise<void> {
-    await this.context.notPutBack.seeAsync(params);
-    for (const { identity, folder, path, version } of (await this.placedAsync()).filter(t => NotPutBackService.isOlder(t, params.path, params.version)))
-      await this.context.notPutBack.seeAsync(new NotPutBackDoneParams(identity, folder, path, version, params.mark));
+    if (await this.context.notPutBack.seeAsync(params))
+      for (const { identity, folder, path, version } of (await this.placedAsync()).filter(t => NotPutBackService.isOlder(t, params.path, params.version)))
+        await this.context.notPutBack.seeAsync(new NotPutBackDoneParams(identity, folder, path, version, params.mark));
     this.publish();
   }
 
