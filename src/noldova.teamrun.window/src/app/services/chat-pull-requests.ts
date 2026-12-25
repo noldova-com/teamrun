@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { ReferenceState } from "@noldova/git.hosting.protocol";
+import { HostingProtocolException, ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ProtocolException as GitProtocolException, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList, EventName, Message,
   MethodName, ProtocolException } from "@noldova/teamrun.protocol";
@@ -29,9 +29,11 @@ import { SourceFailure } from "../models/source-failure";
 import { ChatOpenPullRequests } from "./chat-open-pull-requests";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
+import { GitHubAccount } from "./github-account";
 import { GitHubReferenceLinks } from "./github-reference-links";
 import { PullRequestAccess } from "./pull-request-access";
 import { PullRequestWatch } from "./pull-request-watch";
+import { RepositoryOrigins } from "./repository-origins";
 import { TeammateOpenPullRequests } from "./teammate-open-pull-requests";
 
 export class ChatPullRequests {
@@ -43,6 +45,7 @@ export class ChatPullRequests {
   private readonly foldersOf: (chatId: string) => readonly string[];
   private readonly watch: PullRequestWatch;
   private readonly access: PullRequestAccess;
+  private readonly origins: RepositoryOrigins;
   private readonly createdFailure: WritableSignal<string | null> = signal(null);
   private readonly entries: Map<string, ChatPullRequestsEntry> = new Map();
   private readonly roots: Map<string, Promise<string | null>> = new Map();
@@ -58,6 +61,7 @@ export class ChatPullRequests {
     this.foldersOf = foldersOf;
     this.watch = watch;
     this.access = new PullRequestAccess(context);
+    this.origins = new RepositoryOrigins(context);
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onChanged(CreatedPullRequest.fromJson(t), false)),
@@ -66,6 +70,7 @@ export class ChatPullRequests {
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(GitNames.changedEvent, t => this.onGitChanged(GitChanged.fromJson(t).folder)),
       context.onDependencyChanged(t => this.onDependency(t)),
+      GitHubAccount.of(context).onSignIn(() => this.onSignIn()),
       EngineResync.on(context, () => this.refreshAll())
     ];
   }
@@ -191,9 +196,16 @@ export class ChatPullRequests {
         void this.refreshAsync(entry, null);
   }
 
+  private onSignIn(): void {
+    this.origins.clear();
+    for (const entry of this.entries.values())
+      void this.refreshAsync(entry, null);
+  }
+
   private onDependency(moduleId: string): void {
     if (moduleId === GitNames.moduleId || moduleId === GitHubNames.moduleId) {
       this.roots.clear();
+      this.origins.clear();
       this.refreshAll();
     }
   }
@@ -262,22 +274,58 @@ export class ChatPullRequests {
       if (!Object.isNull(root) && !repositories.includes(root))
         repositories.push(root);
     }
-    const branches = new Map<string, PullRequestBranch>();
+    const checkedOut: PullRequestBranch[] = [];
     for (const repository of repositories) {
       const branch = await this.branchOfAsync(entry, repository, failures, kept);
       if (!Object.isNull(branch))
-        branches.set(branch.key, branch);
+        checkedOut.push(branch);
     }
-    for (const created of this.created.get(entry.chatId) ?? []) {
-      const branch = PullRequestBranch.recorded(created.host, created.path, created.branch, created.number);
-      branches.set(branch.key, branch);
-    }
+    const recorded = (this.created.get(entry.chatId) ?? []).map(t => PullRequestBranch.recorded(t.host, t.path, t.branch, t.number));
     if (reading !== entry.reading)
       return;
-    this.followBranches(entry, [...branches.values()]);
+    if (!entry.sourced())
+      this.show(entry, repositories, [...checkedOut, ...recorded], failures);
+    const originals = await this.originalsOfAsync(checkedOut, failures, kept, retried);
+    if (reading !== entry.reading)
+      return;
+    this.show(entry, repositories, [...checkedOut, ...recorded, ...originals.filter(t => !recorded.some(u => u.isSameBranch(t)))], failures);
+  }
+
+  private show(entry: ChatPullRequestsEntry, repositories: readonly string[], branches: readonly PullRequestBranch[],
+    failures: readonly SourceFailure[]): void {
+    this.followBranches(entry, [...new Map(branches.map(t => [t.key, t])).values()]);
     entry.repositories.set(repositories);
-    entry.failures.set(failures);
+    entry.failures.set([...failures]);
     entry.sourced.set(true);
+  }
+
+  private async originalsOfAsync(branches: readonly PullRequestBranch[], failures: SourceFailure[], kept: ReadonlyMap<string, SourceFailure>,
+    retried: string | null): Promise<readonly PullRequestBranch[]> {
+    const originals: PullRequestBranch[] = [];
+    if (!this.context.isDependencyActive(GitHubNames.moduleId))
+      return originals;
+    for (const branch of branches) {
+      const key = Resources.formatFailureKey(Resources.originFailureSource, branch.repository);
+      if (failures.some(t => t.key === key) || ChatPullRequests.isHeld(key, failures, kept))
+        continue;
+      try {
+        const original = await this.origins.originalOfAsync(branch, retried === key);
+        if (!Object.isNull(original))
+          originals.push(original);
+      }
+      catch (error) {
+        if (!ChatPullRequests.isReadFailure(error))
+          throw error;
+        failures.push(new SourceFailure(key, this.logged(Resources.formatForkOriginUnread(branch.path, error.message)), () => this.retryOrigin(key)));
+      }
+    }
+    return originals;
+  }
+
+  private retryOrigin(key: string): void {
+    for (const entry of this.entries.values())
+      if (entry.failures().some(t => t.key === key))
+        void this.refreshAsync(entry, null, key);
   }
 
   private followBranches(entry: ChatPullRequestsEntry, branches: readonly PullRequestBranch[]): void {
@@ -424,6 +472,6 @@ export class ChatPullRequests {
 
   private static isReadFailure(error: unknown): error is Error {
     return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof GitProtocolException
-      || error instanceof ProtocolException;
+      || error instanceof HostingProtocolException || error instanceof ProtocolException;
   }
 }

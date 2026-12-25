@@ -13,12 +13,14 @@ import { BranchPullRequest, BranchQuery, HostingNames, HostItem, HostPullRequest
   PullRequestReadFailure, type RepositoryBranch } from "@noldova/git.hosting.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { PullRequestSamples } from "./pull-request-samples.fixture";
 
 export class PullRequestBatches {
   public static readonly method: string = "git-github.readPullRequestBatch";
 
   public static serve(context: FakeWindowPartContext): FakeWindowPartContext {
-    return context.answerModule(PullRequestBatches.method, t => PullRequestBatches.answerAsync(context, PullRequestBatchQuery.fromJson(t)));
+    return context.answerModule(PullRequestBatches.method, t => PullRequestBatches.answerAsync(context, PullRequestBatchQuery.fromJson(t)))
+      .answerModule("git-github.readRepositoryOrigin", PullRequestSamples.noFork);
   }
 
   public static sizes(context: FakeWindowPartContext): readonly (readonly number[])[] {

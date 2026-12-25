@@ -26,7 +26,8 @@ export class PullRequestBranch {
   }
 
   public static recorded(host: string, path: string, branch: string, number: number): PullRequestBranch {
-    return new PullRequestBranch(host, path, branch, branch.includes(Resources.forkBranchSeparator) ? number : null);
+    const recorded = new PullRequestBranch(host, path, branch, number);
+    return recorded.isInFork ? recorded : new PullRequestBranch(host, path, branch);
   }
 
   public get key(): string {
@@ -35,16 +36,28 @@ export class PullRequestBranch {
   }
 
   public get isBatched(): boolean {
-    return this.host.toLowerCase() === Resources.gitHubReferenceHost;
+    return this.isOnGitHub && (!this.isInFork || !Object.isNull(this.number));
   }
 
   public referenceOf(number: number): HostReference {
     const end = this.path.lastIndexOf("/");
     return new HostReference(GitHubNames.moduleId, this.path.slice(0, end), this.path.slice(end + 1), number, undefined,
-      this.isBatched ? null : this.host);
+      this.isOnGitHub ? null : this.host);
+  }
+
+  public isSameBranch(other: PullRequestBranch): boolean {
+    return this.repository === other.repository && this.branch === other.branch;
   }
 
   public get repository(): string {
     return Resources.formatPullRequestRepositoryKey(this.host, this.path);
+  }
+
+  private get isOnGitHub(): boolean {
+    return this.host.toLowerCase() === Resources.gitHubReferenceHost;
+  }
+
+  private get isInFork(): boolean {
+    return this.branch.includes(Resources.forkBranchSeparator);
   }
 }

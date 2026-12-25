@@ -669,6 +669,7 @@ export class Resources {
   public static readonly writtenFailureSource: string = "written";
   public static readonly folderFailureSource: string = "folder";
   public static readonly headFailureSource: string = "head";
+  public static readonly originFailureSource: string = "origin";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -3045,6 +3046,10 @@ export class Resources {
 
   public static formatChatRepositoryUnread(folder: string, reason: string): string {
     return `Couldn't read the Git repository of ${folder}: ${reason}`;
+  }
+
+  public static formatForkOriginUnread(path: string, reason: string): string {
+    return `Couldn't read which repository ${path} was forked from: ${reason}`;
   }
 
   public static formatChatBranchUnread(repository: string, reason: string): string {

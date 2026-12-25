@@ -3015,7 +3015,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A push is matched only in the fork and in the repository it was made from, not in one further up.
   When that repository is a fork itself, the window reads its original too, since the engine's list doesn't say whether someone pushed to the one in the middle.
   A record from a fork is followed by its number (`PullRequestBranch.recorded`), since `readPullRequestBatch` finds nothing for a branch named `owner/repository:branch`.
-  A chat that only has the fork's branch checked out doesn't show it yet (#2638).
+  A chat that has a fork's branch checked out follows that branch in the original too: `RepositoryOrigins` asks once where each checked-out repository comes from, and keeps the answer until the sign-in changes.
+  When GitHub doesn't tell, it asks again at the chat's next read, after 5 minutes at the earliest.
+  Without a number, such a branch is read with `readBranchPullRequest`, at the pace of a GitHub Enterprise server's branches.
   A window lists the repositories again when the engine's state changes and stops asking about one that nobody's push names any more, unless it is the original of a fork that one names.
   A window asks after a push, at its start and after a sign-in, and after a reply at most every 5 minutes, or every 30 for a repository whose one list comes back full, at 100, since that answer can take megabytes.
   A pull request `git_github_pr_create` opened goes to the teammate whose session called the tool.

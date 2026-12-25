@@ -119,6 +119,8 @@ describe("TeammateOpenPullRequests", () => {
 
     const { key } = PullRequestBranch.recorded("github.com", "noldova-com/app", "dev/app:one", 2);
     expect(lists.listOn("t1", new Set([key])).items.map(t => t.item.reference.number)).toEqual([2]);
+    const checkedOut = new PullRequestBranch("github.com", "noldova-com/app", "dev/app:one");
+    expect(lists.listOn("t1", new Set([checkedOut.key])).items).toHaveLength(2);
   });
 
   it("knows nothing of a teammate it doesn't follow", () => {
