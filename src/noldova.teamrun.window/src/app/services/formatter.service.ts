@@ -53,6 +53,7 @@ export class FormatterService {
   private readonly cutsHeld: WeakMap<MessageDetail, StepCuts> = new WeakMap();
   private readonly segmentsHeld: WeakMap<Message, readonly ReplySegment[]> = new WeakMap();
   private readonly activityHeld: WeakMap<readonly ReplySegment[], readonly ActivityEntry[]> = new WeakMap();
+  private readonly newestHeld: WeakMap<readonly ActivityEntry[], number> = new WeakMap();
 
   public replyAuthor(message: Message, kinds: readonly ProviderKind[], providers: readonly Provider[], isUnavailable: boolean, color: number | null): Author {
     const name = this.authorLabel(message, kinds, providers);
@@ -757,7 +758,7 @@ export class FormatterService {
   }
 
   public isStepRunning(message: Message, entry: ActivityEntry): boolean {
-    return this.isActive(message) && this.callOf(entry, this.isOpen(entry, Math.max(...this.activity(message).map(t => t.detail.sequence))), null).status === ToolCallStatus.Running;
+    return this.isActive(message) && this.isOpen(entry, this.newestOf(message)) && this.callOf(entry, true, null).status === ToolCallStatus.Running;
   }
 
   public stepOf(entry: ActivityEntry, rootPath: string | null, roster: StepRoster = StepRoster.none): ActivityStep {
@@ -1101,6 +1102,13 @@ export class FormatterService {
     if (Object.isString(server))
       return server === ProtocolResources.mcpServerName ? tool : null;
     return Resources.ownToolPattern.exec(tool)?.[1] ?? null;
+  }
+
+  private newestOf(message: Message): number {
+    const entries = this.activity(message);
+    const held = this.newestHeld.get(entries) ?? Math.max(...entries.map(t => t.detail.sequence));
+    this.newestHeld.set(entries, held);
+    return held;
   }
 
   private isUnderway(entry: ActivityEntry, last: number | undefined): boolean {
