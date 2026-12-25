@@ -807,11 +807,14 @@ export class Resources {
   };
   public static readonly rewindTitle: string = "Rewind the chat";
   public static readonly rewoundWithoutFilesTitle: string = "Rewound the chat, but not its files";
-  public static readonly rewindWithinSessionAction: string = "rewind within its session";
-  public static readonly rewindRemovedText: string = "This message and everything after it will be removed.";
-  public static readonly rewindKeptText: string =
-    "The next reply keeps the provider session when it can; otherwise it starts a fresh session that is told what was said before.";
-  public static readonly restoreFilesLabel: string = "Also put the project's files back to before this message (when a snapshot exists)";
+  public static readonly rewindRemovedText: string = "This removes this message and everything after it.";
+  public static readonly rewindKeepsSessionText: string = "The next reply still knows what was said before.";
+  public static readonly rewindFreshSessionText: string = "The next reply starts fresh and is told what was said before; in a long chat, only the latest part.";
+  public static readonly restoreFilesLabel: string = "Also put the files back as they were before this message";
+  public static readonly restoringFilesLabel: string = "Restoring files…";
+  public static readonly rewindingLabel: string = "Rewinding…";
+  public static readonly rewindProgressDelay: number = 500;
+  public static readonly rewindProgressSecondsDelay: number = 3_000;
   public static readonly rewindConfirmLabel: string = "Rewind";
   public static readonly replaceDraftTitle: string = "Replace your unsent message";
   public static readonly replaceDraftText: string = "The composer holds a message you haven't sent. Put the rewound message in its place?";
@@ -3398,14 +3401,6 @@ export class Resources {
     return `refused:${name}`;
   }
 
-  public static formatForkRefused(refusal: string): string {
-    return `${refusal} The next reply starts a fresh one that is told what was said before.`;
-  }
-
-  public static formatForkUnavailable(displayName: string): string {
-    return `${displayName} can't fork a session, so the next reply starts a fresh one that is told what was said before.`;
-  }
-
   public static formatShellRunUnknown(language: string): string {
     return `TeamRun doesn't know which shell runs a code block marked ${language}, so it didn't run.`;
   }
@@ -4512,7 +4507,7 @@ export class Resources {
   public static formatRewindRemoved(replies: number): string {
     if (replies === 0)
       return Resources.rewindRemovedText;
-    return `This message and everything after it will be removed, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
+    return `This removes this message and everything after it, including ${replies === 1 ? "1 reply" : Resources.formatReplyCount(replies)}.`;
   }
 
   public static formatReplyCount(count: number): string {

@@ -9,10 +9,13 @@ LICENSE file in the root directory of this source tree.
 <nol-dialog [title]="resources.rewindTitle" (dismissed)="dismiss()">
   <form id="nol-teamrun-rewind-form" class="nol-teamrun-form" (submit)="rewind($event)">
     <div class="nol-teamrun-rewind-choice">
-      <span class="nol-teamrun-rewind-text nol-teamrun-muted" nolDialogDescription>{{ removed() }} {{ forkUnavailable() ?? resources.rewindKeptText }}</span>
-      <nol-checkbox class="nol-teamrun-restore-files" [checked]="restoreFiles()" [disabled]="rewinding()" (checkedChange)="restoreFiles.set($event)">
+      <span class="nol-teamrun-rewind-text nol-teamrun-muted" nolDialogDescription>{{ removes() }}</span>
+      <nol-checkbox class="nol-teamrun-restore-files" [checked]="restores()" [disabled]="rewinding() || noRestoreReason() !== null" (checkedChange)="restoreFiles.set($event)">
         {{ resources.restoreFilesLabel }}
       </nol-checkbox>
+      @if (noRestoreReason(); as reason) {
+        <nol-field-message class="nol-teamrun-rewind-no-files" [kind]="note">{{ reason }}</nol-field-message>
+      }
       @if (wholeFolderNote(); as reason) {
         <nol-field-message class="nol-teamrun-rewind-whole-folder" [kind]="warning">{{ reason }}</nol-field-message>
       }
@@ -21,6 +24,9 @@ LICENSE file in the root directory of this source tree.
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>
     }
   </form>
+  @if (progress(); as line) {
+    <span nolDialogAction class="nol-teamrun-rewind-progress nol-teamrun-muted">{{ line }}</span>
+  }
   <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" [disabled]="rewinding()" (click)="dismiss()">{{ resources.cancelLabel }}</button>
   <button type="submit" form="nol-teamrun-rewind-form" nol-button nolDialogAction class="nol-teamrun-confirm" [disabled]="rewinding()">{{ resources.rewindConfirmLabel }}</button>
 </nol-dialog>
