@@ -15,7 +15,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, Department, DetailKind, EventName, Harness,
+  AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus,
   MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
@@ -176,6 +176,26 @@ describe("OrganizationChatComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
     expect([opened, sent()[0]?.chatId, sent()[0]?.responderTeammateId, sent()[0]?.text]).toEqual([[], "org-alice", "alice", "Ready?"]);
+  });
+
+  it("keeps its teammate's own settings and mode while another chat is selected beside it, and drops them once the panel is gone", async () => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    await create(OrganizationTarget.teammate("alice"), () => context.answer(MethodName.ChatListMembers, t => {
+      const { chatId } = ChatIdParams.fromJson(t);
+      return [new ChatMember(chatId, chatId === "org-bob" ? "bob" : "alice", "t", null, false, `${chatId}-mode`,
+        new ChatMemberSettings(`${chatId}-model`, "high")).toJson()];
+    }));
+    const store = ChatStoreService.of(context);
+    const known = (): readonly string[] => ["c1", "org-alice", "org-bob"].flatMap(t => store.membersOf(t).map(u => `${u.chatId} ${u.mode} ${u.settings?.model}`));
+    await Wait.until(() => expect(known()).toEqual(["org-alice org-alice-mode org-alice-model"]));
+
+    await store.selectConversation("c1");
+    expect(store.selectedConversationId()).toBe("c1");
+    expect(known()).toEqual(["c1 c1-mode c1-model", "org-alice org-alice-mode org-alice-model"]);
+
+    fixture.destroy();
+    await store.selectConversation("org-bob");
+    expect(known()).toEqual(["org-bob org-bob-mode org-bob-model"]);
   });
 
   it.each(["22rem", "90rem"])("starts a note above its message box at a running reply's content column, its dot and words on the reply's name row, %s wide", async width => {

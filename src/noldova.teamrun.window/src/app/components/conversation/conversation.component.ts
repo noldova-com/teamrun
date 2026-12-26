@@ -90,6 +90,10 @@ export class ConversationComponent {
         (path, messageId, sourceChatId) => this.openFile(instance, path, messageId, sourceChatId),
         (path, sourceChatId) => this.links.showInFolder(path, sourceChatId))));
     });
+    effect(onCleanup => {
+      if (this.isShown())
+        onCleanup(this.store.keepMembers(this.instance()));
+    });
     effect(() => {
       const instance = this.instance();
       if (this.isShown() && this.store.loaded())
