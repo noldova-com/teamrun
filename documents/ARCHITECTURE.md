@@ -3236,7 +3236,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The same counts and card, and the Work view's groups, also show a teammate's open issues (#1453).
   A teammate has an issue once a message to it named the issue and its own work names it too: a branch it pushed, or the title or text of a pull request its record has; the text of its commits isn't read.
   `IssueRecorder` in Core notes the issues of the message a reply answers, and of one steered into a running reply, in `issueNames`, with the repository when the text says it; a teammate's own message names it none.
-  It reads the messages saved before in the background, five at a time with rests, and `earlierIssues` keeps how far it got.
+  It reads the messages saved before in the background, five at a time with rests, and `earlierIssues` keeps how far it got until all are read, so this happens once.
   `TeammateIssueList` joins the names with the work at each read, so the order in which they come doesn't matter.
   A number counts only in the repository of the push or the pull request that names it too, never in one the message named otherwise, and an issue that fits two teammates belongs to the one named last.
   `PullRequestsMatch` answers with the pull requests whose text the engine hasn't read since their last commit; `PushedPullRequests` reads those with `git-github.readPullRequest`, at most 20 for each read of a repository, and sends them with `PullRequestTextSave`, and `pullRequestTexts` keeps only the issue numbers.

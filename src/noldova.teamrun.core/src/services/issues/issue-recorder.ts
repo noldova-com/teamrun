@@ -70,8 +70,10 @@ export class IssueRecorder implements IEventListener {
         const started = performance.now();
         const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierIssueMessages, [Resources.earlierIssuesStep],
           MessageReach.none));
-        if (rows.length === 0)
+        if (rows.length === 0) {
+          await this.context.database.connection.executeAsync(new SqlQuery(Resources.forgetEarlierIssues));
           break;
+        }
         for (const row of rows) {
           isChanged = await this.recordRowAsync(row) || isChanged;
           await this.context.database.connection.executeAsync(new SqlQuery(Resources.advanceEarlierIssues, [row.readString(Resources.idColumn)]));

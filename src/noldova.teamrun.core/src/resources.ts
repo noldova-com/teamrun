@@ -543,6 +543,7 @@ export class Resources {
     `SELECT id, json_extract(${Resources.formatStoredJson(null)}, '$.author') AS author, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') AS teammateId, `
     + `json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS askedId FROM messages WHERE id > (SELECT position FROM earlierIssues) ORDER BY id LIMIT ?`;
   public static readonly advanceEarlierIssues: string = "UPDATE earlierIssues SET position = ?";
+  public static readonly forgetEarlierIssues: string = "DELETE FROM earlierIssues";
   public static readonly earlierIssuesStep: number = 5;
   public static readonly authorColumn: string = "author";
   public static readonly askedIdColumn: string = "askedId";

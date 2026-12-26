@@ -5276,6 +5276,7 @@ export declare class Resources {
   public static readonly selectSettledIssues: string;
   public static readonly selectEarlierIssueMessages: string;
   public static readonly advanceEarlierIssues: string;
+  public static readonly forgetEarlierIssues: string;
   public static readonly earlierIssuesStep: number;
   public static readonly authorColumn: string;
   public static readonly askedIdColumn: string;
@@ -23250,7 +23251,7 @@ export declare class IssueRecorder implements IEventListener {
   public onEvent(event: Event): void;
   /** Settles when what was heard so far is recorded. */
   public whenIdleAsync(): Promise<void>;
-  /** Reads the messages saved since the last run ended, all of them the first time, in small steps, and goes on where it was after a restart. */
+  /** Reads the messages saved before the first run once, in small steps, and goes on where it was after a restart. */
   public runAsync(signal: AbortSignal): Promise<void>;
 }
 

@@ -66,7 +66,7 @@ export class IssueRecorderTests {
   }
 
   @TestMethod
-  public async readsTheMessagesSavedBeforeAndGoesOnAfterThemAtTheNextStart(): Promise<void> {
+  public async readsTheMessagesSavedBeforeOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, new RecordedRests());
     const chat = await host.createChatAsync(await host.openProjectAsync());
@@ -86,6 +86,21 @@ export class IssueRecorderTests {
     Assert.areEqual("Bob #1,Bob #2,Bob #3,Bob #4,Bob #5", first);
     Assert.areEqual("", await IssueRecorderTests.namesAsync(host, bob));
     Assert.areEqual(1, host.listener.count(EventName.TeammateIssuesChanged));
+  }
+
+  @TestMethod
+  public async namesNothingToATeammateInItsOwnMessage(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, new RecordedRests());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
+    const bob = await PushRecording.teammateAsync(host, "Bob");
+    const reply = await PushRecording.askHeldAsync(host, chat, "@Bob go on", bob);
+    await host.messages.insertAsync(IssueRecorderTests.reply(chat, bob, "z2", reply.id, "I look at #6"));
+    await host.messages.insertAsync(IssueRecorderTests.reply(chat, bob, "z3", "z2", "Done"));
+
+    await issues.runAsync(new AbortController().signal);
+
+    Assert.areEqual("", await IssueRecorderTests.namesAsync(host, bob));
   }
 
   @TestMethod
@@ -135,7 +150,8 @@ export class IssueRecorderTests {
   }
 
   private static async namesAsync(host: CoreHost, ...teammates: readonly Teammate[]): Promise<string> {
-    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT teammateId, repository || '#' || number AS name FROM issueNames ORDER BY namedAt, number")))
+    return (await host.context.database.connection.queryAsync(
+      new SqlQuery("SELECT teammateId, repository || '#' || number AS name FROM issueNames ORDER BY namedAt, number")))
       .map(t => `${teammates.find(teammate => teammate.id === t.readString("teammateId"))?.name ?? "?"} ${t.readString("name")}`).join();
   }
 }
