@@ -3088,8 +3088,8 @@ export class CodexAdapterTests {
     };
 
     const [thread, planned] = await run(new RequestedSettings("codex", "gpt-x", "high", null, "full-access", true), null);
-    const [, followed] = await run(new RequestedSettings("codex", null, null, null, "full-access"), thread);
-    const [, settled] = await run(new RequestedSettings("codex", null, null, null, "full-access"), thread);
+    const [, followed] = await run(new RequestedSettings("codex", "gpt-x", "high", null, "full-access"), thread);
+    const [, settled] = await run(new RequestedSettings("codex", "gpt-x", "high", null, "full-access"), thread);
     const collaborationOf = (echoed: string): string => echoed.replace(/@.*$/su, "");
     const [, chosen] = await run(new RequestedSettings("codex", null, null, null, "plan"), null);
     const [, plain] = await run(new RequestedSettings("codex", null, null, null, "auto"), null);
@@ -3559,17 +3559,16 @@ export class CodexAdapterTests {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-astra", model_reasoning_effort: "xhigh" }),
       TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
-    const first = await adapter.runTurn(host.createRequest("complete", null, null, "gpt-5.6-sol", "high"), new RecordingTurnListener(), new AbortController().signal);
     const listener = new RecordingTurnListener();
 
-    const result = await adapter.runTurn(host.createRequest("echo", null, first.nativeSessionId), listener, new AbortController().signal);
+    const result = await adapter.runTurn(host.createRequest("echo", null, "resumable"), listener, new AbortController().signal);
     await adapter.shutdown();
 
     const resume = (JSON.parse(String(listener.texts[0])) as { resume: Record<string, unknown> }).resume;
     Assert.isNull(resume["model"]);
     Assert.isFalse("model_reasoning_effort" in (resume["config"] as object));
     Assert.isFalse("serviceTier" in resume);
-    Assert.areEqual("gpt-5.6-sol/high", `${String(result.observed.model)}/${String(result.observed.effort)}`);
+    Assert.areEqual("gpt-5.6-sol/null", `${String(result.observed.model)}/${String(result.observed.effort)}`);
   }
 
   @TestMethod
@@ -4081,8 +4080,8 @@ export class CodexAdapterTests {
     }
     finally { await adapter.shutdown(); }
 
-    Assert.areEqual(JSON.stringify([{}, { effort: "high" }, { model: "gpt-astra", effort: "xhigh" }, { effort: "medium" }, { model: "gpt-5.6-sol", effort: "high" }, { effort: "low" }]),
-      `[${settings.join(",")}]`);
+    Assert.areEqual(JSON.stringify([{}, { effort: "high" }, { model: "gpt-astra", effort: "xhigh", serviceTier: "priority" }, { effort: "medium" },
+      { model: "gpt-5.6-sol", effort: "high", serviceTier: null }, { effort: "low" }]), `[${settings.join(",")}]`);
   }
 
   @TestMethod
@@ -6632,7 +6631,7 @@ export class CodexAdapterTests {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, command ?? "collaboration", requested, threadId, [], null, null, {}, false, null, [], null,
         () => false, SharedMcpValues.none, null, false, command), listener, new AbortController().signal);
-      return [result, JsonReader.parse(String(listener.texts[0]))];
+      return [result, JsonReader.parse(String(listener.texts.at(-1)))];
     };
     try {
       const [first] = await run(null, new RequestedSettings("codex", "gpt-astra", "xhigh", "priority", "full-access"), null);

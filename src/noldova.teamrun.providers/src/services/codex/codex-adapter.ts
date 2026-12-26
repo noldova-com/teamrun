@@ -803,14 +803,16 @@ export class CodexAdapter implements IProviderAdapter {
     const model = requested.model;
     const effort = requested.effort;
     const tier = CodexAdapter.tierOf(requested.speed);
-    if (!(Object.isNull(model) && !Object.isNull(held.model) || Object.isNull(effort) && !Object.isNull(held.effort)
-      || Object.isUndefined(tier) && !Object.isUndefined(held.serviceTier)))
+    const isModelLeft = Object.isNull(model) && !Object.isNull(held.model);
+    const isEffortLeft = Object.isNull(effort) && (isModelLeft || !Object.isNull(held.effort));
+    const isTierLeft = Object.isUndefined(tier) && !Object.isUndefined(held.serviceTier);
+    if (!isModelLeft && !isEffortLeft && !isTierLeft)
       return CodexSettingsChange.of(held, model, effort, tier, workingDirectory);
     const { models } = await this.readCatalog(client, workingDirectory);
     const resolved = model ?? models.find(t => t.isDefault)?.id;
     const chosen = models.find(t => t.id === resolved);
-    return CodexSettingsChange.of(held, resolved, effort ?? chosen?.configuredEffort ?? chosen?.defaultEffort,
-      Object.isUndefined(tier) ? CodexAdapter.tierOf(chosen?.defaultSpeed ?? null) : tier, workingDirectory);
+    return CodexSettingsChange.of(held, isModelLeft ? resolved : model, isEffortLeft ? chosen?.configuredEffort ?? chosen?.defaultEffort : effort,
+      isTierLeft ? CodexAdapter.tierOf(chosen?.defaultSpeed ?? Resources.codexStandardTier) : tier, workingDirectory);
   }
 
   public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
