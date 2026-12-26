@@ -7901,6 +7901,11 @@ export declare class Resources {
   /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
   public static readonly summaryAskedAtField: string;
   /**
+   * The payload field of an own-compaction note that names the session the summary was written into, or null when the session was replaced, so that
+   * session is told nothing the summary holds.
+   */
+  public static readonly compactedSessionField: string;
+  /**
    * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
    * longer allows: the chat turned read-only, its provider, API key, profile or server address changed, or a shared server it launched with is no
    * longer given to it as it launched, because it was taken away, signed out, lost a value it needs or was edited. The session is closed, so the next
