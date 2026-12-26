@@ -205,7 +205,7 @@ export class LightPagesReaderTests {
 
     const page = await LightPagesReaderTests.pageAsync(host, chat.id);
 
-    Assert.areEqual("0 false 50 false", `${empty.messages.length} ${String(empty.hasEarlier)} ${page.messages.length} ${String(page.hasEarlier)}`);
+    Assert.areEqual("0 false 60 false", `${empty.messages.length} ${String(empty.hasEarlier)} ${page.messages.length} ${String(page.hasEarlier)}`);
   }
 
   @TestMethod
@@ -225,6 +225,22 @@ export class LightPagesReaderTests {
 
     Assert.areEqual("0,1,2,3,4", messages.map(t => t.sequence).join(","));
     Assert.areEqual("false false true false false", messages.map(t => String(t.hasEarlierDetails)).join(" "));
+  }
+
+  @TestMethod
+  public async bringsTheRestOfTheLastLineWithTheFirstRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    const own = new LightReply(LightReply.ran(LightReply.longText));
+    const folded = new LightReply(LightReply.ran("Done.", LightReply.answer), { chatStarted: true });
+    for (let sequence = 0; sequence < 60; sequence++)
+      await host.messages.insertAsync((sequence >= 8 && sequence <= 10 ? folded : own).messageOf(id, sequence));
+    using trap = new StatementTrap(host.context.database.connection);
+
+    const { messages } = await LightPagesReaderTests.pageAsync(host, id);
+
+    Assert.areEqual("7-59", `${String(messages[0]?.sequence)}-${String(messages.at(-1)?.sequence)}`);
+    Assert.areEqual("1 0", `${trap.count(Resources.selectNewestMessagesByChat)} ${trap.count(Resources.selectMessagesBeforeSequence)}`);
   }
 
   @TestMethod

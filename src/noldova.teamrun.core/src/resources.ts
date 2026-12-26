@@ -2009,7 +2009,8 @@ export class Resources {
   public static readonly shortenedReadLength: number = 32 * ProtocolResources.messagePageLength;
   public static readonly foldedStepsLength: number = 16_384;
   public static readonly foldedReadLength: number = 128 * ProtocolResources.messagePageLength;
-  public static readonly lightBlockLength: number = 50;
+  public static readonly fewestLightRows: number = 50;
+  public static readonly lightBlockLength: number = 60;
   public static readonly fewestLightAbove: number = 10;
   public static readonly lightReadLength: number = 4 * ProtocolResources.messagePageLength;
   public static readonly tallViewHeight: number = 1_600;

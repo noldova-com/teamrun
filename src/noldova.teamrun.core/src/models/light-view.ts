@@ -25,7 +25,7 @@ export class LightView {
   private hasClosed: boolean = false;
   private hasEnough: boolean = false;
 
-  public constructor(fewest: number = Resources.lightBlockLength, height: number = 0) {
+  public constructor(fewest: number = Resources.fewestLightRows, height: number = 0) {
     this.fewest = fewest;
     this.filled = height;
     this.isFilledBefore = height >= Resources.tallViewHeight;
@@ -43,7 +43,7 @@ export class LightView {
     return this.light.has(row);
   }
 
-  public choose(rows: readonly LightRow[]): readonly LightRow[] {
+  public choose(rows: Iterable<LightRow>): readonly LightRow[] {
     const chosen: LightRow[] = [];
     for (const row of rows) {
       chosen.push(row);

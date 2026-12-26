@@ -4341,8 +4341,10 @@ export declare class Resources {
    * The bytes of stored messages one page with `shortensSteps` reads past `shortenedReadLength`, one message at a time, before it ends short.
    */
   public static readonly foldedReadLength: number;
+  /** The fewest messages a page with `foldsReplies` brings, unless they reach `messagePageLength` (protocol). */
+  public static readonly fewestLightRows: number;
   /**
-   * The messages a page with `foldsReplies` reads at a time at most, and the fewest it brings unless they reach `messagePageLength` (protocol).
+   * The messages such a page reads at a time at most: a few more than the fewest it brings, so the rest of its last line comes with the first read.
    */
   public static readonly lightBlockLength: number;
   /**
