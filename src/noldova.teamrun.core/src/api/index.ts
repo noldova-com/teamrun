@@ -257,7 +257,7 @@ export { SignInCheck } from "../models/sign-in-check.js";
 export { ProviderKindVersions } from "../models/provider-kind-versions.js";
 export { CheckedKind } from "../models/checked-kind.js";
 export { ProviderUpdateRecord } from "../models/provider-update-record.js";
-export { SemanticVersion } from "../models/semantic-version.js";
+export { DatedVersion } from "../models/dated-version.js";
 export { ProfileSearch } from "../models/profile-search.js";
 export { TeammateCommand } from "../models/teammate-command.js";
 export { ChatTitle } from "../models/chat-title.js";

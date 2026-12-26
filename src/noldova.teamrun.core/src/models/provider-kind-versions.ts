@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import { SemanticVersion } from "@noldova/context.text";
 
-import { SemanticVersion } from "./semantic-version.js";
+import { DatedVersion } from "./dated-version.js";
 
 export class ProviderKindVersions {
   public static readonly unknown: ProviderKindVersions = new ProviderKindVersions(null, null);
@@ -30,6 +31,16 @@ export class ProviderKindVersions {
       return null;
     if (Object.isNull(this.installed) || Object.isNull(this.latest))
       return this.latest;
-    return SemanticVersion.parse(this.latest).compareTo(SemanticVersion.parse(this.installed)) > 0 ? this.latest : null;
+    return ProviderKindVersions.isNewer(this.latest, this.installed) ? this.latest : null;
+  }
+
+  private static isNewer(latest: string, installed: string): boolean {
+    const latestDated = DatedVersion.tryParse(latest);
+    const installedDated = DatedVersion.tryParse(installed);
+    if (!Object.isNull(latestDated) && !Object.isNull(installedDated))
+      return latestDated.compareTo(installedDated) > 0;
+    const latestVersion = SemanticVersion.tryParseShortened(latest);
+    const installedVersion = SemanticVersion.tryParseShortened(installed);
+    return !Object.isNull(latestVersion) && !Object.isNull(installedVersion) && latestVersion.compareTo(installedVersion) > 0;
   }
 }

@@ -2262,10 +2262,7 @@ export class Resources {
   public static readonly deleteKind: string = "delete";
   public static readonly signInTimeout: number = 300_000;
   public static readonly percentScale: number = 100;
-  public static readonly versionSeparator: string = ".";
-  public static readonly versionPreReleaseSeparator: string = "-";
-  public static readonly versionBuildSeparator: string = "+";
-  public static readonly versionNumericPart: RegExp = /^\d+$/u;
+  public static readonly datedVersionPattern: RegExp = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-([a-f0-9]+)$/u;
   public static readonly installFailed: string = "The install failed without saying why. Nothing was installed.";
   public static readonly abortEvent: string = "abort";
   public static readonly answerOptionId: string = "answer";

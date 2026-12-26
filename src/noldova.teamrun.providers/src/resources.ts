@@ -2342,7 +2342,6 @@ export class Resources {
   public static readonly cursorWindowsNodeName: string = "node.exe";
   public static readonly cursorScriptName: string = "index.js";
   public static readonly cursorVersionsDirectoryName: string = "versions";
-  public static readonly cursorVersionPattern: RegExp = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:-(\d{2})-(\d{2})-(\d{2}))?-[a-f0-9]+$/;
   public static readonly cursorVersion: string = "2026.10.22-27dcf5f";
   public static readonly cursorDownloadBase: string = "https://downloads.cursor.com/lab/2026.10.22-27dcf5f/";
   public static readonly cursorArchiveName: string = "agent-cli-package.tar.gz";
