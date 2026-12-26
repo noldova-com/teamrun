@@ -845,7 +845,7 @@ describe("ConversationComponent", () => {
       return [new ChatMember(chatId, SampleData.teammate.id, SampleData.timestamp, null, false, `${chatId}-mode`, settings).toJson()];
     });
     const known = (): readonly string[] => ["c1", "c2"].flatMap(t => store().membersOf(t).map(u => `${u.chatId} ${u.mode} ${u.settings?.model}`));
-    const names = (of: HTMLElement): number => of.querySelectorAll(".nol-teamrun-members nol-menu").length;
+    const names = (of: HTMLElement): number => of.querySelectorAll(".nol-teamrun-member").length;
     shown.set(true);
     await Wait.until(() => expect(known()).toEqual(["c1 c1-mode c1-model"]));
     await settle();
