@@ -51,7 +51,7 @@ jobs:
         src/.vitest/attachments
       end-to-end: e2e
       end-to-end-targets: *targets
-      end-to-end-shards: ${{ github.event_name == 'push' && 'linux-x64=3 linux-arm64=3 windows-x64=5 windows-arm64=6 macos-x64=6 macos-arm64=4' || 'linux-x64=3 windows-x64=5 macos-arm64=3' }}
+      end-to-end-shards: ${{ github.event_name == 'push' && 'linux-x64=3 linux-arm64=3 windows-x64=5 windows-arm64=6 macos-x64=7 macos-arm64=4' || 'linux-x64=3 windows-x64=5 macos-arm64=3' }}
       end-to-end-prepare: npm run install:app && npm run build:app
       end-to-end-report: _build/e2e
       timeout-minutes: 55
@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux arm64","parts":"[1]"},{"target":"Windows x64","parts":"[1,2]"},{"target":"Windows arm64","parts":"[1,2,3]"},{"target":"macOS x64","parts":"[1,2,3]"},{"target":"macOS arm64","parts":"[1,2,3]"}]' || '[{"target":"Windows x64","parts":"[1,2]"},{"target":"macOS arm64","parts":"[1,2,3]"}]') }}
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"target":"Linux arm64","parts":"[1,2]"},{"target":"Windows x64","parts":"[1,2]"},{"target":"Windows arm64","parts":"[1,2,3]"},{"target":"macOS x64","parts":"[1,2,3,4]"},{"target":"macOS arm64","parts":"[1,2,3]"}]' || '[{"target":"Windows x64","parts":"[1,2]"},{"target":"macOS arm64","parts":"[1,2,3]"}]') }}
     uses: ./.github/workflows/angular-tests.yml
     permissions:
       contents: read
