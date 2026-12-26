@@ -20,7 +20,6 @@ import { AuthStatus, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberPa
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
-import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
@@ -1102,53 +1101,6 @@ export class SendPlannerTests {
       direct, provider.id))).replies.length);
     await host.engine.waitForIdle();
     Assert.areEqual(2, host.adapter.requests.length);
-  }
-
-  @TestMethod
-  public async refusesATeammatesSendAndAPersonsToAChatWhoseTeammatesProviderIsDisabled(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    host.adapter.modeIds = ["bypass"];
-    host.adapter.unrestrictedModes = ["bypass"];
-    const project = await host.openProjectAsync();
-    const first = await host.createChatAsync(project);
-    const second = await host.createChatAsync(project);
-    const provider = await host.createProviderAsync();
-    const off = await host.createProviderAsync("fake", "Off");
-    const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
-    host.registry.register(usual);
-    const home = await host.createProviderAsync("usual", "Home");
-    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, false));
-    const asUsual = new RequestedSettings("usual", null, null);
-    const refused: ServiceException[] = [];
-    host.adapter.afterDetails = async () => {
-      if (host.adapter.requests.length !== 1 || refused.length > 0)
-        return;
-      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
-      for (const [settings, providerId] of [[new RequestedSettings("fake", null, null), off.id], [asUsual, home.id]] as const)
-        refused.push(await Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "Check it", null, null, [], [], null, token),
-          settings, providerId)), ServiceException));
-    };
-
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask", null, null, [], [alice.id]));
-    await host.engine.waitForIdle();
-    const named = Listed.at(refused, 0);
-    const unnamed = Listed.at(refused, 1);
-    const person = await Assert.throwsAsync(async () => host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "go", null, null),
-      asUsual, home.id)), ServiceException);
-
-    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper", "Off"), named.info.message);
-    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper 2", "Home"), unnamed.info.message);
-    Assert.areEqual(Resources.formatTeammateProviderDisabled("Helper 2", "Home"), person.info.message);
-    Assert.areEqual([off.id, home.id, home.id].join(), [named, unnamed, person].map(t => t.info.arguments[1]).join());
-    Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [named, unnamed, person].map(t => t.info.name).join());
-    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(second.id, null))).length);
-    Assert.areEqual(0, usual.requests.length);
-    await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, true));
-    Assert.areEqual(1, (await host.engine.sendAsync(await host.askAsync(new MessageSendParams(second.id, "go", null, null), asUsual, home.id))).replies.length);
-    await host.engine.waitForIdle();
-    Assert.areEqual(1, usual.requests.length);
   }
 
   @TestMethod

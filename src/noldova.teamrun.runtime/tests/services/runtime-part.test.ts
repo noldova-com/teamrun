@@ -1584,7 +1584,7 @@ export class RuntimePartTests {
     Assert.isDefined(session, "The part opened no tool session.");
     Assert.areEqual(`${chat.id}/${worker}`, session.scope);
     Assert.areEqual(JSON.stringify({ "terminal.folder": project.rootPath, "terminal.shared": [], "terminal.owner": `teamrun.chat/${chat.id}`,
-      "git.folder": project.rootPath, page: chat.id, profileKey: project.id, agentName: "Tool-calling provider" }),
+      "git.folder": project.rootPath, page: chat.id, profileKey: project.id, agentName: "Worker 1" }),
       JSON.stringify(session.bindings));
     const endpoint = RuntimePartTests.toolsOf(adapter).endpoint;
     Assert.isNotNull(endpoint);

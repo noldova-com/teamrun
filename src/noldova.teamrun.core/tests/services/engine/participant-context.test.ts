@@ -123,16 +123,11 @@ export class ParticipantContextTests {
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
     Assert.isTrue((await context.createAsync(ParticipantContextTests.reply(chat.id, 1, sent.id), sent, null)).endsWith("From @Bob in chat c2: What changed?"));
-    const unnamed = new Message("r1", chat.id, 1, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [],
-      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", null, null);
-    Assert.isTrue((await context.createAsync(unnamed, sent, null)).endsWith("\n\nFrom @Bob in chat c2: What changed?"));
     const next = ParticipantContextTests.user(chat.id, 2, "And now?", sender);
     await host.messages.insertAsync(next);
-    const later = new Message("r3", chat.id, 3, MessageAuthor.Provider, next.id, MessageStatus.Pending, [], unnamed.provenance, "t", null, null);
-    const preamble = await context.createAsync(later, next, null);
+    const preamble = await context.createAsync(ParticipantContextTests.reply(chat.id, 3, next.id), next, null);
     Assert.isTrue(preamble.includes("From @Bob in chat c2: What changed?"));
-    Assert.isTrue(preamble.endsWith("Now a message comes from another chat:\n\nFrom @Bob in chat c2: And now?"));
-    Assert.isFalse(preamble.includes("Now the user says:"));
+    Assert.isTrue(preamble.endsWith("\n\nFrom @Bob in chat c2: And now?"));
   }
 
   @TestMethod

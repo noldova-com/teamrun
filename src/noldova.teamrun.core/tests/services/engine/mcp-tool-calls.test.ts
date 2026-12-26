@@ -954,9 +954,9 @@ export class McpToolCallsTests {
       await host.engine.waitForIdle();
     }
 
-    const name = host.registry.get("fake").descriptor.displayName;
-    Assert.areEqual(JSON.stringify([{ chatId: inProject.id, workFolder: project.rootPath, projectId: project.id, agentName: name },
-      { chatId: scratch.id, workFolder: scratch.folder, projectId: null, agentName: name }]), JSON.stringify(tools.openings));
+    const [first, second] = await Promise.all([inProject, scratch].map(async t => (await host.teammates.findAsync(await host.answererAsync(t.id)))?.name));
+    Assert.areEqual(JSON.stringify([{ chatId: inProject.id, workFolder: project.rootPath, projectId: project.id, agentName: first },
+      { chatId: scratch.id, workFolder: scratch.folder, projectId: null, agentName: second }]), JSON.stringify(tools.openings));
   }
 
   @TestMethod
